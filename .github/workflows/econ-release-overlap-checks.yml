@@ -1,0 +1,39 @@
+name: Econovaria overlap checks (CI only)
+on:
+  push:
+    branches: [ops/econovaria-verify-shadow-20261127]
+    paths:
+      - '.github/workflows/econ-release-overlap-checks.yml'
+      - 'tools/econ-release/overlap-qualification/**'
+permissions:
+  contents: read
+jobs:
+  overlap:
+    name: Replay cutoff and receipt fixtures with PostgreSQL 17
+    if: github.repository == 'kohnerbouchard-star/Student-Profile' && github.ref == 'refs/heads/ops/econovaria-verify-shadow-20261127'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check exact local evidence and decisions
+        run: |
+          set -euo pipefail
+          suite=tools/econ-release/overlap-qualification
+          node --test "$suite/decisions.test.mjs"
+          node "$suite/verify-local-evidence.mjs"
+      - name: Rerun both synthetic database tests offline
+        run: |
+          set -euo pipefail
+          image=docker.io/library/postgres@sha256:67f41722b7a8cbdb868a44a4995c846eddfdc2973bccb291ce937dce88ad5675
+          docker pull "$image"
+          test "$(docker image inspect "$image" --format '{{.Architecture}}')" = arm64
+          for lane in auth purge; do
+            fixture="$GITHUB_WORKSPACE/tools/econ-release/overlap-qualification/$lane"
+            docker run --pull never --rm --network none --memory 384m --cpus 2 --pids-limit 120 \
+              --cap-drop ALL --security-opt no-new-privileges --user postgres \
+              --tmpfs /tmp:rw,size=256m,mode=1777 --tmpfs /var/lib/postgresql/data:rw,size=8m \
+              --mount "type=bind,source=$fixture,target=/fixture,readonly" "$image" sh /fixture/native.sh
+          done

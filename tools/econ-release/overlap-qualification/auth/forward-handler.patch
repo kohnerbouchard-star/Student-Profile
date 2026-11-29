@@ -1,0 +1,23 @@
+--- a/backend/supabase/functions/password-reset-api/index.ts
++++ b/backend/supabase/functions/password-reset-api/index.ts
+@@ -8,0 +9,2 @@
++import { completeOrReadReceipt } from "./decisions.mjs";
++
+@@ -114,10 +116,7 @@
+-  const transitionResponse = await resolved.serviceClient.rpc<
+-    readonly SecurityTransitionRow[] | SecurityTransitionRow
+-  >(
+-    "complete_staff_reset_boundary_v1",
+-    { p_id: boundary.data, p_user: resolved.authUser.id },
+-  );
+-  const transition = Array.isArray(transitionResponse.data)
+-    ? transitionResponse.data[0]
+-    : transitionResponse.data;
+-  if (transitionResponse.error || !validTransition(transition)) {
++  const transition = await completeOrReadReceipt({
++    client: resolved.serviceClient,
++    attemptId: boundary.data,
++    userId: resolved.authUser.id,
++    validate: validTransition,
++  });
++  if (!transition) {
