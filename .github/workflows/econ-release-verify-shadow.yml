@@ -25,7 +25,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = 'push'
           [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
           git init -q .
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
           git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
@@ -51,7 +51,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = 'push'
           [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
           git init -q .
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
           git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
@@ -100,7 +100,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = 'push'
           [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
           git init -q .
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
           git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
@@ -133,7 +133,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = 'push'
           [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
           git init -q .
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
           git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
@@ -164,7 +164,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = 'push'
           [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
           git init -q .
-          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
           git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
