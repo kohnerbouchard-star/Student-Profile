@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "project": "eecvbssdvarfcykcfrny",
+  "operation": "campaign-ddl-rollback-only",
+  "campaignSource": "531cf3cc0851f6e871083454c73de5bb68ed98b1",
+  "predecessor": "abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312"
+}
