@@ -66,9 +66,24 @@ jobs:
         run: node --test tools/econ-release/test_writer_exception.mjs
       - name: Install native release test tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --yes postgresql-17 python3-psycopg2 python3-yaml
-          /usr/lib/postgresql/17/bin/postgres --version
+          set -euo pipefail
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc --output "$key"
+          fingerprint=$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !seen++ { print $10 }')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$key" /usr/share/keyrings/econovaria-ci-pgdg.asc
+          printf 'deb [signed-by=/usr/share/keyrings/econovaria-ci-pgdg.asc] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' "$VERSION_CODENAME" \
+            | sudo tee /etc/apt/sources.list.d/econovaria-ci-pgdg.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install --yes --no-install-recommends postgresql-17 python3-psycopg2 python3-yaml
+          /usr/lib/postgresql/17/bin/postgres --version | grep -E '^postgres \(PostgreSQL\) 17\.'
+          test -x /usr/lib/postgresql/17/bin/initdb
+          test -x /usr/lib/postgresql/17/bin/pg_ctl
+          /usr/bin/python3 -c 'import psycopg2, yaml'
       - name: Test the release entry points
         env:
           PG_TEST_BIN: /usr/lib/postgresql/17/bin
