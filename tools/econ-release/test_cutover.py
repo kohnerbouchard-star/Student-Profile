@@ -213,7 +213,7 @@ class CutoverTest(unittest.TestCase):
 
         def apply(tool, direction):
             if tool == "routing":
-                arguments = ["recovery.py", "publisher-patch", direction]
+                arguments = ["recovery.py", "publisher-patch", direction, "--config", str(checkout / "vercel.json")]
             else:
                 arguments = ["cutover.py", "legacy-publisher-patch", "--repo", str(root), direction]
             script, *args = arguments
