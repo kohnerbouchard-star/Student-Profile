@@ -128,7 +128,14 @@ jobs:
       - run: npm install --global npm@10.9.8
       - run: npm ci
       - run: npm run audit:migrations
-      - run: bash tools/econ-release/replay.sh
+      - name: Use unused ports for the disposable replay
+        run: |
+          set -euo pipefail
+          port_tool=$(mktemp)
+          trap 'rm -f "$port_tool"; git restore -- backend/supabase/config.toml' EXIT
+          git show "$GITHUB_SHA:tools/econ-release/ci-local-ports.py" > "$port_tool"
+          python3 "$port_tool"
+          bash tools/econ-release/replay.sh
 
   package:
     name: Build and check package
