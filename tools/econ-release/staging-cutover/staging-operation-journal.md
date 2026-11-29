@@ -5,6 +5,13 @@ the same transaction as the migration ledger. It is operator-only, not
 installed, and does not grant writer authorization or declare that old Auth or
 Storage operations are settled.
 
+The pure `renderStagingJournalPlan` emits the reservation and guarded batch
+as separate SQL strings. It binds both to the same in-process native review
+receipt and leaves the existing hosted writer authorization denial intact.
+There is no hosted caller yet. When wiring it, compute workflow/request
+digests from checked-out bytes and verify writer authorization separately;
+a review receipt is not permission to apply.
+
 Future protected caller order:
 
 1. Verify the native staging review, exact frozen batch, recovery path, and

@@ -68,6 +68,12 @@ create function staging_writer_hold.require_apply_hold(uuid) returns void langua
     sql(f"begin;\n{begin}\n{later}\ncommit;",'CUTOVER_JOURNAL_UNSEALED_APPLY')
     assert 'phase = "reserved"' in sql('select phase from staging_cutover_journal.attempt;')
     assert 'n = "468"' in sql('select count(*) as n from supabase_migrations.schema_migrations;')
+    # A failure after ledger writes and before the final recovery seal must
+    # roll back both the changes and the applying marker.
+    forced = "do $$ begin raise exception 'FIXTURE_RECOVERY_SEAL_FAILED'; end $$;"
+    sql(f"begin;\n{begin}\n{later}\n{forced}\n{seal}\ncommit;",'FIXTURE_RECOVERY_SEAL_FAILED')
+    assert 'phase = "reserved"' in sql('select phase from staging_cutover_journal.attempt;')
+    assert 'n = "468"' in sql('select count(*) as n from supabase_migrations.schema_migrations;')
     sql(f"begin;\n{begin}\n{later}\n{seal}\ncommit;")
     assert 'phase = "committed"' in sql('select phase from staging_cutover_journal.attempt;')
     assert 'n = "483"' in sql('select count(*) as n from supabase_migrations.schema_migrations;')

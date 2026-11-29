@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {loadBatch} from '../../../scripts/operations/staging-suffix-qualification/compiler.mjs';
+import {renderStagingJournalPlan} from '../writer_exception.mjs';
 import {stagingCutoverApprovalComment,verifyNativeStagingReview,observeNativeStagingReview} from './native-approval.mjs';
 const now=Date.now();
 const intent={project:'eecvbssdvarfcykcfrny',batch:'2cc38d29b36772f41416c9be02dea1b010846b89ad1305d47ffdb0696c6fb602',
@@ -45,4 +48,39 @@ test('observer calls only exact read-only GitHub routes without forwarding the t
  assert.equal(paths.size,0);
  assert.equal(receipt.applyAuthorized,false);
  assert.doesNotMatch(JSON.stringify(receipt),/fixture-token/);
+});
+
+test('one reviewed staging attempt binds reservation, exact SQL, and recovery seals before one commit',async()=>{
+ const rows=await loadBatch(fileURLToPath(new URL('../../../',import.meta.url)));
+ const receipt=verifyNativeStagingReview(intent,facts,now);
+ const epoch='10000000-0000-4000-8000-000000000001';
+ const operation={projectRef:intent.project,sourceCommit:intent.head,requestDigest:intent.requestDigest,
+   baselineSha256:'abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312',
+   campaignEpoch:epoch,writerEpoch:epoch,admissionEpoch:epoch};
+ const {reservationSql,transactionSql}=renderStagingJournalPlan(rows,operation,receipt,now);
+ assert.equal(reservationSql,
+  `select staging_cutover_journal.reserve('${intent.requestDigest}','f04d410fe6566e66920316ae0600f808fe4569f2',123,456,'${intent.endsAt}'::timestamptz);`);
+ const stages=[
+  'begin isolation level serializable;', 'lock table supabase_migrations.schema_migrations',
+  'staging_writer_admission.require_drained(', 'staging_writer_hold.require_apply_hold(',
+  'PLAYER_SESSIONS_PRESENT',
+  `staging_cutover_journal.begin_apply('${intent.requestDigest}',123,456,'${epoch}'::uuid,'${epoch}'::uuid)`,
+  ...rows.map(r=>r.body),
+  'SUFFIX_POST_LEDGER_MISMATCH', 'staging_writer_hold.seal_recovery(', 'staging_campaign.seal_v2(',
+  `staging_cutover_journal.seal_commit('${intent.requestDigest}')`, '\ncommit;\n',
+ ];
+ let prior=-1;
+ for(const stage of stages) {
+  const next=transactionSql.indexOf(stage,prior+1);
+  assert(next>prior,stage.slice(0,120)); prior=next;
+ }
+ assert.equal(transactionSql.match(/^commit;$/gm).length,1);
+ assert.doesNotMatch(transactionSql,/staging_cutover_journal\.reserve/);
+ assert.throws(()=>renderStagingJournalPlan(rows,operation,undefined,now),/RECEIPT_REQUIRED/);
+ assert.throws(()=>renderStagingJournalPlan(rows,operation,{...receipt},now),/RECEIPT_REQUIRED/);
+ assert.throws(()=>renderStagingJournalPlan(rows,operation,receipt,now+60000),/RECEIPT_EXPIRED/);
+ for(const key of ['projectRef','sourceCommit','requestDigest','baselineSha256']) {
+  assert.throws(()=>renderStagingJournalPlan(rows,{...operation,[key]:'0'.repeat(64)},receipt,now));
+ }
+ assert.throws(()=>renderStagingJournalPlan(rows.map((r,i)=>i===0?{...r,body:r.body+'SELECT 1;'}:r),operation,receipt,now));
 });

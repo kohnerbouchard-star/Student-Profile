@@ -4,11 +4,15 @@ import assert from 'node:assert/strict';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
-import {loadBatch, renderAtomicBatch, sha256} from '../../scripts/operations/staging-suffix-qualification/compiler.mjs';
+import {batch, loadBatch, renderAtomicBatch, sha256} from '../../scripts/operations/staging-suffix-qualification/compiler.mjs';
 import {BASELINE_PROBE, predicates} from '../../scripts/operations/staging-suffix-qualification/postconditions.mjs';
 import {PROJECT} from '../../scripts/operations/staging-suffix-apply/control.mjs';
 import {loadProtectedRequest, verifyProtectedEvidence} from '../../scripts/operations/staging-recovery-evidence/protected-transport.mjs';
 
+import {requireCurrentNativeStagingReceipt} from './staging-cutover/native-approval.mjs';
+
+const exactSource = 'f04d410fe6566e66920316ae0600f808fe4569f2';
+const exactBaseline = 'abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312';
 const baselineRows = 468;
 const committedRows = 483;
 const nonce = '20260921044500';
@@ -83,7 +87,30 @@ function heldChecks(operation) {
   ].join('\n');
 }
 
-export function renderGuardedBatch(rows, operation) {
+// Pure plan only. A protected caller must independently prove writer
+// authorization and the target connection before executing either statement.
+export function renderStagingJournalPlan(rows, operation, receipt, now=Date.now()) {
+  const {project,head,runId,jobId,requestDigest,endsAt}=requireCurrentNativeStagingReceipt(receipt,now);
+  assert.equal(project,PROJECT);
+  assert.equal(operation.projectRef,project);
+  assert.equal(operation.sourceCommit,head);
+  assert.equal(operation.requestDigest,requestDigest);
+  assert.equal(operation.baselineSha256,exactBaseline);
+  assert.deepEqual(rows.map(({version,name,sourceSha256})=>[version,name,sourceSha256]),
+    batch.map(({version,name,sourceSha256})=>[version,name,sourceSha256]));
+  return Object.freeze({
+    // Execute and commit the reservation before sending the guarded batch.
+    reservationSql: "select staging_cutover_journal.reserve('" + requestDigest + "','" + exactSource +
+      "'," + runId + "," + jobId + ",'" + endsAt + "'::timestamptz);",
+    transactionSql: renderGuardedBatch(rows,operation,receipt,now),
+  });
+}
+
+// Omit the receipt only for the existing offline qualification renderer. This
+// function and its output do not supply credentials or hosted write authority.
+export function renderGuardedBatch(rows, operation, receipt, now=Date.now()) {
+  const journal=receipt===undefined ? undefined : requireCurrentNativeStagingReceipt(receipt,now);
+  const request=journal && "'" + journal.requestDigest + "'";
   assert.equal(rows.length, 15);
   const base = renderAtomicBatch(rows, stagedPredicates(rows), 'apply');
   const purgeProbe = replaceOnce(BASELINE_PROBE,
@@ -100,11 +127,17 @@ export function renderGuardedBatch(rows, operation) {
     "do $stage_probe$ begin if (select count(*) from " + probeTable + ")<>2 " +
       "then raise exception 'STAGING_PURGE_BASELINE_MISSING'; end if; end $stage_probe$;",
   ].join('\n'));
-  assert(held.endsWith('\ncommit;\n'));
-  return held.slice(0, -'commit;\n'.length) + [
+  // Begin after the compiler's final precondition (including player sessions)
+  // but before the first migration body. Any failure rolls this back too.
+  const preEnd='end $pre$;';
+  const applying=journal ? replaceOnce(held,preEnd,preEnd+'\nselect staging_cutover_journal.begin_apply(' +
+    [request,journal.runId,journal.jobId,literalEpoch(operation.admissionEpoch),literalEpoch(operation.writerEpoch)].join(',')+');') : held;
+  assert(applying.endsWith('\ncommit;\n'));
+  return applying.slice(0, -'commit;\n'.length) + [
     ledgerGuard(committedRows, operation.baselineSha256),
     'select staging_writer_hold.seal_recovery(' + literalEpoch(operation.writerEpoch) + ');',
     'select staging_campaign.seal_v2(' + literalEpoch(operation.campaignEpoch) + ');',
+    ...(journal ? ['select staging_cutover_journal.seal_commit(' + request + ');'] : []),
     'commit;\n',
   ].join('\n');
 }
@@ -141,7 +174,7 @@ export async function prepareExceptionalSource(source) {
     .map(([version, item]) => [version,{reviewed:true,sha256:item.sha256}]));
   assert.deepEqual(request.qualification.postconditions,postconditions);
   const operation = requireAuthorizedOperation(verifyProtectedEvidence(request),source);
-  assert.equal(operation.baselineSha256,'abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312');
+  assert.equal(operation.baselineSha256,exactBaseline);
   // The old Business detach accepts only the 468-row ledger. A 483-row reopen,
   // the cleanup version predicates, and settlement of pre-v21 requests need an
   // independently approved, target-locked integration before SQL can be handed off.

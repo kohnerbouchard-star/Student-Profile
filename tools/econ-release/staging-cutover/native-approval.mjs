@@ -9,6 +9,7 @@ const batch='2cc38d29b36772f41416c9be02dea1b010846b89ad1305d47ffdb0696c6fb602';
 const workflow='.github/workflows/econovaria-staging-cutover.yml';
 const sha=/^[0-9a-f]{40}$/;
 const digest=/^[0-9a-f]{64}$/;
+const nativeReceipts=new WeakSet();
 function validateIntent(intent,now) {
   assert.equal(intent.project,stage);
   assert.equal(intent.batch,batch);
@@ -60,8 +61,16 @@ export function verifyNativeStagingReview(intent,facts,now=Date.now()) {
   assert.equal(review.user?.id,owner);
   assert.equal(review.user?.type,'User');
   assert.equal(review.comment,comment);
-  return Object.freeze({project:stage,head:intent.head,runId:intent.runId,jobId:intent.jobId,
-    requestDigest:intent.requestDigest,nativeApprovalVerified:true,applyAuthorized:false});
+  const receipt=Object.freeze({project:stage,head:intent.head,runId:intent.runId,jobId:intent.jobId,
+    requestDigest:intent.requestDigest,endsAt:intent.endsAt,nativeApprovalVerified:true,applyAuthorized:false});
+  nativeReceipts.add(receipt);
+  return receipt;
+}
+// Only use receipts from this verifier in-process, not deserialized flags.
+export function requireCurrentNativeStagingReceipt(receipt,now=Date.now()) {
+  assert(nativeReceipts.has(receipt),'STAGING_NATIVE_RECEIPT_REQUIRED');
+  assert(now < Date.parse(receipt.endsAt),'STAGING_NATIVE_RECEIPT_EXPIRED');
+  return receipt;
 }
 // Trusted caller supplies the token at runtime; the result is only a native
 // review receipt, not database write authority or writer settlement evidence.
