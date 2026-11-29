@@ -24,7 +24,15 @@ jobs:
         with:
           node-version: 22.23.1
           package-manager-cache: false
-      - name: Verify staging-only coordinator
-        run: node --test tools/econ-release/staging-cutover/*.test.mjs
+      - name: Retrieve immutable Campaign and migration source for review
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/kohnerbouchard-star/Student-Profile.git \
+            531cf3cc0851f6e871083454c73de5bb68ed98b1 f04d410fe6566e66920316ae0600f808fe4569f2
+      - name: Verify staging-only coordinator and exact source handoff
+        env:
+          STAGING_CUTOVER_SOURCE_REPO: .
+        run: |
+          node --test tools/econ-release/staging-cutover/*.test.mjs
+          node tools/econ-release/staging-cutover/source-integration.mjs .
       - name: Explain why writes are disabled
         run: printf '%s\n' 'Review only. No maintenance or migration authority is configured.' >> "$GITHUB_STEP_SUMMARY"

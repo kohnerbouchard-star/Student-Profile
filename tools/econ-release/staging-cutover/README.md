@@ -23,3 +23,10 @@ GitHub reviewer policy while refusing the missing main workflow and uninstalled
 writer controls. Tests: `node --test *.test.mjs` (13). The provider and live
 writer checks must be implemented and qualified before converting the review
 workflow to an operational one.
+
+The exact source handoff is checked by `source-integration.mjs` against immutable
+Campaign and migration Git snapshots. It verifies the install/inverse blobs and
+all 15 migration bodies, plus the expected Campaign drain, writer checks and
+transaction seals. It explicitly reports that the existing verifier has not issued
+live writer authority. It does not render production SQL, connect to Supabase,
+or turn successful source verification into permission to pause or apply.
