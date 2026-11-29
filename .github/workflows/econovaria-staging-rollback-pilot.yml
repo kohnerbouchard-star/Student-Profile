@@ -3,7 +3,7 @@ name: Econovaria staging rollback pilot
 on:
   push:
     branches: [release/candidate]
-    paths: [.github/release-requests/staging-rollback-pilot.json]
+    paths: [.github/release-requests/staging-rollback-pilot-v2.json]
 
 permissions:
   contents: read
