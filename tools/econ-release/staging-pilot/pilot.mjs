@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 export const project='eecvbssdvarfcykcfrny';
 const expectedLedger='abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312';
-const requestPath='.github/release-requests/staging-rollback-pilot-v2.json';
+const requestPath='.github/release-requests/staging-rollback-pilot-v3.json';
+// Same Supabase root already pinned by the repository's staging reconciliation workflow.
+export const caPath=fileURLToPath(new URL('../../../scripts/operations/live-migration-reconciliation/supabase-prod-ca-2021.crt',import.meta.url));
+const expectedCa='700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7';
+export function caStatus(read=readFileSync) {
+  try {
+    return createHash('sha256').update(read(caPath)).digest('hex')===expectedCa
+      ? null : 'STAGING_PILOT_CA_MISMATCH';
+  } catch { return 'STAGING_PILOT_CA_UNAVAILABLE'; }
+}
 export function bind(raw){
   const u=new URL(raw);
   assert(['postgres:','postgresql:'].includes(u.protocol) && u.pathname==='/postgres'
@@ -18,7 +28,7 @@ export function bind(raw){
   assert(options.length===0 || options.length===1 && options[0][0]==='sslmode' &&
     ['require','verify-full'].includes(options[0][1]));
   return {PGHOST:u.hostname,PGPORT:'5432',PGDATABASE:'postgres',PGUSER:user,PGPASSWORD:password,
-    PGSSLMODE:'verify-full',PGSSLROOTCERT:'/etc/ssl/certs/ca-certificates.crt',PGCONNECT_TIMEOUT:'8',
+    PGSSLMODE:'verify-full',PGSSLROOTCERT:caPath,PGCONNECT_TIMEOUT:'8',
     PGAPPNAME:'econovaria-staging-rollback-pilot'};
 }
 export function verifyRequest(env, event, git, request) {
@@ -111,6 +121,8 @@ function main(mode) {
   const raw=process.env.STAGING_DB_URL;
   const invalid=connectionStatus(raw);
   if(invalid) return invalid;
+  const badCa=caStatus();
+  if(badCa) return badCa;
   const env=bind(raw);
   const psql=input=>execFileSync('/usr/bin/psql',['-X','-w','-qAt','-v','ON_ERROR_STOP=1'],
     {input,env,encoding:'utf8',timeout:18000,stdio:['pipe','pipe','pipe']}).trim();

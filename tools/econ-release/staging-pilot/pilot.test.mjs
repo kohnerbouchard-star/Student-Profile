@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { bind, probeSql, verificationSql, project, verifyRequest, connectionStatus, runProbe } from './pilot.mjs';
+import { bind, probeSql, verificationSql, project, verifyRequest, connectionStatus, runProbe, caPath, caStatus } from './pilot.mjs';
 test('only exact staging pooler/direct TLS identities accepted',()=>{
  const good='postgresql://postgres.'+project+':not-a-secret@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres';
  assert.equal(bind(good).PGSSLMODE,'verify-full');
@@ -19,7 +19,7 @@ test('an exact single added request required; rerun or wrong ref denied',()=>{
  const env={GITHUB_REPOSITORY:'kohnerbouchard-star/Student-Profile',GITHUB_REF:'refs/heads/release/candidate',GITHUB_REF_PROTECTED:'true',GITHUB_EVENT_NAME:'push',GITHUB_RUN_ATTEMPT:'1',GITHUB_SHA:after};
  const event={before,after};
  const req={schemaVersion:1,project,operation:'temporary-write-and-rollback-only',predecessor:'abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312'};
- const git=(x)=>({show:before,'rev-parse':after,diff:'A\t.github/release-requests/staging-rollback-pilot-v2.json'})[x];
+ const git=(x)=>({show:before,'rev-parse':after,diff:'A\t.github/release-requests/staging-rollback-pilot-v3.json'})[x];
  verifyRequest(env,event,git,req);
  assert.throws(()=>verifyRequest({...env,GITHUB_RUN_ATTEMPT:'2'},event,git,req));
  assert.throws(()=>verifyRequest(env,{...event,forced:true},git,req));
@@ -57,4 +57,13 @@ test('psql phase markers follow actual checks, before the rollback proof',()=>{
  assert.match(probeSql,/\\echo PILOT_CONNECTED\nbegin read write/);
  assert.match(probeSql,/end \$guard\$;\n\\echo PILOT_BASELINE_OK\ncreate temp table/);
  assert.match(probeSql,/end \$probe\$;\n\\echo PILOT_TEMP_WRITE_OK\nrollback;\nselect to_regclass/);
+});
+
+test('uses the repository-pinned Supabase root and fails closed on missing or changed bytes',()=>{
+ assert.equal(caStatus(),null);
+ assert.equal(caStatus(()=>Buffer.from('different certificate')),'STAGING_PILOT_CA_MISMATCH');
+ assert.equal(caStatus(()=>{throw Error('synthetic file error');}),'STAGING_PILOT_CA_UNAVAILABLE');
+ const env=bind('postgresql://postgres:x@db.'+project+'.supabase.co/postgres?sslmode=require');
+ assert.equal(env.PGSSLROOTCERT,caPath);
+ assert.equal(env.PGSSLMODE,'verify-full');
 });
