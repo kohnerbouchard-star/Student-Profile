@@ -1,0 +1,2 @@
+# Preserve the byte-for-byte digest-pinned audit input in every checkout.
+cutover-matrix.csv -text whitespace=cr-at-eol

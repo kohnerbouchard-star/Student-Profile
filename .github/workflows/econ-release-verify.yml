@@ -1,0 +1,170 @@
+name: Verify
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main, release/candidate]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Exact previously installed commit for the package comparison
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Verify release source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      source: ${{ steps.range.outputs.source }}
+      base: ${{ steps.range.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - id: range
+        env:
+          WORKFLOW_SOURCE: ${{ github.workflow_sha }}
+          COMPARISON_BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python3 tools/econ-release/verify.py range
+
+  application:
+    name: Verify application and release controls
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22.23.1
+          package-manager-cache: false
+      - run: npm install --global npm@10.9.8
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.3
+      - run: npm ci
+      - run: npm --prefix backend ci
+      - run: npm --prefix player-terminal ci
+      - run: npm test
+      - run: npm --prefix backend run typecheck:all
+      - run: npm --prefix backend run smoke
+      - run: npm --prefix player-terminal run verify
+      - name: Check the held 15-file compiler and recovery boundary
+        run: node --test tools/econ-release/test_writer_exception.mjs
+      - name: Install native release test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes postgresql-17 python3-psycopg2 python3-yaml
+          /usr/lib/postgresql/17/bin/postgres --version
+      - name: Test the release entry points
+        env:
+          PG_TEST_BIN: /usr/lib/postgresql/17/bin
+        run: /usr/bin/python3 -m unittest discover -s tools/econ-release -p 'test_*.py' -v
+
+  replay:
+    name: Verify disposable database replay
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22.23.1
+          package-manager-cache: false
+      - run: npm install --global npm@10.9.8
+      - run: npm ci
+      - run: npm run audit:migrations
+      - run: bash tools/econ-release/replay.sh
+
+  package:
+    name: Build and check package
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      package_id: ${{ steps.build.outputs.package_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - id: build
+        env:
+          SOURCE: ${{ needs.source.outputs.source }}
+          BASE: ${{ needs.source.outputs.base }}
+        run: |
+          package_id=$(python3 tools/econ-release/package.py build --source "$SOURCE" --base "$BASE" --output "$RUNNER_TEMP/release.tar")
+          [[ $package_id =~ ^[a-f0-9]{64}$ ]]
+          python3 tools/econ-release/package.py check --source "$SOURCE" --base "$BASE" --input "$RUNNER_TEMP/release.tar" --package-id "$package_id"
+          echo "package_id=$package_id" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: econovaria-release-${{ github.sha }}
+          path: ${{ runner.temp }}/release.tar
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    name: Attest checked package
+    needs: [source, application, replay, package]
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.ref_protected &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/candidate') &&
+      github.workflow_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: econovaria-release-${{ github.sha }}
+          path: ${{ runner.temp }}/checked-package
+      - name: Match the built bytes
+        env:
+          ID: ${{ needs.package.outputs.package_id }}
+        run: |
+          cd "$RUNNER_TEMP/checked-package"
+          test -f release.tar && test ! -L release.tar
+          printf '%s  release.tar\n' "$ID" | sha256sum --check --strict
+      - uses: actions/attest@f7c74d28b9d84cb8768d0b8ca14a4bac6ef463e6
+        with:
+          subject-path: ${{ runner.temp }}/checked-package/release.tar
+          create-storage-record: false
+
+  required:
+    name: Econovaria required result
+    needs: [source, application, replay, package, attest]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - env:
+          VERIFY_NEEDS: ${{ toJSON(needs) }}
+          VERIFY_CANCELLED: ${{ cancelled() }}
+        run: python3 tools/econ-release/verify.py result
