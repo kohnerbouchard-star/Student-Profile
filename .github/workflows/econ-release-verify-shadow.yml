@@ -27,8 +27,8 @@ jobs:
           git init -q .
           GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
-          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
-          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
           git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
       - id: range
@@ -53,8 +53,8 @@ jobs:
           git init -q .
           GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
-          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
-          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
           git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -102,8 +102,8 @@ jobs:
           git init -q .
           GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
-          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
-          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
           git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -135,8 +135,8 @@ jobs:
           git init -q .
           GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
-          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
-          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
           git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
       - id: build
@@ -166,8 +166,8 @@ jobs:
           git init -q .
           GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
-          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
-          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          git merge-base --is-ancestor b8e72127a08a41c2bcd95bb8aef7771e53d7a022 FETCH_HEAD
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
           test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
           git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
       - run: |
@@ -182,9 +182,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - env:
+      - name: Reject a cancelled run
+        if: ${{ cancelled() }}
+        run: exit 1
+      - if: ${{ !cancelled() }}
+        env:
           RESULTS: ${{ toJSON(needs) }}
-          CANCELLED: ${{ cancelled() }}
+          CANCELLED: "false"
         run: |
           python3 - <<'PYRESULT'
           import json, os

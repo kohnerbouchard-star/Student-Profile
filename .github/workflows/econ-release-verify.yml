@@ -164,7 +164,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - env:
+      - name: Reject a cancelled run
+        if: ${{ cancelled() }}
+        run: exit 1
+      - if: ${{ !cancelled() }}
+        env:
           VERIFY_NEEDS: ${{ toJSON(needs) }}
-          VERIFY_CANCELLED: ${{ cancelled() }}
+          VERIFY_CANCELLED: "false"
         run: python3 tools/econ-release/verify.py result
