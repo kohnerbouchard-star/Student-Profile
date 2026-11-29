@@ -109,7 +109,7 @@ const attestHash = createHash('sha256').update(attestBody).digest('hex');
 
 export function renderOperationSql(op) {
   assert.equal(op.projectRef,stageRef);
-  assert(['install','abort'].includes(op.type));
+  assert(['install','drain','abort'].includes(op.type));
   assert.match(op.ledgerSha256,/^[a-f0-9]{64}$/);
   const {startsAt,endsAt} = op.maintenance;
   for (const boundary of [startsAt,endsAt]) assert.equal(new Date(boundary).toISOString(),boundary);
@@ -138,13 +138,24 @@ export function renderOperationSql(op) {
     const pinnedAttest = "exists(select 1 from pg_proc p where p.oid=to_regprocedure('staging_campaign.attest_drain(uuid)')" +
       " and p.proowner=current_user::regrole and not p.prosecdef and encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=" +
       lit(attestHash) + ')';
-    original = abort;
-    before = guard + check('campaign_abort_setup_changed',[suffixAbsent,pinnedAttest,
-      'exists(select 1 from staging_campaign.fence where ' + exactFence + ' for update)']) +
-      'select epoch::text as fence_epoch from staging_campaign.fence where ' + exactFence + '\n\\gset\n' +
-      check('campaign_abort_drain_unproven',['staging_campaign.attest_drain((select epoch from staging_campaign.fence))']);
-    after = check('campaign_abort_postcondition_failed',[window, unchanged, absent, originalRoutines, token]);
-    success = 'CAMPAIGN_HOLD_ABORTED';
+    const fenceLocked='exists(select 1 from staging_campaign.fence where ' + exactFence + ' for update)';
+    const attest=check('campaign_drain_unproven',['staging_campaign.attest_drain((select epoch from staging_campaign.fence where singleton))']);
+    if (op.type === 'drain') {
+      assert.equal(attestHash,'425c5647bea0683e4fa12d016070920d3ec4d0df46924c1aac4f74ad79dbb95e');
+      original = '\nbegin;\ncommit;\n';
+      before = guard + check('campaign_drain_setup_changed',[suffixAbsent,pinnedAttest,fenceLocked]) + attest;
+      after = check('campaign_drain_postcondition_failed',[window,unchanged,
+        'exists(select 1 from staging_campaign.fence where ' + exactFence + ' and drained_at is not null)']);
+      success = 'CAMPAIGN_DRAIN_RECORDED';
+    } else {
+      original = abort;
+      before = guard + check('campaign_abort_setup_changed',[suffixAbsent,pinnedAttest,
+        'exists(select 1 from staging_campaign.fence where ' + exactFence + ' for update)']) +
+        'select epoch::text as fence_epoch from staging_campaign.fence where ' + exactFence + '\n\\gset\n' +
+        check('campaign_abort_drain_unproven',['staging_campaign.attest_drain((select epoch from staging_campaign.fence))']);
+      after = check('campaign_abort_postcondition_failed',[window, unchanged, absent, originalRoutines, token]);
+      success = 'CAMPAIGN_HOLD_ABORTED';
+    }
   }
   assert.equal(original.split('\nbegin;\n').length,2);
   assert(original.endsWith('\ncommit;\n'));

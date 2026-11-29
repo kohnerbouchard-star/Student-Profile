@@ -8,6 +8,9 @@ export const workflow = '.github/workflows/staging-campaign-hold-write.yml';
 export const operationPath = 'scripts/operations/staging-campaign-hold-admission/operation.json';
 export const detachHead = 'cc070eaad8691f453a1c133a49d47e8bbcf9eb9e';
 export const parent = '531cf3cc0851f6e871083454c73de5bb68ed98b1';
+export const hostedInstallHead = '4438436e374a20f90ec2a773d3152b9038ac4842';
+export const hostedInstallRun = '46251841513';
+const hostedInstallJob = 141311680252;
 export const repo = 'kohnerbouchard-star/Student-Profile';
 export const repoId = 1264495890;
 export const owner = 287640607;
@@ -29,6 +32,7 @@ const inverseJob = 139733840434;
 const inverseHead = '2e91c85a5e8b44f0643387724ab7122d43b9213c';
 const folder = 'scripts/operations/staging-campaign-hold-admission/';
 export const bootstrapPaths = ['authority.mjs','post-detach-lineage.test.mjs'].map(name => folder + name).sort();
+export const drainBootstrapPaths = ['authority.mjs','packet.mjs','post-detach-lineage.test.mjs'].map(name => folder + name).sort();
 export const sha = value => createHash('sha256').update(value).digest('hex');
 const headPattern = /^[a-f0-9]{40}$/;
 const runPattern = /^[1-9][0-9]*$/;
@@ -48,9 +52,9 @@ function time(value) {
 }
 
 export function validateOperation(op, now = Date.now(), historical = false) {
-  assert(['install','abort'].includes(op.type));
+  assert(['install','drain','abort'].includes(op.type));
   keys(op, 'schemaVersion type projectRef scope ledgerSha256 recovery runtime maintenance inverse' +
-    (op.type === 'abort' ? ' installHead installRunId heldEpochSha256' : ''));
+    (op.type !== 'install' ? ' installHead installRunId heldEpochSha256' : ''));
   assert.equal(op.schemaVersion,1);
   assert.equal(op.projectRef,stageRef);
   assert.equal(op.scope,'campaign-only-pre-suffix');
@@ -79,10 +83,15 @@ export function validateOperation(op, now = Date.now(), historical = false) {
   keys(inverse,'blob testedRunId');
   assert.equal(inverse.blob,inverseBlob);
   assert.equal(inverse.testedRunId,exactInverseRun);
-  if (op.type === 'abort') {
+  if (op.type !== 'install') {
     assert.match(op.installHead,headPattern);
     assert.match(op.installRunId,runPattern);
     digest(op.heldEpochSha256);
+    if (op.type === 'drain') {
+      assert.equal(op.installHead,hostedInstallHead);
+      assert.equal(op.installRunId,hostedInstallRun);
+      assert(end-start<=30*60_000);
+    }
   }
 }
 
@@ -99,11 +108,32 @@ export function validateAppend(op, event, git, head) {
     assert.deepEqual(changes(event.before,head),[operationPath]);
     return;
   }
-  assert.equal(event.before,op.installHead);
+  const exactDrainBootstrap = tip => {
+    assert.equal(op.installHead,hostedInstallHead);
+    assert.equal(op.installRunId,hostedInstallRun);
+    assert.match(tip,headPattern);
+    assert.equal(git('show','-s','--format=%P',tip),op.installHead);
+    assert.deepEqual(changes(op.installHead,tip),drainBootstrapPaths);
+  };
+  if (op.type === 'drain') exactDrainBootstrap(event.before);
+  else if (event.before !== op.installHead) {
+    // Preserve the original pre-suffix inverse after this bounded operation,
+    // including if its protected job failed before recording the witness.
+    const extension = git('show','-s','--format=%P',event.before);
+    if (extension === op.installHead) exactDrainBootstrap(event.before);
+    else {
+      exactDrainBootstrap(extension);
+      assert.deepEqual(changes(extension,event.before),[operationPath]);
+      const previous=JSON.parse(git('show',event.before + ':' + operationPath));
+      validateOperation(previous,Date.now(),true);
+      assert.equal(previous.type,'drain');
+      for (const field of ['installHead','installRunId','heldEpochSha256']) assert.equal(previous[field],op[field]);
+    }
+  }
   const bootstrap = git('show','-s','--format=%P',op.installHead);
   exactBootstrap(bootstrap);
   assert.deepEqual(changes(bootstrap,op.installHead),[operationPath]);
-  assert.deepEqual(changes(op.installHead,head),[operationPath]);
+  assert.deepEqual(changes(event.before,head),[operationPath]);
   const original = JSON.parse(git('show',op.installHead + ':' + operationPath));
   assert.equal(original.type,'install');
   validateOperation(original,Date.now(),true);
@@ -206,12 +236,12 @@ export async function verifyReview({ op, bytes, head, env, root }) {
     if (path === selected) assert.equal(response.headers.get('link'),null);
     return response.json();
   };
-  const [environment, liveBranch, rules, branchPolicies, reviews, qualification, job, prior, detachRun, detachJob] = await Promise.all([
+  const [environment, liveBranch, rules, branchPolicies, reviews, qualification, job, prior, detachRun, detachJob, installOperate] = await Promise.all([
     get('environments/staging'),get('branches/' + branchPath),get('rules/branches/' + branchPath),
     get(selected),get('actions/runs/' + runId + '/approvals'),
     get('actions/runs/' + exactInverseRun),get('actions/jobs/' + inverseJob),
-    op.type === 'abort' ? get('actions/runs/' + op.installRunId) : null,
-    get('actions/runs/46227273231'), get('actions/jobs/141235122562'),
+    op.type !== 'install' ? get('actions/runs/' + op.installRunId) : null,
+    get('actions/runs/46227273231'), get('actions/jobs/141235122562'), op.type === 'drain' ? get('actions/jobs/' + hostedInstallJob) : null,
   ]);
   validateDetachRun(detachRun,detachJob);
   assert.equal(qualification.id,Number(exactInverseRun));
@@ -237,6 +267,16 @@ export async function verifyReview({ op, bytes, head, env, root }) {
     assert.equal(prior.run_attempt,1);
     assert.equal(prior.status,'completed');
     assert(['success','failure','cancelled','timed_out'].includes(prior.conclusion));
+  }
+  if (op.type === 'drain') {
+    assert.equal(prior.conclusion,'success');
+    assert.equal(installOperate.id,hostedInstallJob);
+    assert.equal(installOperate.run_id,prior.id);
+    assert.equal(installOperate.head_sha,op.installHead);
+    assert.equal(installOperate.name,'operate');
+    assert.equal(installOperate.conclusion,'success');
+    for (const name of ['Verify native owner approval for exact evidence and operation','Run the exact staging Campaign operation'])
+      assert(installOperate.steps?.some(step=>step.name===name&&step.conclusion==='success'));
   }
   const comment = campaignWriteComment({ op, operationSha256:sha(bytes), head, runId, environment,
     branch:liveBranch, rules, branchPolicies, workflowSha256:sha(readFileSync(root + workflow)) });
