@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "type": "install",
+  "type": "drain",
   "projectRef": "eecvbssdvarfcykcfrny",
   "scope": "campaign-only-pre-suffix",
   "ledgerSha256": "abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312",
@@ -27,12 +27,15 @@
     "preservedPackageSha256": "891f341eac79cec5aab2ff4300911cbf8d1f600f53898955bb044f2201304c41"
   },
   "maintenance": {
-    "startsAt": "2026-11-29T10:20:26.642Z",
-    "endsAt": "2026-11-29T10:50:26.642Z",
-    "approvalEvidenceSha256": "752b273c8d75701fb0d903181b18141c770c7c0fd4d70e3984ccb3912d91edf5"
+    "startsAt": "2026-11-29T11:47:15.008Z",
+    "endsAt": "2026-11-29T12:17:15.008Z",
+    "approvalEvidenceSha256": "9efd60626f28f52e20549e2d99b1a3896cc21f931710da495ec460d699ff5e0b"
   },
   "inverse": {
     "blob": "7f46cdd2b27b101c01b383df208ed6ac2086070c",
     "testedRunId": "45768104640"
-  }
+  },
+  "installHead": "4438436e374a20f90ec2a773d3152b9038ac4842",
+  "installRunId": "46251841513",
+  "heldEpochSha256": "c3f00c58a9d2e948c0b7c4fc6d03fa6d9bf8cc20031e3353b527b089117b1e54"
 }
