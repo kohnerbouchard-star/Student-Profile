@@ -7,7 +7,7 @@ import { stageRef } from './packet.mjs';
 
 export const workflow = '.github/workflows/staging-campaign-hold-write.yml';
 export const operationPath = 'scripts/operations/staging-campaign-hold-admission/operation.json';
-export const parent = 'a4f4bdb236ecc87c777fb8af236f62f737810f48';
+export const parent = 'cc070eaad8691f453a1c133a49d47e8bbcf9eb9e';
 export const repo = 'kohnerbouchard-star/Student-Profile';
 export const repoId = 1264495890;
 export const owner = 287640607;
@@ -28,10 +28,7 @@ const exactInverseRun = '45768104640';
 const inverseJob = 139733840434;
 const inverseHead = '2e91c85a5e8b44f0643387724ab7122d43b9213c';
 const folder = 'scripts/operations/staging-campaign-hold-admission/';
-export const initialPaths = [
-  workflow, 'docs/roadmaps/econovaria-beta-completion-roadmap-v1.md',
-  ...['abort-before-suffix.sql','authority.mjs','install.sql','operation.json','packet.mjs','run.mjs'].map(name => folder + name),
-];
+export const bootstrapPaths = [workflow, ...['authority.mjs','post-detach-lineage.test.mjs'].map(name => folder + name)].sort();
 export const sha = value => createHash('sha256').update(value).digest('hex');
 const headPattern = /^[a-f0-9]{40}$/;
 const runPattern = /^[1-9][0-9]*$/;
@@ -92,14 +89,20 @@ export function validateOperation(op, now = Date.now(), historical = false) {
 export function validateAppend(op, event, git, head) {
   assert.equal(git('show','-s','--format=%P',head),event.before);
   const changes = (base, tip) => git('diff','--name-only',base,tip).split('\n').sort();
+  const exactBootstrap = bootstrap => {
+    assert.match(bootstrap,headPattern);
+    assert.equal(git('show','-s','--format=%P',bootstrap),parent);
+    assert.deepEqual(changes(parent,bootstrap),bootstrapPaths);
+  };
   if (op.type === 'install') {
-    assert.equal(event.before,parent);
-    assert.deepEqual(changes(parent,head),initialPaths);
+    exactBootstrap(event.before);
+    assert.deepEqual(changes(event.before,head),[operationPath]);
     return;
   }
   assert.equal(event.before,op.installHead);
-  assert.equal(git('show','-s','--format=%P',op.installHead),parent);
-  assert.deepEqual(changes(parent,op.installHead),initialPaths);
+  const bootstrap = git('show','-s','--format=%P',op.installHead);
+  exactBootstrap(bootstrap);
+  assert.deepEqual(changes(bootstrap,op.installHead),[operationPath]);
   assert.deepEqual(changes(op.installHead,head),[operationPath]);
   const original = JSON.parse(git('show',op.installHead + ':' + operationPath));
   assert.equal(original.type,'install');
@@ -107,6 +110,28 @@ export function validateAppend(op, event, git, head) {
   assert.deepEqual(original.recovery,op.recovery);
   for (const field of ['deploymentId','version','sourceSha256','configSha256','preservedPackageSha256']) {
     assert.equal(original.runtime[field],op.runtime[field]);
+  }
+}
+
+export function validateDetachRun(run, job) {
+  assert.equal(run.id,46227273231);
+  assert.equal(run.head_sha,parent);
+  assert.equal(run.head_branch,branch);
+  assert.equal(run.repository?.id,repoId);
+  assert.equal(run.actor?.id,owner);
+  assert.equal(run.event,'push');
+  assert.equal(run.run_attempt,1);
+  assert.equal(run.path,'.github/workflows/staging-business-attachment.yml');
+  assert.equal(run.status,'completed');
+  assert.equal(run.conclusion,'success');
+  assert.equal(job.id,141235122562);
+  assert.equal(job.run_id,run.id);
+  assert.equal(job.head_sha,parent);
+  assert.equal(job.name,'operate');
+  assert.equal(job.status,'completed');
+  assert.equal(job.conclusion,'success');
+  for (const name of ['Verify native staging owner approval and exact evidence','Apply one open Business attachment phase']) {
+    assert(job.steps?.some(step=>step.name===name&&step.conclusion==='success'));
   }
 }
 
@@ -132,12 +157,14 @@ export async function verifyReview({ op, bytes, head, env, root }) {
     if (path === selected) assert.equal(response.headers.get('link'),null);
     return response.json();
   };
-  const [environment, liveBranch, rules, branchPolicies, reviews, qualification, job, prior] = await Promise.all([
+  const [environment, liveBranch, rules, branchPolicies, reviews, qualification, job, prior, detachRun, detachJob] = await Promise.all([
     get('environments/staging'),get('branches/' + branchPath),get('rules/branches/' + branchPath),
     get(selected),get('actions/runs/' + runId + '/approvals'),
     get('actions/runs/' + exactInverseRun),get('actions/jobs/' + inverseJob),
     op.type === 'abort' ? get('actions/runs/' + op.installRunId) : null,
+    get('actions/runs/46227273231'), get('actions/jobs/141235122562'),
   ]);
+  validateDetachRun(detachRun,detachJob);
   assert.equal(qualification.id,Number(exactInverseRun));
   assert.equal(qualification.head_sha,inverseHead);
   assert.equal(qualification.repository?.id,repoId);
