@@ -9,6 +9,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "ops/econovaria-verify-shadow-20261127": false,
       "main": false,
       "release/production": true,
       "ops/econovaria-git-native-domain-activation-20260813": false,

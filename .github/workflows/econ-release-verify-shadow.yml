@@ -1,0 +1,198 @@
+name: Econovaria Verify shadow
+
+on:
+  push:
+    branches: ['ops/econovaria-verify-shadow-20261127']
+
+permissions: {}
+
+jobs:
+  source:
+    name: Shadow source identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      source: ${{ steps.range.outputs.source }}
+      base: ${{ steps.range.outputs.base }}
+    steps:
+      - name: Fetch exact public candidate on the Verify-only ref
+        env:
+          EXPECTED_TIP: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'kohnerbouchard-star/Student-Profile'
+          test "$GITHUB_REF" = 'refs/heads/ops/econovaria-verify-shadow-20261127'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
+          git init -q .
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
+          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
+          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
+          git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
+      - id: range
+        run: |
+          printf '%s\n' 'source=b8e72127a08a41c2bcd95bb8aef7771e53d7a022' 'base=3b4d70093b15d178ecb343d964b0f441de4fe042' >> "$GITHUB_OUTPUT"
+
+  application:
+    name: Verify application and release controls
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Fetch exact public candidate on the Verify-only ref
+        env:
+          EXPECTED_TIP: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'kohnerbouchard-star/Student-Profile'
+          test "$GITHUB_REF" = 'refs/heads/ops/econovaria-verify-shadow-20261127'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
+          git init -q .
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
+          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
+          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
+          git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22.23.1
+          package-manager-cache: false
+      - run: npm install --global npm@10.9.8
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.3
+      - run: npm ci
+      - run: npm --prefix backend ci
+      - run: npm --prefix player-terminal ci
+      - run: npm test
+      - run: npm --prefix backend run typecheck:all
+      - run: npm --prefix backend run smoke
+      - run: npm --prefix player-terminal run verify
+      - name: Check the held 15-file compiler and recovery boundary
+        run: node --test tools/econ-release/test_writer_exception.mjs
+      - name: Install native release test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes postgresql-17 python3-psycopg2 python3-yaml
+          /usr/lib/postgresql/17/bin/postgres --version
+      - name: Test the release entry points
+        env:
+          PG_TEST_BIN: /usr/lib/postgresql/17/bin
+        run: /usr/bin/python3 -m unittest discover -s tools/econ-release -p 'test_*.py' -v
+
+  replay:
+    name: Verify disposable database replay
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch exact public candidate on the Verify-only ref
+        env:
+          EXPECTED_TIP: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'kohnerbouchard-star/Student-Profile'
+          test "$GITHUB_REF" = 'refs/heads/ops/econovaria-verify-shadow-20261127'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
+          git init -q .
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
+          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
+          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
+          git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 22.23.1
+          package-manager-cache: false
+      - run: npm install --global npm@10.9.8
+      - run: npm ci
+      - run: npm run audit:migrations
+      - run: bash tools/econ-release/replay.sh
+
+  package:
+    name: Build and check package
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      package_id: ${{ steps.build.outputs.package_id }}
+    steps:
+      - name: Fetch exact public candidate on the Verify-only ref
+        env:
+          EXPECTED_TIP: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'kohnerbouchard-star/Student-Profile'
+          test "$GITHUB_REF" = 'refs/heads/ops/econovaria-verify-shadow-20261127'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
+          git init -q .
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
+          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
+          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
+          git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
+      - id: build
+        env:
+          SOURCE: ${{ needs.source.outputs.source }}
+          BASE: ${{ needs.source.outputs.base }}
+        run: |
+          package_id=$(python3 tools/econ-release/package.py build --source "$SOURCE" --base "$BASE" --output "$RUNNER_TEMP/release.tar")
+          [[ $package_id =~ ^[a-f0-9]{64}$ ]]
+          python3 tools/econ-release/package.py check --source "$SOURCE" --base "$BASE" --input "$RUNNER_TEMP/release.tar" --package-id "$package_id"
+          echo "package_id=$package_id" >> "$GITHUB_OUTPUT"
+  parity:
+    name: Shadow workflow inventory
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact public candidate on the Verify-only ref
+        env:
+          EXPECTED_TIP: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'kohnerbouchard-star/Student-Profile'
+          test "$GITHUB_REF" = 'refs/heads/ops/econovaria-verify-shadow-20261127'
+          test "$GITHUB_EVENT_NAME" = 'push'
+          [[ "$EXPECTED_TIP" =~ ^[0-9a-f]{40}$ ]]
+          git init -q .
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= fetch --quiet --no-tags --filter=blob:none https://github.com/kohnerbouchard-star/Student-Profile.git "refs/heads/ops/econovaria-verify-shadow-20261127"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_TIP"
+          test "$(git rev-parse FETCH_HEAD^)" = 'b8e72127a08a41c2bcd95bb8aef7771e53d7a022'
+          test "$(git rev-parse FETCH_HEAD^^)" = '3b4d70093b15d178ecb343d964b0f441de4fe042'
+          test "$(git rev-parse b8e72127a08a41c2bcd95bb8aef7771e53d7a022^{tree})" = '737fe95bf6843945650e4ae5dc1c1d32fcf4a73d'
+          git checkout --quiet --detach b8e72127a08a41c2bcd95bb8aef7771e53d7a022
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes python3-yaml
+          /usr/bin/python3 tools/econ-release/cutover_parity.py --repo . --matrix tools/econ-release/cutover-matrix.csv
+
+  required:
+    name: Econovaria Verify shadow result
+    needs: [source, application, replay, package, parity]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+          CANCELLED: ${{ cancelled() }}
+        run: |
+          python3 - <<'PYRESULT'
+          import json, os
+          expected = {'source', 'application', 'replay', 'package', 'parity'}
+          results = json.loads(os.environ['RESULTS'])
+          if os.environ['CANCELLED'] != 'false' or set(results) != expected:
+              raise SystemExit('Incomplete or cancelled shadow run')
+          failed = [name for name in sorted(expected) if results[name]['result'] != 'success']
+          if failed:
+              raise SystemExit('Unsuccessful shadow jobs: ' + ', '.join(failed))
+          PYRESULT
