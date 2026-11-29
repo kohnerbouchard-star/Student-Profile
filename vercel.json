@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "release/candidate": false,
       "release/production": true,
       "ops/econovaria-git-native-domain-activation-20260813": false,
       "ops/staging-runtime-identity-attribution-20261126": false,

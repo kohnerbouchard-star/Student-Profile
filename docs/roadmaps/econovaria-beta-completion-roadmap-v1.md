@@ -21,6 +21,26 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
+### REF-032 / OPS-STAGE-001 — Econovaria release-system replacement (2026-11-27)
+
+`IN_PROGRESS` on local `chore/econovaria-release-cutover-20261127` from hosted main
+`3b4d70093b15d178ecb343d964b0f441de4fe042`. The separate read-only Verify,
+staging request, and production promotion controls live under
+`.github/workflows/econ-release-*.yml` and `tools/econ-release/`. The staging
+exception retains the reviewed compiler and protected recovery source in
+`scripts/operations/`. Existing scope owners #1064, #1065, #1066, #1068,
+#1069, #731 and #735 retain their respective responsibilities. The current
+15 SQL files and the reserved Business rollback carrier retain their original
+bytes and lineage. The staging target still requires authentic v20 settlement,
+a compatible recovery disposition, exact locked cleanup predicates and a real
+issued writer permit. No qualifying hosted run or release PR exists for this
+candidate. The owner-side rules export and independently verified single
+publisher are required for the switch. Next, qualify the assembled source on
+the protected substrate, then reconcile hosted check coverage and publisher
+ownership before a reviewed switch. [Implementation, tests and operating
+limits](../operations/econovaria-release-cutover.md).
+
+
 Serial merge checkpoint (2026-11-18): Market summaries #1014 merged as `e22591309f0b5730f581157c5a239368bc05c121`, tree identical to qualified `d4b45c37`, after25 workflows/48 active jobs and CodeQL passed. Contracts #1013 postmerge finished18 successes/five guarded skips including provider success. Existing Portfolio disclosure owner #1015 normally integrates this actual main, preserving all predecessor capabilities and their verification registrations. Portfolio return/unavailable behavior stays unchanged from qualified `aa717028`; independent review and full fresh exact-head qualification remain mandatory. Earlier draft/pending records are historical. Backend #1009 and live quota-dependent acceptance remain held, autofocus correction remains separate, no manual deployment or broad T048 completion claim.
 
 Serial merge checkpoint (2026-11-18): Contracts empty-status navigation #1013 merged as `9d0518906f4f5746b87a5cc179922145b29d767e`, tree identical to qualified `32bb59b5`, after25 workflow families/47 active jobs and CodeQL passed. Inventory #1012 postmerge finished18 successes/five guarded skips including provider success. Existing Market summary owner #1014 normally integrates this actual main; all preceding source/tests/authorities and honest loaded-only volume/missing-vs-zero behavior remain preserved. Independently review/requalify the new union, including corrected Stock funding workflow identities, before another merge. Earlier pending records are historical; backend #1009 stays held, no deployment/live acceptance claim.
