@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {bootstrapPaths, operationPath, parent, validateAppend, validateDetachRun, validateOperation} from './authority.mjs';
+import {bootstrapPaths, campaignWriteComment, detachHead, operationPath, parent, validateAppend, validateDetachRun, validateOperation} from './authority.mjs';
 import {renderOperationSql} from './packet.mjs';
 
 const old = JSON.parse(readFileSync(new URL('./operation.json', import.meta.url),'utf8'));
@@ -39,10 +39,10 @@ test('old operation remains expired; render is fixed staging-only and still uses
 });
 
 test('the detach proof requires exact owner approval and committed job success',()=>{
-  const run={id:46227273231,head_sha:parent,head_branch:'chore/staging-suffix-permission-preflight-20261126',
+  const run={id:46227273231,head_sha:detachHead,head_branch:'chore/staging-suffix-permission-preflight-20261126',
     repository:{id:1264495890},actor:{id:287640607},event:'push',run_attempt:1,
     path:'.github/workflows/staging-business-attachment.yml',status:'completed',conclusion:'success'};
-  const job={id:141235122562,run_id:run.id,head_sha:parent,name:'operate',status:'completed',conclusion:'success',
+  const job={id:141235122562,run_id:run.id,head_sha:detachHead,name:'operate',status:'completed',conclusion:'success',
     steps:['Verify native staging owner approval and exact evidence','Apply one open Business attachment phase']
       .map(name=>({name,conclusion:'success'}))};
   validateDetachRun(run,job);
@@ -50,4 +50,21 @@ test('the detach proof requires exact owner approval and committed job success',
   assert.throws(()=>validateDetachRun({...run,head_sha:installed},job));
   assert.throws(()=>validateDetachRun(run,{...job,steps:job.steps.slice(0,1)}));
   assert.throws(()=>validateDetachRun(run,{...job,conclusion:'failure'}));
+});
+
+test('review binds every one of the three exact staging branches and retains the native owner policy',()=>{
+ const branch={name:'chore/staging-suffix-permission-preflight-20261126',commit:{sha:installed},protected:true};
+ const environment={id:18428073637,name:'staging',deployment_branch_policy:{protected_branches:false,custom_branch_policies:true},
+  protection_rules:[{type:'required_reviewers',prevent_self_review:false,reviewers:[{type:'User',reviewer:{id:287640607}}]}]};
+ const branchPolicies={total_count:3,branch_policies:[branch.name,'main','release/candidate'].map((name,i)=>({name,id:i+1,type:'branch'}))};
+ const args={op:install,operationSha256:'f'.repeat(64),head:installed,workflowSha256:'e'.repeat(64),runId:'123',
+  environment,branch,rules:[],branchPolicies};
+ const comment=campaignWriteComment(args);
+ assert.match(comment,/^econovaria-staging-campaign-write-owner-reviewed-v2 123 /);
+ const drift=structuredClone(branchPolicies); drift.branch_policies[2].name='release/*';
+ assert.throws(()=>campaignWriteComment({...args,branchPolicies:drift}));
+ assert.throws(()=>campaignWriteComment({...args,environment:{...environment,protection_rules:[]}}));
+ assert.throws(()=>campaignWriteComment({...args,branch:{...branch,protected:false}}));
+ const changedIds=structuredClone(branchPolicies);changedIds.branch_policies[2].id=99;
+ assert.notEqual(campaignWriteComment({...args,branchPolicies:changedIds}),comment);
 });

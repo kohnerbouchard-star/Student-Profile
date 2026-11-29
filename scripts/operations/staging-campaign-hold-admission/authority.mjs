@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { approvalComment } from '../staging-suffix-permission-preflight/run.mjs';
 import { stageRef } from './packet.mjs';
 
 export const workflow = '.github/workflows/staging-campaign-hold-write.yml';
 export const operationPath = 'scripts/operations/staging-campaign-hold-admission/operation.json';
-export const parent = 'cc070eaad8691f453a1c133a49d47e8bbcf9eb9e';
+export const detachHead = 'cc070eaad8691f453a1c133a49d47e8bbcf9eb9e';
+export const parent = '531cf3cc0851f6e871083454c73de5bb68ed98b1';
 export const repo = 'kohnerbouchard-star/Student-Profile';
 export const repoId = 1264495890;
 export const owner = 287640607;
@@ -28,7 +28,7 @@ const exactInverseRun = '45768104640';
 const inverseJob = 139733840434;
 const inverseHead = '2e91c85a5e8b44f0643387724ab7122d43b9213c';
 const folder = 'scripts/operations/staging-campaign-hold-admission/';
-export const bootstrapPaths = [workflow, ...['authority.mjs','post-detach-lineage.test.mjs'].map(name => folder + name)].sort();
+export const bootstrapPaths = ['authority.mjs','post-detach-lineage.test.mjs'].map(name => folder + name).sort();
 export const sha = value => createHash('sha256').update(value).digest('hex');
 const headPattern = /^[a-f0-9]{40}$/;
 const runPattern = /^[1-9][0-9]*$/;
@@ -115,7 +115,7 @@ export function validateAppend(op, event, git, head) {
 
 export function validateDetachRun(run, job) {
   assert.equal(run.id,46227273231);
-  assert.equal(run.head_sha,parent);
+  assert.equal(run.head_sha,detachHead);
   assert.equal(run.head_branch,branch);
   assert.equal(run.repository?.id,repoId);
   assert.equal(run.actor?.id,owner);
@@ -126,13 +126,62 @@ export function validateDetachRun(run, job) {
   assert.equal(run.conclusion,'success');
   assert.equal(job.id,141235122562);
   assert.equal(job.run_id,run.id);
-  assert.equal(job.head_sha,parent);
+  assert.equal(job.head_sha,detachHead);
   assert.equal(job.name,'operate');
   assert.equal(job.status,'completed');
   assert.equal(job.conclusion,'success');
   for (const name of ['Verify native staging owner approval and exact evidence','Apply one open Business attachment phase']) {
     assert(job.steps?.some(step=>step.name===name&&step.conclusion==='success'));
   }
+}
+
+function sortKeys(value) {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value && typeof value === 'object') return Object.fromEntries(
+    Object.keys(value).sort().map(key => [key, sortKeys(value[key])]));
+  return value;
+}
+
+function approvalComment({ head, workflowSha256, runId, environment, branch, rules, branchPolicies }) {
+  assert.match(head, /^[a-f0-9]{40}$/);
+  assert.match(workflowSha256, /^[a-f0-9]{64}$/);
+  assert.match(runId, /^[1-9][0-9]*$/);
+  assert.equal(environment.id, stagingId);
+  assert.equal(environment.name, 'staging');
+  const policy = environment.deployment_branch_policy;
+  assert.equal(policy?.protected_branches, false);
+  assert.equal(policy.custom_branch_policies, true);
+  const branchName = ref.slice('refs/heads/'.length);
+  assert.equal(branch.name, branchName);
+  assert.equal(branchPolicies?.total_count, 3);
+  const entries = branchPolicies.branch_policies;
+  assert(Array.isArray(entries) && entries.length === 3);
+  assert(entries.every(entry => entry?.type === 'branch' && Number.isSafeInteger(entry.id) && entry.id > 0));
+  assert.equal(new Set(entries.map(entry => entry.id)).size, 3);
+  const allowedBranches = [branchName, 'main', 'release/candidate'];
+  assert.deepEqual(entries.map(entry => entry.name).sort(), allowedBranches);
+  const selectedBranches = allowedBranches.map(name => {
+    const { id, type } = entries.find(entry => entry.name === name);
+    return { id, name, type };
+  });
+  assert.equal(branch.commit?.sha, head);
+  assert.equal(branch.protected, true);
+  assert(Array.isArray(rules));
+  const reviewers = environment.protection_rules.filter(rule => rule.type === 'required_reviewers');
+  assert.equal(reviewers.length, 1);
+  assert.equal(reviewers[0].prevent_self_review, false);
+  assert(reviewers[0].reviewers.some(row => row.type === 'User' && row.reviewer?.id === owner));
+  const policySha256 = sha(JSON.stringify(sortKeys({
+    environmentId: environment.id, branchName: branch.name, protected: branch.protected,
+    branchProtection: branch.protection, activeRules: rules, policy, selectedBranches,
+    adminBypass: environment.can_admins_bypass,
+    environmentRules: environment.protection_rules.map(rule => ({
+      id: rule.id, type: rule.type, wait: rule.wait_timer, preventSelfReview: rule.prevent_self_review,
+      reviewers: rule.reviewers?.map(row => [row.type, row.reviewer?.id]),
+    })),
+  })));
+  // The owner records this exact line only after the independent operator reviews these facts.
+  return [ 'econovaria-staging-preflight-root-reviewed-v1', runId, head, workflowSha256, policySha256 ].join(' ');
 }
 
 export function campaignWriteComment({ op, operationSha256, ...facts }) {
