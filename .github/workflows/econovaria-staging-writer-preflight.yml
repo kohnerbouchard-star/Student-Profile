@@ -1,0 +1,36 @@
+name: Econovaria staging writer preflight
+on:
+  push:
+    branches: [release/candidate]
+    paths: [.github/release-requests/staging-writer-preflight.json]
+permissions:
+  contents: read
+concurrency:
+  group: econovaria-staging-release
+  cancel-in-progress: false
+jobs:
+  admit:
+    if: github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' && github.ref_protected && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - run: node tools/econ-release/staging-cutover/writer-preflight.mjs admit
+  inspect:
+    needs: admit
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - run: node tools/econ-release/staging-cutover/writer-preflight.mjs inspect
+        env:
+          STAGING_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
