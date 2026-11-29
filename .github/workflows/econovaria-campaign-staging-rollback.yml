@@ -1,0 +1,42 @@
+name: Econovaria Campaign staging rollback check
+on:
+  push:
+    branches: [release/candidate]
+    paths: [.github/release-requests/staging-campaign-rollback-check.json]
+permissions:
+  contents: read
+concurrency:
+  group: econovaria-staging-release
+  cancel-in-progress: false
+jobs:
+  admit:
+    if: github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' && github.ref_protected && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - run: node tools/econ-release/staging-cutover/campaign-roundtrip.mjs admit
+  check-campaign:
+    needs: admit
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 531cf3cc0851f6e871083454c73de5bb68ed98b1
+          path: _campaign_source
+          persist-credentials: false
+      - run: node --test tools/econ-release/staging-cutover/campaign-roundtrip.check.mjs
+      - run: node tools/econ-release/staging-cutover/campaign-roundtrip.mjs probe
+        env:
+          STAGING_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
