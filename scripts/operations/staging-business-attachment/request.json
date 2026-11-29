@@ -1,14 +1,19 @@
 {
-  "action": "attach-open",
+  "action": "detach-open",
+  "attach": {
+    "head": "8f18124f40baddcbccc69de94a789ab52cf7ddcf",
+    "receiptSha256": "4666cea1d0bece88732086cc2d74a257f72e4b52a75913cd6418c5079e0e968d",
+    "runId": "45935607910"
+  },
   "bootstrapHead": "9cf72d54287c3039cf4496d16543a35300fac045",
-  "expectedParent": "9cf72d54287c3039cf4496d16543a35300fac045",
+  "expectedParent": "8f18124f40baddcbccc69de94a789ab52cf7ddcf",
   "ledgerSha256": "abe640a61ab112cafeeae89dd93c27e93796b7122680b94c1661ef092c7bc312",
   "maintenance": {
-    "endsAt": "2026-11-27T04:08:51.912Z",
-    "ownerEvidenceSha256": "ace34904650712c330bd780e9a84863996ed52e396b48da1416d2ac3757f4f57",
-    "startsAt": "2026-11-27T03:40:51.912Z"
+    "endsAt": "2026-11-29T05:29:42.399Z",
+    "ownerEvidenceSha256": "d47c52a4b97a0d8a06953ef605e67663c03605aa186ad9990109a10d4638f1aa",
+    "startsAt": "2026-11-29T05:00:42.399Z"
   },
-  "packetSha256": "58f2ecfb90c4f2ff95c76410c9188d41e7b5e02bfff4d599dbc933d8c6e70deb",
+  "packetSha256": "f746515b1e2aa8e3e90beb36b5e6cba7d9f25effc6ebadb394135d59000b5d50",
   "projectRef": "eecvbssdvarfcykcfrny",
   "schemaVersion": 1,
   "target": "staging-business-open-only"
