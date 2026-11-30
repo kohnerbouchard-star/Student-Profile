@@ -1,7 +1,7 @@
 {
-  "base": "b62f10ffda169fd6f884cc3a254c136fbd6b862d",
-  "reviewedDraftParent": "025b868f0b78761edd37105268a374fecb222540",
-  "derivation": "Existing draft synchronization against exact main. Preserves all prior check identities. Workflow predictions require GitHub observation before qualification. No branch push workflow matched. The exact Story branch disables Vercel Git deployments.",
+  "base": "3b4d70093b15d178ecb343d964b0f441de4fe042",
+  "reviewedDraftParent": "e57d843305b580703487ffbdf1b28ef878b20e2e",
+  "derivation": "Local reconciliation of draft #1004 with the specified main commit. The 21 changed paths select 44 pull-request workflows, 72 eligible job templates and 17 guarded templates. Database Replay uses the disposable Ubuntu 24.04 PR runner. The protected staging schema rehearsal requires manual dispatch. The Story branch selects zero push workflows and disables Vercel Git deployment. Hosted qualification applies only to the head each run tested.",
   "pairs": [
     {
       "job": "admin-api-check",
