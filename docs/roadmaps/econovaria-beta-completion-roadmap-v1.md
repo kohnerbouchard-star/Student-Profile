@@ -904,3 +904,89 @@ but could not complete without the locked Supabase SDK; the hosted
 repository-wide check remains required. No staging or live claim.
 Next: qualify this exact draft and its connected Marketplace checks
 before merging. Market and Player News follow as a separate tranche.
+
+### REF-032 / OPS-STAGE-001 — captured staging rehearsal controls (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, consolidated source-only owner
+`ops/staging-rehearsal-controls-20261125`, base `73ee21a9`. Reconstructs pinned
+repository purge registry/order fixtures only in the explicitly authorized,
+protected captured-staging disposable container; exact source/project, fresh local
+Docker identity, disconnected egress and Unix socket remain mandatory. Publishes
+only approved migration identities and allowlisted SQLSTATE diagnostics. Native
+PostgreSQL reproduces missing-registry P0001, proves exact 207/456/206 baseline
+controls and unchanged loan/graph migration success; exported-snapshot concurrency,
+exporter-loss and timeout tests also pass. Combined targeted/native/release-hold suite 45/45 on pinned Node 22.23.1, no skips. Read-only staging aggregate fingerprints match;
+no hosted rows copied. No historical migration, route, RPC, broad hold, apply
+control, hosted write, merge or dispatch change. Full corrected 15-suffix protected
+rehearsal remains NOT_RUN. See
+`docs/operations/evidence/staging-rehearsal-controls-v1/scope.md`.
+Next: source-only draft review and normal exact-head checks, then separately
+approved fresh exact-main protected rehearsal; apply remains blocked.
+
+PR1058 qualification follow-up: the initial exact head failed normal PR-bound
+Player authority and pre-disposable Roster runtime-equivalence. Add only the
+actual PR1058 exact-path authority/regression and repin unchanged integrated
+Roster roles to one public carrier. Preserve #1055's ordered 127 required / 76
+critical identities, verifier assertions and false production permissions. No
+workflow-filter, historical SQL or fixture/diagnostic behavior change. Source
+checks require fresh exact-head qualification; draft remains unmerged.
+
+### REF-032 / OPS-STAGE-001 — local pre-migration stage diagnostics (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY at held base `e6bf130c63`. Run 45700466251's
+pre-migration cause remains UNKNOWN; old P0001 evidence is not reused. Adds fixed
+enum stages, preserves primary failure through cleanup errors and projects fixed
+ledger error classes without private stderr/rows/captures. Direct Bash and actual
+shell synthetic reproduction prove a failed Docker inventory can be masked in a
+for-loop substitution; assigning inventory separately now fails closed. This
+local defect is not asserted as the historical cause. Existing authorization,
+source/project/network/socket guards and historical SQL remain intact. No hosted
+connection, publish, dispatch, merge or deployment. See
+`docs/operations/evidence/staging-premigration-stages-local-v1/review.md`.
+Next: parent review and independent source qualification before any new rehearsal.
+
+### REF-032 / OPS-STAGE-001 — local synthetic Docker PR smoke (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY on exact diagnostics candidate `cf27f96f6a`.
+Adds one same-repository PR-only step to existing Database Replay, with unchanged
+filters/permissions/live-shaped hold and unchanged protected staging authority.
+A unique empty synthetic stack must start, lose network egress, dump/restore only
+two tiny synthetic schemas/ledger and reject its own deterministic guard. No
+hosted inputs or actual migration history is used. Local command-plan contracts
+and native PostgreSQL dump/restore/guard run; actual Docker is unavailable locally
+and remains pending natural PR CI. No push, merge, dispatch or provider change.
+See `docs/operations/evidence/synthetic-docker-smoke-local-v1/review.md`.
+Next: parent review of checksum-verified local delivery; no full staging claim.
+
+### REF-032 / OPS-STAGE-001 — local bounded catalog diagnostics (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY on exact main `bc25df5d6d910b09c18574dafb0f00733ef1d5eb`, owner `ops/staging-runtime-catalog-diagnostics`. Adds fixed capped counts to exact schema/catalog comparator evidence and the protected sanitized artifact projection; no object/role names, values, SQL or private paths retained. Tests exercise the actual CLI and workflow projection with ownership, ACL/RLS, scheduler, managed topology and malformed inputs. Existing comparison exits, topology profile, immutable migrations, release/apply holds, credentials and cleanup remain unchanged. Parent-reported artifact 15079418291's actual runtime difference remains unknown; exit 2 still blocks the separate suffix apply candidate. See [scope, profile applicability and limits](../operations/evidence/staging-runtime-catalog-diagnostics-v1/scope.md). No hosted execution, push or dispatch. Next: independent source review and normal exact-head publication controls before a separately authorized fresh protected diagnostic run; no apply permission.
+
+PR1063 source publication: draft [#1063](https://github.com/kohnerbouchard-star/Student-Profile/pull/1063), public source `2e080db32a5f164966c71fbc5242b64977d34ede` (tree identical to local candidate). Actual-number authority retains all PR1062 check identities and adds jobs scheduled by this exact scope; all production/mutation/secret flags remain false. Complete public authority-inclusive carrier and coupled Roster pins precede final-head qualification. No merge, rerun, dispatch, hosted DB or apply authority. Status remains `IMPLEMENTED_NOT_MERGED`; fresh protected diagnostic and actual runtime mismatch remain unverified.
+
+### REF-032 / OPS-STAGE-001 — exact bounded runtime identity attribution (2026-11-26)
+
+LOCAL_ONLY on main b62f10ffda169fd6f884cc3a254c136fbd6b862d, continuing candidate
+fa01ad942eed08be07b9882e1f0bb145d17380e2. Protected run 45744262169's positional
+schema/cron counts do not establish differing identities. The protected artifact
+projection now verifies the same exact comparison inputs and records fixed
+profile-backed labels and unresolved counts. Real synthetic PostgreSQL exports
+reproduce 3/1 with distinct known and unresolved cases. The exact catalog apply
+gate, comparator, capture and 15 ordered historical suffix files are retained.
+See ../operations/evidence/runtime-identity-diagnostic-v1/scope.md. Next: review
+the source, obtain exact reviewed-main clean replay, then separately approve a
+fresh staging read-only run for actual attribution.
+
+### REF-032 / OPS-STAGE-001 — disposable runtime catalog fixture (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, local on `7c1a5a764dc`. Protected run 45771045313
+proved all 15 suffix executions and exact application schema/ACL parity. The
+runtime comparator found six missing repository scheduler tuples and one
+unidentified schema. Exact clean run 45770523085 confirms the six tuples and
+the CLI history namespace. The protected disposable fixture reconstructs both
+from reviewed source within one rollback-only transaction and uses the exact
+catalog query. PostgreSQL 17.12 with a scheduler metadata stand-in proved
+rollback, lost-session cleanup and strict rejection of unrelated drift.
+Next is the same-repository Database Replay PR smoke with native pg_cron,
+followed by a separately authorized, exact-main protected read-only rehearsal.
+The historical schema identity and live apply remain unverified.
