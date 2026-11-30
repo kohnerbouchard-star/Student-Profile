@@ -1,0 +1,77 @@
+name: Disposable Story FX Readiness Capsule
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/story-fx-readiness-capsule.yml'
+      - 'scripts/operations/story-fx-readiness/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: story-fx-readiness-capsule-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.repository == 'kohnerbouchard-star/Student-Profile' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'test/story-fx-readiness-capsule-20261130' &&
+      github.event.pull_request.base.sha == 'f3999266eef4634cbb9dcd6d23e1ee21ae68e7ee'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.3
+
+      - name: Bind exact tested capsule
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          node scripts/operations/story-fx-readiness/prepare.mjs check
+          node scripts/operations/story-fx-readiness/prepare.mjs fixture > "$RUNNER_TEMP/story-fx.sql"
+
+      - name: Run socket-free disposable PostgreSQL assertions
+        shell: bash
+        env:
+          IMAGE: ghcr.io/supabase/postgres@sha256:80d7b27c3e8d77cfa7226eee9508671796da214781ff15a35b3670d7ad5ee453
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$IMAGE"
+          test "$(docker image inspect --format '{{.Id}}' "$IMAGE")" = 'sha256:2d3ac69ad5c95d81458cc93a6cc6c31a98dfa00cd28f88a0a9358d315e1c357a'
+          docker run --pull never --platform linux/amd64 --rm --network none \
+            --cap-drop ALL --security-opt no-new-privileges --user postgres \
+            --entrypoint /bin/sh -i "$IMAGE" -euc '
+              p="$(mktemp -d)"
+              initdb -D "$p/data" --no-locale --auth=trust >/dev/null
+              postgres --single -D "$p/data" -j -c log_min_messages=notice -c plpgsql.check_asserts=on postgres
+            ' < "$RUNNER_TEMP/story-fx.sql" > "$RUNNER_TEMP/story-fx.log" 2>&1
+          ! grep -Eq 'ERROR:|FATAL:|PANIC:' "$RUNNER_TEMP/story-fx.log"
+          grep -q 'NOTICE:.*STORY_FX_READINESS_FIXTURE_PASS' "$RUNNER_TEMP/story-fx.log"
+          echo "STORY_FX_READINESS_FIXTURE_PASS (synthetic only)"
+
+      - name: Exercise Story caller overlay on the disposable checkout
+        run: |
+          node scripts/operations/story-fx-readiness/prepare.mjs overlay
+          cd backend
+          deno test --cached-only --config supabase/functions/deno.json --lock=supabase/functions/deno.lock --frozen \
+            src/domains/storylines/infrastructure/supabaseStoryEventExecutionRepository.test.ts \
+            src/domains/storylines/services/storylineRunnerLease.test.ts \
+            src/domains/storylines/services/storylineRunnerReplayIdentity.test.ts \
+            src/domains/storylines/server/stockTickStorylineRunner.test.ts

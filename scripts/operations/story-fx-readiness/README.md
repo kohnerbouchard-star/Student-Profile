@@ -1,0 +1,7 @@
+# Story FX readiness source-only capsule
+
+This draft holds the reviewed additive Story readiness RPC SQL and the matched caller overlay outside active source and the Supabase migration directory. It cannot activate a runtime or append to the frozen Stage 1 15-migration batch. Its exact-head GitHub job has read-only source permissions, no protected environment, and connects to no database. The job uses a pinned disposable image, no listener, no container network, and synthetic test records.
+
+Run prepare.mjs check at repository root to verify the exact reviewed base and digest-bound files. The fixture mode emits SQL for an isolated single-user PostgreSQL process. Overlay changes seven Story paths in a disposable checkout for local tests only. Do not use the capsule as a migration runner.
+
+Future approval and sequencing are separate. Review the readiness RPC and caller as a release pair and preserve historical release proof. First qualify and resolve the independent FX cutover timing correction, keep the frozen release authority explicit, apply and verify the additive RPC in staging with the protected writer route, then deploy and smoke the exact same caller overlay. Only a separate authorized production sequence can promote after staging passes. Old v1 remains backward-compatible but does not gate; verify old writer paths have been replaced before claiming the protection is active. A transition in readiness *after* claim remains governed by the canonical write-side guard, not an atomic release guarantee across domains.
