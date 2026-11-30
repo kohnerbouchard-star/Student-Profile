@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 208,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 144
@@ -92,7 +92,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 20,
+      "sourceFiles": 21,
       "publicBoundaryFiles": [
         "backend/src/domains/banking-fx/index.ts"
       ]
@@ -217,7 +217,7 @@
     {
       "name": "game-realtime",
       "layers": [],
-      "sourceFiles": 4,
+      "sourceFiles": 5,
       "publicBoundaryFiles": [
         "backend/src/domains/game-realtime/index.ts"
       ]
@@ -1894,7 +1894,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementReadModel.js",
+        "file": "admin/v2/src/routes/world-management/WorldReadValues.js",
         "markers": [
           "fallback"
         ]
@@ -2524,18 +2524,6 @@
         "file": "backend/supabase/functions/admin-api/worldRuntimeValidation.ts",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint-v2.ts",
-        "markers": [
-          "compatibilitytarget"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint.ts",
-        "markers": [
-          "compatibilitytarget"
         ]
       },
       {
