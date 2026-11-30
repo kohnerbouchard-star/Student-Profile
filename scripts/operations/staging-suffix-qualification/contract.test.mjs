@@ -67,7 +67,7 @@ test('runtime command boundary rejects dispatch, deployment, linking and externa
 
 test('exact publication branch alone is excluded from Vercel, all other base config preserved',()=>{
  const current=JSON.parse(readFileSync('vercel.json'));
- const original=JSON.parse(execFileSync('git',['show','b62f10ffda169fd6f884cc3a254c136fbd6b862d:vercel.json'],{encoding:'utf8'}));
+ const original=JSON.parse(execFileSync('git',['show','a8ab95b7a452328995365e6e2dffc0e4c9c3f46f:vercel.json'],{encoding:'utf8'}));
  assert.equal(current.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126'],false);
  assert.equal(current.git.deploymentEnabled['release/production'],true);
  delete current.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126'];assert.deepEqual(current,original);
