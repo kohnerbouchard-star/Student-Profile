@@ -1106,3 +1106,11 @@ roadmap and the integrated Roster source pins require reconciliation. No SQL,
 RPC, backend, migration, or deployment changes. The old 40-player connected
 run recorded one Dashboard HTTP 500. Qualification requires a fresh passing
 connected run and pinned Treasury browser tests on the reconciled head.
+
+### REF-046c / OPS-STAGE-001 — Campaign served worker and exact Roster pins (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED` in [draft PR #1065](https://github.com/kohnerbouchard-star/Student-Profile/pull/1065), on main `b62f10ffda169fd6f884cc3a254c136fbd6b862d`. The unchanged Campaign entrypoint, frozen SDK graph and v2 acknowledgement migration `20261009000000` passed disposable PostgREST completion, failure, stale generation and idempotent retry in [Campaign run 45762803479](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/45762803479) at `358d2d3171383f94ac5747fac1b3b72caf15c886`. The native test archive SHA-256 is `8ce8b132441729627b2616c8aed9443547befeb9bcf332480055d7b1a045c2b3`. The run qualifies the local main-service artifact and SQL/HTTP journey.
+
+The Roster preflight on that head stopped because its pinned runtime projection predated the Campaign qualification inputs. The PR-bound authority retains the current main's verification contracts. Both Roster roles point to one separately committed source snapshot. The existing verifiers, runtime tests and release gates stay intact. Fresh natural Campaign and Roster runs are required on the resulting draft head. The next staging step remains separately gated on approved recovery and release scope, all-caller fencing and drain, deployed worker identity, and smoke before explicit resume.
+
+Reconciled on 2026-11-30 with exact main `a963ded3b0e78e1b53e6089a81fcd1ad3cd8dbb0`. The new PR head must repeat the unchanged worker check and disposable runtime qualification. No live runtime, migration, or release claim.
