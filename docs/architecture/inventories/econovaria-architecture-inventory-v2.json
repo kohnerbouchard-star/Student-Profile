@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1662,
+    "sourceFiles": 1665,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 84,
+    "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 209,
+    "compatibilityMarkerFiles": 208,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 144
@@ -54,7 +54,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 19,
+      "sourceFiles": 22,
       "publicBoundaryFiles": []
     },
     {
@@ -92,7 +92,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 20,
+      "sourceFiles": 21,
       "publicBoundaryFiles": [
         "backend/src/domains/banking-fx/index.ts"
       ]
@@ -304,7 +304,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 28,
+      "sourceFiles": 32,
       "publicBoundaryFiles": []
     },
     {
@@ -518,10 +518,6 @@
   },
   "measuredDebt": {
     "persistenceOutsideInfrastructure": [
-      {
-        "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
-        "layer": "api"
-      },
       {
         "file": "backend/src/domains/attendance/api/playerAttendanceClockInHttpHandler.ts",
         "layer": "api"
@@ -1898,7 +1894,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementReadModel.js",
+        "file": "admin/v2/src/routes/world-management/WorldReadValues.js",
         "markers": [
           "fallback"
         ]
@@ -1942,7 +1938,7 @@
       {
         "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
         "markers": [
-          "fallback"
+          "compatibility"
         ]
       },
       {
@@ -1962,6 +1958,12 @@
         "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
         "markers": [
           "legacy"
+        ]
+      },
+      {
+        "file": "backend/src/domains/attendance/application/resolveAttendanceRewardPolicy.ts",
+        "markers": [
+          "fallback"
         ]
       },
       {
@@ -2522,18 +2524,6 @@
         "file": "backend/supabase/functions/admin-api/worldRuntimeValidation.ts",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint-v2.ts",
-        "markers": [
-          "compatibilitytarget"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint.ts",
-        "markers": [
-          "compatibilitytarget"
         ]
       },
       {
