@@ -18,6 +18,7 @@
     "scripts/login-storage-allowlist.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/purger-error-boundary.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
@@ -30,6 +31,7 @@
     "scripts/login-storage-allowlist.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/purger-error-boundary.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredChecks": [
