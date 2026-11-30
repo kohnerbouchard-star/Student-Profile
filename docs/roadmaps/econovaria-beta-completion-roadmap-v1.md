@@ -1114,3 +1114,35 @@ connected run and pinned Treasury browser tests on the reconciled head.
 The Roster preflight on that head stopped because its pinned runtime projection predated the Campaign qualification inputs. The PR-bound authority retains the current main's verification contracts. Both Roster roles point to one separately committed source snapshot. The existing verifiers, runtime tests and release gates stay intact. Fresh natural Campaign and Roster runs are required on the resulting draft head. The next staging step remains separately gated on approved recovery and release scope, all-caller fencing and drain, deployed worker identity, and smoke before explicit resume.
 
 Reconciled on 2026-11-30 with exact main `a963ded3b0e78e1b53e6089a81fcd1ad3cd8dbb0`. The new PR head must repeat the unchanged worker check and disposable runtime qualification. No live runtime, migration, or release claim.
+
+### REF-032 / OPS-STAGE-001 — source-only full15 CI candidate (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, independent exactb62 main branch, not a public PR.
+Adds Source-only staging suffix qualification workflow and test-only compiler/
+predicates/runner under scripts/operations/staging-suffix-qualification; pinned
+amd64 Supabase image, credential-free fenced canonical449-prefix replay, actual
+purge/manufacturing checks and all15 rollback/fault/commit tests are proposed.
+Local contracts and actual native projection fixture pass; Docker/full15 CI remains
+NOT_RUN. Operational gates/workflows, app source and historical SQL unchanged.
+Publication blocked pending independent proof external Git deployment/branching
+hooks cannot deploy or access hosted authority. No PR number/approval/restore
+receipt fabricated; unissued authority template and complete-carrier coupled pin
+instructions are evidence only. Scope/effects/gaps are in operations/evidence/
+staging-suffix-source-qualification-v1/scope.md. No Mac/hosted access, publication,
+dispatch, deployment, job pause or gate enablement. Next: root resolves exact branch
+publication safety, then actual draft authority/carrier/both pins and natural
+exact-head disposable CI; all release holds remain.
+
+REF-032 publication follow-up: owner authorized exact branch-only Vercel deny key
+before initial push. Contract proves all otherb62 config identical and production
+true retained. Source draft publication and actual-number authority/carrier/both
+Roster pins are authorized; no merge, dispatch, deployment, hosted data or gate
+change. Public PR/head and qualification status are recorded in delivery evidence.
+
+REF-032 source qualification draft published as PR1064 after exact branch-only
+Vercel deployment exclusion. Actual per-PR authority and authority-inclusive
+coupled carrier are required at its final head; IDs, tests and natural CI evidence
+are in delivery. Adds only PR1064 source-trigger coverage to Database Replay;
+protected hosted job stays false. No merge/dispatch/deploy/hosted apply permitted.
+
+Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualification of all 15 immutable migration bodies in disposable CI. No hosted apply, deployment, or migration-history repair is part of this draft.
