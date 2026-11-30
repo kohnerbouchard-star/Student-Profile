@@ -323,3 +323,19 @@ test("Market and News PR 1054 binds exact scope and retains every PR 1052 gate",
     assert.ok(value.criticalJobChecks.includes(gate));
   }
 });
+
+test("PR1058 captured-staging source verification retains an exact nonproduction scope", async () => {
+  const manifestPath = authorityPathForPullRequest(1058);
+  const value = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 1058, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
+  assert.deepEqual(value.requiredFiles, value.allowedPaths);
+  assert.equal(value.requiredChecks.length, 127);
+  assert.equal(value.criticalJobChecks.length, 76);
+  assert.equal(value.productionDeploymentAllowed, false);
+  assert.equal(value.productionMutationAllowed, false);
+  assert.equal(value.secretValuesAllowed, false);
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1055 }), /not bound/);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/);
+});
