@@ -349,3 +349,36 @@ assert.equal("senderPlayerId" in calls.at(-1).payload, false);
 assert.equal("gameSessionId" in calls.at(-1).payload, false);
 
 console.log("Student-Profile adapter passed: C3E quote, buy settlement, and destination-account sale use exact public-key bodies while cookie-session transport, ownership privacy, CSRF, and idempotency remain valid.");
+
+// Characterize currency projection through the public adapter before extracting it.
+for (const [label, balances, expectedCode] of [
+  ["unique checking currency", [{ accountType: "checking", currencyCode: " usd ", balance: 0 }], "USD"],
+  ["ambiguous checking currencies", [{ accountType: "checking", currencyCode: "USD" }, { accountType: "checking", currencyCode: "KRW" }], ""],
+  ["missing currency", [], ""],
+]) {
+  const input = { ...rawSession, player: { ...rawSession.player, countryCurrencyCode: undefined }, balances };
+  const adapter = createStudentProfileApiCall({ request: async ({ endpointKey }) => endpointKey === "session" ? input : capabilityManifest });
+  const result = await adapter(context("session", "GET", "/session"));
+  assert.equal(result.currencyCode, expectedCode, label);
+  assert.equal(result.currencyResolved, Boolean(expectedCode), label);
+}
+for (const [label, currentBalances, expectedBalance, expectedAvailability, configured] of [
+  ["missing account", [], null, null, false],
+  ["wrong currency", [{ accountType: "checking", currencyCode: "USD", balance: 9 }], null, null, false],
+  ["posted-only", [{ accountType: "checking", currencyCode: "ELD", balance: 9 }], 9, null, true],
+  ["explicit posted zero", [{ accountType: "checking", currencyCode: "ELD", postedAmount: 0, balance: 9 }], 0, null, true],
+  ["explicit available zero", [{ accountType: "checking", currencyCode: "ELD", balance: 9, availableAmount: 0 }], 9, 0, true],
+  ["proven hold", [{ accountType: "checking", currencyCode: "ELD", postedAmount: 12.75, heldAmount: 5.25 }], 12.75, 7.5, true],
+  ["invalid hold", [{ accountType: "checking", currencyCode: "ELD", postedAmount: 12.75, heldAmount: -1 }], 12.75, null, true],
+  ["missing amount", [{ accountType: "checking", currencyCode: "ELD" }], null, null, true],
+]) {
+  const adapter = createStudentProfileApiCall({ request: async ({ endpointKey }) => ({ session: rawSession, capabilities: capabilityManifest, banking: { currentBalances, transactions: [] } })[endpointKey] });
+  await adapter(context("session", "GET", "/session"));
+  const result = await adapter(context("banking", "GET", "/banking"));
+  assert.equal(result.checking.balance, expectedBalance, label);
+  assert.equal(result.checking.available, expectedAvailability, label);
+  if (configured) assert.equal(result.checking.available, result.balances[0].availableAmount, label);
+  assert.equal(result.checking.configured, configured, label);
+  assert.equal(result.savings.balance, null, label);
+}
+console.log("Currency projection characterization passed: unique/ambiguous currency, missing/wrong-currency account, zero and unavailable amounts.");

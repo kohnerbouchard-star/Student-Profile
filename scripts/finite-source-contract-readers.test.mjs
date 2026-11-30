@@ -8,7 +8,16 @@ import test from "node:test";
 const root = path.resolve(import.meta.dirname, "..");
 const economy = "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts";
 const cases = [
+  ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-funding-form.js", "normalizeStoreFundingIntent(allocationDraft", /Store funding form missing token/],
+  ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-purchase-flow.js", 'from "./store-funding-form.js"', /reach|import|closure/i],
+  ["business-player-store-fx-final-contract.mjs", "player-terminal/src/features/store/store-purchase-flow.js", 'from "./store-funding-form.js"', /reach|import|closure/i],
+  ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/api/response-business-validator.js", "storeSales", /Player Store response privacy missing token/],
+  ["business-phase4c-player-recovery-contract.mjs", "player-terminal/src/api/response-business-validator.js", "validateBusinessWorkforceUtilization", /Player Business response validator/],
+  ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-purchase-state.js", 'refreshState: event.warnings.length ? "pending" : "complete"', /Store transaction state missing token/],
+  ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-purchase-flow.js", 'from "./store-purchase-state.js"', /reach|import|closure/i],
   ["player-local-currency-authority-contract.test.mjs", "backend/supabase/functions/admin-api/playerLedgerCurrency.ts", '"player_country_assignments"', /player_country_assignments/],
+  ["player-local-currency-authority-contract.test.mjs", "player-terminal/src/integrations/student-profile-api-call.js", "bindBankingCurrency(snapshot);", /after normalizing the ledger snapshot/],
+  ["player-local-currency-authority-contract.test.mjs", "player-terminal/src/integrations/student-profile-currency-projection.js", "const balances = snapshot.banking?.balances;", /must use the normalized Banking balances/],
   ["admin-world-runtime-console-contract.mjs", "backend/supabase/functions/admin-api/campaignOperations.ts", "control_campaign_instance_atomic_v1", /Missing Admin World operation control_campaign_instance_atomic_v1/],
   ["business-banking-runtime-contract.mjs", "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts", "handlePlayerBusinessBankingRequest", /handlePlayerBusinessBankingRequest/],
   ["business-multicurrency-treasury-contract.mjs", "backend/src/domains/players/contracts/playerGameplayCapabilityEndpoints.ts", "/players/me/marketplace/listings/:listingId/quotes", /C4 retained Marketplace server capability operations/],
