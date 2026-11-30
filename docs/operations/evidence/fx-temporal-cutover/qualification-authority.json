@@ -12,6 +12,7 @@
     "docs/operations/evidence/fx-temporal-cutover/qualification-plan.md",
     "docs/operations/evidence/fx-temporal-cutover/qualification-authority.json",
     "scripts/fx-temporal-cutover-concurrency.mjs",
-    "scripts/fx-temporal-cutover-concurrency.test.mjs"
+    "scripts/fx-temporal-cutover-concurrency.test.mjs",
+    "scripts/roster-connected/sources.json"
   ]
 }

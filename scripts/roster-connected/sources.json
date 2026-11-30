@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "apiRelation": "exact-equality",
+  "mode": "integrated-composite",
+  "backend": {
+    "sha": "74ad3ebec81c88e65dda5fed71cdc283c3764bc9",
+    "tree": "a3c6aeecdd27982e9e042127f40626bd63f784ab"
+  },
+  "frontend": {
+    "sha": "74ad3ebec81c88e65dda5fed71cdc283c3764bc9",
+    "tree": "a3c6aeecdd27982e9e042127f40626bd63f784ab"
+  },
+  "overlay": [
+    "admin/v2/src/api/admin-api-client.js",
+    "admin/v2/src/api/player-roster-import.js",
+    "admin/v2/src/routes/players/PlayersController.js",
+    "admin/v2/src/routes/players/PlayersRoute.js",
+    "admin/v2/src/routes/players/RosterCsvReview.js",
+    "admin/v2/src/routes/players/RosterImportController.js",
+    "admin/v2/src/routes/players/roster-csv.js"
+  ]
+}

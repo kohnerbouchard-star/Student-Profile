@@ -15,6 +15,7 @@ on:
       - "docs/operations/evidence/fx-temporal-cutover/scope.md"
       - "docs/operations/evidence/fx-temporal-cutover/qualification-plan.md"
       - "docs/operations/evidence/fx-temporal-cutover/qualification-authority.json"
+      - "scripts/roster-connected/sources.json"
 
 permissions:
   contents: read
