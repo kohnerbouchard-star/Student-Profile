@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { attestLoanDatabase, captureLoanResetBoundary, verifyLoanResetTransition, assertLoanResetFixturesCleared, assertLoanPhaseBinding, runInLoanDatabasePhase } from "./loan-review-transition-binding.mjs";
@@ -154,3 +155,35 @@ for (const key of ["DOCKER_HOST", "DOCKER_CONTEXT", "DATABASE_URL", "PGHOST", "P
   assert.throws(()=>verifyLoanResetTransition(resetBefore,0,{...env,[key]:"override"},()=>assert.fail("override reached a command"),resetNow),/override forbidden/);
  });
 }
+
+test("both recorded Loan Review sources converge to the same checking-account body", () => {
+  const migrations = "backend/supabase/migrations";
+  const migration = (name) => readFileSync(`${migrations}/${name}.sql`, "utf8");
+  function reviewBody(name) {
+    const signature = "create or replace function public.review_player_loan_application_v1(";
+    const parts = migration(name).split(signature);
+    assert.equal(parts.length, 2);
+    return parts[1].match(/ as \$\$([\s\S]*?)\$\$;/i)[1];
+  }
+
+  // The Checking wallet migration rewrote the quoted account literal in installed public routines.
+  const first = reviewBody("20260721120000_add_business_banking_credit_runtime_v1");
+  const production = first.replaceAll("'cash'", "'checking'");
+  const cleanReplay = reviewBody("20261103082914_qualify_business_loan_review_status_v1");
+  const repair = migration("20261202083418_qualify_loan_review_preserve_checking_v1");
+  function marker(tag) {
+    const parts = repair.split(`$${tag}$`);
+    assert.equal(parts.length, 3);
+    return parts[1];
+  }
+
+  assert.equal(production.split(marker("old")).length, 2);
+  assert.equal(cleanReplay.split(marker("cash")).length, 2);
+  const corrected = production.replace(marker("old"), marker("qualified"));
+  assert.equal(corrected, cleanReplay.replace(marker("cash"), marker("checking")));
+  assert.ok(corrected.includes("v_account text:='checking'"));
+  assert.ok(corrected.includes("business_row.status in ('active','restructuring')"));
+  for (const body of [production, cleanReplay, corrected]) {
+    assert.ok(repair.includes(createHash("sha256").update(body).digest("hex")));
+  }
+});

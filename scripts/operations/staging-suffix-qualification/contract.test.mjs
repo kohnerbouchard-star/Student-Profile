@@ -67,19 +67,20 @@ test('runtime command boundary rejects dispatch, deployment, linking and externa
  commandAllowed('supabase',['start','--workdir','synthetic']);
 });
 
-test('only the two reviewed source branches add preview opt-outs relative to the original config',()=>{
+test('only exact reviewed source branches add preview opt-outs relative to the original config',()=>{
  const current=JSON.parse(readFileSync('vercel.json'));
  const expected=JSON.parse(execFileSync('git',['show','a8ab95b7a452328995365e6e2dffc0e4c9c3f46f:vercel.json'],{encoding:'utf8'}));
  expected.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126']=false;
  expected.git.deploymentEnabled['fix/fx-bootstrap-temporal-provenance']=false;
+ expected.git.deploymentEnabled['fix/econovaria-loan-review-forward-20261202']=false;
  assert.deepEqual(current,expected);
 });
 
 test('frozen staging inputs exclude independently reviewed follow-ons and reject drift',()=>{
  const {frozen,later}=frozenSelection(APPROVED_SUFFIXES);
  assert.equal(frozen.length,16);
- assert.deepEqual(later.map(row=>row.version),['20261117050144','20261117050145','20261130085304']);
- for(const index of [0,15,16,18]){
+ assert.deepEqual(later.map(row=>row.version),['20261117050144','20261117050145','20261130085304','20261202083418']);
+ for(const index of [0,15,16,18,19]){
    const wrong=structuredClone(APPROVED_SUFFIXES);
    wrong[index].rawSha256='0'.repeat(64);
    assert.throws(()=>frozenSelection(wrong));
