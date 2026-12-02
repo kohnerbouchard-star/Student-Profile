@@ -1,7 +1,6 @@
 import {
   cancelPriceTimeBookOrder,
   createPriceTimeOrderBook,
-  type PriceTimeBookOrder,
   replacePriceTimeBookOrder,
 } from "./priceTimeOrderBookStateMachine.ts";
 import {

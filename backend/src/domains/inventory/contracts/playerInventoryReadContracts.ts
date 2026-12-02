@@ -1,9 +1,7 @@
-import type { PlayerCraftingRoute } from "../../crafting/index.ts";
 import type { PlayerInventoryApplicationContext } from "./playerInventoryApplicationContext.ts";
 
 export type PlayerInventoryRoute =
   | { readonly kind: "inventory" }
-  | { readonly kind: "crafting"; readonly route: PlayerCraftingRoute }
   | { readonly kind: "malformed" };
 
 export interface PlayerInventoryReadInput {
