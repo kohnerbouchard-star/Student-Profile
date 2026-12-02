@@ -75,6 +75,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/econovaria-loan-review-forward-20261202']=false;
  expected.git.deploymentEnabled['refactor/econovaria-coupling-core-20261202']=false;
  expected.git.deploymentEnabled['fix/econovaria-market-draft-loop-20261202']=false;
+ expected.git.deploymentEnabled['fix/econovaria-clean-staging-recovery-target-20261202']=false;
  assert.deepEqual(current,expected);
 });
 

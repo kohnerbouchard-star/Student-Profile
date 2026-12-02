@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { recoveryDestination } from "../backend/supabase/functions/admin-password-recovery/returnTarget.ts";
 
 const source = fs.readFileSync(
   "backend/supabase/functions/admin-password-recovery/index.ts",
@@ -54,7 +55,6 @@ test("recovery responses are non-cacheable and browser-isolated", () => {
   assert.match(source, /frame-ancestors 'none'/u);
   assert.match(source, /form-action 'self'/u);
   assert.match(source, /X-Frame-Options": "DENY/u);
-  assert.match(source, /PRODUCTION_RESET_URL = "https:\/\/econovaria\.vercel\.app\/auth\/reset-password\.html"/u);
 });
 
 test("public function boundary is explicitly custom-authenticated", () => {
@@ -66,4 +66,24 @@ test("public function boundary is explicitly custom-authenticated", () => {
     config,
     /TokenHash is exchanged only after a same-origin POST/u,
   );
+});
+
+test("recovery targets are bound to production or an explicit clean-staging preview", () => {
+  const prodDb = "https://cgiukdjwicykrmtkhudh.supabase.co";
+  const stagingDb = "https://hyagywlfurjjscsfxhkr.supabase.co";
+  const preview = "https://econovaria-staging-clean-123abc456-econovaria.vercel.app";
+  assert.deepEqual(recoveryDestination(prodDb, preview), {
+    resetUrl: "https://econovaria.vercel.app/auth/reset-password.html",
+    signInUrl: "https://econovaria.vercel.app/?mode=admin",
+  });
+  assert.deepEqual(recoveryDestination(stagingDb, preview + "/"), {
+    resetUrl: preview + "/auth/reset-password.html",
+    signInUrl: preview + "/?mode=admin",
+  });
+  for (const wrong of [undefined, "https://econovaria.vercel.app", "https://econovaria-staging-clean.vercel.app", preview + "/other", preview + "?query=value", preview.replace("https", "http"), "not a URL"]) {
+    assert.equal(recoveryDestination(stagingDb, wrong), null);
+  }
+  assert.equal(recoveryDestination("https://eecvbssdvarfcykcfrny.supabase.co", preview), null);
+  assert.match(source, /new URL\(runtime\.resetUrl\)/u);
+  assert.match(source, /signInLink\(runtime\.signInUrl\)/u);
 });
