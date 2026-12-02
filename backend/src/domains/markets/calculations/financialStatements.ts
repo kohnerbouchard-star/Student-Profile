@@ -4,6 +4,7 @@ import type {
 import {
   addMarketDecimals,
   compareMarketDecimals,
+  divideMarketDecimals,
   formatMarketDecimal,
   multiplyMarketDecimals,
   parseMarketDecimal,
