@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "fix/econovaria-market-draft-loop-20261202": false,
       "fix/econovaria-loan-review-forward-20261202": false,
       "refactor/econovaria-coupling-core-20261202": false,
       "fix/fx-bootstrap-temporal-provenance": false,
