@@ -266,7 +266,7 @@ for (const useDefault of [false, true, "handler"] as const) {
           assertEquals(args.p_game_session_id, "00000000-0000-4000-8000-000000000001");
           assertEquals(args.p_storyline_event_id, "event-1");
           events.push(`rpc:${name}`);
-          if (name === "claim_story_event_execution_v1") {
+          if (name === "claim_story_event_execution_with_fx_gate_v1") {
             if (claimOutcome === "error") {
               return Promise.resolve({ data: null, error: { code: "XX001", message: "claim unavailable" } });
             }
@@ -386,10 +386,10 @@ for (const useDefault of [false, true, "handler"] as const) {
         : events.indexOf("story-runner");
       if (
         storyStart < 9 ||
-        events.indexOf("rpc:claim_story_event_execution_v1") <
+        events.indexOf("rpc:claim_story_event_execution_with_fx_gate_v1") <
           storyStart ||
         events.indexOf("contract-write") <
-          events.indexOf("rpc:claim_story_event_execution_v1")
+          events.indexOf("rpc:claim_story_event_execution_with_fx_gate_v1")
       ) {
         throw new Error(
           `Story context, resolution, and Contract write order changed: ${

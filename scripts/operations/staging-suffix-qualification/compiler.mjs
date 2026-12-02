@@ -6,7 +6,18 @@ import { APPROVED_SUFFIXES } from '../live-migration-reconciliation/build-phase1
 import { stripOuterTransaction } from '../live-migration-reconciliation/build-phase15-forward-bundle.mjs';
 import { verifyLedger, verifyLedgerPrefix } from '../live-migration-reconciliation/verify-phase15-ledger.mjs';
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
-export const batch = APPROVED_SUFFIXES.slice(1);
+// This historical rehearsal always stops at private login (stage 1). Later
+// registered SQL is qualified on its own full replay, never by this compiler.
+export function frozenSelection(registrations) {
+  const frozen = registrations.slice(0, 16);
+  const later = registrations.slice(16);
+  assert.equal(sha256(JSON.stringify(frozen)), '5fae83df9300648f07f28be7b62a21eb2921aa83d3363f8a653118831d2482ec', 'Frozen staging registry changed');
+  assert.equal(sha256(JSON.stringify(later)), 'f6255cbfd6d975791f738657e4c6a7feabc80ef625de876ade02b734e0fc07b3', 'Unexpected follow-on registry');
+  return { frozen, later };
+}
+const { frozen, later } = frozenSelection(APPROVED_SUFFIXES);
+export const followOnFiles = Object.freeze(later.map(row => 'backend/supabase/migrations/' + row.filename));
+export const batch = frozen.slice(1);
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
 export const batchDigest = sha256(JSON.stringify(batch));
 
@@ -25,9 +36,9 @@ export async function loadBatch(root) {
 
 export function pendingRows(ledger) {
   // Include the already-applied nonce and reject unknown later versions/gaps/digest drift.
-  const manifest = { schemaVersion: 1, environment: 'staging', migrations: APPROVED_SUFFIXES };
+  const manifest = { schemaVersion: 1, environment: 'staging', migrations: frozen };
   assert(ledger.length >= 1, 'Verified nonce baseline required');
-  if (ledger.length === APPROVED_SUFFIXES.length) verifyLedger(manifest, ledger);
+  if (ledger.length === frozen.length) verifyLedger(manifest, ledger);
   else verifyLedgerPrefix(manifest, ledger);
   return batch.slice(ledger.length - 1);
 }
@@ -46,7 +57,7 @@ export function renderAtomicBatch(rows, postconditions, mode = 'rollback') {
     return check.sql;
   });
   const expected = rows.map(row => `(${literal(row.version)},${literal(row.name)},${literal(row.sourceSha256)})`).join(',');
-  const prefix = APPROVED_SUFFIXES.slice(0, 16 - rows.length);
+  const prefix = frozen.slice(0, 16 - rows.length);
   const prefixJson = JSON.stringify(prefix.map(r => ({version:r.version,name:r.name,sha256:r.sourceSha256,statementCount:1})));
   const sections = rows.map((row, index) => {
     assert.equal(sha256(row.source), row.sourceSha256);

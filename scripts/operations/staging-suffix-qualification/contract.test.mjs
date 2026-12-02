@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {context,container,IMAGE,IMAGE_ID,runQualification,commandAllowed,imageFacts,verifyBootstrap,failureFacts,lastMigrationVersion,normalizeOuterDumpNonce,legacySnapshotDigest,verifyNoOpControls} from './run.mjs';
-import {loadBatch,renderAtomicBatch} from './compiler.mjs';
+import {context,container,IMAGE,IMAGE_ID,runQualification,commandAllowed,imageFacts,verifyBootstrap,failureFacts,lastMigrationVersion,normalizeOuterDumpNonce,legacySnapshotDigest,verifyNoOpControls,verifyMigrationSource,REVIEWED_MIGRATIONS_TREE} from './run.mjs';
+import {loadBatch,renderAtomicBatch,frozenSelection,pendingRows,followOnFiles} from './compiler.mjs';
 import {predicates} from './postconditions.mjs';
+import {APPROVED_SUFFIXES} from '../live-migration-reconciliation/build-phase15-rehearsal-plan.mjs';
 const wf=readFileSync(new URL('../../../.github/workflows/staging-suffix-source-qualification.yml',import.meta.url),'utf8');
 const sha='a'.repeat(40),trustedEvent={pull_request:{base:{ref:'main'},head:{sha:'a'.repeat(40),repo:{full_name:'kohnerbouchard-star/Student-Profile'}}}},env={GITHUB_ACTIONS:'true',GITHUB_WORKFLOW:'Source-only staging suffix qualification',GITHUB_REPOSITORY:'kohnerbouchard-star/Student-Profile',GITHUB_RUN_ATTEMPT:'1',GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/heads/fix/staging-suffix-source-test',GITHUB_SHA:sha};
 test('workflow schedules source-only exact-head checks, never dispatch, protected environment or secrets',()=>{
@@ -42,7 +43,8 @@ test('failed external image acquisition is attempted once and exposes no raw dia
  const temp=mkdtempSync(path.join(tmpdir(),'suffix-contract-'));const eventPath=path.join(temp,'event.json');writeFileSync(eventPath,JSON.stringify(trustedEvent));let pulls=0;
  try{
  const execute=(command,args)=>{
-  if(command==='git')return args[0]==='rev-parse'?sha:'';
+  if(command==='git' && args[0]==='rev-parse')return args[1]==='HEAD'?sha:REVIEWED_MIGRATIONS_TREE;
+  if(command==='git')return '';
   if(command==='supabase'&&args[0]==='--version')return '2.109.1';
   if(command==='docker'&&args[0]==='context')return JSON.stringify([{Endpoints:{docker:{Host:'unix:///var/run/docker.sock'}}}]);
   if(command==='docker'&&args[0]==='pull'){pulls++;throw Object.assign(Error('SYNTHETIC_PRIVATE_DIAGNOSTIC'),{stderr:'SYNTHETIC_PRIVATE_DIAGNOSTIC'});}
@@ -65,12 +67,32 @@ test('runtime command boundary rejects dispatch, deployment, linking and externa
  commandAllowed('supabase',['start','--workdir','synthetic']);
 });
 
-test('exact publication branch alone is excluded from Vercel, all other base config preserved',()=>{
+test('only the two reviewed source branches add preview opt-outs relative to the original config',()=>{
  const current=JSON.parse(readFileSync('vercel.json'));
- const original=JSON.parse(execFileSync('git',['show','a8ab95b7a452328995365e6e2dffc0e4c9c3f46f:vercel.json'],{encoding:'utf8'}));
- assert.equal(current.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126'],false);
- assert.equal(current.git.deploymentEnabled['release/production'],true);
- delete current.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126'];assert.deepEqual(current,original);
+ const expected=JSON.parse(execFileSync('git',['show','a8ab95b7a452328995365e6e2dffc0e4c9c3f46f:vercel.json'],{encoding:'utf8'}));
+ expected.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126']=false;
+ expected.git.deploymentEnabled['fix/fx-bootstrap-temporal-provenance']=false;
+ assert.deepEqual(current,expected);
+});
+
+test('frozen staging inputs exclude independently reviewed follow-ons and reject drift',()=>{
+ const {frozen,later}=frozenSelection(APPROVED_SUFFIXES);
+ assert.equal(frozen.length,16);
+ assert.deepEqual(later.map(row=>row.version),['20261117050144','20261117050145','20261130085304']);
+ for(const index of [0,15,16,18]){
+   const wrong=structuredClone(APPROVED_SUFFIXES);
+   wrong[index].rawSha256='0'.repeat(64);
+   assert.throws(()=>frozenSelection(wrong));
+ }
+ assert.throws(()=>frozenSelection([...APPROVED_SUFFIXES,APPROVED_SUFFIXES.at(-1)]));
+ const ledger=frozen.map(r=>({version:r.version,name:r.name,sha256:r.sourceSha256,statementCount:1}));
+ assert.deepEqual(pendingRows(ledger),[]);
+ assert.throws(()=>pendingRows([...ledger,{...later[0],sha256:later[0].sourceSha256}]));
+ const commands=[];
+ verifyMigrationSource((cmd,args)=>{ commands.push(args);return args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:''; });
+ assert.deepEqual(commands[1],['diff','--exit-code','b62f10ffda169fd6f884cc3a254c136fbd6b862d','--','backend/supabase/migrations',...followOnFiles.map(f=>':(exclude,literal)'+f)]);
+ assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));
+ assert.throws(()=>verifyMigrationSource((cmd,args)=>args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:args[0]==='status'?'?? unexpected.sql':''));
 });
 
 test('only pinned setup-cli public ghcr registry metadata is accepted, never arbitrary registry authority',()=>{

@@ -5,7 +5,7 @@ import {readFileSync,readdirSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} fro
 import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {loadBatch,pendingRows,renderAtomicBatch,sha256,batch} from './compiler.mjs';
+import {loadBatch,pendingRows,renderAtomicBatch,sha256,batch,followOnFiles} from './compiler.mjs';
 import {stripOuterTransaction} from '../live-migration-reconciliation/build-phase15-forward-bundle.mjs';
 import {predicates,BASELINE_PROBE} from './postconditions.mjs';
 import {projectionFixture,projectionAssertions} from './manufacturing-fixture.mjs';
@@ -85,6 +85,17 @@ export function verifyNoOpControls(evidence){
  assert.deepEqual(evidence.schedulerBefore,evidence.schedulerAfter,'NO_OP_SCHEDULER_CHANGED');
  assert.equal(evidence.schedulerBefore.launchActiveJobs,'off','NO_OP_SCHEDULER_NOT_FENCED');
 }
+// Pin the complete reviewed directory, including paths, modes and every blob.
+export const REVIEWED_MIGRATIONS_TREE = '960da6b61c18c89257fc1977ac1fa90babce09e1';
+export function verifyMigrationSource(local) {
+  const directory = 'backend/supabase/migrations';
+  assert.equal(local('git', ['rev-parse', 'HEAD:' + directory]), REVIEWED_MIGRATIONS_TREE, 'Unreviewed migration tree');
+  // Independently compare every historical byte to stage 1. Only the three
+  // new, fully tree-pinned files may differ from the historical checkout.
+  local('git', ['diff', '--exit-code', 'b62f10ffda169fd6f884cc3a254c136fbd6b862d', '--',
+    directory, ...followOnFiles.map(file => ':(exclude,literal)' + file)]);
+  assert.equal(local('git', ['status','--porcelain','--untracked-files=all','--',directory]), '');
+}
 export async function runQualification({env=process.env,root=process.cwd(),execute}={}){
  let work,imageEvidence,bootstrapEvidence,noOpEvidence,started=false,stage='context',result={status:'FAILED',syntheticOnly:true,releaseQualified:false,applyAuthorized:false};
  const implementation=execute??((cmd,args,input,timeout=30000,childEnv)=>execFileSync(cmd,args,{env:childEnv,input,encoding:'utf8',timeout,maxBuffer:64*1024*1024,stdio:[input===undefined?'ignore':'pipe','pipe','pipe']}).trim());
@@ -92,8 +103,7 @@ export async function runQualification({env=process.env,root=process.cwd(),execu
  const local=(cmd,args,input,timeout)=>raw(cmd,args,input,timeout,{PATH:env.PATH});
  try{
   const source=local('git',['rev-parse','HEAD']);context(env,JSON.parse(readFileSync(env.GITHUB_EVENT_PATH)),source);
-  stage='source-integrity';local('git',['diff','--exit-code','b62f10ffda169fd6f884cc3a254c136fbd6b862d','--','backend/supabase/migrations']);
-  assert.equal(local('git',['status','--porcelain','--untracked-files=all','--','backend/supabase/migrations']),'');
+  stage='source-integrity'; verifyMigrationSource(local);
   stage='private-workspace';work=mkdtempSync(path.join(env.RUNNER_TEMP,'suffix-source-only-'));mkdirSync(path.join(work,'supabase/migrations'),{recursive:true});mkdirSync(path.join(work,'home'));mkdirSync(path.join(work,'docker'));
   const childEnv={PATH:env.PATH,SUPABASE_INTERNAL_IMAGE_REGISTRY:'ghcr.io',HOME:path.join(work,'home'),DOCKER_CONFIG:path.join(work,'docker'),DOCKER_HOST:'unix:///var/run/docker.sock'};
   const run=(cmd,args,input,timeout=30000)=>raw(cmd,args,input,timeout,childEnv);
