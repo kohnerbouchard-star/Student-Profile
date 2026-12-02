@@ -1,4 +1,14 @@
-# FX temporal cutover correction (local candidate)
+# Story readiness and FX temporal cutover
+
+## December 2 integrated source review
+
+Draft #1005 owns the correction on main `28119c3e05774b5e538b35435456bad476cead37`. Its original `20261117035856` SQL is unchanged apart from the forward filename. The integrated source carries #1006's baseline SQL and its two qualification fixtures, together with the narrow claim-time readiness RPC and callers proved independently in #1071. The standalone drafts and the existing production ledger retain their histories. [Original #1005](https://github.com/kohnerbouchard-star/Student-Profile/commit/b58c1bac6f56eefc39590b5fddff99192f61b9e6), [#1006](https://github.com/kohnerbouchard-star/Student-Profile/commit/ddb03b68103ea7bc031fe585c29f70156df377dc), [#1071](https://github.com/kohnerbouchard-star/Student-Profile/commit/9f502852d3c464b4c0d68c31e6079666080086ef).
+
+For a ready legacy game, the existing owner-only initializer uses an actual complete ten-country cohort, carries forward all 90 verified rates, and records their original timestamp separately. For a game without a complete eligible cohort, the service-only claim wrapper returns `fx_not_ready` before taking an affected Story claim or writing effects. It honors an existing frozen plan and uses the same game/event lock and existing claim function. Ordinary events can still run. The FX writer retains its own readiness check. Each stock worker uses the shared Story callback. Installing the definitions and deploying those callers are distinct from invoking game recovery.
+
+The production comparison and the qualification described below are historical observations. The December disposable runs, branch scope and release-owner steps are recorded in the [qualification plan](qualification-plan.md).
+
+## November 17 source and audit record
 
 Status: IN_PROGRESS. Base main `9df2064d6835b64ab9f7a3bde19ed1da5356cded`.
 No PR, merge, hosted write, deployment, bootstrap invocation or release approval.

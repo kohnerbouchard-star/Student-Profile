@@ -6,16 +6,36 @@ on:
     types: [opened, synchronize, reopened, converted_to_draft, ready_for_review]
     paths:
       - ".github/workflows/fx-temporal-cutover-qualification.yml"
-      - "scripts/fx-temporal-cutover-qualification.mjs"
+      - "backend/src/domains/storylines/contracts/storyEventExecutionContracts.ts"
+      - "backend/src/domains/storylines/contracts/storylineRunnerContracts.ts"
+      - "backend/src/domains/storylines/infrastructure/supabaseStoryEventExecutionRepository.test.ts"
+      - "backend/src/domains/storylines/infrastructure/supabaseStoryEventExecutionRepository.ts"
+      - "backend/src/domains/storylines/server/stockTickStorylineRunner.test.ts"
+      - "backend/src/domains/storylines/services/storylineEventResolution.ts"
+      - "backend/src/domains/storylines/services/storylineRunnerLease.test.ts"
+      - "backend/supabase/migrations/20261117050144_baseline_function_name_resolution_v1.sql"
+      - "backend/supabase/migrations/20261117050145_fx_bootstrap_temporal_provenance.sql"
+      - "backend/supabase/migrations/20261130085304_story_fx_readiness_at_claim.sql"
+      - "backend/tests/sql/baseline_function_name_resolution_v1.sql"
+      - "backend/tests/sql/baseline_temporary_context_lint_v1.sql"
+      - "backend/tests/sql/story_fx_cutover_readiness_v1.sql"
+      - "docs/operations/contracts/player-cross-cutting/pr-1005.json"
+      - "docs/operations/evidence/fx-temporal-cutover/qualification-authority.json"
+      - "docs/operations/evidence/fx-temporal-cutover/qualification-plan.md"
+      - "docs/operations/evidence/fx-temporal-cutover/scope.md"
+      - "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md"
+      - "scripts/canonical-fx-authority-database.mjs"
       - "scripts/fx-temporal-cutover-concurrency.mjs"
       - "scripts/fx-temporal-cutover-concurrency.test.mjs"
-      - "backend/supabase/migrations/20261117035856_fx_bootstrap_temporal_provenance.sql"
-      - "scripts/canonical-fx-authority-database.mjs"
-      - "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md"
-      - "docs/operations/evidence/fx-temporal-cutover/scope.md"
-      - "docs/operations/evidence/fx-temporal-cutover/qualification-plan.md"
-      - "docs/operations/evidence/fx-temporal-cutover/qualification-authority.json"
+      - "scripts/fx-temporal-cutover-context-lint.mjs"
+      - "scripts/fx-temporal-cutover-qualification.mjs"
+      - "scripts/operations/live-migration-reconciliation/build-phase15-rehearsal-plan.mjs"
+      - "scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs"
+      - "scripts/operations/staging-suffix-qualification/compiler.mjs"
+      - "scripts/operations/staging-suffix-qualification/contract.test.mjs"
+      - "scripts/operations/staging-suffix-qualification/run.mjs"
       - "scripts/roster-connected/sources.json"
+      - "vercel.json"
 
 permissions:
   contents: read
@@ -27,7 +47,7 @@ concurrency:
 jobs:
   disposable-postgres:
     name: FX temporal disposable PostgreSQL qualification
-    if: github.event.pull_request.head.ref == 'fix/fx-bootstrap-temporal-provenance' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == true
+    if: github.event.pull_request.number == 1005 && github.event.pull_request.head.ref == 'fix/fx-bootstrap-temporal-provenance' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == true
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -51,6 +71,7 @@ jobs:
       - name: Validate scope and migrations
         run: |
           node scripts/fx-temporal-cutover-qualification.mjs
+          node scripts/fx-temporal-cutover-context-lint.mjs --check-source
           node scripts/validate-supabase-migrations.mjs
           node --check scripts/canonical-fx-authority-database.mjs
           node --test scripts/fx-temporal-cutover-concurrency.test.mjs
@@ -58,18 +79,52 @@ jobs:
         run: |
           docker info >/dev/null
           psql --version
-      - name: Start disposable Supabase
-        run: npx --no-install supabase start --workdir backend --exclude studio,imgproxy,inbucket,storage-api,edge-runtime,logflare,vector,supavisor
+      - name: Set up pinned Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.3
+      - name: Verify active Story caller and replay identities
+        working-directory: backend
+        run: |
+          deno test --cached-only --config supabase/functions/deno.json --lock=supabase/functions/deno.lock --frozen \
+            src/domains/storylines/infrastructure/supabaseStoryEventExecutionRepository.test.ts \
+            src/domains/storylines/services/storylineRunnerLease.test.ts \
+            src/domains/storylines/services/storylineRunnerReplayIdentity.test.ts \
+            src/domains/storylines/server/stockTickStorylineRunner.test.ts
+      - name: Rebuild the disposable uncorrected predecessor
+        shell: bash
+        run: |
+          set -euo pipefail
+          migrations=backend/supabase/migrations
+          held=$(mktemp -d "$RUNNER_TEMP/fx-predecessor.XXXXXX")
+          restore_inputs() {
+            for file in "$held"/*.sql; do
+              if [[ -f "$file" ]]; then mv "$file" "$migrations/"; fi
+            done
+            rmdir "$held"
+          }
+          trap restore_inputs EXIT
+          mv "$migrations/20261117050144_baseline_function_name_resolution_v1.sql" "$held/"
+          mv "$migrations/20261117050145_fx_bootstrap_temporal_provenance.sql" "$held/"
+          mv "$migrations/20261130085304_story_fx_readiness_at_claim.sql" "$held/"
+          npx --no-install supabase start --workdir backend --exclude studio,imgproxy,inbucket,storage-api,edge-runtime,logflare,vector,supavisor
+          npx --no-install supabase db reset --workdir backend --local
+      - name: Assert exact definitions, unchanged security metadata and idempotent baseline repair
+        run: |
+          git diff --exit-code HEAD -- backend/supabase/migrations/
+          psql -X 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' -v ON_ERROR_STOP=1 -f backend/tests/sql/baseline_function_name_resolution_v1.sql
       - name: Replay all forward migrations once
         run: npx --no-install supabase db reset --workdir backend --local
       - name: Exercise real independent-session FX lifecycle races
         run: node scripts/fx-temporal-cutover-concurrency.mjs
       - name: Replay all forward migrations twice
         run: npx --no-install supabase db reset --workdir backend --local
-      - name: Run rollback-only FX acceptance and bounded real-clock Story consumption
+      - name: Run rollback-only FX cutover, mixed Story readiness, and real-clock acceptance
         run: node scripts/canonical-fx-authority-database.mjs --real-clock-story-proof
-      - name: Lint rebuilt local schema
-        run: npx --no-install supabase db lint --workdir backend --local --level warning --fail-on error
+      - name: Verify the actual quote lifecycle, replay and game isolation
+        run: node scripts/multicurrency-funding-database.mjs
+      - name: Run fatal lint across every covered function using its real analysis context
+        run: node scripts/fx-temporal-cutover-context-lint.mjs --database
       - name: Destroy disposable stack
         if: always()
-        run: npx --no-install supabase stop --workdir backend --no-backup || true
+        run: npx --no-install supabase stop --workdir backend --no-backup

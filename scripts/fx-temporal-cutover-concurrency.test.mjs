@@ -26,7 +26,7 @@ test('races use actual independent backends and lifecycle triggers without bypas
  assert(source.includes("update private.fx_runtime_state set next_due_at=clock_timestamp()-interval '1 day' where game_session_id='${workerGame}'"));
 });
 test('bootstrap locks canonical lifecycle before advisory/runtime and never schedules paused games',()=>{
- const migration=readFileSync('backend/supabase/migrations/20261117035856_fx_bootstrap_temporal_provenance.sql','utf8');
+ const migration=readFileSync('backend/supabase/migrations/20261117050145_fx_bootstrap_temporal_provenance.sql','utf8');
  const lifecycle=migration.indexOf('select game_row.lifecycle_state into v_lifecycle_state');
  const gameLock=migration.indexOf('for no key update;',lifecycle);
  assert(!migration.slice(lifecycle,gameLock).includes('for update;'),'Game lock must remain FK KEY SHARE compatible');

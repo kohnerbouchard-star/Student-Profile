@@ -757,6 +757,8 @@ begin
 end;
 $legacy_table_is_frozen$;
 
+${readFileSync(new URL('../backend/tests/sql/story_fx_cutover_readiness_v1.sql', import.meta.url), 'utf8')}
+
 -- All mutations below are disposable fixtures inside the outer rollback transaction.
 savepoint temporal_negative;
 delete from public.country_economic_snapshots where game_session_id = ${sqlLiteral(fixture.gameOneId)}::uuid;
@@ -766,6 +768,7 @@ select pg_temp.fx_assert_v1(
   'zero macro rows remain blocked without fabricated initialization'
 );
 select pg_temp.fx_assert_v1((select count(*) = 0 from public.country_economic_snapshots where game_session_id = ${sqlLiteral(fixture.gameOneId)}::uuid), 'zero macro input remains zero');
+select pg_temp.check_story_fx_readiness(${sqlLiteral(fixture.gameOneId)}::uuid, false);
 rollback to savepoint temporal_negative;
 release savepoint temporal_negative;
 
@@ -893,6 +896,7 @@ select pg_temp.fx_assert_v1(
    from public.fx_fixing_macro_snapshots where game_session_id = ${sqlLiteral(fixture.gameOneId)}::uuid),
   'the ten actual cohort timestamps are linked without fabrication'
 );
+select pg_temp.check_story_fx_readiness(${sqlLiteral(fixture.gameOneId)}::uuid, true);
 select pg_temp.fx_assert_v1(
   public.initialize_fx_authority_for_game_v1(
     ${sqlLiteral(fixture.gameOneId)}::uuid,
