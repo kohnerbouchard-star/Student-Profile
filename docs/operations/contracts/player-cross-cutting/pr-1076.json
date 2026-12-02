@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.staging-purge-binding-pr-1076.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1076,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/supabase/functions/game-data-purger/runtimeBinding.test.ts",
+    "backend/supabase/functions/game-data-purger/runtimeBinding.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1076.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "backend/supabase/functions/game-data-purger/runtimeBinding.test.ts",
+    "backend/supabase/functions/game-data-purger/runtimeBinding.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1076.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "business-store-sales-convergence-v2",
+    "banking-fx-clearing-v1",
+    "Roster Connected E2E",
+    "Source-only staging suffix qualification",
+    "Backend Typecheck"
+  ]
+}
