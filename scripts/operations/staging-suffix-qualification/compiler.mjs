@@ -12,7 +12,8 @@ export function frozenSelection(registrations) {
   const frozen = registrations.slice(0, 16);
   const later = registrations.slice(16);
   assert.equal(sha256(JSON.stringify(frozen)), '5fae83df9300648f07f28be7b62a21eb2921aa83d3363f8a653118831d2482ec', 'Frozen staging registry changed');
-  assert.equal(sha256(JSON.stringify(later)), 'f6255cbfd6d975791f738657e4c6a7feabc80ef625de876ade02b734e0fc07b3', 'Unexpected follow-on registry');
+  assert.equal(sha256(JSON.stringify(later.slice(0, 3))), 'f6255cbfd6d975791f738657e4c6a7feabc80ef625de876ade02b734e0fc07b3', 'Historical Story follow-ons changed');
+  assert.equal(sha256(JSON.stringify(later)), 'ec010368171a5a11f524a155af4a511ae748d633a3be6c72d841fa7592b95301', 'Unexpected follow-on registry');
   return { frozen, later };
 }
 const { frozen, later } = frozenSelection(APPROVED_SUFFIXES);
