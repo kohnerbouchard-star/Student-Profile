@@ -80,7 +80,7 @@
       "symbols": ["dispatchClassroomMessagingRequest"],
       "reason": "REF-006 retains this path as explicit one-way value/type exports of the single Messaging-owned dispatcher. Classroom still imports this module; canonical Player imports the domain owner directly. The domain implementation preserves lifecycle-first parsing and reviewed Player rate-limit dispatch without a Classroom HTTP hop or duplicated wrapper.",
       "sourceEvidence": ["backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts", "backend/supabase/functions/player-api/runtime.ts", "backend/supabase/functions/classroom-api/index.ts", "backend/src/domains/messaging/api/playerMessagingDispatch.ts"],
-      "sourceEvidenceBlobs": {"backend/supabase/functions/player-api/runtime.ts": "eee60f487c139b503864f95351af1eb5b3ea2a71", "backend/supabase/functions/classroom-api/index.ts": "3d4ed4e97ac857b612212805b297344cb466b60b", "backend/src/domains/messaging/api/playerMessagingDispatch.ts": "643e6971d4b4bfd2980d58dc6a3ed4ec796c3e7e", "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts": "c412fe54c78671367431d6aae73cdabc2e5c5190"},
+      "sourceEvidenceBlobs": {"backend/supabase/functions/player-api/runtime.ts": "eee60f487c139b503864f95351af1eb5b3ea2a71", "backend/supabase/functions/classroom-api/index.ts": "3d4ed4e97ac857b612212805b297344cb466b60b", "backend/src/domains/messaging/api/playerMessagingDispatch.ts": "643e6971d4b4bfd2980d58dc6a3ed4ec796c3e7e", "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts": "8b852ff2dcc97ffb5e526ecf89512b5fb6ba19a1"},
       "inboundRoots": ["Retained Classroom composition root imports this compatibility export", "Canonical Player imports the same domain implementation directly, not this path"],
       "consumerAudit": {"HTTP": "Routes are invoked through composition roots; this module itself does not serve", "SQL_RPC": "Delegates to existing Messaging handlers; no consumer-absence claim", "jobs": "External consumers not certified"},
       "externalUsage": "UNKNOWN; no hosted Classroom retirement proof",
@@ -692,6 +692,17 @@
   "previousRegisterBlobSha": "37260f12deb6aa5d22e02a9462e067e896d4576f",
   "evidence": "docs/operations/evidence/legacy-backend-reconstruction-local-v1/package-revalidation.md",
   "review": "Local reconstructed source review: only obsolete superseded Store OfferPublic adapter test operand removed. Current funded OfferProduct/PublicRead suites, all other scripts, dependencies, permissions and lock settings unchanged. Refresh three current supporting bindings only; preserve prior revalidation records, primary source pins, review dispositions, safeToDelete and historical measurements. No verifier exemption or hosted qualification claim."
-}
+},
+    {
+      "task": "PR-1073-MODULE-COUPLING",
+      "pullRequest": 1073,
+      "sourcePath": "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts",
+      "previousBlobSha": "c412fe54c78671367431d6aae73cdabc2e5c5190",
+      "reviewedBlobSha": "8b852ff2dcc97ffb5e526ecf89512b5fb6ba19a1",
+      "sourceInspectionSha": "493125ec01a1e8d0d4439441d3501fd79b3bb985",
+      "previousRegisterBlobSha": "ba64c75879f923f257e7278040f5a5c5c81c5a6f",
+      "evidence": "backend/src/security/playerMessagingRateLimitDispatch.test.ts",
+      "review": "The Player world router adds the Crafting import and dispatch between Inventory redemption and Inventory. The Crafting parser handles crafting, items and equipment under /players/me and returns null for messages. Player still calls the Messaging owner directly after Marketplace and before Progression. Classroom still calls the same dispatcher through its retained one-way export. Both supply the incoming request and createServiceClient. The Messaging owner retains lifecycle-first parsing and its reviewed rate-limit dispatch. Keep the Classroom export compatibility_required with safeToDelete=false and the existing external-use and REF-048 removal gates."
+    }
   ]
 }

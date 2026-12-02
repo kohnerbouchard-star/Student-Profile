@@ -1,8 +1,5 @@
 import type { JsonObject } from "../../../supabase/tableTypes.ts";
-import {
-  normalizeRequiredStockMarketWindowSetting,
-  StockMarketWindowConfigError,
-} from "../../stocks/marketWindow.ts";
+import { normalizeRequiredStockMarketWindowSetting } from "../../stocks/marketWindow.ts";
 import type { LicensingActivationRequestBody } from "./activationContract.ts";
 
 export type LicensingActivationRequestParseErrorCode =
@@ -83,17 +80,10 @@ function parseOptionalText(value: unknown): string | null {
 }
 
 function parseRequiredStockMarketWindow(value: unknown): JsonObject {
-  try {
-    return normalizeRequiredStockMarketWindowSetting(value) as JsonObject;
-  } catch (error) {
-    if (error instanceof StockMarketWindowConfigError) {
-      throw new LicensingActivationRequestParseError(
-        "invalid_activation_settings",
-        error.message,
-      );
-    }
-    throw error;
-  }
+  return normalizeRequiredStockMarketWindowSetting(
+    value,
+    (message) => new LicensingActivationRequestParseError("invalid_activation_settings", message),
+  ) as JsonObject;
 }
 
 function parseOptionalJsonObject(value: unknown): JsonObject | null {

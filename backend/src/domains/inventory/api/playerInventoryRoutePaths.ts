@@ -1,13 +1,9 @@
-import { readPlayerCraftingRoutePath } from "../../crafting/index.ts";
 import { readPlayerApiRouteSegments } from "../../../platform/supabase/playerApiRouteSegments.ts";
 import type { PlayerInventoryRoute } from "../contracts/playerInventoryReadContracts.ts";
 
 export function readPlayerInventoryRoutePath(
   pathname: string,
 ): PlayerInventoryRoute | null {
-  const craftingRoute = readPlayerCraftingRoutePath(pathname);
-  if (craftingRoute) return { kind: "crafting", route: craftingRoute };
-
   const routeSegments = readPlayerApiRouteSegments(pathname);
 
   if (!routeSegments) {
