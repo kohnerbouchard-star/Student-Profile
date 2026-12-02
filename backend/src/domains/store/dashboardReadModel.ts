@@ -1,13 +1,10 @@
 import type { EdgeSupabaseClient } from "../../platform/supabase/edgeStaffSession.ts";
-import type { StoreItemDto } from "./contracts/storeCatalogContracts.ts";
+import type { DashboardStoreListingsReadQuery } from "./dashboardListingsContract.ts";
 import { SupabaseDashboardStoreListingsReadQuery } from "./infrastructure/supabaseDashboardStoreListingsReadQuery.ts";
 
 export type { StoreItemDto } from "./contracts/storeCatalogContracts.ts";
-export { DashboardStoreListingsReadError } from "./infrastructure/supabaseDashboardStoreListingsReadQuery.ts";
-
-export interface DashboardStoreListingsReadQuery {
-  read(gameSessionId: string): Promise<readonly StoreItemDto[]>;
-}
+export { DashboardStoreListingsReadError } from "./dashboardListingsContract.ts";
+export type { DashboardStoreListingsReadQuery } from "./dashboardListingsContract.ts";
 
 export function createDashboardStoreListingsReadQuery(
   client: Pick<EdgeSupabaseClient, "from">,

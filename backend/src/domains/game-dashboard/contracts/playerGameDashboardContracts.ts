@@ -15,10 +15,7 @@ import type {
 import type {
   StorePurchaseHistoryItemDto,
 } from "../../store/purchaseHistoryTypes.ts";
-import type {
-  MarkNotificationDeliveryInput,
-  StoryNotificationDeliveryRecord,
-} from "../../storylines/server/notificationCapabilities.ts";
+import type { StoryNotificationDeliveryState } from "../../storylines/server/notificationCapabilities.ts";
 
 import {
   GAME_PUBLIC_REALTIME_EVENTS,
@@ -245,19 +242,8 @@ export interface PlayerGameDashboardRepository {
   ): Promise<PlayerGameDashboardSnapshot>;
 }
 
-export interface PlayerGameDashboardStoryNotificationRepository {
-  markNotificationDeliverySeen(
-    input: MarkNotificationDeliveryInput,
-  ): Promise<StoryNotificationDeliveryRecord>;
-
-  markNotificationDeliveryDismissed(
-    input: MarkNotificationDeliveryInput,
-  ): Promise<StoryNotificationDeliveryRecord>;
-
-  markNotificationDeliveryAcknowledged(
-    input: MarkNotificationDeliveryInput,
-  ): Promise<StoryNotificationDeliveryRecord>;
-}
+export interface PlayerGameDashboardStoryNotificationRepository
+  extends StoryNotificationDeliveryState {}
 
 export type PlayerGameDashboardErrorCode =
   | "invalid_game_dashboard_request"

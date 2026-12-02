@@ -73,7 +73,12 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/staging-suffix-source-full15-20261126']=false;
  expected.git.deploymentEnabled['fix/fx-bootstrap-temporal-provenance']=false;
  expected.git.deploymentEnabled['fix/econovaria-loan-review-forward-20261202']=false;
+ expected.git.deploymentEnabled['refactor/econovaria-coupling-core-20261202']=false;
  assert.deepEqual(current,expected);
+});
+
+test('the checked-out migration directory passes the real Git source-integrity guard', () => {
+  verifyMigrationSource((command, args) => execFileSync(command, args, {encoding: 'utf8'}).trim());
 });
 
 test('frozen staging inputs exclude independently reviewed follow-ons and reject drift',()=>{

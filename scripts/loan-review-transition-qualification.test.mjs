@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { authorityPathForPullRequest, verifyAuthority } from "./verify-player-cross-cutting-authority.mjs";
 import { attestLoanDatabase, captureLoanResetBoundary, verifyLoanResetTransition, assertLoanResetFixturesCleared, assertLoanPhaseBinding, runInLoanDatabasePhase } from "./loan-review-transition-binding.mjs";
 
 const sha = "a".repeat(40);
@@ -186,4 +187,25 @@ test("both recorded Loan Review sources converge to the same checking-account bo
   for (const body of [production, cleanReplay, corrected]) {
     assert.ok(repair.includes(createHash("sha256").update(body).digest("hex")));
   }
+});
+
+test("the Loan Review authority is bound to its exact pull request and individual qualification jobs", () => {
+  const manifestPath = authorityPathForPullRequest(1075);
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const workflow = readFileSync(".github/workflows/loan-review-transition-qualification.yml", "utf8");
+  assert.ok(workflow.includes(`      - '${manifestPath}'`));
+  assert.deepEqual(manifest.allowedPaths, manifest.requiredFiles);
+  const parameters = { manifest, manifestPath, changedPaths: manifest.requiredFiles, pullRequestNumber: 1075, baseRef: "main" };
+  assert.doesNotThrow(() => verifyAuthority(parameters));
+  assert.throws(() => verifyAuthority({ ...parameters, pullRequestNumber: 1073 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...parameters, baseRef: "release/production" }), /not bound/u);
+  assert.throws(() => verifyAuthority({
+    ...parameters, changedPaths: ["backend/supabase/migrations/20261103082914_qualify_business_loan_review_status_v1.sql"],
+  }), /does not allow changed path/u);
+  for (const gate of [
+    "Loan Review Transition Qualification", "business-financial-market-source", "business-common-equity-source",
+    "business-financial-reporting-source", "business-primary-ipo-source", "admin-business-supervision-source",
+    "Certify Banking FX clearing source", "Paired-source disposable roster integration (not hosted capacity)",
+    "Two-browser Player journey, secure mutations, and 30-40 Player load", "replay", "qualify",
+  ]) assert.ok(manifest.criticalJobChecks.includes(gate), gate);
 });
