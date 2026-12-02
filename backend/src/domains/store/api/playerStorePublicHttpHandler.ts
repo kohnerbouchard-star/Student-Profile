@@ -12,9 +12,9 @@ import {
 } from "../../../platform/supabase/edgeStaffSession.ts";
 import {
   type PlayerRequestScope,
+  resolveActivePlayerSession,
   resolvePlayerRequestScope,
 } from "../../players/index.ts";
-import { resolveActivePlayerSession } from "../../players/index.ts";
 import type { PlayerStoreFundingPublicRepository } from "../contracts/playerStoreFundingPublicContracts.ts";
 import type { PlayerStoreOfferProductPublicRepository } from "../contracts/playerStoreOfferPublicContracts.ts";
 import {
@@ -31,7 +31,6 @@ import {
   readPlayerStoreOfferKey,
   readPlayerStoreOfferQuoteKey,
   readPlayerStorePublicRequestBody,
-  readPlayerStoreQuantity,
   readPlayerStoreQuoteKey,
   readPlayerStoreStrictQuantity,
   validatePlayerStorePublicMethodAndBody,
