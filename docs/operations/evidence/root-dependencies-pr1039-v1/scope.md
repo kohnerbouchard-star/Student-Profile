@@ -1,0 +1,19 @@
+# PR1039 bounded requalification preparation
+
+Status: IMPLEMENTED_NOT_MERGED. Existing owner dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9, original published578c49698a4c8c31855b71d2468bd5615945c8cd; verified main087db7322551097e552d0465dab80ce91d5e23f5. Prepare only after purger PR1003 head5235d88c55c568bfc5e510d8247c7ff468dfe4a1 has queued fresh CI. This separately sequenced candidate is not yet published to its branch or merged.
+
+Preserve the exact two root patch updates: Supabase SDK2.119.0 to2.119.2 and Playwright1.65.0 to1.65.1. All three exact package/lockfile SDK assertions remain synchronized at2.119.2. Preserve every surrounding operator apply, environment, project, redaction and mutation-denial test. Frozen CLI2.109.1, Edge SDK2.108.2, package scripts and all backend/runtime bytes are unchanged from current main. All original dependency/lockfile/assertion proposal bytes remain unchanged from578c4969.
+
+Resolve only the shared additive roadmap, exact existing branch preview exclusion plus strict whole-config assertion, current PR authority union and complete Roster source pins. Retain every predecessor/current1082/current1038 required and critical identity; all deployment, mutation and secret grants stay false. All workflow and active release-request bytes, Story readiness and release concurrency/manual-authorization guards match main. No live deployment or workflow dispatch is authorized.
+
+Prior Admin Business Supervision job144112271222 failed before tests while running npm install --global npm@10.9.8: ECONNRESET, invalid response body fetching https://registry.npmjs.org/npm, aborted. This is transient pinned-tool installation failure, not evidence of a feature defect and not a passing result. No old-job rerun or bypass is performed. Requalify normally on a newly published exact branch head after sequencing review and rechecking actual main; if main advances, integrate it normally first.
+
+Local source/dependency checks and complete source bindings are recorded below before review. Hosted qualification, pinned browser and aggregate runtime gates remain unclaimed. No provider settings, hosted project, purge operation, deployment protection, branch ref or branch deletion is changed by preparation.
+
+## Local qualification on reconciled source
+
+Node22.23.1/npm10.9.7 installs the exact proposed lockfile successfully; all84 focused operator/SDK, suffix, release-target, Vercel and authority cases pass, including read-only dry-run, bounded apply fakes, missing-user/query/update failures and production/project denials before requests. Full root npm test passes. Tests remain unchanged from the original proposal except the retained exact branch false expectation; no failing test is weakened. No new backend runtime or migration qualification is claimed.
+
+Conservative branch/event/path review finds zero direct pushes for the existing branch. The sole Vercel delta from main is its pre-existing exact false key with no matching true rule; strict whole-configuration equality passes. All workflows, active release request/authorization files, release-target controls, Story source, backend runtime and metadata operator match main exactly. Web-session release applying jobs require main push of the active release-request file, which this candidate does not change; observer completion accepts upstream main pushes, not this PR event. Edge/Admin/Production Git applying jobs remain authorized manual dispatch and Phase15 applying jobs stay under the existing false hold. No workflow is dispatched or rerun.
+
+Before future source publication, check exact current main and normal ancestry again, bind final Roster roles to the complete candidate carrier, and qualify a fresh hosted head without waiving npm installation or feature gates. This review object alone does not move the existing source branch or trigger CI.

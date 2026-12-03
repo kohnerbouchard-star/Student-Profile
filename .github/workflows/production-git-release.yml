@@ -16,6 +16,7 @@ on:
       - ".github/workflows/vercel-git-production-verify.yml"
       - "scripts/release-integrity-v2/**"
       - "scripts/vercel-git-release-contract.test.mjs"
+      - "scripts/release-target/**"
       - "vercel.json"
   push:
     branches: [main]
@@ -25,11 +26,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: production-git-release
+  group: ${{ github.event_name == 'workflow_dispatch' && 'production-git-release' || format('production-git-release-contract-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: false
 
 env:
-  STAGING_PROJECT_REF: eecvbssdvarfcykcfrny
+  STAGING_PROJECT_REF: hyagywlfurjjscsfxhkr
   PRODUCTION_PROJECT_REF: cgiukdjwicykrmtkhudh
   POLICY_PATH: scripts/release-integrity-v2/live-parity-policy.json
   CA_BUNDLE_PATH: scripts/release-integrity-v2/certs/supabase-ca-bundle.crt
@@ -59,7 +60,7 @@ jobs:
           node --check scripts/release-integrity-v2/compare-live-parity.mjs
           node --check scripts/release-integrity-v2/live-parity-lib.mjs
           node --check scripts/release-integrity-v2/live-parity-normalize.mjs
-          node --test scripts/vercel-git-release-contract.test.mjs
+          node --test scripts/vercel-git-release-contract.test.mjs scripts/release-target/contract.test.mjs
           node --input-type=module - <<'NODE'
           import { hydratePolicy, validatePolicy } from './scripts/release-integrity-v2/live-parity-normalize.mjs';
           import { readJson } from './scripts/release-integrity-v2/live-parity-lib.mjs';
@@ -103,6 +104,15 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git fetch --no-tags --prune origin '+refs/heads/main:refs/remotes/origin/main'
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - name: Verify protected staging environment before evidence capture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging" > "$RUNNER_TEMP/staging-environment.json"
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/staging-branches.json"
+          node scripts/release-target/cli.mjs environment "$RUNNER_TEMP/staging-environment.json" "$RUNNER_TEMP/staging-branches.json"
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1
         with:
@@ -129,6 +139,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/staging-evidence"
           psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(jsonb_agg(jsonb_build_object('version',version,'name',coalesce(name,'')) order by version),'[]'::jsonb)::text from supabase_migrations.schema_migrations" > "$RUNNER_TEMP/staging-evidence/staging-ledger.json"
           psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f scripts/release-integrity/export-schema-fingerprint.sql > "$RUNNER_TEMP/staging-evidence/staging-schema.json"
+          node scripts/release-target/cli.mjs capture staging "$RUNNER_TEMP/staging-evidence"
       - name: Upload staging evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -146,6 +157,7 @@ jobs:
     environment: production
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_PROJECT_REF: cgiukdjwicykrmtkhudh
       PGSSLMODE: verify-full
       PGSSLROOTCERT: ${{ github.workspace }}/scripts/release-integrity-v2/certs/supabase-ca-bundle.crt
       PGOPTIONS: -c default_transaction_read_only=on -c statement_timeout=30000 -c lock_timeout=5000
@@ -176,6 +188,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/production-evidence"
           psql "$SUPABASE_DB_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(jsonb_agg(jsonb_build_object('version',version,'name',coalesce(name,'')) order by version),'[]'::jsonb)::text from supabase_migrations.schema_migrations" > "$RUNNER_TEMP/production-evidence/production-ledger.json"
           psql "$SUPABASE_DB_URL" -X -qAt -v ON_ERROR_STOP=1 -f scripts/release-integrity/export-schema-fingerprint.sql > "$RUNNER_TEMP/production-evidence/production-schema.json"
+          node scripts/release-target/cli.mjs capture production "$RUNNER_TEMP/production-evidence"
       - name: Upload production evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -215,9 +228,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/release-target/cli.mjs verify "$RUNNER_TEMP/parity"
+          node scripts/release-target/cli.mjs policy "$RUNNER_TEMP/clean-release-policy.json"
           node scripts/release-integrity-v2/compare-live-parity.mjs \
             --mode enforce \
-            --policy "$POLICY_PATH" \
+            --policy "$RUNNER_TEMP/clean-release-policy.json" \
             --staging-schema "$RUNNER_TEMP/parity/staging/staging-schema.json" \
             --production-schema "$RUNNER_TEMP/parity/production/production-schema.json" \
             --staging-ledger "$RUNNER_TEMP/parity/staging/staging-ledger.json" \
@@ -269,6 +284,12 @@ jobs:
       SOURCE_COMMIT: ${{ github.sha }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - name: Hold publication pending protected clean staging acceptance
+        shell: bash
+        run: |
+          echo 'HELD: require reviewed exact-SHA protected preview with Player and Staff entry, fresh live parity and exact-SHA Edge convergence.'
+          echo 'Remove this hold only in a separately reviewed source change linked to that acceptance evidence.'
+          exit 1
       - name: Check out exact current main source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -293,6 +314,8 @@ jobs:
           NODE
           if git diff --quiet origin/release/production HEAD -- \
             backend/supabase/edge-function-manifest.json \
+            .github/workflows/edge-function-inventory-converge.yml \
+            scripts/release-target \
             backend/supabase/config.toml \
             backend/supabase/functions \
             backend/src; then
@@ -344,13 +367,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ATTESTATION="$RUNNER_TEMP/edge-attestation/final-attestation.json" node - <<'NODE'
-          const fs=require('node:fs');
-          const value=JSON.parse(fs.readFileSync(process.env.ATTESTATION,'utf8'));
-          if(value.ok!==true || value.sourceCommit!==process.env.SOURCE_COMMIT || (value.digestMismatches||[]).length!==0) {
-            throw new Error('Exact Edge Function attestation failed.');
-          }
-          NODE
+          curl --fail --silent --show-error \
+            -H 'Accept: application/vnd.github+json' \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/${{ steps.edge.outputs.run_id }}" \
+            > "$RUNNER_TEMP/edge-run.json"
+          node scripts/release-target/cli.mjs verify-edge "$RUNNER_TEMP/edge-attestation/final-attestation.json" "$RUNNER_TEMP/edge-run.json"
       - name: Fast-forward production release branch
         shell: bash
         run: |
