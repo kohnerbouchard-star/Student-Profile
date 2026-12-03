@@ -1,7 +1,7 @@
 # Banking FX quote display precision
 
 Roadmap: BANKING-FX-DISPLAY-PRECISION-001; a bounded presentation slice of T027.
-Base: edd76e93d47c53aa064802a91ab6b806ea48d702. Draft publication and final-head CI pending.
+Base: edd76e93d47c53aa064802a91ab6b806ea48d702. Draft [#1084](https://github.com/kohnerbouchard-star/Student-Profile/pull/1084). Public source checkpoint `0eaf7e33f5a2da40a59fb867d012e9e65883ed21`, tree `cf7d371299571abd033818107d3caf8d9b30e3b3`, exactly matches the locally tested candidate. GitHub API publication was used because the cloud Git transport has no write credentials. Final-head CI remains pending.
 
 ## Scope and receipt
 
@@ -20,7 +20,9 @@ No live changes: no hosted settings, Auth actions, databases, deployment, workfl
 - Seven new Node test groups cover zero/unavailable/malformed, scales 0/2/3/8/18, tiny values, high and near-equal exact strings, locale separators, exact percentages, actual quote rendering, unchanged DTO/key and disabled capability gate. Included in normal Player verification.
 - The actual main renderer fails the new rendering regression; candidate passes.
 - Three mounted quote cases are registered for both existing desktop/mobile projects: precision, quote-specific scales, unavailable/gated terms. Existing FX browser cases retained.
-- Final full-check results and exact public source identity will be recorded after qualification; no runtime acceptance or green CI claim yet.
+- Full Player verification and repository `npm test` pass on pinned Node 22.23.1/npm 10.9.8. Backend core TypeScript passes. Aggregate `typecheck:all` and backend smoke reach the frozen Supabase SDK import and stop on connection refused at esm.sh; no lock or dependency substitution was made.
+- All ten selected desktop/mobile browser cases pass on disposable supplemental Chromium 147.0.7727.0 (`@sparticuz/chromium` 147.0.2), Playwright 1.59.1. Temporary runner uses port 44184, removes the serverless-only single-process flag and disables unavailable ffmpeg video artifacts; assertions, screenshots and failure traces are retained. Repository browser configuration is unchanged. Pinned CfT 147.0.7727.15 revision 1217 download returns HTTP 403, so exact pinned-browser CI remains required. This is mounted local presentation evidence, not hosted Player acceptance.
+- Actual-PR cross-cutting authority is bound to #1084, exact reviewed paths and the retained current-main check contract; no verifier/workflow/check policy changes. Own-branch Roster attestation will bind the complete public carrier before final-head CI. #1082 attestation is untouched. No runtime acceptance or green CI claim.
 
 ## Staged exact balance contract follow-up
 
