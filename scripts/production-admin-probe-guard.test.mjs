@@ -286,7 +286,7 @@ test("existing observable contract still passes without a production call", t =>
   assert.deepEqual(f.calls(), []);
 });
 
-test("shared ownership preserves PR735 scope and PR871's six-path boundary", async () => {
+test("shared ownership preserves PR735 scope and PR871's six-path boundary", async (t) => {
   const { verifyAuthority, authorityPathForPullRequest } = await import("./verify-player-cross-cutting-authority.mjs");
   const manifests = [735, 871].map(pr => JSON.parse(readFileSync(join(root, authorityPathForPullRequest(pr)), "utf8")));
   const [canonical, guard] = manifests;
@@ -298,9 +298,38 @@ test("shared ownership preserves PR735 scope and PR871's six-path boundary", asy
   const canonicalPaths = ["deploy", "final-verify", "hotfix", "post-deploy-verify", "release", "route-observer", "secrets", "vercel-proxy-verify"].map(name => `.github/workflows/production-web-session-${name}.yml`).concat([
     authorityPathForPullRequest(735), "docs/operations/evidence/production-web-session-recovery-v1.json", "docs/operations/release-requests/production-web-session-release-v1.json", "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md", "scripts/player-cross-cutting-authority.test.mjs", "scripts/production-web-session-release-orchestrator.test.mjs", "scripts/verify-player-cross-cutting-authority.mjs", "scripts/web-session-release-contract.test.mjs",
   ]);
-  assert.deepEqual(canonical.allowedPaths, canonicalPaths);
+  // Freeze the historical 16-path ownership snapshot independently of the
+  // finite source-review additions. Neither list grants live execution.
+  const sourceOnlyPaths = [
+    "scripts/roster-connected/sources.json",
+    "vercel.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "docs/operations/evidence/production-web-session-source-only-v1/held-release-packet.patch",
+    "docs/operations/evidence/production-web-session-source-only-v1/disposition.json",
+    "docs/operations/evidence/production-web-session-source-only-v1/scope.md",
+    "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch",
+    "scripts/production-admin-probe-guard.test.mjs",
+  ];
+  const heldPaths = [
+    ".github/workflows/production-web-session-release.yml",
+    "docs/operations/release-requests/production-web-session-release-v1.json",
+    "docs/operations/evidence/production-web-session-recovery-v1.json",
+    ".github/workflows/production-web-session-route-observer.yml",
+    "scripts/production-web-session-release-orchestrator.test.mjs",
+  ];
+  const requiredCore = [authorityPathForPullRequest(735), "scripts/player-cross-cutting-authority.test.mjs", "scripts/verify-player-cross-cutting-authority.mjs"];
+  function assertSourceReview(candidate) {
+    assert.deepEqual(candidate.allowedPaths.filter(path => !sourceOnlyPaths.includes(path)), canonicalPaths);
+    assert.deepEqual(candidate.allowedPaths.filter(path => sourceOnlyPaths.includes(path)), sourceOnlyPaths);
+    assert.deepEqual([...candidate.requiredFiles].sort(), [...requiredCore, ...sourceOnlyPaths, ...heldPaths.slice(0, 3)].sort());
+    assert.deepEqual([...candidate.readOnlyPaths].sort(), ["scripts/verify-player-cross-cutting-authority.mjs", "scripts/player-cross-cutting-authority.test.mjs", ...heldPaths].sort());
+    assert.equal(candidate.sharedWorkflowOwnership.mergeAuthorized, false);
+    for (const flag of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) assert.equal(candidate[flag], false);
+  }
+  assertSourceReview(canonical);
   const changedPaths = [workflowPath, "scripts/production-admin-probe-guard.sh", "scripts/production-admin-probe-guard.test.mjs", authorityPathForPullRequest(871), authorityPathForPullRequest(735), "docs/roadmaps/production-admin-probe-guard-v1.md"];
   const input = { manifest: guard, changedPaths, pullRequestNumber: 871, baseRef: "main", manifestPath: authorityPathForPullRequest(871) };
+  assert.deepEqual(guard.allowedPaths, [workflowPath, authorityPathForPullRequest(871), "scripts/player-cross-cutting-authority.test.mjs", "scripts/verify-player-cross-cutting-authority.mjs", "scripts/production-admin-probe-guard.sh", "scripts/production-admin-probe-guard.test.mjs", authorityPathForPullRequest(735), "docs/roadmaps/production-admin-probe-guard-v1.md"]);
   assert.equal(verifyAuthority(input).changedPathCount, 6);
   assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 735 }), /not bound/);
   assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/);
@@ -308,11 +337,41 @@ test("shared ownership preserves PR735 scope and PR871's six-path boundary", asy
     assert.throws(() => verifyAuthority({ ...input, changedPaths: [...changedPaths, path] }), /does not allow/);
   }
   for (const manifest of manifests) {
-    assert.deepEqual(manifest.requiredFiles, [authorityPathForPullRequest(manifest.pullRequestNumber), "scripts/player-cross-cutting-authority.test.mjs", "scripts/verify-player-cross-cutting-authority.mjs"]);
-    assert.deepEqual(manifest.requiredChecks, ["player-terminal-verify", "player-edge-trusted-ip-entrypoint-contract", "player-production-secret-provision-contract", "player-api-read-resilience"]);
+    if (manifest === guard) {
+      assert.deepEqual(manifest.requiredFiles, [authorityPathForPullRequest(871), "scripts/player-cross-cutting-authority.test.mjs", "scripts/verify-player-cross-cutting-authority.mjs"]);
+      assert.deepEqual(manifest.requiredChecks, ["player-terminal-verify", "player-edge-trusted-ip-entrypoint-contract", "player-production-secret-provision-contract", "player-api-read-resilience"]);
+    } else {
+      assert.deepEqual(manifest.requiredChecks.slice(0, 4), guard.requiredChecks);
+      const current = JSON.parse(readFileSync(join(root, authorityPathForPullRequest(1084)), "utf8"));
+      for (const key of ["requiredChecks", "criticalJobChecks"]) {
+        for (const check of current[key]) assert.ok(manifest[key].includes(check), `retained current-main check missing: ${check}`);
+      }
+    }
     for (const flag of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
       assert.equal(manifest[flag], false);
-      assert.throws(() => verifyAuthority({ ...input, manifest: { ...guard, [flag]: true } }), /must deny/);
+      const bound = { ...input, manifest, pullRequestNumber: manifest.pullRequestNumber, manifestPath: authorityPathForPullRequest(manifest.pullRequestNumber) };
+      assert.throws(() => verifyAuthority({ ...bound, manifest: { ...manifest, [flag]: true } }), /must deny/);
     }
   }
+
+  const sourceInput = { manifest: canonical, changedPaths: sourceOnlyPaths, pullRequestNumber: 735, baseRef: "main", manifestPath: authorityPathForPullRequest(735) };
+  assert.equal(verifyAuthority(sourceInput).changedPathCount, sourceOnlyPaths.length);
+  for (const path of ["api/password-reset.js", ".github/workflows/admin-password-recovery-release.yml", "scripts/production-admin-probe-guard.sh", authorityPathForPullRequest(871), "docs/operations/evidence/production-web-session-source-only-v1/extra.json"]) {
+    await t.test(`source review rejects extra path ${path}`, () => {
+      assert.throws(() => verifyAuthority({ ...sourceInput, changedPaths: [...sourceOnlyPaths, path] }), /does not allow/);
+      assert.throws(() => assertSourceReview({ ...canonical, allowedPaths: [...canonical.allowedPaths, path] }));
+    });
+  }
+  for (const path of sourceOnlyPaths) {
+    await t.test(`source review requires exact addition ${path}`, () => {
+      assert.throws(() => assertSourceReview({ ...canonical, allowedPaths: canonical.allowedPaths.filter(value => value !== path) }));
+    });
+  }
+  for (const path of heldPaths) {
+    await t.test(`source review preserves read-only hold ${path}`, () => {
+      assert.throws(() => assertSourceReview({ ...canonical, readOnlyPaths: canonical.readOnlyPaths.filter(value => value !== path) }));
+    });
+  }
+  assert.throws(() => assertSourceReview({ ...canonical, allowedPaths: canonical.allowedPaths.filter(path => path !== canonicalPaths[0]) }));
+  assert.throws(() => assertSourceReview({ ...canonical, sharedWorkflowOwnership: { ...canonical.sharedWorkflowOwnership, mergeAuthorized: true } }));
 });
