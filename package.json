@@ -110,7 +110,8 @@
     "validate:campaign-content": "node --test scripts/campaign-content-quality.test.mjs",
     "validate:interaction-content": "node --test scripts/interaction-content-quality.test.mjs",
     "refresh:seed-consumer-contract": "node scripts/refresh-seed-consumer-contract.mjs",
-    "validate:progression-content": "node --test scripts/progression-content-quality.test.mjs"
+    "validate:progression-content": "node --test scripts/progression-content-quality.test.mjs",
+    "test:restore-integrity": "node scripts/restore-integrity-fixture.mjs"
   },
   "devDependencies": {
     "@supabase/supabase-js": "2.119.2",

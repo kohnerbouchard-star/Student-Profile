@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "originalBranch": "phase15/final-certification-repair",
+  "originalHead": "38d1124a13d22aaa2b30e8579ee8bfd9c7775dea",
+  "reviewedMain": "902058b4c4cce741262f4a899a461f5243c0bdfc",
+  "files": [
+    {
+      "path": "docs/operations/contracts/phase15-acceptance-evidence-v1.json",
+      "sourceBlob": "41c5e680d6162769ec55481bf93f8253cdece86e",
+      "sha256": "097f7b1237d3d6964f02bc904c9e2f900eb470510ddc26b1a74dd236454433f6",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/contracts/phase15-advisor-exceptions-v1.json",
+      "sourceBlob": "b089bc4f23bec2e7271f5abb9fa526a3e972f385",
+      "sha256": "258b04636704a31802a93373dccce3d578897452c5d6a799af44f3d9e74d553b",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/contracts/phase15-production-apply-provenance-v1.json",
+      "sourceBlob": "0f7f2e13c94cdbaff9c6238fae8de6b49bacd3d5",
+      "sha256": "cce3d9b1e438d47202069d12e31dc4b8b9142a4212def8b85eaf578d3742945f",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/contracts/phase15-production-runtime-fixture-v1.json",
+      "sourceBlob": "0c63f9c036359669a022fa8a2ca83374ce2bbe82",
+      "sha256": "31e3d3420e8ed51825875ecabb5c503dc6d2213457873afbc0fccf95658b3445",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/contracts/player-cross-cutting/pr-731.json",
+      "sourceBlob": "c9e66a087c7763ae1856168ad60d646622e96b88",
+      "sha256": "9407ea0dfa5b72e1bad33e5a144955f03932dd3a6eca0a1c9916b6c7201ba149",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/evidence/phase15-certification/2026-09-21/advisor-owner-review.json",
+      "sourceBlob": "d096092129f6afa8826b5cd7a3ff97aa9dbd7d35",
+      "sha256": "a76f61fdc4612f7f8d6e5099787062ff4ba44af9841e17feefdf9670fc2913e3",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "docs/operations/evidence/phase15-certification/2026-09-21/advisors-sanitized.json",
+      "sourceBlob": "8836083cc87606821b4e9ae1705d0f01f561f0af",
+      "sha256": "cba44731f981a208ac4194c114525daeca28d8a7d730f6aec512e7b2788b7f42",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "historical certificate, advisor or ownership input; not current release authority"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/compare-copy-data-evidence.mjs",
+      "sourceBlob": "09b1014b07d6fbc23d7c8efd6fd2ed97a0c9922b",
+      "sha256": "e0e07d347faf72e3c9ba4f822b2cff398a20e55dc0a8b59fee421b42b56f9931",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/compare-copy-data-evidence.test.mjs",
+      "sourceBlob": "951db97347cba2f860ecec073d94af4c16c5da1a",
+      "sha256": "b0bfd8cfbb37e720f05c701154f79637159133dd481f17dd360293df04177174",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-acceptance-certificate.mjs",
+      "sourceBlob": "9fb4ecbf1c2f5c808a2373e60ae5e4d6da7c125e",
+      "sha256": "369e82f6f1fe5dc375b687e288ee29e481b362fd723ae1f547d1a91e6d396fc7",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-acceptance-certificate.test.mjs",
+      "sourceBlob": "6cd10b934c9c13a5b66d3c6c0d15c2de082e6341",
+      "sha256": "1b3795f3fc23968ad6262a7ea06d24ad1ddd3720f630ee5dd104498156ef88f1",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-advisor-exceptions.mjs",
+      "sourceBlob": "1b2dfd08e6911d380ea6bb6acfcbbe59e178353c",
+      "sha256": "abd6024de78614df8a9ba61c4a91de4eb4581817bb23ca0e048ba6dc5110cf26",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-advisor-exceptions.test.mjs",
+      "sourceBlob": "7709aca1570b1e968f8268e8f5a63ec2e06d771e",
+      "sha256": "c908e6e862c6afbd28903dcd9425282ab00f519bfc131cb2f11878792645f358",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-production-certificate.mjs",
+      "sourceBlob": "17c8ea948c6bba9abbb476b0f7138456566541a9",
+      "sha256": "943126464df20c9d65e8569bffe1a98afce675f0740a3e680e3fa3e409223514",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-production-certificate.test.mjs",
+      "sourceBlob": "b98ff4f69c5a534e29237dd4d05af282bf2b9441",
+      "sha256": "bc268b6381b02412e3d46f2f843488546590aa683486c5d7f36e2b15e5c2b770",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-production-runtime-probe.mjs",
+      "sourceBlob": "254b4dbffc71e566c5f48275b29f760e16279364",
+      "sha256": "34a9caa723d988a9bffeeb6433b4c0771ccf097a21d9b23eb8f5dd443e9cce10",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-production-runtime-probe.test.mjs",
+      "sourceBlob": "b3747dc5609434efd9830be64b2c43b1f9572003",
+      "sha256": "333a9f1591a3db65c0a609e0fbead9ced4a50825d27a4483eb749184f4073596",
+      "currentMainContainsFile": false,
+      "disposition": "preserved-on-original-branch-not-imported-in-restore-query-candidate",
+      "role": "unmerged certification implementation retained on original branch; not imported or invoked"
+    }
+  ],
+  "originalBranchUpdated": false,
+  "newPullRequestOpened": false,
+  "hostedOperationAuthorized": false,
+  "uniqueFilesArchiveSha256": "242bea874d720bea473c28985e32094deeffea7a4c7e0ced9f2e38c57bc5862a",
+  "retainedRestoreSqlBlob": "4e33a20bb5971196d311aff7aae31d4e3d4aeafa",
+  "relevantRestoreQueryRetainedExactly": true,
+  "previousReviewedMain": "ce3ba6bbd630498557aa8c93ef6b37cd49064cf0"
+}

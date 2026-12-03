@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { readJson, scanSensitive, validateEvidence, validateTemplates } from "./recovery-contract.mjs";
 
@@ -73,4 +74,15 @@ test("complete evidence requires exact immutable identities and passing checks",
   assert.deepEqual(validateEvidence({ backup, restore, smoke }), []);
   restore.backupSha256 = "3".repeat(64);
   assert.ok(validateEvidence({ backup, restore, smoke }).some((message) => message.includes("digest mismatch")));
+});
+
+
+test("normal restore CI executes only the isolated disposable query fixture", () => {
+  const workflow = readFileSync(".github/workflows/backup-restore-contract.yml", "utf8");
+  const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+  assert.equal(manifest.scripts["test:restore-integrity"], "node scripts/restore-integrity-fixture.mjs");
+  assert.equal((workflow.match(/scripts\/restore-integrity-fixture\*/gu) || []).length, 2);
+  for (const boundary of ["--network none", "--read-only", "--user postgres", "dst=/fixture/scripts,readonly", "dst=/fixture/package.json,readonly", "npm_config_cache=/tmp/npm-cache", "run test:restore-integrity -- /usr/lib/postgresql/17/bin"]) assert.ok(workflow.includes(boundary), boundary);
+  assert.match(workflow, /postgres:17\.12-bookworm@sha256:[a-f0-9]{64}/u);
+  assert.doesNotMatch(workflow, /secrets\.|DATABASE_URL|SUPABASE_|--privileged|--network[ =]host|src=\$PWD,/u);
 });

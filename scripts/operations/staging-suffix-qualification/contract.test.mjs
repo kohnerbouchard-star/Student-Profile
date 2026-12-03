@@ -90,6 +90,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9']=false;
  expected.git.deploymentEnabled['fix/production-web-session-canonical-origin-v1']=false;
  expected.git.deploymentEnabled['ops/staging-recovery-preflight-20261126']=false;
+ expected.git.deploymentEnabled['phase15/final-certification-repair']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
