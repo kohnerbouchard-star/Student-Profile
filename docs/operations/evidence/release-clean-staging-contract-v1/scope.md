@@ -1,0 +1,85 @@
+# Release clean staging contract — source-only receipt
+
+Item: RELEASE-CLEAN-STAGING-CONTRACT-001. Base: a61559cff558f7071d1a3569c8e1364ba539d832.
+Status: IMPLEMENTED_NOT_MERGED. No live validation or release claim.
+First clean-target publication is explicitly HELD in the publication job.
+Removing that hold requires a separately reviewed source change backed by exact-SHA
+protected preview Player/Staff acceptance, live parity and Edge convergence.
+
+Main remains disabled for Vercel Git deployment; release/production remains the
+only enabled production release branch. The former automatic domain activation
+workflow now runs a credential-free source contract. DNS, Auth and CORS activation
+code is retired from that workflow; canonical production verification remains in
+vercel-git-production-verify.yml.
+
+The existing explicitly authorized release workflows target Supabase clean staging
+hyagywlfurjjscsfxhkr through protected GitHub environment staging. Before any staging
+capture/deployment they verify the configured project secret, required reviewer and
+explicit main branch policy. Missing or stale environment configuration fails closed.
+No environment setting or secret is configured by this change.
+
+A temporary release manifest projects only that exact staging binding from the
+shared manifest. The shared historical manifest is unchanged, because changing it
+would also trigger the automatic license-issuance staging workflow on merge.
+Function lists, source-only exclusions, JWT flags and inventory checks are preserved.
+Both browser CSP variants replace retired staging with exact clean-staging HTTPS/WSS
+origins; production origins and all other directives are preserved.
+
+Database evidence is bound to exact project, source SHA, current workflow run and
+attempt, timestamp and file hashes. Edge evidence additionally requires successful
+main/dispatch provenance from the exact convergence workflow and same repository.
+Retired-target receipts, another attempt/source, mismatched bytes and receipts
+older than 24 hours or dated in the future are rejected.
+
+Clean staging uses its canonical repository migration history; the frozen production
+historical baseline and post-cutoff manifest checks remain intact. The retired
+staging policy and all old approvals remain byte-for-byte unchanged. Their schema
+exceptions are not transplanted to the new target. Clean staging comparison starts
+with no exemptions and fails on every unreviewed schema/authorization difference.
+A passing migration head alone does not certify full runtime/schema equivalence.
+This does not reopen the cleared migration backlog.
+
+## No-live-change receipt
+
+- No database connections, SQL, migrations or hosted mutations performed.
+- No deployment, workflow dispatch, release-branch push, environment/secret edit,
+  branch-protection change, email or password-flow activation.
+- Feature branch explicitly opts out of Vercel automatic deployment.
+- PR/main execution of changed workflows is tokenless source validation only.
+  Existing deployment/capture/publication jobs retain exact main + explicit
+  workflow_dispatch + release_authorized gates.
+- No changes to #735 or #1077, their Auth origins, recovery flows or owned patches.
+
+## Protected validation still required
+
+1. Review staging environment configuration without printing secrets; its configured
+   project must be the clean target and reviewer/main restrictions must remain.
+2. Separately authorize an exact-main clean-staging qualification. Review any
+   schema/authorization differences individually; add no blanket exemptions.
+3. Coordinate #735 canonical-origin and #1077 staging-recovery owners independently.
+   This source contract has no dependency on merging either patch.
+4. Require fresh exact-source Edge convergence and database evidence before any
+   separately authorized production release. No current deployment is certified here.
+5. Verify canonical custom-domain health and deployed source only after an
+   authorized release; source CI is not a live fix.
+
+## References
+
+- https://vercel.com/docs/project-configuration/git-configuration
+- https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
+- https://docs.github.com/en/rest/deployments/environments#get-an-environment
+- https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies
+- https://supabase.com/docs/reference/cli/supabase-link
+
+Pinned Supabase CLI 2.109.1 is retained; current v3 documentation is not an upgrade
+instruction for this release.
+
+## Local validation
+
+- Root npm test passed (one existing conditional database skip).
+- Full backend typecheck passed, including all 28 Edge roots.
+- Backend smoke passed.
+- Focused release/Edge inventory and mocked deployment checks: 74 passed.
+- Final target/CSP/build/runtime checks: 62 passed.
+- Changed workflow YAML parsed; git diff check clean.
+- No protected staging or production workflow was dispatched.
