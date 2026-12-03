@@ -30,6 +30,7 @@
       "refactor/story-retire-default-resolution": false,
       "fix/purger-error-boundary-20261117": false,
       "fix/dashboard-optional-panels-20261203": false,
+      "dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9": false,
       "fix/banking-fx-display-precision-20261203": false
     }
   },
