@@ -84,3 +84,6 @@ instruction for this release.
 - Final target/CSP/build/runtime checks: 62 passed.
 - Changed workflow YAML parsed; git diff check clean.
 - No protected staging or production workflow was dispatched.
+
+Source contract concurrency is separated from the serialized manual release group;
+PR tests cannot occupy the live release lock. All deployment jobs remain dispatch-only.

@@ -143,3 +143,9 @@ test("first clean-target publication stays held until separately reviewed accept
   assert.doesNotMatch(hold, /if:/u);
   assert(publish.indexOf("      - name: Hold publication") < publish.indexOf("git push origin"));
 });
+
+test("source contracts cannot occupy the serialized live release concurrency group", () => {
+  const workflow = read(".github/workflows/production-git-release.yml");
+  assert(workflow.includes("github.event_name == 'workflow_dispatch' && 'production-git-release' || format('production-git-release-contract-{0}', github.event.pull_request.number || github.ref)"));
+  assert.match(workflow, /cancel-in-progress: false/u);
+});
