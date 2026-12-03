@@ -108,7 +108,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: "22.23.1"
           cache: npm
@@ -347,7 +347,7 @@ jobs:
 
       - name: Upload sanitized browser evidence
         if: always() && steps.evidence_sanitize.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: admin-browser-e2e-${{ github.event.pull_request.head.sha || github.sha }}
           path: |

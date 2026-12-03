@@ -60,7 +60,7 @@ jobs:
       - name: Bind exact scoped draft PR before installing or running anything
         run: node scripts/fx-temporal-cutover-qualification.mjs --event
       - name: Set up pinned Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v7
         with:
           node-version: "22.23.1"
           cache: npm

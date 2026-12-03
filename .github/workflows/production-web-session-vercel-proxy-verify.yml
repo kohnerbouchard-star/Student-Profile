@@ -148,7 +148,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: "22.23.1"
           cache: npm
@@ -396,7 +396,7 @@ jobs:
           cat "$RUNNER_TEMP/pr871-backend-source.txt"
 
       - name: Set up repository Node version
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: "22.23.1"
           cache: npm
@@ -443,7 +443,7 @@ jobs:
 
       - name: Preserve exact-head backend qualification diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pr871-exact-head-backend-qualification
           path: |

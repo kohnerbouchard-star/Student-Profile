@@ -75,7 +75,7 @@ jobs:
         run: printf 'source-checkout-complete\n' > "$RUNNER_TEMP/production-source-phase"
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v6
         with:
           node-version: "22.23.1"
           cache: npm
@@ -290,7 +290,7 @@ jobs:
 
       - name: Upload production canonical source evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: production-canonical-source-${{ github.sha }}
           path: |
