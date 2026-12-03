@@ -1152,3 +1152,8 @@ are in delivery. Adds only PR1064 source-trigger coverage to Database Replay;
 protected hosted job stays false. No merge/dispatch/deploy/hosted apply permitted.
 
 Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualification of all 15 immutable migration bodies in disposable CI. No hosted apply, deployment, or migration-history repair is part of this draft.
+
+
+### 2026-12-03 — OPS-STAGE-001 offline receipt verifier / PR1068
+
+`IMPLEMENTED_NOT_MERGED`. Existing owner `test/staging-recovery-artifact-verifier-20261126` normally integrates exact main `a61559cff558f7071d1a3569c8e1364ba539d832`. Preserve the original offline receipt/provenance verifier and carry PR1072's updated exact suffix digest plus its rejection regression for the superseded pre-Story digest. A new actual-number, exact-path PR1068 authority retains all current-main PR1075 required/critical identities. Both Roster roles must pin one complete source carrier. Main deployment and release holds are unchanged; this branch remains preview-disabled. No live evidence, recovery invocation, apply, migration, merge or deployment is claimed. Next: qualify synthetic verifier and exact-head source CI; protected evidence transport in PR1069 remains separate and unqualified against current main.
