@@ -10,7 +10,9 @@
     "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
     "docs/operations/contracts/player-cross-cutting/pr-731.json",
-    "scripts/roster-connected/sources.json"
+    "scripts/roster-connected/sources.json",
+    "vercel.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs"
   ],
   "matches": [
     {
@@ -243,5 +245,577 @@
       ]
     }
   ],
-  "legacyDomainWorkflowIsNowSourceOnly": true
+  "legacyDomainWorkflowIsNowSourceOnly": true,
+  "previewExclusionReview": {
+    "priorCandidate": "c8431f663d03734d78684ac3c6b110166a6c6ff7",
+    "branch": "phase15/final-certification-repair",
+    "exactBranchRule": false,
+    "matchingTrueRules": [],
+    "trackedVercelConfigurations": [
+      "vercel.json"
+    ],
+    "documentation": "https://vercel.com/docs/project-configuration/git-configuration",
+    "providerProjectId": "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",
+    "providerTeamId": "team_PRsNkw4DHrGsUHl6ikKw2XyJ",
+    "providerRepositoryLink": "kohnerbouchard-star/Student-Profile",
+    "providerRootDirectoryExposed": false,
+    "providerConfigurationOverrideExposed": false,
+    "providerOverrideAbsenceEstablished": false,
+    "publicationStatus": "HELD_FOR_PROVIDER_CONFIGURATION_EVIDENCE",
+    "branchUpdated": false,
+    "hostedSettingsChanged": false
+  },
+  "exactBranchCandidateEventReview": {
+    "matcher": "Conservative fnmatch path matching; unmatched branch filters are exact or independently inspected. Potential extra path matches are retained for review.",
+    "events": [
+      {
+        "workflow": ".github/workflows/admin-business-supervision.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "browser",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/admin-v2-production-cutover.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "production",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/admin-v2-production-cutover.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "production",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/backup-restore-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/backup-restore-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/beta-e2e-pilot.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/beta-security-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/beta-security-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/branch-hygiene.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "delete-retired-head",
+            "if": "github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != github.event.repository.default_branch",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/business-multicurrency-treasury-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-browser",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/business-player-store-fx-final-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-browser",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "connected-two-browser",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/business-store-sales-convergence-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "worker-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-admin-contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "apply-and-validate",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/econovaria-custom-domain-activation.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/econovaria-custom-domain-activation.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/fx-temporal-cutover-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "disposable-postgres",
+            "if": "github.event.pull_request.number == 1005 && github.event.pull_request.head.ref == 'fix/fx-bootstrap-temporal-provenance' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == true",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/player-terminal-verify.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/production-git-release.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "production-evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          },
+          {
+            "id": "enforce-parity",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          },
+          {
+            "id": "publish-release-branch",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/production-git-release.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "production-evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          },
+          {
+            "id": "enforce-parity",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          },
+          {
+            "id": "publish-release-branch",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/production-runtime-promotion-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/release-integrity.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-integrity",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-parity",
+            "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/release-promote.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract-tests",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "authorize-promotion",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": "${{ inputs.target_environment }}"
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/repository-quality.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "quality",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/repository-quality.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "quality",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/roster-connected-e2e.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "paired-roster",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/staging-readiness-preflight.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "validator-tests",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-preflight",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": "staging"
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/staging-suffix-source-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "qualify",
+            "if": "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/supply-chain-security.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "dependency-review",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-and-attest",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/supply-chain-security.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "dependency-review",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-and-attest",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/vercel-deployment-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/vercel-deployment-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "workflow": ".github/workflows/vercel-git-production-verify.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-production",
+            "if": "github.event_name == 'repository_dispatch' && github.event.client_payload.environment == 'production'",
+            "environment": null
+          }
+        ]
+      }
+    ],
+    "indirectSubscribers": [
+      {
+        "workflow": ".github/workflows/production-web-session-release-observer.yml",
+        "events": {
+          "workflow_run": {
+            "workflows": [
+              "Production Web Session Release Orchestrator"
+            ],
+            "types": [
+              "completed"
+            ]
+          }
+        },
+        "jobs": [
+          {
+            "id": "validate",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "publish-pending",
+            "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            "environment": null
+          },
+          {
+            "id": "publish-final",
+            "if": "github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
+            "environment": null
+          }
+        ]
+      }
+    ],
+    "workflowsUnchangedFromMain": true,
+    "manualWorkflowsNotDispatched": true
+  }
 }

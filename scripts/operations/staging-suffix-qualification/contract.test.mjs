@@ -82,6 +82,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['ops/recovery-sql-only-20261203']=false;
  expected.git.deploymentEnabled['test/staging-recovery-artifact-verifier-20261126']=false;
  expected.git.deploymentEnabled['fix/release-clean-staging-contract-20261203']=false;
+ expected.git.deploymentEnabled['phase15/final-certification-repair']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {

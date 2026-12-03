@@ -26,7 +26,8 @@
       "ops/staging-runtime-catalog-fixture-20261126": false,
       "fix/campaign-served-worker-20261126": false,
       "fix/release-clean-staging-contract-20261203": false,
-      "test/staging-recovery-artifact-verifier-20261126": false
+      "test/staging-recovery-artifact-verifier-20261126": false,
+      "phase15/final-certification-repair": false
     }
   },
   "functions": {

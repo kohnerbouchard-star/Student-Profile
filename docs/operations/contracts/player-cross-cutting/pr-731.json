@@ -24,7 +24,8 @@
     ".github/workflows/phase15-controlled-production.yml",
     ".github/workflows/phase15-controlled-staging.yml",
     ".github/workflows/production-git-release.yml",
-    "vercel.json"
+    "vercel.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs"
   ],
   "requiredFiles": [
     "scripts/restore-integrity-checks.sql",
@@ -42,7 +43,8 @@
     ".github/workflows/phase15-controlled-production.yml",
     ".github/workflows/phase15-controlled-staging.yml",
     ".github/workflows/production-git-release.yml",
-    "vercel.json"
+    "vercel.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs"
   ],
   "requiredChecks": [
     "player-terminal-verify",
@@ -229,7 +231,15 @@
     "scripts/player-cross-cutting-authority.test.mjs",
     ".github/workflows/phase15-controlled-production.yml",
     ".github/workflows/phase15-controlled-staging.yml",
-    ".github/workflows/production-git-release.yml",
-    "vercel.json"
-  ]
+    ".github/workflows/production-git-release.yml"
+  ],
+  "reviewedConfigurationDelta": {
+    "path": "vercel.json",
+    "baseSha": "ce3ba6bbd630498557aa8c93ef6b37cd49064cf0",
+    "onlyChange": {
+      "git.deploymentEnabled.phase15/final-certification-repair": false
+    },
+    "wholeConfigurationEqualityTest": "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "productionDeploymentAllowed": false
+  }
 }
