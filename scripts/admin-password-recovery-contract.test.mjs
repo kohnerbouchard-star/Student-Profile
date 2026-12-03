@@ -87,3 +87,51 @@ test("recovery targets are bound to production or an explicit clean-staging prev
   assert.match(source, /new URL\(runtime\.resetUrl\)/u);
   assert.match(source, /signInLink\(runtime\.signInUrl\)/u);
 });
+
+
+test("clean staging rejects ambiguous origins and generated-deployment lookalikes", async (t) => {
+  const stagingDb = "https://hyagywlfurjjscsfxhkr.supabase.co";
+  const host = "econovaria-staging-clean-123abc456-econovaria.vercel.app";
+  const origin = `https://${host}`;
+  const rejected = {
+    credentials: `https://fixture-user:fixture-password@${host}`,
+    username: `https://fixture-user@${host}`,
+    "explicit default port": `${origin}:443`,
+    "nondefault port": `${origin}:8443`,
+    fragment: `${origin}#return`,
+    "empty fragment": `${origin}#`,
+    "encoded path": `${origin}/%2fauth/reset-password.html`,
+    "encoded dot path": `${origin}/%2e`,
+    query: `${origin}/?next=https://untrusted.example.invalid`,
+    "lookalike suffix": `${origin}.untrusted.example.invalid`,
+    "branch alias": "https://econovaria-staging-clean-git-main-econovaria.vercel.app",
+    "short deployment token": "https://econovaria-staging-clean-123abc45-econovaria.vercel.app",
+    "long deployment token": "https://econovaria-staging-clean-123abc4567-econovaria.vercel.app",
+    "protocol relative": `//${host}`,
+    "insecure protocol": `http://${host}`,
+    "backslash normalization": `https://${host}\\auth`,
+  };
+  for (const [name, value] of Object.entries(rejected)) {
+    await t.test(name, () => assert.equal(recoveryDestination(stagingDb, value), null));
+  }
+});
+
+test("production destinations ignore every preview configuration input", async (t) => {
+  const expected = {
+    resetUrl: "https://econovaria.vercel.app/auth/reset-password.html",
+    signInUrl: "https://econovaria.vercel.app/?mode=admin",
+  };
+  const inputs = [undefined, "", "not a URL", "javascript:fixture", "https://untrusted.example.invalid", "https://fixture-user@untrusted.example.invalid", "https://econovaria-staging-clean-123abc456-econovaria.vercel.app", "https://econovaria-staging-clean-123abc456-econovaria.vercel.app:443", "//untrusted.example.invalid", "https://untrusted.example.invalid/#return"];
+  for (const [index, value] of inputs.entries()) {
+    await t.test(`untrusted preview input ${index}`, () => {
+      assert.deepEqual(recoveryDestination("https://cgiukdjwicykrmtkhudh.supabase.co", value), expected);
+    });
+  }
+});
+
+test("preview configuration cannot select an unknown or retired database", () => {
+  const preview = "https://econovaria-staging-clean-123abc456-econovaria.vercel.app";
+  for (const db of ["https://eecvbssdvarfcykcfrny.supabase.co", "https://hyagywlfurjjscsfxhkr.supabase.co.untrusted.example.invalid", "https://cgiukdjwicykrmtkhudh.supabase.co/path", "https://unknown.example.invalid"]) {
+    assert.equal(recoveryDestination(db, preview), null);
+  }
+});

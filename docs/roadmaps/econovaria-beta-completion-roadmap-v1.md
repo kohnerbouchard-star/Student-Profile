@@ -1162,3 +1162,8 @@ Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualif
 ### 2026-12-03 — PR1077 actual-main qualification continuation
 
 `OPS-STAGE-001` remains `IMPLEMENTED_NOT_MERGED`. Normally integrate PR1068 main `edd76e93d47c53aa064802a91ab6b806ea48d702` into the existing PR1077 owner, retaining both histories and all prior source/evidence. Recovery implementation and tests are unchanged. Retain both exact branch preview exclusions and their strict configuration assertion. Couple both Roster roles to a complete authority-inclusive source carrier. Fresh exact-head CI is required. Merge is held until separately owned PR1082 retires legacy automatic activation; no hosted Auth, account, email, database, release dispatch or deployment operation is authorized by this source preparation.
+
+
+### 2026-12-03 — PR1077 pure source and acceptance preparation
+
+OPS-STAGE-001 remains IMPLEMENTED_NOT_MERGED; live acceptance NOT_RUN. Preserve published f5d2264f and prepare only pure URL-rejection/production-isolation tests plus the evidence-bound acceptance plan in clean-staging-account-flows.md. Recovery helper/handlers, production destinations and all workflows/configuration stay unchanged. Later separately authorized acceptance must jointly bind one generated protected deployment ID, independently verified served Git SHA, clean hyagy project, exact return origin and synthetic Staff MFA completion; current READY metadata lacks source identity. No branch publication, live Auth, email/reset, provider settings, dispatch, deployment or production route probe. Next: after735's separate decision, reconcile actual main, authority/inventory/complete pair pins and exact source CI;1069/731 retain independent evidence holds.
