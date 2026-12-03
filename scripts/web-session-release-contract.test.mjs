@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +21,6 @@ const PRODUCTION_ORIGIN_WORKFLOWS = [
   DEPLOY_WORKFLOW,
   ".github/workflows/production-web-session-final-verify.yml",
   ".github/workflows/production-web-session-post-deploy-verify.yml",
-  ".github/workflows/production-web-session-release.yml",
   ".github/workflows/production-web-session-route-observer.yml",
   SECRET_WORKFLOW,
   ".github/workflows/production-web-session-vercel-proxy-verify.yml",
@@ -215,7 +215,8 @@ test("authorization manifest denies staging and limits production scope", () => 
   assert.equal(manifest.stagingFunctionName, manifest.functionName);
   assert.equal(manifest.verifyJwt, false);
   assert.equal(manifest.customAuthenticationRequired, true);
-  assert.equal(manifest.productionOrigin, CANONICAL_PRODUCTION_ORIGIN);
+  // The active release authorization stays coupled to its unchanged held request.
+  assert.equal(manifest.productionOrigin, JSON.parse(read("docs/operations/release-requests/production-web-session-release-v1.json")).productionOrigin);
   assert.equal(manifest.databaseChangesAllowed, true);
   assert.deepEqual(manifest.allowedDatabaseChanges, [
     "canonical web-session request-rate-limit contracts",
@@ -225,4 +226,29 @@ test("authorization manifest denies staging and limits production scope", () => 
   assert.equal(manifest.productionDataWritesAllowed, false);
   assert.equal(manifest.secretValuesRecorded, false);
   assert.equal(manifest.productionDeployRequiresManualApproval, true);
+});
+
+
+test("source-only origin preparation preserves the exact held active release packet", () => {
+  const record = JSON.parse(read("docs/operations/evidence/production-web-session-source-only-v1/disposition.json"));
+  assert.equal(record.activeReleasePacketChanged, false);
+  assert.equal(record.deploymentAuthorized, false);
+  assert.equal(record.mergeAuthorized, false);
+  assert.equal(record.reviewedMain, "edd76e93d47c53aa064802a91ab6b806ea48d702");
+  assert.deepEqual(record.files.map(item => item.path), [
+    ".github/workflows/production-web-session-release.yml",
+    "docs/operations/release-requests/production-web-session-release-v1.json",
+    "docs/operations/evidence/production-web-session-recovery-v1.json",
+  ]);
+  const heldPatch = read("docs/operations/evidence/production-web-session-source-only-v1/held-release-packet.patch");
+  assert.equal(createHash("sha256").update(heldPatch).digest("hex"), record.deferredPacketPatchSha256);
+  for (const item of record.files) {
+    const reviewedBlob = execFileSync("git", ["rev-parse", `${record.reviewedMain}:${item.path}`], { cwd: ROOT, encoding: "utf8" }).trim();
+    assert.equal(item.reviewedMainBlob, reviewedBlob);
+    const blob = execFileSync("git", ["hash-object", item.path], { cwd: ROOT, encoding: "utf8" }).trim();
+    assert.equal(blob, item.reviewedMainBlob, `${item.path}: held packet changed`);
+  }
+  const authority = JSON.parse(read("docs/operations/contracts/player-cross-cutting/pr-735.json"));
+  assert.equal(authority.sharedWorkflowOwnership.mergeAuthorized, false);
+  for (const item of record.files) assert(authority.readOnlyPaths.includes(item.path));
 });
