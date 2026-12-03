@@ -83,6 +83,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['test/staging-recovery-artifact-verifier-20261126']=false;
  expected.git.deploymentEnabled['fix/release-clean-staging-contract-20261203']=false;
  expected.git.deploymentEnabled['refactor/story-retire-default-resolution']=false;
+ expected.git.deploymentEnabled['fix/purger-error-boundary-20261117']=false;
  expected.git.deploymentEnabled['dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
