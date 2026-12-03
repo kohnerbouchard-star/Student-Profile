@@ -81,6 +81,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['ops/loan-purge-production-20261203']=false;
  expected.git.deploymentEnabled['ops/recovery-sql-only-20261203']=false;
  expected.git.deploymentEnabled['fix/econovaria-clean-staging-recovery-target-20261202']=false;
+ expected.git.deploymentEnabled['test/staging-recovery-artifact-verifier-20261126']=false;
  assert.deepEqual(current,expected);
 });
 
