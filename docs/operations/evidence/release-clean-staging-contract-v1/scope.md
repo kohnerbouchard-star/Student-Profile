@@ -87,3 +87,9 @@ instruction for this release.
 
 Source contract concurrency is separated from the serialized manual release group;
 PR tests cannot occupy the live release lock. All deployment jobs remain dispatch-only.
+
+## Exact-head CI contract repair (2026-12-03)
+
+Continue existing #1082 at `ec788ba99ca3803f4bdfe24cb3c3648f9c05d533`, already normally integrated with current main `edd76e93d47c53aa064802a91ab6b806ea48d702`. Vercel Deployment Contract run `47061939240` exposed a stale retired-staging expectation. The live-runtime attestation test now checks both CSP variants against the exact production/clean-staging HTTPS/WSS origin set, with denial cases for retired, unrelated, wildcard, lookalike and additional origins. The source-only suffix test adds only this branch's named preview opt-out and projects only the two reviewed CSP fields from its immutable baseline; whole-config restrictive equality remains.
+
+Only contract expectations/tests change in this repair: runtime CSP, release workflows, protected settings and applying paths remain byte-identical to the predecessor. The 51 focused CSP/build/runtime/suffix checks pass, including a red predecessor reproduction. Repository `npm test` and core backend TypeScript pass on Node22.23.1/npm10.9.8. Aggregate Edge typecheck stops at the unchanged frozen Supabase SDK import from esm.sh with connection refused; no lock or TLS/dependency substitution. Backend smoke and fresh exact-head hosted CI remain unqualified locally. Existing release hold remains. The complete public carrier will include this evidence and all contract inputs; its follow-up attestation child changes only the four Roster SHA/tree values, preserving policy. No hosted system, deployment or release branch was changed.
