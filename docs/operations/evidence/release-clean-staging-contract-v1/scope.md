@@ -1,7 +1,8 @@
 # Release clean staging contract — source-only receipt
 
 Item: RELEASE-CLEAN-STAGING-CONTRACT-001. Base: a61559cff558f7071d1a3569c8e1364ba539d832.
-Status: IMPLEMENTED_NOT_MERGED. No live validation or release claim.
+Status: IMPLEMENTED_NOT_MERGED in draft #1082. Runtime/source implementation:
+ d7a979ca4f5729aaca6056ac8bfec3555a9921ad. No live validation or release claim.
 First clean-target publication is explicitly HELD in the publication job.
 Removing that hold requires a separately reviewed source change backed by exact-SHA
 protected preview Player/Staff acceptance, live parity and Edge convergence.
