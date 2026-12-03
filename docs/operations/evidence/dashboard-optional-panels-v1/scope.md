@@ -1,7 +1,10 @@
 # Dashboard optional panel isolation
 
 Item: DASHBOARD-OPTIONAL-PANELS-001.
-Status: IMPLEMENTED_NOT_MERGED. Source-only; no live fix or release claim.
+Status: IMPLEMENTED_NOT_MERGED in draft #1083. Initial implementation source
+2021f3e1; current main normally integrated. Source-only; no live fix or release claim.
+Actual PR 1083 has an exact-path verification manifest; no inherited CI receipt or
+Roster source pin is claimed as fresh qualification.
 
 Only Dashboard Store listing and Contracts convenience reads are isolated.
 A failed read returns bounded optionalPanels availability metadata; empty arrays

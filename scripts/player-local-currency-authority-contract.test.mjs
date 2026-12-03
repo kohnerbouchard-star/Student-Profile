@@ -358,5 +358,5 @@ console.log("Player local-currency authority contract passed: economic currency,
 assert.match(playerApiIntegration, /import \{ explicitSessionCurrency, dashboardCurrency, bindSessionCurrency, bindBankingCurrency \} from "\.\/student-profile-currency-projection\.js"/);
 
 assert.match(playerDashboardRepository, /import \{ projectDashboardPanels \} from "\.\/dashboardPanelProjection\.ts"/);
-assert.match(playerDashboardRepository, /return projectDashboardPanels\(\{ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts \}\)/);
+assert.match(playerDashboardRepository, /return projectDashboardPanels\(\{ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts, optionalPanels \}\)/);
 assert.doesNotMatch(playerDashboardPanels, /\.from\(|\.rpc\(|Promise\.all|this\.client/);

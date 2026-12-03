@@ -114,7 +114,10 @@ export class SupabasePlayerGameDashboardRepository
       }), { available: [], progress: [] }),
     ]);
 
-    return projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings: storePanel.value, inventory, purchases, marketNews, playerContracts: contractsPanel.value, optionalPanels: { store: storePanel.state, contracts: contractsPanel.state } });
+    const storeListings = storePanel.value;
+    const playerContracts = contractsPanel.value;
+    const optionalPanels = { store: storePanel.state, contracts: contractsPanel.state };
+    return projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts, optionalPanels });
   }
 
   private async readGameSession(
