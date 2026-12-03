@@ -1,3 +1,5 @@
+import { recoveryDestination } from "../admin-password-recovery/returnTarget.ts";
+
 const MAX_FORM_BYTES = 2_048;
 const MAX_AUTH_RESPONSE_BYTES = 64 * 1_024;
 const CHALLENGE_TTL_SECONDS = 10 * 60;
@@ -7,6 +9,7 @@ const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const JWT_PATTERN = /^[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,12288}\.[A-Za-z0-9_-]{8,4096}$/u;
 const FUNCTION_PATH = "/functions/v1/admin-email-verification";
 const DEFAULT_RETURN_URL = "https://econovaria.vercel.app/?mode=admin&reason=email-verified";
+const CLEAN_STAGING_ORIGIN = "https://hyagywlfurjjscsfxhkr.supabase.co";
 const VERIFICATION_TYPES = new Set(["signup", "magiclink"]);
 
 Deno.serve(handleAdminEmailVerificationRequest);
@@ -191,8 +194,9 @@ function readRuntimeConfig(): RuntimeConfig | null {
     ...dictionaryValues(environmentValue("SUPABASE_PUBLISHABLE_KEYS")),
     environmentValue("SUPABASE_ANON_KEY"),
   ]);
-  const returnUrl = environmentValue("ECONOVARIA_EMAIL_VERIFICATION_RETURN_URL") ||
-    DEFAULT_RETURN_URL;
+  const configuredReturn = environmentValue("ECONOVARIA_EMAIL_VERIFICATION_RETURN_URL");
+  const returnUrl = configuredReturn ||
+    (supabaseUrl === CLEAN_STAGING_ORIGIN ? "" : DEFAULT_RETURN_URL);
   try {
     const parsedSupabase = new URL(supabaseUrl);
     const parsedReturn = new URL(returnUrl);
@@ -201,6 +205,16 @@ function readRuntimeConfig(): RuntimeConfig | null {
       !publishableKey ||
       !isAllowedReturnUrl(parsedReturn)
     ) return null;
+    if (parsedSupabase.origin === CLEAN_STAGING_ORIGIN) {
+      const staging = recoveryDestination(
+        parsedSupabase.origin,
+        environmentValue("ECONOVARIA_BROWSER_ORIGIN"),
+      );
+      if (!staging) return null;
+      const expected = new URL(staging.signInUrl);
+      expected.searchParams.set("reason", "email-verified");
+      if (configuredReturn !== expected.href) return null;
+    }
     return {
       supabaseUrl: parsedSupabase.origin,
       publishableKey,
@@ -255,7 +269,7 @@ function invalidRequest(): Response {
   ));
 }
 
-function verificationFailure(status = 400, returnUrl = DEFAULT_RETURN_URL): Response {
+function verificationFailure(status = 400, returnUrl = errorReturnUrl()): Response {
   return htmlResponse(status, errorPage(
     "Verification link unavailable",
     "This verification link is invalid, expired, or already used. Request a new email from the account-creation page.",
@@ -263,7 +277,7 @@ function verificationFailure(status = 400, returnUrl = DEFAULT_RETURN_URL): Resp
   ), clearChallengeHeaders());
 }
 
-function unavailable(returnUrl = DEFAULT_RETURN_URL): Response {
+function unavailable(returnUrl = errorReturnUrl()): Response {
   return htmlResponse(503, errorPage(
     "Verification temporarily unavailable",
     "Email verification is temporarily unavailable. Try again shortly.",
@@ -271,7 +285,7 @@ function unavailable(returnUrl = DEFAULT_RETURN_URL): Response {
   ), clearChallengeHeaders());
 }
 
-function cleanupFailure(returnUrl = DEFAULT_RETURN_URL): Response {
+function cleanupFailure(returnUrl = errorReturnUrl()): Response {
   return htmlResponse(503, errorPage(
     "Email confirmed; secure cleanup pending",
     "Your email was confirmed, but temporary session cleanup could not be verified. No session token was exposed to this browser. Close this tab and return to administrator sign-in shortly.",
@@ -326,14 +340,19 @@ function escapeHtml(value: string): string {
     .replace(/'/gu, "&#39;");
 }
 
+function errorReturnUrl(): string {
+  return readRuntimeConfig()?.returnUrl ??
+    (environmentValue("SUPABASE_URL").replace(/\/+$/u, "") === CLEAN_STAGING_ORIGIN ? "" : DEFAULT_RETURN_URL);
+}
+
 function errorPage(
   title: string,
   message: string,
-  returnUrl = DEFAULT_RETURN_URL,
+  returnUrl = errorReturnUrl(),
 ): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title><style>${PAGE_STYLES}</style></head>
-<body><main class="shell"><section class="card" aria-labelledby="error-title"><span class="kicker">Econovaria account security</span><h1 id="error-title">${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a class="back" href="${escapeHtml(returnUrl)}" rel="noreferrer">Return to administrator sign-in</a></section></main></body></html>`;
+<body><main class="shell"><section class="card" aria-labelledby="error-title"><span class="kicker">Econovaria account security</span><h1 id="error-title">${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${returnUrl ? `<a class="back" href="${escapeHtml(returnUrl)}" rel="noreferrer">Return to administrator sign-in</a>` : ""}</section></main></body></html>`;
 }
 
 function htmlResponse(
