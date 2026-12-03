@@ -12,6 +12,21 @@ const historical = 'marketStatus: gameSession.status === "active"\n          ? e
 test("retains exact installed projection delegation and authoritative closed predicate", () => {
   assert.equal(reconcileDashboardMarketStatus(repository, projection), repository);
 });
+test("retains the exact prior delegated layout for historical replay", () => {
+  const priorRepository = repository.replace(", playerContracts, optionalPanels });", ", playerContracts });");
+  const priorProjection = projection.replace(", playerContracts, optionalPanels }: DashboardPanelInputs)", ", playerContracts }: DashboardPanelInputs)");
+  assert.notEqual(priorRepository, repository);
+  assert.notEqual(priorProjection, projection);
+  assert.equal(reconcileDashboardMarketStatus(priorRepository, priorProjection), priorRepository);
+});
+test("rejects mismatched, replaced or duplicated optional projection inputs", () => {
+  for (const [repo, leaf] of [
+    [repository.replace(", playerContracts, optionalPanels });", ", playerContracts });"), projection],
+    [repository, projection.replace(", playerContracts, optionalPanels }: DashboardPanelInputs)", ", playerContracts }: DashboardPanelInputs)")],
+    [repository.replace(", playerContracts, optionalPanels });", ", playerContracts, optionalPanels: true });"), projection],
+    [repository, projection.replace(", playerContracts, optionalPanels }", ", playerContracts, optionalPanels, optionalPanels }")],
+  ]) assert.throws(() => reconcileDashboardMarketStatus(repo, leaf), /Unsupported Dashboard/);
+});
 test("legacy current inline projection is retained byte-for-byte", () => {
   assert.equal(reconcileDashboardMarketStatus(current), current);
 });

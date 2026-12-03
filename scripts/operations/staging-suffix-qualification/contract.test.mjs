@@ -81,7 +81,17 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['ops/loan-purge-production-20261203']=false;
  expected.git.deploymentEnabled['ops/recovery-sql-only-20261203']=false;
  expected.git.deploymentEnabled['test/staging-recovery-artifact-verifier-20261126']=false;
+ expected.git.deploymentEnabled['fix/release-clean-staging-contract-20261203']=false;
+ expected.git.deploymentEnabled['refactor/story-retire-default-resolution']=false;
+ expected.git.deploymentEnabled['fix/purger-error-boundary-20261117']=false;
+ expected.git.deploymentEnabled['fix/dashboard-optional-panels-20261203']=false;
  expected.git.deploymentEnabled['fix/banking-fx-display-precision-20261203']=false;
+ const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
+ assert.equal(policies.length,2);
+ for(const policy of policies) {
+  assert.equal((policy.value.match(/eecvbssdvarfcykcfrny\.supabase\.co/g)||[]).length,3);
+  policy.value=policy.value.replaceAll('https://eecvbssdvarfcykcfrny.supabase.co','https://hyagywlfurjjscsfxhkr.supabase.co').replaceAll('wss://eecvbssdvarfcykcfrny.supabase.co','wss://hyagywlfurjjscsfxhkr.supabase.co');
+ }
  assert.deepEqual(current,expected);
 });
 

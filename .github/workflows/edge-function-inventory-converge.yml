@@ -15,6 +15,7 @@ on:
     paths:
       - ".github/workflows/edge-function-inventory-converge.yml"
       - "backend/supabase/edge-function-manifest.json"
+      - "scripts/release-target/**"
       - "backend/supabase/config.toml"
       - "backend/supabase/functions/**"
       - "backend/src/**"
@@ -24,7 +25,7 @@ permissions:
 
 env:
   MANIFEST_PATH: backend/supabase/edge-function-manifest.json
-  STAGING_PROJECT_REF: eecvbssdvarfcykcfrny
+  STAGING_PROJECT_REF: hyagywlfurjjscsfxhkr
   PRODUCTION_PROJECT_REF: cgiukdjwicykrmtkhudh
   SUPABASE_CLI_VERSION: 2.109.1
 
@@ -35,12 +36,16 @@ concurrency:
 jobs:
   staging:
     name: Converge staging Edge Function inventory
+    permissions:
+      contents: read
+      actions: read
     if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: staging
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
     steps:
       - name: Enforce staging release boundary
         shell: bash
@@ -49,6 +54,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
           test "$GITHUB_REF" = "refs/heads/main"
           test -n "$SUPABASE_ACCESS_TOKEN"
+          test "$STAGING_PROJECT_REF" = "hyagywlfurjjscsfxhkr"
           test "$STAGING_PROJECT_REF" != "$PRODUCTION_PROJECT_REF"
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
 
@@ -70,6 +76,13 @@ jobs:
           node --test scripts/local-edge-runtime-contract.test.mjs
           node --test scripts/runtime-config-contract.test.mjs
 
+      - name: Prepare exact clean staging release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release-target/cli.mjs manifest "$MANIFEST_PATH" "$RUNNER_TEMP/clean-edge-manifest.json"
+          echo "MANIFEST_PATH=$RUNNER_TEMP/clean-edge-manifest.json" >> "$GITHUB_ENV"
+
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1
         with:
@@ -80,6 +93,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(supabase --version)" = "$SUPABASE_CLI_VERSION"
+
+      - name: Verify protected clean staging binding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SUPABASE_PROJECT_REF" = "$STAGING_PROJECT_REF"
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging" > "$RUNNER_TEMP/staging-environment.json"
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/staging-branches.json"
+          node scripts/release-target/cli.mjs environment "$RUNNER_TEMP/staging-environment.json" "$RUNNER_TEMP/staging-branches.json"
 
       - name: Deploy exact staging canonical runtime
         shell: bash
@@ -195,6 +219,7 @@ jobs:
           test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
           test "$GITHUB_REF" = "refs/heads/main"
           test -n "$SUPABASE_ACCESS_TOKEN"
+          test "$STAGING_PROJECT_REF" = "hyagywlfurjjscsfxhkr"
           test "$STAGING_PROJECT_REF" != "$PRODUCTION_PROJECT_REF"
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
 
@@ -212,6 +237,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git fetch --no-tags --prune origin '+refs/heads/main:refs/remotes/origin/main'
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+
+      - name: Prepare exact clean staging release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/release-target/cli.mjs manifest "$MANIFEST_PATH" "$RUNNER_TEMP/clean-edge-manifest.json"
+          echo "MANIFEST_PATH=$RUNNER_TEMP/clean-edge-manifest.json" >> "$GITHUB_ENV"
 
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1
@@ -290,6 +322,7 @@ jobs:
             --production "$RUNNER_TEMP/production-functions.json" \
             --source-commit "$GITHUB_SHA" \
             | tee "$RUNNER_TEMP/final-attestation.json"
+          node scripts/release-target/cli.mjs bind-edge "$RUNNER_TEMP/final-attestation.json"
 
       - name: Run production security-boundary smoke
         shell: bash

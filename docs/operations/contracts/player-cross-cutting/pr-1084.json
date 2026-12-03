@@ -51,6 +51,29 @@
     "Repository Quality",
     "Roster Connected E2E",
     "Player Multiplayer and Load E2E",
-    "Source-only staging suffix qualification"
+    "Source-only staging suffix qualification",
+    "Player Terminal Verify",
+    "backend-typecheck",
+    "quality",
+    "Required Game Market Timezone",
+    "Exchange Calendar Runtime",
+    "apply-and-validate",
+    "Validate exchange calendar runtime",
+    "Vercel Deployment Contract",
+    "Validate tokenless production release contract",
+    "business-multicurrency-treasury-v1",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "Verify C4 database, replay, isolation, rollback, and concurrency",
+    "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "backend-typecheck",
+    "quality",
+    "apply-and-validate",
+    "Validate exchange calendar runtime",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "Verify C4 database, replay, isolation, rollback, and concurrency",
+    "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium"
   ]
 }
