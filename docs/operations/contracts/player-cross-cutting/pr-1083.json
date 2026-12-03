@@ -28,7 +28,11 @@
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/player-local-currency-authority-contract.test.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "vercel.json",
+    "scripts/helpers/dashboard-timezone-layout.mjs",
+    "scripts/dashboard-timezone-layout.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json"
   ],
   "requiredFiles": [
     "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.contracts.cases.ts",
@@ -50,7 +54,11 @@
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/player-local-currency-authority-contract.test.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "vercel.json",
+    "scripts/helpers/dashboard-timezone-layout.mjs",
+    "scripts/dashboard-timezone-layout.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
@@ -64,11 +72,17 @@
     "Source-only staging suffix qualification",
     "Player Terminal Verify",
     "backend-typecheck",
-    "quality"
+    "quality",
+    "Required Game Market Timezone",
+    "Exchange Calendar Runtime",
+    "apply-and-validate",
+    "Validate exchange calendar runtime"
   ],
   "criticalJobChecks": [
     "player-terminal-verify",
     "backend-typecheck",
-    "quality"
+    "quality",
+    "apply-and-validate",
+    "Validate exchange calendar runtime"
   ]
 }
