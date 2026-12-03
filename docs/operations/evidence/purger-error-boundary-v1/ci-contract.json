@@ -682,8 +682,15 @@
     }
   ],
   "reconciliation": {
-    "base": "a61559cff558f7071d1a3569c8e1364ba539d832",
-    "date": "2026-12-03",
-    "note": "Prior pairs are historical provenance. Original required/critical identities plus current-main PR1075 identities retained; complete final-head hosted CI required. No workflow or verifier changes."
-  }
+    "base": "edd76e93d47c53aa064802a91ab6b806ea48d702",
+    "priorHead": "c12dd13230b7005df61afacfd0283aa9aaacaccc",
+    "note": "Normal integration after merged PR1068; prior and current main identities retained; fresh exact-head CI mandatory."
+  },
+  "reconciliationHistory": [
+    {
+      "base": "a61559cff558f7071d1a3569c8e1364ba539d832",
+      "date": "2026-12-03",
+      "note": "Prior pairs are historical provenance. Original required/critical identities plus current-main PR1075 identities retained; complete final-head hosted CI required. No workflow or verifier changes."
+    }
+  ]
 }
