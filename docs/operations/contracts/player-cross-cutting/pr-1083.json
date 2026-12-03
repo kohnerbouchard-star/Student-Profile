@@ -25,14 +25,14 @@
     "player-terminal/src/pages/dashboard-readiness.js",
     "player-terminal/tests/browser/player-dashboard-optional-panels.spec.mjs",
     "player-terminal/tests/dashboard-optional-panels.mjs",
+    "scripts/dashboard-timezone-layout.test.mjs",
+    "scripts/helpers/dashboard-timezone-layout.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/player-local-currency-authority-contract.test.mjs",
-    "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json",
-    "scripts/helpers/dashboard-timezone-layout.mjs",
-    "scripts/dashboard-timezone-layout.test.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/roster-connected/sources.json"
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.contracts.cases.ts",
@@ -51,13 +51,12 @@
     "player-terminal/src/pages/dashboard-readiness.js",
     "player-terminal/tests/browser/player-dashboard-optional-panels.spec.mjs",
     "player-terminal/tests/dashboard-optional-panels.mjs",
+    "scripts/dashboard-timezone-layout.test.mjs",
+    "scripts/helpers/dashboard-timezone-layout.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/player-local-currency-authority-contract.test.mjs",
-    "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json",
-    "scripts/helpers/dashboard-timezone-layout.mjs",
-    "scripts/dashboard-timezone-layout.test.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
@@ -76,13 +75,22 @@
     "Required Game Market Timezone",
     "Exchange Calendar Runtime",
     "apply-and-validate",
-    "Validate exchange calendar runtime"
+    "Validate exchange calendar runtime",
+    "Vercel Deployment Contract",
+    "Validate tokenless production release contract",
+    "business-multicurrency-treasury-v1",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "Verify C4 database, replay, isolation, rollback, and concurrency",
+    "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium"
   ],
   "criticalJobChecks": [
     "player-terminal-verify",
     "backend-typecheck",
     "quality",
     "apply-and-validate",
-    "Validate exchange calendar runtime"
+    "Validate exchange calendar runtime",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "Verify C4 database, replay, isolation, rollback, and concurrency",
+    "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium"
   ]
 }
