@@ -63,7 +63,7 @@
     "app-lifecycle": "node --test tests/app-lifecycle-characterization.mjs",
     "app-interactions": "node --test tests/app-interactions-characterization.mjs",
     "navigation-cold-entry": "node --test tests/navigation-cold-entry.mjs",
-    "dashboard-readiness": "node --test tests/dashboard-readiness.mjs"
+    "dashboard-readiness": "node --test tests/dashboard-readiness.mjs tests/dashboard-optional-panels.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.59.1"

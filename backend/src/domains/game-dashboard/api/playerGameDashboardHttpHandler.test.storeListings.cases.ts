@@ -141,7 +141,7 @@ Deno.test("Dashboard uses fresh injected Store listings without hidden catalog r
   assertEquals(client.forbiddenCalls, []);
 });
 
-Deno.test("Dashboard retains its Store error contract and unknown rejection identity", async () => {
+Deno.test("Dashboard reports unavailable Store for typed and unknown convenience-read failures", async () => {
   for (const known of [true, false]) {
     const failure = known ? new DashboardStoreListingsReadError() : new Error("Synthetic injected Store failure");
     const client = new FakeClient(tables());
@@ -154,23 +154,15 @@ Deno.test("Dashboard retains its Store error contract and unknown rejection iden
         storeListingsReadQuery: { read: () => Promise.reject(failure) },
       },
     );
-    let caught: unknown;
-    try {
-      await repository.read({
-        gameSessionId: GAME_SESSION_ID, playerId: PLAYER_ID,
-        playerSessionId: PLAYER_SESSION_ID, playerDisplayName: "Avery", playerRosterLabel: "A-1",
-      });
-    } catch (error) {
-      caught = error;
-    }
-    if (known) {
-      if (!(caught instanceof PlayerGameDashboardError)) throw new Error("Expected original Dashboard error");
-      assertEquals([caught.code, caught.message, caught.status], [
-        "game_dashboard_read_failed", "Player game dashboard could not be loaded.", 500,
-      ]);
-    } else if (caught !== failure) {
-      throw new Error("Injected Store rejection was replaced");
-    }
+    const result = await repository.read({
+      gameSessionId: GAME_SESSION_ID, playerId: PLAYER_ID,
+      playerSessionId: PLAYER_SESSION_ID, playerDisplayName: "Avery", playerRosterLabel: "A-1",
+    });
+    assertEquals(result.optionalPanels, { store: "unavailable", contracts: "ready" });
+    assertEquals(result.me.store.listings, []);
+    assertEquals(result.public.storeListings, []);
+    assertEquals(client.forbiddenCalls, []);
+    if (JSON.stringify(result).includes(failure.message)) throw new Error("Store error details leaked");
   }
 });
 

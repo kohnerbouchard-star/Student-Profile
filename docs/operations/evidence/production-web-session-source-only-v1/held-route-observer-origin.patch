@@ -1,0 +1,7 @@
+diff --git a/.github/workflows/production-web-session-route-observer.yml b/.github/workflows/production-web-session-route-observer.yml
+index 22ede366..dc71828d 100644
+--- a/.github/workflows/production-web-session-route-observer.yml
++++ b/.github/workflows/production-web-session-route-observer.yml
+@@ -24 +24 @@ env:
+-  PRODUCTION_ORIGIN: https://econovaria.vercel.app
++  PRODUCTION_ORIGIN: https://www.econovaria.com

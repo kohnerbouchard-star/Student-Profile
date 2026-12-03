@@ -21,7 +21,6 @@ const PRODUCTION_ORIGIN_WORKFLOWS = [
   DEPLOY_WORKFLOW,
   ".github/workflows/production-web-session-final-verify.yml",
   ".github/workflows/production-web-session-post-deploy-verify.yml",
-  ".github/workflows/production-web-session-route-observer.yml",
   SECRET_WORKFLOW,
   ".github/workflows/production-web-session-vercel-proxy-verify.yml",
 ];
@@ -129,7 +128,7 @@ test("production secret provisioning is main-bound, missing-only and uses the ve
   assert.doesNotMatch(workflow, /echo\s+"?\$session_key/u);
 });
 
-test("production web origins are exact and the obsolete Cloudflare repair workflow is retired", () => {
+test("retained manual web origins are exact and the obsolete Cloudflare repair workflow is retired", () => {
   const expected =
     "https://econovaria.com,https://www.econovaria.com,https://econovaria.vercel.app,https://econovaria-econovaria.vercel.app,https://econovaria-git-main-econovaria.vercel.app";
   const workflow = read(SECRET_WORKFLOW);
@@ -147,8 +146,8 @@ test("production web origins are exact and the obsolete Cloudflare repair workfl
     );
   }
   assert.equal(
-    workflow.includes(`PRODUCTION_ALLOWED_ORIGINS: ${expected}`),
-    true,
+    workflow.match(/^  PRODUCTION_ALLOWED_ORIGINS: (.+)$/mu)?.[1],
+    expected,
   );
   assert.match(
     workflow,
@@ -251,4 +250,30 @@ test("source-only origin preparation preserves the exact held active release pac
   const authority = JSON.parse(read("docs/operations/contracts/player-cross-cutting/pr-735.json"));
   assert.equal(authority.sharedWorkflowOwnership.mergeAuthorized, false);
   for (const item of record.files) assert(authority.readOnlyPaths.includes(item.path));
+});
+
+
+test("automatic route probe correction stays inert and exact-main-locked", () => {
+  const record = JSON.parse(read("docs/operations/evidence/production-web-session-source-only-v1/disposition.json"));
+  const review = record.currentMainReview;
+  assert.equal(review.sourceMain, "b6ffd2c3d57d47f54e0cf5520736ef3d07d03969");
+  assert.equal(review.automaticRouteProbeChanged, false);
+  for (const item of review.packetFiles) {
+    assert.equal(execFileSync("git", ["hash-object", item.path], { cwd: ROOT, encoding: "utf8" }).trim(), item.gitBlobSha);
+    assert.equal(execFileSync("git", ["rev-parse", `${review.sourceMain}:${item.path}`], { cwd: ROOT, encoding: "utf8" }).trim(), item.gitBlobSha);
+  }
+  const held = record.heldRouteObserver;
+  assert.equal(held.executionAuthorized, false);
+  assert.equal(held.path, ".github/workflows/production-web-session-route-observer.yml");
+  assert.equal(execFileSync("git", ["hash-object", held.path], { cwd: ROOT, encoding: "utf8" }).trim(), held.reviewedMainBlob);
+  assert.equal(createHash("sha256").update(read(held.patchPath)).digest("hex"), held.patchSha256);
+  assert.equal(read(held.patchPath), execFileSync("git", ["diff", "--unified=0", review.sourceMain, review.preservedSourceHead, "--", held.path], { cwd: ROOT, encoding: "utf8" }));
+  assert.equal(createHash("sha256").update(read(held.path)).digest("hex"), held.reviewedMainSha256);
+  const original = execFileSync("git", ["show", `${review.preservedSourceHead}:${held.path}`], { cwd: ROOT });
+  assert.equal(createHash("sha256").update(original).digest("hex"), held.preservedProposalSha256);
+  assert.equal(original.toString("utf8"), read(held.path).replace("PRODUCTION_ORIGIN: https://econovaria.vercel.app", "PRODUCTION_ORIGIN: https://www.econovaria.com"));
+  const authority = JSON.parse(read("docs/operations/contracts/player-cross-cutting/pr-735.json"));
+  assert(authority.readOnlyPaths.includes(held.path));
+  assert.equal(authority.sharedWorkflowOwnership.mergeAuthorized, false);
+  assert.equal(PRODUCTION_ORIGIN_WORKFLOWS.length, 6);
 });
