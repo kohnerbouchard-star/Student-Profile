@@ -1152,8 +1152,18 @@ protected hosted job stays false. No merge/dispatch/deploy/hosted apply permitte
 Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualification of all 15 immutable migration bodies in disposable CI. No hosted apply, deployment, or migration-history repair is part of this draft.
 
 
+### 2026-12-03 — OPS-STAGE-001 offline receipt verifier / PR1068
+
+`IMPLEMENTED_NOT_MERGED`. Existing owner `test/staging-recovery-artifact-verifier-20261126` normally integrates exact main `a61559cff558f7071d1a3569c8e1364ba539d832`. Preserve the original offline receipt/provenance verifier and carry PR1072's updated exact suffix digest plus its rejection regression for the superseded pre-Story digest. A new actual-number, exact-path PR1068 authority retains all current-main PR1075 required/critical identities. Both Roster roles must pin one complete source carrier. Main deployment and release holds are unchanged; this branch remains preview-disabled. No live evidence, recovery invocation, apply, migration, merge or deployment is claimed. Next: qualify synthetic verifier and exact-head source CI; protected evidence transport in PR1069 remains separate and unqualified against current main.
+
+
 ### 2026-12-03 — ARCH-402 Story resolution fallback retirement / PR1038
 
 `IMPLEMENTED_NOT_MERGED`. Existing owner `refactor/story-retire-default-resolution` normally integrates exact main `a61559cff558f7071d1a3569c8e1364ba539d832`. Preserve main's `fx_not_ready` result and claim handling while retiring only the duplicate pre-lease fallback and adapting fixtures to the retained execution repository. Current architecture inventory is regenerated with existing debt limits. Prior PR1038 and current-main PR1075 required/critical check identities remain. Both Roster roles must reference one complete source carrier; the owner branch opts out of automatic preview deployment. Fresh exact-head checks remain required; no merge, SQL, live runtime or deployment claim. Next: qualify the retained Story runner and loop smoke plus required repository CI.
 
 PR1038 local reconciliation checks: 11 focused Story runner/loop tests, full Node22 root npm test, and backend typecheck:all including all 28 Edge roots passed. Full backend smoke remains in progress; exact-head hosted qualification is still required.
+
+
+### 2026-12-03 — ARCH-402 / PR1038 serial reconciliation on Dot Cloud
+
+`IMPLEMENTED_NOT_MERGED`. Normal integration of actual main edd76e93d47c53aa064802a91ab6b806ea48d702, following qualified source merge PR1068. Preserve the complete offline receipt verifier and roadmap. Story implementation and fixture bytes remain unchanged from published 19ee4892564489fd5b97ea721743de9d67cfff81, including fx_not_ready. The prior hosted disposable boot attempt failed before application execution on occupied host port54322; its single retry and older-base CI are historical, not qualification of this union. Retain every original/current-main required and critical identity, exact branch preview exclusion and all release guards. Both Roster roles must pin one complete new source carrier. Renew focused and required local/hosted checks. No migration, RPC, hosted target, release dispatch or live provider change. PR1082 remains separately owned and must land before a main merge that could trigger legacy domain activation; PR1083 is also independently owned.
