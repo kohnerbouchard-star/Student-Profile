@@ -3,12 +3,12 @@
   "apiRelation": "exact-equality",
   "mode": "integrated-composite",
   "backend": {
-    "sha": "f7ad9569667fd8f3f3fbc2680af079decb402593",
-    "tree": "f3dc5dff96b89628b1755987341f7f2a1a460445"
+    "sha": "b21cebc09e9a969e5b09ac2b5e69db9405396740",
+    "tree": "7a855d9f0bc8bdbd20c6fd834b6ffb43e01b1125"
   },
   "frontend": {
-    "sha": "f7ad9569667fd8f3f3fbc2680af079decb402593",
-    "tree": "f3dc5dff96b89628b1755987341f7f2a1a460445"
+    "sha": "b21cebc09e9a969e5b09ac2b5e69db9405396740",
+    "tree": "7a855d9f0bc8bdbd20c6fd834b6ffb43e01b1125"
   },
   "overlay": [
     "admin/v2/src/api/admin-api-client.js",
