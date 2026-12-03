@@ -310,8 +310,8 @@ export function normalizeBankingFxQuote(value, endpointKey = "bankingFxQuote") {
       "customerRate",
       { positive: true },
     ),
-    spreadRate: decimalString(quote.spreadRate ?? "0", endpointKey, "spreadRate"),
-    feeAmount: decimalString(quote.feeAmount ?? "0", endpointKey, "feeAmount"),
+    spreadRate: decimalString(quote.spreadRate, endpointKey, "spreadRate"),
+    feeAmount: decimalString(quote.feeAmount, endpointKey, "feeAmount"),
     targetAmount: decimalString(quote.targetAmount, endpointKey, "targetAmount", {
       positive: true,
     }),

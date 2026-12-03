@@ -28,6 +28,7 @@ export function dashboardResourceLabel(data, key, preview = false) {
   if (status?.state === "ready" || (!status && preview)) return "";
   if (status?.code === "CAPABILITY_UNAVAILABLE") return "Not supported";
   if (status?.state === "loading") return "Loading";
+  if (key === "contracts" && data.dashboard?.optionalPanels?.contracts === "unavailable") return "Unavailable";
   if (!status || status.state === "unknown" || status.state === "empty") return "Unknown";
   return "Unavailable";
 }

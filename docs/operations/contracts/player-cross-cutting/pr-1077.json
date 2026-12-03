@@ -214,7 +214,8 @@
     "business-store-sales-convergence-v2-source",
     "business-store-sales-convergence-v2-database",
     "business-store-sales-convergence-v2-worker",
-    "business-store-sales-convergence-v2-player-admin"
+    "business-store-sales-convergence-v2-player-admin",
+    "player-terminal-verify"
   ],
   "readOnlyPaths": [
     "scripts/verify-player-cross-cutting-authority.mjs",

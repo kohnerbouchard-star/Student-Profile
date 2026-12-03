@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1667,
+    "sourceFiles": 1670,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 208,
+    "compatibilityMarkerFiles": 207,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 144
@@ -211,7 +211,7 @@
         "infrastructure",
         "realtime"
       ],
-      "sourceFiles": 32,
+      "sourceFiles": 33,
       "publicBoundaryFiles": []
     },
     {
@@ -391,7 +391,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 112,
+      "sourceFiles": 113,
       "publicBoundaryFiles": [
         "backend/src/domains/storylines/index.ts"
       ]
@@ -937,7 +937,7 @@
         "target": "../../store/purchaseHistoryTypes.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.test.ts",
+        "consumer": "backend/src/domains/game-dashboard/infrastructure/dashboardRepositoryOptionalPanels.test.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
         "target": "../../store/dashboardReadModel.ts"
@@ -2234,15 +2234,6 @@
         "file": "backend/src/domains/storylines/services/storyMeridianQuestionOfBelongingMigrationContract.test.ts",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "backend/src/domains/storylines/services/storylineRunner.ts",
-        "markers": [
-          "legacy",
-          "legacy_compatibility",
-          "legacyclaimstate",
-          "legacyresolutionexecutionrepository"
         ]
       },
       {
