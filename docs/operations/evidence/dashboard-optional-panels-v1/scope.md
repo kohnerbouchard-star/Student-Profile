@@ -27,8 +27,10 @@ Dedicated ready/loading/unsupported resource states retain their authority.
 - 50 focused frontend normalization/readiness characterization checks pass.
 - Full Player verification and full backend typecheck (28 Edge roots) pass.
 - Backend smoke passes.
-- Mounted real adapter/shell desktop/mobile qualification is recorded below when
-  completed. All fixture requests are confined to the isolated loopback origin.
+- Mounted real adapter/shell desktop/mobile qualification: 10/10 pass on pinned
+  Chromium 147. All external requests are blocked. Optional failures preserve entry
+  and Banking navigation; core 401 produces the existing signed-out waiting state
+  and core 503 an error, with no authenticated Dashboard or retained terminal data.
 - Root checks require the regenerated architecture inventory to be committed;
   no audit checks or thresholds are weakened.
 
