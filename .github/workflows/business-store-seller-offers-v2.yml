@@ -3,6 +3,33 @@ name: Business Store Seller Offers V2
 on:
   pull_request:
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-981.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-982.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-980.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-979.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-978.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-977.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-976.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-973.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-974.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-975.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-972.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-969.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-971.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-968.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-965.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-964.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-967.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-966.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-970.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-951.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-950.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-949.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-948.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-947.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-936.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-913.json"
       - "backend/package.json"
       - "backend/src/domains/store/**"
       - "backend/src/domains/inventory/**"
@@ -18,6 +45,7 @@ on:
       - "scripts/business-phase7-store-seller-offers-simulation.mjs"
       - "scripts/business-phase7-store-seller-offers-types.mjs"
       - ".github/workflows/business-store-seller-offers-v2.yml"
+      - "docs/operations/contracts/player-cross-cutting/pr-914.json"
   push:
     branches: [main]
     paths:
@@ -118,6 +146,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node backend/scripts/verifyNeutralDenoTestConfig.mjs --static
           node --experimental-strip-types --test scripts/business-banking-economic-simulation.test.mjs
           node scripts/business-formation-authority-contract.mjs
           node scripts/business-banking-runtime-contract.mjs
@@ -154,7 +183,7 @@ jobs:
           node --check player-terminal/src/pages/loans-page.js
 
   verify-player-terminal-and-chromium:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Check out exact workflow head

@@ -1,4 +1,3 @@
-import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import { PlayerBankingFxError } from "../contracts/playerBankingFxContracts.ts";
 import { SupabasePlayerBankingFxRepository } from "./supabasePlayerBankingFxRepository.ts";
 

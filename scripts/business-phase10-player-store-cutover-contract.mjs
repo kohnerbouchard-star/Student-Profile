@@ -1,20 +1,20 @@
 #!/usr/bin/env node
+import { readInstalledBusinessPageSource } from "./helpers/business-page-source.mjs";
 
 import fs from "node:fs";
+import { readEdgeRuntimeSource, assertExtractedModulesReachable } from "./helpers/edge-runtime-source.mjs";
 
 const files = {
   publicContracts:
     "backend/src/domains/store/contracts/playerStoreOfferPublicContracts.ts",
   publicRepository:
-    "backend/src/domains/store/infrastructure/supabasePlayerStoreOfferPublicRepository.ts",
+    "backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepository.ts",
   publicRepositoryReadStore:
     "backend/src/domains/store/infrastructure/playerStoreOfferPublicReadStore.ts",
   publicRepositoryErrors:
     "backend/src/domains/store/infrastructure/playerStoreOfferPublicRepositoryErrors.ts",
   retainedContracts:
     "backend/src/domains/store/contracts/playerStorePublicContracts.ts",
-  retainedRepository:
-    "backend/src/domains/store/infrastructure/supabasePlayerStorePublicRepository.ts",
   routes: "backend/src/domains/store/api/playerStorePublicRoutePaths.ts",
   handler: "backend/src/domains/store/api/playerStorePublicHttpHandler.ts",
   handlerRequestValidation:
@@ -44,11 +44,15 @@ const files = {
   endpoints: "player-terminal/src/api/endpoints.js",
   backendRoutes: "player-terminal/src/api/backend-routes-core.js",
   readModel: "player-terminal/src/api/read-model.js",
+  storeInventoryReadModel: "player-terminal/src/api/store-inventory-read-model.js",
   responseNormalizer: "player-terminal/src/api/response-normalizer.js",
+  responseBusinessValidator: "player-terminal/src/api/response-business-validator.js",
   responseStoreValidator: "player-terminal/src/api/response-store-validator.js",
   resourcePlan: "player-terminal/src/api/resource-plan.js",
   storePage: "player-terminal/src/pages/store-page.js",
   purchaseFlow: "player-terminal/src/features/store/store-purchase-flow.js",
+  fundingForm: "player-terminal/src/features/store/store-funding-form.js",
+  purchaseState: "player-terminal/src/features/store/store-purchase-state.js",
   purchaseContract:
     "player-terminal/src/features/store/store-purchase-contract.js",
   purchaseConvergence:
@@ -74,12 +78,15 @@ const source = Object.fromEntries(
     if (!fs.existsSync(path)) {
       throw new Error(`Missing Phase 10A.4 ${name}: ${path}`);
     }
-    return [name, fs.readFileSync(path, "utf8")];
+    return [name, readEdgeRuntimeSource(path, "utf8")];
   }),
 );
 
+source.readModel = [source.readModel, source.storeInventoryReadModel].join("\n");
 source.publicRepository = [
   source.publicRepository,
+  readEdgeRuntimeSource("backend/src/domains/store/infrastructure/playerStoreFundingPublicErrors.ts", "utf8"),
+  readEdgeRuntimeSource("backend/src/domains/store/infrastructure/supabasePlayerStoreOfferProductPublicRepository.ts", "utf8"),
   source.publicRepositoryReadStore,
   source.publicRepositoryErrors,
 ].join("\n");
@@ -105,6 +112,7 @@ source.purchaseFlow = [
   source.purchaseFlow,
   source.purchaseContract,
   source.purchaseConvergence,
+  source.fundingForm,
 ].join("\n");
 source.rateLimits = [
   source.rateLimitDispatch,
@@ -309,29 +317,11 @@ for (const [label, dto] of [["Buyer quote DTO", quoteDto], ["Buyer receipt DTO",
   ]);
 }
 
-requireTokens(source.publicRepository, "public Store offer repository", [
-  "SupabaseStoreSellerOfferRepository",
-  "SupabaseStoreOfferQuoteRepository",
-  "SupabaseStoreOfferSettlementRepository",
-  "listOfferProducts",
-  "createBusinessOfferQuote",
-  "purchaseBusinessOffer",
-  "readBusinessOfferReceipt",
-  'from("economic_parties")',
-  'from("player_country_assignments")',
-  'from("country_profiles")',
-  'from("business_ownership_positions")',
-  'from("store_seller_offers")',
-  'from("inventory_holdings")',
-  'from("store_offer_purchase_receipts")',
-  "owner_player_id",
-  "currency_code",
-  "quantity_reserved",
-  "requireActive: false",
-  '.eq("game_session_id", scope.gameSessionId)',
-  '.eq("buyer_player_id", scope.playerId)',
-  '.eq("public_key", receiptKey)',
-  "store_offer_receipt_not_found",
+requireTokens(source.publicRepository, "current funded Store authority", [
+  "listOfferProducts", "createBusinessOfferQuote", "settleBusinessOfferPurchase", "readBusinessOfferReceipt",
+  "create_business_store_offer_funding_quote_v1", "settle_business_store_offer_funding_v2",
+  "read_business_store_offer_funding_receipt_v1", "p_game_session_id", "p_buyer_player_id", "p_receipt_key",
+  "requireActive: false", "store_offer_receipt_not_found",
 ]);
 forbidTokens(source.publicRepository, "public Store repository writes", [
   '.insert(',
@@ -443,10 +433,14 @@ requireTokens(source.responseNormalizer, "Player Store response privacy", [
   "validStoreOfferPurchasability",
   "offer.purchasable === true",
   "system_offer",
-  "storeSales",
-  "spr_",
-  "sof_",
   "UUID",
+]);
+requireTokens(source.responseNormalizer, "Business response validator import", [
+  'from "./response-business-validator.js"',
+  "validateBusinessRead(value, context)",
+]);
+requireTokens(source.responseBusinessValidator, "Player Store response privacy", [
+  "storeSales", "spr_", "sof_", "UUID",
 ]);
 requireTokens(source.storePage, "one-card multi-offer Store UI", [
   "sellerCount",
@@ -461,11 +455,23 @@ requireTokens(source.purchaseFlow, "exact selected-offer flow", [
   "expectedVersion",
   "offerKey",
   "alreadyCompleted",
-  'refreshState: warnings.length ? "pending" : "complete"',
+  'type: "refresh-finished"',
   "convergeCommittedStorePurchase",
   "retryCommittedRefresh",
   "data-player-store-refresh-retry",
   "transaction?.processing === true && !force",
+  'type: "settlement-started"',
+]);
+assertExtractedModulesReachable(files.purchaseFlow, [files.purchaseState, files.fundingForm], new Map([
+  [files.purchaseFlow, source.purchaseFlow], [files.purchaseState, source.purchaseState], [files.fundingForm, source.fundingForm],
+]));
+requireTokens(source.fundingForm, "Store funding form", [
+  "normalizeStoreFundingIntent(allocationDraft",
+  "Final ${targetCurrencyCode} remainder is derived by the server",
+  "event.stopImmediatePropagation()",
+]);
+requireTokens(source.purchaseState, "Store transaction state", [
+  'refreshState: event.warnings.length ? "pending" : "complete"',
   "processing: true",
 ]);
 requireTokens(source.capabilitiesUi, "retained capability aliases", [
@@ -492,8 +498,8 @@ requireTokens(source.resourcePlan, "purchase convergence", [
   "storeOfferPurchase",
   "storeOfferQuote",
 ]);
-requireTokens(source.businessPage, "seller Sales/Finance/Activity UI", [
-  "STORE SALES · FINANCE · ACTIVITY",
+requireTokens(readInstalledBusinessPageSource(), "seller Sales/Finance/Activity UI", [
+  "COMMITTED SALES",
   "data-business-store-sales",
   "data-business-store-sale-receipt",
   "recentGrossRevenue",
@@ -1066,9 +1072,8 @@ forbidTokens(source.retainedContracts, "retained seeded public contract", [
   "BusinessStoreOfferQuoteDto",
   "BusinessStoreOfferReceiptDto",
 ]);
-forbidTokens(source.retainedRepository, "retained seeded authority", [
-  "settle_business_store_offer_v2",
-  "create_business_store_offer_quote_v2",
-]);
+for (const retired of ["supabasePlayerStorePublicRepository.ts", "supabasePlayerStoreOfferPublicRepository.ts"]) {
+  if (fs.existsSync(`backend/src/domains/store/infrastructure/${retired}`)) throw new Error(`Retired Store adapter reintroduced: ${retired}`);
+}
 
 console.log("Business Phase 10A.4 Player Store cutover contract passed.");

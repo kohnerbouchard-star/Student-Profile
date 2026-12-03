@@ -3,6 +3,53 @@ name: Database Replay
 on:
   pull_request:
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1064.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-981.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-982.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-980.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-979.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-978.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-977.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-976.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-973.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-974.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-975.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-972.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-969.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-971.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-968.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-965.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-964.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-967.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-966.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-970.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-963.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-962.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-961.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-960.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-959.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-958.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-957.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-956.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-955.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-954.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-952.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-946.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-951.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-945.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-950.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-949.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-944.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-943.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-948.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-942.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-947.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-940.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-927.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-936.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-939.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-941.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-924.json"
       - "backend/supabase/config.toml"
       - "backend/supabase/migrations/**"
       - "backend/src/domains/notifications/infrastructure/**"
@@ -20,6 +67,7 @@ on:
       - ".github/workflows/phase15-controlled-staging.yml"
       - ".github/workflows/phase15-controlled-production.yml"
       - "scripts/operations/live-migration-reconciliation/phase15-production-workflow.test.mjs"
+      - "docs/operations/contracts/player-cross-cutting/pr-914.json"
   push:
     branches:
       - main
@@ -52,10 +100,19 @@ concurrency:
 
 jobs:
   replay:
-    runs-on: ubuntu-latest
+    # Keep the native PR smoke on the verified disposable Docker substrate.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 35
 
     steps:
+      - name: Report U1 qualification hold
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'HOLD'
+          U1 qualification hold is active. Static/disposable checks do not certify a release.
+          - live-shaped-rehearsal: NOT_RUN — owner-approved U1 hold.
+          Restoration requires separate owner approval; no automatic expiry or bypass.
+          HOLD
       - name: Check out exact workflow head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -81,7 +138,11 @@ jobs:
       - name: Validate immutable migration and reconciliation contracts
         run: |
           node --test scripts/operations/live-migration-reconciliation/phase15-audit.test.mjs
-          node --test scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs
+          node --test \
+            scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs \
+            scripts/operations/live-migration-reconciliation/catalog-diagnostic.test.mjs \
+            scripts/operations/live-migration-reconciliation/runtime-identity-diagnostic.test.mjs \
+            scripts/operations/live-migration-reconciliation/disposable-runtime-catalog-fixture.test.mjs
           node --test scripts/operations/live-migration-reconciliation/phase15-production-workflow.test.mjs
           node scripts/operations/live-migration-reconciliation/verify-immutable-manifest.mjs
           node scripts/operations/live-migration-reconciliation/build-phase15-forward-bundle.mjs --environment staging --mode rollback --format manifest > /tmp/phase15-staging-forward-manifest.json
@@ -91,6 +152,14 @@ jobs:
 
       - name: Validate Contract public-key repair contract
         run: node --test scripts/player-contract-public-key-resolution-migration.test.mjs
+
+      - name: Synthetic Docker startup isolation and restore smoke
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          REF032_SYNTHETIC_DOCKER_SMOKE: '1'
+        run: |
+          node --test scripts/operations/live-migration-reconciliation/synthetic-docker-smoke.test.mjs
+          node scripts/operations/live-migration-reconciliation/synthetic-docker-smoke.mjs
 
       - name: Start disposable Postgres service
         shell: bash
@@ -185,7 +254,10 @@ jobs:
 
   live-shaped-rehearsal:
     name: Rehearse ${{ matrix.environment }}-shaped forward migration convergence
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # U1 qualification hold; separate owner approval is required for restoration.
+    if: >-
+      false &&
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: replay
     runs-on: ubuntu-24.04
     timeout-minutes: 90

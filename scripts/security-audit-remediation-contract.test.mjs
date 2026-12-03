@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readEdgeRuntimeSource as readFile } from "./helpers/edge-runtime-source.mjs";
 import test from "node:test";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -40,6 +40,7 @@ test("purchase codes use keyed versioned digests with atomic legacy upgrade", as
 test("Player browser runtime contains no opaque session token", async () => {
   const paths = [
     "frontend/src/core/api.js",
+  "frontend/src/core/api-session-state.js",
     "frontend/src/core/login.js",
     "player-terminal/host-runtime.js",
     "player-terminal/src/api/http-transport.js",

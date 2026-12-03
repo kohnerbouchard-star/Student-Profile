@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readEdgeRuntimeSource as readFile } from "./helpers/edge-runtime-source.mjs";
 import test from "node:test";
 
 import {
@@ -299,4 +299,43 @@ test("Phase 15 controlled staging convergence binds PR 699 and keeps production 
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionMutationAllowed: true } }), /deny production mutation/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionDeploymentAllowed: true } }), /deny production deployment/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, secretValuesAllowed: true } }), /deny secret-value handling/u);
+});
+
+test("Market and News PR 1054 binds exact scope and retains every PR 1052 gate", async () => {
+  const manifestPath = authorityPathForPullRequest(1054);
+  const value = JSON.parse(await readFile(manifestPath, "utf8"));
+  const previous = JSON.parse(await readFile(authorityPathForPullRequest(1052), "utf8"));
+  const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 1054, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, value.allowedPaths.length);
+  assert.deepEqual(value.requiredChecks.slice(0, previous.requiredChecks.length), previous.requiredChecks);
+  assert.deepEqual(value.criticalJobChecks.slice(0, previous.criticalJobChecks.length), previous.criticalJobChecks);
+  assert.deepEqual(value.requiredFiles, value.allowedPaths);
+  assert.ok(value.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1052 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of ["backend/supabase/functions/player-api/runtime.ts", "backend/supabase/migrations/unreviewed.sql", ".github/workflows/production-deploy.yml"]) {
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, path] }), /does not allow/u);
+  }
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, [field]: true } }), /must deny/u);
+  }
+  for (const gate of ["Verify C3C atomic Stock buy database and retained C3A/C3B authority + C3D sell + C3E cutover", "Staff Attendance and ledger adjustment database/race qualification"]) {
+    assert.ok(value.criticalJobChecks.includes(gate));
+  }
+});
+
+test("PR1058 captured-staging source verification retains an exact nonproduction scope", async () => {
+  const manifestPath = authorityPathForPullRequest(1058);
+  const value = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 1058, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
+  assert.deepEqual(value.requiredFiles, value.allowedPaths);
+  assert.equal(value.requiredChecks.length, 127);
+  assert.equal(value.criticalJobChecks.length, 76);
+  assert.equal(value.productionDeploymentAllowed, false);
+  assert.equal(value.productionMutationAllowed, false);
+  assert.equal(value.secretValuesAllowed, false);
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1055 }), /not bound/);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/);
 });

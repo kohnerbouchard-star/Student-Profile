@@ -7,17 +7,17 @@
     "oversizedSourceFileLines": 500
   },
   "counts": {
-    "domains": 29,
-    "sourceFiles": 1236,
+    "domains": 30,
+    "sourceFiles": 1666,
     "edgeEntrypoints": 28,
-    "handlerFiles": 63,
-    "persistenceOutsideInfrastructure": 55,
-    "crossDomainDeepImports": 168,
-    "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 209,
+    "handlerFiles": 61,
+    "persistenceOutsideInfrastructure": 83,
+    "crossDomainDeepImports": 68,
+    "browserTransportShimFiles": 26,
+    "compatibilityMarkerFiles": 208,
     "schedulerEntrypoints": 10,
-    "oversizedSourceFiles": 100,
-    "capabilityStrings": 136
+    "oversizedSourceFiles": 0,
+    "capabilityStrings": 144
   },
   "domains": [
     {
@@ -39,8 +39,10 @@
         "contracts",
         "services"
       ],
-      "sourceFiles": 3,
-      "publicBoundaryFiles": []
+      "sourceFiles": 5,
+      "publicBoundaryFiles": [
+        "backend/src/domains/arrival/index.ts"
+      ]
     },
     {
       "name": "attendance",
@@ -52,7 +54,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 10,
+      "sourceFiles": 22,
       "publicBoundaryFiles": []
     },
     {
@@ -78,7 +80,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 9,
+      "sourceFiles": 16,
       "publicBoundaryFiles": []
     },
     {
@@ -90,7 +92,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 20,
+      "sourceFiles": 21,
       "publicBoundaryFiles": [
         "backend/src/domains/banking-fx/index.ts"
       ]
@@ -104,7 +106,7 @@
         "infrastructure",
         "services"
       ],
-      "sourceFiles": 56,
+      "sourceFiles": 59,
       "publicBoundaryFiles": [
         "backend/src/domains/business/index.ts"
       ]
@@ -117,7 +119,7 @@
         "domain",
         "infrastructure"
       ],
-      "sourceFiles": 6,
+      "sourceFiles": 8,
       "publicBoundaryFiles": []
     },
     {
@@ -128,8 +130,10 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 13,
-      "publicBoundaryFiles": []
+      "sourceFiles": 17,
+      "publicBoundaryFiles": [
+        "backend/src/domains/campaign/index.ts"
+      ]
     },
     {
       "name": "contracts",
@@ -141,8 +145,10 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 41,
-      "publicBoundaryFiles": []
+      "sourceFiles": 68,
+      "publicBoundaryFiles": [
+        "backend/src/domains/contracts/index.ts"
+      ]
     },
     {
       "name": "countries",
@@ -163,8 +169,10 @@
         "domain",
         "infrastructure"
       ],
-      "sourceFiles": 14,
-      "publicBoundaryFiles": []
+      "sourceFiles": 17,
+      "publicBoundaryFiles": [
+        "backend/src/domains/crafting/index.ts"
+      ]
     },
     {
       "name": "economy",
@@ -177,7 +185,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 15,
+      "sourceFiles": 20,
       "publicBoundaryFiles": [
         "backend/src/domains/economy/index.ts"
       ]
@@ -203,8 +211,16 @@
         "infrastructure",
         "realtime"
       ],
-      "sourceFiles": 9,
+      "sourceFiles": 32,
       "publicBoundaryFiles": []
+    },
+    {
+      "name": "game-realtime",
+      "layers": [],
+      "sourceFiles": 5,
+      "publicBoundaryFiles": [
+        "backend/src/domains/game-realtime/index.ts"
+      ]
     },
     {
       "name": "game-sessions",
@@ -216,8 +232,10 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 33,
-      "publicBoundaryFiles": []
+      "sourceFiles": 28,
+      "publicBoundaryFiles": [
+        "backend/src/domains/game-sessions/index.ts"
+      ]
     },
     {
       "name": "games",
@@ -238,7 +256,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 29,
+      "sourceFiles": 31,
       "publicBoundaryFiles": []
     },
     {
@@ -251,7 +269,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 24,
+      "sourceFiles": 25,
       "publicBoundaryFiles": []
     },
     {
@@ -262,7 +280,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 23,
+      "sourceFiles": 30,
       "publicBoundaryFiles": []
     },
     {
@@ -274,16 +292,19 @@
         "state",
         "validation"
       ],
-      "sourceFiles": 58,
+      "sourceFiles": 78,
       "publicBoundaryFiles": []
     },
     {
       "name": "messaging",
       "layers": [
         "api",
+        "application",
+        "contracts",
+        "infrastructure",
         "tests"
       ],
-      "sourceFiles": 15,
+      "sourceFiles": 32,
       "publicBoundaryFiles": []
     },
     {
@@ -294,10 +315,11 @@
         "contracts",
         "domain",
         "infrastructure",
+        "public",
         "services",
         "tests"
       ],
-      "sourceFiles": 19,
+      "sourceFiles": 26,
       "publicBoundaryFiles": []
     },
     {
@@ -310,7 +332,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 34,
+      "sourceFiles": 51,
       "publicBoundaryFiles": [
         "backend/src/domains/players/index.ts"
       ]
@@ -339,8 +361,10 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 94,
-      "publicBoundaryFiles": []
+      "sourceFiles": 137,
+      "publicBoundaryFiles": [
+        "backend/src/domains/stocks/index.ts"
+      ]
     },
     {
       "name": "store",
@@ -352,7 +376,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 60,
+      "sourceFiles": 56,
       "publicBoundaryFiles": [
         "backend/src/domains/store/index.ts"
       ]
@@ -363,11 +387,14 @@
         "api",
         "contracts",
         "infrastructure",
+        "server",
         "services",
         "tests"
       ],
-      "sourceFiles": 72,
-      "publicBoundaryFiles": []
+      "sourceFiles": 112,
+      "publicBoundaryFiles": [
+        "backend/src/domains/storylines/index.ts"
+      ]
     },
     {
       "name": "world",
@@ -378,7 +405,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 18,
+      "sourceFiles": 26,
       "publicBoundaryFiles": []
     }
   ],
@@ -428,20 +455,19 @@
       "backend/src/domains/business/api/businessOperationsWorkerHttpHandler.ts",
       "backend/src/domains/business/api/playerBusinessHttpHandler.ts",
       "backend/src/domains/contracts/api/playerContractAcceptanceHttpHandler.ts",
-      "backend/src/domains/contracts/api/playerContractHttpHandler.ts",
       "backend/src/domains/contracts/api/playerContractPublicListHttpHandler.ts",
       "backend/src/domains/contracts/api/playerContractPublicSubmitHttpHandler.ts",
       "backend/src/domains/contracts/api/staffContractHttpHandler.ts",
+      "backend/src/domains/contracts/api/staffContractProgressHttpHandler.ts",
+      "backend/src/domains/contracts/api/staffContractRewardHttpHandler.ts",
       "backend/src/domains/countries/api/playerWorldReadHttpHandler.ts",
       "backend/src/domains/crafting/api/playerCraftingHttpHandler.ts",
       "backend/src/domains/economy/api/initialBalanceSeedHttpHandler.ts",
       "backend/src/domains/economy/api/playerBankingPublicHttpHandler.ts",
-      "backend/src/domains/economy/api/playerLedgerHistoryHttpHandler.ts",
       "backend/src/domains/economy/api/staffLedgerAdjustmentHttpHandler.ts",
       "backend/src/domains/economy/api/staffPlayerLedgerHistoryHttpHandler.ts",
       "backend/src/domains/fx/api/fxOrchestratorHttpHandler.ts",
       "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
-      "backend/src/domains/game-sessions/api/createGameHandler.ts",
       "backend/src/domains/game-sessions/api/gameJoinCodeResetHttpHandler.ts",
       "backend/src/domains/game-sessions/api/gameSettingsHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
@@ -458,6 +484,7 @@
       "backend/src/domains/players/api/playerCapabilityManifestHttpHandler.ts",
       "backend/src/domains/players/api/playerLoginHttpHandler.ts",
       "backend/src/domains/players/api/playerRosterHttpHandler.ts",
+      "backend/src/domains/players/api/playerRosterImportHttpHandler.ts",
       "backend/src/domains/players/api/playerSessionBootstrapHttpHandler.ts",
       "backend/src/domains/players/api/playerSessionLogoutHttpHandler.ts",
       "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
@@ -470,9 +497,7 @@
       "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
       "backend/src/domains/stocks/api/stockMarketSeedCopyHttpHandler.ts",
       "backend/src/domains/stocks/api/stockMarketTradingHttpHandler.ts",
-      "backend/src/domains/store/api/playerStoreCatalogHttpHandler.ts",
       "backend/src/domains/store/api/playerStorePublicHttpHandler.ts",
-      "backend/src/domains/store/api/playerStorePurchaseHttpHandler.ts",
       "backend/src/domains/store/api/storeCatalogHttpHandler.ts",
       "backend/src/domains/store/api/storeCatalogRouteHandler.ts",
       "backend/src/domains/storylines/api/staffDemoStorylineInitializationHttpHandler.ts",
@@ -494,23 +519,7 @@
   "measuredDebt": {
     "persistenceOutsideInfrastructure": [
       {
-        "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
-        "layer": "api"
-      },
-      {
         "file": "backend/src/domains/attendance/api/playerAttendanceClockInHttpHandler.ts",
-        "layer": "api"
-      },
-      {
-        "file": "backend/src/domains/attendance/api/staffAttendanceDailyHttpHandler.ts",
-        "layer": "api"
-      },
-      {
-        "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
-        "layer": "application"
-      },
-      {
-        "file": "backend/src/domains/auth/api/staffBootstrapHttpHandler.ts",
         "layer": "api"
       },
       {
@@ -526,15 +535,23 @@
         "layer": "api"
       },
       {
-        "file": "backend/src/domains/contracts/services/playerContractAvailabilityService.ts",
+        "file": "backend/src/domains/auth/api/staffSignupResendHttpHandler.ts",
+        "layer": "api"
+      },
+      {
+        "file": "backend/src/domains/business/api/playerBusinessIpoHttpDispatch.ts",
+        "layer": "api"
+      },
+      {
+        "file": "backend/src/domains/business/api/playerBusinessManufacturing.ts",
+        "layer": "api"
+      },
+      {
+        "file": "backend/src/domains/contracts/services/contractRewardLedgerWriter.ts",
         "layer": "services"
       },
       {
         "file": "backend/src/domains/economy/api/initialBalanceSeedHttpHandler.ts",
-        "layer": "api"
-      },
-      {
-        "file": "backend/src/domains/economy/api/playerLedgerHistoryHttpHandler.ts",
         "layer": "api"
       },
       {
@@ -546,7 +563,15 @@
         "layer": "api"
       },
       {
+        "file": "backend/src/domains/economy/services/idempotentStaffLedgerAdjustment.ts",
+        "layer": "services"
+      },
+      {
         "file": "backend/src/domains/game-sessions/api/gameSettingsHttpHandler.ts",
+        "layer": "api"
+      },
+      {
+        "file": "backend/src/domains/messaging/api/playerMessagingHttpHandler.ts",
         "layer": "api"
       },
       {
@@ -558,10 +583,6 @@
         "layer": "api"
       },
       {
-        "file": "backend/src/domains/players/api/playerRosterHttpHandler.ts",
-        "layer": "api"
-      },
-      {
         "file": "backend/src/domains/players/api/playerSessionBootstrapHttpHandler.ts",
         "layer": "api"
       },
@@ -570,16 +591,16 @@
         "layer": "api"
       },
       {
-        "file": "backend/src/domains/store/api/playerStorePurchaseHttpHandler.ts",
+        "file": "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
         "layer": "api"
+      },
+      {
+        "file": "backend/src/domains/progression/services/progressionIntegrationEventService.ts",
+        "layer": "services"
       },
       {
         "file": "backend/src/domains/store/tests/playerStoreNegativeStateMatrix.test.ts",
         "layer": "tests"
-      },
-      {
-        "file": "backend/src/domains/storylines/services/storyDecisionRoleplayService.ts",
-        "layer": "services"
       },
       {
         "file": "backend/src/security/attendanceRateLimitContract.test.ts",
@@ -587,6 +608,18 @@
       },
       {
         "file": "backend/src/security/authenticationThrottle.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/src/security/staffMessagingRateLimitDispatch.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/src/security/staffRequestRateLimit.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/src/security/supabaseRateLimitRepository.ts",
         "layer": "outside-domain"
       },
       {
@@ -606,6 +639,14 @@
         "layer": "outside-domain"
       },
       {
+        "file": "backend/supabase/functions/admin-api/attendanceReadModels.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/attendanceWealthReadSupport.ts",
+        "layer": "outside-domain"
+      },
+      {
         "file": "backend/supabase/functions/admin-api/bankingOperations.ts",
         "layer": "outside-domain"
       },
@@ -615,6 +656,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/businessBankingOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/campaignOperations.ts",
         "layer": "outside-domain"
       },
       {
@@ -630,7 +675,19 @@
         "layer": "outside-domain"
       },
       {
+        "file": "backend/supabase/functions/admin-api/gameLifecycleOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
         "file": "backend/supabase/functions/admin-api/gameProvisioningOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/gameReadSupport.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/gameResourceReadModels.ts",
         "layer": "outside-domain"
       },
       {
@@ -639,6 +696,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/idempotentLedgerOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/inventoryRedemptionOperationsCore.ts",
         "layer": "outside-domain"
       },
       {
@@ -654,7 +715,23 @@
         "layer": "outside-domain"
       },
       {
-        "file": "backend/supabase/functions/admin-api/mutationAdapters.ts",
+        "file": "backend/supabase/functions/admin-api/messagingOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/messagingOperationsCore.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/messagingParticipantOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/playerLedgerCurrency.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/playerOperationSupport.ts",
         "layer": "outside-domain"
       },
       {
@@ -662,11 +739,19 @@
         "layer": "outside-domain"
       },
       {
-        "file": "backend/supabase/functions/admin-api/readExtensions.ts",
+        "file": "backend/supabase/functions/admin-api/playerReadModel.ts",
         "layer": "outside-domain"
       },
       {
-        "file": "backend/supabase/functions/admin-api/readModels.ts",
+        "file": "backend/supabase/functions/admin-api/progressionOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/progressionRateLimit.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/readExtensions.ts",
         "layer": "outside-domain"
       },
       {
@@ -674,15 +759,35 @@
         "layer": "outside-domain"
       },
       {
-        "file": "backend/supabase/functions/admin-api/worldRuntimeOperations.ts",
+        "file": "backend/supabase/functions/admin-api/settingsMutationNormalization.ts",
         "layer": "outside-domain"
       },
       {
-        "file": "backend/supabase/functions/classroom-api/index.ts",
+        "file": "backend/supabase/functions/admin-api/worldRuntimeValidation.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/worldTravelOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/business-operations-worker/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/classroom-api/classroomClients.ts",
         "layer": "outside-domain"
       },
       {
         "file": "backend/supabase/functions/game-data-purger/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/license-email-worker/emailDelivery.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/license-email-worker/emailWorkerAuthorization.ts",
         "layer": "outside-domain"
       },
       {
@@ -698,11 +803,39 @@
         "layer": "outside-domain"
       },
       {
+        "file": "backend/supabase/functions/password-reset-api/index.ts",
+        "layer": "outside-domain"
+      },
+      {
         "file": "backend/supabase/functions/staff-mfa-api/index.ts",
         "layer": "outside-domain"
       },
       {
+        "file": "backend/supabase/functions/staff-mfa-api/systemRecovery.ts",
+        "layer": "outside-domain"
+      },
+      {
         "file": "backend/supabase/functions/stock-market-orchestrator/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-player-read/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-read/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-runner/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-seed-copy/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-trading/index.ts",
         "layer": "outside-domain"
       },
       {
@@ -712,128 +845,24 @@
       {
         "file": "backend/supabase/functions/stripe-checkout-session/index.ts",
         "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/web-session-api/index.ts",
+        "layer": "outside-domain"
       }
     ],
     "crossDomainDeepImports": [
       {
-        "consumer": "backend/src/domains/attendance/api/playerAttendanceClockInHttpHandler.ts",
-        "ownerDomain": "attendance",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
         "consumer": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
         "ownerDomain": "attendance",
         "importedDomain": "players",
-        "target": "../../players/domain/playerAccessCodes.ts"
+        "target": "../../players/identifiers.ts"
       },
       {
-        "consumer": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
+        "consumer": "backend/src/domains/attendance/infrastructure/supabaseAttendanceRecordRepository.ts",
         "ownerDomain": "attendance",
         "importedDomain": "players",
-        "target": "../../players/domain/playerIdentifiers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/business-banking/api/playerBusinessBankingHttpHandler.ts",
-        "ownerDomain": "business-banking",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/business-banking/api/playerBusinessBankingHttpHandler.ts",
-        "ownerDomain": "business-banking",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/business-banking/api/playerBusinessBankingRoutePaths.ts",
-        "ownerDomain": "business-banking",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractAcceptanceHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractAcceptanceHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractAcceptanceRoutePaths.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractPublicListHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractPublicListRoutePaths.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractPublicSubmitHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "storylines",
-        "target": "../../storylines/services/storyDecisionRoleplayService.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractPublicSubmitHttpHandler.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/contracts/api/playerContractPublicSubmitRoutePaths.ts",
-        "ownerDomain": "contracts",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/countries/api/playerWorldReadHttpHandler.ts",
-        "ownerDomain": "countries",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/countries/api/playerWorldReadHttpHandler.ts",
-        "ownerDomain": "countries",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/countries/api/playerWorldRoutePaths.ts",
-        "ownerDomain": "countries",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/crafting/api/playerCraftingHttpHandler.ts",
-        "ownerDomain": "crafting",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/crafting/api/playerCraftingHttpHandler.ts",
-        "ownerDomain": "crafting",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
+        "target": "../../players/identifiers.ts"
       },
       {
         "consumer": "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
@@ -842,46 +871,10 @@
         "target": "../../inventory/api/playerInventoryRoutePaths.ts"
       },
       {
-        "consumer": "backend/src/domains/crafting/api/playerCraftingRoutePaths.ts",
-        "ownerDomain": "crafting",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
         "consumer": "backend/src/domains/crafting/contracts/playerCraftingCapabilityManifest.test.ts",
         "ownerDomain": "crafting",
         "importedDomain": "players",
         "target": "../../players/contracts/playerCapabilityManifestContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/crafting/contracts/playerCraftingCapabilityManifest.ts",
-        "ownerDomain": "crafting",
-        "importedDomain": "players",
-        "target": "../../players/contracts/playerCapabilityManifestContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/economy/api/playerBankingPublicHttpHandler.ts",
-        "ownerDomain": "economy",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/economy/api/playerBankingPublicHttpHandler.ts",
-        "ownerDomain": "economy",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/economy/api/playerBankingPublicRoutePaths.ts",
-        "ownerDomain": "economy",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/economy/api/playerLedgerHistoryHttpHandler.ts",
-        "ownerDomain": "economy",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
       },
       {
         "consumer": "backend/src/domains/economy/tests/economicMutationLedgerInvariant.test.ts",
@@ -890,304 +883,100 @@
         "target": "../../contracts/services/contractRewardService.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.ts",
+        "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.repositoryFakes.support.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "storylines",
-        "target": "../../storylines/contracts/storyNotificationContracts.ts"
+        "target": "../../storylines/server/notificationCapabilities.ts"
+      },
+      {
+        "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.requestFixtures.support.ts",
+        "ownerDomain": "game-dashboard",
+        "importedDomain": "store",
+        "target": "../../store/dashboardReadModel.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
         "ownerDomain": "game-dashboard",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "storylines",
-        "target": "../../storylines/infrastructure/supabaseStoryNotificationRepository.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "storylines",
-        "target": "../../storylines/contracts/storyNotificationContracts.ts"
+        "importedDomain": "store",
+        "target": "../../store/dashboardReadModel.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "storylines",
-        "target": "../../storylines/contracts/storyNotificationContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "contracts",
-        "target": "../../contracts/contracts/contractHttpContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketReadContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketPlayerReadContracts.ts"
+        "target": "../../storylines/server/notificationCapabilities.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
-        "target": "../../store/contracts/storeCatalogContracts.ts"
+        "target": "../../store/dashboardReadModel.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
-        "target": "../../store/contracts/storePurchaseContracts.ts"
+        "target": "../../store/purchaseHistoryTypes.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "storylines",
-        "target": "../../storylines/contracts/storyNotificationContracts.ts"
+        "target": "../../storylines/server/notificationCapabilities.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
+        "consumer": "backend/src/domains/game-dashboard/contracts/playerGameDashboardContracts.ts",
         "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/infrastructure/supabaseStockMarketWindowRepository.ts"
+        "importedDomain": "game-realtime",
+        "target": "../../game-realtime/gamePublicRealtimeEvents.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
+        "consumer": "backend/src/domains/game-dashboard/infrastructure/dashboardReadRows.ts",
         "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketReadContracts.ts"
+        "importedDomain": "store",
+        "target": "../../store/purchaseHistoryTypes.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
+        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.test.ts",
         "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketReadContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketPlayerReadContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "stocks",
-        "target": "../../stocks/infrastructure/supabaseStockMarketReadRepository.ts"
+        "importedDomain": "store",
+        "target": "../../store/dashboardReadModel.ts"
       },
       {
         "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
-        "target": "../../store/contracts/storeCatalogContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "contracts",
-        "target": "../../contracts/infrastructure/supabaseContractRepository.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "contracts",
-        "target": "../../contracts/contracts/contractHttpContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "ownerDomain": "game-dashboard",
-        "importedDomain": "store",
-        "target": "../../store/contracts/storePurchaseContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/game-sessions/application/createGame.ts",
-        "ownerDomain": "game-sessions",
-        "importedDomain": "stocks",
-        "target": "../../stocks/calendars/stockMarketWindowConfig"
+        "target": "../../store/dashboardListingsContract.ts"
       },
       {
         "consumer": "backend/src/domains/game-sessions/application/updateGameSettings.ts",
         "ownerDomain": "game-sessions",
         "importedDomain": "stocks",
-        "target": "../../stocks/calendars/stockMarketWindowConfig.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "crafting",
-        "target": "../../crafting/api/playerCraftingHttpHandler.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "crafting",
-        "target": "../../crafting/contracts/playerCraftingContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryRedemptionHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryRedemptionHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryRedemptionRoutePaths.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryRoutePaths.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "crafting",
-        "target": "../../crafting/api/playerCraftingRoutePaths.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryRoutePaths.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/contracts/playerInventoryReadContracts.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "crafting",
-        "target": "../../crafting/contracts/playerCraftingContracts.ts"
+        "target": "../../stocks/marketWindow.ts"
       },
       {
         "consumer": "backend/src/domains/licensing/contracts/activationRequestParser.ts",
         "ownerDomain": "licensing",
         "importedDomain": "stocks",
-        "target": "../../stocks/calendars/stockMarketWindowConfig.ts"
+        "target": "../../stocks/marketWindow.ts"
       },
       {
-        "consumer": "backend/src/domains/marketplace/api/playerMarketplaceHttpHandler.ts",
-        "ownerDomain": "marketplace",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/marketplace/api/playerMarketplaceHttpHandler.ts",
-        "ownerDomain": "marketplace",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/marketplace/api/playerMarketplaceRoutePaths.ts",
-        "ownerDomain": "marketplace",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessageThreadLifecycleHttpHandler.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessageThreadLifecycleHttpHandler.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessageThreadLifecycleRoutePaths.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessagingHttpHandler.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessagingHttpHandler.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/messaging/api/playerMessagingRoutePaths.ts",
-        "ownerDomain": "messaging",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/notifications/api/playerNotificationHttpHandler.ts",
+        "consumer": "backend/src/domains/notifications/public/storyNotifications.test.ts",
         "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
+        "importedDomain": "storylines",
+        "target": "../../storylines/services/storyNotificationService.ts"
       },
       {
-        "consumer": "backend/src/domains/notifications/api/playerNotificationHttpHandler.ts",
+        "consumer": "backend/src/domains/notifications/public/storyNotifications.ts",
         "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
+        "importedDomain": "storylines",
+        "target": "../../storylines/server/notificationCapabilities.ts"
       },
       {
-        "consumer": "backend/src/domains/notifications/api/playerNotificationRequestParser.ts",
+        "consumer": "backend/src/domains/notifications/public/storyNotifications.ts",
         "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/notifications/api/playerNotificationRoutePaths.ts",
-        "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/notifications/api/playerStoryDeliveryHttpHandler.ts",
-        "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/notifications/api/playerStoryDeliveryHttpHandler.ts",
-        "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/notifications/api/playerStoryDeliveryRoutePaths.ts",
-        "ownerDomain": "notifications",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/players/api/playerCapabilityManifestHttpHandler.ts",
-        "ownerDomain": "players",
-        "importedDomain": "crafting",
-        "target": "../../crafting/contracts/playerCraftingCapabilityManifest.ts"
+        "importedDomain": "storylines",
+        "target": "../../storylines/server/notificationCapabilities.ts"
       },
       {
         "consumer": "backend/src/domains/players/api/playerCapabilityManifestRoutePaths.test.ts",
@@ -1290,12 +1079,6 @@
         "ownerDomain": "players",
         "importedDomain": "world",
         "target": "../../world/api/playerWorldRuntimeRoutePaths.ts"
-      },
-      {
-        "consumer": "backend/src/domains/players/api/playerLoginHttpHandler.ts",
-        "ownerDomain": "players",
-        "importedDomain": "game-sessions",
-        "target": "../../game-sessions/api/gameJoinCodeHttpHelpers.ts"
       },
       {
         "consumer": "backend/src/domains/players/contracts/playerCapabilityManifestContracts.test.ts",
@@ -1406,322 +1189,76 @@
         "target": "../../progression/api/playerProgressionRoutePaths.ts"
       },
       {
-        "consumer": "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
-        "ownerDomain": "progression",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
-        "ownerDomain": "progression",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/progression/api/playerProgressionRoutePaths.ts",
-        "ownerDomain": "progression",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockAssetListHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockAssetListHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockAssetListRoutePaths.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockMarketReadHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockMarketTradingHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockWatchlistHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockWatchlistHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/playerStockWatchlistRoutePaths.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.test.ts",
+        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.test.fixtures.support.ts",
         "ownerDomain": "stocks",
         "importedDomain": "game-dashboard",
-        "target": "../../game-dashboard/realtime/gamePublicRealtimePublisher.ts"
+        "target": "../../game-dashboard/publicRealtime.ts"
       },
       {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
+        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.test.realtimeBoundary.cases.ts",
         "ownerDomain": "stocks",
         "importedDomain": "game-dashboard",
-        "target": "../../game-dashboard/realtime/gamePublicRealtimePublisher.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "game-dashboard",
-        "target": "../../game-dashboard/realtime/gamePublicRealtimeStockTick.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "contracts",
-        "target": "../../contracts/infrastructure/supabaseContractRepository.ts"
+        "target": "../../game-dashboard/contracts/playerGameDashboardContracts.ts"
       },
       {
         "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
         "ownerDomain": "stocks",
         "importedDomain": "storylines",
-        "target": "../../storylines/infrastructure/supabasePlayerStoryContextRepository.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "storylines",
-        "target": "../../storylines/infrastructure/supabaseStoryNotificationRepository.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "storylines",
-        "target": "../../storylines/infrastructure/supabaseStorylineRepository.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "storylines",
-        "target": "../../storylines/infrastructure/supabaseStoryEffectLedgerWriter.ts"
-      },
-      {
-        "consumer": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "ownerDomain": "stocks",
-        "importedDomain": "storylines",
-        "target": "../../storylines/services/storylineRunner.ts"
-      },
-      {
-        "consumer": "backend/src/domains/store/api/playerStoreCatalogHttpHandler.ts",
-        "ownerDomain": "store",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/store/api/playerStorePublicHttpHandler.ts",
-        "ownerDomain": "store",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/store/api/playerStorePublicHttpHandler.ts",
-        "ownerDomain": "store",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/store/api/playerStorePublicRoutePaths.ts",
-        "ownerDomain": "store",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/store/api/playerStorePurchaseHttpHandler.ts",
-        "ownerDomain": "store",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/storylines/contracts/storyEffectExecutionContracts.ts",
-        "ownerDomain": "storylines",
-        "importedDomain": "contracts",
-        "target": "../../contracts/contracts/contractRepositoryContracts.ts"
+        "target": "../../storylines/server/stockTickStorylineRunner.ts"
       },
       {
         "consumer": "backend/src/domains/storylines/contracts/storylineContracts.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketNewsContracts.ts"
+        "target": "../../stocks/news.ts"
       },
       {
         "consumer": "backend/src/domains/storylines/infrastructure/stockMarketStoryNewsWriter.test.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketNewsContracts.ts"
+        "target": "../../stocks/news.ts"
       },
       {
         "consumer": "backend/src/domains/storylines/infrastructure/stockMarketStoryNewsWriter.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
-        "target": "../../stocks/contracts/stockMarketNewsContracts.ts"
+        "target": "../../stocks/news.ts"
       },
       {
-        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.ts",
-        "ownerDomain": "storylines",
-        "importedDomain": "game-dashboard",
-        "target": "../../game-dashboard/realtime/gamePublicRealtimePublisher.ts"
-      },
-      {
-        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.ts",
+        "consumer": "backend/src/domains/storylines/server/stockTickStorylineRunner.test.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
         "target": "../../stocks/api/stockMarketRunnerHttpHandler.ts"
       },
       {
-        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.ts",
+        "consumer": "backend/src/domains/storylines/server/stockTickStorylineRunner.test.ts",
+        "ownerDomain": "storylines",
+        "importedDomain": "stocks",
+        "target": "../../stocks/api/stockMarketRunnerHttpHandler.test.fixtures.support.ts"
+      },
+      {
+        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.eventFixtures.support.ts",
+        "ownerDomain": "storylines",
+        "importedDomain": "game-dashboard",
+        "target": "../../game-dashboard/publicRealtime.ts"
+      },
+      {
+        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.eventFixtures.support.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
         "target": "../../stocks/contracts/stockMarketEngineContracts.ts"
       },
       {
-        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.ts",
+        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.lifecycle.cases.ts",
+        "ownerDomain": "storylines",
+        "importedDomain": "stocks",
+        "target": "../../stocks/api/stockMarketRunnerHttpHandler.ts"
+      },
+      {
+        "consumer": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.stockRunnerFixture.support.ts",
         "ownerDomain": "storylines",
         "importedDomain": "stocks",
         "target": "../../stocks/contracts/stockMarketRunnerContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeContracts.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/contracts/arrivalClassContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeContracts.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/services/campaignCoordinator.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeEdgeAdapter.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeEdgeAdapter.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerSessionHttpHelpers.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeHttpHandler.test.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeHttpHandler.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeHttpHandler.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/contracts/arrivalClassContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/api/playerWorldRuntimeRoutePaths.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerApiRouteSegments.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/contracts/arrivalClassContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/contracts/campaignRuntimeContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/services/campaignCoordinator.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.test.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.test.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/contracts/arrivalClassContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "players",
-        "target": "../../players/api/playerRequestScope.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/services/arrivalClassScoring.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "arrival",
-        "target": "../../arrival/contracts/arrivalClassContracts.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/services/campaignCoordinator.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/services/campaignCoordinator.ts"
-      },
-      {
-        "consumer": "backend/src/domains/world/services/playerWorldRuntimeService.ts",
-        "ownerDomain": "world",
-        "importedDomain": "campaign",
-        "target": "../../campaign/contracts/campaignRuntimeContracts.ts"
       }
     ],
     "browserTransportShims": [
@@ -1741,12 +1278,6 @@
         "file": "admin/asset-wiring.js",
         "patterns": [
           "MutationObserver"
-        ]
-      },
-      {
-        "file": "admin/attendance-reward-settings-route-bridge-v2.js",
-        "patterns": [
-          "window.fetch="
         ]
       },
       {
@@ -1812,19 +1343,6 @@
       {
         "file": "admin/scanner-auto-refresh.js",
         "patterns": [
-          "MutationObserver",
-          "window.fetch="
-        ]
-      },
-      {
-        "file": "admin/scanner-reward-localization.js",
-        "patterns": [
-          "window.fetch="
-        ]
-      },
-      {
-        "file": "admin/settings-save-error-bridge.js",
-        "patterns": [
           "MutationObserver"
         ]
       },
@@ -1832,6 +1350,18 @@
         "file": "admin/settings-simplified.js",
         "patterns": [
           "MutationObserver"
+        ]
+      },
+      {
+        "file": "backend/src/domains/economy/api/ledgerHistoryReadRepository.test.ts",
+        "patterns": [
+          "globalThis.fetch="
+        ]
+      },
+      {
+        "file": "backend/src/domains/economy/api/playerBankingSessionBoundary.test.ts",
+        "patterns": [
+          "globalThis.fetch="
         ]
       },
       {
@@ -1919,7 +1449,7 @@
       {
         "file": "admin/attendance-reward-settings-route-bridge-v2.js",
         "markers": [
-          "fallback"
+          "compatibility"
         ]
       },
       {
@@ -2021,6 +1551,10 @@
         ]
       },
       {
+        "file": "admin/scanner-reward-localization.js",
+        "markers": []
+      },
+      {
         "file": "admin/settings-simplified.js",
         "markers": [
           "legacy",
@@ -2034,7 +1568,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/api/admin-api-client.js",
+        "file": "admin/v2/src/api/admin-api-diagnostics.js",
         "markers": [
           "fallback"
         ]
@@ -2116,7 +1650,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/attendance/AttendanceController.js",
+        "file": "admin/v2/src/routes/attendance/AttendanceReadModel.js",
         "markers": [
           "fallback",
           "fallbackstatus"
@@ -2129,13 +1663,13 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/banking/BankingController.js",
+        "file": "admin/v2/src/routes/banking/BankingReadModel.js",
         "markers": [
           "fallback"
         ]
       },
       {
-        "file": "admin/v2/src/routes/banking/BankingRoute.js",
+        "file": "admin/v2/src/routes/banking/BankingViewHelpers.js",
         "markers": [
           "fallback"
         ]
@@ -2153,7 +1687,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/contracts/ContractsController.js",
+        "file": "admin/v2/src/routes/contracts/ContractsReadModel.js",
         "markers": [
           "fallback"
         ]
@@ -2171,7 +1705,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/crafting/CraftingRoute.js",
+        "file": "admin/v2/src/routes/crafting/CraftingViewHelpers.js",
         "markers": [
           "fallback"
         ]
@@ -2237,13 +1771,6 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/market/MarketController.js",
-        "markers": [
-          "fallback",
-          "fallbackinstrument"
-        ]
-      },
-      {
         "file": "admin/v2/src/routes/market/MarketInstrumentDetail.js",
         "markers": [
           "fallback",
@@ -2251,7 +1778,14 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/market/MarketRoute.js",
+        "file": "admin/v2/src/routes/market/MarketReadModel.js",
+        "markers": [
+          "fallback",
+          "fallbackinstrument"
+        ]
+      },
+      {
+        "file": "admin/v2/src/routes/market/MarketViewHelpers.js",
         "markers": [
           "fallback"
         ]
@@ -2275,7 +1809,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/messages/MessagesRoute.js",
+        "file": "admin/v2/src/routes/messages/MessagesReadPanels.js",
         "markers": [
           "fallback"
         ]
@@ -2287,7 +1821,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/news-events/NewsEventsRoute.js",
+        "file": "admin/v2/src/routes/news-events/NewsEventsViewHelpers.js",
         "markers": [
           "fallback"
         ]
@@ -2309,7 +1843,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/players/PlayersRoute.js",
+        "file": "admin/v2/src/routes/players/PlayerRoutePresentation.js",
         "markers": [
           "fallback"
         ]
@@ -2327,6 +1861,12 @@
         ]
       },
       {
+        "file": "admin/v2/src/routes/settings/SettingsRoute.js",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
         "file": "admin/v2/src/routes/store/StoreRoute.js",
         "markers": [
           "fallback",
@@ -2336,19 +1876,19 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementApi.js",
+        "file": "admin/v2/src/routes/world-management/WorldManagementProtocol.js",
         "markers": [
           "fallback"
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementController.js",
+        "file": "admin/v2/src/routes/world-management/WorldReadValues.js",
         "markers": [
           "fallback"
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementRoute.js",
+        "file": "admin/v2/src/routes/world-management/WorldViewHelpers.js",
         "markers": [
           "fallback"
         ]
@@ -2386,7 +1926,7 @@
       {
         "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
         "markers": [
-          "fallback"
+          "compatibility"
         ]
       },
       {
@@ -2394,18 +1934,24 @@
         "markers": []
       },
       {
-        "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.test.ts",
+        "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.test.scanner.cases.ts",
         "markers": [
           "legacy",
           "legacydigest",
-          "legacyhashcalls"
+          "legacyhashcalls",
+          "legacyhashinputs"
         ]
       },
       {
         "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
         "markers": [
-          "legacy",
-          "legacyhash"
+          "legacy"
+        ]
+      },
+      {
+        "file": "backend/src/domains/attendance/application/resolveAttendanceRewardPolicy.ts",
+        "markers": [
+          "fallback"
         ]
       },
       {
@@ -2421,21 +1967,14 @@
         ]
       },
       {
+        "file": "backend/src/domains/business-banking/contracts/playerBusinessBankingContracts.ts",
+        "markers": [
+          "legacy_v1"
+        ]
+      },
+      {
         "file": "backend/src/domains/business/api/playerBusinessHttpHandler.ts",
         "markers": [
-          "legacy"
-        ]
-      },
-      {
-        "file": "backend/src/domains/contracts/api/playerContractRoutePaths.test.ts",
-        "markers": [
-          "legacy"
-        ]
-      },
-      {
-        "file": "backend/src/domains/contracts/api/playerContractRoutePaths.ts",
-        "markers": [
-          "compatibility",
           "legacy"
         ]
       },
@@ -2468,12 +2007,6 @@
         "file": "backend/src/domains/game-sessions/api/gameJoinCodeResetHttpHandler.test.ts",
         "markers": [
           "legacy"
-        ]
-      },
-      {
-        "file": "backend/src/domains/game-sessions/application/createGame.ts",
-        "markers": [
-          "fallback"
         ]
       },
       {
@@ -2521,7 +2054,7 @@
         ]
       },
       {
-        "file": "backend/src/domains/marketplace/infrastructure/supabasePlayerMarketplaceRepository.ts",
+        "file": "backend/src/domains/marketplace/infrastructure/marketplaceRepositoryRowMapping.ts",
         "markers": [
           "fallback"
         ]
@@ -2566,7 +2099,7 @@
         ]
       },
       {
-        "file": "backend/src/domains/messaging/api/playerMessagingHttpHandler.ts",
+        "file": "backend/src/domains/messaging/api/playerMessagingRequestParser.ts",
         "markers": [
           "fallback"
         ]
@@ -2578,7 +2111,7 @@
         ]
       },
       {
-        "file": "backend/src/domains/notifications/infrastructure/supabasePlayerStoryDeliveryRepository.ts",
+        "file": "backend/src/domains/notifications/infrastructure/playerStoryDeliveryProjection.ts",
         "markers": [
           "fallback"
         ]
@@ -2643,7 +2176,7 @@
         ]
       },
       {
-        "file": "backend/src/domains/stocks/calculations/stockMarketEngine.ts",
+        "file": "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts",
         "markers": [
           "fallback"
         ]
@@ -2664,12 +2197,6 @@
         "file": "backend/src/domains/store/application/adminStoreItemMutation.test.ts",
         "markers": [
           "compatibility"
-        ]
-      },
-      {
-        "file": "backend/src/domains/store/infrastructure/supabasePlayerStorePublicRepository.ts",
-        "markers": [
-          "legacyrepository"
         ]
       },
       {
@@ -2818,7 +2345,26 @@
         ]
       },
       {
+        "file": "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
+        "markers": [
+          "compatibility",
+          "compatibilityoperations"
+        ]
+      },
+      {
         "file": "backend/supabase/functions/admin-api/attendanceOperations.ts",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/attendanceReadModels.ts",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/attendanceWealthReadSupport.ts",
         "markers": [
           "fallback"
         ]
@@ -2854,13 +2400,6 @@
         "markers": [
           "fallback",
           "fallbackid"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
-        "markers": [
-          "compatibility",
-          "compatibilityoperations"
         ]
       },
       {
@@ -2920,7 +2459,7 @@
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/messagingOperationsCore.ts",
+        "file": "backend/supabase/functions/admin-api/messagingOperationValidation.ts",
         "markers": [
           "fallback"
         ]
@@ -2932,7 +2471,7 @@
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/mutationAdapters.ts",
+        "file": "backend/supabase/functions/admin-api/mutationValues.ts",
         "markers": [
           "fallback"
         ]
@@ -2945,7 +2484,14 @@
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/playerOperations.ts",
+        "file": "backend/supabase/functions/admin-api/playerHistoryAudit.test.ts",
+        "markers": [
+          "fallback",
+          "fallbacks"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/playerOperationSupport.ts",
         "markers": [
           "fallback"
         ]
@@ -2957,39 +2503,15 @@
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/readExtensions.ts",
-        "markers": [
-          "fallback"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/readModels.ts",
-        "markers": [
-          "fallback"
-        ]
-      },
-      {
         "file": "backend/supabase/functions/admin-api/unsupportedOperations.ts",
         "markers": [
           "fallback"
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/worldRuntimeOperations.ts",
+        "file": "backend/supabase/functions/admin-api/worldRuntimeValidation.ts",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint-v2.ts",
-        "markers": [
-          "compatibilitytarget"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint.ts",
-        "markers": [
-          "compatibilitytarget"
         ]
       },
       {
@@ -3035,13 +2557,13 @@
         ]
       },
       {
-        "file": "player-terminal/src/api/read-model.js",
+        "file": "player-terminal/src/api/resource-status.js",
         "markers": [
           "fallback"
         ]
       },
       {
-        "file": "player-terminal/src/api/resource-status.js",
+        "file": "player-terminal/src/api/store-inventory-read-model.js",
         "markers": [
           "fallback"
         ]
@@ -3186,408 +2708,7 @@
         ]
       }
     ],
-    "oversizedFiles": [
-      {
-        "file": "backend/src/domains/stocks/calculations/stockMarketEngine.ts",
-        "lines": 1667
-      },
-      {
-        "file": "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.test.ts",
-        "lines": 1601
-      },
-      {
-        "file": "backend/src/domains/storylines/services/econovariaStorylineLoopSmoke.test.ts",
-        "lines": 1194
-      },
-      {
-        "file": "backend/src/domains/contracts/infrastructure/supabaseContractRepository.test.ts",
-        "lines": 1132
-      },
-      {
-        "file": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
-        "lines": 1132
-      },
-      {
-        "file": "player-terminal/src/api/read-model.js",
-        "lines": 1114
-      },
-      {
-        "file": "admin/v2/src/routes/crafting/CraftingRoute.js",
-        "lines": 1078
-      },
-      {
-        "file": "player-terminal/src/app.js",
-        "lines": 1048
-      },
-      {
-        "file": "backend/supabase/functions/web-session-api/index.ts",
-        "lines": 1018
-      },
-      {
-        "file": "backend/src/domains/stocks/infrastructure/supabaseStockMarketRunnerRepository.ts",
-        "lines": 1003
-      },
-      {
-        "file": "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts",
-        "lines": 998
-      },
-      {
-        "file": "admin/v2/src/routes/world-management/WorldManagementRoute.js",
-        "lines": 935
-      },
-      {
-        "file": "backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts",
-        "lines": 931
-      },
-      {
-        "file": "backend/src/domains/contracts/api/staffContractReviewHttpHandler.test.ts",
-        "lines": 920
-      },
-      {
-        "file": "admin/v2/src/api/admin-api-client.js",
-        "lines": 908
-      },
-      {
-        "file": "backend/supabase/functions/classroom-api/index.ts",
-        "lines": 888
-      },
-      {
-        "file": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts",
-        "lines": 869
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/runtime.ts",
-        "lines": 867
-      },
-      {
-        "file": "backend/src/domains/storylines/services/storylineRunner.test.ts",
-        "lines": 866
-      },
-      {
-        "file": "backend/src/domains/contracts/api/staffContractHttpHandler.ts",
-        "lines": 860
-      },
-      {
-        "file": "backend/src/domains/storylines/services/storyEffectEngine.ts",
-        "lines": 856
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/readModels.ts",
-        "lines": 851
-      },
-      {
-        "file": "backend/src/domains/stocks/calculations/stockMarketEngine.test.ts",
-        "lines": 838
-      },
-      {
-        "file": "backend/src/domains/contracts/infrastructure/supabaseContractRepository.ts",
-        "lines": 836
-      },
-      {
-        "file": "backend/src/domains/contracts/api/staffContractHttpHandler.test.ts",
-        "lines": 834
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/worldRuntimeOperations.ts",
-        "lines": 821
-      },
-      {
-        "file": "backend/src/supabase/tableTypes.ts",
-        "lines": 810
-      },
-      {
-        "file": "admin/world-runtime-console.js",
-        "lines": 809
-      },
-      {
-        "file": "backend/src/domains/contracts/api/playerContractHttpHandler.test.ts",
-        "lines": 777
-      },
-      {
-        "file": "admin/v2/src/routes/world-management/WorldManagementController.js",
-        "lines": 773
-      },
-      {
-        "file": "backend/src/domains/stocks/infrastructure/supabaseStockMarketRunnerRepository.test.ts",
-        "lines": 767
-      },
-      {
-        "file": "backend/src/simulations/economy/deterministicEconomicSimulation.ts",
-        "lines": 748
-      },
-      {
-        "file": "backend/supabase/functions/license-email-worker/index.ts",
-        "lines": 730
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/gameRoutes.ts",
-        "lines": 724
-      },
-      {
-        "file": "backend/src/domains/stocks/api/playerStockMarketReadHttpHandler.test.ts",
-        "lines": 716
-      },
-      {
-        "file": "frontend/src/core/login.js",
-        "lines": 715
-      },
-      {
-        "file": "backend/src/domains/stocks/infrastructure/supabaseStockMarketPlayerReadRepository.test.ts",
-        "lines": 706
-      },
-      {
-        "file": "backend/src/domains/markets/state/priceTimeOrderBookStateMachine.ts",
-        "lines": 697
-      },
-      {
-        "file": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.test.ts",
-        "lines": 695
-      },
-      {
-        "file": "backend/src/domains/markets/contracts/financialMarketContracts.ts",
-        "lines": 683
-      },
-      {
-        "file": "admin/player-identity-wiring.js",
-        "lines": 671
-      },
-      {
-        "file": "admin/v2/src/routes/market/MarketRoute.js",
-        "lines": 667
-      },
-      {
-        "file": "admin/admin-auth.js",
-        "lines": 658
-      },
-      {
-        "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.test.ts",
-        "lines": 649
-      },
-      {
-        "file": "backend/src/security/adminBffRequestAuth.ts",
-        "lines": 643
-      },
-      {
-        "file": "admin/v2/src/routes/contracts/ContractsController.js",
-        "lines": 641
-      },
-      {
-        "file": "backend/src/domains/storylines/infrastructure/supabasePlayerStoryContextRepository.ts",
-        "lines": 639
-      },
-      {
-        "file": "admin/v2/src/app.js",
-        "lines": 638
-      },
-      {
-        "file": "admin/settings-simplified.js",
-        "lines": 637
-      },
-      {
-        "file": "backend/src/domains/storylines/infrastructure/supabaseStorylineRepository.ts",
-        "lines": 637
-      },
-      {
-        "file": "backend/src/domains/markets/calculations/collectiveInvestmentAnalytics.ts",
-        "lines": 627
-      },
-      {
-        "file": "backend/src/domains/markets/state/orderReservationStateMachine.ts",
-        "lines": 621
-      },
-      {
-        "file": "admin/v2/src/routes/banking/BankingRoute.js",
-        "lines": 620
-      },
-      {
-        "file": "backend/supabase/functions/player-api/runtime.ts",
-        "lines": 617
-      },
-      {
-        "file": "backend/supabase/functions/stripe-license-webhook/index.ts",
-        "lines": 613
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint.ts",
-        "lines": 612
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint-v2.ts",
-        "lines": 610
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/messagingOperationsCore.ts",
-        "lines": 609
-      },
-      {
-        "file": "frontend/src/core/admin-mfa.js",
-        "lines": 603
-      },
-      {
-        "file": "backend/src/domains/contracts/contracts/contractContracts.ts",
-        "lines": 600
-      },
-      {
-        "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
-        "lines": 598
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/mutationAdapters.ts",
-        "lines": 595
-      },
-      {
-        "file": "backend/src/domains/storylines/services/storylineRunner.ts",
-        "lines": 592
-      },
-      {
-        "file": "backend/src/simulations/economy/creditRecoveryScenarioSimulation.ts",
-        "lines": 592
-      },
-      {
-        "file": "admin/game-session-controls.js",
-        "lines": 591
-      },
-      {
-        "file": "admin/interaction-quality.js",
-        "lines": 591
-      },
-      {
-        "file": "backend/src/domains/markets/calculations/financialStatements.ts",
-        "lines": 590
-      },
-      {
-        "file": "backend/src/domains/marketplace/infrastructure/supabasePlayerMarketplaceRepository.ts",
-        "lines": 581
-      },
-      {
-        "file": "admin/v2/src/routes/attendance/AttendanceRoute.js",
-        "lines": 579
-      },
-      {
-        "file": "backend/src/domains/inventory/tests/playerInventoryRedemptionFullLifecycleIntegration.test.ts",
-        "lines": 577
-      },
-      {
-        "file": "admin/inventory-redemption-queue-surface.js",
-        "lines": 569
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/index.ts",
-        "lines": 569
-      },
-      {
-        "file": "backend/src/domains/contracts/tests/playerContractFullLifecycleIntegration.test.ts",
-        "lines": 567
-      },
-      {
-        "file": "admin/game-code-wiring.js",
-        "lines": 563
-      },
-      {
-        "file": "player-terminal/src/recovery/player-recovery-controller.js",
-        "lines": 558
-      },
-      {
-        "file": "backend/src/domains/markets/calculations/financialStatementAnalytics.ts",
-        "lines": 557
-      },
-      {
-        "file": "admin/v2/src/routes/world-management/WorldManagementApi.js",
-        "lines": 556
-      },
-      {
-        "file": "backend/src/domains/store/infrastructure/supabaseStorePurchaseRepository.ts",
-        "lines": 555
-      },
-      {
-        "file": "backend/src/domains/storylines/infrastructure/supabaseStorylineRepository.test.ts",
-        "lines": 555
-      },
-      {
-        "file": "admin/v2/src/routes/marketplace/MarketplaceController.js",
-        "lines": 554
-      },
-      {
-        "file": "backend/src/domains/campaign/infrastructure/supabaseCampaignRuntimeRepository.ts",
-        "lines": 554
-      },
-      {
-        "file": "backend/src/domains/contracts/services/contractRewardService.ts",
-        "lines": 551
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
-        "lines": 550
-      },
-      {
-        "file": "backend/src/platform/supabase/edgeStaffSession.ts",
-        "lines": 548
-      },
-      {
-        "file": "backend/src/domains/markets/calculations/bondMath.ts",
-        "lines": 547
-      },
-      {
-        "file": "backend/src/domains/players/api/playerLoginHttpHandler.ts",
-        "lines": 545
-      },
-      {
-        "file": "admin/v2/src/routes/news-events/NewsEventsRoute.js",
-        "lines": 544
-      },
-      {
-        "file": "admin/v2/src/routes/market/MarketController.js",
-        "lines": 535
-      },
-      {
-        "file": "backend/src/domains/stocks/infrastructure/supabaseStockMarketPlayerReadRepository.ts",
-        "lines": 533
-      },
-      {
-        "file": "admin/v2/src/routes/attendance/AttendanceController.js",
-        "lines": 532
-      },
-      {
-        "file": "backend/src/domains/notifications/infrastructure/supabasePlayerStoryDeliveryRepository.ts",
-        "lines": 532
-      },
-      {
-        "file": "admin/v2/src/routes/players/PlayersRoute.js",
-        "lines": 521
-      },
-      {
-        "file": "backend/supabase/functions/license-payment-webhook/index.ts",
-        "lines": 518
-      },
-      {
-        "file": "backend/src/domains/markets/calculations/fixedIncomeAnalytics.ts",
-        "lines": 514
-      },
-      {
-        "file": "admin/v2/src/routes/messages/MessagesRoute.js",
-        "lines": 513
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/readExtensions.ts",
-        "lines": 513
-      },
-      {
-        "file": "backend/src/domains/messaging/api/playerMessagingHttpHandler.ts",
-        "lines": 507
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/playerOperations.ts",
-        "lines": 506
-      },
-      {
-        "file": "backend/src/domains/store/api/playerStorePurchaseHttpHandler.ts",
-        "lines": 504
-      },
-      {
-        "file": "admin/v2/src/routes/marketplace/MarketplaceRoute.js",
-        "lines": 503
-      }
-    ],
+    "oversizedFiles": [],
     "capabilityStrings": [
       {
         "capability": "account.balance",
@@ -3600,6 +2721,8 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "backend/supabase/functions/admin-api/adminBootstrapComposition.test.ts",
+          "backend/supabase/functions/admin-api/adminBootstrapResponseParity.test.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts"
         ]
@@ -3638,7 +2761,7 @@
       {
         "capability": "arrival.correction",
         "locations": [
-          "admin/world-runtime-console.js"
+          "admin/world-runtime-presentation.js"
         ]
       },
       {
@@ -3662,25 +2785,25 @@
       {
         "capability": "asset.beta",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "asset.liquidity",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "asset.sector",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "asset.ticker",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
@@ -3705,7 +2828,7 @@
       {
         "capability": "attendance.scan",
         "locations": [
-          "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts"
+          "backend/src/domains/attendance/infrastructure/supabaseAttendanceRecordRepository.ts"
         ]
       },
       {
@@ -3761,10 +2884,22 @@
         ]
       },
       {
+        "capability": "campaign.test",
+        "locations": [
+          "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
+        ]
+      },
+      {
         "capability": "checkout.session",
         "locations": [
           "backend/supabase/functions/stripe-checkout-session/index.ts",
-          "backend/supabase/functions/stripe-license-webhook/index.ts"
+          "backend/supabase/functions/stripe-license-webhook/stripeCheckoutValidation.ts"
+        ]
+      },
+      {
+        "capability": "client.ts",
+        "locations": [
+          "backend/src/security/classroomApiRateLimitDispatch.test.ts"
         ]
       },
       {
@@ -3883,9 +3018,16 @@
         ]
       },
       {
+        "capability": "contract.story-test",
+        "locations": [
+          "backend/src/domains/storylines/server/stockTickStorylineRunner.test.ts"
+        ]
+      },
+      {
         "capability": "contract.title",
         "locations": [
-          "backend/src/domains/contracts/contracts/contractContracts.ts"
+          "backend/src/domains/contracts/contracts/contractContracts.ts",
+          "backend/src/domains/contracts/infrastructure/contractRepositoryRowCharacterization.test.ts"
         ]
       },
       {
@@ -3902,17 +3044,21 @@
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/contracts/ContractsController.js",
           "admin/v2/src/routes/overview/OverviewRoute.js",
+          "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
-          "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
+          "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
+          "backend/supabase/functions/admin-api/contractProgressReadOperation.ts",
+          "backend/supabase/functions/admin-api/contractReviewOperation.test.ts",
+          "backend/supabase/functions/admin-api/contractReviewOperation.ts",
+          "backend/supabase/functions/admin-api/contractRewardIssueOperation.test.ts",
+          "backend/supabase/functions/admin-api/contractRewardIssueOperation.ts",
           "backend/supabase/functions/admin-api/localGameMutations.test.ts"
         ]
       },
       {
         "capability": "curriculum.apple",
         "locations": [
-          "backend/src/domains/store/infrastructure/supabasePlayerStoreOfferPublicRepositoryCatalogSuite.ts",
-          "backend/src/domains/store/infrastructure/supabasePlayerStoreOfferPublicRepositoryCommandSuite.ts",
           "backend/src/domains/store/infrastructure/supabasePlayerStoreOfferPublicRepositoryTestFixtures.ts"
         ]
       },
@@ -3926,7 +3072,13 @@
       {
         "capability": "data.price",
         "locations": [
-          "backend/supabase/functions/stripe-license-webhook/index.ts"
+          "backend/supabase/functions/stripe-license-webhook/stripeCheckoutValidation.ts"
+        ]
+      },
+      {
+        "capability": "dispatch.ts",
+        "locations": [
+          "backend/src/security/classroomApiRateLimitDispatch.test.ts"
         ]
       },
       {
@@ -3988,7 +3140,7 @@
       {
         "capability": "effect.recovery",
         "locations": [
-          "admin/world-runtime-console.js"
+          "admin/world-runtime-presentation.js"
         ]
       },
       {
@@ -4022,6 +3174,18 @@
         ]
       },
       {
+        "capability": "equipment.press",
+        "locations": [
+          "backend/src/domains/business/api/playerBusinessStockroomHttpHandler.test.ts"
+        ]
+      },
+      {
+        "capability": "event.contract",
+        "locations": [
+          "backend/src/domains/storylines/server/stockTickStorylineRunner.test.ts"
+        ]
+      },
+      {
         "capability": "event.default",
         "locations": [
           "backend/src/simulations/economy/crossDomainExploitDetection.test.ts"
@@ -4049,7 +3213,8 @@
       {
         "capability": "financial-markets.v1",
         "locations": [
-          "backend/src/domains/markets/contracts/financialMarketContracts.ts"
+          "backend/src/domains/markets/contracts/financialMarketContracts.ts",
+          "backend/src/domains/markets/state/marketOrderExtractionCharacterization.test.ts"
         ]
       },
       {
@@ -4086,14 +3251,21 @@
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
           "admin/v2/src/core/navigation-registry.js",
+          "admin/v2/src/routes/overview/GameLifecycleController.js",
           "admin/v2/src/routes/overview/OverviewController.js",
+          "backend/src/domains/auth/application/staffGameSessionBootstrap.test.ts",
+          "backend/src/domains/auth/infrastructure/supabaseStaffGameSessionBootstrapRepository.test.ts",
           "backend/src/domains/game-sessions/application/readGameJoinCode.test.ts",
           "backend/src/domains/game-sessions/infrastructure/supabaseGameJoinCodeReadRepository.test.ts",
+          "backend/src/shared/staffRequestApplicationContextFactory.test.ts",
+          "backend/supabase/functions/admin-api/adminBootstrapComposition.test.ts",
+          "backend/supabase/functions/admin-api/adminBootstrapResponseParity.test.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminRequestApplicationContext.test.ts",
           "backend/supabase/functions/admin-api/adminResourcePermissionAuthority.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
+          "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeOperations.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts"
         ]
@@ -4103,6 +3275,7 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "backend/supabase/functions/admin-api/adminBootstrapResponseParity.test.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts"
         ]
@@ -4112,11 +3285,16 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "admin/v2/src/routes/overview/GameLifecycleController.js",
+          "admin/v2/src/routes/overview/GameLifecyclePanel.js",
           "backend/src/domains/game-sessions/application/rotateGameJoinCode.test.ts",
           "backend/src/domains/game-sessions/application/updateGameSettings.test.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminResourcePermissionAuthority.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
+          "backend/supabase/functions/admin-api/contractReviewOperation.test.ts",
+          "backend/supabase/functions/admin-api/contractReviewOperation.ts",
+          "backend/supabase/functions/admin-api/contractRewardIssueOperation.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts",
           "backend/supabase/functions/admin-api/localGameMutations.test.ts"
         ]
@@ -4168,7 +3346,7 @@
           "admin/v2/src/routes/inventory/InventoryController.js",
           "backend/src/domains/inventory/services/playerInventoryReadService.ts",
           "backend/src/domains/inventory/services/playerInventoryRedemptionPolicy.test.ts",
-          "backend/src/domains/inventory/tests/playerInventoryRedemptionFullLifecycleIntegration.test.ts",
+          "backend/src/domains/inventory/tests/playerInventoryRedemptionFullLifecycleIntegration.test.fixtures.support.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminRequestApplicationContext.test.ts",
           "backend/supabase/functions/admin-api/adminResourcePermissionAuthority.test.ts",
@@ -4197,7 +3375,7 @@
       {
         "capability": "item.png",
         "locations": [
-          "backend/supabase/functions/admin-api/compatibilityOperations.test.ts"
+          "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts"
         ]
       },
       {
@@ -4216,7 +3394,7 @@
       {
         "capability": "manual.trigger",
         "locations": [
-          "admin/world-runtime-console.js"
+          "admin/world-runtime-presentation.js"
         ]
       },
       {
@@ -4258,6 +3436,7 @@
           "admin/auth-session-manager.js",
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/messages/MessagesController.js",
+          "admin/v2/src/routes/messages/MessagesPolicyPanel.js",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts"
         ]
@@ -4278,7 +3457,8 @@
       {
         "capability": "payment.succeeded",
         "locations": [
-          "backend/supabase/functions/license-payment-webhook/index.ts",
+          "backend/supabase/functions/license-payment-webhook/paymentWebhookContracts.ts",
+          "backend/supabase/functions/license-payment-webhook/paymentWebhookValidation.ts",
           "backend/supabase/functions/stripe-license-webhook/index.ts"
         ]
       },
@@ -4308,13 +3488,17 @@
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/overview/OverviewRoute.js",
           "admin/v2/src/routes/players/PlayersController.js",
+          "admin/v2/src/routes/players/RosterImportController.js",
+          "backend/src/domains/players/api/playerRosterImportHttpHandler.ts",
+          "backend/src/domains/players/application/importPlayerRoster.test.ts",
+          "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminRequestApplicationContext.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/bankingOperations.test.ts",
-          "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
-          "backend/supabase/functions/admin-api/localGameMutations.test.ts"
+          "backend/supabase/functions/admin-api/localGameMutations.test.ts",
+          "backend/supabase/functions/admin-api/playerAccessCodeResetOperation.ts"
         ]
       },
       {
@@ -4370,6 +3554,7 @@
         "capability": "recipe.test-widget",
         "locations": [
           "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
+          "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
           "backend/src/domains/crafting/api/playerCraftingNegativeStateHttpHandler.test.ts",
           "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts"
         ]
@@ -4407,7 +3592,13 @@
       {
         "capability": "route.state",
         "locations": [
-          "admin/world-runtime-console.js"
+          "admin/world-runtime-presentation.js"
+        ]
+      },
+      {
+        "capability": "route.ts",
+        "locations": [
+          "backend/src/security/classroomApiRateLimitDispatch.test.ts"
         ]
       },
       {
@@ -4422,14 +3613,16 @@
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
           "admin/v2/src/core/navigation-registry.js",
+          "admin/v2/src/routes/contracts/ContractsController.js",
           "admin/v2/src/routes/settings/SettingsController.js",
           "backend/src/domains/game-sessions/application/readGameSettings.test.ts",
           "backend/src/domains/game-sessions/infrastructure/supabaseGameSessionMutationRepository.test.ts",
           "backend/src/domains/game-sessions/infrastructure/supabaseGameSettingsReadRepository.test.ts",
+          "backend/src/shared/staffRequestApplicationContextFactory.test.ts",
+          "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
-          "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts",
           "backend/supabase/functions/admin-api/localGameMutations.test.ts"
         ]
@@ -4437,31 +3630,31 @@
       {
         "capability": "shock.confidence",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "shock.decay",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "shock.explanation",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "shock.headline",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
         "capability": "shock.magnitude",
         "locations": [
-          "backend/src/domains/stocks/calculations/stockMarketEngine.ts"
+          "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
         ]
       },
       {
@@ -4475,6 +3668,7 @@
         "locations": [
           "backend/src/domains/store/api/playerStorePublicHttpHandlerTestSupport.ts",
           "backend/src/domains/store/infrastructure/playerStoreFundingPublicResponse.ts",
+          "backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepository.test.ts",
           "backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepository.ts",
           "player-terminal/src/api/preview-transport.js",
           "player-terminal/src/features/store/store-purchase-contract.js"
@@ -4487,9 +3681,9 @@
           "admin/auth-session-manager.js",
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/store/StoreController.js",
+          "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
-          "backend/supabase/functions/admin-api/compatibilityOperations.test.ts",
           "backend/supabase/functions/admin-api/localGameMutations.test.ts"
         ]
       },
@@ -4534,7 +3728,8 @@
       {
         "capability": "summary.arrival",
         "locations": [
-          "backend/src/domains/campaign/services/campaignCoordinator.test.ts"
+          "backend/src/domains/campaign/services/campaignCoordinator.test.ts",
+          "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
         ]
       },
       {
@@ -4547,6 +3742,12 @@
         "capability": "summary.opportunity",
         "locations": [
           "backend/src/domains/campaign/services/campaignCoordinator.test.ts"
+        ]
+      },
+      {
+        "capability": "unlisted.ts",
+        "locations": [
+          "backend/src/security/classroomApiRateLimitDispatch.test.ts"
         ]
       },
       {
@@ -4585,7 +3786,8 @@
     "Static inventory identifies candidates, not proof that each match is a live violation.",
     "SQL-defined cross-domain mutations and semantic state-machine duplication require the accompanying human audit.",
     "Imports through another domain's explicit index.ts public boundary are not classified as deep imports.",
-    "Standard JavaScript and typed-array .from constructors are excluded from persistence-call detection.",
+    "Standard JavaScript and typed-array .from constructors, including generic forms, are excluded from persistence-call detection.",
+    "Persistence detection is lexical: direct calls and generic member candidates are included; comments, strings and generic instantiation expressions may match. Counts are files, not calls, violations or proven live paths.",
     "Generated Admin dist output and dependencies are excluded."
   ]
 }

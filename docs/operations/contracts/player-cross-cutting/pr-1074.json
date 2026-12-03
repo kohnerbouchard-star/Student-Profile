@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.market-draft-pr-1074.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1074,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1074.json",
+    "player-terminal/src/forms/form-draft-preserver.js",
+    "player-terminal/src/pages/market-page.js",
+    "player-terminal/tests/browser/market-order-draft.spec.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1074.json",
+    "player-terminal/src/forms/form-draft-preserver.js",
+    "player-terminal/src/pages/market-page.js",
+    "player-terminal/tests/browser/market-order-draft.spec.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Repository Quality",
+    "Roster Connected E2E",
+    "Player Multiplayer and Load E2E",
+    "Source-only staging suffix qualification"
+  ]
+}

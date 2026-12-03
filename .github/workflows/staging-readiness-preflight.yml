@@ -3,6 +3,7 @@ name: Staging Readiness Preflight
 on:
   pull_request:
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
       - ".github/workflows/staging-readiness-preflight.yml"
       - "docs/operations/**"
       - "scripts/deployment-readiness-preflight*"
@@ -27,6 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

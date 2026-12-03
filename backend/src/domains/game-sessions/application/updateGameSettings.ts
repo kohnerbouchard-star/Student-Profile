@@ -6,10 +6,7 @@ import type {
   GameSessionMutationRepository,
 } from "../contracts/gameSessionMutationRepository.ts";
 import type { GameSessionsStaffApplicationContext } from "../contracts/gameSessionsStaffApplicationContext.ts";
-import {
-  normalizeRequiredStockMarketWindowSetting,
-  StockMarketWindowConfigError,
-} from "../../stocks/calendars/stockMarketWindowConfig.ts";
+import { normalizeRequiredStockMarketWindowSetting } from "../../stocks/marketWindow.ts";
 
 export interface UpdateGameSettingsInput {
   readonly applicationContext: GameSessionsStaffApplicationContext;
@@ -213,15 +210,10 @@ export function buildGameSettingsMutationPatches(
     gameSettingsPatch.business_market_window = businessMarketWindow;
   }
   if (stockMarketWindow !== undefined) {
-    try {
-      gameSettingsPatch.stock_market_window =
-        normalizeRequiredStockMarketWindowSetting(stockMarketWindow);
-    } catch (error) {
-      if (error instanceof StockMarketWindowConfigError) {
-        throw invalidSettings("invalid_stock_market_timezone", error.message);
-      }
-      throw error;
-    }
+    gameSettingsPatch.stock_market_window = normalizeRequiredStockMarketWindowSetting(
+      stockMarketWindow,
+      (message) => invalidSettings("invalid_stock_market_timezone", message),
+    );
   }
   if (newsSchedule !== undefined) {
     gameSettingsPatch.news_schedule = newsSchedule;

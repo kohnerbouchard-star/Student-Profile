@@ -15,22 +15,16 @@ import {
   invalidPlayerSessionResponse,
   readPlayerSessionTokenFromRequest,
   resolveActivePlayerSession,
-} from "../../players/api/playerSessionHttpHelpers.ts";
-import type {
-  ContractRepository,
-  GameSessionContractRecord,
-} from "../contracts/contractRepositoryContracts.ts";
-import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
+} from "../../players/index.ts";
+import { type ContractRepository, ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
   type PublicPlayerContractListResponseBody,
   toPublicPlayerContractListItemDto,
   toPublicPlayerContractProgressDto,
 } from "../contracts/playerContractPublicListContracts.ts";
 import { SupabaseContractRepository } from "../infrastructure/supabaseContractRepository.ts";
-import {
-  listPlayerContractsAvailableNow,
-  resolveActivePlayerCountryCode,
-} from "../services/playerContractAvailabilityService.ts";
+import { listPlayerContractsAvailableNow } from "../services/playerContractAvailabilityService.ts";
+import { resolveActivePlayerCountryCode } from "../infrastructure/supabaseContractAvailabilityReadRepository.ts";
 
 export interface PlayerContractPublicListHttpHandlerDependencies {
   readonly createServiceClient: (env: SupabaseEnv) => EdgeSupabaseClient;

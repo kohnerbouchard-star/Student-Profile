@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
+import { verifyAccountControls } from "./admin-account-controls-browser-check.mjs";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
+import { verifyDepartingAdminModuleAborts } from "./admin-session-redirect-diagnostics.mjs";
+import { buildVercelDeployment } from "./build-vercel-runtime-config.mjs";
 
 import {
   ADMIN_V2_FIXTURE_ADMIN_ID,
+  ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
   ADMIN_V2_FIXTURE_OPAQUE_GAME_ID,
   ADMIN_V2_FIXTURE_LONG_ADMIN_NAME,
@@ -132,6 +138,7 @@ async function assertNoRawBackendDetails(page, label) {
 async function assertNoRuntimeErrors(runtime, label, {
   allowExpectedHttpConsoleError = false,
   allowExpectedRedirectAborts = false,
+  expectedSessionRedirect = null,
 } = {}) {
   const unexpectedErrors = allowExpectedHttpConsoleError && runtime.httpFailures.length > 0
     ? runtime.errors.filter((entry) => !/^console: Failed to load resource: the server responded with a status of \d+ \(.+\)$/i.test(entry))
@@ -142,9 +149,14 @@ async function assertNoRuntimeErrors(runtime, label, {
     [],
     `${label} emitted CSP or Trusted Types warnings:\n${runtime.securityWarnings.join("\n")}`,
   );
-  const unexpectedFailedRequests = allowExpectedRedirectAborts
-    ? runtime.failedRequests.filter((entry) => !/\?mode=admin&reason=session-expired net::ERR_ABORTED$/i.test(entry))
-    : runtime.failedRequests;
+  const verifiedModuleAborts = expectedSessionRedirect
+    ? await verifyDepartingAdminModuleAborts(runtime.failedRequestDetails, expectedSessionRedirect, runtime.context.request)
+    : new Set();
+  runtime.verifiedRedirectModuleAborts.push(...[...verifiedModuleAborts].map((index) => runtime.failedRequestDetails[index]));
+  const unexpectedFailedRequests = runtime.failedRequests.filter((entry, index) =>
+    !verifiedModuleAborts.has(index)
+      && !(allowExpectedRedirectAborts && /\?mode=admin&reason=session-expired net::ERR_ABORTED$/i.test(entry))
+  );
   assert.deepEqual(
     unexpectedFailedRequests,
     [],
@@ -273,6 +285,9 @@ function browserErrorRecorder(page) {
   const errors = [];
   const securityWarnings = [];
   const failedRequests = [];
+  const failedRequestDetails = [];
+  const requestDocuments = new WeakMap();
+  const verifiedRedirectModuleAborts = [];
   const httpFailures = [];
   const resourceContentTypes = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -282,7 +297,14 @@ function browserErrorRecorder(page) {
       securityWarnings.push(`${message.type()}: ${message.text()}`);
     }
   });
+  page.on("request", (request) => {
+    try { requestDocuments.set(request, { documentUrl: request.frame().url(), mainFrame: request.frame() === page.mainFrame() }); }
+    catch { requestDocuments.set(request, { documentUrl: "", mainFrame: false }); }
+  });
   page.on("requestfailed", (request) => {
+    failedRequestDetails.push({ method: request.method(), url: request.url(),
+      errorText: request.failure()?.errorText || "request failed", resourceType: request.resourceType(),
+      navigation: request.isNavigationRequest(), ...requestDocuments.get(request) });
     failedRequests.push(`${request.method()} ${request.url()} ${request.failure()?.errorText || "request failed"}`);
   });
   page.on("response", (response) => {
@@ -304,7 +326,7 @@ function browserErrorRecorder(page) {
       resourceContentTypes.push({ kind: "css", url, contentType });
     }
   });
-  return { errors, securityWarnings, failedRequests, httpFailures, resourceContentTypes };
+  return { errors, securityWarnings, failedRequests, failedRequestDetails, verifiedRedirectModuleAborts, httpFailures, resourceContentTypes };
 }
 
 async function createScenarioRuntime(
@@ -320,6 +342,8 @@ async function createScenarioRuntime(
     includeGame = true,
     includeFixtureQuery = true,
     hash = "overview",
+    entryPath = "/admin/v2.html",
+    configureContext,
   } = {},
 ) {
   const runId = randomUUID();
@@ -364,8 +388,14 @@ async function createScenarioRuntime(
   if (includeGame) query.set("game", selectedGameId);
   if (includeFixtureQuery) query.set("fixture", scenario);
   const suffix = query.size ? `?${query}` : "";
-  const url = `${fixture.origin}/admin/v2.html${suffix}${hash ? `#${hash}` : ""}`;
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 });
+  const url = `${fixture.origin}${entryPath}${suffix}${hash ? `#${hash}` : ""}`;
+  try {
+    await configureContext?.(context, runId);
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15_000 });
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
   return {
     context,
     page,
@@ -373,6 +403,7 @@ async function createScenarioRuntime(
     runId,
     scenario,
     selectedGameId,
+    sourceUrl: url,
     async close() {
       runtimeDiagnostics.push({
         scenario,
@@ -380,6 +411,8 @@ async function createScenarioRuntime(
         errors: [...diagnostics.errors],
         securityWarnings: [...diagnostics.securityWarnings],
         failedRequests: [...diagnostics.failedRequests],
+        failedRequestDetails: [...diagnostics.failedRequestDetails],
+        verifiedRedirectModuleAborts: [...diagnostics.verifiedRedirectModuleAborts],
         httpFailures: [...diagnostics.httpFailures],
         resourceContentTypes: [...new Map(diagnostics.resourceContentTypes.map((entry) => [entry.url, entry])).values()],
       });
@@ -557,17 +590,60 @@ async function verifyDialogFocusLifecycle(page) {
   assert.equal(await opener.evaluate((element) => document.activeElement === element), true, "Dialog did not restore opener focus");
 }
 
-async function verifyWorldPlannedBoundary(page) {
+async function verifyWorldMigratedBoundary(page, fixture, runId) {
+  const initialUrl = new URL(page.url());
+  const worldPath = `/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/`;
+  const resources = ["campaign", "campaign/history?limit=100", "campaign/effects?status=all&limit=100",
+    "arrival-classes?limit=100", "geography", "travel?limit=100", "residency?limit=100"];
+  const browserReads = [];
+  const recordWorldRequest = (request) => {
+    if (new URL(request.url()).pathname.includes("/world/")) browserReads.push(request);
+  };
+  page.on("request", recordWorldRequest);
+  const responses = Promise.all(resources.map((resource) => page.waitForResponse(
+    `${fixture.origin}/functions/v1/web-session-api/proxy${worldPath}${resource}`,
+  )));
   await page.locator('.admin-navigation__link[data-route="world-management"]').click();
   await page.locator('.admin-navigation__link[data-route="world-management"][aria-current="page"]')
     .waitFor({ state: "attached" });
-  const boundary = page.locator('.admin-route-boundary[data-route="world-management"][data-mode="planned"]');
-  await boundary
-    .waitFor({ state: "visible" });
+  for (const response of await responses) assert.equal(response.status(), 200, `World read failed: ${response.url()}`);
+  page.off("request", recordWorldRequest);
+  assert.deepEqual(browserReads.map((request) => request.url()).sort(), resources.map((resource) =>
+    `${fixture.origin}/functions/v1/web-session-api/proxy${worldPath}${resource}`).sort(), "World bypassed the same-origin BFF");
+  for (const request of browserReads) assert.equal(request.method(), "GET", "World attempted a browser mutation");
+  const world = page.locator('.admin-world-route[data-admin-v2-state="ready"]');
+  await world.waitFor({ state: "visible" });
   assert.match(page.url(), /\/admin\/v2\.html\?/i, "World Management bypassed the explicit v2 boundary");
-  assert.match(await boundary.innerText(), /World Management is planned for Admin v2/i);
-  assert.match(await boundary.innerText(), /No unrelated legacy page will be opened/i);
-  assert.equal(await boundary.getByRole("link").count(), 0, "World Management exposed a legacy destination");
+  const currentUrl = new URL(page.url());
+  assert.equal(currentUrl.origin, initialUrl.origin);
+  assert.equal(currentUrl.pathname, initialUrl.pathname);
+  assert.equal(currentUrl.search, initialUrl.search, "World navigation changed the selected game");
+  assert.equal(currentUrl.hash, "#world-management");
+  await page.getByRole("heading", { name: "World Management", exact: true }).waitFor({ state: "visible" });
+  assert.equal(await page.locator('.admin-route-boundary[data-route="world-management"][data-mode="planned"], .admin-route-boundary[data-route="world-management"][data-mode="legacy"]').count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Open existing Admin", exact: true }).count(), 0);
+  assert.equal(await world.locator('.admin-world-route__partial-error').count(), 0, "World hid failed panels behind ready state");
+  const facts = await world.locator('#world-configuration .admin-world-route__facts > div').allTextContents();
+  assert.ok(facts.some((text) => /Pack\s*admin-world-browser-fixture/.test(text)), "World omitted fixture pack");
+  assert.ok(facts.some((text) => /World revision\s*19$/.test(text.trim())), "World omitted fixture revision");
+  const sections = [["Configuration", "world-configuration"], ["Campaign", "world-campaign"],
+    ["Effects", "world-effects"], ["Geography", "world-geography"], ["Travel & residency", "world-travel"]];
+  const links = world.getByRole("navigation", { name: "World Management sections" }).getByRole("link");
+  assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((node) => [node.textContent.trim(), node.getAttribute("href")])),
+    sections.map(([label, id]) => [label, `#${id}`]));
+  for (const [, id] of sections) assert.equal(await world.locator(`[id="${id}"]`).count(), 1);
+  assert.equal(await world.getByRole("link").count(), sections.length, "World exposed a non-section destination");
+  const reads = fixture.requestsFor(runId).filter((request) => request.pathname.includes("/world/"));
+  assert.deepEqual(reads.map((request) => request.pathname + request.search).sort(),
+    resources.map((resource) => worldPath + resource).sort(), "World did not make exactly seven scoped reads");
+  for (const request of reads) {
+    assert.equal(request.method, "GET", "World navigation attempted a mutation");
+    assert.equal(request.gameId, ADMIN_V2_FIXTURE_GAME_ID);
+    assert.equal(request.apikey, "sb_publishable_admin_v2_browser_fixture");
+    assert.equal(request.deviceId, DEVICE_ID);
+    assert.equal(request.authorization, "");
+  }
+  await assertNoRawBackendDetails(page, "World migrated boundary");
   const group = page.locator('.admin-navigation__link[data-route="world-management"]')
     .locator("xpath=ancestor::section[contains(@class, 'admin-navigation__group')]");
   assert.equal(
@@ -763,14 +839,44 @@ async function verifyPlannedBoundaryContract(browser, fixture, destination) {
 async function auditAuthoritativeUuidHandoffExposure(browser, fixture) {
   const runtime = await createScenarioRuntime(browser, fixture, "ready");
   const findings = [];
+  const routeReads = {
+    players: ["players"], attendance: ["attendance/today"],
+    // This fixture grants settings.manage: Contracts also reads its canonical game zone.
+    contracts: ["contracts", "settings"], store: ["store/items?include=stock,prices,purchaseStats"],
+    marketplace: ["marketplace"], settings: ["settings"], logs: ["logs?page=1&pageSize=50"],
+    "world-management": ["campaign", "campaign/history?limit=100", "campaign/effects?status=all&limit=100",
+      "arrival-classes?limit=100", "geography", "travel?limit=100", "residency?limit=100"].map((path) => `world/${path}`),
+  };
   try {
     await waitForState(runtime.page, "ready");
     await waitForSessionGateRelease(runtime.page);
     for (const destination of DEFERRED_UUID_ROUTE_ASSERTIONS) {
+      const before = fixture.requestsFor(runtime.runId).length;
+      const paths = routeReads[destination.id].map((path) => `/games/${ADMIN_V2_FIXTURE_GAME_ID}/${path}`);
+      const responses = Promise.all(paths.map((path) => runtime.page.waitForResponse(
+        `${fixture.origin}/functions/v1/web-session-api/proxy${path}`,
+      )));
       await runtime.page.locator(`.admin-navigation__link[data-route="${destination.id}"]`).click();
       const boundaryMode = destination.migrated ? "source" : destination.migration;
       await runtime.page.locator(`.admin-route-boundary[data-route="${destination.id}"][data-mode="${boundaryMode}"]`)
         .waitFor({ state: "visible" });
+      for (const response of await responses) assert.equal(response.status(), 200, `Audit read failed: ${response.url()}`);
+      const state = ["store", "world-management", "settings"].includes(destination.id) ? "ready" : "empty";
+      if (destination.id === "settings") {
+        await waitForState(runtime.page, "ready");
+        await runtime.page.locator('.admin-route-boundary[data-route="settings"] form[aria-label="Game settings"]').waitFor({ state: "visible" });
+      } else {
+        await runtime.page.locator(`.admin-route-boundary[data-route="${destination.id}"] [data-admin-v2-state="${state}"]`).waitFor({ state: "visible" });
+      }
+      const reads = fixture.requestsFor(runtime.runId).slice(before);
+      assert.deepEqual(reads.map((request) => request.pathname + request.search).sort(), paths.sort());
+      for (const request of reads) {
+        assert.equal(request.method, "GET", "UUID route audit attempted a mutation");
+        assert.equal(request.gameId, ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(request.deviceId, DEVICE_ID);
+        assert.equal(request.apikey, "sb_publishable_admin_v2_browser_fixture");
+        assert.equal(request.authorization, "");
+      }
       const browserUrl = runtime.page.url();
       const handoffHref = destination.migration === "legacy"
         ? await runtime.page.getByRole("link", { name: "Open existing Admin", exact: true }).getAttribute("href")
@@ -830,7 +936,10 @@ async function assertRedirectedSessionBoundary(runtime, fixture, {
     );
   }
   await assertNoRawBackendDetails(runtime.page, label);
-  await assertNoRuntimeErrors(runtime, label, { allowExpectedHttpConsoleError: true });
+  await assertNoRuntimeErrors(runtime, label, {
+    allowExpectedHttpConsoleError: true,
+    expectedSessionRedirect: { sourceUrl: runtime.sourceUrl, destinationUrl: finalUrl.href, expectedReasons },
+  });
   if (requiresBoundaryRequest) {
     assertNoBearerRequests(fixture, runtime.runId, label);
   } else {
@@ -880,6 +989,96 @@ async function capture(page, filename) {
   return destination;
 }
 
+async function verifyBuiltDirectAttendanceScanner(browser) {
+  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "econovaria-admin-scanner-browser-"));
+  let builtFixture, runtime;
+  try {
+    const outputRoot = path.join(temporaryRoot, "dist");
+    await buildVercelDeployment({
+      repoRoot: REPOSITORY_ROOT, outputRoot,
+      environment: {
+        ECONOVARIA_ENVIRONMENT: "staging",
+        ECONOVARIA_PROJECT_REF: "artifactfixture00001",
+        ECONOVARIA_SUPABASE_URL: "https://artifactfixture00001.supabase.co",
+        ECONOVARIA_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_artifact-fixture-only",
+      },
+    });
+    builtFixture = await startAdminV2FixtureServer({ repositoryRoot: outputRoot });
+    const scannerPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/attendance/scan`;
+    const forbiddenScripts = new Set(["classroom-write-fallback.js", "create-action-adapter.js",
+      "scanner-auto-refresh.js", "scanner-reward-localization.js"]);
+    const paths = new Set(), writes = [], denied = [];
+    const card = "SYNTHETIC-BUILT-CARD";
+    runtime = await createScenarioRuntime(browser, builtFixture, "ready", DEFAULT_VIEWPORT, {
+      entryPath: "/admin/index.html", hash: "attendance", includeFixtureQuery: false,
+      async configureContext(context, runId) {
+        await context.route("**/*", async (route) => {
+          const request = route.request();
+          const url = new URL(request.url());
+          const method = request.method();
+          paths.add(url.pathname);
+          if (url.origin !== builtFixture.origin) {
+            denied.push("off-origin request");
+            return route.abort("blockedbyclient");
+          }
+          if (method === "GET" || method === "HEAD") return route.continue();
+          if (method !== "POST" || url.pathname !== scannerPath || url.search) {
+            denied.push("unexpected mutation");
+            return route.abort("blockedbyclient");
+          }
+          const headers = await request.allHeaders();
+          let body;
+          try { body = request.postDataJSON(); } catch { body = null; }
+          const bootstrapped = builtFixture.requestsFor(runId)
+            .some((entry) => entry.method === "GET" && entry.pathname === "/session/bootstrap");
+          const deviceTimezone = body?.deviceTimezone;
+          const valid = bootstrapped && Object.keys(body || {}).sort().join(",") === "deviceTimezone,playerId"
+            && body.playerId === card && typeof deviceTimezone === "string" && deviceTimezone.length > 0
+            && headers["x-econovaria-game-id"] === ADMIN_V2_FIXTURE_GAME_ID
+            && headers["x-econovaria-csrf-token"] === ADMIN_V2_FIXTURE_CSRF
+            && headers["x-econovaria-device-id"] === DEVICE_ID
+            && /^admin\.attendance\.scan\.[0-9a-f-]{36}\.1$/u.test(headers["idempotency-key"] || "")
+            && !headers.authorization
+            && (headers.cookie || "").split(/;\s*/u).includes(`admin-v2-run=${runId}`);
+          writes.push({ method, path: url.pathname, valid });
+          if (!valid || writes.length !== 1) {
+            denied.push("invalid or duplicate scan");
+            return route.abort("blockedbyclient");
+          }
+          return route.fulfill({ status: 200, json: { data: {
+            player: { displayName: "Synthetic Player" },
+            attendance: { status: "present", wasCreated: true },
+            reward: { amount: 4, currencyCode: "ECO" },
+          } } });
+        });
+      },
+    });
+    await waitForSessionGateRelease(runtime.page);
+    assert.equal(new URL(runtime.page.url()).pathname, "/admin/index.html");
+    assert.equal(await runtime.page.locator('meta[name="econovaria-admin-ui-version"]').getAttribute("content"), "2");
+    const scanner = runtime.page.getByRole("region", { name: "Attendance scanner", exact: true });
+    const input = scanner.getByLabel("RFID / scanner input", { exact: true });
+    await input.fill(card);
+    await input.press("Enter");
+    const status = scanner.getByRole("status");
+    await status.getByText("Synthetic Player checked in.", { exact: true }).waitFor({ state: "visible" });
+    assert.match(await status.innerText(), /present · Reward 4 ECO/);
+    await scanner.locator("#adminAttendanceScannerInput:not(:disabled)").waitFor({ state: "visible" });
+    assert.deepEqual(writes, [{ method: "POST", path: scannerPath, valid: true }]);
+    assert.deepEqual(denied, []);
+    for (const scriptPath of ["/admin/v2/src/main.js", "/admin/v2/src/routes/attendance/AttendanceScannerPanel.js"]) {
+      assert.ok(paths.has(scriptPath), `Did not load ${scriptPath} from built output`);
+    }
+    assert.deepEqual([...paths].filter((scriptPath) => forbiddenScripts.has(path.posix.basename(scriptPath))), []);
+    assertNoBearerRequests(builtFixture, runtime.runId, "built direct Attendance");
+    await assertNoRuntimeErrors(runtime, "built direct Attendance");
+  } finally {
+    await runtime?.close();
+    await builtFixture?.close();
+    await rm(temporaryRoot, { recursive: true, force: true });
+  }
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 let browser;
 const evidence = [];
@@ -903,6 +1102,17 @@ try {
       evidence.push(path.relative(REPOSITORY_ROOT, destination));
       await assertNoRuntimeErrors(runtime, label);
       await assertBffReadBoundary(fixture, runtime.runId);
+      // The historical baseline intentionally retains its original assertions.
+      if (STATIC_ROOT === REPOSITORY_ROOT) {
+        let requestOffset = fixture.requestsFor(runtime.runId).length;
+        await verifyAccountControls(runtime.page, async () => {
+          const batch = fixture.requestsFor(runtime.runId).slice(requestOffset);
+          await assertBffReadBoundary({ requestsFor: () => batch }, runtime.runId);
+          requestOffset += batch.length;
+        });
+        await assertNoRuntimeErrors(runtime, `${label} account controls`);
+        checks.push({ scenario: "account-controls", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+      }
       checks.push({ scenario: "ready", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
     } finally {
       await runtime.close();
@@ -937,7 +1147,7 @@ try {
       await assertMeaningfulOverview(runtime.page, "direct reload 1280x720");
       await verifyNavigationKeyboardAndCollapsedLabels(runtime.page);
       await verifyDialogFocusLifecycle(runtime.page);
-      await verifyWorldPlannedBoundary(runtime.page);
+      await verifyWorldMigratedBoundary(runtime.page, fixture, runtime.runId);
       await assertNoDocumentHorizontalOverflow(runtime.page, "keyboard and dialog lifecycle");
       await assertNoRuntimeErrors(runtime, "keyboard and dialog lifecycle");
       checks.push({ scenario: "direct-reload-keyboard-dialog-legacy-boundary", viewport: "1280x720", status: "passed" });
@@ -1299,6 +1509,15 @@ try {
     } finally {
       await runtime.close();
     }
+  }
+
+  // The retained historical-baseline run must not qualify today's artifact.
+  if (STATIC_ROOT === REPOSITORY_ROOT) {
+    await verifyBuiltDirectAttendanceScanner(browser);
+    checks.push({ scenario: "built-direct-attendance-scanner", viewport: "1280x720", status: "passed" });
+    const { verifyChangedLogsFilterRecovery } = await import("./admin-v2-logs-browser-smoke.mjs");
+    const logs = await verifyChangedLogsFilterRecovery(browser, fixture);
+    checks.push({ scenario: `logs-${logs.scenario}`, viewport: "1280x720", status: "passed" });
   }
 
   const passedChecks = checks.filter((check) => check.status === "passed");

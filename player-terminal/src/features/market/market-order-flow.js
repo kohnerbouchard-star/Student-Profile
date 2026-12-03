@@ -1,11 +1,12 @@
+import { reportedMarketStatus } from "./reported-market-status.js";
+import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
+import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
 import { assertBusinessShareQuantity, businessShareListing } from "./business-share-view.js";
 import { PlayerApi } from "../../api/player-api.js";
 import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
-import { icon } from "../../components/icons.js";
-import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml, formatCurrency, formatNumber } from "../../core/format.js";
 import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
@@ -88,81 +89,9 @@ function publicFundingLines(transaction) {
 }
 
 export function renderMarketOrderDialog(transaction) {
-  const code = listingCurrency(transaction);
-  const error = transaction.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(transaction.error)}</p>` : "";
-
-  if (transaction.stage === "buy-quote") {
-    const quote = transaction.quote || {};
-    const funded = authoritativeFundingTotal(transaction);
-    const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
-    const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
-    return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
-      <section class="player-terminal-modal player-terminal-connector-modal" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
-        <header class="player-terminal-modal-head"><div><small>IMMUTABLE BUY QUOTE</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-        <div class="player-terminal-modal-body">
-          <div class="player-terminal-connector-status">${renderStatusPill(expired ? "QUOTE EXPIRED" : "CONFIRMATION REQUIRED", expired ? "red" : "cyan")}<p>${expired ? "This quote is no longer executable. Close it and create a new exact quote." : "Review the locked price, funding split, FX evidence, and expiry before authorizing settlement."}</p></div>
-          <dl class="player-terminal-connector-meta">
-            <div><dt>QUOTE</dt><dd>${escapeHtml(quote.quoteKey || "")}</dd></div>
-            <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
-            <div><dt>LOCKED PRICE</dt><dd>${escapeHtml(formatCurrency(quote.quotedPrice, code))}</dd></div>
-            <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatCurrency(quote.grossValue, code))}</dd></div>
-            <div><dt>FUNDED</dt><dd>${escapeHtml(formatCurrency(funded, code))}</dd></div>
-            <div><dt>REMAINING</dt><dd>${escapeHtml(formatCurrency(remaining, code))}</dd></div>
-            <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(quote.priceTickIndex ?? transaction.expectedTickIndex ?? 0))}</dd></div>
-            <div><dt>EXPIRES</dt><dd>${escapeHtml(isoLabel(quote.expiresAt))}</dd></div>
-          </dl>
-          ${publicFundingLines(transaction)}${error}
-        </div>
-        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>Cancel</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${expired ? " disabled" : ""}>${icon("send")} Confirm settlement</button></footer>
-      </section>
-    </div>`;
-  }
-
-  if (transaction.stage === "sell-review") {
-    const destination = transaction.destinationAccount || {};
-    return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
-      <section class="player-terminal-modal player-terminal-connector-modal" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
-        <header class="player-terminal-modal-head"><div><small>IMMEDIATE SELL REVIEW</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-        <div class="player-terminal-modal-body">
-          <div class="player-terminal-connector-status">${renderStatusPill("CONFIRMATION REQUIRED", "cyan")}<p>The backend will revalidate price, tick, holdings, market liquidity, destination ownership, and an exact listing-currency Checking destination. Stock sale proceeds do not auto-convert.</p></div>
-          <dl class="player-terminal-connector-meta">
-            <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
-            <div><dt>EXPECTED PRICE</dt><dd>${escapeHtml(formatCurrency(transaction.expectedPrice, code))}</dd></div>
-            <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatCurrency(transaction.estimatedGross, code))}</dd></div>
-            <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
-            <div><dt>DESTINATION</dt><dd>${escapeHtml(destination.accountKey || transaction.payload?.destinationAccountKey || "")}</dd></div>
-            <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(String(destination.currencyCode || code).toUpperCase())} · no sell-side FX</dd></div>
-          </dl>${error}
-        </div>
-        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>Cancel</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm>${icon("send")} Confirm immediate sale</button></footer>
-      </section>
-    </div>`;
-  }
-
-  const settlement = transaction.settlement || {};
-  const isSell = transaction.side === "sell";
-  const replayed = settlement.alreadyCompleted === true;
-  const status = transaction.refreshWarning ? "FILLED · REFRESH PENDING" : replayed ? "REPLAYED RECEIPT" : "FILLED";
-  return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
-    <section class="player-terminal-modal player-terminal-connector-modal" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
-      <header class="player-terminal-modal-head"><div><small>IMMUTABLE STOCK RECEIPT</small><h3 id="marketOrderModalTitle">${escapeHtml(settlement.ticker || transaction.asset?.symbol || "Stock trade")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-      <div class="player-terminal-modal-body">
-        <div class="player-terminal-connector-status">${renderStatusPill(status, transaction.refreshWarning ? "amber" : "green")}<p>${escapeHtml(transaction.refreshWarning || (replayed ? "The committed result was returned without executing the trade twice." : "The trade settled and the authoritative receipt is shown below."))}</p></div>
-        <dl class="player-terminal-connector-meta">
-          <div><dt>SIDE</dt><dd>${escapeHtml(transaction.side.toUpperCase())}</dd></div>
-          <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(settlement.quantity ?? transaction.quantity))}</dd></div>
-          <div><dt>EXECUTION PRICE</dt><dd>${escapeHtml(formatCurrency(settlement.executionPrice, code))}</dd></div>
-          <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatCurrency(settlement.grossValue, code))}</dd></div>
-          <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(settlement.priceTickIndex ?? 0))}</dd></div>
-          <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(formatNumber(settlement.holdingQuantityAfter))} shares</dd></div>
-          <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatCurrency(settlement.averageCostAfter, code))}</dd></div>
-          <div><dt>FILLED AT</dt><dd>${escapeHtml(isoLabel(settlement.filledAt))}</dd></div>
-          ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(settlement.destinationAccountKey || "")}</dd></div><div><dt>SETTLEMENT</dt><dd>${escapeHtml(settlement.settlementTransactionKey || "")}</dd></div>` : `<div><dt>QUOTE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
-        </dl>${isSell ? "" : publicFundingLines(transaction)}
-      </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-route="portfolio">${icon("portfolio")} Open portfolio</button><button class="player-terminal-primary-button" type="button" data-player-market-order-close>Close receipt</button></footer>
-    </section>
-  </div>`;
+  return renderMarketOrderDialogView(transaction, {
+    listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
+  });
 }
 
 function stateCheckingAccounts(terminal) {
@@ -229,7 +158,7 @@ function readBuyAllocations(form) {
   return allocations;
 }
 
-function updateBuySummary(terminal, form) {
+function updateBuySummary(terminal, form, config) {
   const asset = assetForForm(terminal, form);
   if (!asset) return;
   const code = listingCurrencyForAsset(terminal, asset);
@@ -245,7 +174,7 @@ function updateBuySummary(terminal, form) {
   const state = terminal.getState()?.data;
   const fundingValid = allocations.length >= 1 && allocations.length <= 3
     && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
-  if (submit) submit.disabled = !(state?.market?.status !== "CLOSED" && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
+  if (submit) submit.disabled = !(reportedMarketStatus(state, config) === "OPEN" && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
 }
 
 function updateSellSummary(terminal, form) {
@@ -265,6 +194,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   let opener = null;
   let pending = false;
   let destroyed = false;
+  const receipts = createMarketReceiptLifecycle({ mount, terminal, onRetire: () => closeModal({ restoreFocus: false }) });
 
   function restoreApplication() {
     const root = mount.querySelector(".player-terminal-app-root");
@@ -272,9 +202,13 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   function closeModal({ restoreFocus = true } = {}) {
+    receipts.clear();
     orderModalElement(mount)?.remove();
     restoreApplication();
-    if (restoreFocus) opener?.focus?.({ preventScroll: true });
+    const fallback = transaction?.side === "sell" ? "sell-review" : "buy-quote";
+    const focusTarget = opener?.isConnected ? opener
+      : mount.querySelector(`form[data-player-market-order-form="${fallback}"] button[type="submit"]`);
+    if (restoreFocus) focusTarget?.focus?.({ preventScroll: true });
     opener = null;
     transaction = null;
   }
@@ -287,6 +221,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const modal = template.content.firstElementChild;
     if (!modal) return;
     mount.append(modal);
+    if (transaction.stage === "receipt") receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }
     focusFirstInteractive(modal);
@@ -312,11 +247,19 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     return true;
   }
 
+  function marketOpenForReview(data) {
+    const status = reportedMarketStatus(data, config);
+    if (status === "OPEN") return true;
+    if (status === "CLOSED") terminal.showToast?.("The Stock market is closed.", "red");
+    else terminal.showToast?.("Market status unavailable. Refresh before starting a trade review.", "amber");
+    return false;
+  }
+
   async function createBuyQuote(form) {
     if (pending || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
-    if (state.data?.market?.status === "CLOSED") { terminal.showToast?.("The Stock market is closed.", "red"); return; }
+    if (!marketOpenForReview(state.data)) return;
     const asset = assetForForm(terminal, form);
     if (!asset) return;
     let payload;
@@ -370,7 +313,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (pending || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
-    if (state.data?.market?.status === "CLOSED") { terminal.showToast?.("The Stock market is closed.", "red"); return; }
+    if (!marketOpenForReview(state.data)) return;
     const asset = assetForForm(terminal, form);
     if (!asset) return;
     let payload;
@@ -412,12 +355,14 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     }
     const restore = setButtonProcessing(button, transaction.stage === "buy-quote" ? "Settling purchase" : "Settling sale");
     pending = true;
+    const active = receipts.begin();
     try {
       api.setSession(config);
       const payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
       const operation = await api.execute("marketOrder", payload);
+      if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
       const completed = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
@@ -425,9 +370,11 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       restoreApplication();
       try { await refreshTradeResources(); }
       catch { completed.refreshWarning = "The trade completed, but balances, holdings, and market data could not be refreshed. Refresh before another trade."; }
+      if (!active()) return;
       transaction = completed;
       renderTransaction();
     } catch (error) {
+      if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
       const staleReview = ["stale_stock_tick", "stale_stock_price"].includes(String(error?.code || ""));
       transaction = { ...transaction, error: staleReview ? `${safeMessage(error)} Close this review and submit again.` : safeMessage(error, "The Stock settlement could not be completed.") };
@@ -447,7 +394,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   function handleInput(event) {
     const form = event.target.closest?.("[data-player-market-order-form]");
     if (!form) return;
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(terminal, form);
+    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(terminal, form, config);
     else updateSellSummary(terminal, form);
   }
 
@@ -482,5 +429,5 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   mount.addEventListener("change", handleInput, true);
   mount.addEventListener("click", handleClick, true);
   mount.addEventListener("keydown", handleKeyDown, true);
-  return { destroy() { destroyed = true; closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
+  return { destroy() { destroyed = true; receipts.destroy(); closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
 }

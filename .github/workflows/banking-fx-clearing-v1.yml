@@ -3,6 +3,51 @@ name: banking-fx-clearing-v1
 on:
   pull_request:
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-933.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-981.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-982.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-980.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-979.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-978.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-977.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-976.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-973.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-974.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-975.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-972.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-969.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-971.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-968.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-965.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-964.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-967.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-966.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-970.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-963.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-962.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-961.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-958.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-957.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-955.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-954.json"
+      - "scripts/manual-pr-context.mjs"
+      - "scripts/manual-pr-context.test.mjs"
+      - "docs/operations/contracts/player-cross-cutting/pr-952.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-951.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-945.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-949.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-944.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-943.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-948.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-942.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-947.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-940.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-927.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-936.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-939.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-941.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-924.json"
       - .github/workflows/banking-fx-clearing-v1.yml
       - backend/package.json
       - backend/src/domains/banking-fx/**
@@ -13,9 +58,11 @@ on:
       - backend/supabase/**
       - docs/operations/contracts/player-cross-cutting/pr-672.json
       - docs/operations/contracts/player-cross-cutting/pr-673.json
+      - docs/operations/contracts/player-cross-cutting/pr-861.json
       - docs/roadmaps/banking-fx-clearing-scope-v1.md
       - docs/roadmaps/multicurrency-funding-core-scope-v1.md
       - player-terminal/**
+      - scripts/ref025-business-loan-concurrency*
       - scripts/banking-fx-*.mjs
       - scripts/banking-fx-*.sql
       - scripts/business-phase10-atomic-settlement-database-support.mjs
@@ -31,10 +78,20 @@ on:
       - backend/supabase/**
       - docs/operations/contracts/player-cross-cutting/pr-672.json
       - player-terminal/**
+      - scripts/ref025-business-loan-concurrency*
       - scripts/banking-fx-*.mjs
       - scripts/banking-fx-*.sql
       - scripts/business-phase10-atomic-settlement-database-support.mjs
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number for this branch
+        required: true
+        type: string
+      expected_head_sha:
+        description: Exact 40-character current PR head SHA
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -45,6 +102,9 @@ concurrency:
 
 jobs:
   certify:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Certify Banking FX clearing source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -81,15 +141,26 @@ jobs:
           npm ci --ignore-scripts
           npm ci --prefix backend --ignore-scripts
 
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
+
       - name: Run Banking FX certification lanes
         shell: bash
         env:
-          AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || 672 }}
-          AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || 'feat/canonical-fx-authority-v1' }}
+          AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || 672 }}
+          AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/canonical-fx-authority-v1' }}
+          MANUAL_BASE_SHA: ${{ steps.manual_pr.outputs.base_sha }}
         run: |
           set -euo pipefail
+          node --test scripts/manual-pr-context.test.mjs
           node --test scripts/player-cross-cutting-authority.test.mjs
-          git diff --name-only "origin/${AUTHORITY_BASE_REF}...HEAD" | sort -u > /tmp/player-cross-cutting-changed-files.txt
+          git diff --name-only "${MANUAL_BASE_SHA:-origin/${AUTHORITY_BASE_REF}}...HEAD" | sort -u > /tmp/player-cross-cutting-changed-files.txt
           node scripts/verify-player-cross-cutting-authority.mjs \
             --changed-files /tmp/player-cross-cutting-changed-files.txt \
             --pr-number "${AUTHORITY_PR_NUMBER}" \
@@ -101,6 +172,8 @@ jobs:
           git diff --check
 
   database-acceptance:
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     name: Verify Banking FX database acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -161,6 +234,43 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: node scripts/banking-fx-database-acceptance.mjs
+
+      - name: Test REF025 session lifecycle
+        run: node --test scripts/ref025-business-loan-concurrency.test.mjs
+
+      - name: REF025 disposable race phase
+        id: ref025_phase
+        run: node scripts/ref025-business-loan-concurrency.mjs --phase
+
+      - name: Restore REF025 disposable database from zero
+        if: always() && steps.ref025_phase.outcome != 'skipped' && steps.ref025_phase.outcome != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/ref025-business-loan-concurrency.mjs --attest
+          npx supabase db reset --workdir backend --local
+
+      - name: Verify REF025 restored gates and migration ledger
+        id: ref025_verified
+        if: always() && steps.ref025_phase.outcome != 'skipped' && steps.ref025_phase.outcome != ''
+        run: node scripts/ref025-business-loan-concurrency.mjs --verify
+
+      - name: REF025 separate income phase
+        id: ref025_income
+        if: success() && steps.ref025_verified.outcome == 'success'
+        run: node scripts/ref025-business-loan-concurrency.mjs --income-phase
+
+      - name: Restore REF025 income database from zero
+        if: always() && steps.ref025_income.outcome != 'skipped' && steps.ref025_income.outcome != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/ref025-business-loan-concurrency.mjs --attest
+          npx supabase db reset --workdir backend --local
+
+      - name: Verify REF025 income restored gates and migration ledger
+        if: always() && steps.ref025_income.outcome != 'skipped' && steps.ref025_income.outcome != ''
+        run: node scripts/ref025-business-loan-concurrency.mjs --verify
 
       - name: Lint rebuilt database
         run: npx supabase db lint --workdir backend --local --level warning

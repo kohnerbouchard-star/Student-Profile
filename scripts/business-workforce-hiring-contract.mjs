@@ -1,3 +1,4 @@
+import { readEdgeRuntimeSource } from "./helpers/edge-runtime-source.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -21,7 +22,7 @@ const validation = fs.readFileSync(
   "backend/src/domains/business/api/playerBusinessRequestValidation.ts",
   "utf8",
 );
-const serverManifest = fs.readFileSync(
+const serverManifest = readEdgeRuntimeSource(
   "backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts",
   "utf8",
 );
@@ -30,7 +31,7 @@ const clientCapabilities = fs.readFileSync(
   "utf8",
 );
 const businessPage = [
-  fs.readFileSync("player-terminal/src/pages/business-page.js", "utf8"),
+  fs.readFileSync("player-terminal/src/pages/business-workspace-sections.js", "utf8"),
   fs.readFileSync("player-terminal/src/pages/business-workforce-market.js", "utf8"),
 ].join("\n");
 

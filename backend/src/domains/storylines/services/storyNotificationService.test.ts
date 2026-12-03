@@ -6,7 +6,6 @@ import type {
   MarkNotificationDeliveryInput,
   StoryNotificationDeliveryRecord,
   StoryNotificationDeliveryWithNotification,
-  StoryNotificationRecord,
   StoryNotificationRepository,
 } from "../contracts/storyNotificationContracts.ts";
 import { createStoryCutsceneNotificationForPlayers } from "./storyNotificationService.ts";
