@@ -8,6 +8,7 @@ import type { PlayerContractsReadQuery } from "../../contracts/index.ts";
 
 interface DashboardPanelInputs {
   readonly input: PlayerGameDashboardReadInput;
+  readonly optionalPanels: NonNullable<PlayerGameDashboardSnapshot["optionalPanels"]>;
   readonly gameSession: GameSessionRow;
   readonly marketOpen: boolean;
   readonly publicMarket: { readonly tickIndex: number; readonly stocks: readonly StockMarketBoardStockDto[] };
@@ -24,7 +25,7 @@ interface DashboardPanelInputs {
   readonly playerContracts: Awaited<ReturnType<PlayerContractsReadQuery["read"]>>;
 }
 
-export function projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts }: DashboardPanelInputs): PlayerGameDashboardSnapshot {
+export function projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts, optionalPanels }: DashboardPanelInputs): PlayerGameDashboardSnapshot {
     const stockByAssetId = new Map(
       publicMarket.stocks.map((stock) => [stock.assetId, stock] as const),
     );
@@ -81,6 +82,7 @@ export function projectDashboardPanels({ input, gameSession, marketOpen, publicM
       )?.marketValue ?? 0;
 
     return {
+      ...(optionalPanels.store === "unavailable" || optionalPanels.contracts === "unavailable" ? { optionalPanels } : {}),
       gameSession: {
         id: gameSession.id,
         name: gameSession.name,

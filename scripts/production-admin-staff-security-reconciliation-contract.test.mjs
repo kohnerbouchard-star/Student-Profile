@@ -130,15 +130,15 @@ test("workflow applies only the canonical schema and controlled metadata repair"
 test("metadata operator is locked and denies accidental production mutation", () => {
   assert.equal(
     packageJson.devDependencies["@supabase/supabase-js"],
-    "2.119.0",
+    "2.119.2",
   );
   assert.equal(
     packageLock.packages[""].devDependencies["@supabase/supabase-js"],
-    "2.119.0",
+    "2.119.2",
   );
   assert.equal(
     packageLock.packages["node_modules/@supabase/supabase-js"].version,
-    "2.119.0",
+    "2.119.2",
   );
   assert.match(
     packageJson.scripts["test:web-session-release"],

@@ -33,7 +33,7 @@
     "market-flow": "node tests/market-order-flow.mjs && node --test tests/market-directory-pagination.mjs",
     "market-holdings": "node tests/portfolio-market-holdings.mjs && node --test tests/portfolio-positions-disclosures.mjs",
     "banking-read": "node tests/banking-read-model.mjs && node --test tests/banking-availability.mjs tests/banking-freshness-ownership.mjs ../scripts/business-banking-readiness.test.mjs",
-    "banking-fx": "node tests/banking-fx-surface.mjs",
+    "banking-fx": "node tests/banking-fx-surface.mjs && node --test tests/banking-fx-display.mjs",
     "inventory-read": "node tests/inventory-read-model.mjs && node --test tests/inventory-availability-guidance.mjs",
     "inventory-redemption-connected": "node tests/inventory-redemption-connected-lifecycle.mjs",
     "notifications-inbox": "node tests/notification-inbox-flow.mjs && node --test tests/notification-inbox-installed.mjs",
@@ -63,7 +63,7 @@
     "app-lifecycle": "node --test tests/app-lifecycle-characterization.mjs",
     "app-interactions": "node --test tests/app-interactions-characterization.mjs",
     "navigation-cold-entry": "node --test tests/navigation-cold-entry.mjs",
-    "dashboard-readiness": "node --test tests/dashboard-readiness.mjs"
+    "dashboard-readiness": "node --test tests/dashboard-readiness.mjs tests/dashboard-optional-panels.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.59.1"

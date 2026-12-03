@@ -1,4 +1,5 @@
 import { projectBankingBalanceAmounts } from "../api/banking-balance-values.js";
+import { formatFxCurrency, formatFxDecimal } from "../features/banking/fx-decimal-display.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
@@ -47,15 +48,11 @@ function displayDateTime(value, fallback = "Unavailable") {
 }
 
 function displayRate(value) {
-  const rate = Number(value);
-  return Number.isFinite(rate)
-    ? rate.toLocaleString(undefined, { maximumFractionDigits: 8 })
-    : "Unavailable";
+  return formatFxDecimal(value);
 }
 
 function displaySpread(value) {
-  const rate = Number(value);
-  return Number.isFinite(rate) ? `${(rate * 100).toFixed(2)}%` : "Unavailable";
+  return formatFxDecimal(value, { percent: true, minimumFractionDigits: 2 });
 }
 
 function shortPublicKey(value) {
@@ -160,12 +157,12 @@ function renderQuote(quote, capabilities) {
   return `<section class="player-terminal-fx-quote" data-player-banking-fx-quote aria-live="polite">
     <header><div><small>IMMUTABLE QUOTE</small><strong>${escapeHtml(quote.sourceCurrencyCode)} → ${escapeHtml(quote.targetCurrencyCode)}</strong></div>${renderStatusPill(quote.product === "instant" ? "INSTANT" : "STANDARD", quote.product === "instant" ? "amber" : "cyan")}</header>
     <dl>
-      <div><dt>Source debit</dt><dd>${escapeHtml(formatCurrency(quote.sourceAmount, quote.sourceCurrencyCode))}</dd></div>
+      <div><dt>Source debit</dt><dd>${escapeHtml(formatFxCurrency(quote.sourceAmount, quote.sourceCurrencyCode, quote.sourceMinorUnit))}</dd></div>
       <div><dt>Reference rate</dt><dd>${escapeHtml(displayRate(quote.referenceRate))}</dd></div>
       <div><dt>Customer rate</dt><dd>${escapeHtml(displayRate(quote.customerRate))}</dd></div>
       <div><dt>Bank spread</dt><dd>${escapeHtml(displaySpread(quote.spreadRate))}</dd></div>
-      <div class="is-fee"><dt>Instant fee</dt><dd>${escapeHtml(formatCurrency(quote.feeAmount, quote.sourceCurrencyCode))}${quote.product === "instant" ? " · 2.00% separate fee" : " · no separate fee"}</dd></div>
-      <div class="is-credit"><dt>Expected credit</dt><dd>${escapeHtml(formatCurrency(quote.targetAmount, quote.targetCurrencyCode))}</dd></div>
+      <div class="is-fee"><dt>Instant fee</dt><dd>${escapeHtml(formatFxCurrency(quote.feeAmount, quote.sourceCurrencyCode, quote.sourceMinorUnit))}${quote.product === "instant" ? " · 2.00% separate fee" : " · no separate fee"}</dd></div>
+      <div class="is-credit"><dt>Expected credit</dt><dd>${escapeHtml(formatFxCurrency(quote.targetAmount, quote.targetCurrencyCode, quote.targetMinorUnit))}</dd></div>
       <div><dt>Quote expires</dt><dd>${escapeHtml(displayDateTime(quote.expiresAt))}</dd></div>
       <div><dt>Settlement</dt><dd>${escapeHtml(displayDateTime(quote.settlesAt))}</dd></div>
     </dl>

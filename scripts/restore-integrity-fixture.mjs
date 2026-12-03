@@ -21,7 +21,9 @@ const version = execFileSync(join(bin, 'psql'), ['--version'], { env, encoding: 
 assert.match(version, /17\./u);
 const source = readFileSync(join(root, 'scripts/restore-integrity-checks.sql'), 'utf8');
 const schema = readFileSync(join(root, 'scripts/restore-integrity-fixture.schema.sql'), 'utf8');
-const baseline = execFileSync('git', ['show', 'edd76e93d47c53aa064802a91ab6b806ea48d702:scripts/restore-integrity-checks.sql'], { cwd: root, encoding: 'utf8' });
+// Public pre-repair source snapshot; hash-locked so shallow CI needs no Git metadata.
+const baseline = readFileSync(join(root, 'scripts/restore-integrity-fixture.baseline.sql'), 'utf8');
+assert.equal(createHash('sha256').update(baseline).digest('hex'), '3fea767b2d0b01c19e4c88f422eab078393f517fcc7d66a2409759e9bcf1995e', 'Historical baseline drift');
 const base = mkdtempSync(join(tmpdir(), 'pr731-restore-'));
 chmodSync(base, 0o700);
 const data = join(base, 'data');
