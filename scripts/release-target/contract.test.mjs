@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { verifyAuthority } from "../verify-player-cross-cutting-authority.mjs";
 import { TARGETS, assertProtectedStaging, cleanManifest, cleanPolicy, evidenceReceipt, assertEvidence, bindEdgeReceipt, assertEdgeReceipt } from "./contract.mjs";
 
 const read = (file) => readFileSync(file, "utf8");
@@ -148,4 +149,42 @@ test("source contracts cannot occupy the serialized live release concurrency gro
   const workflow = read(".github/workflows/production-git-release.yml");
   assert(workflow.includes("github.event_name == 'workflow_dispatch' && 'production-git-release' || format('production-git-release-contract-{0}', github.event.pull_request.number || github.ref)"));
   assert.match(workflow, /cancel-in-progress: false/u);
+});
+
+
+test("release PR1082 authority is exact, fail-closed and selected for current-side C4 verification", () => {
+  const manifestPath = "docs/operations/contracts/player-cross-cutting/pr-1082.json";
+  const manifest = json(manifestPath);
+  // Reviewed scope is explicit: tokenless/shallow source jobs need no base ref.
+  const changedPaths = [
+    ".github/workflows/econovaria-custom-domain-activation.yml",
+    ".github/workflows/edge-function-inventory-converge.yml",
+    ".github/workflows/production-git-release.yml",
+    "docs/operations/evidence/release-clean-staging-contract-v1/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/live-runtime-attestation-contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/release-target/cli.mjs",
+    "scripts/release-target/contract.mjs",
+    "scripts/release-target/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1082.json"
+  ];
+  const input = { manifest, manifestPath, changedPaths, pullRequestNumber: 1082, baseRef: "main" };
+  assert.equal(verifyAuthority(input).changedPathCount, changedPaths.length);
+  assert.deepEqual([...manifest.requiredFiles].sort(), [...changedPaths].sort());
+  assert.deepEqual([...manifest.allowedPaths].sort(), [...changedPaths,
+    "scripts/verify-player-cross-cutting-authority.mjs", "scripts/player-cross-cutting-authority.test.mjs"].sort());
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1083 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  for (const flag of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
+    assert.equal(manifest[flag], false);
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [flag]: true } }), /must deny/u);
+  }
+  for (const name of ["Verify C4 source, public contracts, and retained application boundaries", "Verify C4 database, replay, isolation, rollback, and concurrency", "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium"]) {
+    assert(manifest.requiredChecks.includes(name));
+    assert(manifest.criticalJobChecks.includes(name));
+  }
 });
