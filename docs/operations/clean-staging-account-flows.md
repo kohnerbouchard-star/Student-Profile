@@ -7,3 +7,8 @@
 - Verify signup → email verification → sign-in, and separately password reset → fresh sign-in and MFA, with a synthetic Staff account. Check the actual email host, browser return host, Supabase project ref, and final authorization. A deployed function or a passing health check does not complete this test.
 
 This change prepares the recovery source; it does not deploy functions, change Auth settings, send mail, or perform recovery.
+
+
+## 2026-12-03 source reconciliation
+
+Normal integration of main a61559cff558f7071d1a3569c8e1364ba539d832 preserves the original recovery return-target behavior and production binding. Current inventory is regenerated; actual PR1077 authority and both exact integrated Roster source pins are retained. Local Node22 root tests, all 28 Edge-root typechecks, and 23 focused recovery/suffix contracts passed. Full backend smoke is in progress; fresh exact-head CI remains required. No hosted Auth, sender, preview environment, email or password-reset action was performed.

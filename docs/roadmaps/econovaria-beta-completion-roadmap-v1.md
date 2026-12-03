@@ -1150,3 +1150,8 @@ are in delivery. Adds only PR1064 source-trigger coverage to Database Replay;
 protected hosted job stays false. No merge/dispatch/deploy/hosted apply permitted.
 
 Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualification of all 15 immutable migration bodies in disposable CI. No hosted apply, deployment, or migration-history repair is part of this draft.
+
+
+### 2026-12-03 — OPS-STAGE-001 clean-staging account recovery / PR1077
+
+`IMPLEMENTED_NOT_MERGED`. Existing owner `fix/econovaria-clean-staging-recovery-target-20261202` normally integrates exact main `a61559cff558f7071d1a3569c8e1364ba539d832`. Preserve the original clean-staging email/recovery return-target rules and production target; resolve only the branch opt-out assertion and current main config, regenerate source inventory, bind actual PR1077 exact paths, and pin both Roster roles to complete integrated source. Required/critical current-main PR1075 identities remain. Focused local and fresh exact-head CI are required. No hosted Auth configuration, account creation, email/reset request, merge, release dispatch or deployment is included. Next: qualify source; dedicated preview and staging-only sender/configuration still require separate environment work.
