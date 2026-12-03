@@ -281,7 +281,7 @@ Deno.test("dashboard uses injected Contracts DTOs in both response locations on 
   ), []);
 });
 
-Deno.test("dashboard preserves an injected Contracts query rejection unchanged", async () => {
+Deno.test("dashboard reports unavailable Contracts without replacing the core response", async () => {
   const client = new FakeClient(tables());
   const failure = new Error("Synthetic Contracts query failure");
   const repository = new SupabasePlayerGameDashboardRepository(
@@ -293,17 +293,30 @@ Deno.test("dashboard preserves an injected Contracts query rejection unchanged",
       storeListingsReadQuery: createDashboardStoreListingsReadQuery(client as any),
     },
   );
-  let caught: unknown;
-  try {
-    await repository.read({
-      gameSessionId: GAME_SESSION_ID,
-      playerId: PLAYER_ID,
-      playerSessionId: PLAYER_SESSION_ID,
-      playerDisplayName: "Avery",
-      playerRosterLabel: "A-1",
-    });
-  } catch (error) {
-    caught = error;
-  }
-  if (caught !== failure) throw new Error("Contracts query failure was replaced");
+  const result = await repository.read({
+    gameSessionId: GAME_SESSION_ID, playerId: PLAYER_ID,
+    playerSessionId: PLAYER_SESSION_ID, playerDisplayName: "Avery", playerRosterLabel: "A-1",
+  });
+  assertEquals(result.optionalPanels, { store: "ready", contracts: "unavailable" });
+  assertEquals(result.me.contracts, { available: [], progress: [] });
+  assertEquals(result.public.contracts, []);
+  assertEquals(client.forbiddenCalls, []);
+  if (JSON.stringify(result).includes(failure.message)) throw new Error("Contracts error details leaked");
+});
+
+Deno.test("authenticated Dashboard HTTP entry remains available during optional Contracts failure", async () => {
+  const client = new FakeClient(tables());
+  const repository = new SupabasePlayerGameDashboardRepository(client as any, {
+    stockMarketReadRepository: createStockMarketReadRepository(client as any),
+    stockMarketOpenStateReadRepository: createStockMarketOpenStateReadRepository(client as any),
+    playerContractsReadQuery: { read: async () => { throw new Error("private optional failure"); } },
+    storeListingsReadQuery: createDashboardStoreListingsReadQuery(client as any),
+  });
+  const response = await handlePlayerGameDashboardRequest(request(), dependencies({ client, repository }));
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.ok, true);
+  assertEquals(body.optionalPanels, { store: "ready", contracts: "unavailable" });
+  assertEquals(body.gameSession.id, GAME_SESSION_ID);
+  if (JSON.stringify(body).includes("private optional failure")) throw new Error("Optional failure details leaked");
 });

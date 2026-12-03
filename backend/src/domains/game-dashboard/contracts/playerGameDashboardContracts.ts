@@ -186,6 +186,11 @@ export interface PlayerGameDashboardCutsceneActionResponseBody {
 }
 
 export interface PlayerGameDashboardSnapshot {
+  /** Optional convenience reads; unavailable arrays must not be treated as confirmed empty data. */
+  readonly optionalPanels?: {
+    readonly store: "ready" | "unavailable";
+    readonly contracts: "ready" | "unavailable";
+  };
   readonly gameSession: PlayerGameDashboardGameSessionDto;
   readonly me: {
     readonly playerId: string;

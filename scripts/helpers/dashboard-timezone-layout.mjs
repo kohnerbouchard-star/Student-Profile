@@ -9,13 +9,18 @@ export function reconcileDashboardMarketStatus(repositorySource, projectionSourc
   const projection = compact(projectionSource);
   const delegated = repository.includes("projectDashboardPanels") || repository.includes("dashboardPanelProjection.ts");
   if (delegated) {
+    // Accept only paired, exact installed layouts; optional read availability
+    // adds one projection input and cannot replace the market authority.
+    const delegatedFields = [fields, `${fields},optionalPanels`].find((layout) =>
+      repository.includes(`returnprojectDashboardPanels({${layout}});`) &&
+      projection.includes(`exportfunctionprojectDashboardPanels({${layout}}:DashboardPanelInputs):PlayerGameDashboardSnapshot{`)
+    );
     if (
       count(repository, "projectDashboardPanels") !== 2 ||
       !repository.includes('import{projectDashboardPanels}from"./dashboardPanelProjection.ts";') ||
-      !repository.includes(`returnprojectDashboardPanels({${fields}});`) ||
+      !delegatedFields ||
       count(repository, "marketStatus:") !== 0 ||
       count(projection, "projectDashboardPanels") !== 1 ||
-      !projection.includes(`exportfunctionprojectDashboardPanels({${fields}}:DashboardPanelInputs):PlayerGameDashboardSnapshot{`) ||
       count(projection, "marketStatus:") !== 1 ||
       !projection.includes(current)
     ) throw new Error("Unsupported Dashboard delegated market-status layout.");

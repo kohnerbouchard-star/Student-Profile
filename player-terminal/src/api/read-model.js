@@ -212,6 +212,7 @@ function normalizeNotificationItems(items) {
 }
 
 function snapshotInventoryValue(snapshot) {
+  if (object(snapshot.optionalPanels).store === "unavailable") return null;
   const store = object(object(snapshot.me).store);
   if (!Array.isArray(store.inventory)) return null;
   const prices = new Map(list(store.listings).map((item) => [item.id || item.itemId, optionalNumber(item.price)]));
@@ -241,9 +242,14 @@ function applyDashboardSnapshot(data, rawDashboard) {
   };
   data.market = normalizeMarket(snapshot, newsItems);
   data.portfolio = normalizePortfolio(snapshot);
-  data.store = normalizeStore(snapshot);
-  data.inventory = normalizeInventory(snapshot);
-  data.contracts = normalizeContracts(snapshot);
+  const optionalPanels = object(snapshot.optionalPanels);
+  const storeUnavailable = optionalPanels.store === "unavailable";
+  const contractsUnavailable = optionalPanels.contracts === "unavailable";
+  if (!storeUnavailable) {
+    data.store = normalizeStore(snapshot);
+    data.inventory = normalizeInventory(snapshot);
+  }
+  if (!contractsUnavailable) data.contracts = normalizeContracts(snapshot);
   data.notifications = normalizeNotifications(snapshot);
 
   const cash = object(object(snapshot.me).cash);
@@ -288,14 +294,16 @@ function applyDashboardSnapshot(data, rawDashboard) {
     // Only estimate when every owned item has a published price and quantity.
     inventoryValue: snapshotInventoryValue(snapshot),
     dailyChange: null,
-    contractsActive: Array.isArray(object(object(snapshot.me).contracts).progress) ? activeContracts.length : null,
-    contractsDueSoon: Array.isArray(object(object(snapshot.me).contracts).progress) ? activeContracts.filter((contract) => contract.urgency === "high").length : null,
+    contractsActive: !contractsUnavailable && Array.isArray(object(object(snapshot.me).contracts).progress) ? activeContracts.length : null,
+    contractsDueSoon: !contractsUnavailable && Array.isArray(object(object(snapshot.me).contracts).progress) ? activeContracts.filter((contract) => contract.urgency === "high").length : null,
     unreadNotifications: data.notifications.length,
     marketStatus: reportedMarketStatus || "CLOSED",
     ...(["OPEN", "CLOSED"].includes(reportedMarketStatus) ? { reportedMarketStatus } : {}),
     marketPulse,
     worldEvents
   };
+  if (snapshot.optionalPanels) data.dashboard.optionalPanels = { ...optionalPanels };
+  else delete data.dashboard.optionalPanels;
   data.progression.playerName = data.session.displayName;
   return data;
 }
