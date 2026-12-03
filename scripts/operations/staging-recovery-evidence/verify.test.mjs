@@ -8,7 +8,7 @@ const now = Date.parse('2026-01-02T12:00:00Z');
 const source = 'a'.repeat(40);
 const stagingProjectRef = 's'.repeat(20);
 const productionProjectRef = 'p'.repeat(20);
-const batchDigest = '1cf47b07dfba61abfcf9c66a2e1315fa85495dadb0b0575bee26c436e8875183';
+const batchDigest = 'a0f66e10e5847b5232020e68bb94dbe3fc98f8bf724ee972dafa4bdafcc2b23f';
 const reviewer = 'fixture-reviewer';
 const denied = /^Error: STAGING_RECOVERY_EVIDENCE_REJECTED$/;
 
@@ -189,4 +189,14 @@ test('rejects malformed, expanded, or ambiguous archives without leaking input',
   ]) {
     assert.throws(() => verifyRecoveryEvidence(evidence(zip(entries)), now), denied);
   }
+});
+
+test('rejects the superseded pre-Story suffix digest even with matching artifact bytes', () => {
+  const legacy = { ...receipt(), batchDigest: '1cf47b07dfba61abfcf9c66a2e1315fa85495dadb0b0575bee26c436e8875183' };
+  assert.throws(() => verifyRecoveryEvidence(pack(legacy), now), denied);
+});
+
+test('rejects the superseded integrated suffix digest', () => {
+  const legacy = { ...receipt(), batchDigest: 'f8a2597284a29b0274ea4307fd40002750b19a2cbb1c170aaa0b21f4b2896550' };
+  assert.throws(() => verifyRecoveryEvidence(pack(legacy), now), denied);
 });

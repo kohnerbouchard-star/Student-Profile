@@ -1,0 +1,67 @@
+{
+  "sourceCommit": "42ac7f2b8640b1de99943087121bb19d9dde5f03",
+  "slug": "game-data-purger",
+  "productionBaseline": {
+    "version": 30,
+    "digest": "5f99b158adb7960de911a97cb3c5088951d541638661570cb79089e26ea004ac"
+  },
+  "migrations": [
+    {
+      "version": "20261004145731",
+      "name": "add_loan_liability_contract_v1",
+      "path": "backend/supabase/migrations/20261004145731_add_loan_liability_contract_v1.sql",
+      "blob": "a50f09d225f2a94c1670c471a17d31555d3e43aa"
+    },
+    {
+      "version": "20261004202506",
+      "name": "reconcile_loan_liability_purge_graph_v1",
+      "path": "backend/supabase/migrations/20261004202506_reconcile_loan_liability_purge_graph_v1.sql",
+      "blob": "e5f4d8576b6b95f051b98133f36c508d969e23a8"
+    },
+    {
+      "version": "20261004221307",
+      "name": "prepare_business_loan_bindings_v1",
+      "path": "backend/supabase/migrations/20261004221307_prepare_business_loan_bindings_v1.sql",
+      "blob": "bdb8c0d8e96feaeebbe5322ebe6d2c409f829348"
+    },
+    {
+      "version": "20261004235046",
+      "name": "add_private_business_loan_sales_assessment_v1",
+      "path": "backend/supabase/migrations/20261004235046_add_private_business_loan_sales_assessment_v1.sql",
+      "blob": "116b3655ac672c1e423ec959802ad7b97da18cb8"
+    },
+    {
+      "version": "20261005004013",
+      "name": "add_gated_business_loan_submission_v1",
+      "path": "backend/supabase/migrations/20261005004013_add_gated_business_loan_submission_v1.sql",
+      "blob": "4ed75bcbe08d6e60fabd8c5997ef3a039cf135eb"
+    }
+  ],
+  "forward": [
+    [
+      "backend/supabase/functions/game-data-purger/index.ts",
+      "40af2cd76bdb59cac0ca99a1222482943459b977"
+    ],
+    [
+      "backend/supabase/functions/game-data-purger/runtimeBinding.ts",
+      "56cdfd8533343b7e14a04d3d6bc44856113f5d7b"
+    ],
+    [
+      "backend/supabase/functions/game-data-purger/deno.json",
+      "67735cefe8f318ffb9262733097bd690df36dd95"
+    ],
+    [
+      "backend/supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs",
+      "f6d18b802318a415a2e87ea33edb70598f3be674"
+    ]
+  ],
+  "stagingEvidence": {
+    "deployedVersion": 5,
+    "deletedObjects": 2,
+    "controlSurvived": true,
+    "dbJobs": [
+      "https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/37233788403/job/111528851188",
+      "https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/37233788331/job/111528775484"
+    ]
+  }
+}

@@ -8,7 +8,8 @@ const IDENTITY_ATTRIBUTES = Object.freeze([
   "recipeId",
   "offerId",
   "loanId",
-  "threadId"
+  "threadId",
+  "ticker"
 ]);
 
 function currentRoute() {
@@ -16,7 +17,7 @@ function currentRoute() {
 }
 
 function formIdentity(form) {
-  const parts = [currentRoute(), form.dataset.endpoint || form.dataset.playerForm || "form"];
+  const parts = [currentRoute(), form.dataset.playerForm || "form", form.dataset.endpoint || ""];
   for (const attribute of IDENTITY_ATTRIBUTES) {
     const value = form.dataset[attribute];
     if (value) parts.push(`${attribute}:${value}`);
@@ -61,27 +62,39 @@ function savedValue(saved) {
 }
 
 function restoreControl(control, saved) {
-  if (!saved) return;
+  if (!saved) return false;
   if (saved.kind === "checkbox" || saved.kind === "radio") {
-    control.checked = saved.checked === true;
-    return;
+    const checked = saved.checked === true;
+    if (control.checked === checked) return false;
+    control.checked = checked;
+    return true;
   }
   if (saved.kind === "multiple" && control instanceof HTMLSelectElement) {
     const values = new Set(saved.values || []);
-    [...control.options].forEach((option) => { option.selected = values.has(option.value); });
-    return;
+    let changed = false;
+    for (const option of control.options) {
+      const selected = values.has(option.value);
+      if (option.selected === selected) continue;
+      option.selected = selected;
+      changed = true;
+    }
+    return changed;
   }
-  if (saved.kind === "value") control.value = saved.value || "";
+  if (saved.kind !== "value" || control.value === saved.value) return false;
+  const previous = control.value;
+  control.value = saved.value;
+  return control.value !== previous;
 }
 
 function restoreForm(form, draft) {
+  let changed = false;
   const positions = new Map();
   for (const control of [...form.elements].filter(eligibleControl)) {
     const index = positions.get(control.name) || 0;
-    restoreControl(control, draft[control.name]?.[index]);
+    if (restoreControl(control, draft[control.name]?.[index])) changed = true;
     positions.set(control.name, index + 1);
   }
-  form.dispatchEvent(new Event("input", { bubbles: true }));
+  if (changed) form.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 function mutationForm(record) {
@@ -96,25 +109,12 @@ export function installFormDraftPreserver(mount, {
   if (!(mount instanceof HTMLElement)) return { destroy() {}, clear() {}, value() { return ""; } };
   const drafts = new Map();
   let restoring = false;
-  let restoreQueued = false;
 
   const capture = (event) => {
     if (restoring) return;
     const form = event.target.closest?.("[data-player-form]");
     if (!(form instanceof HTMLFormElement)) return;
     drafts.set(formIdentity(form), captureForm(form));
-  };
-
-  const restoreVisibleForms = () => {
-    restoring = true;
-    try {
-      mount.querySelectorAll("form[data-player-form]").forEach((form) => {
-        const draft = drafts.get(formIdentity(form));
-        if (draft) restoreForm(form, draft);
-      });
-    } finally {
-      restoring = false;
-    }
   };
 
   const clearCompletedForms = (records) => {
@@ -130,12 +130,28 @@ export function installFormDraftPreserver(mount, {
 
   const observer = new MutationObserver((records) => {
     clearCompletedForms(records);
-    if (restoreQueued) return;
-    restoreQueued = true;
-    queueMicrotask(() => {
-      restoreQueued = false;
-      restoreVisibleForms();
-    });
+    const forms = new Set();
+    for (const record of records) {
+      for (const added of record.addedNodes) {
+        if (!(added instanceof HTMLElement) || !mount.contains(added)) continue;
+        if (added.matches("form[data-player-form]")) forms.add(added);
+        for (const form of added.querySelectorAll("form[data-player-form]")) forms.add(form);
+        // A renderer can also replace controls inside a surviving form.
+        if (added.matches("input, select, textarea, option") || added.querySelector("input, select, textarea, option")) {
+          const owner = added.closest("form[data-player-form]");
+          if (owner) forms.add(owner);
+        }
+      }
+    }
+    restoring = true;
+    try {
+      for (const form of forms) {
+        const draft = drafts.get(formIdentity(form));
+        if (draft) restoreForm(form, draft);
+      }
+    } finally {
+      restoring = false;
+    }
   });
 
   const clearAll = () => drafts.clear();
@@ -144,7 +160,6 @@ export function installFormDraftPreserver(mount, {
   if (sessionReadyEvent) globalThis.addEventListener(sessionReadyEvent, clearAll);
   if (sessionInvalidEvent) globalThis.addEventListener(sessionInvalidEvent, clearAll);
   observer.observe(mount, { childList: true, subtree: true });
-  restoreVisibleForms();
 
   return {
     value(form, name, index = 0) {

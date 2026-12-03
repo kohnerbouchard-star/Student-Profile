@@ -18,16 +18,17 @@ export function isValidStockMarketTimeZone(value: unknown): value is string {
 
 export function normalizeRequiredStockMarketWindowSetting(
   value: unknown,
+  validationError: (message: string) => Error = (message) => new StockMarketWindowConfigError(message),
 ): Record<string, unknown> {
   if (!isRecord(value)) {
-    throw new StockMarketWindowConfigError(
+    throw validationError(
       "stockMarketWindow is required and must be a JSON object.",
     );
   }
 
   const rawTimeZone = value.timezone;
   if (!isValidStockMarketTimeZone(rawTimeZone)) {
-    throw new StockMarketWindowConfigError(
+    throw validationError(
       "stockMarketWindow.timezone is required and must be a valid IANA timezone.",
     );
   }
