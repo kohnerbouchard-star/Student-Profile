@@ -21,6 +21,25 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
+- **`FX-TEMPORAL-CUTOVER-001` / `DB-BASELINE-NAME-RESOLUTION-001` (2026-12-02)**. `IN_PROGRESS` in draft #1005 on main `28119c3e`. Integrated runtime and qualification source `b5f7d8fc8f42581932228743ac83533286fdd1c8` preserves the first sixteen planned migrations and adds the #1006 name repairs, the forward-numbered #1005 FX cutover, and the service-only #1071 Story readiness call. Two independent 467-migration disposable replays converged. Four signed stock ticks proved zero-input deferral and once-only Story recovery with a genuine later cohort. Next, obtain the reconciled draft's exact-head CI and qualify the two release targets separately before any owner-authorized recovery. [Draft](https://github.com/kohnerbouchard-star/Student-Profile/pull/1005), [cutover and observation gates](../operations/evidence/fx-temporal-cutover/qualification-plan.md).
+
+- **`FX-TEMPORAL-CUTOVER-001` — Legacy FX/macroeconomic timestamp reconciliation (2026-11-17):** `IN_PROGRESS`; [draft PR #1005](https://github.com/kohnerbouchard-star/Student-Profile/pull/1005), owner `fix/fx-bootstrap-temporal-provenance`, published baseline `b8b5129b`. Definition-only forward migration `20261117035856` preserves the legacy vector, admissible real cohort and distinct temporal provenance. Exact-head run `44018032749` passed two replays and serial PostgreSQL acceptance; strict whole-schema lint has 12 baseline findings under separate prerequisite investigation. The new unqualified tranche adds actual multi-session bootstrap/lifecycle races and a bounded real-clock queue-to-fixing proof. Paused bootstrap/replay scheduling is corrected under game-before-advisory-before-runtime locking; no rate history, authorization time or grants changed. Independent review/local checks precede publication; all new hosted proof remains pending. Run `44029739972` at `40da8cea` passed both replays but exposed a reserved SQL alias in the new receipt assertion; corrected with parser regression. Daily-worker/bootstrap races are now authored in both orderings and exposed an FK lock cycle addressed by game `FOR NO KEY UPDATE`; all new runtime proof remains pending. Run `44031541546` at `53ebfee3` then exposed missing seed-pack provisioning metadata in race fixture readiness; both ready updates now match the passing serial fixture, with triggers retained and a regression. Run `44032742109` at `10daee69` advanced through lifecycle races but rejected elapsed worker input because fresh policy activation was newer than the boundary; an isolated copied historical policy fixture now matches the serial approach without changing existing policy rows or time guards. Run `44037890405` at `fcfac57f` passed all concurrency and both replays, then hit immutable timezone protection in the long fixture. A dedicated new game now sets timezone before bootstrap; real-clock economic proof remains pending, with all protection retained. Legacy90-row concurrent preservation still requires a pre-canonical seeded replay. [Evidence and release blockers](../operations/evidence/fx-temporal-cutover/scope.md), [qualification plan](../operations/evidence/fx-temporal-cutover/qualification-plan.md). Next: qualify the expanded exact-head disposable workflow, resolve baseline lint without suppression, close remaining races; no merge, rollout or recovery claim.
+
+- **`T027` (2026-11-25) — Draft native-CI continuation:** `IMPLEMENTED_NOT_MERGED`, partial; draft [PR #1055](https://github.com/kohnerbouchard-star/Student-Profile/pull/1055), existing `fix/t027-bank-authoritative-hold-offline`. Public initial source `a290082e972b5061b1ed9a376f614b58c17465f0` is whole-tree equal to the reviewed local normal integration. Provider check `139059239019` explicitly confirms new preview-per-PR creation disabled; applying release jobs are excluded or explicit-dispatch/main guarded. Draft publication schedules disposable CI, with no direct hosted write or release dispatch. Supplemental temporary Chromium158 passed all 48 Banking desktop/mobile cases, including ten new availability cases; pinned147 CI and frozen SDK aggregate qualification still required. Actual PR-bound manifest retains all inherited requirements and adds matching identities (127 required/76 critical); strict integrated Roster pins follow the published source checkpoint without policy changes. [Exact evidence and boundaries](../operations/evidence/t027-bank-availability-v1/scope.md). No merge/deploy/completion claim. Next exact action: qualify final PR1055 head in GitHub and report failures while keeping draft.
+
+- **`T027` (2026-11-25) — Integrated hold/availability qualification, partial:** `IMPLEMENTED_NOT_MERGED`; existing owner `fix/t027-bank-authoritative-hold-offline` normally integrates fetched main `73ee21a984` at `71a0517d59`, preserving both donor checkpoints `22d03fcc33` / `71fcca7cbe` and the original availability worktree. Shared producer and browser behavior remain bounded to reported/unknown holds and spendable balances; no new monetary precision contract. Full Player verification passes (529 Node cases plus script suites), root tests pass (561 Node cases plus script suites, one conditional PostgreSQL skip), core backend TypeScript passes, and native Deno scoped ledger/FX tests pass (72 nonduplicated cases). Added five mounted-terminal cases registered in desktop/mobile projects; all 48 selected browser attempts stop before page creation because the Chromium binary is missing; pinned download returns HTTP 403. Aggregate Edge and backend smoke stop at the frozen esm.sh Supabase SDK import with connection refused. No browser/runtime certification, database action, push, PR, merge, or deployment. High-range backend Number precision and browser tiny-value/format precision remain open. [Exact files, commands, evidence and blockers](../operations/evidence/t027-bank-availability-v1/scope.md). Next exact action: finish T027 mounted desktop/mobile qualification with working pinned Chromium and frozen-SDK aggregate checks, review the owner branch and report before backend publication. T027 remains open.
+
+- **`T027` (2026-11-22) — Shared Banking account hold evidence, partial:** `IMPLEMENTED_NOT_MERGED`, local branch `fix/t027-bank-authoritative-hold-offline`, exact source/tests `e93e6fc491cd7ac999c0081631155fa8fd66d722` above preserved browser-boundary checkpoint `71fcca7cbeb1ca32d1e58a75d3daec2cf05a8030`. The ordinary ledger and FX overview share a server read mapper. Both canonical SQL definitions supply hold and availability explicitly; partial or malformed return shapes reproduced only in synthetic fixtures. The fixed mapper requires a valid reported nonnegative hold, keeps explicit zero and signed posted/available, and preserves existing availability calculation when a known hold is present. Partial/malformed required data uses existing ledger 500 and FX 503 instead of implying a numeric hold or dropping a row. Eleven exact-predecessor regressions failed as expected; package-equivalent no-network Node TypeScript test harness passed 78 (not native Deno), independent parser review clear, core TypeScript passed, exact Player verification passed 497 checks and root passed 559 with one conditional PostgreSQL skip. No backend mutation, DTO, route, SQL, capability, browser FX, or workflow changes. No push, PR, live database or deployment. Native Deno, mounted desktop/mobile validation and lifecycle/runtime qualification remain pending. Existing conversion to JavaScript Number and high-range known-hold derivation are not exact; address that separately before claiming full precision. T027 remains open.
+
+- **`T027` (2026-11-22) — Player Banking balance availability, partial:** `IMPLEMENTED_NOT_MERGED`, local branch `fix/t027-bank-availability-offline`, source and focused tests at `e77999ad8740df3275feb5c1157fc0ae3afdbbca` on verified main `fdd48a7b4a300185361b7e5e4e05f9774c38e3e4`. Read projection distinguishes posted, known held and explicit or precisely reconciled availability, preserves unknown and actual zero, and keeps Dashboard and shell from treating aggregate or another currency's posted amount as spendable. Configured local-account controls retain their endpoint grants, and shared advisory form checks compare only known balances. Browser adapter uses the normalized ledger without projecting the raw response a second time. Six regressions plus actual adapter fixture failed on base; passed on candidate, with Banking 82 focused tests, finite-source reader 86, independent review and exact Player verification (497 tests) and root (559 passed, one conditional PostgreSQL skip). No backend, schema, route, FX authority, workflow, push, PR, deployment, or live database change. Native desktop/mobile and backend-runtime acceptance remain pending, as does any extended currency display precision work. T027 stays open.
+
+- **`ADMIN-WORLD-READ-VALUES-CLEANUP-001` (2026-11-25):** `IMPLEMENTED_NOT_MERGED`, local-only independent cleanup on exact fetched main `e6bf130c63e9940538dd46938f221f99b9ffba3f`, owner `refactor/admin-dead-browser-cleanup-20261125`. Open PR ownership audit clear for this boundary. Delete the private never-called signed-integer helper and extract nine byte-identical public-value normalization functions from the466-line active World read model (now413, value owner49). Installed roots, dynamic loading, canonical build/copy manifests and retained tests traced; no wrapper/fallback, coverage deletion, DTO, request, permission, CSS or economic change. Focused37 baseline/final, Admin393, root tests and core TS pass; retained browser smoke33 pass/eight existing exceptions/zero failures, plus actual built canonical World desktop/mobile entry checks pass with local Chromium158. No database workflow/migration/provider, proxyClassroom or other active owner scope touched. [Removal proof, root trace, body hashes and limits](../operations/evidence/admin-world-read-values-cleanup-v1/scope.md). Durable patch/bundle with exact public-main prerequisite; no push, merge, dispatch or deployment. Pinned-browser/CI, independent review and frozen Roster reconciliation remain open; not verified complete.
+  - PR #1060 local reconciliation (2026-11-26): preserve published head `ebd8c5f884c41b2f630f036970383e4b3b8c1f40` and exact main `1e517d5cac29624964b1fe0c6444929de448757c` by normal merge. Only Roster source pins conflict; retain main pins in the complete authority-inclusive carrier, followed by a separate four-value local pin child. No guards, allowlists or workflow bytes change relative to main. Exact-head local checks and public-carrier verification remain required; no future-main, hosted qualification, readiness or merge claim. Next: parent publication review, exact public source identity and fresh final-head checks.
+
+- **`T061` (2026-11-25) — Independent reward-wording draft:** `IMPLEMENTED_NOT_MERGED`, partial reward presentation only; existing `fix/t061-contract-reward-wording-offline`, draft [PR1057](https://github.com/kohnerbouchard-star/Student-Profile/pull/1057). Current main `73ee21a9846442e85e3e5f2f650229423f2c5404` normally integrated; original source `9770ae3987` is absent from main. Preserve four existing DTO reward displays without payout claims or new backend fields; statuses, commands and submission/review content unchanged. Focused6/full Player/root pass, mounted desktop/Pixel7 Chromium6/6 pass; backend core TS passes while Edge/smoke stop on frozen SDK connection refusal. Narrow actual-number authority and identical public integrated-composite Roster source pins are required; exact source SHA/tree are recorded in `scripts/roster-connected/sources.json`. No backend, migration, RPC, permission, economic write, workflow, merge, dispatch or deployment change. Full revision branch/evidence and Story owners remain untouched. [Scope, qualification and publication boundary](../operations/evidence/t061-contract-reward-wording-v1/scope.md). Keep draft pending source-pin/Roster verification, independent review and every required exact-head hosted gate; T061 remains open.
+
+- **`T061` (2026-11-22) — Player Contracts reward wording, partial:** `IMPLEMENTED_NOT_MERGED` for the reward-copy slice only; T061 remains open. Local owner `fix/t061-contract-reward-wording-offline`, runtime/source `9770ae3987f981d304dee980ea2e60b3a2e27668` from verified main `fdd48a7b4a300185361b7e5e4e05f9774c38e3e4`; no PR. The shared Player Contracts reward-state projection and Contracts page distinguish awaiting confirmation, no current configuration, recorded processing and unavailable evidence without inferring payout, historical no-award or cash/XP amounts from a timestamp or generic review JSON. Existing reward-term amounts, status mapping, latest submission/review and available commands are preserved. No backend, route, migration, RPC, grant, ledger, deployment or workflow change. The generated architecture inventory changes source count only. Baseline red/green wording regressions, retained Contracts and Player suites, root offline checks and independent source review covered this slice. Desktop/mobile browser fixture execution remains pending. Next: qualify the reward wording in the existing Contracts browser fixture; separately address review disposition and resubmission boundaries without exposing historical guesses.
+
 Serial merge checkpoint (2026-11-18): Market summaries #1014 merged as `e22591309f0b5730f581157c5a239368bc05c121`, tree identical to qualified `d4b45c37`, after25 workflows/48 active jobs and CodeQL passed. Contracts #1013 postmerge finished18 successes/five guarded skips including provider success. Existing Portfolio disclosure owner #1015 normally integrates this actual main, preserving all predecessor capabilities and their verification registrations. Portfolio return/unavailable behavior stays unchanged from qualified `aa717028`; independent review and full fresh exact-head qualification remain mandatory. Earlier draft/pending records are historical. Backend #1009 and live quota-dependent acceptance remain held, autofocus correction remains separate, no manual deployment or broad T048 completion claim.
 
 Serial merge checkpoint (2026-11-18): Contracts empty-status navigation #1013 merged as `9d0518906f4f5746b87a5cc179922145b29d767e`, tree identical to qualified `32bb59b5`, after25 workflow families/47 active jobs and CodeQL passed. Inventory #1012 postmerge finished18 successes/five guarded skips including provider success. Existing Market summary owner #1014 normally integrates this actual main; all preceding source/tests/authorities and honest loaded-only volume/missing-vs-zero behavior remain preserved. Independently review/requalify the new union, including corrected Stock funding workflow identities, before another merge. Earlier pending records are historical; backend #1009 stays held, no deployment/live acceptance claim.
@@ -875,3 +894,266 @@ no blocking findings. Backend checks lack Deno and browser checks lack Chromium;
 no database qualification, merge, deployment or full task completion claimed.
 See `docs/operations/evidence/player-market-summary-v1/scope.md` for acceptance,
 ownership, toolchain limitations and remaining gates.
+
+### 2026-11-25 — Marketplace draft availability
+
+`PLAYER-MARKETPLACE-DRAFT-INVENTORY-001` is `IMPLEMENTED_NOT_MERGED`,
+owned by [draft PR #1052](https://github.com/kohnerbouchard-star/Student-Profile/pull/1052)
+on `fix/player-marketplace-draft-inventory`, with donor `540a05b7`
+reconciled to main `938a3dbd`. Draft controls require a current Inventory
+read and an explicit positive whole-number available count. Missing or
+unverified stock does not fall back to owned quantity. The same eligibility
+and quantity check runs on submit using the public item key. Existing
+listing management and order history remain unchanged. This is a Player
+Marketplace UI change only: the existing Inventory GET and Marketplace
+draft POST are unchanged, with no migration, RPC, backend, dependency,
+production or release change.
+
+The mounted form suite and full Player verification passed locally.
+A native Marketplace desktop/mobile regression is registered for the
+unavailable, unverified and verified stock states, including no write
+when the quantity exceeds availability. The pinned browser package is
+not cached locally, and exact-head hosted results are still required.
+Repository-wide local checks reached unrelated metadata-operator tests
+but could not complete without the locked Supabase SDK; the hosted
+repository-wide check remains required. No staging or live claim.
+Next: qualify this exact draft and its connected Marketplace checks
+before merging. Market and Player News follow as a separate tranche.
+
+### 2026-11-25 — Player Market and News read accuracy (T047 follow-up)
+
+`PLAYER-MARKET-READ-EVIDENCE-002` is `IMPLEMENTED_NOT_MERGED` on the
+existing Market read-evidence branch, combining the Market donor
+`d232a6b353` and its Player News ancestor `51e278ab` with actual main
+`73ee21a9846442e85e3e5f2f650229423f2c5404`. Market renders dated recorded
+prices only; an unavailable or non-open reported Dashboard state cannot
+start a new Stock review. The server still authorizes all orders. News
+keeps published topics visible without presenting stale or unverified
+Market and Country references as current linked data. No new routes, RPCs,
+migrations, deployment changes or hosted writes.
+
+Retained the incoming mounted Store tests alongside the Market and News
+regressions; regenerated architecture inventory. Full Player verification,
+source-size and architecture checks passed locally. Native browser and
+exact-head GitHub qualification are still required. #1052 is already merged
+as `244b5020` (superseding the operational state above); this tranche does
+not change Marketplace behavior. Next: qualify this candidate before any
+merge; do not claim T047 or beta release verification.
+
+PR1054 qualification follow-up (2026-11-25): `PLAYER-MARKET-READ-EVIDENCE-002`
+remains `IMPLEMENTED_NOT_MERGED`, partial T047. Exact-scope actual-PR authority
+retains all PR1052 gate prefixes and appends active checks; PR-only path additions
+retain every guard. Diagnostic-only REF024 changes retain both race outcomes and
+FX timing before unchanged assertions. No application/backend/migration/RPC change.
+See [scope and boundary evidence](../operations/evidence/player-market-read-evidence-v2/scope.md).
+Full Player/root verification, 17 authority tests, core Backend TypeScript and
+frozen Marketplace harness Deno check pass. Six isolated PostgreSQL boundary
+probes confirm unchanged 08:00 freshness; full base/head application replay and
+historical zero-winner cause remain unproved. Chromium is blocked by CDN HTTP403;
+full Edge checks by locked SDK retrieval. Unrelated Business Financial Market
+fixture correction stays with its owner. Freeze/refresh both Roster carrier pins,
+then require fresh exact-head CI and review. No live write, merge, deployment or
+verified-complete claim.
+Qualification checkpoint: complete carrier `126aac00b70bf62982f5dbc6f799935243947549`
+(tree `7b983dc535038e89659fa6ca58a8a74e8c7a3f37`) is bound by both Roster roles
+in `c55b606033a3ce223e34835c5e8f84bd988ce067`. Strict actual-source suite passes
+131/131; both unchanged complete synthetic source modes pass 131/131 using
+required Node22. Node24 reporter incompatibility and dirty/generated-input
+attempts remain historical failures, not guard waivers. Generated local outputs
+were preserved separately. Exact authority accepts 59 changed/60 locked paths,
+114 required/71 critical identities; all 34 workflow changes are byte-exact
+PR-filter additions. Fresh published-head gates remain required.
+Public-source reconciliation: HTTPS Git publication is unavailable in this
+execution environment. Connected GitHub publication preserves the reviewed
+runtime/qualification content in carrier `bade74b1bc4fb54da0b5a13cd17009d912ac3009`,
+tree `ed94af6376ecc3771e52704498cf3c0b9550aa80`; both Roster roles now name that
+actual public carrier. The pin commit `9d342db5fb906b60a1f45a35cced6524c75f38d5`
+has tree `c42262d801e51284b0b7293224923003ef9f1bea`, identical to locally reviewed
+`c2b51eaa44`. Earlier carrier/pin SHAs above describe preserved local preparation.
+Backend smoke was separately attempted and reached the same locked SDK download
+block. No hosted final-head qualification, database replay or browser waiver.
+
+### REF-032 / OPS-STAGE-001 — captured staging rehearsal controls (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, consolidated source-only owner
+`ops/staging-rehearsal-controls-20261125`, base `73ee21a9`. Reconstructs pinned
+repository purge registry/order fixtures only in the explicitly authorized,
+protected captured-staging disposable container; exact source/project, fresh local
+Docker identity, disconnected egress and Unix socket remain mandatory. Publishes
+only approved migration identities and allowlisted SQLSTATE diagnostics. Native
+PostgreSQL reproduces missing-registry P0001, proves exact 207/456/206 baseline
+controls and unchanged loan/graph migration success; exported-snapshot concurrency,
+exporter-loss and timeout tests also pass. Combined targeted/native/release-hold suite 45/45 on pinned Node 22.23.1, no skips. Read-only staging aggregate fingerprints match;
+no hosted rows copied. No historical migration, route, RPC, broad hold, apply
+control, hosted write, merge or dispatch change. Full corrected 15-suffix protected
+rehearsal remains NOT_RUN. See
+`docs/operations/evidence/staging-rehearsal-controls-v1/scope.md`.
+Next: source-only draft review and normal exact-head checks, then separately
+approved fresh exact-main protected rehearsal; apply remains blocked.
+
+PR1058 qualification follow-up: the initial exact head failed normal PR-bound
+Player authority and pre-disposable Roster runtime-equivalence. Add only the
+actual PR1058 exact-path authority/regression and repin unchanged integrated
+Roster roles to one public carrier. Preserve #1055's ordered 127 required / 76
+critical identities, verifier assertions and false production permissions. No
+workflow-filter, historical SQL or fixture/diagnostic behavior change. Source
+checks require fresh exact-head qualification; draft remains unmerged.
+
+### REF-032 / OPS-STAGE-001 — local pre-migration stage diagnostics (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY at held base `e6bf130c63`. Run 45700466251's
+pre-migration cause remains UNKNOWN; old P0001 evidence is not reused. Adds fixed
+enum stages, preserves primary failure through cleanup errors and projects fixed
+ledger error classes without private stderr/rows/captures. Direct Bash and actual
+shell synthetic reproduction prove a failed Docker inventory can be masked in a
+for-loop substitution; assigning inventory separately now fails closed. This
+local defect is not asserted as the historical cause. Existing authorization,
+source/project/network/socket guards and historical SQL remain intact. No hosted
+connection, publish, dispatch, merge or deployment. See
+`docs/operations/evidence/staging-premigration-stages-local-v1/review.md`.
+Next: parent review and independent source qualification before any new rehearsal.
+
+### REF-032 / OPS-STAGE-001 — local synthetic Docker PR smoke (2026-11-25)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY on exact diagnostics candidate `cf27f96f6a`.
+Adds one same-repository PR-only step to existing Database Replay, with unchanged
+filters/permissions/live-shaped hold and unchanged protected staging authority.
+A unique empty synthetic stack must start, lose network egress, dump/restore only
+two tiny synthetic schemas/ledger and reject its own deterministic guard. No
+hosted inputs or actual migration history is used. Local command-plan contracts
+and native PostgreSQL dump/restore/guard run; actual Docker is unavailable locally
+and remains pending natural PR CI. No push, merge, dispatch or provider change.
+See `docs/operations/evidence/synthetic-docker-smoke-local-v1/review.md`.
+Next: parent review of checksum-verified local delivery; no full staging claim.
+
+### REF-032 / OPS-STAGE-001 — local bounded catalog diagnostics (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, LOCAL_ONLY on exact main `bc25df5d6d910b09c18574dafb0f00733ef1d5eb`, owner `ops/staging-runtime-catalog-diagnostics`. Adds fixed capped counts to exact schema/catalog comparator evidence and the protected sanitized artifact projection; no object/role names, values, SQL or private paths retained. Tests exercise the actual CLI and workflow projection with ownership, ACL/RLS, scheduler, managed topology and malformed inputs. Existing comparison exits, topology profile, immutable migrations, release/apply holds, credentials and cleanup remain unchanged. Parent-reported artifact 15079418291's actual runtime difference remains unknown; exit 2 still blocks the separate suffix apply candidate. See [scope, profile applicability and limits](../operations/evidence/staging-runtime-catalog-diagnostics-v1/scope.md). No hosted execution, push or dispatch. Next: independent source review and normal exact-head publication controls before a separately authorized fresh protected diagnostic run; no apply permission.
+
+PR1063 source publication: draft [#1063](https://github.com/kohnerbouchard-star/Student-Profile/pull/1063), public source `2e080db32a5f164966c71fbc5242b64977d34ede` (tree identical to local candidate). Actual-number authority retains all PR1062 check identities and adds jobs scheduled by this exact scope; all production/mutation/secret flags remain false. Complete public authority-inclusive carrier and coupled Roster pins precede final-head qualification. No merge, rerun, dispatch, hosted DB or apply authority. Status remains `IMPLEMENTED_NOT_MERGED`; fresh protected diagnostic and actual runtime mismatch remain unverified.
+
+### REF-032 / OPS-STAGE-001 — exact bounded runtime identity attribution (2026-11-26)
+
+LOCAL_ONLY on main b62f10ffda169fd6f884cc3a254c136fbd6b862d, continuing candidate
+fa01ad942eed08be07b9882e1f0bb145d17380e2. Protected run 45744262169's positional
+schema/cron counts do not establish differing identities. The protected artifact
+projection now verifies the same exact comparison inputs and records fixed
+profile-backed labels and unresolved counts. Real synthetic PostgreSQL exports
+reproduce 3/1 with distinct known and unresolved cases. The exact catalog apply
+gate, comparator, capture and 15 ordered historical suffix files are retained.
+See ../operations/evidence/runtime-identity-diagnostic-v1/scope.md. Next: review
+the source, obtain exact reviewed-main clean replay, then separately approve a
+fresh staging read-only run for actual attribution.
+
+### REF-032 / OPS-STAGE-001 — disposable runtime catalog fixture (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, local on `7c1a5a764dc`. Protected run 45771045313
+proved all 15 suffix executions and exact application schema/ACL parity. The
+runtime comparator found six missing repository scheduler tuples and one
+unidentified schema. Exact clean run 45770523085 confirms the six tuples and
+the CLI history namespace. The protected disposable fixture reconstructs both
+from reviewed source within one rollback-only transaction and uses the exact
+catalog query. PostgreSQL 17.12 with a scheduler metadata stand-in proved
+rollback, lost-session cleanup and strict rejection of unrelated drift.
+Next is the same-repository Database Replay PR smoke with native pg_cron,
+followed by a separately authorized, exact-main protected read-only rehearsal.
+The historical schema identity and live apply remain unverified.
+
+### 2026-11-25 — Player Business installed-route qualification
+
+`PLAYER-BUSINESS-INSTALLED-ROUTE-001`: `IMPLEMENTED_NOT_MERGED`; local owner
+`refactor/player-business-installed-route`, implementation `1d7ff7b948`, based on fetched main `73ee21a984`;
+draft [PR #1056](https://github.com/kohnerbouchard-star/Student-Profile/pull/1056),
+published source `0af16038627e87d76cc7ca14a4eba7f732885358`, tree
+`1bff19c9640e4ffee41debc1fc313bd45a4f2886`. No merge/deployment. Treasury browser/unit coverage now targets the configured
+workspace route. The installed workspace consumes the preserved exact Treasury
+panel and committed Procurement recovery disclosure; unreachable configured-page
+and Procurement rendering was removed, retaining formation and shared leaves.
+Static source qualification follows the actual route closure with broken-link
+negative controls. Banking and #1054 are unchanged. No migration, route/RPC,
+backend policy, hosted database or deployment change.
+
+Root tests, Player verification, backend TypeScript, affected Business contracts,
+source-size/inventory, secret and whitespace checks pass locally. Pinned browser
+execution is blocked by locked Chromium HTTP 403 and the absent system Chromium
+binary. Supplemental Chromium158 passed all 12 desktop/mobile cases; the
+fixture uses the real app-root tokens. Full Edge checking and backend smoke
+remain blocked by the unchanged SDK network import.
+No live-backend or overall backlog completion claim. See [scope and evidence](../operations/evidence/player-business-installed-route-v1/scope.md).
+Next: confirm this candidate's desktop/mobile Treasury scenarios with pinned
+Chromium and finish remaining backend/Edge checks before normal review and CI; preserve separate
+Banking ownership and reserve hosted database work for the live database chat.
+
+### 2026-11-26 — PR1056 local reconciliation against exact main1e517d5
+
+`PLAYER-BUSINESS-INSTALLED-ROUTE-001` remains `IMPLEMENTED_NOT_MERGED`.
+Local review/pr1056-reconcile-1e517d5-20261126 normally merges published
+owner1ba16af732 with exact main1e517d5cac29624964b1fe0c6444929de448757c.
+Complete main and Business roadmap records are retained additively. Only roadmap
+and Roster source pins conflict; main's inventory and staging protections are
+retained unchanged. Both Roster roles are coupled to one new authority-inclusive
+complete integration carrier, with all seven overlays and exact equality intact.
+Business implementation/test bytes remain published-owner-identical; T021 and
+Banking/#1054 changes are excluded. No workflow, backend, migration, route/RPC,
+public ref, draft state, dispatch, hosted database or deployment change.
+Qualification belongs only to this exact main and this new local candidate,
+not any older recovery or future main. See the existing Business scope evidence
+for checks and limitations. Parent owns publication/order; no completion claim.
+
+### 2026-11-30 — Player Business installed-route reconciliation
+
+`PLAYER-BUSINESS-INSTALLED-ROUTE-001` remains `IMPLEMENTED_NOT_MERGED`.
+PR #1056 source `5794a4a4d7c08cf0e9be1d11b1962ed40e2c72ce` is reconciled
+against main `d96f8bce63578214c133f525ceb58111201b074c`. The implementation
+and focused test files are unchanged from the published owner. Only this
+roadmap and the integrated Roster source pins require reconciliation. No SQL,
+RPC, backend, migration, or deployment changes. The old 40-player connected
+run recorded one Dashboard HTTP 500. Qualification requires a fresh passing
+connected run and pinned Treasury browser tests on the reconciled head.
+
+### REF-046c / OPS-STAGE-001 — Campaign served worker and exact Roster pins (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED` in [draft PR #1065](https://github.com/kohnerbouchard-star/Student-Profile/pull/1065), on main `b62f10ffda169fd6f884cc3a254c136fbd6b862d`. The unchanged Campaign entrypoint, frozen SDK graph and v2 acknowledgement migration `20261009000000` passed disposable PostgREST completion, failure, stale generation and idempotent retry in [Campaign run 45762803479](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/45762803479) at `358d2d3171383f94ac5747fac1b3b72caf15c886`. The native test archive SHA-256 is `8ce8b132441729627b2616c8aed9443547befeb9bcf332480055d7b1a045c2b3`. The run qualifies the local main-service artifact and SQL/HTTP journey.
+
+The Roster preflight on that head stopped because its pinned runtime projection predated the Campaign qualification inputs. The PR-bound authority retains the current main's verification contracts. Both Roster roles point to one separately committed source snapshot. The existing verifiers, runtime tests and release gates stay intact. Fresh natural Campaign and Roster runs are required on the resulting draft head. The next staging step remains separately gated on approved recovery and release scope, all-caller fencing and drain, deployed worker identity, and smoke before explicit resume.
+
+Reconciled on 2026-11-30 with exact main `a963ded3b0e78e1b53e6089a81fcd1ad3cd8dbb0`. The new PR head must repeat the unchanged worker check and disposable runtime qualification. No live runtime, migration, or release claim.
+
+### REF-032 / OPS-STAGE-001 — source-only full15 CI candidate (2026-11-26)
+
+`IMPLEMENTED_NOT_MERGED`, independent exactb62 main branch, not a public PR.
+Adds Source-only staging suffix qualification workflow and test-only compiler/
+predicates/runner under scripts/operations/staging-suffix-qualification; pinned
+amd64 Supabase image, credential-free fenced canonical449-prefix replay, actual
+purge/manufacturing checks and all15 rollback/fault/commit tests are proposed.
+Local contracts and actual native projection fixture pass; Docker/full15 CI remains
+NOT_RUN. Operational gates/workflows, app source and historical SQL unchanged.
+Publication blocked pending independent proof external Git deployment/branching
+hooks cannot deploy or access hosted authority. No PR number/approval/restore
+receipt fabricated; unissued authority template and complete-carrier coupled pin
+instructions are evidence only. Scope/effects/gaps are in operations/evidence/
+staging-suffix-source-qualification-v1/scope.md. No Mac/hosted access, publication,
+dispatch, deployment, job pause or gate enablement. Next: root resolves exact branch
+publication safety, then actual draft authority/carrier/both pins and natural
+exact-head disposable CI; all release holds remain.
+
+REF-032 publication follow-up: owner authorized exact branch-only Vercel deny key
+before initial push. Contract proves all otherb62 config identical and production
+true retained. Source draft publication and actual-number authority/carrier/both
+Roster pins are authorized; no merge, dispatch, deployment, hosted data or gate
+change. Public PR/head and qualification status are recorded in delivery evidence.
+
+REF-032 source qualification draft published as PR1064 after exact branch-only
+Vercel deployment exclusion. Actual per-PR authority and authority-inclusive
+coupled carrier are required at its final head; IDs, tests and natural CI evidence
+are in delivery. Adds only PR1064 source-trigger coverage to Database Replay;
+protected hosted job stays false. No merge/dispatch/deploy/hosted apply permitted.
+
+Reconciled with main `a8ab95b7a452328995365e6e2dffc0e4c9c3f46f` for fresh qualification of all 15 immutable migration bodies in disposable CI. No hosted apply, deployment, or migration-history repair is part of this draft.
+
+
+### 2026-12-03 — ARCH-402 Story resolution fallback retirement / PR1038
+
+`IMPLEMENTED_NOT_MERGED`. Existing owner `refactor/story-retire-default-resolution` normally integrates exact main `a61559cff558f7071d1a3569c8e1364ba539d832`. Preserve main's `fx_not_ready` result and claim handling while retiring only the duplicate pre-lease fallback and adapting fixtures to the retained execution repository. Current architecture inventory is regenerated with existing debt limits. Prior PR1038 and current-main PR1075 required/critical check identities remain. Both Roster roles must reference one complete source carrier; the owner branch opts out of automatic preview deployment. Fresh exact-head checks remain required; no merge, SQL, live runtime or deployment claim. Next: qualify the retained Story runner and loop smoke plus required repository CI.
+
+PR1038 local reconciliation checks: 11 focused Story runner/loop tests, full Node22 root npm test, and backend typecheck:all including all 28 Edge roots passed. Full backend smoke remains in progress; exact-head hosted qualification is still required.

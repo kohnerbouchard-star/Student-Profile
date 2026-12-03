@@ -2,7 +2,6 @@ import {
   assertPublicGraph,
   empty,
   equal,
-  fail,
   GAME,
   graph,
   id,

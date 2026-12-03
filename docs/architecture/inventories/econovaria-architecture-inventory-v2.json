@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1660,
+    "sourceFiles": 1667,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 84,
-    "crossDomainDeepImports": 70,
+    "persistenceOutsideInfrastructure": 83,
+    "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 208,
+    "compatibilityMarkerFiles": 207,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 144
@@ -54,7 +54,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 19,
+      "sourceFiles": 22,
       "publicBoundaryFiles": []
     },
     {
@@ -92,7 +92,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 20,
+      "sourceFiles": 21,
       "publicBoundaryFiles": [
         "backend/src/domains/banking-fx/index.ts"
       ]
@@ -217,7 +217,7 @@
     {
       "name": "game-realtime",
       "layers": [],
-      "sourceFiles": 4,
+      "sourceFiles": 5,
       "publicBoundaryFiles": [
         "backend/src/domains/game-realtime/index.ts"
       ]
@@ -304,7 +304,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 28,
+      "sourceFiles": 32,
       "publicBoundaryFiles": []
     },
     {
@@ -376,7 +376,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 55,
+      "sourceFiles": 56,
       "publicBoundaryFiles": [
         "backend/src/domains/store/index.ts"
       ]
@@ -518,10 +518,6 @@
   },
   "measuredDebt": {
     "persistenceOutsideInfrastructure": [
-      {
-        "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
-        "layer": "api"
-      },
       {
         "file": "backend/src/domains/attendance/api/playerAttendanceClockInHttpHandler.ts",
         "layer": "api"
@@ -872,12 +868,6 @@
         "consumer": "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
         "ownerDomain": "crafting",
         "importedDomain": "inventory",
-        "target": "../../inventory/api/playerInventoryReadHttpHandler.ts"
-      },
-      {
-        "consumer": "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
-        "ownerDomain": "crafting",
-        "importedDomain": "inventory",
         "target": "../../inventory/api/playerInventoryRoutePaths.ts"
       },
       {
@@ -956,19 +946,13 @@
         "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
-        "target": "../../store/dashboardReadModel.ts"
+        "target": "../../store/dashboardListingsContract.ts"
       },
       {
         "consumer": "backend/src/domains/game-sessions/application/updateGameSettings.ts",
         "ownerDomain": "game-sessions",
         "importedDomain": "stocks",
         "target": "../../stocks/marketWindow.ts"
-      },
-      {
-        "consumer": "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
-        "ownerDomain": "inventory",
-        "importedDomain": "crafting",
-        "target": "../../crafting/server.ts"
       },
       {
         "consumer": "backend/src/domains/licensing/contracts/activationRequestParser.ts",
@@ -1898,7 +1882,7 @@
         ]
       },
       {
-        "file": "admin/v2/src/routes/world-management/WorldManagementReadModel.js",
+        "file": "admin/v2/src/routes/world-management/WorldReadValues.js",
         "markers": [
           "fallback"
         ]
@@ -1942,7 +1926,7 @@
       {
         "file": "backend/src/domains/attendance/api/attendanceRewardPolicy.ts",
         "markers": [
-          "fallback"
+          "compatibility"
         ]
       },
       {
@@ -1962,6 +1946,12 @@
         "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
         "markers": [
           "legacy"
+        ]
+      },
+      {
+        "file": "backend/src/domains/attendance/application/resolveAttendanceRewardPolicy.ts",
+        "markers": [
+          "fallback"
         ]
       },
       {
@@ -2513,18 +2503,6 @@
         "file": "backend/supabase/functions/admin-api/worldRuntimeValidation.ts",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint-v2.ts",
-        "markers": [
-          "compatibilitytarget"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/player-web-session-api/staging-compat-entrypoint.ts",
-        "markers": [
-          "compatibilitytarget"
         ]
       },
       {
@@ -3567,6 +3545,7 @@
         "capability": "recipe.test-widget",
         "locations": [
           "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
+          "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
           "backend/src/domains/crafting/api/playerCraftingNegativeStateHttpHandler.test.ts",
           "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts"
         ]

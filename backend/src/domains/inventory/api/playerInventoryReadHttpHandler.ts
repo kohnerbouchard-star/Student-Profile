@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
 
-import { handleCraftingBridgeRequest } from "../../crafting/server.ts";
 import { sha256Hex } from "../../../platform/supabase/edgeCrypto.ts";
 import {
   EdgeActivationError,
@@ -12,11 +11,11 @@ import {
   readSupabaseEnv,
   type SupabaseEnv,
 } from "../../../platform/supabase/edgeStaffSession.ts";
-import { resolveActivePlayerSession } from "../../players/index.ts";
 import {
   createPlayerRequestApplicationContext,
   type PlayerRequestApplicationContext,
   rejectClientSuppliedPlayerIdentity,
+  resolveActivePlayerSession,
   resolvePlayerRequestScope,
 } from "../../players/index.ts";
 import {
@@ -49,10 +48,6 @@ export async function handlePlayerInventoryReadRequest(
   dependencies: PlayerInventoryReadHttpHandlerDependencies,
   applicationContext?: PlayerRequestApplicationContext,
 ): Promise<Response> {
-  if (route.kind === "crafting") {
-    return handleCraftingBridgeRequest(request, route.route, dependencies);
-  }
-
   if (request.method !== "GET") {
     return jsonError(405, {
       code: "method_not_allowed",

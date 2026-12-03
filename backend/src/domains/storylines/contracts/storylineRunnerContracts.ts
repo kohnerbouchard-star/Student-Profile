@@ -50,7 +50,8 @@ export type StorylineRunnerEventStatus =
 export type StorylineRunnerSkipReason =
   | "manual_trigger"
   | "trigger_not_due"
-  | "execution_in_progress";
+  | "execution_in_progress"
+  | "fx_not_ready";
 
 export interface StorylineRunnerEventResultBase {
   readonly eventId: string;

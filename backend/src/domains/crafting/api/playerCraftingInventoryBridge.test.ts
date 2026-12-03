@@ -1,4 +1,6 @@
-import { handlePlayerInventoryReadRequest } from "../../inventory/api/playerInventoryReadHttpHandler.ts";
+import { dispatchPlayerCraftingRoute } from "../server.ts";
+import { readPlayerCraftingRoutePath } from "./playerCraftingRoutePaths.ts";
+import { buildAuthenticatedRateLimitBuckets } from "../../../security/rateLimitKeying.ts";
 import {
   craftingEndpointKey,
   handleCraftingBridgeRequest,
@@ -10,51 +12,55 @@ declare const Deno: {
   env: { get(name: string): string | undefined };
 };
 
-Deno.test("Inventory dispatch seam preserves Inventory and recognizes every Crafting path", () => {
+Deno.test("Inventory and Crafting recognize their respective routes", () => {
   assertEquals(readPlayerInventoryRoutePath("/players/me/inventory"), {
     kind: "inventory",
   });
-  assertEquals(readPlayerInventoryRoutePath("/players/me/crafting"), {
-    kind: "crafting",
-    route: { kind: "read" },
+  assertEquals(readPlayerInventoryRoutePath("/players/me/crafting"), null);
+  assertEquals(readPlayerCraftingRoutePath("/players/me/crafting"), {
+    kind: "read",
   });
-  assertEquals(readPlayerInventoryRoutePath("/players/me/crafting/jobs"), {
-    kind: "crafting",
-    route: { kind: "startJob" },
+  assertEquals(readPlayerCraftingRoutePath("/players/me/crafting/jobs"), {
+    kind: "startJob",
   });
   assertEquals(
-    readPlayerInventoryRoutePath(
+    readPlayerCraftingRoutePath(
       "/players/me/crafting/jobs/cft_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/cancel",
     ),
-    {
-      kind: "crafting",
-      route: {
-        kind: "cancelJob",
-        jobKey: "cft_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      },
-    },
+    { kind: "cancelJob", jobKey: "cft_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
   );
   assertEquals(
-    readPlayerInventoryRoutePath(
+    readPlayerCraftingRoutePath(
       "/players/me/equipment/eqp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/salvage",
     ),
-    {
-      kind: "crafting",
-      route: {
-        kind: "salvage",
-        equipmentKey: "eqp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      },
-    },
+    { kind: "salvage", equipmentKey: "eqp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
   );
+  for (
+    const pathname of [
+      "/players/me/inventory",
+      "/players/me/inventory/extra",
+      "/players/me/unrelated",
+    ]
+  ) {
+    assertEquals(
+      dispatchPlayerCraftingRoute(
+        new Request("https://example.test" + pathname),
+        pathname,
+        {
+          createServiceClient: () => {
+            throw new Error("unexpected client");
+          },
+        },
+      ),
+      null,
+    );
+  }
 });
 
 Deno.test("Crafting-like malformed paths remain fail closed", () => {
   assertEquals(
-    readPlayerInventoryRoutePath("/players/me/crafting/jobs/not-public/claim"),
-    {
-      kind: "crafting",
-      route: { kind: "malformed" },
-    },
+    readPlayerCraftingRoutePath("/players/me/crafting/jobs/not-public/claim"),
+    { kind: "malformed" },
   );
   assertEquals(readPlayerInventoryRoutePath("/players/me/inventory/extra"), {
     kind: "malformed",
@@ -174,7 +180,7 @@ Deno.test("Crafting bridge reads selected handler dependencies without reading I
   ]);
 });
 
-Deno.test("Crafting bridge matches Inventory dispatch for accepted and denied requests", async () => {
+Deno.test("mounted Crafting preserves the reviewed Inventory and Crafting rate actions and their order", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(Deno.env, "get");
   if (!descriptor || !descriptor.configurable) {
     throw new Error("Deno.env.get cannot be safely restored");
@@ -189,9 +195,7 @@ Deno.test("Crafting bridge matches Inventory dispatch for accepted and denied re
         : undefined,
   });
   try {
-    const inventoryAccepted = await bridgeParityRun(true, false);
-    const bridgeAccepted = await bridgeParityRun(true, true);
-    assertEquals(bridgeAccepted, inventoryAccepted);
+    const bridgeAccepted = await bridgeParityRun([true], "bridge");
     assertEquals(bridgeAccepted.status, 200);
     assertEquals(bridgeAccepted.body, {
       ok: true,
@@ -214,9 +218,7 @@ Deno.test("Crafting bridge matches Inventory dispatch for accepted and denied re
       "resolve:handler-client:handler-hash",
       "craft:server-scope",
     ]);
-    const inventoryDenied = await bridgeParityRun(false, false);
-    const bridgeDenied = await bridgeParityRun(false, true);
-    assertEquals(bridgeDenied, inventoryDenied);
+    const bridgeDenied = await bridgeParityRun([false], "bridge");
     assertEquals(bridgeDenied.status, 429);
     assertEquals(bridgeDenied.trace, [
       "env",
@@ -225,6 +227,58 @@ Deno.test("Crafting bridge matches Inventory dispatch for accepted and denied re
       "query:game_sessions",
       "query:players",
       "rate:denied",
+    ]);
+    const mounted = await bridgeParityRun([true, true], "mounted");
+    const outerGuard = [
+      "env",
+      "client:1",
+      "query:player_sessions",
+      "query:game_sessions",
+      "query:players",
+      "rate:allowed",
+    ];
+    const innerGuard = [
+      "env",
+      "client:2",
+      "query:player_sessions",
+      "query:game_sessions",
+      "query:players",
+      "rate:allowed",
+    ];
+    assertEquals(mounted, {
+      ...bridgeAccepted,
+      trace: [
+        ...outerGuard,
+        ...innerGuard,
+        "env",
+        "client:3",
+        "now",
+        "hash:token",
+        "resolve:handler-client:handler-hash",
+        "craft:server-scope",
+      ],
+    });
+    const outerDenied = await bridgeParityRun([false], "mounted");
+    assertEquals(outerDenied, bridgeDenied);
+    const innerDenied = await bridgeParityRun([true, false], "mounted");
+    assertEquals(innerDenied, {
+      ...bridgeDenied,
+      trace: [...outerGuard, ...innerGuard.slice(0, -1), "rate:denied"],
+    });
+    const postDenied = await bridgeParityRun([false], "mounted", "POST");
+    assertEquals(postDenied, bridgeDenied);
+    const post = await bridgeParityRun([true], "mounted", "POST");
+    assertEquals(post.status, 201);
+    assertEquals(post.body, {
+      ok: true,
+      generatedAt: "2026-07-21T04:00:00.000Z",
+      data: { jobKey: "cft_test" },
+      committed: true,
+      refreshRequired: true,
+    });
+    assertEquals(post.trace, [
+      ...bridgeAccepted.trace.slice(0, -1),
+      "start:server-scope",
     ]);
   } finally {
     Object.defineProperty(Deno.env, "get", descriptor);
@@ -250,7 +304,11 @@ Deno.test("Crafting bridge matches Inventory dispatch for accepted and denied re
   );
 });
 
-async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
+async function bridgeParityRun(
+  rateDecisions: readonly boolean[],
+  mount: "bridge" | "mounted",
+  method: "GET" | "POST" = "GET",
+) {
   const trace: string[] = [];
   const game = "00000000-0000-4000-8000-000000000001";
   const player = "00000000-0000-4000-8000-000000000021";
@@ -274,6 +332,12 @@ async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
     game_sessions: gameSession,
     players: playerRow,
   };
+  const expectedActions = method === "POST"
+    ? ["player.crafting.start"]
+    : mount === "mounted"
+    ? ["player.inventory.read", "player.crafting.read"]
+    : ["player.crafting.read"];
+  let rateCalls = 0;
   const rateClient = {
     from(table: string) {
       if (!(table in rows)) throw new Error(`Unexpected query ${table}`);
@@ -291,8 +355,17 @@ async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
       };
       return query;
     },
-    rpc(name: string) {
+    async rpc(name: string, args: unknown) {
       assertEquals(name, "consume_request_rate_limits_v1");
+      const expectedBuckets = await buildAuthenticatedRateLimitBuckets({
+        action: expectedActions[rateCalls],
+        gameUuid: game,
+        identityUuid: player,
+        ipAddress: "203.0.113.42",
+        profile: method === "POST" ? "sensitive" : "read",
+      }, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_");
+      assertEquals(args, { p_buckets: expectedBuckets });
+      const allowed = rateDecisions[rateCalls++];
       trace.push(`rate:${allowed ? "allowed" : "denied"}`);
       return Promise.resolve({
         data: {
@@ -309,6 +382,19 @@ async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
   };
   const handlerClient = {
     rpc(name: string, args: unknown) {
+      if (method === "POST") {
+        assertEquals(name, "start_player_crafting_job_v1");
+        assertEquals(args, {
+          p_game_session_id: game,
+          p_player_id: player,
+          p_recipe_key: "recipe.test-widget",
+          p_quantity: 2,
+          p_substitutions: {},
+          p_idempotency_key: "craft.test.0001",
+        });
+        trace.push("start:server-scope");
+        return Promise.resolve({ data: { jobKey: "cft_test" }, error: null });
+      }
       assertEquals(name, "read_player_crafting_v1");
       assertEquals(args, { p_game_session_id: game, p_player_id: player });
       trace.push("craft:server-scope");
@@ -320,8 +406,12 @@ async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
     createServiceClient: () => {
       clients++;
       trace.push(`client:${clients}`);
-      if (clients > 2) throw new Error("Unexpected client");
-      return (clients === 1 ? rateClient : handlerClient) as never;
+      if (clients > rateDecisions.length + 1) {
+        throw new Error("Unexpected client");
+      }
+      return (clients <= rateDecisions.length
+        ? rateClient
+        : handlerClient) as never;
     },
     readSupabaseEnv: () => {
       trace.push("env");
@@ -359,15 +449,30 @@ async function bridgeParityRun(allowed: boolean, useBridge: boolean) {
       throw new Error("Inventory repository leaked");
     },
   };
-  const request = new Request("https://example.test/players/me/crafting", {
+  const pathname = method === "POST"
+    ? "/players/me/crafting/jobs"
+    : "/players/me/crafting";
+  const request = new Request("https://example.test" + pathname, {
+    method,
+    body: method === "POST"
+      ? JSON.stringify({
+        recipeKey: "recipe.test-widget",
+        quantity: 2,
+        substitutions: {},
+        idempotencyKey: "craft.test.0001",
+      })
+      : undefined,
     headers: { "x-player-session-token": "token", "x-real-ip": "203.0.113.42" },
   });
-  const response = useBridge
-    ? await handleCraftingBridgeRequest(request, { kind: "read" }, dependencies)
-    : await handlePlayerInventoryReadRequest(request, {
-      kind: "crafting",
-      route: { kind: "read" },
-    }, dependencies);
+  const response = mount === "mounted"
+    ? await dispatchPlayerCraftingRoute(request, pathname, dependencies)
+    : await handleCraftingBridgeRequest(
+      request,
+      { kind: "read" },
+      dependencies,
+    );
+  if (!response) throw new Error("Crafting path was not dispatched");
+  assertEquals(rateCalls, rateDecisions.length);
   return {
     status: response.status,
     body: await response.json(),
