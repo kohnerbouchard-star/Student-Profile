@@ -77,6 +77,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/econovaria-market-draft-loop-20261202']=false;
  expected.git.deploymentEnabled['fix/econovaria-clean-staging-purge-binding-20261202']=false;
  expected.git.deploymentEnabled['ops/campaign-production-preflight-20261203']=false;
+ expected.git.deploymentEnabled['ops/campaign-production-write-20261203']=false;
  assert.deepEqual(current,expected);
 });
 

@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "ops/campaign-production-write-20261203": false,
       "ops/campaign-production-preflight-20261203": false,
       "fix/econovaria-clean-staging-purge-binding-20261202": false,
       "fix/econovaria-market-draft-loop-20261202": false,
