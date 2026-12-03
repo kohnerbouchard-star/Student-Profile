@@ -1,0 +1,247 @@
+{
+  "reviewedMain": "ce3ba6bbd630498557aa8c93ef6b37cd49064cf0",
+  "candidatePaths": [
+    "scripts/restore-integrity-checks.sql",
+    "scripts/restore-integrity-fixture.mjs",
+    "scripts/restore-integrity-fixture.schema.sql",
+    "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+    "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+    "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+    "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/operations/contracts/player-cross-cutting/pr-731.json",
+    "scripts/roster-connected/sources.json"
+  ],
+  "matches": [
+    {
+      "workflow": ".github/workflows/backup-restore-contract.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql"
+      ],
+      "jobs": [
+        {
+          "id": "verify",
+          "if": null,
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/beta-e2e-pilot.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "contract",
+          "if": null,
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/beta-security-contract.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "verify",
+          "if": null,
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "apply-and-validate",
+          "if": null,
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/production-git-release.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "static-contract",
+          "if": null,
+          "environment": null
+        },
+        {
+          "id": "staging-evidence",
+          "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+          "environment": "staging"
+        },
+        {
+          "id": "production-evidence",
+          "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+          "environment": "production"
+        },
+        {
+          "id": "enforce-parity",
+          "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+          "environment": null
+        },
+        {
+          "id": "publish-release-branch",
+          "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/repository-quality.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "quality",
+          "if": null,
+          "environment": null
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/supply-chain-security.yml",
+      "branch": "main",
+      "matchedPaths": [
+        "scripts/restore-integrity-checks.sql",
+        "scripts/restore-integrity-fixture.mjs",
+        "scripts/restore-integrity-fixture.schema.sql",
+        "docs/operations/evidence/pr731-restore-integrity-v1/scope.md",
+        "docs/operations/evidence/pr731-restore-integrity-v1/preservation.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/fixture-result.json",
+        "docs/operations/evidence/pr731-restore-integrity-v1/trigger-audit.json",
+        "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+        "docs/operations/contracts/player-cross-cutting/pr-731.json",
+        "scripts/roster-connected/sources.json"
+      ],
+      "jobs": [
+        {
+          "id": "dependency-review",
+          "if": "github.event_name == 'pull_request'",
+          "environment": null
+        },
+        {
+          "id": "verify-and-attest",
+          "if": null,
+          "environment": null
+        }
+      ]
+    }
+  ],
+  "method": "literal current workflow event/branch/path inspection; glob matches reviewed manually",
+  "originalBranchPreviewExplicitlyDisabled": false,
+  "refUpdatePerformed": false,
+  "newPullRequestOpened": false,
+  "workflowFilesChanged": false,
+  "vercelConfigChanged": false,
+  "phase15ProductionPushPathsMatched": false,
+  "legacyDomainActivationPathsMatched": false,
+  "matchedNonapplyingFamilies": [
+    "Backup and Restore Contract",
+    "Beta E2E Pilot",
+    "Beta Security Contract",
+    "Required Game Market Timezone",
+    "Repository Quality",
+    "Supply Chain Security",
+    "Production Git Release static-contract only"
+  ],
+  "productionGitReleaseApplyingJobsRequire": "workflow_dispatch + release_authorized + refs/heads/main",
+  "fixtureRegisteredInWorkflow": false,
+  "originalProposalProductionWorkflowRunSubscription": true,
+  "currentMainProductionWorkflowRunSubscription": false,
+  "previousReviewedMain": "edd76e93d47c53aa064802a91ab6b806ea48d702",
+  "indirectWorkflowRunSubscriptions": [
+    {
+      "workflow": ".github/workflows/production-web-session-release-observer.yml",
+      "subscription": {
+        "workflows": [
+          "Production Web Session Release Orchestrator"
+        ],
+        "types": [
+          "completed"
+        ]
+      },
+      "jobs": [
+        {
+          "id": "validate",
+          "if": "github.event_name == 'pull_request'",
+          "environment": null
+        },
+        {
+          "id": "publish-pending",
+          "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+          "environment": null
+        },
+        {
+          "id": "publish-final",
+          "if": "github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'",
+          "environment": null
+        }
+      ]
+    }
+  ],
+  "legacyDomainWorkflowIsNowSourceOnly": true
+}

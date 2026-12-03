@@ -7,7 +7,7 @@ import type {
 import type { StoryEventExecutionRepository } from "./storyEventExecutionContracts.ts";
 import type {
   CreateStoryCutsceneNotificationForPlayersResult,
-  StoryNotificationRepository,
+  StoryNotificationPublisher,
 } from "./storyNotificationContracts.ts";
 import type {
   StorylineEventCandidateRecord,
@@ -22,7 +22,7 @@ export interface RunDueStorylineEventsInput {
   readonly repository: StorylineRepository;
   readonly executionRepository?: StoryEventExecutionRepository;
   readonly effectDependencies: StoryEffectExecutionDependencies;
-  readonly notificationRepository?: StoryNotificationRepository | null;
+  readonly notificationRepository?: StoryNotificationPublisher | null;
 }
 
 export interface StorylineRunnerResult {
@@ -50,7 +50,8 @@ export type StorylineRunnerEventStatus =
 export type StorylineRunnerSkipReason =
   | "manual_trigger"
   | "trigger_not_due"
-  | "execution_in_progress";
+  | "execution_in_progress"
+  | "fx_not_ready";
 
 export interface StorylineRunnerEventResultBase {
   readonly eventId: string;

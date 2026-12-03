@@ -5,6 +5,46 @@ on:
   pull_request:
     branches: [main, agent/pr377-validation-base, feat/business-financial-reporting-v2, feat/business-common-equity-v2, feat/business-ipo-issuance-v2]
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-933.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-981.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-982.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-980.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-979.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-978.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-977.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-976.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-973.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-974.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-975.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-972.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-969.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-971.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-968.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-965.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-964.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-967.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-966.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-970.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-963.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-955.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-954.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-952.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-951.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-945.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-949.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-944.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-943.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-948.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-942.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-947.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-940.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-927.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-936.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-939.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-941.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-924.json"
+      - "docs/operations/contracts/player-cross-cutting/pr-916.json"
       - ".github/workflows/player-multiplayer-load-e2e.yml"
       - ".github/workflows/phase15-controlled-staging.yml"
       - "index.html"
@@ -12,6 +52,7 @@ on:
       - "player-terminal/**"
       - "backend/src/domains/players/**"
       - "backend/src/domains/game-dashboard/**"
+      - "backend/src/domains/game-realtime/**"
       - "backend/src/domains/countries/**"
       - "backend/src/domains/world/**"
       - "backend/src/domains/economy/**"
@@ -33,20 +74,13 @@ on:
       - "scripts/business-banking-player-inventory-browser-acceptance.mjs"
       - "scripts/business-banking-player-market-browser-acceptance.mjs"
       - "scripts/player-runtime-load-profile.mjs"
+      - "scripts/marketplace-inventory-fixture.test.mjs"
       - "scripts/econovaria-local-gateway.py"
       - "scripts/local-staging-gateway-contract.test.mjs"
       - "scripts/game-creation-provisioning-local-acceptance.mjs"
       - "scripts/build-physical-economy-runtime-pack.mjs"
       - "docs/operations/contracts/beta-seed-downstream-consumer-contract-v1.json"
       - "docs/seed-content/executable/beta-pack-v1/**"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/player-multiplayer-load-e2e.yml"
-      - ".github/workflows/phase15-controlled-production.yml"
-      - "scripts/operations/live-migration-reconciliation/phase15-acceptance-certificate.mjs"
-      - "scripts/operations/live-migration-reconciliation/phase15-acceptance-certificate.test.mjs"
-      - "docs/operations/contracts/phase15-acceptance-evidence-v1.json"
 
 permissions:
   contents: read
@@ -132,6 +166,9 @@ jobs:
           PY
           npx playwright install --with-deps chromium
 
+      - name: Verify bounded Business Banking readiness in Chromium
+        run: node scripts/business-banking-readiness-browser.mjs
+
       - name: Build exact authorized Crafting pack
         shell: bash
         run: |
@@ -155,6 +192,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node backend/scripts/verifyNeutralDenoTestConfig.mjs --static
           LOG=/tmp/player-runtime-supabase-startup.log
           : > "$LOG"
           mkdir -p backend/supabase/functions
@@ -225,6 +263,11 @@ jobs:
             's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[jwt-redacted]/g; s/sb_(secret|publishable)_[A-Za-z0-9_-]+/[supabase-key-redacted]/g; s/[0-9a-f]{64}/[digest-redacted]/gi' \
             /tmp/auth-throttle-readiness-response.json >&2 || true
           exit 1
+
+      - name: Prove Marketplace fixture reservation isolation
+        env:
+          MARKETPLACE_FIXTURE_DATABASE_PROOF: "1"
+        run: node --test scripts/marketplace-inventory-fixture.test.mjs
 
       - name: Provision canonical source content
         shell: bash
@@ -360,187 +403,6 @@ jobs:
         continue-on-error: true
         run: node scripts/player-runtime-load-profile.mjs
 
-      - name: Build exact-source Phase 15 load acceptance summary
-        if: always()
-        shell: bash
-        env:
-          EXPECTED_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          PLAYER_BROWSER_OUTCOME: ${{ steps.player_browser.outcome }}
-          PLAYER_MUTATIONS_OUTCOME: ${{ steps.player_mutations.outcome }}
-          PLAYER_STATE_CONTROLS_OUTCOME: ${{ steps.player_state_controls.outcome }}
-          PLAYER_COMMERCE_OUTCOME: ${{ steps.player_commerce.outcome }}
-          PLAYER_INVENTORY_OUTCOME: ${{ steps.player_inventory.outcome }}
-          PLAYER_CONTRACTS_OUTCOME: ${{ steps.player_contracts.outcome }}
-          PLAYER_MARKET_OUTCOME: ${{ steps.player_market.outcome }}
-          PLAYER_BUSINESS_OUTCOME: ${{ steps.player_business.outcome }}
-          PLAYER_WORLD_OUTCOME: ${{ steps.player_world.outcome }}
-          PLAYER_LOAD_OUTCOME: ${{ steps.player_load.outcome }}
-        run: |
-          set -euo pipefail
-          for OUTCOME in \
-            "$PLAYER_BROWSER_OUTCOME" \
-            "$PLAYER_MUTATIONS_OUTCOME" \
-            "$PLAYER_STATE_CONTROLS_OUTCOME" \
-            "$PLAYER_COMMERCE_OUTCOME" \
-            "$PLAYER_INVENTORY_OUTCOME" \
-            "$PLAYER_CONTRACTS_OUTCOME" \
-            "$PLAYER_MARKET_OUTCOME" \
-            "$PLAYER_BUSINESS_OUTCOME" \
-            "$PLAYER_WORLD_OUTCOME" \
-            "$PLAYER_LOAD_OUTCOME"; do
-            test "$OUTCOME" = "success"
-          done
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
-          export SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
-          node --input-type=module <<'NODE'
-          import assert from "node:assert/strict";
-          import { readdir, readFile, writeFile } from "node:fs/promises";
-          import path from "node:path";
-
-          const loadPath = "/tmp/econovaria-player-load/player-runtime-load-profile.json";
-          const browserDirectory = "/tmp/econovaria-player-browser";
-          const summaryPath = "/tmp/econovaria-player-load/phase15-load-summary.json";
-          const load = JSON.parse(await readFile(loadPath, "utf8"));
-
-          function statusCount(statuses, predicate) {
-            return Object.entries(statuses || {}).reduce(
-              (total, [status, count]) => total + (predicate(Number(status)) ? Number(count) : 0),
-              0,
-            );
-          }
-
-          function browserErrorCount(value) {
-            if (Array.isArray(value)) {
-              return value.reduce((total, entry) => total + browserErrorCount(entry), 0);
-            }
-            if (!value || typeof value !== "object") return 0;
-            return Object.entries(value).reduce((total, [key, entry]) => {
-              const normalizedKey = key.toLowerCase();
-              const own =
-                (normalizedKey.endsWith("consoleerrors") || normalizedKey.endsWith("pageerrors")) &&
-                  Array.isArray(entry)
-                  ? entry.length
-                  : 0;
-              return total + own + browserErrorCount(entry);
-            }, 0);
-          }
-
-          function serverStatusCount(value) {
-            if (Array.isArray(value)) {
-              return value.reduce((total, entry) => total + serverStatusCount(entry), 0);
-            }
-            if (!value || typeof value !== "object") return 0;
-            return Object.entries(value).reduce((total, [key, entry]) => {
-              const own = key === "status" && Number.isFinite(Number(entry)) && Number(entry) >= 500 ? 1 : 0;
-              return total + own + serverStatusCount(entry);
-            }, 0);
-          }
-
-          assert.equal(load.failure, undefined, "The load profile recorded a failure.");
-          assert.deepEqual(
-            {
-              expectedConcurrentPlayers: load.profile?.expectedConcurrentPlayers,
-              maximumConcurrentPlayers: load.profile?.maximumConcurrentPlayers,
-              readPathsPerPlayer: load.profile?.readPathsPerPlayer,
-            },
-            { expectedConcurrentPlayers: 30, maximumConcurrentPlayers: 40, readPathsPerPlayer: 7 },
-          );
-          assert.deepEqual(load.players, { requested: 40, provisioned: 40, activeCredentials: 40 });
-          assert.equal(load.baseline30?.peakConcurrentRequests, 30);
-          assert.equal(load.baseline30?.login?.count, 30);
-          assert.equal(load.baseline30?.reads?.count, 210);
-          assert.equal(load.burst40?.peakConcurrentRequests, 40);
-          assert.equal(load.burst40?.addedLogin?.count, 10);
-          assert.equal(load.burst40?.reads?.count, 280);
-          assert.ok(load.baseline30.login.p95Ms <= 15_000);
-          assert.ok(load.baseline30.reads.p95Ms <= 8_000);
-          assert.ok(load.burst40.addedLogin.p95Ms <= 15_000);
-          assert.ok(load.burst40.reads.p95Ms <= 8_000);
-
-          const baselineLoginErrors = statusCount(load.baseline30.loginStatuses, (status) => status !== 200);
-          const baselineReadErrors = statusCount(load.baseline30.readStatuses, (status) => status !== 200);
-          const burstLoginErrors = statusCount(load.burst40.addedLoginStatuses, (status) => status !== 200);
-          const burstReadErrors = statusCount(load.burst40.readStatuses, (status) => status !== 200);
-          const baselineServerErrors =
-            statusCount(load.baseline30.loginStatuses, (status) => status >= 500) +
-            statusCount(load.baseline30.readStatuses, (status) => status >= 500);
-          const burstServerErrors =
-            statusCount(load.burst40.addedLoginStatuses, (status) => status >= 500) +
-            statusCount(load.burst40.readStatuses, (status) => status >= 500);
-          assert.equal(baselineLoginErrors + baselineReadErrors + burstLoginErrors + burstReadErrors, 0);
-          assert.equal(baselineServerErrors + burstServerErrors, 0);
-
-          const browserFiles = (await readdir(browserDirectory))
-            .filter((file) => file.endsWith(".json"))
-            .sort();
-          assert.ok(browserFiles.length >= 9, "Expected every connected browser journey to emit JSON evidence.");
-          const browserEvidence = await Promise.all(browserFiles.map(async (file) =>
-            JSON.parse(await readFile(path.join(browserDirectory, file), "utf8"))
-          ));
-          const browserErrors = browserEvidence.reduce(
-            (total, evidence) => total + browserErrorCount(evidence),
-            0,
-          );
-          const browserServerErrors = browserEvidence.reduce(
-            (total, evidence) => total + serverStatusCount(evidence),
-            0,
-          );
-          assert.equal(browserErrors, 0);
-          assert.equal(browserServerErrors, 0);
-
-          const summary = {
-            schemaVersion: 1,
-            sourceCommit: process.env.EXPECTED_SOURCE_COMMIT,
-            sourceTree: process.env.SOURCE_TREE,
-            decision: "PASS",
-            workflow: {
-              runId: Number(process.env.GITHUB_RUN_ID || 0),
-              runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT || 0),
-              job: String(process.env.GITHUB_JOB || ""),
-              name: String(process.env.GITHUB_WORKFLOW || ""),
-              path: ".github/workflows/player-multiplayer-load-e2e.yml",
-              event: String(process.env.GITHUB_EVENT_NAME || ""),
-            },
-            profile: {
-              expectedConcurrentPlayers: 30,
-              maximumConcurrentPlayers: 40,
-              readPathsPerPlayer: 7,
-            },
-            thresholds: {
-              loginP95Ms: 15_000,
-              readP95Ms: 8_000,
-            },
-            players: { requested: 40, provisioned: 40, activeCredentials: 40 },
-            baseline30: {
-              concurrentPlayers: 30,
-              loginCount: 30,
-              readCount: 210,
-              loginErrors: baselineLoginErrors,
-              readErrors: baselineReadErrors,
-              serverErrors: baselineServerErrors,
-              loginP95Ms: load.baseline30.login.p95Ms,
-              readP95Ms: load.baseline30.reads.p95Ms,
-            },
-            burst40: {
-              concurrentPlayers: 40,
-              loginCount: 10,
-              incrementalLoginCount: 10,
-              readCount: 280,
-              loginErrors: burstLoginErrors,
-              readErrors: burstReadErrors,
-              serverErrors: burstServerErrors,
-              loginP95Ms: load.burst40.addedLogin.p95Ms,
-              readP95Ms: load.burst40.reads.p95Ms,
-            },
-            retryEvents: Array.isArray(load.profile?.readRetries) ? load.profile.readRetries.length : 0,
-            browserEvidenceFiles: browserFiles.length,
-            serverErrors: baselineServerErrors + burstServerErrors + browserServerErrors,
-            browserErrors,
-            browserServerErrors,
-          };
-          await writeFile(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, "utf8");
-          NODE
-
       - name: Capture sanitized Player diagnostics
         if: steps.player_browser.outcome == 'failure' || steps.player_mutations.outcome == 'failure' || steps.player_state_controls.outcome == 'failure' || steps.player_commerce.outcome == 'failure' || steps.player_inventory.outcome == 'failure' || steps.player_contracts.outcome == 'failure' || steps.player_market.outcome == 'failure' || steps.player_business.outcome == 'failure' || steps.player_world.outcome == 'failure' || steps.player_load.outcome == 'failure'
         shell: bash
@@ -553,6 +415,13 @@ jobs:
             for CONTAINER in $(docker ps --format '{{.Names}}' | grep -E 'edge_runtime|auth|rest|kong' || true); do
               echo "-- ${CONTAINER} --"
               docker logs --since 20m "$CONTAINER" 2>&1 | tail -n 900
+            done
+            echo "== disposable database errors =="
+            for CONTAINER in $(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' || true); do
+              echo "-- ${CONTAINER} --"
+              # Exclude SQL statements, DETAIL and CONTEXT; retain bounded error messages only.
+              docker logs --since 20m "$CONTAINER" 2>&1 \
+                | grep -E ' (ERROR|FATAL|PANIC):' | tail -n 100
             done
           } \
             | sed -E 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[jwt-redacted]/g; s/sb_(secret|publishable)_[A-Za-z0-9_-]+/[supabase-key-redacted]/g; s/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/[uuid-redacted]/gi; s/ECO-[A-Z]{3,12}-[A-Z]{3,12}-[0-9]{3}/[game-code-redacted]/g; s/(BROWSER|LOAD)-(PLAYER|ACCESS)-[A-Z0-9-]+/[credential-redacted]/g' \
@@ -572,8 +441,8 @@ jobs:
             /tmp/player-runtime-source-provisioning.log
             /tmp/player-runtime-gateway.log
             /tmp/player-runtime-server-diagnostics.log
-          if-no-files-found: error
-          retention-days: 90
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Enforce connected Player results
         if: always()

@@ -10,8 +10,23 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "ops/loan-purge-production-20261203": false,
+      "ops/recovery-sql-only-20261203": false,
+      "ops/campaign-production-write-20261203": false,
+      "ops/campaign-production-preflight-20261203": false,
+      "fix/econovaria-clean-staging-purge-binding-20261202": false,
+      "fix/econovaria-market-draft-loop-20261202": false,
+      "fix/econovaria-loan-review-forward-20261202": false,
+      "refactor/econovaria-coupling-core-20261202": false,
+      "fix/fx-bootstrap-temporal-provenance": false,
+      "fix/staging-suffix-source-full15-20261126": false,
       "release/production": true,
-      "ops/econovaria-git-native-domain-activation-20260813": false
+      "ops/econovaria-git-native-domain-activation-20260813": false,
+      "ops/staging-runtime-identity-attribution-20261126": false,
+      "ops/staging-runtime-catalog-fixture-20261126": false,
+      "fix/campaign-served-worker-20261126": false,
+      "fix/release-clean-staging-contract-20261203": false,
+      "test/staging-recovery-artifact-verifier-20261126": false
     }
   },
   "functions": {
@@ -51,11 +66,11 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cgiukdjwicykrmtkhudh.supabase.co wss://cgiukdjwicykrmtkhudh.supabase.co https://eecvbssdvarfcykcfrny.supabase.co wss://eecvbssdvarfcykcfrny.supabase.co; img-src 'self' data: blob: https:; media-src 'self'; font-src 'self' data:; form-action 'self' https://cgiukdjwicykrmtkhudh.supabase.co https://eecvbssdvarfcykcfrny.supabase.co; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cgiukdjwicykrmtkhudh.supabase.co wss://cgiukdjwicykrmtkhudh.supabase.co https://hyagywlfurjjscsfxhkr.supabase.co wss://hyagywlfurjjscsfxhkr.supabase.co; img-src 'self' data: blob: https:; media-src 'self'; font-src 'self' data:; form-action 'self' https://cgiukdjwicykrmtkhudh.supabase.co https://hyagywlfurjjscsfxhkr.supabase.co; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests"
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cgiukdjwicykrmtkhudh.supabase.co wss://cgiukdjwicykrmtkhudh.supabase.co https://eecvbssdvarfcykcfrny.supabase.co wss://eecvbssdvarfcykcfrny.supabase.co; img-src 'self' data: blob: https:; media-src 'self'; font-src 'self' data:; form-action 'self' https://cgiukdjwicykrmtkhudh.supabase.co https://eecvbssdvarfcykcfrny.supabase.co; manifest-src 'self'; worker-src 'self' blob:; require-trusted-types-for 'script'; trusted-types econovaria"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cgiukdjwicykrmtkhudh.supabase.co wss://cgiukdjwicykrmtkhudh.supabase.co https://hyagywlfurjjscsfxhkr.supabase.co wss://hyagywlfurjjscsfxhkr.supabase.co; img-src 'self' data: blob: https:; media-src 'self'; font-src 'self' data:; form-action 'self' https://cgiukdjwicykrmtkhudh.supabase.co https://hyagywlfurjjscsfxhkr.supabase.co; manifest-src 'self'; worker-src 'self' blob:; require-trusted-types-for 'script'; trusted-types econovaria"
         },
         {
           "key": "X-Content-Type-Options",

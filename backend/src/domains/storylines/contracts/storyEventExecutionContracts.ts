@@ -27,7 +27,8 @@ export type StoryEventExecutionClaimOutcome =
   | "absent"
   | "acquired"
   | "busy"
-  | "already_resolved";
+  | "already_resolved"
+  | "fx_not_ready";
 
 export interface StoryEventExecutionClaimResult {
   readonly outcome: StoryEventExecutionClaimOutcome;

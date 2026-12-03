@@ -3,6 +3,7 @@ name: Progression Runtime
 on:
   pull_request:
     paths:
+      - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
       - ".github/workflows/progression-runtime-v1.yml"
       - "backend/src/domains/progression/**"
       - "backend/supabase/functions/classroom-api/index.ts"
@@ -50,7 +51,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Check out repository

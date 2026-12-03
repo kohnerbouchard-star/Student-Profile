@@ -11,8 +11,10 @@ export function resolvePurgeRuntimeBinding(
   const bucket = String(r2BucketName || "").trim();
   if (!url || !bucket) throw new Error("runtime_config_missing");
 
-  const projectRef = new URL(url).hostname.split(".")[0] || "unknown";
-  const environmentName = projectRef === "eecvbssdvarfcykcfrny"
+  const projectUrl = new URL(url);
+  const projectRef = projectUrl.hostname.split(".")[0] || "unknown";
+  const environmentName = projectRef === "eecvbssdvarfcykcfrny" ||
+      projectUrl.origin === "https://hyagywlfurjjscsfxhkr.supabase.co"
     ? "staging"
     : projectRef === "cgiukdjwicykrmtkhudh"
     ? "production"

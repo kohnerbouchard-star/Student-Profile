@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "sourceCommit": "24ee06d9c9d633f11a1b758de4f0fbf21b1f6c0a",
+  "project": "cgiukdjwicykrmtkhudh",
+  "slug": "campaign-orchestrator",
+  "entrypoint": "backend/supabase/functions/campaign-orchestrator/index.ts",
+  "importMap": "backend/supabase/functions/campaign-orchestrator/deno.json",
+  "migration": {
+    "path": "backend/supabase/migrations/20261009000000_fence_campaign_effect_acknowledgements_v2.sql",
+    "blob": "d771acae081e6eca262cfe2e7491fc9ba3b9e382",
+    "version": "20261009000000"
+  },
+  "productionBaseline": {
+    "version": 9,
+    "digest": "912716cd35d6641a9f152f5d16c9c3cad58ef730e42aaadda7e7c062650cc735"
+  },
+  "bundles": {
+    "forward": [
+      [
+        "backend/supabase/functions/campaign-orchestrator/index.ts",
+        "3c9f26c534a326ec536ff08c228188256a217a0a"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignProgramProvider.ts",
+        "86779cd0f6b75d48ff33ca795ab9103a0482a5ae"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignProgram.ts",
+        "f4ac88484df7ed8bf20ffba56b44e108889f917c"
+      ],
+      [
+        "backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts",
+        "8edda35bbdea1290b40cc7bc56352c7a66341213"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignEffectPorts.ts",
+        "5333122b4f4a5ccbc7c90709012aa22ac705f87a"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignRuntimeRepository.ts",
+        "d8a04d55927520dad98744ba9e140dd8b1701faa"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/campaignRuntimeRows.ts",
+        "d03ba57e8d71bb92cb4a1a0c48890315a01edab6"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignEffectWorker.ts",
+        "e0b898f19a6bc44f2817a7cc143888a42957ff86"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignScheduler.ts",
+        "b234096008e68c0d32a812d087da58097ca407e7"
+      ],
+      [
+        "backend/supabase/functions/campaign-orchestrator/infrastructure/client.ts",
+        "ffc67651959768d37e603e245e86bea1290ea204"
+      ],
+      [
+        "backend/supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs",
+        "f6d18b802318a415a2e87ea33edb70598f3be674"
+      ],
+      [
+        "backend/supabase/functions/campaign-orchestrator/infrastructure/campaignReadClient.ts",
+        "dafb46c62e78b4865e19f81039b05ade0eeb6bfd"
+      ],
+      [
+        "backend/supabase/functions/campaign-orchestrator/deno.json",
+        "67735cefe8f318ffb9262733097bd690df36dd95"
+      ]
+    ],
+    "rollback": [
+      [
+        "backend/supabase/functions/campaign-orchestrator/index.ts",
+        "3c9f26c534a326ec536ff08c228188256a217a0a"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignProgramProvider.ts",
+        "86779cd0f6b75d48ff33ca795ab9103a0482a5ae"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignProgram.ts",
+        "f4ac88484df7ed8bf20ffba56b44e108889f917c"
+      ],
+      [
+        "backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts",
+        "8edda35bbdea1290b40cc7bc56352c7a66341213"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignEffectPorts.ts",
+        "5333122b4f4a5ccbc7c90709012aa22ac705f87a"
+      ],
+      [
+        "backend/src/domains/campaign/infrastructure/supabaseCampaignRuntimeRepository.ts",
+        "bd2c45270a4cd2cbd43bfa4233b11cb9698c153f"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignEffectWorker.ts",
+        "19f4bd0ce38d2aff23bb4e3c6a1bae0e61c5d285"
+      ],
+      [
+        "backend/src/domains/campaign/services/campaignScheduler.ts",
+        "b234096008e68c0d32a812d087da58097ca407e7"
+      ],
+      [
+        "backend/supabase/functions/campaign-orchestrator/infrastructure/client.ts",
+        "278b4e401b45446cad722ee9b6445810741027d9"
+      ]
+    ]
+  }
+}
