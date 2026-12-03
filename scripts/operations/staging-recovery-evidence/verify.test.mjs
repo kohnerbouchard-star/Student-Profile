@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PROJECT } from '../staging-suffix-apply/control.mjs';
-import { verifyProtectedEvidence } from './protected-transport.mjs';
+import { assertCurrentStagingBinding, verifyProtectedEvidence } from './protected-transport.mjs';
+import { evidenceReceipt, TARGETS } from '../../release-target/contract.mjs';
 import { verifyRecoveryEvidence } from './verify.mjs';
 
 const now = Date.parse('2026-01-02T12:00:00Z');
@@ -352,3 +356,66 @@ test('rejects the superseded integrated suffix digest', () => {
   const legacy = { ...receipt(), batchDigest: 'f8a2597284a29b0274ea4307fd40002750b19a2cbb1c170aaa0b21f4b2896550' };
   assert.throws(() => verifyRecoveryEvidence(pack(legacy), now), denied);
 });
+
+
+test('historical recovery binding is held apart from the current clean target', () => {
+  assert.equal(PROJECT, TARGETS.retiredStaging);
+  assert.notEqual(PROJECT, TARGETS.staging);
+  assert.throws(assertCurrentStagingBinding, /STAGING_RECOVERY_TARGET_REVIEW_REQUIRED/);
+});
+
+test('current clean release evidence cannot be relabeled as a historical recovery receipt', () => {
+  const cleanRelease = evidenceReceipt('staging', {
+    sourceCommit: source, runId: '200', runAttempt: '1', projectRef: TARGETS.staging,
+  }, { ledger: 'synthetic-ledger', schema: 'synthetic-schema' }, now);
+  for (const data of [cleanRelease, { ...receipt(), projectRef: TARGETS.staging }]) {
+    const { request } = protectedFixture('publish', data);
+    assert.throws(() => verifyProtectedEvidence(request), /STAGING_RECOVERY_PUBLICATION_REJECTED/);
+  }
+});
+
+for (const mode of ['publish', 'preflight']) {
+  test(`stale-target ${mode} CLI rejects before provenance access or receipt output`, () => {
+    const root = fileURLToPath(new URL('../../../', import.meta.url));
+    const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+    assert.equal(head.status, 0);
+    const sha = head.stdout.trim();
+    const directory = mkdtempSync(join(tmpdir(), 'recovery-target-fixture-'));
+    try {
+      const bin = join(directory, 'bin');
+      mkdirSync(bin);
+      const marker = join(directory, 'api-called');
+      writeFileSync(join(bin, 'gh'), '#!' + process.execPath + '\n' +
+        "require('node:fs').appendFileSync(process.env.FIXTURE_GH_MARKER, 'called\\n');" +
+        'process.stdout.write(JSON.stringify({sha:process.env.GITHUB_SHA}));\n', { mode: 0o700 });
+      const event = join(directory, 'event.json');
+      const inputs = {
+        source_sha: sha, record_authorized: 'true', verify_authorized: 'true',
+        recovery_receipt: '{"privateFixture":"PRIVATE_CUSTODY_SENTINEL"}',
+        recovery_run: '200', recovery_artifact: '300', recovery_artifact_digest: 'sha256:' + 'd'.repeat(64),
+        replay_run: '202', rehearsal_run: '203', rehearsal_artifact: '301',
+      };
+      writeFileSync(event, JSON.stringify({ inputs }));
+      const result = spawnSync(process.execPath, [
+        fileURLToPath(new URL('./protected-transport.mjs', import.meta.url)), mode,
+      ], {
+        cwd: root, encoding: 'utf8', timeout: 10000,
+        env: {
+          PATH: bin + delimiter + process.env.PATH, NODE_DISABLE_COMPILE_CACHE: '1',
+          GITHUB_REPOSITORY: 'kohnerbouchard-star/Student-Profile', GITHUB_REPOSITORY_ID: '100',
+          GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
+          GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '201', GITHUB_SHA: sha,
+          GITHUB_EVENT_PATH: event, RUNNER_TEMP: directory, FIXTURE_GH_MARKER: marker,
+        },
+      });
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr.trim(), 'PROTECTED_STAGING_RECOVERY_REJECTED');
+      assert.equal(existsSync(marker), false, 'Stale target must reject before GitHub provenance access');
+      assert.equal(existsSync(join(directory, 'staging-reviewed-recovery', 'recovery.json')), false);
+      assert.equal((result.stdout + result.stderr).includes('PRIVATE_CUSTODY_SENTINEL'), false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+}

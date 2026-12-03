@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadBatch, PROJECT, sha256, validateReceipts } from '../staging-suffix-apply/control.mjs';
 import { readEvidenceJson, requireRecoveryArtifactBinding, verifyRecoveryEvidence, verifyRecoveryPublication } from './verify.mjs';
+import { TARGETS } from '../../release-target/contract.mjs';
 
 const repository = 'kohnerbouchard-star/Student-Profile';
 const productionProjectRef = 'cgiukdjwicykrmtkhudh';
@@ -132,7 +133,15 @@ export function verifyProtectedEvidence({ mode, env, event, head, api, qualifica
   return { status: 'EVIDENCE_VERIFIED_APPLY_HELD', fenceVerified: false, applyAuthorized: false };
 }
 
+// Historical suffix receipts are not authority for the current protected target.
+// Reject stale bindings before reading receipt inputs or requesting provenance.
+export function assertCurrentStagingBinding() {
+  assert(PROJECT === TARGETS.staging && PROJECT !== TARGETS.retiredStaging &&
+    PROJECT !== TARGETS.production, 'STAGING_RECOVERY_TARGET_REVIEW_REQUIRED');
+}
+
 async function main() {
+  assertCurrentStagingBinding();
   const mode = process.argv[2];
   const env = process.env;
   const eventBytes = await readFile(env.GITHUB_EVENT_PATH);
