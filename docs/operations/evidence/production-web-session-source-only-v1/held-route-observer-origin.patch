@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/production-web-session-route-observer.yml b/.github/workflows/production-web-session-route-observer.yml
-index 22ede366..dc71828d 100644
+index 22ede366d507e14a4e293722d15ec3ea3c4c64a0..dc71828dfb675aaa603783a652350c0f3b13c207 100644
 --- a/.github/workflows/production-web-session-route-observer.yml
 +++ b/.github/workflows/production-web-session-route-observer.yml
 @@ -24 +24 @@ env:

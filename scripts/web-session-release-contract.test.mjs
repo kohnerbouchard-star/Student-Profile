@@ -267,7 +267,7 @@ test("automatic route probe correction stays inert and exact-main-locked", () =>
   assert.equal(held.path, ".github/workflows/production-web-session-route-observer.yml");
   assert.equal(execFileSync("git", ["hash-object", held.path], { cwd: ROOT, encoding: "utf8" }).trim(), held.reviewedMainBlob);
   assert.equal(createHash("sha256").update(read(held.patchPath)).digest("hex"), held.patchSha256);
-  assert.equal(read(held.patchPath), execFileSync("git", ["diff", "--unified=0", review.sourceMain, review.preservedSourceHead, "--", held.path], { cwd: ROOT, encoding: "utf8" }));
+  assert.equal(read(held.patchPath), execFileSync("git", ["diff", "--full-index", "--unified=0", review.sourceMain, review.preservedSourceHead, "--", held.path], { cwd: ROOT, encoding: "utf8" }));
   assert.equal(createHash("sha256").update(read(held.path)).digest("hex"), held.reviewedMainSha256);
   const original = execFileSync("git", ["show", `${review.preservedSourceHead}:${held.path}`], { cwd: ROOT });
   assert.equal(createHash("sha256").update(original).digest("hex"), held.preservedProposalSha256);

@@ -704,7 +704,7 @@
   "heldRouteObserver": {
     "path": ".github/workflows/production-web-session-route-observer.yml",
     "patchPath": "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch",
-    "patchSha256": "9871e34ac5739ed0cc7b4a5650e29a7983e762fd7f5e95b4bdc9121a2dafd1d6",
+    "patchSha256": "670ad197ad3bcc4a848119c5b1c729e41f3c62c47c3261f44c0052aa28ac5833",
     "reviewedMainBlob": "22ede366d507e14a4e293722d15ec3ea3c4c64a0",
     "preservedProposalBlob": "dc71828dfb675aaa603783a652350c0f3b13c207",
     "reviewedMainSha256": "da30e2ee7a501fb4b1478a78efe1fee5ccfc7ec40396895f9c42ec3192d64c93",
