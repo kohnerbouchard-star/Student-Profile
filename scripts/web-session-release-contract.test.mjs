@@ -256,7 +256,7 @@ test("source-only origin preparation preserves the exact held active release pac
 test("automatic route probe correction stays inert and exact-main-locked", () => {
   const record = JSON.parse(read("docs/operations/evidence/production-web-session-source-only-v1/disposition.json"));
   const review = record.currentMainReview;
-  assert.equal(review.sourceMain, "b6ffd2c3d57d47f54e0cf5520736ef3d07d03969");
+  assert.equal(review.sourceMain, "9e836247fb0d420ac6295273cf5a5f2ece4b8df2");
   assert.equal(review.automaticRouteProbeChanged, false);
   for (const item of review.packetFiles) {
     assert.equal(execFileSync("git", ["hash-object", item.path], { cwd: ROOT, encoding: "utf8" }).trim(), item.gitBlobSha);
