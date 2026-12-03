@@ -152,6 +152,90 @@ Deno.test("busy Story execution is skipped without applying side effects", async
   assertEquals(cashWrites, 0);
 });
 
+Deno.test("a real FX deferral skips all mixed Story writes and resumes without waiting", async () => {
+  let outcome: "missing" | "infrastructure" | "ready" = "missing";
+  const executionRepository = new class extends InMemoryStoryEventExecutionRepository {
+    override async claim(input: Parameters<InMemoryStoryEventExecutionRepository["claim"]>[0]) {
+      if (input.storylineEventId === "event-fx" && outcome === "infrastructure") {
+        throw new Error("FX connection unavailable.");
+      }
+      if (input.storylineEventId === "event-fx" && outcome === "missing" && input.executionPlan) {
+        return {
+          outcome: "fx_not_ready" as const,
+          claimId: null,
+          leaseToken: null,
+          leaseExpiresAt: null,
+          effectiveAt: input.effectiveAt,
+          effectiveMarketTick: input.effectiveMarketTick,
+          attemptCount: 0,
+          executionPlan: input.executionPlan,
+          resolutionId: null,
+        };
+      }
+      return await super.claim(input);
+    }
+  }();
+  const ordinary = candidate();
+  const fxCandidate: StorylineEventCandidateRecord = {
+    ...ordinary,
+    id: "event-fx",
+    eventKey: "fx-readiness",
+    playerRules: ordinary.playerRules.map((rule) => ({
+      ...rule,
+      effects: [
+        ...(rule.effects as JsonObject[]),
+        { type: "currency_volatility", payload: { adjustmentsBasisPoints: { NRC: 100 } } },
+      ],
+    })),
+  };
+  const repository = new class extends FakeStorylineRepository {
+    override async listUnresolvedActiveStorylineEvents() {
+      return [fxCandidate, ordinary];
+    }
+  }();
+  const writes: string[] = [];
+  const run = () => runDueStorylineEvents({
+    gameSessionId: "game-1",
+    now: "2026-08-13T00:01:00.000Z",
+    currentMarketTick: 41,
+    playerContexts: [player("player-1", "NORTHREACH")],
+    repository: repository as never,
+    executionRepository,
+    effectDependencies: {
+      ledger: {
+        async recordCashAdjustment(input) { writes.push(input.storylineEventId); return { id: "cash" }; },
+      },
+      policies: { async upsertPolicy() { return {}; } },
+      flags: { async setStoryFlag(input) { writes.push(input.sourceStoryEventId); return {}; } },
+      impacts: { async createPlayerImpact(input) { writes.push(input.storylineEventId); return {}; } },
+      currency: { async applyCurrencyVolatility(input) { writes.push(input.storylineEventId); return {}; } },
+    },
+  });
+
+  const held = await run();
+  assertEquals(held.events[0], {
+    status: "skipped",
+    eventId: "event-fx",
+    eventKey: "fx-readiness",
+    triggerType: "elapsed_time",
+    reason: "fx_not_ready",
+  });
+  assertEquals(held.events[1]?.status, "resolved");
+  assertEquals(writes.includes("event-fx"), false);
+  assertEquals(executionRepository.readClaim("game-1", "event-fx"), null);
+
+  outcome = "infrastructure";
+  const failed = await run();
+  assertEquals(failed.events[0]?.status, "failed");
+  assertEquals(writes.includes("event-fx"), false);
+
+  outcome = "ready";
+  const resumed = await run();
+  assertEquals(resumed.events[0]?.status, "resolved");
+  assertEquals(writes.includes("event-fx"), true);
+  assertEquals(executionRepository.readClaim("game-1", "event-fx")?.attemptCount, 1);
+});
+
 class FakeStorylineRepository {
   legacyResolutionCalls = 0;
 

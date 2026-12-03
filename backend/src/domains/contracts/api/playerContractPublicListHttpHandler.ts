@@ -16,11 +16,7 @@ import {
   readPlayerSessionTokenFromRequest,
   resolveActivePlayerSession,
 } from "../../players/index.ts";
-import type {
-  ContractRepository,
-  GameSessionContractRecord,
-} from "../contracts/contractRepositoryContracts.ts";
-import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
+import { type ContractRepository, ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
   type PublicPlayerContractListResponseBody,
   toPublicPlayerContractListItemDto,

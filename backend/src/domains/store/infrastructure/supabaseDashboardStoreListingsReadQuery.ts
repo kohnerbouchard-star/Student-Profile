@@ -1,6 +1,11 @@
 import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import type { StoreItemDto } from "../contracts/storeCatalogContracts.ts";
-import type { DashboardStoreListingsReadQuery } from "../dashboardReadModel.ts";
+import {
+  type DashboardStoreListingsReadQuery,
+  DashboardStoreListingsReadError,
+} from "../dashboardListingsContract.ts";
+
+export { DashboardStoreListingsReadError };
 
 interface StoreItemRow {
   readonly id: string;
@@ -35,13 +40,6 @@ const STORE_ITEM_SELECT = [
   "created_at",
   "updated_at",
 ].join(",");
-
-export class DashboardStoreListingsReadError extends Error {
-  constructor() {
-    super("Dashboard Store listings could not be loaded.");
-    this.name = "DashboardStoreListingsReadError";
-  }
-}
 
 export class SupabaseDashboardStoreListingsReadQuery
   implements DashboardStoreListingsReadQuery {
