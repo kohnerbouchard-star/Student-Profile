@@ -27,7 +27,8 @@
       "fix/campaign-served-worker-20261126": false,
       "fix/release-clean-staging-contract-20261203": false,
       "test/staging-recovery-artifact-verifier-20261126": false,
-      "refactor/story-retire-default-resolution": false
+      "refactor/story-retire-default-resolution": false,
+      "fix/purger-error-boundary-20261117": false
     }
   },
   "functions": {
