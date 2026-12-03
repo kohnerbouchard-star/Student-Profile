@@ -1,0 +1,33 @@
+diff --git a/.github/workflows/production-web-session-release.yml b/.github/workflows/production-web-session-release.yml
+index 3707d58f..9e5e8e51 100644
+--- a/.github/workflows/production-web-session-release.yml
++++ b/.github/workflows/production-web-session-release.yml
+@@ -17,0 +18 @@ on:
++      - "scripts/production-web-session-release-orchestrator.test.mjs"
+@@ -45 +46 @@ env:
+-  PRODUCTION_ORIGIN: https://econovaria.vercel.app
++  PRODUCTION_ORIGIN: https://www.econovaria.com
+diff --git a/docs/operations/evidence/production-web-session-recovery-v1.json b/docs/operations/evidence/production-web-session-recovery-v1.json
+index f2b86aa5..a7288ad8 100644
+--- a/docs/operations/evidence/production-web-session-recovery-v1.json
++++ b/docs/operations/evidence/production-web-session-recovery-v1.json
+@@ -13 +13 @@
+-  "productionOrigin": "https://econovaria.vercel.app",
++  "productionOrigin": "https://www.econovaria.com",
+diff --git a/docs/operations/release-requests/production-web-session-release-v1.json b/docs/operations/release-requests/production-web-session-release-v1.json
+index dc2543cc..5e577f8f 100644
+--- a/docs/operations/release-requests/production-web-session-release-v1.json
++++ b/docs/operations/release-requests/production-web-session-release-v1.json
+@@ -11 +11 @@
+-  "productionOrigin": "https://econovaria.vercel.app",
++  "productionOrigin": "https://www.econovaria.com",
+diff --git a/scripts/production-web-session-release-orchestrator.test.mjs b/scripts/production-web-session-release-orchestrator.test.mjs
+index e1f358f3..2e2ad0b8 100644
+--- a/scripts/production-web-session-release-orchestrator.test.mjs
++++ b/scripts/production-web-session-release-orchestrator.test.mjs
+@@ -36 +36 @@ test("release request is repository-owned, bounded, and approval-gated", () => {
+-  assert.equal(request.productionOrigin, "https://econovaria.vercel.app");
++  assert.equal(request.productionOrigin, "https://www.econovaria.com");
+@@ -49,0 +50,2 @@ test("orchestrator starts from a merged release request without copied workflow
++  assert.match(workflow, /PRODUCTION_ORIGIN:\s*https:\/\/www\.econovaria\.com/u);
++  assert.doesNotMatch(workflow, /PRODUCTION_ORIGIN:\s*https:\/\/econovaria\.vercel\.app/u);

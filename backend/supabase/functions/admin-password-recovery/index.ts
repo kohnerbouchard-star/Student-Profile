@@ -1,3 +1,5 @@
+import { recoveryDestination } from "./returnTarget.ts";
+
 const MAX_FORM_BYTES = 2_048;
 const MAX_AUTH_RESPONSE_BYTES = 64 * 1_024;
 const CHALLENGE_TTL_SECONDS = 10 * 60;
@@ -5,7 +7,6 @@ const CHALLENGE_COOKIE = "__Host-econovaria_recovery_challenge";
 const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{16,256}$/u;
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const JWT_PATTERN = /^[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,12288}\.[A-Za-z0-9_-]{8,4096}$/u;
-const PRODUCTION_RESET_URL = "https://econovaria.vercel.app/auth/reset-password.html";
 const FUNCTION_PATH = "/functions/v1/admin-password-recovery";
 
 Deno.serve(handleAdminPasswordRecoveryRequest);
@@ -13,6 +14,8 @@ Deno.serve(handleAdminPasswordRecoveryRequest);
 interface RecoveryRuntimeConfig {
   readonly supabaseUrl: string;
   readonly publishableKey: string;
+  readonly resetUrl: string;
+  readonly signInUrl: string;
 }
 
 export async function handleAdminPasswordRecoveryRequest(
@@ -66,7 +69,7 @@ function renderConfirmation(request: Request): Response {
         <input type="hidden" name="challenge" value="${challenge}">
         <button type="submit">Continue to Password Reset</button>
       </form>
-      <a class="back" href="https://econovaria.vercel.app/?mode=admin" rel="noreferrer">Return to administrator sign-in</a>
+      ${signInLink(runtime.signInUrl)}
     </section>
   </main>
 </body>
@@ -156,7 +159,7 @@ async function consumeRecoveryRequest(request: Request): Promise<Response> {
     return recoveryFailure();
   }
 
-  const redirect = new URL(PRODUCTION_RESET_URL);
+  const redirect = new URL(runtime.resetUrl);
   redirect.hash = new URLSearchParams({
     access_token: accessToken,
     type: "recovery",
@@ -215,7 +218,12 @@ function readRuntimeConfig(): RecoveryRuntimeConfig | null {
       parsed.hash ||
       !publishableKey
     ) return null;
-    return { supabaseUrl: parsed.origin, publishableKey };
+    if (parsed.username || parsed.password || parsed.port) return null;
+    const destination = recoveryDestination(
+      parsed.origin,
+      Deno.env.get("ECONOVARIA_BROWSER_ORIGIN"),
+    );
+    return destination ? { supabaseUrl: parsed.origin, publishableKey, ...destination } : null;
   } catch {
     return null;
   }
@@ -269,6 +277,10 @@ function escapeHtml(value: string): string {
     .replace(/'/gu, "&#39;");
 }
 
+function signInLink(url: string | undefined): string {
+  return url ? `<a class="back" href="${escapeHtml(url)}" rel="noreferrer">Return to administrator sign-in</a>` : "";
+}
+
 function errorPage(title: string, message: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -285,7 +297,7 @@ function errorPage(title: string, message: string): string {
       <span class="kicker">Econovaria account security</span>
       <h1 id="error-title">${escapeHtml(title)}</h1>
       <p>${escapeHtml(message)}</p>
-      <a class="back" href="https://econovaria.vercel.app/?mode=admin" rel="noreferrer">Return to administrator sign-in</a>
+      ${signInLink(readRuntimeConfig()?.signInUrl)}
     </section>
   </main>
 </body>
