@@ -34,8 +34,11 @@ Dedicated ready/loading/unsupported resource states retain their authority.
   Chromium 147. All external requests are blocked. Optional failures preserve entry
   and Banking navigation; core 401 produces the existing signed-out waiting state
   and core 503 an error, with no authenticated Dashboard or retained terminal data.
-- Root checks require the regenerated architecture inventory to be committed;
-  no audit checks or thresholds are weakened.
+- Root npm test passes on the committed union with main edd76e93, including the
+  regenerated architecture inventory and exact currency assembly guard.
+- Financial/finite-source/actual-PR authority guards: 106 pass. No checks, source
+  readers, allowlist scopes or thresholds are weakened.
+- Final implementation/verification source: 8a401175 (documentation receipt follows).
 
 ## No-live-change receipt and merge order
 
