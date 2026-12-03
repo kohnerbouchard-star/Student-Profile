@@ -1,0 +1,2143 @@
+{
+  "base": "9df2064d6835b64ab9f7a3bde19ed1da5356cded",
+  "sourceHead": "0b588696afee0766f3a2e08ffbfd884bcb1397a5",
+  "derivation": "Current main pull_request branch/event/path filters evaluated against complete PR1003 scope: 47 families, 73 active job tuples, 10 guarded job definitions (one guarded matrix has two environments). No active matrices. Closed-only Branch Hygiene excluded; CodeQL external. Preserve ordered PR998 required/critical identities and extend for actual triggered jobs. No workflow, verifier, gate, deployment or secret changes.",
+  "pairs": [
+    {
+      "workflow": ".github/workflows/admin-browser-e2e.yml",
+      "workflowName": "Admin Browser E2E",
+      "job": "rendered-admin",
+      "checkName": "Rendered Admin browser and secure mutation journey",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-business-supervision.yml",
+      "workflowName": "Admin Business Supervision",
+      "job": "source",
+      "checkName": "admin-business-supervision-source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-business-supervision.yml",
+      "workflowName": "Admin Business Supervision",
+      "job": "database",
+      "checkName": "admin-business-supervision-database",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-business-supervision.yml",
+      "workflowName": "Admin Business Supervision",
+      "job": "browser",
+      "checkName": "admin-business-supervision-browser",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
+      "workflowName": "Admin Game Lifecycle Controls",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
+      "workflowName": "Admin Game Lifecycle Controls",
+      "job": "native-v2",
+      "checkName": "Game lifecycle V2 contracts and browser acceptance",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-game-session-controls.yml",
+      "workflowName": "Admin Game Session Controls",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-shell-smoke.yml",
+      "workflowName": "Admin Shell Smoke",
+      "job": "admin-shell-smoke",
+      "checkName": "admin-shell-smoke",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-v2-attendance.yml",
+      "workflowName": "Admin V2 Attendance",
+      "job": "focused",
+      "checkName": "focused",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-v2-banking.yml",
+      "workflowName": "Admin V2 Banking",
+      "job": "banking-v2",
+      "checkName": "Banking V2 contracts and browser smoke",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-v2-crafting.yml",
+      "workflowName": "Admin V2 Crafting",
+      "job": "crafting-v2",
+      "checkName": "Crafting V2 contracts and browser smoke",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/admin-v2-market.yml",
+      "workflowName": "Admin V2 Market",
+      "job": "market-v2",
+      "checkName": "Market V2 contracts and browser smoke",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/backend-typecheck.yml",
+      "workflowName": "Backend Typecheck",
+      "job": "backend-typecheck",
+      "checkName": "backend-typecheck",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/backup-restore-contract.yml",
+      "workflowName": "Backup and Restore Contract",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/banking-fx-clearing-v1.yml",
+      "workflowName": "banking-fx-clearing-v1",
+      "job": "certify",
+      "checkName": "Certify Banking FX clearing source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/banking-fx-clearing-v1.yml",
+      "workflowName": "banking-fx-clearing-v1",
+      "job": "database-acceptance",
+      "checkName": "Verify Banking FX database acceptance",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/banking-fx-clearing-v1.yml",
+      "workflowName": "banking-fx-clearing-v1",
+      "job": "chromium-acceptance",
+      "checkName": "Verify Banking FX Chromium acceptance",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/beta-e2e-pilot.yml",
+      "workflowName": "Beta Pilot Contract",
+      "job": "contract",
+      "checkName": "contract",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/beta-security-contract.yml",
+      "workflowName": "Beta Security Contract",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-banking-runtime.yml",
+      "workflowName": "Business Banking Runtime",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-multicurrency-treasury-v1.yml",
+      "workflowName": "business-multicurrency-treasury-v1",
+      "job": "source-contract",
+      "checkName": "Verify C4 source, public contracts, and retained application boundaries",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-multicurrency-treasury-v1.yml",
+      "workflowName": "business-multicurrency-treasury-v1",
+      "job": "disposable-database",
+      "checkName": "Verify C4 database, replay, isolation, rollback, and concurrency",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-multicurrency-treasury-v1.yml",
+      "workflowName": "business-multicurrency-treasury-v1",
+      "job": "player-browser",
+      "checkName": "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-cutover-authority",
+      "checkName": "Verify Player Store cutover and retained authorities",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-backend-store-runtime",
+      "checkName": "Verify public Store, seller projection, capabilities, rates, and Edge roots",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-database-settlement",
+      "checkName": "Verify serial settlement, ordering races, and two-game isolation",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-database-replay",
+      "checkName": "Replay complete database twice and lint at warning level",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-player-terminal-and-chromium",
+      "checkName": "Verify standalone Player Terminal and full Chromium suite",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-cutover-v2.yml",
+      "workflowName": "Business Player Store Cutover V2",
+      "job": "verify-connected-player-store",
+      "checkName": "Verify connected Buyer and seller Store journey in two games",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-fx-final-v2.yml",
+      "workflowName": "business-player-store-fx-final-v2",
+      "job": "source-contract",
+      "checkName": "business-player-store-fx-final-v2-source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-fx-final-v2.yml",
+      "workflowName": "business-player-store-fx-final-v2",
+      "job": "disposable-database",
+      "checkName": "business-player-store-fx-final-v2-database",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-fx-final-v2.yml",
+      "workflowName": "business-player-store-fx-final-v2",
+      "job": "player-browser",
+      "checkName": "business-player-store-fx-final-v2-player-browser",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-player-store-fx-final-v2.yml",
+      "workflowName": "business-player-store-fx-final-v2",
+      "job": "connected-two-browser",
+      "checkName": "business-player-store-fx-final-v2-connected",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "workflowName": "Business Store Atomic Settlement V2",
+      "job": "verify-settlement-authority",
+      "checkName": "Verify atomic settlement authority and retained Store phases",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "workflowName": "Business Store Atomic Settlement V2",
+      "job": "verify-database-settlement",
+      "checkName": "Verify database settlement, rollback, races, and isolation",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "workflowName": "Business Store Atomic Settlement V2",
+      "job": "verify-database-replay",
+      "checkName": "Replay complete database twice and lint",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "workflowName": "Business Store Atomic Settlement V2",
+      "job": "verify-retained-economic-runtime",
+      "checkName": "Verify retained Business, Store, Inventory, Backend, and Edge runtime",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "workflowName": "Business Store Atomic Settlement V2",
+      "job": "verify-player-terminal-and-chromium",
+      "checkName": "Verify retained Player Terminal and Chromium",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-sales-convergence-v2.yml",
+      "workflowName": "business-store-sales-convergence-v2",
+      "job": "source-contract",
+      "checkName": "business-store-sales-convergence-v2-source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-sales-convergence-v2.yml",
+      "workflowName": "business-store-sales-convergence-v2",
+      "job": "disposable-database",
+      "checkName": "business-store-sales-convergence-v2-database",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-sales-convergence-v2.yml",
+      "workflowName": "business-store-sales-convergence-v2",
+      "job": "worker-contract",
+      "checkName": "business-store-sales-convergence-v2-worker",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/business-store-sales-convergence-v2.yml",
+      "workflowName": "business-store-sales-convergence-v2",
+      "job": "player-admin-contract",
+      "checkName": "business-store-sales-convergence-v2-player-admin",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+      "workflowName": "Required Game Market Timezone",
+      "job": "apply-and-validate",
+      "checkName": "apply-and-validate",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/crafting-item-runtime.yml",
+      "workflowName": "Crafting Item Runtime",
+      "job": "permanent-runtime",
+      "checkName": "permanent-runtime",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/database-replay.yml",
+      "workflowName": "Database Replay",
+      "job": "replay",
+      "checkName": "replay",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/edge-function-inventory.yml",
+      "workflowName": "Edge Function Inventory",
+      "job": "static-contract",
+      "checkName": "Validate canonical inventory contract",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/exchange-calendar-runtime-v1.yml",
+      "workflowName": "Exchange Calendar Runtime",
+      "job": "validate",
+      "checkName": "Validate exchange calendar runtime",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/incident-readiness.yml",
+      "workflowName": "Incident Readiness",
+      "job": "incident-readiness",
+      "checkName": "Incident readiness contract",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/legacy-runtime-retirement-audit.yml",
+      "workflowName": "Legacy Runtime Retirement Audit",
+      "job": "audit",
+      "checkName": "audit",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/loan-review-transition-qualification.yml",
+      "workflowName": "Loan Review Transition Qualification",
+      "job": "loan-review",
+      "checkName": "Loan Review Transition Qualification",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/observability-performance.yml",
+      "workflowName": "Observability and Performance",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/password-reset-transition-qualification.yml",
+      "workflowName": "Password Reset Transition Qualification",
+      "job": "password-reset",
+      "checkName": "Password Reset Transition Qualification",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/player-multiplayer-load-e2e.yml",
+      "workflowName": "Player Multiplayer and Load E2E",
+      "job": "connected-player-runtime",
+      "checkName": "Two-browser Player journey, secure mutations, and 30-40 Player load",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/player-terminal-verify.yml",
+      "workflowName": "Player Terminal Verify",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-runtime-promotion-contract.yml",
+      "workflowName": "Production Runtime Promotion Contract",
+      "job": "verify",
+      "checkName": "Verify production promotion remains fail-closed",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-web-session-hotfix.yml",
+      "workflowName": "Web Session Recovery Candidate",
+      "job": "validate-and-package",
+      "checkName": "Validate and package immutable web-session source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-web-session-release.yml",
+      "workflowName": "Production Web Session Release Orchestrator",
+      "job": "validate-and-package",
+      "checkName": "Validate release request and package immutable source",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/progression-runtime-v1.yml",
+      "workflowName": "Progression Runtime",
+      "job": "verify",
+      "checkName": "verify",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/ref-014-settings-qualification.yml",
+      "workflowName": "REF-014 Settings Qualification",
+      "job": "settings-lifecycle",
+      "checkName": "settings-lifecycle",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-artifact-build.yml",
+      "workflowName": "Release Artifact Build",
+      "job": "contract-tests",
+      "checkName": "Release platform contract tests",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-integrity.yml",
+      "workflowName": "Release Integrity",
+      "job": "static-integrity",
+      "checkName": "Verify static release integrity",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-promote.yml",
+      "workflowName": "Release Promote Exact Artifacts",
+      "job": "contract-tests",
+      "checkName": "Promotion contract tests",
+      "condition": "github.event_name == 'pull_request'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/repository-quality.yml",
+      "workflowName": "Repository Quality",
+      "job": "quality",
+      "checkName": "quality",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/runtime-interaction-wiring.yml",
+      "workflowName": "Runtime Interaction Wiring",
+      "job": "trace-runtime-controls",
+      "checkName": "trace-runtime-controls",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/runtime-stabilization-onboarding.yml",
+      "workflowName": "Runtime Stabilization Onboarding",
+      "job": "contracts",
+      "checkName": "Runtime and request contracts",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/runtime-stabilization-onboarding.yml",
+      "workflowName": "Runtime Stabilization Onboarding",
+      "job": "local-functions",
+      "checkName": "Local custom-auth Edge Functions reachability",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/runtime-stabilization-onboarding.yml",
+      "workflowName": "Runtime Stabilization Onboarding",
+      "job": "two-player-onboarding",
+      "checkName": "Two-Player Arrival onboarding",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/seed-executable-beta-pack.yml",
+      "workflowName": "Seed Executable Beta Pack",
+      "job": "verify-bounded-pack",
+      "checkName": "Verify bounded pack and repository contracts",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/seed-executable-beta-pack.yml",
+      "workflowName": "Seed Executable Beta Pack",
+      "job": "verify-transactional-release",
+      "checkName": "Verify transactional import, replay, rollback, and isolation",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/staging-golden-five-contract.yml",
+      "workflowName": "Staging Golden Five Contract",
+      "job": "contract",
+      "checkName": "contract",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/staging-readiness-preflight.yml",
+      "workflowName": "Staging Readiness Preflight",
+      "job": "validator-tests",
+      "checkName": "Validator tests",
+      "condition": "",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/supply-chain-security.yml",
+      "workflowName": "Supply Chain Security",
+      "job": "dependency-review",
+      "checkName": "dependency-review",
+      "condition": "github.event_name == 'pull_request'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/supply-chain-security.yml",
+      "workflowName": "Supply Chain Security",
+      "job": "verify-and-attest",
+      "checkName": "verify-and-attest",
+      "condition": "",
+      "matrix": null
+    }
+  ],
+  "skipped": [
+    {
+      "workflow": ".github/workflows/database-replay.yml",
+      "workflowName": "Database Replay",
+      "job": "live-shaped-rehearsal",
+      "checkName": "Rehearse ${{ matrix.environment }}-shaped forward migration convergence",
+      "condition": "false && (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+      "matrix": {
+        "include": [
+          {
+            "environment": "staging",
+            "expected_project_ref": "eecvbssdvarfcykcfrny"
+          },
+          {
+            "environment": "production",
+            "expected_project_ref": "cgiukdjwicykrmtkhudh"
+          }
+        ]
+      }
+    },
+    {
+      "workflow": ".github/workflows/edge-function-inventory.yml",
+      "workflowName": "Edge Function Inventory",
+      "job": "live-attestation",
+      "checkName": "Attest staging and production inventory",
+      "condition": "github.event_name == 'workflow_dispatch'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-web-session-hotfix.yml",
+      "workflowName": "Web Session Recovery Candidate",
+      "job": "deploy-staging-candidate",
+      "checkName": "Deploy and verify staging candidate",
+      "condition": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-web-session-release.yml",
+      "workflowName": "Production Web Session Release Orchestrator",
+      "job": "deploy-staging",
+      "checkName": "Deploy and verify staging candidate",
+      "condition": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/production-web-session-release.yml",
+      "workflowName": "Production Web Session Release Orchestrator",
+      "job": "deploy-and-verify-production",
+      "checkName": "Approve, deploy, and verify production",
+      "condition": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-artifact-build.yml",
+      "workflowName": "Release Artifact Build",
+      "job": "build-once",
+      "checkName": "Build immutable release set",
+      "condition": "github.event_name == 'workflow_dispatch'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-integrity.yml",
+      "workflowName": "Release Integrity",
+      "job": "live-parity",
+      "checkName": "Inspect staging and production parity read-only",
+      "condition": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/release-promote.yml",
+      "workflowName": "Release Promote Exact Artifacts",
+      "job": "authorize-promotion",
+      "checkName": "Verify and authorize unchanged artifacts",
+      "condition": "github.event_name == 'workflow_dispatch'",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/seed-executable-beta-pack.yml",
+      "workflowName": "Seed Executable Beta Pack",
+      "job": "connected-isolated-staging",
+      "checkName": "Execute connected isolated-staging release and rollback",
+      "condition": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.run_connected_staging == true",
+      "matrix": null
+    },
+    {
+      "workflow": ".github/workflows/staging-readiness-preflight.yml",
+      "workflowName": "Staging Readiness Preflight",
+      "job": "staging-preflight",
+      "checkName": "Fail-closed staging evidence check",
+      "condition": "github.event_name == 'workflow_dispatch'",
+      "matrix": null
+    }
+  ],
+  "reconciliation": {
+    "base": "edd76e93d47c53aa064802a91ab6b806ea48d702",
+    "priorHead": "c12dd13230b7005df61afacfd0283aa9aaacaccc",
+    "note": "Normal integration after merged PR1068; prior and current main identities retained; fresh exact-head CI mandatory."
+  },
+  "reconciliationHistory": [
+    {
+      "base": "a61559cff558f7071d1a3569c8e1364ba539d832",
+      "date": "2026-12-03",
+      "note": "Prior pairs are historical provenance. Original required/critical identities plus current-main PR1075 identities retained; complete final-head hosted CI required. No workflow or verifier changes."
+    }
+  ],
+  "postStoryReview": {
+    "base": "087db7322551097e552d0465dab80ce91d5e23f5",
+    "previousHead": "3d028fe2a976ec0b5214e90526e8e329ebcfbcf5",
+    "candidatePaths": [
+      "backend/supabase/functions/game-data-purger/index.ts",
+      "docs/operations/contracts/player-cross-cutting/pr-1003.json",
+      "docs/operations/evidence/purger-error-boundary-v1/ci-contract.json",
+      "docs/operations/evidence/purger-error-boundary-v1/scope.md",
+      "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+      "package.json",
+      "scripts/login-storage-allowlist.test.mjs",
+      "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+      "scripts/purger-error-boundary.test.mjs",
+      "vercel.json"
+    ],
+    "matcher": "Conservative fnmatch path matching; possible extra matches retained for review.",
+    "events": [
+      {
+        "path": ".github/workflows/admin-browser-e2e.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "rendered-admin",
+            "name": "Rendered Admin browser and secure mutation journey",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-business-supervision.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source",
+            "name": "admin-business-supervision-source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "database",
+            "name": "admin-business-supervision-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "browser",
+            "name": "admin-business-supervision-browser",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "native-v2",
+            "name": "Game lifecycle V2 contracts and browser acceptance",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "native-v2",
+            "name": "Game lifecycle V2 contracts and browser acceptance",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-game-session-controls.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-shell-smoke.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "admin-shell-smoke",
+            "name": "admin-shell-smoke",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-shell-smoke.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "admin-shell-smoke",
+            "name": "admin-shell-smoke",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-attendance.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "focused",
+            "name": "focused",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-banking.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "banking-v2",
+            "name": "Banking V2 contracts and browser smoke",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-crafting.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "crafting-v2",
+            "name": "Crafting V2 contracts and browser smoke",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-local-launcher-browser.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "synthetic-local-launcher",
+            "name": "Verify Admin V2 through the local npm launcher",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-market.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "market-v2",
+            "name": "Market V2 contracts and browser smoke",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-production-cutover.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "Verify Admin V2 cutover contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "production",
+            "name": "Build, verify, and switch production Admin to V2",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/admin-v2-production-cutover.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "Verify Admin V2 cutover contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "production",
+            "name": "Build, verify, and switch production Admin to V2",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/backend-typecheck.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "backend-typecheck",
+            "name": "backend-typecheck",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/backend-typecheck.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "backend-typecheck",
+            "name": "backend-typecheck",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/backup-restore-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/backup-restore-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/banking-fx-clearing-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "certify",
+            "name": "Certify Banking FX clearing source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "database-acceptance",
+            "name": "Verify Banking FX database acceptance",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "chromium-acceptance",
+            "name": "Verify Banking FX Chromium acceptance",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/beta-e2e-pilot.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/beta-e2e-pilot.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/beta-security-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/beta-security-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/branch-hygiene.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "delete-retired-head",
+            "name": "delete-retired-head",
+            "if": "github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != github.event.repository.default_branch",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-banking-runtime.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-banking-runtime.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-multicurrency-treasury-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "name": "Verify C4 source, public contracts, and retained application boundaries",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "name": "Verify C4 database, replay, isolation, rollback, and concurrency",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-browser",
+            "name": "Verify C4 Player exact-money, accessibility, desktop, and mobile Chromium",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-player-store-cutover-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify-cutover-authority",
+            "name": "Verify Player Store cutover and retained authorities",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-backend-store-runtime",
+            "name": "Verify public Store, seller projection, capabilities, rates, and Edge roots",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-settlement",
+            "name": "Verify serial settlement, ordering races, and two-game isolation",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-replay",
+            "name": "Replay complete database twice and lint at warning level",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-player-terminal-and-chromium",
+            "name": "Verify standalone Player Terminal and full Chromium suite",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-connected-player-store",
+            "name": "Verify connected Buyer and seller Store journey in two games",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-player-store-cutover-v2.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify-cutover-authority",
+            "name": "Verify Player Store cutover and retained authorities",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-backend-store-runtime",
+            "name": "Verify public Store, seller projection, capabilities, rates, and Edge roots",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-settlement",
+            "name": "Verify serial settlement, ordering races, and two-game isolation",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-replay",
+            "name": "Replay complete database twice and lint at warning level",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-player-terminal-and-chromium",
+            "name": "Verify standalone Player Terminal and full Chromium suite",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-connected-player-store",
+            "name": "Verify connected Buyer and seller Store journey in two games",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-player-store-fx-final-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "name": "business-player-store-fx-final-v2-source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "name": "business-player-store-fx-final-v2-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-browser",
+            "name": "business-player-store-fx-final-v2-player-browser",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "connected-two-browser",
+            "name": "business-player-store-fx-final-v2-connected",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-store-atomic-settlement-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify-settlement-authority",
+            "name": "Verify atomic settlement authority and retained Store phases",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-settlement",
+            "name": "Verify database settlement, rollback, races, and isolation",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-replay",
+            "name": "Replay complete database twice and lint",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-retained-economic-runtime",
+            "name": "Verify retained Business, Store, Inventory, Backend, and Edge runtime",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-player-terminal-and-chromium",
+            "name": "Verify retained Player Terminal and Chromium",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-store-atomic-settlement-v2.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify-settlement-authority",
+            "name": "Verify atomic settlement authority and retained Store phases",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-settlement",
+            "name": "Verify database settlement, rollback, races, and isolation",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-database-replay",
+            "name": "Replay complete database twice and lint",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-retained-economic-runtime",
+            "name": "Verify retained Business, Store, Inventory, Backend, and Edge runtime",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-player-terminal-and-chromium",
+            "name": "Verify retained Player Terminal and Chromium",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/business-store-sales-convergence-v2.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "source-contract",
+            "name": "business-store-sales-convergence-v2-source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "disposable-database",
+            "name": "business-store-sales-convergence-v2-database",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "worker-contract",
+            "name": "business-store-sales-convergence-v2-worker",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "player-admin-contract",
+            "name": "business-store-sales-convergence-v2-player-admin",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "apply-and-validate",
+            "name": "apply-and-validate",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "apply-and-validate",
+            "name": "apply-and-validate",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/crafting-item-runtime.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "permanent-runtime",
+            "name": "permanent-runtime",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/database-replay.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "replay",
+            "name": "replay",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-shaped-rehearsal",
+            "name": "Rehearse ${{ matrix.environment }}-shaped forward migration convergence",
+            "if": "false && (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+            "environment": "${{ matrix.environment }}"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/database-replay.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "replay",
+            "name": "replay",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-shaped-rehearsal",
+            "name": "Rehearse ${{ matrix.environment }}-shaped forward migration convergence",
+            "if": "false && (github.event_name == 'push' && github.ref == 'refs/heads/main')",
+            "environment": "${{ matrix.environment }}"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/econovaria-custom-domain-activation.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/econovaria-custom-domain-activation.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/edge-function-inventory-converge.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "staging",
+            "name": "Converge staging Edge Function inventory",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "production",
+            "name": "Converge production Edge Function inventory",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/edge-function-inventory.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "name": "Validate canonical inventory contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-attestation",
+            "name": "Attest staging and production inventory",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/exchange-calendar-runtime-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "validate",
+            "name": "Validate exchange calendar runtime",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/fx-temporal-cutover-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "disposable-postgres",
+            "name": "FX temporal disposable PostgreSQL qualification",
+            "if": "github.event.pull_request.number == 1005 && github.event.pull_request.head.ref == 'fix/fx-bootstrap-temporal-provenance' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == true",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/incident-readiness.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "incident-readiness",
+            "name": "Incident readiness contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/incident-readiness.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "incident-readiness",
+            "name": "Incident readiness contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/legacy-runtime-retirement-audit.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "audit",
+            "name": "audit",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/legacy-runtime-retirement-audit.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "audit",
+            "name": "audit",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/loan-review-transition-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "loan-review",
+            "name": "Loan Review Transition Qualification",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/observability-performance.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/observability-performance.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/password-reset-transition-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "password-reset",
+            "name": "Password Reset Transition Qualification",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/player-multiplayer-load-e2e.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "connected-player-runtime",
+            "name": "Two-browser Player journey, secure mutations, and 30-40 Player load",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/player-terminal-verify.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/production-git-release.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "name": "Validate tokenless production release contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-evidence",
+            "name": "Capture exact staging live parity evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "production-evidence",
+            "name": "Capture exact production live parity evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          },
+          {
+            "id": "enforce-parity",
+            "name": "Enforce exact bounded live parity",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          },
+          {
+            "id": "publish-release-branch",
+            "name": "Publish parity-verified source to release/production",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/production-git-release.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "name": "Validate tokenless production release contract",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-evidence",
+            "name": "Capture exact staging live parity evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "production-evidence",
+            "name": "Capture exact production live parity evidence",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          },
+          {
+            "id": "enforce-parity",
+            "name": "Enforce exact bounded live parity",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          },
+          {
+            "id": "publish-release-branch",
+            "name": "Publish parity-verified source to release/production",
+            "if": "github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/production-runtime-promotion-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "Verify production promotion remains fail-closed",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/production-web-session-hotfix.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "validate-and-package",
+            "name": "Validate and package immutable web-session source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "deploy-staging-candidate",
+            "name": "Deploy and verify staging candidate",
+            "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/production-web-session-release.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "validate-and-package",
+            "name": "Validate release request and package immutable source",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "deploy-staging",
+            "name": "Deploy and verify staging candidate",
+            "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            "environment": "staging"
+          },
+          {
+            "id": "deploy-and-verify-production",
+            "name": "Approve, deploy, and verify production",
+            "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/progression-runtime-v1.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify",
+            "name": "verify",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/ref-014-settings-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "settings-lifecycle",
+            "name": "settings-lifecycle",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/release-artifact-build.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract-tests",
+            "name": "Release platform contract tests",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "build-once",
+            "name": "Build immutable release set",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/release-integrity.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-integrity",
+            "name": "Verify static release integrity",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-parity",
+            "name": "Inspect staging and production parity read-only",
+            "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/release-integrity.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-integrity",
+            "name": "Verify static release integrity",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "live-parity",
+            "name": "Inspect staging and production parity read-only",
+            "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
+            "environment": "production"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/release-promote.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract-tests",
+            "name": "Promotion contract tests",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "authorize-promotion",
+            "name": "Verify and authorize unchanged artifacts",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": "${{ inputs.target_environment }}"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/repository-quality.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "quality",
+            "name": "quality",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/repository-quality.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "quality",
+            "name": "quality",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/roster-connected-e2e.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "paired-roster",
+            "name": "Paired-source disposable roster integration (not hosted capacity)",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/runtime-interaction-wiring.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "trace-runtime-controls",
+            "name": "trace-runtime-controls",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/runtime-interaction-wiring.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "trace-runtime-controls",
+            "name": "trace-runtime-controls",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/runtime-stabilization-onboarding.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contracts",
+            "name": "Runtime and request contracts",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "local-functions",
+            "name": "Local custom-auth Edge Functions reachability",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "two-player-onboarding",
+            "name": "Two-Player Arrival onboarding",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/seed-executable-beta-pack.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "verify-bounded-pack",
+            "name": "Verify bounded pack and repository contracts",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "verify-transactional-release",
+            "name": "Verify transactional import, replay, rollback, and isolation",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "connected-isolated-staging",
+            "name": "Execute connected isolated-staging release and rollback",
+            "if": "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.run_connected_staging == true",
+            "environment": "staging"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/staging-golden-five-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/staging-readiness-preflight.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "validator-tests",
+            "name": "Validator tests",
+            "if": null,
+            "environment": null
+          },
+          {
+            "id": "staging-preflight",
+            "name": "Fail-closed staging evidence check",
+            "if": "github.event_name == 'workflow_dispatch'",
+            "environment": "staging"
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/staging-suffix-source-qualification.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "qualify",
+            "name": "qualify",
+            "if": "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository",
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/supply-chain-security.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "dependency-review",
+            "name": "dependency-review",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-and-attest",
+            "name": "verify-and-attest",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/supply-chain-security.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "dependency-review",
+            "name": "dependency-review",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-and-attest",
+            "name": "verify-and-attest",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/vercel-deployment-contract.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/vercel-deployment-contract.yml",
+        "event": "push",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "contract",
+            "name": "contract",
+            "if": null,
+            "environment": null
+          }
+        ]
+      },
+      {
+        "path": ".github/workflows/vercel-git-production-verify.yml",
+        "event": "pull_request",
+        "branch": "main",
+        "jobs": [
+          {
+            "id": "static-contract",
+            "name": "Validate Vercel Git verification contract",
+            "if": "github.event_name == 'pull_request'",
+            "environment": null
+          },
+          {
+            "id": "verify-production",
+            "name": "Verify Vercel Git production deployment",
+            "if": "github.event_name == 'repository_dispatch' && github.event.client_payload.environment == 'production'",
+            "environment": null
+          }
+        ]
+      }
+    ],
+    "directOriginalBranchPushMatches": 0,
+    "workflowsEqualMain": true,
+    "releaseSourceEqualMain": true,
+    "StorySourceEqualMain": true,
+    "purgerAndRegressionBytesEqualPreviousHead": true,
+    "onlyVercelDelta": "existing original-branch false entry",
+    "priorReleaseCancellation": {
+      "runId": 47060042224,
+      "jobs": 0,
+      "disposition": "Historical cancellation; qualify new head with merged PR1082 concurrency rather than rerunning old source."
+    },
+    "localFocusedCases": 82,
+    "hostedQualification": "PENDING_NEW_HEAD",
+    "purgeArmed": false,
+    "purgeExecuted": false,
+    "hostedSettingsChanged": false,
+    "localNativeBindingCases": 4,
+    "backendCoreTypecheck": "PASS",
+    "aggregateEdgeTypecheck": "BLOCKED_FROZEN_SDK_ESMSH_CONNECTION_REFUSED",
+    "rootNpmTest": "PASS",
+    "purgerDenoFormat": "PASS",
+    "backendSmoke": "BLOCKED_FROZEN_SDK_ESMSH_CONNECTION_REFUSED"
+  }
+}
