@@ -286,6 +286,7 @@
     "Validate Vercel Git verification contract",
     "Certify Banking FX clearing source",
     "Verify Banking FX database acceptance",
-    "Verify Banking FX Chromium acceptance"
+    "Verify Banking FX Chromium acceptance",
+    "player-terminal-verify"
   ]
 }

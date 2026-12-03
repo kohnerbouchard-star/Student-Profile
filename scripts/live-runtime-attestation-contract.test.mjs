@@ -74,14 +74,42 @@ test("Vercel promotion uses an unaliased staged production deployment", () => {
   assert.doesNotMatch(workflow, /vercel\s+--prod(?![\s\S]*--skip-domain)/u);
 });
 
+const boundSupabaseOrigins = ["cgiukdjwicykrmtkhudh", "hyagywlfurjjscsfxhkr"]
+  .flatMap((ref) => [`https://${ref}.supabase.co`, `wss://${ref}.supabase.co`]).sort();
+const browserPolicies = vercelConfig.headers.flatMap((rule) => rule.headers)
+  .filter((header) => /^content-security-policy(?:-report-only)?$/iu.test(header.key));
+
+function assertBoundSupabaseOrigins(policies) {
+  assert.equal(policies.length, 2, "Both enforcing and report-only CSP must be checked.");
+  for (const policy of policies) {
+    const origins = [...new Set(policy.value.split(/[;\s]+/u)
+      .filter((token) => /supabase\.co/iu.test(token)))].sort();
+    assert.deepEqual(origins, boundSupabaseOrigins,
+      `${policy.key} must permit only exact production and clean-staging HTTPS/WSS origins.`);
+  }
+}
+
 test("CSP permits only the two explicitly bound Supabase projects", () => {
-  const serialized = JSON.stringify(vercelConfig.headers);
-  assert.doesNotMatch(serialized, /\*\.supabase\.co/u);
-  for (const projectRef of [
-    "cgiukdjwicykrmtkhudh",
-    "eecvbssdvarfcykcfrny",
-  ]) {
-    assert.match(serialized, new RegExp(`${projectRef}\\.supabase\\.co`, "u"));
+  assertBoundSupabaseOrigins(browserPolicies);
+});
+
+test("both CSP variants reject retired, unrelated, wildcard and lookalike Supabase targets", () => {
+  for (const index of [0, 1]) {
+    for (const wrong of [
+      "https://eecvbssdvarfcykcfrny.supabase.co",
+      "https://aaaaaaaaaaaaaaaaaaaa.supabase.co",
+      "https://*.supabase.co",
+      "https://hyagywlfurjjscsfxhkr.supabase.co.attacker.invalid",
+    ]) {
+      const policies = structuredClone(browserPolicies);
+      policies[index].value = policies[index].value.replace(
+        "https://hyagywlfurjjscsfxhkr.supabase.co", wrong,
+      );
+      assert.throws(() => assertBoundSupabaseOrigins(policies), assert.AssertionError);
+    }
+    const policies = structuredClone(browserPolicies);
+    policies[index].value += " https://eecvbssdvarfcykcfrny.supabase.co";
+    assert.throws(() => assertBoundSupabaseOrigins(policies), assert.AssertionError);
   }
 });
 
