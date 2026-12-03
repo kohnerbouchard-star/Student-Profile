@@ -1,0 +1,47 @@
+# Dashboard optional panel isolation
+
+Item: DASHBOARD-OPTIONAL-PANELS-001.
+Status: IMPLEMENTED_NOT_MERGED. Source-only; no live fix or release claim.
+
+Only Dashboard Store listing and Contracts convenience reads are isolated.
+A failed read returns bounded optionalPanels availability metadata; empty arrays
+under an unavailable panel are explicitly unconfirmed. Successful empty reads
+retain the existing healthy response shape. Every healthy snapshot and query-trace
+golden remains unchanged.
+
+Game/session/ownership, cash, stock holdings, orders, trades, inventory/purchase
+reads and market reads retain their original fail-closed behavior. Optional reads
+also propagate 401/403 authorization failures. No permissions, identifiers, routes,
+economic writes or database definitions change.
+
+The Player projection retains previously loaded dedicated route data when a
+Dashboard convenience read fails. Counts and inventory estimates become unknown,
+and Contracts guidance reports unavailable until its dedicated read succeeds.
+Dedicated ready/loading/unsupported resource states retain their authority.
+
+## Verification
+
+- New frontend regressions failed on the predecessor and pass on the candidate.
+- Native Deno repository and authenticated HTTP suite: 64 pass; financial snapshot
+  hashes and exact scoped query traces remain unchanged.
+- 50 focused frontend normalization/readiness characterization checks pass.
+- Full Player verification and full backend typecheck (28 Edge roots) pass.
+- Backend smoke passes.
+- Mounted real adapter/shell desktop/mobile qualification is recorded below when
+  completed. All fixture requests are confined to the isolated loopback origin.
+- Root checks require the regenerated architecture inventory to be committed;
+  no audit checks or thresholds are weakened.
+
+## No-live-change receipt and merge order
+
+No hosted settings, credentials, databases, deployments, emails, password flows,
+branch protection or release/production changes. The feature branch opts out of
+Vercel deployment. No live mutations or authenticated production sessions used.
+
+Merge dependency: #1082 must land first so vercel.json source changes no longer
+trigger the retired automatic production domain-activation workflow. Normally
+integrate actual main and rerun exact-head qualification before merge; this draft
+does not contain or duplicate that release patch.
+
+Protected staging validation and release authorization remain separate. Banking
+money precision and the existing #735/#1077 ownership are outside this patch.

@@ -89,11 +89,11 @@ export class SupabasePlayerGameDashboardRepository
       holdings,
       orders,
       trades,
-      storeListings,
+      storePanel,
       inventory,
       purchases,
       marketNews,
-      playerContracts,
+      contractsPanel,
     ] = await Promise.all([
       this.readGameSession(input.gameSessionId),
       this.dependencies.stockMarketOpenStateReadRepository.read(input.gameSessionId, this.now()),
@@ -104,17 +104,17 @@ export class SupabasePlayerGameDashboardRepository
       this.readStockHoldings(input.gameSessionId),
       this.readStockOrders(input),
       this.readStockTrades(input),
-      this.readStoreListings(input.gameSessionId),
+      readOptionalPanel(() => this.readStoreListings(input.gameSessionId), []),
       this.readInventory(input),
       this.readRecentPurchases(input),
       this.readMarketNews(input.gameSessionId),
-      this.dependencies.playerContractsReadQuery.read({
+      readOptionalPanel(() => this.dependencies.playerContractsReadQuery.read({
         gameSessionId: input.gameSessionId,
         playerId: input.playerId,
-      }),
+      }), { available: [], progress: [] }),
     ]);
 
-    return projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings, inventory, purchases, marketNews, playerContracts });
+    return projectDashboardPanels({ input, gameSession, marketOpen, publicMarket, players, countryByPlayerId, financialBalances, holdings, orders, trades, storeListings: storePanel.value, inventory, purchases, marketNews, playerContracts: contractsPanel.value, optionalPanels: { store: storePanel.state, contracts: contractsPanel.state } });
   }
 
   private async readGameSession(
@@ -330,5 +330,21 @@ export class SupabasePlayerGameDashboardRepository
     }
 
     return (response.data ?? []) as StockMarketEventRow[];
+  }
+}
+
+
+// Only the two convenience reads enter this boundary. Game/session/financial
+// reads remain in the rejecting Promise.all, and authorization errors propagate.
+async function readOptionalPanel<T>(read: () => Promise<T>, unavailable: T): Promise<{
+  readonly state: "ready" | "unavailable"; readonly value: T;
+}> {
+  try {
+    return { state: "ready", value: await read() };
+  } catch (error) {
+    const status = error && typeof error === "object" && "status" in error
+      ? error.status : null;
+    if (status === 401 || status === 403) throw error;
+    return { state: "unavailable", value: unavailable };
   }
 }

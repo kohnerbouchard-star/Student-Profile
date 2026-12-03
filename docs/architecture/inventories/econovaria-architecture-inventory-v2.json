@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1666,
+    "sourceFiles": 1667,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 83,
@@ -211,7 +211,7 @@
         "infrastructure",
         "realtime"
       ],
-      "sourceFiles": 32,
+      "sourceFiles": 33,
       "publicBoundaryFiles": []
     },
     {
@@ -937,7 +937,7 @@
         "target": "../../store/purchaseHistoryTypes.ts"
       },
       {
-        "consumer": "backend/src/domains/game-dashboard/infrastructure/supabasePlayerGameDashboardRepository.test.ts",
+        "consumer": "backend/src/domains/game-dashboard/infrastructure/dashboardRepositoryOptionalPanels.test.ts",
         "ownerDomain": "game-dashboard",
         "importedDomain": "store",
         "target": "../../store/dashboardReadModel.ts"
