@@ -1,8 +1,8 @@
+import "./dashboardRepositoryOptionalPanels.test.ts";
 import "./dashboardRepositoryProjection.test.ts";
 import "./dashboardRepositoryValuation.test.ts";
 import { PlayerGameDashboardError } from "../contracts/playerGameDashboardContracts.ts";
 import { StockMarketReadError } from "../../stocks/index.ts";
-import { DashboardStoreListingsReadError } from "../../store/dashboardReadModel.ts";
 import {
   countries,
   equal,
@@ -310,7 +310,7 @@ Deno.test("dashboard validates authoritative positions game and currency before 
   }
 });
 
-Deno.test("dashboard translates Stock and Store errors but preserves unknown error identity", async () => {
+Deno.test("dashboard translates core Stock errors and preserves unknown core error identity", async () => {
   for (
     const [code, expected] of [[
       "game_session_not_found",
@@ -335,20 +335,10 @@ Deno.test("dashboard translates Stock and Store errors but preserves unknown err
       409,
     ]);
   }
-  const s = setup();
-  s.dependencies.storeListingsReadQuery.read = async () => {
-    throw new DashboardStoreListingsReadError();
-  };
-  const error = await failure(s.read);
-  ok(
-    error instanceof PlayerGameDashboardError,
-    "Expected translated Store error",
-  );
-  equal([error.code, error.status], ["game_dashboard_read_failed", 500]);
   for (
     const repository of Object.keys(
       setup().dependencies,
-    ) as (keyof PlayerGameDashboardReadDependencies)[]
+    ).filter((key) => !["storeListingsReadQuery", "playerContractsReadQuery"].includes(key)) as (keyof PlayerGameDashboardReadDependencies)[]
   ) {
     const s = setup();
     const original = new Error(`Unknown ${repository}`);

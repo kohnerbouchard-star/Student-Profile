@@ -339,3 +339,15 @@ test("PR1058 captured-staging source verification retains an exact nonproduction
   assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/);
   assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/);
 });
+
+test("Dashboard optional panels PR 1083 binds exact source and denies live/migration authority", async () => {
+  const manifestPath = authorityPathForPullRequest(1083);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1083, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, manifest.allowedPaths.length);
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1082 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...manifest.allowedPaths, "backend/supabase/migrations/20261203000000_unreviewed.sql"] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+  }
+});
