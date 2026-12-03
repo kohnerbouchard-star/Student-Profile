@@ -1,0 +1,86 @@
+name: Campaign Production Cutover
+run-name: Campaign ${{ inputs.operation || 'source contract' }}
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/campaign-production-cutover.yml'
+      - 'scripts/operations/campaign-cutover/**'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Qualify bundles first; apply only in an approved Campaign window.
+        required: true
+        default: qualify-bundles
+        type: choice
+        options:
+          - qualify-bundles
+          - apply-campaign
+      qualification_run_id:
+        description: Successful qualify-bundles run ID on the same main commit; required for apply.
+        required: false
+        type: string
+      confirmation:
+        description: For apply only, type CAMPAIGN 20261009000000 PRODUCTION.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: campaign-production-preflight
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+      - name: Verify exact source and reversible bundle inputs without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/operations/campaign-cutover/run-cutover.sh
+          node --check scripts/operations/campaign-cutover/verify-receipt.mjs
+          node scripts/operations/campaign-cutover/materialize-worker.mjs forward "$RUNNER_TEMP/campaign-forward"
+          node scripts/operations/campaign-cutover/materialize-worker.mjs rollback "$RUNNER_TEMP/campaign-rollback"
+  campaign:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    env:
+      PRODUCTION_PROJECT_REF: cgiukdjwicykrmtkhudh
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/scripts/release-integrity-v2/certs/supabase-ca-bundle.crt
+      CAMPAIGN_CONFIRM: ${{ inputs.confirmation }}
+      QUALIFICATION_RUN_ID: ${{ inputs.qualification_run_id }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CAMPAIGN_OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+      - name: Qualify or apply the exact Campaign cutover
+        shell: bash
+        run: bash scripts/operations/campaign-cutover/run-cutover.sh "$CAMPAIGN_OPERATION"

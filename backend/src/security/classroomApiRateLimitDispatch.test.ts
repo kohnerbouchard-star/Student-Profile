@@ -88,6 +88,12 @@ Deno.test("both Player composition roots forward the authenticated Inventory con
 
     assertEquals(
       normalized.includes(
+        "const crafting = dispatchPlayerCraftingRoute(request, url.pathname, { createServiceClient }); if (crafting) return crafting; const playerInventoryRoute = readPlayerInventoryRoutePath(url.pathname);",
+      ),
+      true,
+    );
+    assertEquals(
+      normalized.includes(
         '"inventoryRedemption", (applicationContext) => handlePlayerInventoryRedemptionRequest( request, playerInventoryRedemptionRoute, { createServiceClient }, applicationContext, )',
       ),
       true,

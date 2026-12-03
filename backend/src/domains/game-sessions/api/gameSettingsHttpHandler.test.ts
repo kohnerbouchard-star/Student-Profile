@@ -68,6 +68,28 @@ Deno.test("Staff/Classroom settings PATCH preserves reviewed context identity af
   assertPrivateBody(body, contexts[0]);
 });
 
+Deno.test("settings PATCH returns a non-retryable timezone validation error before writing", async () => {
+  const serviceClient = ownedGameClient([], ownedGameRow());
+  const response = await handleGameSettingsRequest(
+    request("PATCH", { stockMarketWindow: { timezone: "Invalid/Timezone" } }),
+    GAME_ID,
+    {
+      ...dependencies([], [], serviceClient),
+      updateSettings: undefined,
+    },
+  );
+
+  assertEquals(response.status, 400);
+  assertEquals(await response.json(), {
+    ok: false,
+    error: {
+      code: "invalid_stock_market_timezone",
+      message: "stockMarketWindow.timezone is required and must be a valid IANA timezone.",
+      retryable: false,
+    },
+  });
+});
+
 Deno.test("Staff/Classroom settings GET forwards one context and strips the ownership row", async () => {
   const calls: unknown[] = [];
   const contexts: GameSessionsStaffApplicationContext[] = [];

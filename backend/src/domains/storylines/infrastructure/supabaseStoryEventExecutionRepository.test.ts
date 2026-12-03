@@ -6,7 +6,7 @@ declare const Deno: {
 
 Deno.test("Story execution repository parses acquired claim", async () => {
   const client = new FakeRpcClient({
-    claim_story_event_execution_v1: [{
+    claim_story_event_execution_with_fx_gate_v1: [{
       claim_outcome: "acquired",
       claim_id: "claim-1",
       lease_token: "lease-1",
@@ -39,7 +39,7 @@ Deno.test("Story execution repository parses acquired claim", async () => {
     executionPlan: { version: 1, effects: [] },
     resolutionId: null,
   });
-  assertEquals(client.calls[0]?.functionName, "claim_story_event_execution_v1");
+  assertEquals(client.calls[0]?.functionName, "claim_story_event_execution_with_fx_gate_v1");
   assertEquals(client.calls[0]?.args?.p_lease_seconds, 120);
 });
 
@@ -85,7 +85,7 @@ Deno.test("Story execution repository parses retryable failure and finalize", as
 
 Deno.test("Story execution repository rejects incomplete acquired claim", async () => {
   const repository = new SupabaseStoryEventExecutionRepository(new FakeRpcClient({
-    claim_story_event_execution_v1: [{
+    claim_story_event_execution_with_fx_gate_v1: [{
       claim_outcome: "acquired",
       claim_id: "claim-1",
       lease_token: null,
@@ -107,6 +107,38 @@ Deno.test("Story execution repository rejects incomplete acquired claim", async 
       executionPlan: {},
     }),
     "acquired claim is incomplete.",
+  );
+});
+
+Deno.test("Story execution repository accepts deferred FX only without a lease", async () => {
+  const input = {
+    gameSessionId: "game-1",
+    storylineEventId: "event-1",
+    effectiveAt: "2026-08-13T00:00:00.000Z",
+    effectiveMarketTick: 42,
+    executionPlan: null,
+  };
+  const deferred = {
+    claim_outcome: "fx_not_ready",
+    claim_id: "claim-1",
+    lease_token: null,
+    lease_expires_at: null,
+    effective_at: input.effectiveAt,
+    effective_market_tick: 42,
+    attempt_count: 1,
+    execution_plan: {},
+    resolution_id: null,
+  };
+  const genuine = new SupabaseStoryEventExecutionRepository(new FakeRpcClient({
+    claim_story_event_execution_with_fx_gate_v1: [deferred],
+  }));
+  assertEquals((await genuine.claim(input)).outcome, "fx_not_ready");
+  const unexpected = new SupabaseStoryEventExecutionRepository(new FakeRpcClient({
+    claim_story_event_execution_with_fx_gate_v1: [{ ...deferred, lease_token: "unexpected" }],
+  }));
+  await assertRejects(
+    () => unexpected.claim(input),
+    "deferred FX claim must not return an active lease or resolution.",
   );
 });
 

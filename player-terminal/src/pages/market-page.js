@@ -154,7 +154,7 @@ export function renderMarketPage(data, ui, config) {
         ${sessionStatus !== "OPEN" ? `<p class="player-terminal-inline-empty">${sessionStatus === "CLOSED" ? "The Stock market is closed." : "Market status unavailable. Refresh before starting a trade review."}</p>` : ""}
         <div class="player-terminal-order-estimate"><span>Authoritative funding</span><small>${bankingFxUnavailable ? "Canonical Banking FX account data is unavailable; trading is disabled." : "Only canonical Checking accounts are eligible. Foreign-currency accounts are converted through Banking FX; allocation amounts below are target amounts in the Stock listing currency."}</small></div>
 
-        <form data-player-form="market-buy" data-player-market-order-form="buy-quote" data-endpoint="marketOrder">
+        <form data-player-form="market-buy" data-player-market-order-form="buy-quote" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
           <input type="hidden" name="action" value="create_buy_quote" />
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
           <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />
@@ -178,7 +178,7 @@ export function renderMarketPage(data, ui, config) {
           <button class="player-terminal-primary-button" type="submit"${buyDisabled ? " disabled" : ""}>${icon("send")} Create exact quote</button>
         </form>
 
-        <form data-player-form="market-sell" data-player-market-order-form="sell-review" data-endpoint="marketOrder">
+        <form data-player-form="market-sell" data-player-market-order-form="sell-review" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
           <input type="hidden" name="action" value="settle_sell" />
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
           <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />

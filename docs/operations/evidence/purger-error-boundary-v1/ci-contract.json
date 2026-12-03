@@ -680,5 +680,10 @@
       "condition": "github.event_name == 'workflow_dispatch'",
       "matrix": null
     }
-  ]
+  ],
+  "reconciliation": {
+    "base": "a61559cff558f7071d1a3569c8e1364ba539d832",
+    "date": "2026-12-03",
+    "note": "Prior pairs are historical provenance. Original required/critical identities plus current-main PR1075 identities retained; complete final-head hosted CI required. No workflow or verifier changes."
+  }
 }

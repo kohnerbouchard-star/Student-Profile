@@ -11,9 +11,7 @@ import {
   NOW,
   ok,
   order,
-  query,
   rejects,
-  reservation,
   type Row,
   scope,
 } from "./marketplaceRepositoryRowFixtures.ts";

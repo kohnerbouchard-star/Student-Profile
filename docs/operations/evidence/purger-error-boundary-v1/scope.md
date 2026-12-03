@@ -60,3 +60,10 @@ passed authority, database, worker and browser jobs, but source job
 change. The exact 23-file formatting command passes; purger runtime-binding
 tests pass 3/3 and error/storage regressions pass 8/8. Fresh hosted source
 qualification remains required.
+
+
+## 2026-12-03 main reconciliation
+
+Normal merge of exact main a61559cff558f7071d1a3569c8e1364ba539d832 preserves current purge runtime binding and every original diagnostic/storage regression byte. Roadmap history is additive. Prior and current main PR1075 required/critical identities are retained in order; only a branch-specific preview opt-out is added. Roster source pins must name the complete resulting source carrier. Historical hosted evidence above does not qualify this union; fresh CI remains required. No workflow/verifier, SQL, grants, deployment, or live configuration changes.
+
+Local reconciled verification: Node22 root npm test passed; backend typecheck:all passed including all 28 Edge roots; 26 focused/authority tests and four native purge runtime-binding tests passed. Full backend smoke is running separately; no result assumed. Branch opt-out regression checks only this additional exact false key and retains every prior assertion.

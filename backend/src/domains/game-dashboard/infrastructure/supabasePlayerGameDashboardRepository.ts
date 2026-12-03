@@ -25,8 +25,7 @@ import {
 import {
   DashboardStoreListingsReadError,
   type DashboardStoreListingsReadQuery,
-  type StoreItemDto,
-} from "../../store/dashboardReadModel.ts";
+} from "../../store/dashboardListingsContract.ts";
 import type { PlayerContractsReadQuery } from "../../contracts/index.ts";
 
 import {
@@ -270,9 +269,7 @@ export class SupabasePlayerGameDashboardRepository
     return ((response.data ?? []) as StockTradeRow[]).map(toTradeDto);
   }
 
-  private async readStoreListings(
-    gameSessionId: string,
-  ): Promise<readonly StoreItemDto[]> {
+  private async readStoreListings(gameSessionId: string) {
     try {
       return await this.dependencies.storeListingsReadQuery.read(gameSessionId);
     } catch (error) {
