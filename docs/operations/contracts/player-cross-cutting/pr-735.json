@@ -31,7 +31,8 @@
     "docs/operations/evidence/production-web-session-source-only-v1/held-release-packet.patch",
     "docs/operations/evidence/production-web-session-source-only-v1/disposition.json",
     "docs/operations/evidence/production-web-session-source-only-v1/scope.md",
-    "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch"
+    "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch",
+    "scripts/production-admin-probe-guard.test.mjs"
   ],
   "requiredFiles": [
     "docs/operations/contracts/player-cross-cutting/pr-735.json",
@@ -46,7 +47,8 @@
     ".github/workflows/production-web-session-release.yml",
     "docs/operations/release-requests/production-web-session-release-v1.json",
     "docs/operations/evidence/production-web-session-recovery-v1.json",
-    "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch"
+    "docs/operations/evidence/production-web-session-source-only-v1/held-route-observer-origin.patch",
+    "scripts/production-admin-probe-guard.test.mjs"
   ],
   "requiredChecks": [
     "player-terminal-verify",

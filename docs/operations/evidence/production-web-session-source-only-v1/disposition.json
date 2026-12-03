@@ -73,6 +73,7 @@
         "docs/operations/evidence/production-web-session-source-only-v1/scope.md",
         "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
         "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+        "scripts/production-admin-probe-guard.test.mjs",
         "scripts/roster-connected/sources.json",
         "scripts/web-session-release-contract.test.mjs",
         "vercel.json"
@@ -723,7 +724,8 @@
         "Conservative fnmatch permits slash matching; may over-select source workflows.",
         "Only workflow_run observer watches Production Web Session Release Orchestrator; its live observation requires original push(main), which is not selected.",
         "Branch Hygiene runs only pull_request.closed; no close or merge occurs in this publication.",
-        "Only true Vercel rule is release/production; feature branch and main are exact false."
+        "Only true Vercel rule is release/production; feature branch and main are exact false.",
+        "Offline guard-test repair adds exactly scripts/production-admin-probe-guard.test.mjs; event selection is identical and all workflow bytes remain unchanged."
       ]
     },
     "previousSourceMain": "b6ffd2c3d57d47f54e0cf5520736ef3d07d03969",
@@ -734,6 +736,36 @@
       "tool": "vercel.get_project",
       "rootOrAlternateConfigReturned": false,
       "scope": "Metadata only; no served-source identity or hosted configuration change. Existing exact branch exclusion is retained and only release/production has a true repository deployment rule."
+    },
+    "offlineGuardRepair": {
+      "failedHead": "661332d864ba91f7e02278bad76c4e07b60a8f2b",
+      "runId": 47120187081,
+      "jobId": 144301809629,
+      "reproducedCommand": "bash -n scripts/production-admin-probe-guard.sh && node --test scripts/production-admin-probe-guard.test.mjs",
+      "before": {
+        "tests": 63,
+        "pass": 62,
+        "fail": 1
+      },
+      "after": {
+        "tests": 81,
+        "pass": 81,
+        "fail": 0
+      },
+      "focusedCases": 165,
+      "externalNegativeControls": [
+        "extra-source-path",
+        "removed-historical-path",
+        "removed-route-hold",
+        "live-mutation-enabled",
+        "expanded-PR871"
+      ],
+      "historicalPathCount": 16,
+      "sourceReviewPathCount": 8,
+      "PR871ChangedPathCount": 6,
+      "liveGuardChanged": false,
+      "workflowChanged": false,
+      "liveAuthorityChanged": false
     }
   },
   "heldRouteObserver": {
