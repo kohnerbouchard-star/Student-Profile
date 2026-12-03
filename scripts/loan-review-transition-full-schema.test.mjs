@@ -6,7 +6,10 @@ import { fixture, call, helpers, signature, migrationPath, assertApproval } from
 
 test("effective migrated retained loan approval and guards", async t => {
  const {sql}=bindLoanDatabase();
- const expected=readFileSync(migrationPath,"utf8").split("as $$")[1].split("$$;")[0].trim();
+ const frozenBody=readFileSync(migrationPath,"utf8").split("as $$")[1].split("$$;")[0].trim();
+ const formerDefault="v_account text:='cash'";
+ assert.equal(frozenBody.split(formerDefault).length,2,"The frozen correction contains one personal fallback.");
+ const expected=frozenBody.replace(formerDefault,"v_account text:='checking'");
  const metadata=JSON.parse(sql(`select json_build_object('body',prosrc,'definer',prosecdef,'settings',proconfig,'result',pg_get_function_result(oid),
  'public',exists(select 1 from aclexplode(coalesce(proacl,acldefault('f',proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE'),
  'anon',has_function_privilege('anon',oid,'EXECUTE'),'authenticated',has_function_privilege('authenticated',oid,'EXECUTE'),
@@ -75,6 +78,20 @@ test("effective migrated retained loan approval and guards", async t => {
  ${call(f)};
  select pg_temp.check_loan((select business_id is null and player_id='${f.actor}'::uuid and original_principal=200 and origination_fee=4 and repayment_account_type='checking' from public.player_loans where application_id='${f.app}'),'personal obligation preserved');
  select pg_temp.check_loan((select balance=196 from public.account_balances where game_session_id='${f.game}' and player_id='${f.actor}' and account_type='checking' and currency_code='${f.currency}'),'personal checking disbursement');
+ create temp table personal_receipt as
+ select bank.id, bank.request_hash, bank.metadata->>'requestedAccountType' as requested_account,
+        entry.line_metadata->>'requestedAccountType' as requested_line_account
+ from public.player_loans loan
+ join public.ledger_entries entry on entry.id=loan.disbursement_ledger_entry_id
+ join public.bank_transactions bank on bank.id=entry.bank_transaction_id
+ where loan.application_id='${f.app}';
+ select pg_temp.check_loan((select count(*)=1 and bool_and(requested_account='checking' and requested_line_account='checking')
+ from personal_receipt),'personal transaction and requested line record checking');
+ create temp table personal_replay as ${call(f,'approve','synthetic-personal-replay')};
+ select pg_temp.check_loan((select replayed and status='approved' from personal_replay)
+ and (select count(*)=1 and bool_and(bank.id=receipt.id and bank.request_hash=receipt.request_hash)
+      from public.bank_transactions bank cross join personal_receipt receipt
+      where bank.game_session_id='${f.game}' and bank.source_action='loan_disbursement'),'personal replay preserves bank receipt');
  select pg_temp.check_loan((select count(*)=2 and sum(amount)=0 from public.ledger_entries where game_session_id='${f.game}' and source_action='loan_disbursement'),'personal balanced posting');`);
  await scenario("new business liability creation checks remain enabled",f=>`
  select pg_temp.check_loan((select count(*)=2 and bool_and(convalidated) from pg_constraint where conname in ('loan_applications_business_liability_disabled_v1','player_loans_business_liability_disabled_v1')),'both creation gates validated');

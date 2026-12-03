@@ -1,5 +1,4 @@
-import { tables } from "./playerGameDashboardHttpHandler.test.tableFixtures.support.ts";
-import { FakeClient } from "./playerGameDashboardHttpHandler.test.repositoryFakes.support.ts";
+import type { FakeClient } from "./playerGameDashboardHttpHandler.test.repositoryFakes.support.ts";
 import { compareValues } from "./playerGameDashboardHttpHandler.test.assertions.support.ts";
 
 export class FakeQueryBuilder

@@ -14,6 +14,7 @@ import type {
   StorylineRunnerEventResult,
   StorylineRunnerNotificationResult,
   StorylineRunnerResult,
+  StorylineRunnerSkipReason,
 } from "../contracts/storylineRunnerContracts.ts";
 import {
   toStorylineRunnerNotificationCreatedResult,
@@ -195,6 +196,10 @@ function claimTerminalResult(
   candidate: StorylineEventCandidateRecord,
   claim: StoryEventExecutionClaimResult,
 ): StorylineRunnerEventResult | null {
+  if (claim.outcome === "fx_not_ready") {
+    return skipped(candidate, "fx_not_ready");
+  }
+
   if (claim.outcome === "busy") {
     return skipped(candidate, "execution_in_progress");
   }
@@ -362,7 +367,7 @@ function toNotificationPriority(
 
 function skipped(
   candidate: StorylineEventCandidateRecord,
-  reason: "manual_trigger" | "trigger_not_due" | "execution_in_progress",
+  reason: StorylineRunnerSkipReason,
 ): StorylineRunnerEventResult {
   return {
     status: "skipped",

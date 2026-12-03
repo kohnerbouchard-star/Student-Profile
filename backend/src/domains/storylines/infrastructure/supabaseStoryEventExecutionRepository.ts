@@ -61,7 +61,7 @@ export class SupabaseStoryEventExecutionRepository
     input: ClaimStoryEventExecutionInput,
   ): Promise<StoryEventExecutionClaimResult> {
     const response = await this.client.rpc<readonly ClaimRow[]>(
-      "claim_story_event_execution_v1",
+      "claim_story_event_execution_with_fx_gate_v1",
       {
         p_game_session_id: input.gameSessionId,
         p_storyline_event_id: input.storylineEventId,
@@ -101,6 +101,13 @@ export class SupabaseStoryEventExecutionRepository
         attemptCount < 1)
     ) {
       throw invalidResponse("claim", "acquired claim is incomplete.");
+    }
+
+    if (
+      outcome === "fx_not_ready" &&
+      (row.lease_token != null || row.lease_expires_at != null || row.resolution_id != null)
+    ) {
+      throw invalidResponse("claim", "deferred FX claim must not return an active lease or resolution.");
     }
 
     if (
@@ -200,7 +207,8 @@ function readClaimOutcome(value: string): StoryEventExecutionClaimOutcome {
     value === "absent" ||
     value === "acquired" ||
     value === "busy" ||
-    value === "already_resolved"
+    value === "already_resolved" ||
+    value === "fx_not_ready"
   ) {
     return value;
   }

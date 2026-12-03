@@ -9,7 +9,6 @@ import type {
   StoryNotificationDeliveryRecord,
 } from "../../storylines/server/notificationCapabilities.ts";
 import { STORY_NOTIFICATION_ID } from "./playerGameDashboardHttpHandler.test.constants.support.ts";
-import { tables } from "./playerGameDashboardHttpHandler.test.tableFixtures.support.ts";
 import { FakeQueryBuilder } from "./playerGameDashboardHttpHandler.test.queryFake.support.ts";
 import { compareValues } from "./playerGameDashboardHttpHandler.test.assertions.support.ts";
 
