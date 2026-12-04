@@ -12,6 +12,8 @@ on:
       - docs/operations/contracts/player-cross-cutting/pr-673.json
       - docs/roadmaps/multicurrency-funding-core-scope-v1.md
       - scripts/multicurrency-funding-core-contract.mjs
+      - scripts/manual-pr-context.mjs
+      - scripts/manual-pr-context.test.mjs
       - scripts/multicurrency-funding-core-simulation.mjs
       - scripts/multicurrency-funding-database.mjs
       - scripts/multicurrency-funding-concurrency.mjs
@@ -27,6 +29,15 @@ on:
       - backend/supabase/migrations/20260827092000_multicurrency_funding_assertions_v1.sql
       - scripts/multicurrency-funding-*.mjs
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number for this branch
+        required: true
+        type: string
+      expected_head_sha:
+        description: Exact current PR head SHA
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -37,6 +48,9 @@ concurrency:
 
 jobs:
   source-contract:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Verify multi-currency funding source and scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -60,6 +74,15 @@ jobs:
           node-version: 22.23.1
           cache: npm
 
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
+
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
@@ -76,11 +99,12 @@ jobs:
       - name: Verify PR-bound authority and source contracts
         shell: bash
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number || '673' }}
-          BASE_REF: ${{ github.event.pull_request.base.ref || 'feat/banking-fx-clearing-v1' }}
-          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || '029ea568adc722f0b7c1cd57a02c49f88ceaf716' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || '673' }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/banking-fx-clearing-v1' }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '029ea568adc722f0b7c1cd57a02c49f88ceaf716' }}
         run: |
           set -euo pipefail
+          node --test scripts/manual-pr-context.test.mjs
           node --test scripts/player-cross-cutting-authority.test.mjs
           git diff --name-only "${DIFF_BASE_SHA}...HEAD" | sort -u > /tmp/c0-changed-files.txt
           node scripts/verify-player-cross-cutting-authority.mjs \
@@ -95,6 +119,9 @@ jobs:
           git diff --check
 
   disposable-database:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Verify multi-currency funding database and races
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -103,6 +130,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify exact checked-out SHA
@@ -116,6 +144,15 @@ jobs:
         with:
           node-version: 22.23.1
           cache: npm
+
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
 
       - name: Install pinned tooling
         shell: bash
