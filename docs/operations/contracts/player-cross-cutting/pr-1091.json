@@ -14,6 +14,7 @@
     "scripts/manual-pr-context.mjs",
     "scripts/manual-pr-context.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
@@ -22,6 +23,7 @@
     "scripts/manual-pr-context.mjs",
     "scripts/manual-pr-context.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredChecks": [
