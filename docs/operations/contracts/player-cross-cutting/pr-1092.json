@@ -14,6 +14,7 @@
     ".github/workflows/multicurrency-store-funding-v1.yml",
     "docs/operations/contracts/player-cross-cutting/pr-1092.json",
     "scripts/manual-pr-context.test.mjs",
+    "scripts/multicurrency-funding-core-contract.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
@@ -24,6 +25,7 @@
     ".github/workflows/multicurrency-store-funding-v1.yml",
     "docs/operations/contracts/player-cross-cutting/pr-1092.json",
     "scripts/manual-pr-context.test.mjs",
+    "scripts/multicurrency-funding-core-contract.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"

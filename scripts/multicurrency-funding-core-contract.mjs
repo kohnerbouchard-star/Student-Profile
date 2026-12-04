@@ -111,15 +111,16 @@ assert.ok(
 );
 
 includesAll(source.bankingWorkflow, [
-  "AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || 672 }}",
-  "AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/canonical-fx-authority-v1' }}",
-  "MANUAL_BASE_SHA: ${{ steps.manual_pr.outputs.base_sha }}",
+  "AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number }}",
+  "AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref }}",
+  "DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha }}",
   "run: node scripts/manual-pr-context.mjs",
   "node --test scripts/manual-pr-context.test.mjs",
-  'git diff --name-only "${MANUAL_BASE_SHA:-origin/${AUTHORITY_BASE_REF}}...HEAD"',
+  'git diff --name-only "${DIFF_BASE_SHA}...HEAD"',
   '--pr-number "${AUTHORITY_PR_NUMBER}"',
   '--base-ref "${AUTHORITY_BASE_REF}"',
-], "stack-aware Banking workflow");
+], "PR-bound Banking workflow");
+assert.doesNotMatch(source.bankingWorkflow, /^  push:|feat\//mu, "Banking must not depend on an old branch.");
 
 const changed = execFileSync(
   "git",
