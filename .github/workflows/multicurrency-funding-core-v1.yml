@@ -78,10 +78,11 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || '673' }}
           BASE_REF: ${{ github.event.pull_request.base.ref || 'feat/banking-fx-clearing-v1' }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || '029ea568adc722f0b7c1cd57a02c49f88ceaf716' }}
         run: |
           set -euo pipefail
           node --test scripts/player-cross-cutting-authority.test.mjs
-          git diff --name-only "origin/${BASE_REF}...HEAD" | sort -u > /tmp/c0-changed-files.txt
+          git diff --name-only "${DIFF_BASE_SHA}...HEAD" | sort -u > /tmp/c0-changed-files.txt
           node scripts/verify-player-cross-cutting-authority.mjs \
             --changed-files /tmp/c0-changed-files.txt \
             --pr-number "$PR_NUMBER" \
