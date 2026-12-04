@@ -69,19 +69,6 @@ on:
       - scripts/local-edge-runtime-contract.test.mjs
       - scripts/player-cross-cutting-authority.test.mjs
       - scripts/verify-player-cross-cutting-authority.mjs
-  push:
-    branches:
-      - feat/banking-fx-clearing-v1
-    paths:
-      - .github/workflows/banking-fx-clearing-v1.yml
-      - backend/package.json
-      - backend/supabase/**
-      - docs/operations/contracts/player-cross-cutting/pr-672.json
-      - player-terminal/**
-      - scripts/ref025-business-loan-concurrency*
-      - scripts/banking-fx-*.mjs
-      - scripts/banking-fx-*.sql
-      - scripts/business-phase10-atomic-settlement-database-support.mjs
   workflow_dispatch:
     inputs:
       pr_number:
@@ -122,6 +109,15 @@ jobs:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
+
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
@@ -141,26 +137,17 @@ jobs:
           npm ci --ignore-scripts
           npm ci --prefix backend --ignore-scripts
 
-      - name: Validate manual PR identity
-        id: manual_pr
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
-          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
-        run: node scripts/manual-pr-context.mjs
-
       - name: Run Banking FX certification lanes
         shell: bash
         env:
-          AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || 672 }}
-          AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/canonical-fx-authority-v1' }}
-          MANUAL_BASE_SHA: ${{ steps.manual_pr.outputs.base_sha }}
+          AUTHORITY_PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number }}
+          AUTHORITY_BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha }}
         run: |
           set -euo pipefail
           node --test scripts/manual-pr-context.test.mjs
           node --test scripts/player-cross-cutting-authority.test.mjs
-          git diff --name-only "${MANUAL_BASE_SHA:-origin/${AUTHORITY_BASE_REF}}...HEAD" | sort -u > /tmp/player-cross-cutting-changed-files.txt
+          git diff --name-only "${DIFF_BASE_SHA}...HEAD" | sort -u > /tmp/player-cross-cutting-changed-files.txt
           node scripts/verify-player-cross-cutting-authority.mjs \
             --changed-files /tmp/player-cross-cutting-changed-files.txt \
             --pr-number "${AUTHORITY_PR_NUMBER}" \
@@ -172,6 +159,9 @@ jobs:
           git diff --check
 
   database-acceptance:
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     name: Verify Banking FX database acceptance
@@ -182,6 +172,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify exact checked-out SHA
@@ -189,6 +180,15 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
 
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
@@ -300,6 +300,9 @@ jobs:
         run: npx supabase stop --workdir backend --no-backup || true
 
   chromium-acceptance:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Verify Banking FX Chromium acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -308,6 +311,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify exact checked-out SHA
@@ -315,6 +319,15 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
 
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7

@@ -46,19 +46,6 @@ on:
       - scripts/multicurrency-store-funding-contract.mjs
       - scripts/multicurrency-store-funding-database.mjs
       - "docs/operations/contracts/player-cross-cutting/pr-914.json"
-  push:
-    branches:
-      - feat/multicurrency-store-funding-v1
-    paths:
-      - .github/workflows/multicurrency-store-funding-v1.yml
-      - backend/src/domains/store/contracts/playerStoreFundingPublicContracts.ts
-      - backend/src/domains/store/infrastructure/playerStoreFundingPublicResponse.ts
-      - backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepository.ts
-      - backend/supabase/migrations/2026082709*_multicurrency_store_funding_*.sql
-      - docs/architecture/inventories/econovaria-architecture-inventory-v2.json
-      - docs/operations/contracts/player-cross-cutting/pr-674.json
-      - docs/roadmaps/multicurrency-store-funding-scope-v1.md
-      - scripts/multicurrency-store-funding-*.mjs
   workflow_dispatch:
     inputs:
       pr_number:
@@ -99,6 +86,15 @@ jobs:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
+
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
@@ -112,21 +108,12 @@ jobs:
           npm install --global npm@10.9.8
           npm ci --ignore-scripts
 
-      - name: Validate manual PR identity
-        id: manual_pr
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
-          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
-        run: node scripts/manual-pr-context.mjs
-
       - name: Verify PR authority and C1 source contracts
         shell: bash
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || '674' }}
-          BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/multicurrency-funding-core-v1' }}
-          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '0aec6cd3b97058a918ff60acdef0143cfcd97d06' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha }}
         run: |
           set -euo pipefail
           node --test scripts/manual-pr-context.test.mjs
@@ -147,6 +134,9 @@ jobs:
           git diff --check
 
   disposable-database:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Verify multi-currency Store funding database
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -155,6 +145,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify exact checked-out SHA
@@ -162,6 +153,15 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Validate manual PR identity
+        id: manual_pr
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_PR_NUMBER: ${{ inputs.pr_number }}
+          MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
+        run: node scripts/manual-pr-context.mjs
 
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
