@@ -133,8 +133,8 @@ export const WORKFLOWS = ["admin-business-supervision", "multicurrency-store-fun
   "multicurrency-stock-funding-v1", "business-multicurrency-treasury-v1", "business-player-store-fx-final-v2",
   "business-store-sales-convergence-v2", "banking-fx-clearing-v1"];
 
-test("all eight source lanes validate manual inputs and consume bound outputs without changing PR concurrency", () => {
-  for (const workflow of WORKFLOWS) {
+test("six unchanged source lanes validate manual inputs and consume bound outputs without changing PR concurrency", () => {
+  for (const workflow of WORKFLOWS.filter(name => !["banking-fx-clearing-v1", "multicurrency-store-funding-v1"].includes(name))) {
     const source = readFileSync(`.github/workflows/${workflow}.yml`, "utf8");
     assert.match(source, /workflow_dispatch:\n    inputs:\n      pr_number:[\s\S]+?required: true[\s\S]+?expected_head_sha:[\s\S]+?required: true/u);
     assert.match(source, /id: manual_pr\n        if: github.event_name == 'workflow_dispatch'/u);
@@ -142,14 +142,8 @@ test("all eight source lanes validate manual inputs and consume bound outputs wi
     assert.match(source, /node --test scripts\/manual-pr-context.test.mjs/u);
     assert.match(source, /github.event.pull_request.number \|\| steps.manual_pr.outputs.pr_number \|\|/u);
     assert.match(source, /github.event.pull_request.base.ref \|\| steps.manual_pr.outputs.base_ref \|\|/u);
-    if (workflow === "multicurrency-store-funding-v1") {
-      assert.ok(source.includes("DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '0aec6cd3b97058a918ff60acdef0143cfcd97d06' }}"));
-      assert.ok(source.includes('git diff --name-only "${DIFF_BASE_SHA}...HEAD"'));
-      assert.doesNotMatch(source, /origin\/\$\{BASE_REF\}\.\.\.HEAD/u);
-    } else {
-      assert.match(source, /MANUAL_BASE_SHA: \$\{\{ steps.manual_pr.outputs.base_sha \}\}/u);
-      assert.match(source, /\$\{MANUAL_BASE_SHA:-origin\/\$\{(?:AUTHORITY_)?BASE_REF\}\}\.\.\.HEAD/u);
-    }
+    assert.match(source, /MANUAL_BASE_SHA: \$\{\{ steps.manual_pr.outputs.base_sha \}\}/u);
+    assert.match(source, /\$\{MANUAL_BASE_SHA:-origin\/\$\{(?:AUTHORITY_)?BASE_REF\}\}\.\.\.HEAD/u);
     assert.match(source, /group: .*github.event.pull_request.number \|\| github.ref/u);
     assert.match(source, /cancel-in-progress: true/u);
     assert.match(source, /scripts\/verify-player-cross-cutting-authority.mjs/u);
@@ -163,29 +157,34 @@ test("all eight source lanes validate manual inputs and consume bound outputs wi
   }
 });
 
-test("funding Core uses the PR event base, verified manual base or historical immutable base", () => {
-  const source = readFileSync(".github/workflows/multicurrency-funding-core-v1.yml", "utf8");
-  assert.ok(source.includes("DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '029ea568adc722f0b7c1cd57a02c49f88ceaf716' }}"));
-  assert.ok(source.includes('git diff --name-only "${DIFF_BASE_SHA}...HEAD"'));
-  assert.doesNotMatch(source, /origin\/\$\{BASE_REF\}\.\.\.HEAD/u);
-  assert.match(source, /--base-ref "\$BASE_REF"/u);
-});
-
-
-test("Funding Core binds both manual jobs before dependencies or database startup", () => {
-  const source = readFileSync(".github/workflows/multicurrency-funding-core-v1.yml", "utf8");
-  assert.match(source, /workflow_dispatch:\n    inputs:\n      pr_number:[\s\S]+?required: true[\s\S]+?expected_head_sha:[\s\S]+?required: true/u);
-  assert.equal((source.match(/pull-requests: read/gu) || []).length, 2);
-  assert.match(source, /PR_NUMBER: .*\|\| steps.manual_pr.outputs.pr_number \|\|/u);
-  assert.match(source, /BASE_REF: .*\|\| steps.manual_pr.outputs.base_ref \|\|/u);
-  const [, sourceJob, dbJob] = source.split(/^  (?:source-contract|disposable-database):\n/mu);
-  for (const [job, workload] of [[sourceJob, "Install pinned dependencies"], [dbJob, "Install pinned tooling"]]) {
-    assert.match(job, /fetch-depth: 0\n          persist-credentials: false/u);
-    assert.match(job, /id: manual_pr\n        if: github.event_name == 'workflow_dispatch'/u);
-    assert.match(job, /MANUAL_PR_NUMBER: .*inputs.pr_number/u);
-    assert.match(job, /MANUAL_HEAD_SHA: .*inputs.expected_head_sha/u);
-    assert.ok(job.indexOf("Verify exact checked-out SHA") < job.indexOf("Validate manual PR identity"));
-    assert.ok(job.indexOf("run: node scripts/manual-pr-context.mjs") < job.indexOf(workload));
-    assert.equal((job.match(/GITHUB_TOKEN:/gu) || []).length, 1);
+test("retired Banking, Funding Core, and Store Funding lanes use exact PR context in all seven jobs", () => {
+  const counts = { "banking-fx-clearing-v1": 3, "multicurrency-funding-core-v1": 2, "multicurrency-store-funding-v1": 2 };
+  for (const [name, count] of Object.entries(counts)) {
+    const source = readFileSync(".github/workflows/" + name + ".yml", "utf8");
+    assert.doesNotMatch(source, /^  push:|feat\//mu);
+    assert.match(source, /workflow_dispatch:\n    inputs:\n      pr_number:[\s\S]+?required: true[\s\S]+?expected_head_sha:[\s\S]+?required: true/u);
+    assert.match(source, /DIFF_BASE_SHA: \$\{\{ github.event.pull_request.base.sha \|\| steps.manual_pr.outputs.base_sha \}\}/u);
+    assert.match(source, /git diff --name-only "\$\{DIFF_BASE_SHA\}\.\.\.HEAD"/u);
+    assert.match(source, /github.event.pull_request.number \|\| steps.manual_pr.outputs.pr_number \}\}/u);
+    assert.match(source, /github.event.pull_request.base.ref \|\| steps.manual_pr.outputs.base_ref \}\}/u);
+    assert.match(source, /group: .*github.event.pull_request.number \|\| github.ref/u);
+    assert.match(source, /cancel-in-progress: true/u);
+    assert.match(source, /scripts\/verify-player-cross-cutting-authority.mjs/u);
+    assert.match(source, /node --test scripts\/manual-pr-context.test.mjs/u);
+    const jobs = source.split("\njobs:\n")[1].split(/^  [\w-]+:\n/mu).slice(1);
+    assert.equal(jobs.length, count);
+    for (const job of jobs) {
+      assert.match(job, /fetch-depth: 0\n          persist-credentials: false/u);
+      assert.match(job, /id: manual_pr\n        if: github.event_name == 'workflow_dispatch'/u);
+      assert.match(job, /MANUAL_PR_NUMBER: .*inputs.pr_number/u);
+      assert.match(job, /MANUAL_HEAD_SHA: .*inputs.expected_head_sha/u);
+      assert.equal((job.match(/inputs\./gu) || []).length, 2);
+      assert.equal((job.match(/pull-requests: read/gu) || []).length, 1);
+      assert.equal((job.match(/GITHUB_TOKEN:/gu) || []).length, 1);
+      const exact = job.indexOf("Verify exact checked-out SHA");
+      const binding = job.indexOf("Validate manual PR identity");
+      const setup = job.indexOf("Set up Node");
+      assert.ok(exact >= 0 && binding > exact && setup > binding);
+    }
   }
 });

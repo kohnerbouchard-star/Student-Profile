@@ -12,13 +12,21 @@
     ".github/workflows/banking-fx-clearing-v1.yml",
     ".github/workflows/multicurrency-funding-core-v1.yml",
     ".github/workflows/multicurrency-store-funding-v1.yml",
-    "docs/operations/contracts/player-cross-cutting/pr-1092.json"
+    "docs/operations/contracts/player-cross-cutting/pr-1092.json",
+    "scripts/manual-pr-context.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     ".github/workflows/banking-fx-clearing-v1.yml",
     ".github/workflows/multicurrency-funding-core-v1.yml",
     ".github/workflows/multicurrency-store-funding-v1.yml",
-    "docs/operations/contracts/player-cross-cutting/pr-1092.json"
+    "docs/operations/contracts/player-cross-cutting/pr-1092.json",
+    "scripts/manual-pr-context.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredChecks": [
     "player-terminal-verify",
