@@ -126,12 +126,12 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || '674' }}
           BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/multicurrency-funding-core-v1' }}
-          MANUAL_BASE_SHA: ${{ steps.manual_pr.outputs.base_sha }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '5e8cbc0e6090323e86393ae5dc6ac084f72227c0' }}
         run: |
           set -euo pipefail
           node --test scripts/manual-pr-context.test.mjs
           node --test scripts/player-cross-cutting-authority.test.mjs
-          git diff --name-only "${MANUAL_BASE_SHA:-origin/${BASE_REF}}...HEAD" | sort -u > /tmp/c1-changed-files.txt
+          git diff --name-only "${DIFF_BASE_SHA}...HEAD" | sort -u > /tmp/c1-changed-files.txt
           node scripts/verify-player-cross-cutting-authority.mjs \
             --changed-files /tmp/c1-changed-files.txt \
             --pr-number "$PR_NUMBER" \
