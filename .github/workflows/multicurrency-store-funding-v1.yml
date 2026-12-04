@@ -126,7 +126,7 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || steps.manual_pr.outputs.pr_number || '674' }}
           BASE_REF: ${{ github.event.pull_request.base.ref || steps.manual_pr.outputs.base_ref || 'feat/multicurrency-funding-core-v1' }}
-          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '5e8cbc0e6090323e86393ae5dc6ac084f72227c0' }}
+          DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '0aec6cd3b97058a918ff60acdef0143cfcd97d06' }}
         run: |
           set -euo pipefail
           node --test scripts/manual-pr-context.test.mjs

@@ -142,8 +142,14 @@ test("all eight source lanes validate manual inputs and consume bound outputs wi
     assert.match(source, /node --test scripts\/manual-pr-context.test.mjs/u);
     assert.match(source, /github.event.pull_request.number \|\| steps.manual_pr.outputs.pr_number \|\|/u);
     assert.match(source, /github.event.pull_request.base.ref \|\| steps.manual_pr.outputs.base_ref \|\|/u);
-    assert.match(source, /MANUAL_BASE_SHA: \$\{\{ steps.manual_pr.outputs.base_sha \}\}/u);
-    assert.match(source, /\$\{MANUAL_BASE_SHA:-origin\/\$\{(?:AUTHORITY_)?BASE_REF\}\}\.\.\.HEAD/u);
+    if (workflow === "multicurrency-store-funding-v1") {
+      assert.ok(source.includes("DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || steps.manual_pr.outputs.base_sha || '0aec6cd3b97058a918ff60acdef0143cfcd97d06' }}"));
+      assert.ok(source.includes('git diff --name-only "${DIFF_BASE_SHA}...HEAD"'));
+      assert.doesNotMatch(source, /origin\/\$\{BASE_REF\}\.\.\.HEAD/u);
+    } else {
+      assert.match(source, /MANUAL_BASE_SHA: \$\{\{ steps.manual_pr.outputs.base_sha \}\}/u);
+      assert.match(source, /\$\{MANUAL_BASE_SHA:-origin\/\$\{(?:AUTHORITY_)?BASE_REF\}\}\.\.\.HEAD/u);
+    }
     assert.match(source, /group: .*github.event.pull_request.number \|\| github.ref/u);
     assert.match(source, /cancel-in-progress: true/u);
     assert.match(source, /scripts\/verify-player-cross-cutting-authority.mjs/u);
@@ -155,4 +161,12 @@ test("all eight source lanes validate manual inputs and consume bound outputs wi
     // Inputs must be environment values, never direct shell interpolation.
     assert.equal(/run:[\s\S]*?\$\{\{ inputs\./u.test(source.slice(source.indexOf("run: node scripts/manual-pr-context.mjs"))), false);
   }
+});
+
+test("funding Core uses the event base or the historical immutable base", () => {
+  const source = readFileSync(".github/workflows/multicurrency-funding-core-v1.yml", "utf8");
+  assert.ok(source.includes("DIFF_BASE_SHA: ${{ github.event.pull_request.base.sha || '029ea568adc722f0b7c1cd57a02c49f88ceaf716' }}"));
+  assert.ok(source.includes('git diff --name-only "${DIFF_BASE_SHA}...HEAD"'));
+  assert.doesNotMatch(source, /origin\/\$\{BASE_REF\}\.\.\.HEAD/u);
+  assert.match(source, /--base-ref "\$BASE_REF"/u);
 });
