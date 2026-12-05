@@ -159,3 +159,22 @@ test("first paint, active control, last 24 observations and return all share the
   flow.destroy();
   assert.equal(listeners.size, 0);
 });
+
+test("verified archive cadence connects adjacent buckets and breaks only a missing bucket", () => {
+  const candle = (index, minute) => ({ ...point(index, minute * 60_000), resolution: "5m" });
+  const chart = marketHistoryChart(normalizeMarketObservations([
+    candle(4, 0), candle(9, 5), candle(14, 10), candle(19, 20),
+  ]));
+  assert.match(chart.coverage, /1 gap in loaded history$/);
+  assert.equal((chart.line.match(/L/g) || []).length, 2);
+  assert.equal((chart.isolatedDots.match(/M/g) || []).length, 1);
+});
+
+test("archive to raw uses the bucket window without hiding a full missing raw minute", () => {
+  const archived = { ...point(4, 0), resolution: "5m" };
+  const chart = (left, time) => marketHistoryChart(normalizeMarketObservations([left, point(5, time)]));
+  assert.doesNotMatch(chart(archived, 300_000).coverage, /gap/);
+  assert.match(chart(archived, 360_000).coverage, /1 gap in loaded history$/);
+  assert.match(chart({ ...archived, resolution: "unknown" }, 300_000).coverage, /1 gap/);
+  assert.match(chart({ ...archived, createdAt: point(4, 60_000).createdAt }, 300_000).coverage, /1 gap/);
+});

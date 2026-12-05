@@ -123,3 +123,14 @@ Local Player source, Market flow, and local-control tests passed. The existing
 Player Terminal Verify workflow is the desktop/mobile browser gate; it has a
 fixture for a single skipped minute and both chart range buttons. The local
 Chromium installation was incomplete. No staging or production change.
+
+## Archive cadence correction
+
+The Player history read already supplies both one-minute ticks and verified
+five-minute archive buckets. The chart now carries the archive resolution as
+an optional read-only field. Consecutive archived bucket starts connect; a
+missing archive bucket, or a full missing raw minute after the boundary,
+leaves a gap. Unmarked rows keep the conservative raw-tick behavior.
+Older API responses remain accepted. Qualify the Player Edge read and chart
+together so the UI receives the new field. No SQL, schedules, price data,
+orders, or release configuration change.

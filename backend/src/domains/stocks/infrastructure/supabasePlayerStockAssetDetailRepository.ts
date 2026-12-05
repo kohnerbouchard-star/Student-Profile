@@ -157,6 +157,9 @@ function toHistoryRecord(
     changePct: requireFiniteNumber(row.change_pct),
     volume: requireNonNegativeInteger(row.volume),
     createdAt: requireTimestamp(row.created_at),
+    ...(row.source_kind === "candle" && row.timeframe === "5m"
+      ? { resolution: "5m" as const }
+      : {}),
   };
 }
 

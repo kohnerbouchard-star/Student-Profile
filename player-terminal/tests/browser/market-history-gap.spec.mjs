@@ -47,3 +47,33 @@ test("the Market chart leaves unrecorded time blank when switching ranges", asyn
   await expectSegments(2);
   await expect(coverage).toHaveText(/1 gap in loaded history/);
 });
+
+test("the Market chart plots the archived cadence carried by the Player asset response", async ({ page }) => {
+  await page.route("**/market-archive-fixture", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><main></main>",
+  }));
+  await page.goto("/market-archive-fixture");
+  await page.evaluate(async () => {
+    const { previewData } = await import("/src/data/preview-data.js");
+    const { normalizeMarketAssetRead } = await import("/src/api/market-read-model.js");
+    const { renderMarketPage } = await import("/src/pages/market-page.js");
+    const asset = previewData.market.assets[0];
+    const timed = [[0, "5m"], [5, "5m"], [10, "5m"], [20, "5m"], [25], [26], [28]];
+    const history = timed.map(([minute, resolution], index) => ({
+      tickIndex: index + 1,
+      price: 10 + index,
+      createdAt: new Date(Date.UTC(2026, 6, 18, 4, minute)).toISOString(),
+      ...(resolution ? { resolution } : {}),
+    }));
+    const market = normalizeMarketAssetRead({
+      asset: { assetId: asset.id, ticker: asset.symbol, companyName: asset.name, listingCurrencyCode: "ECO" },
+      history,
+    }, { ...previewData.market, assets: [asset] });
+    document.querySelector("main").innerHTML = renderMarketPage({ ...previewData, market }, { marketAssetId: asset.id });
+  });
+
+  await expect(page.locator("[data-player-market-chart-coverage]")).toHaveText(/7 recorded observations.*2 gaps in loaded history/);
+  await expect(page.locator(".player-terminal-chart-line")).toHaveAttribute("d", /^M[^M]+ M[^M]+$/);
+  await expect(page.locator("[data-player-market-chart-isolated-dots]")).toHaveAttribute("d", /^M[^M]+$/);
+});

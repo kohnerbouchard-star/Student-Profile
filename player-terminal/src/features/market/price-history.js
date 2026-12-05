@@ -1,8 +1,18 @@
 const EMPTY_OBSERVATIONS = Object.freeze([]);
 export const RECENT_MARKET_OBSERVATIONS = 24;
 // These are gaps between loaded observations, not evidence of an outage.
-// Two minutes avoids breaking the line for minor jitter in minute-by-minute recording.
+// Two minutes avoids breaking on minor jitter in minute-by-minute recording.
+// Archived candles are UTC bucket starts and cover the next five minutes.
 const HISTORY_GAP_MS = 120_000;
+const MARKET_MINUTE_MS = 60_000;
+const ARCHIVE_BUCKET_MS = 300_000;
+
+function hasHistoryGap(left, right) {
+  const elapsed = right.time - left.time;
+  if (left.resolution !== "5m") return elapsed >= HISTORY_GAP_MS;
+  if (right.resolution === "5m") return elapsed > ARCHIVE_BUCKET_MS;
+  return elapsed >= ARCHIVE_BUCKET_MS + MARKET_MINUTE_MS;
+}
 
 export function normalizeMarketObservations(value) {
   if (!Array.isArray(value) || !value.length || value.length > 500) return EMPTY_OBSERVATIONS;
@@ -16,7 +26,12 @@ export function normalizeMarketObservations(value) {
     const time = Date.parse(point.createdAt);
     if (!Number.isFinite(time) || new Date(time).toISOString() !== point.createdAt) return EMPTY_OBSERVATIONS;
     seen.add(point.tickIndex);
-    observations.push(Object.freeze({ tickIndex: point.tickIndex, price: point.price, createdAt: point.createdAt }));
+    observations.push(Object.freeze({
+      tickIndex: point.tickIndex,
+      price: point.price,
+      createdAt: point.createdAt,
+      ...(point.resolution === "5m" && time % ARCHIVE_BUCKET_MS === 0 ? { resolution: "5m" } : {}),
+    }));
   }
   return Object.freeze(observations.sort((left, right) => left.tickIndex - right.tickIndex));
 }
@@ -43,7 +58,7 @@ export function marketHistoryChart(observations, range = "all") {
   const [firstX, firstY] = points[0];
   const segments = [[]];
   for (let index = 0; index < points.length; index++) {
-    if (index && ordered[index].time - ordered[index - 1].time >= HISTORY_GAP_MS) segments.push([]);
+    if (index && hasHistoryGap(ordered[index - 1], ordered[index])) segments.push([]);
     segments.at(-1).push(points[index]);
   }
   const lineSegments = segments.filter((segment) => segment.length > 1);
