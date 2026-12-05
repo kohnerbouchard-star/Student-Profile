@@ -17,7 +17,7 @@ test("equal observation counts over 39 minutes and 78 days report different actu
   assert.equal(short.count, 40);
   assert.equal(long.count, 40);
   assert.equal(short.coverage, "40 recorded observations · 2026-07-18 00:00:00 UTC to 2026-07-18 00:39:00 UTC");
-  assert.equal(long.coverage, "40 recorded observations · 2026-07-18 00:00:00 UTC to 2026-10-04 00:00:00 UTC");
+  assert.equal(long.coverage, "40 recorded observations · 2026-07-18 00:00:00 UTC to 2026-10-04 00:00:00 UTC · 39 gaps in loaded history");
   const irregular = marketHistoryChart(normalizeMarketObservations([point(1, 0), point(2, 1_000), point(3, 10_000)]));
   assert.match(irregular.line, /^M18\.00,242\.00 L86\.40,130\.00 L702\.00,18\.00$/);
 });
@@ -58,6 +58,33 @@ function renderRecorded(history, listingCurrencyCode = "ECO", historyStatus = "l
   return renderMarketPage({ ...previewData, market }, { marketAssetId: asset.id });
 }
 
+test("a missed minute breaks the line and fill despite consecutive tick indexes", () => {
+  const history = Object.freeze([point(1, 0), point(2, 60_000), point(3, 180_000), point(4, 240_000)]);
+  const chart = marketHistoryChart(normalizeMarketObservations(history));
+  assert.equal(chart.line, "M18.00,242.00 L189.00,167.33 M531.00,92.67 L702.00,18.00");
+  assert.equal(chart.area, "M18.00,242.00 L189.00,167.33 L189.00,242 L18.00,242 Z M531.00,92.67 L702.00,18.00 L702.00,242 L531.00,242 Z");
+  assert.match(chart.coverage, /1 gap in loaded history$/);
+  assert.equal(chart.count, history.length);
+  assert.equal(chart.latestPrice, 14);
+  const html = renderRecorded(history);
+  assert.ok(html.includes(chart.line));
+  assert.ok(html.includes(chart.area));
+  assert.ok(html.includes(chart.coverage));
+});
+
+test("isolated observations stay visible without attributing time gaps to outages", () => {
+  const history = [point(1, 0, 0), point(2, 120_000, 5), point(3, 172_800_000, 10)];
+  const chart = marketHistoryChart(normalizeMarketObservations(history));
+  assert.equal(chart.line, "");
+  assert.equal(chart.area, "");
+  assert.equal((chart.isolatedDots.match(/M/g) || []).length, 3);
+  assert.match(chart.coverage, /2 gaps in loaded history$/);
+  assert.ok(renderRecorded(history).includes(`data-player-market-chart-isolated-dots d="${chart.isolatedDots}"`));
+  const jitter = marketHistoryChart(normalizeMarketObservations([point(1, 0), point(2, 72_000)]));
+  assert.match(jitter.line, / L/);
+  assert.doesNotMatch(jitter.coverage, /gap/);
+});
+
 test("one recorded price renders a dot, acknowledges missing listing currency, and exposes no range control", () => {
   const html = renderRecorded([point(1, 0, 25)], "");
   assert.match(html, /Listing currency not reported/);
@@ -68,7 +95,7 @@ test("one recorded price renders a dot, acknowledges missing listing currency, a
 });
 
 test("first paint, active control, last 24 observations and return all share the same chart model", (t) => {
-  const raw = observations(60_000);
+  const raw = [point(0, 0), ...observations(60_000).slice(1).map((p) => point(p.tickIndex, (p.tickIndex + 1) * 60_000))];
   const allChart = marketHistoryChart(normalizeMarketObservations(raw));
   const html = renderRecorded(raw);
   assert.match(html, /data-range="all" aria-pressed="true">All observations/);
@@ -84,11 +111,12 @@ test("first paint, active control, last 24 observations and return all share the
       classList: { toggle() {} },
     };
   }
-  const line = node(), area = node(), dot = node(), coverage = node();
+  const line = node(), area = node(), dot = node(), isolatedDots = node(), coverage = node();
   const frame = {
     dataset: { playerMarketChartHistory: JSON.stringify(raw) },
     querySelector: (key) => ({
       ".player-terminal-chart-line": line, ".player-terminal-chart-area": area, "[data-player-market-chart-dot]": dot,
+      "[data-player-market-chart-isolated-dots]": isolatedDots,
     })[key],
   };
   const controls = ["all", "recent"].map((range) => ({ ...node(), dataset: { playerLocalAction: "chart-range", range } }));
@@ -114,15 +142,20 @@ test("first paint, active control, last 24 observations and return all share the
   click(controls[0]);
   assert.equal(line.getAttribute("d"), allChart.line);
   assert.equal(coverage.textContent, allChart.coverage);
+  assert.equal(isolatedDots.getAttribute("d"), allChart.isolatedDots);
+  assert.notEqual(allChart.isolatedDots, "");
   click(controls[1]);
   const recent = marketHistoryChart(normalizeMarketObservations(raw), "recent");
   assert.deepEqual(controls.map((button) => button.getAttribute("aria-pressed")), ["false", "true"]);
   assert.equal(line.getAttribute("d"), recent.line);
   assert.equal(area.getAttribute("d"), recent.area);
-  assert.equal(coverage.textContent, "24 recorded observations · 2026-07-18 00:16:00 UTC to 2026-07-18 00:39:00 UTC");
+  assert.equal(isolatedDots.getAttribute("d"), "");
+  assert.equal(coverage.textContent, "24 recorded observations · 2026-07-18 00:17:00 UTC to 2026-07-18 00:40:00 UTC");
   click(controls[0]);
   assert.equal(line.getAttribute("d"), allChart.line);
   assert.equal(coverage.textContent, allChart.coverage);
+  assert.equal(isolatedDots.getAttribute("d"), allChart.isolatedDots);
+  assert.notEqual(allChart.isolatedDots, "");
   flow.destroy();
   assert.equal(listeners.size, 0);
 });

@@ -25,6 +25,7 @@ function renderMarketHistory(asset) {
         <g class="player-terminal-chart-grid"><path d="M18 52H702M18 104H702M18 156H702M18 208H702"/><path d="M155 18V242M292 18V242M429 18V242M566 18V242"/></g>
         <path class="player-terminal-chart-area" d="${chart.area}"/>
         <path class="player-terminal-chart-line" d="${chart.line}"/>
+        <path data-player-market-chart-isolated-dots d="${chart.isolatedDots}" fill="currentColor"/>
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
       </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart" })}
     </div>

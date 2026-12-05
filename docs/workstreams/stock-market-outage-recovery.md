@@ -103,3 +103,23 @@ any storage or worker change.
 The repository demonstrates checkpoint capture and verification semantics;
 it does not demonstrate hosted completeness or that a specific historical
 gap can be recovered. No hosted reads or writes were used for this check.
+
+## Observed restart and Player chart (issue #1090)
+
+The disposable restart test ([run 47481603879](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/47481603879))
+skipped one open minute and then persisted tick 2 normally. Both assets had
+a price discontinuity and an index collision at the splice. No stored state
+changed during the reconstruction probe.
+
+The Player Market chart therefore breaks its line and shaded fill between
+loaded observations at least two minutes apart. Isolated real observations
+remain visible as dots, and the chart reports gaps in the selected range.
+It does not infer the cause: market closures, sparsely sampled history, and
+interruptions can all leave gaps. Smaller intervals are not classified.
+Admin charts, stored prices, orders, balances, scheduling, APIs, and database
+migrations are unchanged. This is presentation, not automatic outage recovery.
+
+Local Player source, Market flow, and local-control tests passed. The existing
+Player Terminal Verify workflow is the desktop/mobile browser gate; it has a
+fixture for a single skipped minute and both chart range buttons. The local
+Chromium installation was incomplete. No staging or production change.
