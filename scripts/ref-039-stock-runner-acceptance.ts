@@ -4,6 +4,7 @@ import { calculateNextStockMarketTick } from "../backend/src/domains/stocks/calc
 import {
   readLatestCountrySnapshots, toStockMarketAssetInput, toStockMarketCountryInput, toStockMarketMacroInput,
 } from "../backend/src/domains/stocks/infrastructure/stockMarketRunnerRowMapping.ts";
+import { readStockMarketOpenState } from "../backend/src/domains/stocks/infrastructure/supabaseStockMarketWindowRepository.ts";
 import { RuntimeCursorStockMarketRunnerRepository } from "../backend/src/domains/stocks/infrastructure/runtimeCursorStockMarketRepositories.ts";
 
 const database = Deno.env.get("DATABASE_URL") || "", url = new URL(database);
@@ -124,8 +125,9 @@ function committed(before: State, s: State) {
   assert.ok(before["public.bank_transactions"].every(t => t.transaction_kind === "fx_liquidity_buffer" && t.source_action === "seed_operating_buffer"));
   for (const table of ["public.ledger_entries", "public.bank_transactions"]) assert.deepEqual(s[table], before[table]);
 }
-// Witness one uninterrupted transition, not an assertion that a past outage can be repaired.
-async function witnessCheckpointReplay() {
+// Test uninterrupted parity and the distinct chart boundary after an outage.
+async function witnessCheckpointReplay(scenario: "consecutive" | "one-missed-open-minute") {
+  const missedOpenMinute = scenario === "one-missed-open-minute";
   const f = await seed();
   // V3 does not include every static asset field used by the runner. Freeze the
   // fixture's supplementary metadata before either observed tick, not after.
@@ -176,13 +178,22 @@ async function witnessCheckpointReplay() {
       recent_returns: saved.recent_returns, chart_history: [], id: staticRow.id,
     } as Parameters<typeof toStockMarketAssetInput>[0]);
   });
-  const nextAt = new Date(firstAt.getTime() + 60_000);
+  const missedAt = new Date(firstAt.getTime() + 60_000);
+  const nextAt = new Date(missedAt.getTime() + (missedOpenMinute ? 60_000 : 0));
+  if (missedOpenMinute) {
+    // Verify the deliberately missed minute was eligible under the same DB
+    // calendar gate, but do not call the normal runner for that minute.
+    assert.equal(await readStockMarketOpenState(transport("ref039-checkpoint-eligibility") as never, f.game, missedAt), true);
+    assert.equal(await sql(`select count(*) from public.stock_price_ticks
+      where game_session_id=${q(f.game)} and tick_index>1`), "0");
+  }
   const second = await tick(f, null, "ref039-checkpoint-observed", nextAt);
   assert.equal(second.status, 200, JSON.stringify(second));
   assert.equal(second.body.tickIndex, 2);
   const recorded = await json(`select jsonb_agg(to_jsonb(t) order by t.stock_asset_id)::text from public.stock_price_ticks t
     where t.game_session_id=${q(f.game)} and t.tick_index=2`);
   assert.equal(recorded.length, f.assets.length);
+  const unchangedObservedState = missedOpenMinute ? await snapshot(f) : null;
   const input = { gameSessionId: f.game, seed: anchor.simulation_seed, tickIndex: anchor.tick_index + 1,
     assets, countries: [], sectors: [], shocks: [] };
   // Future cohort is synthetic and never installed in the database. Its effective
@@ -197,7 +208,8 @@ async function witnessCheckpointReplay() {
   } as Parameters<typeof toStockMarketCountryInput>[0];
   const profiles = new Map([[future.country_profile_id, "NORTHREACH"]]);
   const contaminatedCohort = [...savedCohort, future];
-  const cohort = contaminatedCohort.filter(row => Date.parse(row.effective_at) <= nextAt.getTime());
+  const calculationAt = missedOpenMinute ? missedAt : nextAt;
+  const cohort = contaminatedCohort.filter(row => Date.parse(row.effective_at) <= calculationAt.getTime());
   assert.deepEqual(cohort, savedCohort);
   const calculate = (observations: Array<typeof future>) => {
     const snapshots = readLatestCountrySnapshots(observations, profiles);
@@ -224,8 +236,34 @@ async function witnessCheckpointReplay() {
     const good = reconstructed.find(r => r.assetId === t.assetId)!;
     return t.price !== good.price || t.volume !== good.volume || t.currentVolatility !== good.currentVolatility;
   }));
-  checks.checkpointObservedTickParity = { anchor: 1, observed: 2, assets: recorded.length,
-    hashesVerified: true, futureMacroRejected: true, hostedInputsUsed: false };
+  if (!missedOpenMinute) {
+    checks.checkpointObservedTickParity = { anchor: 1, observed: 2, assets: recorded.length,
+      hashesVerified: true, futureMacroRejected: true, hostedInputsUsed: false };
+    return;
+  }
+
+  // The untouched normal runner used index 2 for the first resumed bar.
+  // Reconstructing the missed minute consumes that same index only in the
+  // counterfactual. Rendering it as an authoritative tick would collide even
+  // if its end price happened to agree with the first observed bar's start.
+  const comparisons = recorded.map((row: any) => {
+    const candidate = reconstructed.find(t => t.assetId === row.stock_asset_id);
+    assert.ok(candidate);
+    return {
+      collidesWithObservedIndex: candidate.tickIndex === row.tick_index,
+      joinsObservedPreviousPrice: Number(candidate.price.toFixed(4)) === Number(row.previous_price),
+    };
+  });
+  assert.ok(comparisons.every((row: any) => row.collidesWithObservedIndex));
+  const priceDiscontinuities = comparisons.filter((row: any) => !row.joinsObservedPreviousPrice).length;
+  const disposition = comparisons.some((row: any) =>
+    row.collidesWithObservedIndex || !row.joinsObservedPreviousPrice) ? "show_gap" : "eligible_for_separate_review";
+  assert.equal(disposition, "show_gap");
+  assert.deepEqual(await snapshot(f), unchangedObservedState,
+    "the counterfactual must not persist prices, trades, ledger entries, or Story events");
+  checks.checkpointOutageSplice = { missedOpenMinutes: 1, firstResumedTick: 2,
+    observedAssets: recorded.length, indexCollisions: comparisons.length,
+    priceDiscontinuities, disposition, storedStateUnchanged: true, hostedInputsUsed: false };
 }
 
 async function waitFor(predicate: () => Promise<boolean>) {
@@ -305,7 +343,8 @@ try {
   assert.equal((await tick(rollback)).status, 200); committed(beforeFailure, await snapshot(rollback));
   checks.inRpcRollbackAndRetry = true;
   await race(await seed());
-  await witnessCheckpointReplay();
+  await witnessCheckpointReplay("consecutive");
+  await witnessCheckpointReplay("one-missed-open-minute");
   evidence.status = "pass";
 } catch (error) { evidence.status = "fail"; throw error; }
 finally {
