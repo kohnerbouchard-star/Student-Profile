@@ -94,6 +94,7 @@ function toHistoryDto(
     changePct: point.changePct,
     volume: point.volume,
     createdAt: point.createdAt,
+    ...(point.resolution === "5m" ? { resolution: point.resolution } : {}),
   };
 }
 

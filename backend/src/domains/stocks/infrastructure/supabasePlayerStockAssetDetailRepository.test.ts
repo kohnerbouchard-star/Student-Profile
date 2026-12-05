@@ -22,18 +22,19 @@ Deno.test("stock asset detail scopes asset and hybrid history RPC", async () => 
       asset({ id: OTHER_ASSET_UUID, ticker: "BETA" }),
     ],
     stock_price_ticks: [
-      tick(40),
-      tick(41),
+      tick(40, { source_kind: "tick", timeframe: "5m" }),
+      tick(41, { source_kind: "candle", timeframe: "5m" }),
       tick(42),
       tick(999, { game_session_id: OTHER_GAME_ID, stock_asset_id: OTHER_ASSET_UUID }),
     ],
   });
   const repository = new SupabasePlayerStockAssetDetailRepository(client as never);
-  const result = await repository.readAsset({ gameId: GAME_ID, ticker: "AURA", historyLimit: 2 });
+  const result = await repository.readAsset({ gameId: GAME_ID, ticker: "AURA", historyLimit: 3 });
 
   assertEquals(result.asset?.internalAssetUuid, ASSET_UUID);
   assertEquals(result.asset?.listingCurrencyCode, "XAL");
-  assertEquals(result.history.map((point) => point.tickIndex), [42, 41]);
+  assertEquals(result.history.map((point) => point.tickIndex), [42, 41, 40]);
+  assertEquals(result.history.map((point) => point.resolution ?? null), [null, "5m", null]);
   assertEquals(result.history[0].createdAt, "2026-07-18T05:42:00.000Z");
   assertEquals(client.queries.map((query) => query.tableName), ["game_session_stock_assets"]);
   assertEquals(client.rpcCalls.map((call) => call.functionName), ["read_stock_market_history_v2"]);
@@ -41,7 +42,7 @@ Deno.test("stock asset detail scopes asset and hybrid history RPC", async () => 
     p_game_session_id: GAME_ID,
     p_stock_asset_id: ASSET_UUID,
     p_ticker: "AURA",
-    p_limit: 2,
+    p_limit: 3,
   });
   assertIncludes(client.queries[0].filters, { column: "game_session_id", value: GAME_ID });
   assertIncludes(client.queries[0].filters, { column: "ticker", value: "AURA" });

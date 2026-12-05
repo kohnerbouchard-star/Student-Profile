@@ -24,6 +24,7 @@ export interface PlayerStockAssetHistoryRecord {
   readonly changePct: number;
   readonly volume: number;
   readonly createdAt: string;
+  readonly resolution?: "5m";
 }
 
 export interface PlayerStockAssetDetailRepositoryResult {
@@ -47,6 +48,7 @@ export interface PlayerStockAssetHistoryPointDto {
   readonly changePct: number;
   readonly volume: number;
   readonly createdAt: string;
+  readonly resolution?: "5m";
 }
 
 export interface PlayerStockAssetDetailResponseBody {

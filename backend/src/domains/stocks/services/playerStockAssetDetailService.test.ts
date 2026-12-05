@@ -21,7 +21,7 @@ Deno.test("player stock asset detail maps deterministic ascending history", asyn
   const repository = new FakeRepository({
     gameId: GAME_ID,
     asset: asset(),
-    history: [history(42), history(40), history(41)],
+    history: [history(42), history(40, { resolution: "5m" }), history(41)],
   });
   const service = new PlayerStockAssetDetailService(repository);
   const result = await service.readAsset(scope(), {
@@ -38,6 +38,7 @@ Deno.test("player stock asset detail maps deterministic ascending history", asyn
   assertEquals(result.asset.volume, 1042);
   assertEquals(result.tickIndex, 42);
   assertEquals(result.history.map((point) => point.tickIndex), [40, 41, 42]);
+  assertEquals(result.history.map((point) => point.resolution ?? null), ["5m", null, null]);
   assertEquals(result.historyLimit, 3);
   assertEquals(result.historyReturned, 3);
   const serialized = JSON.stringify(result);
