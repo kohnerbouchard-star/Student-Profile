@@ -12,6 +12,7 @@ import {
   isSessionInvalidRecovery
 } from "../src/recovery/player-recovery-contract.js";
 import {
+  installPlayerRecoveryController,
   installPlayerRecoveryInstrumentation,
   PLAYER_OPERATION_EVENT
 } from "../src/recovery/player-recovery-controller.js";
@@ -49,9 +50,8 @@ const ambiguous = buildPlayerRecoveryPresentation(
   { diagnostics: false, idempotentWrite: true, operationLabel: "the Store purchase", scope: "write" }
 );
 assert.equal(ambiguous.kind, "ambiguous_write");
-assert.equal(ambiguous.action, "retry_same");
-assert.match(ambiguous.detail, /same action/i);
-assert.match(ambiguous.detail, /idempotency key/i);
+assert.equal(ambiguous.action, "check_result");
+assert.match(ambiguous.detail, /will not resend/i);
 
 const limited = buildPlayerRecoveryPresentation(
   { status: 429, code: "RATE_LIMITED", retryAfterMs: 2500 },
@@ -59,7 +59,8 @@ const limited = buildPlayerRecoveryPresentation(
 );
 assert.equal(limited.kind, "rate_limited");
 assert.equal(limited.retryAfterMs, 2500);
-assert.equal(limited.actionLabel, "Retry the same action");
+assert.equal(limited.action, "refresh");
+assert.equal(limited.actionLabel, "Refresh current information");
 
 const committed = buildPlayerRecoveryPresentation({}, {
   committed: true,
@@ -194,11 +195,73 @@ function createRuntime() {
   assert.equal(events[1].idempotentWrite, true);
   assert.deepEqual(events[1].error, { status: 0, code: "NETWORK_ERROR", retryAfterMs: 0 });
   assert.equal("payload" in events[1], false, "Recovery events must not expose request payloads.");
+  assert.equal("retryTargetSelector" in events[1], false, "Recovery events must not advertise a mutating DOM control.");
   assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey, "The retry must retain the original idempotency key.");
   assert.equal("playerSessionToken" in api.config, false);
 
   instrumentation.destroy();
   assert.equal(PlayerApi.prototype.execute, original, "Recovery instrumentation must restore the original API method when destroyed.");
+}
+
+// Drive the recovery notice through its actual event and click handlers with a
+// current mutation button in the DOM. Refreshing must not invoke that button.
+{
+  const runtime = createRuntime();
+  let writes = 0;
+  let reads = 0;
+  let notice;
+  let onClick;
+  const selector = "[data-player-purchase]";
+  const changedPurchase = { click() { writes += 1; }, getAttribute: () => null };
+  class Element {
+    children = [];
+    attrs = new Map();
+    dataset = {};
+    disabled = false;
+    append(...children) { this.children.push(...children); }
+    setAttribute(key, value) { this.attrs.set(key, value); }
+    getAttribute(key) { return this.attrs.get(key); }
+    replaceChildren() { this.children = []; }
+    remove() { if (notice === this) notice = null; }
+  }
+  const mount = new Element();
+  mount.append = (region) => { notice = region; };
+  mount.querySelectorAll = () => [];
+  mount.querySelector = (query) => {
+    if (query === "[data-player-recovery-region]") return notice;
+    if (query === selector) return changedPurchase;
+    return null;
+  };
+  mount.addEventListener = (type, fn) => { if (type === "click") onClick = fn; };
+  mount.removeEventListener = () => {};
+  runtime.HTMLElement = Element;
+  runtime.document = { createElement: () => new Element() };
+  const controller = installPlayerRecoveryController({
+    mount,
+    runtime,
+    terminal: { getState: () => ({}), refresh: async () => { reads += 1; } }
+  });
+  try {
+    runtime.dispatchEvent(new FakeCustomEvent(PLAYER_OPERATION_EVENT, {
+      detail: {
+        phase: "failed", endpointKey: "storePurchase", idempotentWrite: true,
+        retryTargetSelector: selector, error: { code: "NETWORK_ERROR" }
+      }
+    }));
+    await Promise.resolve();
+    const rendered = notice;
+    const button = notice.children.find((node) => node.dataset.playerRecoveryAction);
+    assert.equal(button.textContent, "Refresh and check result");
+    onClick({ target: { closest: () => button }, preventDefault() {} });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(reads, 1);
+    assert.equal(writes, 0);
+    assert.equal(notice, rendered, "Reading current data must not imply the original write succeeded or failed.");
+    assert.equal(notice.dataset.recoveryKind, "ambiguous_write");
+  } finally {
+    controller.destroy();
+  }
 }
 
 const [mainSource, bootstrapSource, indexSource, controllerSource, cssSource] = await Promise.all([
