@@ -205,3 +205,4 @@ console.log('Crafting per-output disclosure preserves individual quantities and 
 assert.match(multiOutput, /<article><span>.*?<\/span><div><strong>3 × Copper sheets/);
 
 import "./crafting-job-outcomes.mjs";
+import "./crafting-commerce-freshness.mjs";

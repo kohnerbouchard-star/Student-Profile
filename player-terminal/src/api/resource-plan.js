@@ -106,6 +106,23 @@ export const WRITE_INVALIDATIONS = Object.freeze({
   storyDeliveryState: Object.freeze(["storyDeliveries"])
 });
 
+// Commerce changes the available ingredient quantities projected by Crafting.
+// Retire that read without making a commerce receipt wait for a Crafting read.
+const DEFERRED_CRAFTING_WRITES = new Set([
+  "storePurchase",
+  "storeOfferPurchase",
+  "marketplaceActivate",
+  "marketplaceSettlement",
+  "marketplaceListing",
+  "marketplaceCancel"
+]);
+const CRAFTING_ONLY = Object.freeze(["crafting"]);
+const NO_DEFERRED_RESOURCES = Object.freeze([]);
+
+export function deferredWriteInvalidations(endpointKey) {
+  return DEFERRED_CRAFTING_WRITES.has(endpointKey) ? CRAFTING_ONLY : NO_DEFERRED_RESOURCES;
+}
+
 export const IDEMPOTENT_WRITE_ENDPOINTS = Object.freeze(new Set([
   ...Object.keys(WRITE_INVALIDATIONS),
 ]));
