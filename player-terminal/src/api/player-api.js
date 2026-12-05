@@ -18,6 +18,7 @@ import {
   IDEMPOTENT_WRITE_ENDPOINTS,
   SHELL_OPTIONAL_RESOURCES,
   WRITE_INVALIDATIONS,
+  deferredWriteInvalidations,
   dependentResourcesForRoute,
   resourcesForRoute
 } from "./resource-plan.js";
@@ -472,7 +473,7 @@ export class PlayerApi {
         }
         this.retryIdempotencyKeys.delete(writeKey);
         this.writeCompletedAt.set(writeKey, Date.now());
-        this.invalidateResources(invalidatedResources);
+        this.invalidateResources([...invalidatedResources, ...deferredWriteInvalidations(endpointKey)]);
         return { result, invalidatedResources: [...invalidatedResources], requestId, idempotencyKey };
       })
       .catch((error) => {

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-market-history-gap-pr-1095.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1095,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1095.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/workstreams/stock-market-outage-recovery.md",
+    "player-terminal/src/features/local-controls/local-controls-flow.js",
+    "player-terminal/src/features/market/price-history.js",
+    "player-terminal/src/pages/market-page.js",
+    "player-terminal/tests/browser/market-history-gap.spec.mjs",
+    "player-terminal/tests/market-price-history.mjs",
+    "scripts/lib/stock-market-outage-plan.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/ref-039-stock-runner-acceptance.ts",
+    "scripts/roster-connected/sources.json",
+    "scripts/stock-market-outage-plan.test.mjs",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1095.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/workstreams/stock-market-outage-recovery.md",
+    "player-terminal/src/features/local-controls/local-controls-flow.js",
+    "player-terminal/src/features/market/price-history.js",
+    "player-terminal/src/pages/market-page.js",
+    "player-terminal/tests/browser/market-history-gap.spec.mjs",
+    "player-terminal/tests/market-price-history.mjs",
+    "scripts/lib/stock-market-outage-plan.mjs",
+    "scripts/ref-039-stock-runner-acceptance.ts",
+    "scripts/roster-connected/sources.json",
+    "scripts/stock-market-outage-plan.test.mjs"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "REF-018 and REF-022 Staff Mutation Qualification",
+    "Player Button Click Safety",
+    "Business Financial Market"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "REF-018 and REF-022 Staff Mutation Qualification",
+    "Player Button Click Safety",
+    "Business Financial Market"
+  ]
+}
