@@ -90,6 +90,7 @@ function updateMarketChart(mount, range) {
   if (!chart) return false;
   line.setAttribute("d", chart.line);
   area.setAttribute("d", chart.area);
+  frame.querySelector("[data-player-market-chart-isolated-dots]")?.setAttribute("d", chart.isolatedDots);
   const dot = frame.querySelector("[data-player-market-chart-dot]");
   dot?.setAttribute("r", chart.dot ? "4" : "0");
   if (chart.dot) {

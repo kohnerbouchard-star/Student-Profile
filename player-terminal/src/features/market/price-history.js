@@ -1,5 +1,8 @@
 const EMPTY_OBSERVATIONS = Object.freeze([]);
 export const RECENT_MARKET_OBSERVATIONS = 24;
+// These are gaps between loaded observations, not evidence of an outage.
+// Two minutes avoids breaking the line for minor jitter in minute-by-minute recording.
+const HISTORY_GAP_MS = 120_000;
 
 export function normalizeMarketObservations(value) {
   if (!Array.isArray(value) || !value.length || value.length > 500) return EMPTY_OBSERVATIONS;
@@ -38,15 +41,28 @@ export function marketHistoryChart(observations, range = "all") {
     priceSpan ? 242 - ((point.price - minPrice) / priceSpan) * 224 : 130,
   ]);
   const [firstX, firstY] = points[0];
-  const lastX = points.at(-1)[0];
-  const path = points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const segments = [[]];
+  for (let index = 0; index < points.length; index++) {
+    if (index && ordered[index].time - ordered[index - 1].time >= HISTORY_GAP_MS) segments.push([]);
+    segments.at(-1).push(points[index]);
+  }
+  const lineSegments = segments.filter((segment) => segment.length > 1);
+  const formatX = ([x]) => x.toFixed(2);
+  const toPath = (segment) => segment.map(([x, y], index) =>
+    `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const gaps = segments.length - 1;
+  const isolatedDots = gaps ? segments.filter((segment) => segment.length === 1).map(([[x, y]]) =>
+    `M${(x - 4).toFixed(2)},${y.toFixed(2)}a4,4 0 1,0 8,0a4,4 0 1,0 -8,0Z`).join(" ") : "";
   const rangeText = first.time === last.time ? formatUtc(first.createdAt) : `${formatUtc(first.createdAt)} to ${formatUtc(last.createdAt)}`;
   const count = selected.length;
   return {
     count,
-    coverage: `${count} recorded observation${count === 1 ? "" : "s"} · ${rangeText}`,
-    line: count > 1 ? path : "",
-    area: count > 1 && timeSpan ? `${path} L${lastX.toFixed(2)},242 L${firstX.toFixed(2)},242 Z` : "",
+    coverage: `${count} recorded observation${count === 1 ? "" : "s"} · ${rangeText}`
+      + (gaps ? ` · ${gaps} gap${gaps === 1 ? "" : "s"} in loaded history` : ""),
+    line: lineSegments.map(toPath).join(" "),
+    area: timeSpan ? lineSegments.map((segment) =>
+      `${toPath(segment)} L${formatX(segment.at(-1))},242 L${formatX(segment[0])},242 Z`).join(" ") : "",
+    isolatedDots,
     dot: count === 1 || (!timeSpan && !priceSpan) ? { x: firstX, y: firstY } : null,
     latestPrice: last.price,
   };
