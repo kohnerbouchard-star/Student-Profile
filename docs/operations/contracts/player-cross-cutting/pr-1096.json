@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-archive-chart-pr-1096.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1096,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/src/domains/stocks/contracts/playerStockAssetDetailContracts.ts",
+    "backend/src/domains/stocks/infrastructure/supabasePlayerStockAssetDetailRepository.test.ts",
+    "backend/src/domains/stocks/infrastructure/supabasePlayerStockAssetDetailRepository.ts",
+    "backend/src/domains/stocks/services/playerStockAssetDetailService.test.ts",
+    "backend/src/domains/stocks/services/playerStockAssetDetailService.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1096.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/workstreams/stock-market-outage-recovery.md",
+    "player-terminal/src/features/market/price-history.js",
+    "player-terminal/tests/browser/market-history-gap.spec.mjs",
+    "player-terminal/tests/market-price-history.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "backend/src/domains/stocks/contracts/playerStockAssetDetailContracts.ts",
+    "backend/src/domains/stocks/infrastructure/supabasePlayerStockAssetDetailRepository.test.ts",
+    "backend/src/domains/stocks/infrastructure/supabasePlayerStockAssetDetailRepository.ts",
+    "backend/src/domains/stocks/services/playerStockAssetDetailService.test.ts",
+    "backend/src/domains/stocks/services/playerStockAssetDetailService.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1096.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/workstreams/stock-market-outage-recovery.md",
+    "player-terminal/src/features/market/price-history.js",
+    "player-terminal/tests/browser/market-history-gap.spec.mjs",
+    "player-terminal/tests/market-price-history.mjs",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Business Financial Market",
+    "Player Button Click Safety"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Business Financial Market",
+    "Player Button Click Safety"
+  ]
+}
