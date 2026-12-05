@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { handleStockMarketRunnerRequest } from "../backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts";
+import { calculateNextStockMarketTick } from "../backend/src/domains/stocks/calculations/stockMarketEngine.ts";
+import {
+  readLatestCountrySnapshots, toStockMarketAssetInput, toStockMarketCountryInput, toStockMarketMacroInput,
+} from "../backend/src/domains/stocks/infrastructure/stockMarketRunnerRowMapping.ts";
 import { RuntimeCursorStockMarketRunnerRepository } from "../backend/src/domains/stocks/infrastructure/runtimeCursorStockMarketRepositories.ts";
 
 const database = Deno.env.get("DATABASE_URL") || "", url = new URL(database);
@@ -95,7 +99,7 @@ async function tick(f: Fixture, tickIndex: number | null = 1, app = "ref039-runn
     readRunnerSecret: () => "synthetic", now: () => at,
     createRepository: () => new RuntimeCursorStockMarketRunnerRepository(client as never),
     createPublicRealtimePublisher: () => ({ async publish() {
-      assert.equal(await sql(`select count(*) from public.stock_price_ticks where game_session_id=${q(f.game)}`), "2");
+      assert.equal(await sql(`select count(*) from public.stock_price_ticks where game_session_id=${q(f.game)} and tick_index=(select max(tick_index) from public.stock_price_ticks where game_session_id=${q(f.game)})`), "2");
       stages.push("publish-after-commit"); if (failHooks) throw new Error("synthetic realtime failure");
       return { ok: true } as never;
     } }),
@@ -120,6 +124,95 @@ function committed(before: State, s: State) {
   assert.ok(before["public.bank_transactions"].every(t => t.transaction_kind === "fx_liquidity_buffer" && t.source_action === "seed_operating_buffer"));
   for (const table of ["public.ledger_entries", "public.bank_transactions"]) assert.deepEqual(s[table], before[table]);
 }
+// Witness one uninterrupted transition, not an assertion that a past outage can be repaired.
+async function witnessCheckpointReplay() {
+  const f = await seed();
+  // V3 does not include every static asset field used by the runner. Freeze the
+  // fixture's supplementary metadata before either observed tick, not after.
+  const pre = await snapshot(f);
+  const first = await tick(f, null, "ref039-checkpoint-anchor", open);
+  assert.equal(first.status, 200, JSON.stringify(first));
+  assert.equal(first.body.tickIndex, 1);
+  const anchor = await json(`select to_jsonb(c)::text
+    from private.stock_market_simulation_checkpoints c
+    where c.game_session_id=${q(f.game)} and c.tick_index=1 and c.checkpoint_schema_version=3`);
+  assert.equal(anchor.simulation_seed, "ref039-fixed-seed");
+  assert.equal(anchor.stock_count, f.assets.length);
+  assert.ok(anchor.engine_version);
+  const verification = await json(`select to_jsonb(v)::text from public.verify_stock_market_checkpoint_v3(${q(anchor.id)}) v`);
+  for (const field of ["config_hash_valid", "input_hash_valid", "state_hash_valid",
+    "checkpoint_hash_valid", "complete_tick_state", "is_valid"]) assert.equal(verification[field], true, field);
+  const config = await json(`select config_manifest::text from private.stock_market_simulation_configs
+    where id=${q(anchor.simulation_config_id)} and game_session_id=${q(f.game)}`);
+  assert.equal(config.engine_version, anchor.engine_version);
+  assert.deepEqual(anchor.input_manifest.economic_snapshots, []);
+  assert.deepEqual(anchor.input_manifest.market_events, []);
+  assert.deepEqual(anchor.input_manifest.market_regimes, []);
+  const assets = pre["public.game_session_stock_assets"].map(staticRow => {
+    const saved = anchor.state_manifest.stocks.find((row: any) => row.game_stock_id === staticRow.id);
+    const configuration = config.stocks.find((row: any) => row.game_stock_id === staticRow.id);
+    assert.ok(saved && configuration);
+    assert.equal(saved.last_tick.tick_index, 1);
+    assert.equal(saved.last_tick.price, saved.current_price);
+    assert.equal(saved.ticker, staticRow.ticker);
+    return toStockMarketAssetInput({ ...staticRow, ...configuration,
+      current_price: saved.current_price, previous_close: saved.previous_close,
+      open_price: saved.open_price, day_high: saved.day_high, day_low: saved.day_low,
+      current_volatility: saved.current_volatility, fair_value_anchor: saved.fair_value_anchor,
+      recent_returns: saved.recent_returns, chart_history: [], id: staticRow.id,
+    } as Parameters<typeof toStockMarketAssetInput>[0]);
+  });
+  const nextAt = new Date(open.getTime() + 60_000);
+  const second = await tick(f, null, "ref039-checkpoint-observed", nextAt);
+  assert.equal(second.status, 200, JSON.stringify(second));
+  assert.equal(second.body.tickIndex, 2);
+  const recorded = await json(`select jsonb_agg(to_jsonb(t) order by t.stock_asset_id)::text from public.stock_price_ticks t
+    where t.game_session_id=${q(f.game)} and t.tick_index=2`);
+  assert.equal(recorded.length, f.assets.length);
+  const input = { gameSessionId: f.game, seed: anchor.simulation_seed, tickIndex: anchor.tick_index + 1,
+    assets, countries: [], sectors: [], shocks: [] };
+  // Future cohort is synthetic and never installed in the database. Its effective
+  // time is after the target, so a history-only input selector must reject it.
+  const future = {
+    id: "synthetic-future-snapshot", game_session_id: f.game, country_profile_id: "synthetic-northreach",
+    snapshot_sequence: 99, effective_at: new Date(nextAt.getTime() + 60_000).toISOString(),
+    gdp_growth_rate: -0.03, inflation_rate: 0.12, unemployment_rate: 0.14, interest_rate: 0.15,
+    consumer_confidence_index: 28, business_confidence_index: 26, trade_balance_index: 35,
+    export_strength_index: 30, market_risk_index: 88, political_stability_index: 28,
+    infrastructure_index: 32, energy_security_index: 30, supply_constraint_index: 76, import_dependency_index: 71,
+  } as Parameters<typeof toStockMarketCountryInput>[0];
+  const profiles = new Map([[future.country_profile_id, "NORTHREACH"]]);
+  const cohort = [future].filter(row => Date.parse(row.effective_at) <= nextAt.getTime());
+  assert.deepEqual(cohort, []);
+  const calculate = (observations: Array<typeof future>) => {
+    const snapshots = readLatestCountrySnapshots(observations, profiles);
+    return calculateNextStockMarketTick({ ...input,
+      macro: snapshots.length ? toStockMarketMacroInput(f.game, snapshots) : { gameSessionId: f.game },
+      countries: snapshots.map(({snapshot, countryCode}) => toStockMarketCountryInput(snapshot, countryCode)),
+    }).ticks;
+  };
+  const reconstructed = calculate(cohort);
+  assert.equal(reconstructed.length, recorded.length);
+  for (const row of recorded) {
+    const proof = reconstructed.find(t => t.assetId === row.stock_asset_id);
+    assert.ok(proof);
+    assert.equal(Number(proof.previousPrice.toFixed(4)), Number(row.previous_price));
+    assert.equal(Number(proof.price.toFixed(4)), Number(row.price));
+    assert.equal(proof.volume, Number(row.volume));
+    assert.equal(Number(proof.currentVolatility.toFixed(6)), Number(row.current_volatility));
+    assert.equal(Number(proof.longRunVolatility.toFixed(6)), Number(row.long_run_volatility));
+  }
+  assert.deepEqual(calculate([]), reconstructed);
+  // Negative control checks that accepting the future row is detectable:
+  // it would change at least a persisted price, volume, or volatility field.
+  assert.ok(calculate([future]).some(t => {
+    const good = reconstructed.find(r => r.assetId === t.assetId)!;
+    return t.price !== good.price || t.volume !== good.volume || t.currentVolatility !== good.currentVolatility;
+  }));
+  checks.checkpointObservedTickParity = { anchor: 1, observed: 2, assets: recorded.length,
+    hashesVerified: true, futureMacroRejected: true, hostedInputsUsed: false };
+}
+
 async function waitFor(predicate: () => Promise<boolean>) {
   const end = Date.now() + 15000;
   while (Date.now() < end) { if (await predicate()) return; await new Promise(r => setTimeout(r, 100)); }
@@ -196,7 +289,9 @@ try {
   assert.deepEqual(await snapshot(rollback), beforeFailure); await removeInjection();
   assert.equal((await tick(rollback)).status, 200); committed(beforeFailure, await snapshot(rollback));
   checks.inRpcRollbackAndRetry = true;
-  await race(await seed()); evidence.status = "pass";
+  await race(await seed());
+  await witnessCheckpointReplay();
+  evidence.status = "pass";
 } catch (error) { evidence.status = "fail"; throw error; }
 finally {
   try { await removeInjection(); } catch (error) { evidence.status = "fail"; throw error; }
