@@ -67,3 +67,39 @@ database-level deduplication, the existence of suitable historical inputs, or
 the deployment's outage/eligibility evidence. Next: a write-free inventory of
 the recorded tick timing, archives and eligibility history before designing
 any storage or worker change.
+
+## Checkpoint-based acceptance gate
+
+- The full-tick persistence hook evaluates a V3 capture every 60 sequential
+  ticks. V3 carries a versioned configuration, seed/engine, as-of macro
+  snapshots, the event/regime cohort active at capture, and asset state.
+  Require a complete V3 result from the recovery-chain verifier, including
+  its input/state/config/aggregate hash and complete-tick checks. It is an
+  anchor for that tick, not proof of subsequent minute-level inputs.
+- Do not reuse the live runner's latest-snapshot query for reconstruction.
+  It ranks the snapshots but does not constrain them to a historical instant.
+  The checkpoint capture does use `effective_at <= last_tick_at`. For any
+  proposed historical instant, require a trustworthy input cohort available
+  at the time, including audit evidence for later edits/backdated entries.
+  Include a future-snapshot negative fixture: a later snapshot must not
+  affect the target tick. In an offline sanity check, identical price (100),
+  tick (61) and seed with the existing bullish vs stressed macro fixtures gave
+  prices 102 vs 97.53 and volumes 15,286 vs 16,312. The 90 retained-engine
+  regression cases passed; this example is not observed-tick parity.
+- Before testing an outage, use a disposable game to capture a complete V3
+  checkpoint at tick N and independently persist the uninterrupted next
+  authoritative tick using the ordinary runner. Compare the reconstructed
+  N+1 rows against what was actually persisted (same asset scope, previous
+  price, price, volume and both volatility fields). Preserve the exact
+  input and source revisions; do not generate both expected and actual from
+  the same reconstruction path.
+- In a separate outage fixture, compare the proposed repair boundary with
+  the first observed resumed bar. The engine compounds from prior price, and
+  reads order hot/cold rows by sequential tick index; valid synthetic prices
+  can still splice incorrectly. Keep repair separate from authoritative
+  ticks and include a visible-gap case when provenance or continuity fails.
+  Do not renumber or change observed bars to force a match.
+
+The repository demonstrates checkpoint capture and verification semantics;
+it does not demonstrate hosted completeness or that a specific historical
+gap can be recovered. No hosted reads or writes were used for this check.
