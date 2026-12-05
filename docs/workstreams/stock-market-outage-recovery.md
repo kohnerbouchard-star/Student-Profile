@@ -1,0 +1,69 @@
+# Stock-market missed-minute recovery (offline qualification)
+
+Tracks #1090. This draft does not enable recovery. Run
+`node --test scripts/stock-market-outage-plan.test.mjs` with the repository's
+Node 22+ runtime. It uses the existing Stock exchange calendar and has no
+database, scheduler, worker, migration, or network dependency.
+
+## What the repo does today
+
+The orchestrator dispatches a game to the existing runner. Its runtime
+repository calls `get_next_stock_market_tick_index` for the next sequential
+game tick. That index is not a wall-clock watermark and cannot tell us which
+open exchange minutes were missed. A cold archive checkpoint similarly means
+data through a boundary was archived; it is corroboration, not a license to
+recreate cold data or advance the gameplay cursor. Keep both meanings intact.
+
+## Smallest safe shape
+
+1. **Prove why the gap exists.** Persist separate, per-game/exchange progress
+   in UTC whole minutes, plus immutable calendar version, game timezone and
+   a durable activation/eligibility epoch. A missing cursor means no replay.
+   Read authoritative historical eligibility/maintenance/config transitions and
+   the tick ledger, not just today's flags or lack of logs. A verified outage
+   must cover an uninterrupted interval while the game was active, licensed,
+   and intentionally unpaused. If history is missing or boundaries disagree,
+   hold that game. Do not bridge a pause, expiry, game reset, timezone/calendar
+   change or unsupported calendar. The prototype requires one proven interval;
+   its fixture uses the current calendar defaults, not an approved holiday
+   calendar for a new exchange.
+2. **Plan without side effects.** The planner scans elapsed UTC minute keys in
+   chronological order through the last fully elapsed minute, applying the
+   game-configured IANA timezone and the same close-exclusive open predicate
+   as live trading. Prototype ceilings: 1,440 scanned minutes and 60 proposed
+   open minutes per call, and operator review above seven wall-clock days.
+   Each ceiling is independent: weekends still consume a bounded scan budget.
+   A resumed batch starts from the last **committed** watermark. A plan's next
+   scan position is only a proposal; do not jump past uncommitted candidates.
+3. **Start with price/chart recovery only.** The existing worker may eventually
+   call a separate, explicit chart-repair transaction, never the full live
+   tick path for old minutes. Do not match orders, move money, issue ledger
+   entries, or enqueue Story/news/notifications on replay. Require original
+   versioned market inputs and continuity from an existing checkpoint; if the
+   historical state needed for a truthful price cannot be reconstructed, leave
+   a marked gap rather than inventing a price or using current inputs. Repair
+   must not alter sequential gameplay indices, current prices, or historical
+   rows owned by the live runner. If the schema cannot express a chart-only
+   projection without changing those meanings, stop and qualify that change
+   separately before enabling anything.
+4. **Commit once.** For a future writer, reuse the existing per-game
+   serialization boundary against live processing. Validate expected watermark
+   and epoch inside the write transaction. Commit one receipt per game,
+   exchange and UTC minute and one bar per game, exchange, instrument and UTC
+   minute, with uniqueness enforced in storage. Use all-or-nothing receipt,
+   bars and watermark advancement (or an explicit reviewed gap/hold rule).
+   Reconcile an already-present live/cold result by verified identity rather
+   than replacing it. Retrying, concurrent dispatch, a crash after commit,
+   and a changed activation epoch all need a real database test before rollout.
+   Use the existing scheduler only; no second cron job.
+
+## Verified now versus later
+
+The offline tests cover Friday close through Monday open across DST, Seoul
+opening, closed-minute scan bounds, cap/resume, stable identities under a
+simulated duplicate, absent or uncertain provenance, changed history scope,
+long-backlog hold, and exclusion of a still-forming minute. They do not prove
+database-level deduplication, the existence of suitable historical inputs, or
+the deployment's outage/eligibility evidence. Next: a write-free inventory of
+the recorded tick timing, archives and eligibility history before designing
+any storage or worker change.
