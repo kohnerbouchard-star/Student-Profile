@@ -38,46 +38,9 @@ const WRITE_CONTROL_SELECTOR = [
   '[data-player-action="notifications-read"]'
 ].join(",");
 
-const RETRY_TARGET_ATTRIBUTES = Object.freeze([
-  "data-player-action",
-  "data-player-contract-accept",
-  "data-player-inventory-use",
-  "data-player-market-order-confirm",
-  "data-player-market-watchlist",
-  "data-player-marketplace-cancel",
-  "data-player-purchase",
-  "data-player-reward-claim",
-  "data-player-skill-unlock",
-  "data-player-store-confirm",
-  "data-player-store-review"
-]);
-
 let originalExecute = null;
 let instrumentationCount = 0;
 const instrumentationRuntimes = new Set();
-
-function selectorValue(value) {
-  return String(value || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-}
-
-function retrySelectorFromActiveElement(runtime = globalThis) {
-  const active = runtime.document?.activeElement;
-  if (!active || typeof active.closest !== "function") return "";
-  const control = active.closest("button, input[type=submit], [role=button]") || active;
-  for (const attribute of RETRY_TARGET_ATTRIBUTES) {
-    if (!control.hasAttribute?.(attribute)) continue;
-    const value = control.getAttribute(attribute);
-    return value ? `[${attribute}="${selectorValue(value)}"]` : `[${attribute}]`;
-  }
-  const form = control.closest?.("[data-player-form][data-endpoint]");
-  if (form) {
-    const formName = form.getAttribute("data-player-form");
-    const endpoint = form.getAttribute("data-endpoint");
-    if (formName) return `[data-player-form="${selectorValue(formName)}"] button[type="submit"]`;
-    if (endpoint) return `[data-endpoint="${selectorValue(endpoint)}"] button[type="submit"]`;
-  }
-  return "";
-}
 
 function dispatchOperation(runtime, detail) {
   if (!runtime || typeof runtime.dispatchEvent !== "function") return;
@@ -108,7 +71,6 @@ function instrumentPlayerApi() {
     const endpoint = PLAYER_ENDPOINTS[endpointKey];
     const method = String(endpoint?.method || "POST").toUpperCase();
     const idempotentWrite = IDEMPOTENT_WRITE_ENDPOINTS.has(endpointKey);
-    const retryTargetSelector = retrySelectorFromActiveElement(globalThis);
     const operationLabel = OPERATION_LABELS[endpointKey] || "the requested action";
     const startedAt = Date.now();
 
@@ -118,8 +80,7 @@ function instrumentPlayerApi() {
         endpointKey,
         method,
         idempotentWrite,
-        operationLabel,
-        retryTargetSelector
+        operationLabel
       });
     }
 
@@ -132,7 +93,6 @@ function instrumentPlayerApi() {
             method,
             idempotentWrite,
             operationLabel,
-            retryTargetSelector,
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });
         }
@@ -147,7 +107,6 @@ function instrumentPlayerApi() {
             method,
             idempotentWrite,
             operationLabel,
-            retryTargetSelector,
             error: safeError,
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });
@@ -184,12 +143,9 @@ export {
   PLAYER_OPERATION_EVENT,
   OPERATION_LABELS,
   WRITE_CONTROL_SELECTOR,
-  RETRY_TARGET_ATTRIBUTES,
   originalExecute,
   instrumentationCount,
   instrumentationRuntimes,
-  selectorValue,
-  retrySelectorFromActiveElement,
   dispatchOperation,
   boundedError,
   instrumentPlayerApi,

@@ -143,10 +143,10 @@ export function buildPlayerRecoveryPresentation(error = {}, {
     ambiguous_write: {
       eyebrow: "OUTCOME NOT CONFIRMED",
       title: "Do not submit a different request",
-      detail: `The service did not confirm whether ${label} completed. Reconnect if necessary, then retry the same action so the existing idempotency key can resolve one authoritative result.`,
+      detail: `The service did not confirm whether ${label} completed. Refresh to check your history or current information before submitting again. This will not resend the action.`,
       tone: "amber",
-      action: "retry_same",
-      actionLabel: "Retry the same action",
+      action: "check_result",
+      actionLabel: "Refresh and check result",
       preserveData: true
     },
     offline: {
@@ -162,11 +162,11 @@ export function buildPlayerRecoveryPresentation(error = {}, {
       eyebrow: "REQUEST LIMITED",
       title: "Pause before retrying",
       detail: waitSeconds > 0
-        ? `The service requested a pause. Retry the same action after ${waitSeconds} second${waitSeconds === 1 ? "" : "s"}.`
-        : "The service requested a short pause before the same action is retried.",
+        ? `The service requested a pause. You can refresh after ${waitSeconds} second${waitSeconds === 1 ? "" : "s"}.`
+        : "The service requested a short pause. Refresh the current information before deciding what to do next.",
       tone: "amber",
-      action: "retry_same",
-      actionLabel: "Retry the same action",
+      action: "refresh",
+      actionLabel: "Refresh current information",
       retryAfterMs: normalized.retryAfterMs,
       preserveData: true
     },
