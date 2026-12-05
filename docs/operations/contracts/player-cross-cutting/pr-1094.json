@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.crafting-ingredient-freshness-pr-1094.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1094,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1094.json",
+    "player-terminal/src/api/player-api.js",
+    "player-terminal/src/api/resource-plan.js",
+    "player-terminal/tests/crafting-commerce-freshness.mjs",
+    "player-terminal/tests/crafting-mutation-controls.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1094.json",
+    "player-terminal/src/api/player-api.js",
+    "player-terminal/src/api/resource-plan.js",
+    "player-terminal/tests/crafting-commerce-freshness.mjs",
+    "player-terminal/tests/crafting-mutation-controls.mjs",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Crafting Item Runtime"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Crafting Item Runtime"
+  ]
+}
