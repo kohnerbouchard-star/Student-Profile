@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-write-recovery-pr-1093.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1093,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1093.json",
+    "player-terminal/src/recovery/player-operation-instrumentation.js",
+    "player-terminal/src/recovery/player-recovery-contract.js",
+    "player-terminal/src/recovery/player-recovery-controller.js",
+    "player-terminal/tests/browser/player-recovery-states.spec.mjs",
+    "player-terminal/tests/player-recovery-states.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1093.json",
+    "player-terminal/src/recovery/player-operation-instrumentation.js",
+    "player-terminal/src/recovery/player-recovery-contract.js",
+    "player-terminal/src/recovery/player-recovery-controller.js",
+    "player-terminal/tests/browser/player-recovery-states.spec.mjs",
+    "player-terminal/tests/player-recovery-states.mjs",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Player Button Click Safety",
+    "Crafting Item Runtime"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Player Button Click Safety",
+    "Crafting Item Runtime"
+  ]
+}

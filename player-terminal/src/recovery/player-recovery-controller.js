@@ -12,15 +12,6 @@ function setText(node, value) {
   if (node && node.textContent !== value) node.textContent = value;
 }
 
-function elementForSelector(mount, selector) {
-  if (!selector) return null;
-  try {
-    return mount.querySelector(selector);
-  } catch {
-    return null;
-  }
-}
-
 function safeState(terminal) {
   try {
     return terminal.getState?.() || null;
@@ -49,7 +40,6 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     if (!online) {
       return {
         presentation: buildPlayerRecoveryPresentation({ code: "OFFLINE" }, { online: false }),
-        retryTargetSelector: "",
         retryAvailableAt: 0
       };
     }
@@ -61,13 +51,12 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
           kind: "connection_restored",
           eyebrow: "CONNECTION RESTORED",
           title: "Player actions are available again",
-          detail: "Current information remains visible. Retry only actions that did not receive a confirmed result.",
+          detail: "Current information remains visible. Check the result of any unconfirmed action before submitting again.",
           tone: "green",
           action: "dismiss",
           actionLabel: "Dismiss",
           preserveData: true
         }),
-        retryTargetSelector: "",
         retryAvailableAt: 0
       };
     }
@@ -126,12 +115,12 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       return;
     }
 
-    const { presentation, retryTargetSelector = "", retryAvailableAt = 0 } = current;
+    const { presentation, retryAvailableAt = 0 } = current;
     const remainingSeconds = retryAvailableAt > Date.now()
       ? Math.max(1, Math.ceil((retryAvailableAt - Date.now()) / 1000))
       : 0;
     const actionDisabled = presentation.action === "wait_online" || remainingSeconds > 0;
-    const actionLabel = remainingSeconds > 0 ? `Retry in ${remainingSeconds}s` : presentation.actionLabel;
+    const actionLabel = remainingSeconds > 0 ? `Check in ${remainingSeconds}s` : presentation.actionLabel;
     const signature = JSON.stringify([
       presentation.kind,
       presentation.eyebrow,
@@ -140,8 +129,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       presentation.tone,
       presentation.action,
       actionLabel,
-      actionDisabled,
-      retryTargetSelector
+      actionDisabled
     ]);
     if (signature === noticeSignature && mount.querySelector("[data-player-recovery-region]")) return;
     noticeSignature = signature;
@@ -168,7 +156,6 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       button.type = "button";
       button.className = "player-terminal-secondary-button";
       button.dataset.playerRecoveryAction = presentation.action;
-      button.dataset.retryTargetSelector = retryTargetSelector;
       button.textContent = actionLabel;
       button.disabled = actionDisabled;
       button.setAttribute("aria-disabled", String(actionDisabled));
@@ -235,7 +222,6 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
           operationLabel: "The confirmed action",
           scope: "write"
         }),
-        retryTargetSelector: "",
         retryAvailableAt: 0
       };
       break;
@@ -281,13 +267,12 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     operationRecovery = {
       endpointKey: detail.endpointKey,
       presentation,
-      retryTargetSelector: String(detail.retryTargetSelector || ""),
       retryAvailableAt: presentation.retryAfterMs > 0 ? Date.now() + presentation.retryAfterMs : 0
     };
     scheduleRender();
   }
 
-  async function retryOrRefresh(action, selector) {
+  async function retryOrRefresh(action) {
     if (!online) return;
     if (action === "dismiss") {
       operationRecovery = null;
@@ -296,23 +281,20 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       scheduleRender();
       return;
     }
-    if (action === "retry_same") {
-      const target = elementForSelector(mount, selector);
-      if (target && !target.disabled && target.getAttribute("aria-disabled") !== "true") {
-        target.focus?.({ preventScroll: true });
-        target.click?.();
-        return;
-      }
-    }
     const routeRetry = mount.querySelector('[data-player-action="retry-route"]');
     if (action === "retry" && routeRetry && !routeRetry.disabled) {
       routeRetry.click();
       return;
     }
+    // Only read state here. The current form is not a receipt or the original write.
+    const operationAtRefresh = operationRecovery;
+    const committedAtRefresh = committedRecovery;
     try {
       await terminal.refresh();
-      committedRecovery = null;
-      if (action !== "retry_same") operationRecovery = null;
+      if (committedRecovery === committedAtRefresh) committedRecovery = null;
+      if (action !== "check_result" && operationRecovery === operationAtRefresh) {
+        operationRecovery = null;
+      }
     } catch {
       // The terminal or operation instrumentation will publish the bounded recovery state.
     }
@@ -324,7 +306,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     if (!button) return;
     event.preventDefault();
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return;
-    void retryOrRefresh(button.dataset.playerRecoveryAction, button.dataset.retryTargetSelector || "");
+    void retryOrRefresh(button.dataset.playerRecoveryAction);
   }
 
   function handleOffline() {

@@ -26,12 +26,15 @@ test("offline recovery preserves visible data and pauses economic actions", asyn
   await expect(purchase).toBeEnabled();
 });
 
-test("ambiguous idempotent write offers the same UI action instead of claiming failure", async ({ page }) => {
+test("ambiguous write refresh never clicks the current purchase control", async ({ page }) => {
   await openTerminal(page, "store");
   const purchase = page.locator("[data-player-purchase]:not([disabled])").first();
   const selector = `[data-player-purchase="${await purchase.getAttribute("data-player-purchase")}"]`;
 
   await page.evaluate(({ selector }) => {
+    document.addEventListener("click", (event) => {
+      if (event.target.closest(selector)) document.body.dataset.recoveryPurchaseClicked = "true";
+    }, true);
     window.dispatchEvent(new CustomEvent("econovaria:player-operation-state", {
       detail: {
         phase: "failed",
@@ -48,10 +51,11 @@ test("ambiguous idempotent write offers the same UI action instead of claiming f
   const notice = page.locator("[data-player-recovery-region]");
   await expect(notice).toBeVisible();
   await expect(notice).toContainText("OUTCOME NOT CONFIRMED");
-  await expect(notice).toContainText("idempotency key");
-  const retry = notice.getByRole("button", { name: "Retry the same action" });
-  await retry.click();
-  await expect(page.locator('[aria-labelledby="storePurchaseModalTitle"]')).toBeVisible();
+  await expect(notice).toContainText("This will not resend the action.");
+  await notice.getByRole("button", { name: "Refresh and check result" }).click();
+  await expect(notice).toContainText("OUTCOME NOT CONFIRMED");
+  await expect(page.locator("body")).not.toHaveAttribute("data-recovery-purchase-clicked", "true");
+  await expect(page.locator('[aria-labelledby="storePurchaseModalTitle"]')).toHaveCount(0);
 });
 
 test("rate-limit recovery honors retry timing", async ({ page }) => {
@@ -74,9 +78,9 @@ test("rate-limit recovery honors retry timing", async ({ page }) => {
   await expect(notice).toContainText("REQUEST LIMITED");
   const retry = notice.locator("button");
   await expect(retry).toBeDisabled();
-  await expect(retry).toContainText(/Retry in [12]s/);
+  await expect(retry).toContainText(/Check in [12]s/);
   await expect(retry).toBeEnabled({ timeout: 3500 });
-  await expect(retry).toHaveText("Retry the same action");
+  await expect(retry).toHaveText("Refresh current information");
 });
 
 test("confirmed success with a failed refresh remains a success state", async ({ page }) => {
