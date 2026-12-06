@@ -24,7 +24,7 @@ const legacyAdminStart = "async function signInAdmin(page, expectedGameId) {";
 const legacyAdminEnd = "async function navigateAdminSection(page, name) {";
 const legacyMainSetup = "const setup = await createConnectedGame();";
 const authenticatedMainSetup = "await createConnectedStaffFixture();";
-const legacyMainSignIn = "const authenticatedRequestStart = await signInAdmin(adminPage, setup.gameId);";
+const legacyMainSignIn = "const gameId = setup.gameId;\n  const authenticatedRequestStart = await signInAdmin(adminPage, gameId);";
 const authenticatedMainSignIn = "const { gameId, requestAuditStart: authenticatedRequestStart } = await signInAdminAndCreateGame(adminPage);";
 
 for (const [needle, label] of [

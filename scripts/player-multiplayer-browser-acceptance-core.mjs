@@ -61,6 +61,7 @@ const evidence = {
   adminUsesHttpOnlyBff: false,
   gameCode: {
     formatValid: false,
+    persistedMatchWithoutRotation: false,
     prefilledWithoutTruncation: false,
   },
   playersCreatedThroughRenderedUi: 0,
@@ -295,6 +296,74 @@ async function openShareModal(page) {
   return { modal, code };
 }
 
+async function verifyPersistedShareCode(page, gameId) {
+  const gamePath = `/games/${encodeURIComponent(gameId)}/join-code/reset`;
+  const path = `/api/admin${gamePath}`;
+  const paths = new Set([
+    path,
+    `/functions/v1/web-session-api/proxy${gamePath}`,
+    `/functions/v1/admin-api${gamePath}`,
+    `/functions/v1/classroom-api${gamePath}`,
+  ]);
+  let attemptedRotation = false;
+  const observe = (request) => {
+    if (request.method() === "POST" && paths.has(new URL(request.url()).pathname)) {
+      attemptedRotation = true;
+    }
+  };
+  // The disposable gateway proxies the Staff session function, not Vercel's rewrites.
+  const publishableKey = await page.evaluate(() =>
+    String(window.__ECONOVARIA_RUNTIME_CONFIG__?.supabasePublishableKey || "").trim()
+  );
+  if (!publishableKey || publishableKey.startsWith("sb_secret_")) {
+    throw new Error("The disposable browser needs a public Supabase key.");
+  }
+  const readCode = async () => {
+    const response = await page.context().request.get(
+      new URL(`/functions/v1/web-session-api/proxy${gamePath}`, BASE_URL).href, {
+      headers: {
+        Accept: "application/json",
+        "Cache-Control": "no-cache",
+        apikey: publishableKey,
+        "x-econovaria-game-id": gameId,
+        "x-econovaria-device-id": crypto.randomUUID(),
+      },
+      timeout: 10_000,
+    });
+    try {
+      if (!response.ok()) throw new Error(`Persisted Game Code read failed (${response.status()}).`);
+      const body = await response.json();
+      const code = String(body?.joinCode?.gameJoinCode || body?.data?.joinCode?.gameJoinCode ||
+        body?.gameJoinCode || body?.data?.gameJoinCode || "").trim();
+      if (!MEMORABLE_CODE_PATTERN.test(code)) throw new Error("Persisted Game Code was missing or malformed.");
+      return code;
+    } finally {
+      await response.dispose();
+    }
+  };
+
+  page.on("request", observe);
+  try {
+    const before = await readCode();
+    for (let opening = 0; opening < 2; opening += 1) {
+      const { modal, code } = await openShareModal(page);
+      if (code !== before) throw new Error("Share displayed a different code than the persisted Game Code.");
+      await page.keyboard.press("Escape");
+      if (await modal.isVisible()) {
+        await modal.locator('[data-admin-terminal-modal-close], button[aria-label*="Close"]').first().click();
+      }
+      await modal.waitFor({ state: "hidden", timeout: 10_000 });
+    }
+    const after = await readCode();
+    if (attemptedRotation || after !== before) {
+      throw new Error("Opening Share attempted to rotate or changed the persisted Game Code.");
+    }
+    return before;
+  } finally {
+    page.off("request", observe);
+  }
+}
+
 async function createPlayer(page, player) {
   await navigateAdminSection(page, "Overview");
   await page.getByRole("button", { name: /Add Player/i }).click();
@@ -461,17 +530,14 @@ try {
     consoleErrors: evidence.adminConsoleErrors,
     pageErrors: evidence.adminPageErrors,
   });
-  const authenticatedRequestStart = await signInAdmin(adminPage, setup.gameId);
+  const gameId = setup.gameId;
+  const authenticatedRequestStart = await signInAdmin(adminPage, gameId);
   evidence.adminConsoleRendered = true;
   assertNoFailedRequests("Admin bootstrap", evidence.adminRequests, authenticatedRequestStart);
 
-  const share = await openShareModal(adminPage);
-  const gameCode = share.code;
+  const gameCode = await verifyPersistedShareCode(adminPage, gameId);
   evidence.gameCode.formatValid = true;
-  await adminPage.keyboard.press("Escape");
-  if (await share.modal.isVisible().catch(() => false)) {
-    await share.modal.locator('[data-admin-terminal-modal-close], button[aria-label*="Close"]').first().click();
-  }
+  evidence.gameCode.persistedMatchWithoutRotation = true;
 
   for (const player of PLAYERS) await createPlayer(adminPage, player);
   if (evidence.adminConsoleErrors.length || evidence.adminPageErrors.length) {
