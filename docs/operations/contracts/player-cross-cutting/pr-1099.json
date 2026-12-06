@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.local-provisioning-db-guard-pr-1099.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1099,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/game-creation-provisioning.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1099.json",
+    "scripts/game-creation-provisioning-local-acceptance.mjs",
+    "scripts/local-provisioning-db.mjs",
+    "scripts/local-provisioning-db.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
+    "scripts/roster-connected/provisioning.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/game-creation-provisioning.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1099.json",
+    "scripts/game-creation-provisioning-local-acceptance.mjs",
+    "scripts/local-provisioning-db.mjs",
+    "scripts/local-provisioning-db.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
+    "scripts/roster-connected/provisioning.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Source-only staging suffix qualification",
+    "Player Multiplayer and Load E2E",
+    "multicurrency-marketplace-funding-v1",
+    "Game Creation Provisioning"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Source-only staging suffix qualification",
+    "Player Multiplayer and Load E2E",
+    "multicurrency-marketplace-funding-v1",
+    "Game Creation Provisioning"
+  ]
+}

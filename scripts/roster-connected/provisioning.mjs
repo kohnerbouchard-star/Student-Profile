@@ -2,14 +2,15 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { check, sha256 } from './evidence.mjs';
 
-const ORIGINAL_SQL_FUNCTION_SHA256 = 'd970357b4cd4e59bc3304b19a0b28726879724936c7b2bddbbeb9cab090d7a0e';
+const ORIGINAL_SQL_FUNCTION_SHA256 = '0466f95e9dfc7e2bf13a336f79853410d163e5b8e27e4f8c15f0aca40367edd8';
 const START = 'async function runSql(';
 const END = '\nasync function readJson';
 const STDIN_SQL = `async function runSql(sql, { label = "database operation" } = {}) {
+  requireCondition(verifiedDatabase, "Local provisioning database was not verified.");
   const result = spawnSync(
     "psql",
-    [DATABASE_URL, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],
-    { input: sql.trim() + "\\n", encoding: "utf8", timeout: 120_000, maxBuffer: 20 * 1024 * 1024 },
+    [verifiedDatabase.url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],
+    { input: sql.trim() + "\\n", encoding: "utf8", timeout: 120_000, maxBuffer: 20 * 1024 * 1024, env: verifiedDatabase.env },
   );
   if (result.status !== 0) throw new Error("Canonical provisioning SQL failed.");
   return String(result.stdout || "").trim();

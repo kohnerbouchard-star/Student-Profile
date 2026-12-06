@@ -4,6 +4,7 @@ import { readFile, writeFile, unlink } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { verifiedLocalProvisioningTarget } from "./local-provisioning-db.mjs";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -48,14 +49,17 @@ function jsonSql(value, tag = "json") {
   return `$${tag}$${serialized}$${tag}$::jsonb`;
 }
 
+let verifiedDatabase;
+
 async function runSql(sql, { label = "database operation" } = {}) {
+  requireCondition(verifiedDatabase, "Local provisioning database was not verified.");
   const file = path.join("/tmp", `econovaria-game-provision-${randomUUID()}.sql`);
   await writeFile(file, `${sql.trim()}\n`, "utf8");
   try {
     const result = spawnSync(
       "psql",
-      [DATABASE_URL, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-f", file],
-      { encoding: "utf8", maxBuffer: 20 * 1024 * 1024 },
+      [verifiedDatabase.url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-f", file],
+      { encoding: "utf8", maxBuffer: 20 * 1024 * 1024, env: verifiedDatabase.env },
     );
     if (result.status !== 0) {
       const stderr = String(result.stderr || "")
@@ -412,6 +416,7 @@ async function verifyFailureRollback() {
 }
 
 async function main() {
+  verifiedDatabase = verifiedLocalProvisioningTarget({ requested: DATABASE_URL, root: REPO_ROOT });
   await prepareSourceGame();
   const { pack, integrity } = await applyCanonicalSeed();
   await publishCanonicalWorld();

@@ -11,6 +11,8 @@ on:
       - "backend/supabase/functions/admin-api/gameProvisioningOperations.ts"
       - "backend/supabase/functions/admin-api/gameProvisioningOperations.test.ts"
       - "scripts/game-creation-provisioning-local-acceptance.mjs"
+      - "scripts/local-provisioning-db.mjs"
+      - "scripts/local-provisioning-db.test.mjs"
       - "scripts/full-game-local-e2e-acceptance.mjs"
       - "scripts/license-redemption-local-acceptance.sql"
       - "scripts/build-physical-economy-runtime-pack.mjs"
@@ -52,6 +54,7 @@ jobs:
           npm install --global npm@10.9.8
           npm ci
           node --check scripts/game-creation-provisioning-local-acceptance.mjs
+          node --test scripts/local-provisioning-db.test.mjs
           node --check scripts/full-game-local-e2e-acceptance.mjs
           test -s scripts/license-redemption-local-acceptance.sql
 
