@@ -189,6 +189,25 @@ test('installation diagnostics run only on locked-tools failure without changing
   assert.ok(!step.includes('continue-on-error'));assert.ok(!step.includes('always()'));
 });
 
+// Reverse only the reviewed local-database transport change before comparing
+// with the historical snapshots. The rest of each file still matches byte for byte.
+function withoutLocalDatabaseTransport(source) {
+  const changes = [
+    ['0466f95e9dfc7e2bf13a336f79853410d163e5b8e27e4f8c15f0aca40367edd8',
+      'd970357b4cd4e59bc3304b19a0b28726879724936c7b2bddbbeb9cab090d7a0e'],
+    ['  requireCondition(verifiedDatabase, "Local provisioning database was not verified.");\n', ''],
+    ['    [verifiedDatabase.url, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],',
+      '    [DATABASE_URL, "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],'],
+    ['maxBuffer: 20 * 1024 * 1024, env: verifiedDatabase.env },',
+      'maxBuffer: 20 * 1024 * 1024 },'],
+  ];
+  for (const [replacement, original] of changes) {
+    assert.equal(source.split(replacement).length, 2);
+    source = source.replace(replacement, original);
+  }
+  return source;
+}
+
 test('diagnostic classification adds exactly two harness files and leaves the guard algorithm unchanged', async () => {
   const baseline = path => execFileSync('git',['-C',root,'show',`978b178ac9f21aebf16bd4b3d1ecd2a13b01a966:${path}`],{encoding:'utf8'});
   const policy = (await read('./runtime-inputs.mjs')).replace(",'checkpoints.mjs','checkpoints.test.mjs'",'');
@@ -196,7 +215,9 @@ test('diagnostic classification adds exactly two harness files and leaves the gu
   assert.equal(policy.split(addition).length,2);
   assert.equal(policy.replace(addition,''),baseline('scripts/roster-connected/runtime-inputs.mjs'));
   for(const name of ['runtime-equivalence.mjs','prepare.mjs','run.mjs','browser.mjs','student-access.mjs','database.mjs','evidence.mjs','auth-fixture.mjs','provisioning.mjs']) {
-    assert.equal(withoutCheckpoints(await read(`./${name}`)),baseline(`scripts/roster-connected/${name}`));
+    const source = withoutCheckpoints(await read(`./${name}`));
+    assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source,
+      baseline(`scripts/roster-connected/${name}`));
   }
 });
 
@@ -297,7 +318,8 @@ test('checkpoint inverse preserves all original flow bytes and exact runtime gua
       backend=commit(directory);
     }`);
     }
-    assert.equal(await read(`./${name}`),expected);
+    const source = await read(`./${name}`);
+    assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source, expected);
   }
   assert.equal(await read('../../.github/workflows/roster-connected-e2e.yml'),baseline('.github/workflows/roster-connected-e2e.yml'));
 });
