@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "test/persisted-share-code-browser-proof": false,
       "test/financial-market-fx-utc-boundary": false,
       "ops/loan-purge-production-20261203": false,
       "ops/recovery-sql-only-20261203": false,
