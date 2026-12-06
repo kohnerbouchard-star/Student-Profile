@@ -164,6 +164,10 @@ test('canonical provisioning adapter changes only exact SQL transport and reject
   const seam = adapted.slice(start,newEnd);
   assert.match(seam,/input: sql\.trim\(\) \+ "\\n"/);
   assert.doesNotMatch(seam,/writeFile|unlink|"-f"|stderr|console\./);
+  assert.match(seam,/requireCondition\(verifiedDatabase,/);
+  assert.match(seam,/\[verifiedDatabase\.url,/);
+  assert.match(seam,/env: verifiedDatabase\.env/);
+  assert.doesNotMatch(seam,/\bDATABASE_URL\b/);
   assert.throws(() => adaptProvisioning(original.replace('maxBuffer: 20 * 1024 * 1024','maxBuffer: 21 * 1024 * 1024')),/provisioning-seam-hash/);
   assert.throws(() => adaptProvisioning(original + 'async function runSql('),/provisioning-seam-count/);
 });

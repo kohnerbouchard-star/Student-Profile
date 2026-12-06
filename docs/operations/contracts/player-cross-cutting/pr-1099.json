@@ -16,6 +16,8 @@
     "scripts/local-provisioning-db.test.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
+    "scripts/roster-connected/provisioning.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json"
@@ -27,6 +29,8 @@
     "scripts/local-provisioning-db.mjs",
     "scripts/local-provisioning-db.test.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
+    "scripts/roster-connected/provisioning.mjs",
     "scripts/roster-connected/sources.json",
     "vercel.json"
   ],
