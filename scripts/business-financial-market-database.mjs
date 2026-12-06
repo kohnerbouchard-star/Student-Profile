@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createPrimaryIpoFixture, closeIpoOperatingHistory } from './business-primary-ipo-fixture.mjs';
 import { verifyPrimaryIpoPurge } from './business-primary-ipo-purge.mjs';
 import { expectSqlError, snapshot, openPsqlSession, pollForDatabaseWait } from './business-phase10-atomic-settlement-database-support.mjs';
 import { marketFixture, marketState, positions, runSql, runJson, q, json, jsonService, service } from './business-financial-market-fixture.mjs';
+// Fixed UTC boundary contract; runs read-only before creating any fixtures.
+runSql(readFileSync(new URL('./business-financial-market-fx-utc.sql', import.meta.url), 'utf8'));
+console.log('FX UTC cutoff: all six fixed-time helper assertions passed.');
 for (const kind of ['registry','fk_graph','delete_order']) console.log(`Phase 14D observed purge ${kind}: ${runSql(`select row_to_json(d)::text from public.get_game_data_purge_${kind}_digest_v1() d;`).output}`);
 const {one,two}=createPrimaryIpoFixture();
 const otherBefore=snapshot(two.id);
