@@ -114,8 +114,8 @@
     "test:restore-integrity": "node scripts/restore-integrity-fixture.mjs"
   },
   "devDependencies": {
-    "@supabase/supabase-js": "2.119.2",
-    "playwright": "1.65.1",
+    "@supabase/supabase-js": "2.120.0",
+    "playwright": "1.65.2",
     "supabase": "2.109.1"
   }
 }
