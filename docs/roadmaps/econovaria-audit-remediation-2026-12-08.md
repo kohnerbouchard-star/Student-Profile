@@ -48,6 +48,17 @@ Task 03 remains `IMPLEMENTED_NOT_MERGED`. Resolve the Phase 15 migration admissi
 
 The `AUDIT-20261208-04` staging activation is held until a host, protected prerequisite changes, and authenticated fixture receipts are available.
 
+
+### Protected qualification and merge progress
+
+The shared disposable replay prerequisite merged into `main` as `9e7cbeefcc5bb8f3d113fecd5dc04a43cb9efae3`. The historical Phase 15 rehearsal still rejects migrations beyond its certified scope. Disposable replay checks the complete proposed source. [PR #1115](https://github.com/kohnerbouchard-star/Student-Profile/pull/1115)
+
+Protected clean staging committed `20261208003418` (Crafting), `20261208005701` (Campaign), `20261208005833` (standard FX), and `20261208010231` (Marketplace) after combined PostgreSQL replay and lint. An independent clean-project read confirmed a 474-row ledger, all four normalized digests, zero games and no active Cron jobs. The protected runtime run verified **two Crafting claims and replays, exactly two awards with 160 XP, six outputs and Workshop Basics authority**. It verified five supported Campaign claims, three unsupported-effect denials and one notification delivery with unchanged replay evidence. The Marketplace path committed one funded partial sale in the fixture, with one canonical transfer, two compatibility events, balanced Checking deltas and a preserved seller reservation. Each proof rolled back its synthetic data. [Protected migration receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48010950792) · [Protected economic receipts](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48016178653)
+
+The reviewed Country runtime is installed on clean staging as Player Edge v11. Its first authenticated HTTP proof returned 401, and the fixture cleanup was independently verified. Exact served Country source matched the reviewed Git file. The protected retry binds to the attested build and checks the current project’s published key. [Initial protected runtime run](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48013767900) · [Protected retry](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48017232853)
+
+The isolated Crafting CI job passed, and exact-head Admin Shell Smoke passed after waiting for the settled Store route before the pointer click. Business and FX timer receipts, the staging Admin/browser and API probes, and feature merges are still pending. [Crafting CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48011507750) · [Admin Shell Smoke](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48010872041)
+
 ## 1. Correct the country query
 
 **Finding:** [`readLatestGameSnapshots`](../../backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts) orders country IDs before descending history, applies one 500-row cap, then reduces to the latest row per country. The visible country list depends on those truncated IDs. The actual repository/service fixture returns ten countries from 400 histories but nine from 600 histories, still reporting `available`.
