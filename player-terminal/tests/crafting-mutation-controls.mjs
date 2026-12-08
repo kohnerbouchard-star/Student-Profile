@@ -165,6 +165,21 @@ assert.match(readyMarkup, /Ingredients are available for one craft/);
 assert.match(readyMarkup, /received items and their available actions in Inventory/);
 assert.doesNotMatch(readyMarkup, /Need .* more|data-route="store"|data-route="marketplace"/);
 assert.doesNotMatch(readyMarkup, /type="submit" disabled>.*Craft item/);
+assert.doesNotMatch(readyMarkup, /Workshop Basics material plan/);
+const workshopMarkup = renderRecipe({
+  ...blockedRecipe,
+  enabled: true,
+  unlockStatus: "Unlocked",
+  materialPlan: { craftsCovered: 0, limitingMaterials: ["Alloy <sheet>"] },
+});
+assert.match(workshopMarkup, /Workshop Basics material plan/);
+assert.match(workshopMarkup, /Available stock covers 0 individual crafts/);
+assert.match(workshopMarkup, /Materials limiting this plan include Alloy &lt;sheet&gt;\./);
+assert.match(workshopMarkup, /type="submit" disabled>.*Craft item/);
+assert.doesNotMatch(workshopMarkup, /<sheet>/);
+for (const materialPlan of [null, { craftsCovered: "2", limitingMaterials: ["Alloy"] }, { craftsCovered: 2, limitingMaterials: [] }]) {
+  assert.doesNotMatch(renderRecipe({ ...blockedRecipe, materialPlan }), /Workshop Basics material plan/);
+}
 for (const owned of [null, undefined, '', ' ', true, false, [], {}, -1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
   const unknownMarkup = renderRecipe({ ...data.crafting.recipes[0], ingredients: [{ owned, required: 1 }] });
   assert.match(unknownMarkup, /quantities are unavailable/);

@@ -20,4 +20,4 @@ All three changed runtime JavaScript assets returned HTTP 200 and matched the Gi
 | `player-terminal/src/pages/business-workspace-page.js` | `5d1da434756c1799633e46e8be78bc14eb87725c523b246fb91aad2040ed1a55` |
 | `player-terminal/src/pages/business-workspace-sections.js` | `72abe4bc67f007504249c8fc97c950c99ddbf2217a7307e5e799579b4622fd9b` |
 
-The integration with `main` at `0de2d6ebbc4506a094ffd26835d4df424202da08` retained these three runtime blobs. The integrated PR head requires its own merge checks. [Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1110/checks).
+The integration with `main` at `d5bf494957efc0967c0edaf1238d6341eae5660b` preserves the merged Country and Crafting changes and retains these three runtime blobs. The integrated PR head requires its own merge checks. [Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1110/checks).
