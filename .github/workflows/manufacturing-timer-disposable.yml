@@ -74,6 +74,17 @@ jobs:
             FIXTURE, resetFixture, runSql, runJson, openPsqlSession, pollForDatabaseWait,
           } from './scripts/business-phase10-atomic-settlement-database-support.mjs';
 
+          runSql(`do $timer$
+          declare timer_job cron.job%rowtype;
+          begin
+            select * into strict timer_job from cron.job
+            where jobname='econovaria-autonomous-timed-services-v1';
+            if timer_job.schedule <> '* * * * *' or btrim(timer_job.command) <>
+              'select * from public.run_due_autonomous_timed_services_v1(clock_timestamp());'
+            then raise exception 'UNEXPECTED_MANUFACTURING_TIMER_WIRING'; end if;
+            -- Drive the same entrypoint from the test sessions without a background race.
+            perform cron.alter_job(timer_job.jobid, active => false);
+          end $timer$;`);
           resetFixture();
           verifyBusinessPlayerLoop();
           const { one, two } = FIXTURE.games;
