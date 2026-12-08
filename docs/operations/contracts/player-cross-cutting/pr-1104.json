@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.audit-country-snapshots-pr-1104.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1104,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/src/domains/countries/api/playerWorldReadHttpHandler.test.ts",
+    "backend/src/domains/countries/infrastructure/supabaseCountryReferenceReads.ts",
+    "backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.test.ts",
+    "backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1104.json",
+    "docs/operations/evidence/audit-20261208-01/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "backend/src/domains/countries/api/playerWorldReadHttpHandler.test.ts",
+    "backend/src/domains/countries/infrastructure/supabaseCountryReferenceReads.ts",
+    "backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.test.ts",
+    "backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts",
+    "docs/operations/evidence/audit-20261208-01/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck"
+  ]
+}
