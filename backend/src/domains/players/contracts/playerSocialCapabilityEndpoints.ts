@@ -53,13 +53,10 @@ export const SOCIAL_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDescr
   },
   {
     key: "messageRead",
-    operations: [
-      { method: "POST", pathTemplate: "/players/me/messages/read" },
-      {
-        method: "POST",
-        pathTemplate: "/players/me/messages/threads/:threadId/read",
-      },
-    ],
+    operations: [{
+      method: "POST",
+      pathTemplate: "/players/me/messages/threads/:threadId/read",
+    }],
     routeCapabilities: ["messages"],
   },
   {

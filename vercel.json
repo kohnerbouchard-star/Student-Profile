@@ -41,6 +41,7 @@
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
       "phase15/final-certification-repair": false,
+      "fix/audit-20261208-05-api-metadata": false,
       "refactor/audit-20261208-06c-player-economy-dispatch": false
     }
   },
