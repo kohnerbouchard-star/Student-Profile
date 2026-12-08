@@ -11,6 +11,7 @@
   "allowedPaths": [
     ".github/workflows/database-replay.yml",
     "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
+    "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts",
     "backend/supabase/migrations/20261208003418_record_crafting_claim_progression_v1.sql",
@@ -36,6 +37,7 @@
   "requiredFiles": [
     ".github/workflows/database-replay.yml",
     "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
+    "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts",
     "backend/supabase/migrations/20261208003418_record_crafting_claim_progression_v1.sql",
