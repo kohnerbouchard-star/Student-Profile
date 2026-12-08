@@ -342,6 +342,24 @@ function emptyCollectionState(value) {
   return Array.isArray(value) ? value.length === 0 : null;
 }
 
+function normalizeNotifications(panel, dashboard) {
+  const panelRows = firstArray(panel?.notifications, panel?.alerts);
+  const usePanel = panel?.implementationStatus != null || panelRows !== undefined;
+  const source = usePanel ? panel : dashboard;
+  const status = safeText(source?.implementationStatus, 80);
+  const rows = usePanel ? panelRows : firstArray(dashboard?.notifications, dashboard?.alerts);
+  // Older dashboards returned a placeholder empty array without a status.
+  const available = Array.isArray(rows)
+    && (["available", "configured"].includes(status) || (status === null && (usePanel || rows.length > 0)));
+  const notifications = available ? rows.map(normalizeNotification).filter(Boolean) : null;
+  return {
+    notifications,
+    notificationCount: available ? countFrom(source.notificationCount, notifications.length) : null,
+    notificationPreferences: available ? sanitizeOverviewDisplayValue(source.notificationPreferences) : undefined,
+    notificationImplementationStatus: available ? status ?? "available" : status,
+  };
+}
+
 /**
  * Produces the Overview-only presentation model from the four settled API reads.
  * Missing/failed panels remain null; authoritative empty arrays remain empty.
@@ -365,20 +383,12 @@ export function normalizeOverviewReadModel(resources = {}) {
   const rawContracts = dashboard ? firstArray(dashboard.contracts, dashboard.assignments, dashboard.activeContracts) : undefined;
   const contracts = rawContracts?.map(normalizeContract).filter(Boolean) ?? null;
 
-  const dashboardNotifications = dashboard ? firstArray(dashboard.notifications, dashboard.alerts) : undefined;
-  const panelNotifications = notificationsSource
-    ? firstArray(notificationsSource.notifications, notificationsSource.alerts)
-    : undefined;
-  const authoritativeNotifications = panelNotifications ?? dashboardNotifications;
-  const notifications = authoritativeNotifications?.map(normalizeNotification).filter(Boolean) ?? null;
+  const notificationModel = normalizeNotifications(notificationsSource, dashboard);
+  const { notifications } = notificationModel;
 
   const rawStoreItems = storeSource ? firstArray(storeSource.storeItems, storeSource.items) : undefined;
   const storeItems = rawStoreItems?.map(normalizeStoreItem).filter(Boolean) ?? null;
   const attendance = dashboard ? normalizeAttendance(dashboard) : null;
-  const notificationCount = countFrom(
-    notificationsSource?.notificationCount,
-    dashboard?.notificationCount,
-  );
 
   const emptyPanels = {
     attendance: emptyCollectionState(attendance?.rows),
@@ -400,17 +410,14 @@ export function normalizeOverviewReadModel(resources = {}) {
     leaderboardBasis: safeText(dashboard?.leaderboardBasis, 80),
     overallScoreStatus: safeText(dashboard?.overallScoreStatus, 80),
     contracts,
-    notifications,
-    notificationCount,
-    notificationPreferences: sanitizeOverviewDisplayValue(notificationsSource?.notificationPreferences),
-    notificationImplementationStatus: safeText(notificationsSource?.implementationStatus, 80),
+    ...notificationModel,
     storeItems,
     emptyPanels,
     isEmpty,
     availablePanels: {
       dashboard: dashboardPanel.available,
       games: gamesPanel.available,
-      notifications: notificationsPanel.available,
+      notifications: notifications !== null,
       store: storePanel.available,
     },
   });
