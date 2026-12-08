@@ -164,11 +164,26 @@ export function businessPlayerManufacturingReadyGameSql(game) {
     values(${lit(game.id)}, '{"timezone":"UTC"}'::jsonb)
     on conflict(game_session_id) do update
     set stock_market_window=coalesce(public.game_settings.stock_market_window,'{}'::jsonb)||excluded.stock_market_window;
-    update public.game_sessions
-    set provisioning_status='ready',provisioning_pack_id='econovaria.beta-seed-pack.v1',
-        provisioning_pack_version='1.0.0-beta',provisioning_pack_sha256=repeat('a',64),
-        provisioning_source_game_session_id=id,provisioned_at=clock_timestamp()
-    where id=${lit(game.id)};`;
+    do $manufacturing_ready$
+    declare fixture_country_id uuid;
+    begin
+      -- FX provisioning needs the ten canonical countries. The Business fixture
+      -- adds TST for its cash and inventory checks, so exclude it during bootstrap.
+      update public.country_profiles
+      set status='disabled'
+      where country_code='TST' and status='active' and id=(
+        select country_id from public.players where game_session_id=${lit(game.id)} and id=${lit(game.ownerId)}
+      )
+      returning id into fixture_country_id;
+
+      update public.game_sessions
+      set provisioning_status='ready',provisioning_pack_id='econovaria.beta-seed-pack.v1',
+          provisioning_pack_version='1.0.0-beta',provisioning_pack_sha256=repeat('a',64),
+          provisioning_source_game_session_id=id,provisioned_at=clock_timestamp()
+      where id=${lit(game.id)};
+
+      update public.country_profiles set status='active' where id=fixture_country_id;
+    end $manufacturing_ready$;`;
 }
 
 export function businessPlayerManufacturingTimedServicesSql(game, secondGame) {
