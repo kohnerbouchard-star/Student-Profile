@@ -9,6 +9,7 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
+    ".github/workflows/manufacturing-timer-disposable.yml",
     "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
     "docs/operations/contracts/player-cross-cutting/pr-1112.json",
     "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
@@ -24,6 +25,7 @@
     "vercel.json"
   ],
   "requiredFiles": [
+    ".github/workflows/manufacturing-timer-disposable.yml",
     "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
     "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
@@ -44,7 +46,8 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay"
+    "Database Replay",
+    "Manufacturing Timer Disposable"
   ],
   "criticalJobChecks": [
     "player-terminal-verify",
@@ -53,6 +56,7 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay"
+    "Database Replay",
+    "Manufacturing Timer Disposable"
   ]
 }
