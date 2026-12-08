@@ -10,8 +10,9 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "test/audit-phase15-disposable-qualification": false,
       "test/local-provisioning-db-guard": false,
-      "feat/audit-20261208-02-crafting-progression": false,
+      "fix/audit-20261208-01-country-snapshots": false,
       "test/persisted-share-code-browser-proof": false,
       "test/financial-market-fx-utc-boundary": false,
       "ops/loan-purge-production-20261203": false,
@@ -39,7 +40,8 @@
       "fix/production-web-session-canonical-origin-v1": false,
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
-      "phase15/final-certification-repair": false
+      "phase15/final-certification-repair": false,
+      "feat/audit-20261208-02-crafting-progression": false
     }
   },
   "functions": {
