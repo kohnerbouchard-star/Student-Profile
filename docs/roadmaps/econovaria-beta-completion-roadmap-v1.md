@@ -21,7 +21,9 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
-- **`AUDIT-20261208` / `AUDIT-20261208-01` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104) at implementation commit `42e6c28a7dd1644828bb66a5bd0f30227fc11c0d`. The authenticated Player country collection now selects each latest eligible snapshot before the collection limit. The [remediation evidence](../operations/evidence/audit-20261208-01/scope.md) records the bounded PostgREST query, regression, runtime limits, and qualification gates. Next correction is `AUDIT-20261208-02`.
+- **`AUDIT-20261208` / `AUDIT-20261208-01` (2026-12-08):** `VERIFIED_COMPLETE`. [PR #1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104) merged at `0de2d6ebbc4506a094ffd26835d4df424202da08` after exact-head checks. Authenticated clean staging returned all ten eligible countries across 632 histories and removed the fixtures. [Protected staging receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48017232853)
+
+- **`AUDIT-20261208` / `AUDIT-20261208-02` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1105](https://github.com/kohnerbouchard-star/Student-Profile/pull/1105) at `efe81c3c193516845b7336ff5539417fc6239a38`. A successful Crafting claim records progression in the same transaction. Two claims earn level 2 and a point for the existing Workshop Basics material plan. [Evidence, release blocker and verification](../operations/evidence/audit-20261208-02/scope.md). Next correction is `AUDIT-20261208-03`.
 
 - **`AUDIT-20261208` / `AUDIT-20261208-05` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1106](https://github.com/kohnerbouchard-star/Student-Profile/pull/1106) at `ff4822114f5727df4c4a0db1555d36718493d949`. The capability manifest advertises active manufacturing and thread receipts while preserving v1 identity and compatibility responses. [Scope, qualification and remaining gates](../operations/evidence/audit-20261208-05-api-metadata/scope.md).
 

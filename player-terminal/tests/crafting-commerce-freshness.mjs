@@ -25,12 +25,15 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture() {
+function fixture({ startingExperience = 0 } = {}) {
   const holdings = Object.fromEntries(INPUTS.map(([key]) => [key, key === MISSING_ITEM ? 0 : 1]));
   let outputAvailable = 0;
+  let experience = startingExperience;
+  let workshopBasicsUnlocked = false;
   let queue = [];
   let pendingCraftingRead;
   let readCount = 0;
+  let progressionReadCount = 0;
   const config = {
     usePreviewData: false,
     requestTimeoutMs: 1000,
@@ -51,6 +54,7 @@ function fixture() {
             maxCraft: Math.min(...Object.values(holdings)),
             ingredients: INPUTS.map(([itemKey, name]) => ({ itemKey, name, owned: holdings[itemKey], required: 1 })),
             outputs: [{ itemKey: OUTPUT, name: RECIPE_NAME, quantity: 2, outputKind: "stackable" }],
+            ...(workshopBasicsUnlocked ? { materialPlan: { craftsCovered: 0, limitingMaterials: ["Ceramic Filter Media"] } } : {}),
           }],
           queue: structuredClone(queue),
           equipment: [],
@@ -78,6 +82,10 @@ function fixture() {
           ],
         };
       }
+      if (endpointKey === "progression") {
+        progressionReadCount++;
+        return { ...structuredClone(previewData.progression), xp: experience };
+      }
       if (method === "GET") return structuredClone(previewData[endpointKey]);
       if (["storePurchase", "storeOfferPurchase", "marketplaceSettlement"].includes(endpointKey)) {
         if (payload.rejectPurchase) throw { status: 409, code: "CONFLICT" };
@@ -102,6 +110,11 @@ function fixture() {
         assert.equal(queue[0]?.canClaim, true);
         queue = [];
         outputAvailable += 2;
+        experience += 80;
+      } else if (endpointKey === "progressionUnlock") {
+        assert.equal(params.skillId, "skl_workshop_basics_v1");
+        assert.ok(experience >= 150);
+        workshopBasicsUnlocked = true;
       } else if (endpointKey === "itemEffectUse") {
         assert.equal(params.itemKey, OUTPUT);
         assert.equal(outputAvailable, 2);
@@ -117,6 +130,7 @@ function fixture() {
     reader: new PlayerApi(config, { freshness }),
     writer: new PlayerApi(config, { freshness }),
     readCount: () => readCount,
+    progressionReadCount: () => progressionReadCount,
     holdCraftingRead() {
       pendingCraftingRead = { started: deferred(), finish: deferred() };
       return pendingCraftingRead;
@@ -209,4 +223,25 @@ for (const [endpoint, params] of [
   assert.equal(readCount(), 2, "a late pre-purchase delivery cannot overwrite post-purchase Crafting");
 }
 
-console.log("Crafting commerce freshness passed: next entry, checkout/listing changes, no eager GET, no-op quotes/rejection, in-flight ordering, and synthetic acquire/craft/claim/inventory/use.");
+{
+  const { reader, writer, readCount, progressionReadCount } = fixture({ startingExperience: 80 });
+  assert.equal((await reader.loadRoute("progression")).data.progression.xp, 80);
+  await writer.execute("storePurchase", {});
+  await writer.execute("craftItem", { recipeKey: RECIPE, quantity: 1 });
+  const claim = await writer.execute("craftClaim", {}, { jobKey: JOB });
+  assert.ok(!claim.invalidatedResources.includes("progression"));
+  await writer.refreshResources(claim.invalidatedResources);
+  assert.equal(progressionReadCount(), 1, "claim completes without an extra Progression GET");
+  assert.equal((await reader.loadRoute("progression")).data.progression.xp, 160);
+
+  assert.doesNotMatch(render((await reader.loadRoute("crafting")).data), /Workshop Basics material plan/);
+  const craftingReadsBeforeUnlock = readCount();
+  const unlock = await writer.execute("progressionUnlock", {}, { skillId: "skl_workshop_basics_v1" });
+  assert.ok(!unlock.invalidatedResources.includes("crafting"));
+  await writer.refreshResources(unlock.invalidatedResources);
+  assert.equal(readCount(), craftingReadsBeforeUnlock, "unlock completes without an extra Crafting GET");
+  assert.match(render((await reader.loadRoute("crafting")).data), /Workshop Basics material plan/);
+  assert.equal(readCount(), craftingReadsBeforeUnlock + 1);
+}
+
+console.log("Crafting freshness passed for commerce, claims, skill unlocks, and out-of-order reads without extra cross-route GETs.");
