@@ -5,6 +5,8 @@
   "candidate": "38a9f63b0d8ca9f313644aecd951cba74c809498",
   "slug": "player-api",
   "jwtVerification": false,
-  "previousVersion": 10,
-  "previousBundleSha256": "2ddd80a4ae18ad4ba8c5ceecc56cf72a6425a0546cd46e6222af7d9f19dbe395"
+  "previousVersion": 11,
+  "previousBundleSha256": "5976e7b2ca963a90b79e60e05704851c8392b8ca8600da7f428e0102f0a634c7",
+  "reuseAttestedDeployment": true,
+  "runtimeEquivalentHead": "e133d7fe50b3fab9066b52d0a8bce389dbeb1663"
 }

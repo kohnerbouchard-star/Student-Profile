@@ -132,6 +132,9 @@ export function createCountryStagingProof({ runId, candidate = countryCandidate 
     select cp.country_code from public.country_profiles cp join public.country_economic_snapshots h on h.country_profile_id=cp.id
     where h.game_session_id='${games[0]}' and h.snapshot_sequence=622),
     'eligibleHistory',(select count(*) from public.country_economic_snapshots h where h.game_session_id='${games[0]}' and h.effective_at<=clock_timestamp()),
+    'activeSessions',(select count(*) from public.player_sessions where game_session_id=any(${gameArray})
+      and player_id=any(${playerArray}) and status='active' and revoked_at is null and expires_at>clock_timestamp()
+      and session_token_hash in (${tokens.map(token=>literal(sha256(token))).join(',')})),
     'legacyCountryCount',(select count(distinct country_profile_id) from (select country_profile_id from public.country_economic_snapshots
       where game_session_id='${games[0]}' and effective_at<=clock_timestamp()
       order by country_profile_id,effective_at desc,snapshot_sequence desc limit 500) old_collection)) as fixture;`;
@@ -157,6 +160,7 @@ export function createCountryStagingProof({ runId, candidate = countryCandidate 
     assert(expectedCodes.includes(fixture?.country), "Missing Country fixture witness.");
     assert.equal(fixture.eligibleHistory, 632);
     assert.equal(fixture.legacyCountryCount, 1);
+    assert.equal(fixture.activeSessions, 2);
 
     async function get(label, tail, token, status) {
       const headers = { apikey: publishableKey };
@@ -164,8 +168,12 @@ export function createCountryStagingProof({ runId, candidate = countryCandidate 
       const response = await fetchImpl(`${origin}${path}${tail}`, {
         headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
       });
+      const body = await response.json().catch(() => null);
+      const rawCode = body?.error?.code ?? body?.code;
+      const code = typeof rawCode === 'string' && /^[a-zA-Z0-9_]{1,64}$/u.test(rawCode) ? rawCode : undefined;
+      console.log(JSON.stringify({case:label,httpStatus:response.status,expectedStatus:status,code}));
       assert.equal(response.status, status, `${label} status`);
-      const body = await response.json();
+      assert(body, `${label} requires a JSON response`);
       assert(!uuidPattern.test(JSON.stringify(body)), `${label} disclosed an internal UUID`);
       return body;
     }
@@ -206,6 +214,7 @@ export async function qualifyCountryStaging({ runId, candidate = countryCandidat
   let evidence;
   try {
     const fixture = unwrap(await executeSql(proof.seedSql, false));
+    console.log(JSON.stringify({phase:"scoped-fixture",activeSessions:fixture?.activeSessions,history:fixture?.eligibleHistory}));
     evidence = await proof.verify({ fixture, publishableKey, deployment, fetchImpl });
   } finally {
     // Retry uses the same deterministic scope if the seed response was lost.

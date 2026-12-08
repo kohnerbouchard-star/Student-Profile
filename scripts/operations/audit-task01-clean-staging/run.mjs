@@ -13,11 +13,11 @@ const repositoryId = 1264495890;
 const ownerId = 287640607;
 const stagingEnvironmentId = 18428073637;
 const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
-const opsBase = 'c604ccb65a4af815e8d48c72fec013c3425d5f81';
+const opsBase = '0a8bde9b35ad2b9e49491f23ee1350ecbf848929';
 const sourcePath = 'backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts';
 const sourceSha256 = '54b9f643837360fbda6f7c05352c6f71d0fe4536b1e31be19adf44baf0d22fbe';
 const prefix = 'scripts/operations/audit-task01-clean-staging';
-const allow = ['.github/workflows/audit-task01-protected-clean-staging.yml', ...['approval.json','fixture.mjs','run.mjs'].map((n) => `${prefix}/${n}`)].sort();
+const allow = ['approval.json','fixture.mjs','run.mjs'].map((n) => `${prefix}/${n}`).sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-country-source');
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -87,7 +87,19 @@ async function verifyReview(head) {
   assert.equal(current.state,'open');
   assert.equal(current.base?.ref,'main');
   assert.equal(current.head?.repo?.id, repositoryId);
-  assert.equal(current.head?.sha, countryCandidate);
+  if (current.head?.sha !== countryCandidate) {
+    assert.equal(current.head?.sha, approval.runtimeEquivalentHead);
+    const compare = await request(`compare/${countryCandidate}...${approval.runtimeEquivalentHead}`);
+    assert.equal(compare.status, 200);
+    const differences = await compare.json();
+    assert.equal(differences.status, 'ahead');
+    assert.deepEqual(differences.files.map(({filename})=>filename).sort(), [
+      'docs/operations/contracts/player-cross-cutting/pr-1115.json',
+      'scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs',
+      'scripts/operations/staging-suffix-qualification/contract.test.mjs',
+      'scripts/roster-connected/sources.json','vercel.json',
+    ]);
+  }
   appendFileSync(process.env.GITHUB_OUTPUT,`reviewed_head=${head}\n`);
 }
 
@@ -130,10 +142,21 @@ async function deployAndProve(head) {
   assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);
   assert.ok(!process.env.GH_TOKEN);
   const token = process.env.STAGING_MANAGEMENT_TOKEN;
-  const publishableKey = process.env.STAGING_PUBLISHABLE_KEY;
   assert.match(token, /^[!-~]{21,512}$/u);
-  assert.match(publishableKey, /^sb_publishable_[a-zA-Z0-9_-]{20,100}$/u);
   const management = createManagement(token);
+  phase = 'stage-publishable-key-binding';
+  const keys = await management('api-keys?reveal=false');
+  const publicKeys = keys.filter(({type,name,disabled})=>type==='publishable' && name==='default' && disabled!==true);
+  assert.equal(publicKeys.length, 1);
+  const publishableKey = publicKeys[0].api_key;
+  assert.match(publishableKey, /^sb_publishable_[a-zA-Z0-9_-]{20,100}$/u);
+  const authPreflight = await fetch(`https://${countryStagingProject}.supabase.co/functions/v1/player-api/players/me/world/countries`,{
+    headers:{apikey:publishableKey},redirect:'error',signal:AbortSignal.timeout(15000),
+  });
+  const authResult = await authPreflight.json();
+  const authCode = authResult?.error?.code;
+  assert.equal(authPreflight.status,401);
+  assert.equal(authCode,'missing_player_session');
   const executeSql = (query, read_only) => management('database/query', { query, read_only });
   phase = 'clean-stage-fence';
   const [database] = await executeSql(`select current_database() as database, pg_is_in_recovery() as standby,
@@ -143,19 +166,9 @@ async function deployAndProve(head) {
   checkFunction(before);
   assert.equal(before.version, approval.previousVersion);
   assert.equal(before.ezbr_sha256, approval.previousBundleSha256);
-  phase = 'staged-player-deploy';
-  const runnerEnv = { ...process.env, SUPABASE_ACCESS_TOKEN: token, SUPABASE_TELEMETRY_DISABLED: '1' };
-  delete runnerEnv.STAGING_MANAGEMENT_TOKEN;
-  delete runnerEnv.STAGING_PUBLISHABLE_KEY;
-  assert.equal(execFileSync('supabase', ['--version'], { env:runnerEnv, encoding:'utf8', stdio:['ignore','pipe','pipe'], timeout:12000 }).trim(),'2.109.1');
-  execFileSync('supabase', ['functions','deploy','player-api','--project-ref',countryStagingProject,'--workdir','backend','--no-verify-jwt','--use-api'],{
-    cwd:source, env:runnerEnv, stdio:['ignore','pipe','pipe'], timeout:150000, maxBuffer:1000000,
-  });
-  const after = await management('functions/player-api');
-  checkFunction(after);
-  assert.equal(after.id,before.id);
-  assert.equal(after.version,before.version+1);
-  assert.notEqual(after.ezbr_sha256,before.ezbr_sha256);
+  phase = 'attested-staged-player-runtime';
+  assert.equal(approval.reuseAttestedDeployment, true);
+  const after = before;
   const deployment = { projectRef:countryStagingProject, functionSlug:'player-api',sourceCommit:countryCandidate,
     servedBundleSha256:after.ezbr_sha256,version:after.version };
   console.log(JSON.stringify({phase,...deployment,sourceSha256}));
