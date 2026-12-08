@@ -89,7 +89,9 @@ function loadExactCandidate() {
   assert.equal(baseline.length, 468);
   assert.equal(baseline.at(-1).version, approved.baselineMigration);
   assert.equal(new Set(baseline.map(row => row.version)).size, baseline.length);
-  return {baseline,migrations};
+  const {version,name} = baseline.at(-1);
+  const baselineTipDigest = sha256(readFileSync(resolve(directory,`${version}_${name}.sql`),'utf8').replaceAll('\r\n','\n').trim());
+  return {baseline,baselineTipDigest,migrations};
 }
 
 async function verifyReview(head) {
@@ -138,7 +140,7 @@ function bindConnection() {
   };
 }
 
-function compile({baseline,migrations}) {
+function compile({baseline,baselineTipDigest,migrations}) {
   const prefix = literal(JSON.stringify(baseline));
   const expected = literal(JSON.stringify([...baseline,...migrations.map(({version,name})=>({version,name}))]));
   const rows = migrations.map(row => `(${literal(row.version)},${literal(row.name)},${literal(row.normalized)})`).join(',\n');
@@ -171,7 +173,7 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
       then raise exception 'TASK03_STAGING_MIGRATION_BASELINE_DRIFT'; end if;
     if (select count(*) from supabase_migrations.schema_migrations where version='20261202083418'
         and cardinality(statements)=1 and encode(sha256(convert_to(statements[1],'UTF8')),'hex')=
-        '2a6673aac8c7ea64d97331b82a8a105cf922432ccf3a09fa753cf4488e7005ce9b8')<>1
+        ${literal(baselineTipDigest)})<>1
       then raise exception 'TASK03_BASELINE_TIP_DIGEST_MISMATCH'; end if;
     if versions=${prefix}::jsonb and to_regprocedure('private.run_due_business_manufacturing_v1()') is not null
       then raise exception 'TASK03_UNRECORDED_MANUFACTURING_STAGE'; end if;
