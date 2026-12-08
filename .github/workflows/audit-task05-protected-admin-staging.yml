@@ -65,10 +65,18 @@ jobs:
           STAGING_AUTH_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           STAGING_VERCEL_DEPLOYMENT_ACCESS: ${{ secrets.STAGING_VERCEL_DEPLOYMENT_ACCESS }}
         run: node operations/scripts/operations/audit-task05-admin-staging/run.mjs qualify
+      - name: Verify or recover the original clean staging web origin
+        if: always() && steps.approval.outputs.reviewed_head == github.sha
+        env:
+          AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
+          STAGING_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node operations/scripts/operations/audit-task05-admin-staging/run.mjs recover-origin
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.approval.outputs.reviewed_head == github.sha
         with:
           name: audit-task05-admin-staging-${{ github.run_id }}
-          path: ${{ runner.temp }}/audit-task05-admin-staging-receipt.json
+          path: |
+            ${{ runner.temp }}/audit-task05-admin-staging-receipt.json
+            ${{ runner.temp }}/audit-task05-web-origin-${{ github.run_id }}.json
           if-no-files-found: ignore
           retention-days: 30

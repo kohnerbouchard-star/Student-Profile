@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanStagingProject, previewAssetPath, qualifyAdminNotificationsStaging } from './fixture.mjs';
+import { createOriginLease, webOriginSetting } from './origin-lease.mjs';
 
 const approvalBytes = readFileSync(new URL('approval.json', import.meta.url));
 const approval = JSON.parse(approvalBytes);
@@ -16,8 +17,11 @@ const stagingEnvironmentId = 18428073637;
 const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const candidate = 'cc8f431da49d28d1cf0da761e21a8021bd8a3501';
 const prefix = 'scripts/operations/audit-task05-admin-staging';
+const previousOperationHead = '95f9d7daf5f8e0d73db253de658c7d5ded886edb';
+const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
+const previewOrigin = 'https://econovaria-staging-clean-krs46p6j2-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','fixture.mjs','run.mjs'].map(name => `${prefix}/${name}`)].sort();
+  ...['approval.json','fixture.mjs','origin-lease.mjs','run.mjs'].map(name => `${prefix}/${name}`)].sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
 const sourcePath = 'backend/supabase/functions/admin-api';
@@ -53,8 +57,11 @@ function admit() {
   for (const flag of ['created','deleted','forced']) assert.equal(event[flag], false);
   assert.equal(event.after, head);
   assert.equal(event.before, git(root,'show','-s','--format=%P',head));
+  assert.equal(approval.previousOperationHead, previousOperationHead);
+  assert.equal(event.before, previousOperationHead);
   assert.equal(git(root,'merge-base',approval.operationsBase,head), approval.operationsBase);
   assert.deepEqual(git(root,'diff','--name-only',approval.operationsBase,head).split('\n').sort(), allow);
+  assert.deepEqual(git(root,'diff','--name-only',previousOperationHead,head).split('\n').sort(), allow);
   for (const checkout of [root, source]) assert.equal(git(checkout, 'status', '--porcelain', '--untracked-files=all'), '');
   assert.equal(approval.scope, 'clean-staging-admin-notifications-runtime-only');
   assert.equal(approval.projectRef, cleanStagingProject);
@@ -64,6 +71,8 @@ function admit() {
   assert.equal(approval.jwtVerification, true);
   assert.equal(approval.preview.sourceCommit, candidate);
   assert.equal(approval.preview.projectRef, cleanStagingProject);
+  assert.equal(approval.previousWebOrigin, previousOrigin);
+  assert.equal(approval.preview.origin, previewOrigin);
   assert.equal(git(source, 'rev-parse', 'HEAD'), candidate);
   assert.equal(git(source, 'rev-parse', `${candidate}:${sourcePath}`), approval.adminSourceTree);
   assert.equal(hash(readFileSync(join(source, sourcePath, 'gameRoutes.ts'))), approval.dashboardSourceSha256);
@@ -103,7 +112,14 @@ async function verifyReview(head) {
 function createManagement(token) {
   const host = `https://api.supabase.com/v1/projects/${cleanStagingProject}`;
   return async (path, body) => {
-    assert.ok(['database/query', 'functions/admin-api'].includes(path));
+    if (path === 'database/query') assert.ok(body && typeof body.query === 'string' && typeof body.read_only === 'boolean');
+    else if (path === 'secrets') {
+      if (body !== undefined) {
+        assert.ok(Array.isArray(body) && body.length === 1 && body[0].name === webOriginSetting && typeof body[0].value === 'string');
+      }
+    } else {
+      assert.ok(['functions/admin-api', 'api-keys?reveal=true'].includes(path) && body === undefined);
+    }
     const response = await fetch(`${host}/${path}`, {
       method: body ? 'POST' : 'GET',
       headers: {Authorization:`Bearer ${token}`, ...(body ? {'Content-Type':'application/json'} : {})},
@@ -111,7 +127,7 @@ function createManagement(token) {
     });
     if (!response.ok) {
       const summary = {provider: 'supabase-management', httpStatus: response.status};
-      if (body) {
+      if (path === 'database/query') {
         const payload = await response.json().catch(() => null);
         const message = payload?.message ?? payload?.error?.message ?? payload?.error;
         if (typeof message === 'string') {
@@ -123,8 +139,28 @@ function createManagement(token) {
       console.error(JSON.stringify(summary));
       throw new Error('Clean staging Management request failed.');
     }
-    return response.json();
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
   };
+}
+
+function stagingOriginLease(head, management) {
+  const runId = process.env.GITHUB_RUN_ID;
+  return createOriginLease({previousOrigin, previewOrigin, head, runId,
+    receiptPath:join(process.env.RUNNER_TEMP, `audit-task05-web-origin-${runId}.json`),
+    listSecrets:() => management('secrets'),
+    setOriginValue:value => management('secrets', [{name:webOriginSetting, value}]),
+    checkOptions:async origin => {
+      const response = await fetch(`https://${cleanStagingProject}.supabase.co/functions/v1/web-session-api/login`, {
+        method:'OPTIONS', headers:{origin, 'access-control-request-method':'POST'}, cache:'no-store',
+        redirect:'error', signal:AbortSignal.timeout(5_000),
+      });
+      const allowed = response.headers.get('access-control-allow-origin');
+      if (response.status === 204 && allowed === origin && response.headers.get('access-control-allow-credentials') === 'true') return true;
+      if (response.status === 403 && !allowed) return false;
+      return null;
+    },
+  });
 }
 
 function checkFunction(record) {
@@ -142,6 +178,7 @@ async function deployAndQualify(head) {
   const token = process.env.STAGING_MANAGEMENT_TOKEN;
   assert.match(token, /^[!-~]{21,512}$/u);
   const management = createManagement(token);
+  const originLease = stagingOriginLease(head, management);
   const executeSql = (query, read_only) => management('database/query',{query, read_only});
   function cleanStageJwt(key) {
     try {
@@ -171,11 +208,20 @@ async function deployAndQualify(head) {
   delete browserEnv.PWDEBUG;
   phase = 'preview-and-auth-admission';
   const browser = await chromium.launch({headless:true, env:browserEnv});
-  let evidence;
+  let evidence, originRestoration;
   try {
     evidence = await qualifyAdminNotificationsStaging({runId:`${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`,
       candidate, preview:approval.preview, previewAccess, executeSql, browser,
       serviceKey,
+      beforeAppAccess: async () => {
+        phase = 'temporary-preview-origin';
+        const before = await management('functions/admin-api');
+        checkFunction(before);
+        assert.equal(before.version, approval.previousVersion);
+        assert.equal(before.ezbr_sha256, approval.previousBundleSha256);
+        try { await originLease.enable(); }
+        catch { throw new Error('Approved web-origin baseline or OPTIONS check failed.'); }
+      },
       deployAdminEdge: async () => {
         phase = 'reviewed-admin-api-deploy';
         const before = await management('functions/admin-api');
@@ -203,13 +249,20 @@ async function deployAndQualify(head) {
     const message = error instanceof Error ? error.message : '';
     if (/^Task 05 staging (?:check failed at|synthetic)/u.test(message)) console.error(message);
     throw new Error('Task 05 staged qualification failed.');
-  } finally { await browser.close(); }
+  } finally {
+    try { originRestoration = await originLease.restore(); }
+    catch {
+      phase = 'web-origin-restore';
+      throw new Error('Clean staging origin restoration needs recovery.');
+    } finally { await browser.close(); }
+  }
   phase = 'served-admin-api-receipt';
+  assert.equal(originRestoration, 'RESTORED');
   const served = await management('functions/admin-api');
   checkFunction(served);
   assert.equal(served.version, confirmedDeployment.version);
   assert.equal(served.ezbr_sha256, confirmedDeployment.servedBundleSha256);
-  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256,...evidence};
+  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256, originRestoration,...evidence};
 }
 
 function emit(receipt) {
@@ -219,12 +272,21 @@ function emit(receipt) {
 
 async function main() {
   const command = process.argv[2];
-  assert.ok(['review','qualify'].includes(command));
+  assert.ok(['review','qualify','recover-origin'].includes(command));
   const head = admit();
   if (command === 'review') {
     phase = 'review';
     await verifyReview(head);
-  } else emit(await deployAndQualify(head));
+  } else if (command === 'qualify') emit(await deployAndQualify(head));
+  else {
+    phase = 'web-origin-recovery';
+    assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);
+    assert.ok(!process.env.GH_TOKEN);
+    const token = process.env.STAGING_MANAGEMENT_TOKEN;
+    assert.match(token, /^[!-~]{21,512}$/u);
+    const status = await stagingOriginLease(head, createManagement(token)).restore();
+    console.log(JSON.stringify({phase, status}));
+  }
 }
 main().catch(() => {
   const failure = {status:'FAILED',phase,...(confirmedDeployment ? {confirmedDeployment} : {})};

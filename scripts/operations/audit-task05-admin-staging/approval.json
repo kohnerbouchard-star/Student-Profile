@@ -3,6 +3,7 @@
   "projectRef": "hyagywlfurjjscsfxhkr",
   "pullRequest": 1108,
   "operationsBase": "8bf4a8f95f98e6ec0d6434238746cce4676f0040",
+  "previousOperationHead": "95f9d7daf5f8e0d73db253de658c7d5ded886edb",
   "candidate": "cc8f431da49d28d1cf0da761e21a8021bd8a3501",
   "slug": "admin-api",
   "jwtVerification": true,
@@ -12,6 +13,7 @@
   "dashboardSourceSha256": "5d89f4e772284e44e09e3d067f2c1697cee0f29947675774484a6e0f1e09757a",
   "lockfileSha256": "a76a38c7b273f74cdb4890c4503ac06dd5f829312db202e19ef0a9f1ec054247",
   "playwrightVersion": "1.65.1",
+  "previousWebOrigin": "https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app",
   "preview": {
     "projectName": "econovaria-staging-clean",
     "projectRef": "hyagywlfurjjscsfxhkr",

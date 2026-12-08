@@ -211,7 +211,7 @@ function unconfigured(data, code) {
  * executeSql(sql, readOnly) returns Management row arrays, executing each packet atomically.
  * browser is a fresh Playwright browser. The function does no screenshots, traces or credential logging.
  */
-export async function qualifyAdminNotificationsStaging({runId, candidate, preview, adminEdge, deployAdminEdge, executeSql,
+export async function qualifyAdminNotificationsStaging({runId, candidate, preview, adminEdge, deployAdminEdge, beforeAppAccess, executeSql,
   serviceKey, previewAccess, vercelBypass, browser, fetchImpl = globalThis.fetch}) {
   const origin = checkPreview(candidate, preview);
   const access = checkPreviewAccess(origin, previewAccess ?? {automationBypass: vercelBypass});
@@ -254,6 +254,18 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     const [db] = await sql(baseSql.preflight);
     requireThat(db?.ready === true && db.existing === false, 'clean-db');
 
+    if (deployAdminEdge) {
+      checkpoint = 'staging-auth-key';
+      const authPreflight = await authRequest('GET', `/${fixture.unownedGameId}`);
+      const denied = await authPreflight.json().catch(() => null);
+      requireThat(authPreflight.status === 404 && (denied?.error_code === 'user_not_found' ||
+        denied?.code === 'user_not_found' || denied?.msg === 'User not found'), `auth-key-http-${authPreflight.status}`);
+    }
+    if (beforeAppAccess) {
+      checkpoint = 'temporary-web-origin';
+      await beforeAppAccess();
+    }
+
     const dashboardPath = `/api/admin/games/${fixture.gameId}/dashboard`;
     const notificationsPath = '/api/admin/notifications?scope=admin-console';
     checkpoint = 'anonymous-denied';
@@ -271,11 +283,6 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     }, cleanStagingProject), 'browser-runtime');
 
     if (deployAdminEdge) {
-      checkpoint = 'staging-auth-key';
-      const authPreflight = await authRequest('GET', `/${fixture.unownedGameId}`);
-      const denied = await authPreflight.json().catch(() => null);
-      requireThat(authPreflight.status === 404 && (denied?.error_code === 'user_not_found' ||
-        denied?.code === 'user_not_found' || denied?.msg === 'User not found'), `auth-key-http-${authPreflight.status}`);
       checkpoint = 'reviewed-edge-deploy';
       adminEdge = await deployAdminEdge();
       checkAdminEdge(candidate, adminEdge);
