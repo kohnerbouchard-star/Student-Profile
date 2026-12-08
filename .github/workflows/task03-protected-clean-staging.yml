@@ -1,0 +1,64 @@
+name: Task 03 Protected Clean Staging
+
+on:
+  push:
+    branches: [chore/staging-suffix-permission-preflight-20261126]
+    paths:
+      - .github/workflows/task03-protected-clean-staging.yml
+      - scripts/operations/task03-clean-staging-qualification/**
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: econovaria-task03-clean-staging
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Apply approved Task 03 migrations and prove staged manufacturing
+    if: >-
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
+      github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
+      github.event_name == 'push' && github.actor_id == '287640607' &&
+      github.event.sender.id == 287640607 && github.event.sender.type == 'User' &&
+      !github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: operations
+          fetch-depth: 16
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8bc375f0128868d4fde3972244fbc997363f5080
+          path: reviewed-source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Verify native reviewer and approved source
+        id: approval
+        working-directory: operations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/operations/task03-clean-staging-qualification/run.mjs review
+      - name: Apply and exercise the real timer in an isolated synthetic savepoint
+        if: steps.approval.outputs.reviewed_head == github.sha
+        working-directory: operations
+        env:
+          TASK03_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
+          STAGING_DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/operations/task03-clean-staging-qualification/run.mjs apply
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: task03-clean-staging-${{ github.run_id }}
+          path: ${{ runner.temp }}/task03-clean-staging-receipt.json
+          if-no-files-found: error
+          retention-days: 30

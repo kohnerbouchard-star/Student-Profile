@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "scope": "protected-clean-staging-only",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "candidate": "8bc375f0128868d4fde3972244fbc997363f5080",
+  "pullRequest": 1112,
+  "baseline": "580203930b6dca0453cc90bef41c8b18a33f5f44",
+  "baselineMigration": "20261202083418",
+  "migrations": [
+    {"file":"20261208004252_connect_business_manufacturing_timed_services_v1.sql","raw":"5bb8fd715e2bb7ed6e9f3ee0a64d9148afa1776005890cb9e10bc18ef4152bf7","normalized":"c2991b9cd1cf2f7ba272f6001062c4aac2946b3c2c4770a70c2b926d4fabeb05"},
+    {"file":"20261208032433_repair_manufacturing_resource_release_events_v2.sql","raw":"aa9c3b62c8abf08886781789a2d6fb151166993982d71997164ec968db8e6bfc","normalized":"1cbd76e0abad43ccac20851422c58f024b393adbfeb2d66b7cb16a4bf6e1a781"}
+  ]
+}
