@@ -40,7 +40,8 @@
       "fix/production-web-session-canonical-origin-v1": false,
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
-      "phase15/final-certification-repair": false
+      "phase15/final-certification-repair": false,
+      "feat/audit-20261208-02-crafting-progression": false
     }
   },
   "functions": {
