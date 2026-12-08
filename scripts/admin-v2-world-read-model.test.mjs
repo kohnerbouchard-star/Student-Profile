@@ -45,6 +45,17 @@ test("World read model retains input bounds and fallback row keys", () => {
   assert.equal(model.campaign.current.rowKey, "campaign-1");
 });
 
+test("World read model preserves Campaign recovery availability with legacy read compatibility", () => {
+  const reason = "Campaign Contract creation is unavailable.";
+  const model = normalize({ panels: { effects: fulfilled({ effects: [
+    { effect_kind: "create_contract", status: "failed", recovery_available: false, recovery_unavailable_reason: reason },
+    { effect_kind: "publish_news", status: "failed", recovery_available: true },
+    { effect_kind: "set_route_state", status: "failed" },
+  ] }) } });
+  assert.deepEqual(model.effects.map(({ recoveryAvailable }) => recoveryAvailable), [false, true, true]);
+  assert.equal(model.effects[0].recoveryUnavailableReason, reason);
+});
+
 test("retired standalone country-profile scaffold stays absent and current World contract remains", async () => {
   const { access, readFile } = await import("node:fs/promises");
   const root = new URL("../", import.meta.url);
