@@ -123,8 +123,7 @@ test('frozen staging inputs exclude independently reviewed follow-ons and reject
  assert.throws(()=>pendingRows([...ledger,{...later[0],sha256:later[0].sourceSha256}]));
  const commands=[];
  verifyMigrationSource((cmd,args)=>{ commands.push(args);return args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:''; });
- assert.deepEqual(commands[1],['diff','--exit-code','b62f10ffda169fd6f884cc3a254c136fbd6b862d','--','backend/supabase/migrations',...followOnFiles.map(f=>':(exclude,literal)'+f),
-  ':(exclude,literal)backend/supabase/migrations/20261208002942_select_latest_player_country_snapshots_v1.sql']);
+ assert.deepEqual(commands[1],['diff','--exit-code','b62f10ffda169fd6f884cc3a254c136fbd6b862d','--','backend/supabase/migrations',...followOnFiles.map(f=>':(exclude,literal)'+f)]);
  assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));
  assert.throws(()=>verifyMigrationSource((cmd,args)=>args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:args[0]==='status'?'?? unexpected.sql':''));
 });

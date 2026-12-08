@@ -56,7 +56,6 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
-      - "scripts/player-country-snapshot-selection.test.sql"
       - "scripts/operations/live-migration-reconciliation/**"
       - "scripts/staging/golden-five-contract.test.mjs"
       - "scripts/staging/golden-five-verify.mjs"
@@ -79,7 +78,6 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
-      - "scripts/player-country-snapshot-selection.test.sql"
       - "scripts/operations/live-migration-reconciliation/**"
       - "scripts/staging/golden-five-contract.test.mjs"
       - "scripts/staging/golden-five-verify.mjs"
@@ -221,11 +219,6 @@ jobs:
           path: ${{ runner.temp }}/phase15-clean-replay/
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Verify Player country snapshot selection
-        run: |
-          docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
-            < scripts/player-country-snapshot-selection.test.sql
 
       - name: Lint rebuilt database
         run: npx supabase db lint --workdir backend --local --level warning

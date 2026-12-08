@@ -253,10 +253,7 @@ Deno.test("AUDIT-20261208-01 country collection returns all ten countries with 6
   const lengths = [180, 130, 100, 60, 55, 40, 25, 20, 10, 5];
   const { client, readCountry } = await assertCountryHistoryCollection(lengths);
 
-  assertEquals(client.rpcCalls, [{
-    name: "list_latest_player_country_state_snapshots_v1",
-    args: { p_game_session_id: GAME, p_effective_at: NOW.toISOString() },
-  }]);
+  assertEquals(client.embeddedReads, 1);
   const detail = await readCountry("CT9");
   assertEquals(detail.status, 200);
   const detailBody = await detail.json();
@@ -270,7 +267,7 @@ Deno.test("AUDIT-20261208-01 country collection returns all ten countries with 6
     assertEquals(unavailable.status, 404);
     assertEquals((await unavailable.json()).error.code, "player_world_country_not_found");
   }
-  assertEquals(client.rpcCalls.length, 1);
+  assertEquals(client.embeddedReads, 1);
 });
 
 async function assertCountryHistoryCollection(lengths: readonly number[]) {
@@ -328,7 +325,7 @@ function countryHistoryFixture(lengths: readonly number[]) {
     country_name: `Country ${code}`,
     capital_name: `Capital ${code}`,
     currency_code: "USD",
-    status: code === "INACTIVE" ? "inactive" : "active",
+    status: code === "INACTIVE" ? "disabled" : "active",
   }));
   const cutoff = NOW.toISOString();
   const earlier = "2026-07-17T02:00:00.000Z";
@@ -391,71 +388,77 @@ function countryHistorySnapshot(profileId: string, gameId: string, sequence: num
 }
 
 function countryHistoryClient(tables: ReturnType<typeof countryHistoryFixture>["tables"]) {
-  const rpcCalls: { name: string; args: Record<string, string> }[] = [];
-  return {
-    rpcCalls,
+  const client = {
+    embeddedReads: 0,
     from(tableName: keyof typeof tables) {
-      return { select: () => countryHistoryQuery(tables[tableName]) };
-    },
-    rpc(name: string, args: Record<string, string>) {
-      rpcCalls.push({ name, args });
-      assertEquals(name, "list_latest_player_country_state_snapshots_v1");
-      // The disposable database test covers SQL selection. This double lets the
-      // real handler use either repository implementation on the same inputs.
-      const activeProfiles = new Set(tables.country_profiles.filter((profile) => profile.status === "active").map((profile) => profile.id));
-      const latest = new Map<string, ReturnType<typeof countryHistorySnapshot>>();
-      for (const row of tables.country_economic_snapshots) {
-        if (
-          !activeProfiles.has(row.country_profile_id) || row.game_session_id !== args.p_game_session_id ||
-          row.effective_at > args.p_effective_at!
-        ) continue;
-        const previous = latest.get(row.country_profile_id);
-        if (
-          previous && (previous.effective_at > row.effective_at ||
-            (previous.effective_at === row.effective_at && previous.snapshot_sequence > row.snapshot_sequence))
-        ) continue;
-        latest.set(row.country_profile_id, row);
-      }
-      return countryHistoryQuery([...latest.values()]).order("country_profile_id").limit(51);
+      return { select(columns: string) {
+        if (tableName === "country_profiles" && columns.includes("latest_snapshot:country_economic_snapshots!inner(")) {
+          client.embeddedReads++;
+          return countryHistoryQuery(tables.country_profiles, tables.country_economic_snapshots);
+        }
+        return countryHistoryQuery(tables[tableName]);
+      } };
     },
   };
+  return client;
 }
 
-function countryHistoryQuery(rows: readonly CountryHistoryRow[]) {
-  const predicates: ((row: CountryHistoryRow) => boolean)[] = [];
-  const sorting: { column: string; ascending: boolean }[] = [];
-  let cap = Infinity;
+interface CountryQueryModifiers {
+  readonly predicates: ((row: CountryHistoryRow) => boolean)[];
+  readonly sorting: { column: string; ascending: boolean }[];
+  cap: number;
+}
 
-  function read() {
-    return rows.filter((row) => predicates.every((predicate) => predicate(row))).sort((left, right) => {
-      for (const { column, ascending } of sorting) {
+function countryHistoryQuery(rows: readonly CountryHistoryRow[], snapshots?: readonly CountryHistoryRow[]) {
+  const parent: CountryQueryModifiers = { predicates: [], sorting: [], cap: Infinity };
+  const child: CountryQueryModifiers = { predicates: [], sorting: [], cap: Infinity };
+
+  function ordered(records: readonly CountryHistoryRow[], modifiers: CountryQueryModifiers) {
+    return records.filter((row) => modifiers.predicates.every((predicate) => predicate(row))).sort((left, right) => {
+      for (const { column, ascending } of modifiers.sorting) {
         const first = left[column]!;
         const second = right[column]!;
         if (first !== second) return (first < second ? -1 : 1) * (ascending ? 1 : -1);
       }
       return 0;
-    }).slice(0, cap);
+    });
+  }
+
+  function read() {
+    const parents = ordered(rows, parent);
+    if (!snapshots) return parents.slice(0, parent.cap);
+    return parents.flatMap((profile) => {
+      const matching = snapshots.filter((snapshot) => snapshot.country_profile_id === profile.id);
+      const latest = ordered(matching, child).slice(0, child.cap);
+      return latest.length ? [{ ...profile, latest_snapshot: latest }] : [];
+    }).slice(0, parent.cap);
+  }
+
+  function filter(column: string, matches: (value: string | number) => boolean) {
+    const prefix = "latest_snapshot.";
+    if (column.startsWith(prefix)) child.predicates.push((row) => matches(row[column.slice(prefix.length)]!));
+    else parent.predicates.push((row) => matches(row[column]!));
   }
 
   const query = {
     eq(column: string, value: string) {
-      predicates.push((row) => row[column] === value);
+      filter(column, (actual) => actual === value);
       return query;
     },
     in(column: string, values: readonly string[]) {
-      predicates.push((row) => values.includes(String(row[column])));
+      filter(column, (actual) => values.includes(String(actual)));
       return query;
     },
     lte(column: string, value: string) {
-      predicates.push((row) => row[column]! <= value);
+      filter(column, (actual) => actual <= value);
       return query;
     },
-    order(column: string, { ascending = true }: { ascending?: boolean } = {}) {
-      sorting.push({ column, ascending });
+    order(column: string, { ascending = true, referencedTable }: { ascending?: boolean; referencedTable?: string } = {}) {
+      (referencedTable === "latest_snapshot" ? child : parent).sorting.push({ column, ascending });
       return query;
     },
-    limit(value: number) {
-      cap = value;
+    limit(value: number, { referencedTable }: { referencedTable?: string } = {}) {
+      (referencedTable === "latest_snapshot" ? child : parent).cap = value;
       return query;
     },
     maybeSingle() {
