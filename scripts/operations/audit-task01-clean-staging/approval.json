@@ -1,0 +1,10 @@
+{
+  "scope": "clean-staging-player-country-runtime-only",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "pullRequest": 1104,
+  "candidate": "38a9f63b0d8ca9f313644aecd951cba74c809498",
+  "slug": "player-api",
+  "jwtVerification": false,
+  "previousVersion": 10,
+  "previousBundleSha256": "2ddd80a4ae18ad4ba8c5ceecc56cf72a6425a0546cd46e6222af7d9f19dbe395"
+}
