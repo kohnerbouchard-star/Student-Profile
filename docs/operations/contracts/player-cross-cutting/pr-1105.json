@@ -10,6 +10,7 @@
   "secretValuesAllowed": false,
   "allowedPaths": [
     ".github/workflows/database-replay.yml",
+    ".github/workflows/progression-isolated-staging.yml",
     "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
     "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts",
@@ -36,6 +37,7 @@
   ],
   "requiredFiles": [
     ".github/workflows/database-replay.yml",
+    ".github/workflows/progression-isolated-staging.yml",
     "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
     "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
     "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts",
