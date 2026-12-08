@@ -55,6 +55,7 @@ jobs:
         env:
           TASK03_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
           STAGING_DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          STAGING_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/operations/task03-clean-staging-qualification/run.mjs apply
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

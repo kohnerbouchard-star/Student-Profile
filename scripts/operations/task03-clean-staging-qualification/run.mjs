@@ -94,7 +94,7 @@ function loadExactCandidate() {
 
 async function verifyReview(head) {
   assert.ok(process.env.GH_TOKEN);
-  assert.ok(!process.env.STAGING_DATABASE_URL);
+  assert.ok(!process.env.STAGING_DATABASE_URL && !process.env.STAGING_MANAGEMENT_TOKEN);
   const run = process.env.GITHUB_RUN_ID;
   const response = await fetch(`https://api.github.com/repos/${repository}/actions/runs/${run}/approvals`, {
     headers:{Authorization:`Bearer ${process.env.GH_TOKEN}`,Accept:'application/vnd.github+json'},
@@ -145,13 +145,13 @@ function compile({baseline,migrations}) {
   const patches = migrations.map(row => `${row.body}\ninsert into supabase_migrations.schema_migrations(version,name,statements)
 values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${row.source}$task03_migration$]);`).join('\n');
   const fixture = readFileSync(local('proof.sql'),'utf8');
-  return `
-  begin isolation level serializable;
+  const prepare = `
   set local statement_timeout='60s';
   set local lock_timeout='5s';
   set local timezone='UTC';
   select pg_advisory_xact_lock(hashtextextended('econovaria:clean-staging:reviewed-sql-apply',0));
   lock table supabase_migrations.schema_migrations in exclusive mode;
+  lock table cron.job, public.game_sessions, public.business_manufacturing_jobs, public.player_sessions in share row exclusive mode;
   create temp table task03_approved_migrations(version text,name text,digest text) on commit drop;
   insert into task03_approved_migrations values ${rows};
   do $admission$
@@ -172,12 +172,8 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
       then raise exception 'TASK03_BASELINE_TIP_DIGEST_MISMATCH'; end if;
     if versions=${prefix}::jsonb and to_regprocedure('private.run_due_business_manufacturing_v1()') is not null
       then raise exception 'TASK03_UNRECORDED_MANUFACTURING_STAGE'; end if;
-  end $admission$;
-  select not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') as task03_install \\gset
-  \\if :task03_install
-  ${patches}
-  \\endif
-  do $applied$
+  end $admission$;`;
+  const applyCheck = `do $applied$
   begin
     if (select jsonb_agg(jsonb_build_object('version',version,'name',name) order by version)
         from supabase_migrations.schema_migrations) is distinct from ${expected}::jsonb
@@ -185,12 +181,84 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
         where s.name is distinct from e.name or cardinality(s.statements) is distinct from 1
           or encode(sha256(convert_to(s.statements[1],'UTF8')),'hex') is distinct from e.digest)
       then raise exception 'TASK03_APPLIED_LEDGER_DIGEST_MISMATCH'; end if;
-  end $applied$;
+  end $applied$;`;
+  const commitObject = `jsonb_build_object('committed',true,'fixtureRolledBack',true,'timerActive',(select active from cron.job
+    where jobname='econovaria-autonomous-timed-services-v1'),'migrationCount',(select count(*) from supabase_migrations.schema_migrations))`;
+  return {prepare, patches, applyCheck, fixture, commitObject};
+}
+
+function compilePsql({prepare,patches,applyCheck,fixture,commitObject}) {
+  return `begin isolation level serializable;
+  ${prepare}
+  select not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') as task03_install \\gset
+  \\if :task03_install
+  ${patches}
+  \\endif
+  ${applyCheck}
   ${fixture}
   commit;
-  select json_build_object('committed',true,'fixtureRolledBack',true,'timerActive',(select active from cron.job
-    where jobname='econovaria-autonomous-timed-services-v1'),'migrationCount',(select count(*) from supabase_migrations.schema_migrations));
-  `;
+  select ${commitObject};`;
+}
+
+function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
+  const fixtureStart = fixture.indexOf('do $guard$');
+  const receiptStart = fixture.indexOf("select json_build_object('case'");
+  const receiptEnd = fixture.indexOf(' as task03_proof;',receiptStart);
+  assert.ok(fixtureStart>=0 && receiptStart>fixtureStart && receiptEnd>receiptStart);
+  let body = fixture.slice(fixtureStart,receiptStart);
+  let receipt = fixture.slice(receiptStart,receiptEnd);
+  for (const phaseName of ['start','finish','repeat']) {
+    const count = `select count(*) as task03_${phaseName}_tick from public.run_due_autonomous_timed_services_v1(clock_timestamp()) \\gset`;
+    assert.equal(body.split(count).length,2);
+    body = body.replace(count,`insert into task03_timer_counts select '${phaseName}',count(*) from public.run_due_autonomous_timed_services_v1(clock_timestamp());`);
+    receipt = receipt.replace(`:'task03_${phaseName}_tick'::int`,`(select ticks from task03_timer_counts where name='${phaseName}')`);
+  }
+  assert.equal(body.split('\\gset').length,2);
+  body = body.replace('\\gset',';');
+  // Only the final SELECT may write. If the transport switches sessions after
+  // creating the temporary invoker function, the SELECT cannot apply anything.
+  const blocks = [prepare,patches,applyCheck,body,receipt];
+  assert.ok(blocks.every(block => !/\$(?:task03_atomic|task03_prepare|task03_install|task03_check|task03_fixture_body|task03_receipt)\$/u.test(block)));
+  return `create function pg_temp.task03_protected_apply_v1() returns jsonb language plpgsql security invoker as $task03_atomic$
+  declare fixture_receipt jsonb;
+  begin
+    execute $task03_prepare$${prepare}$task03_prepare$;
+    if not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') then
+      execute $task03_install$${patches}$task03_install$;
+    end if;
+    execute $task03_check$${applyCheck}$task03_check$;
+    begin
+      create temp table task03_timer_counts(name text primary key,ticks integer) on commit drop;
+      grant insert,select on task03_timer_counts to service_role;
+      execute $task03_fixture_body$${body}$task03_fixture_body$;
+      execute $task03_receipt$${receipt}$task03_receipt$ into strict fixture_receipt;
+      raise sqlstate 'Z0301';
+    exception when sqlstate 'Z0301' then null;
+    end;
+    if fixture_receipt is null or to_regclass('pg_temp.task03_fixture') is not null
+      or to_regclass('pg_temp.task03_timer_counts') is not null or exists(select 1 from public.game_sessions)
+      then raise exception 'TASK03_SYNTHETIC_ROLLBACK_FAILED'; end if;
+    return jsonb_build_object('proof',fixture_receipt,'commit',${commitObject});
+  end $task03_atomic$;
+  select pg_temp.task03_protected_apply_v1() as receipt;`;
+}
+
+async function managementQuery(query,readOnly) {
+  const token = process.env.STAGING_MANAGEMENT_TOKEN;
+  assert.ok(typeof token==='string' && token.length>20 && token.length<8192 && !/[\x00-\x20\x7f]/u.test(token));
+  const response = await fetch(`https://api.supabase.com/v1/projects/${target}/database/query`,{
+    method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+    body:JSON.stringify({query,read_only:readOnly}),redirect:'error',signal:AbortSignal.timeout(90000),
+  });
+  if (!response.ok) {
+    const body = (await response.text()).slice(0,12000);
+    const diagnostics = body.match(/TASK03_[A-Z0-9_]+|SQLSTATE [0-9A-Z]{5}|column "[a-z_]+" of relation "[a-z_]+" does not exist/gu) ?? [];
+    console.error(JSON.stringify({phase,managementStatus:response.status,diagnostics:[...new Set(diagnostics)].slice(0,8)}));
+    throw new Error('Bounded staging Management API query failed.');
+  }
+  const rows = await response.json();
+  assert.ok(Array.isArray(rows));
+  return rows;
 }
 
 async function main() {
@@ -207,19 +275,45 @@ async function main() {
   assert.equal(process.env.TASK03_REVIEWED_HEAD,head);
   assert.ok(!process.env.GH_TOKEN);
   phase='clean-staging-connection-binding';
-  const env = bindConnection();
-  phase='atomic-staged-apply-and-proof';
-  const result = spawnSync('psql', ['-X','-w','-qAt','-v','ON_ERROR_STOP=1','-v',`task03_project_ref=${target}`, '-v','task03_parent_transaction=1','-f','-'], {
-    input:compile(exact),env,encoding:'utf8',timeout:115000,maxBuffer:256000,
-  });
-  if (result.status!==0) {
-    const diagnostics = result.stderr?.match(/TASK03_[A-Z0-9_]+|FATAL: password authentication failed|certificate verify failed|connection refused|canceling statement due to statement timeout/gu) ?? [];
-    console.error(JSON.stringify({phase,diagnostics:[...new Set(diagnostics)].slice(0,8)}));
-    throw new Error('Bounded staging SQL failed.');
+  let env;
+  try {
+    env = bindConnection();
+  } catch {
+    console.log(JSON.stringify({phase,directCredentialBound:false,alternate:'exact-project-management-api'}));
   }
-  const rows = result.stdout.trim().split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
-  assert.equal(rows.length,2);
-  const [proof,commit] = rows;
+  const compiled = compile(exact);
+  let proof,commit,transport;
+  if (env) {
+    transport='direct-tls';
+    phase='atomic-staged-apply-and-proof';
+    const result = spawnSync('psql', ['-X','-w','-qAt','-v','ON_ERROR_STOP=1','-v',`task03_project_ref=${target}`, '-v','task03_parent_transaction=1','-f','-'], {
+      input:compilePsql(compiled),env,encoding:'utf8',timeout:115000,maxBuffer:256000,
+    });
+    if (result.status!==0) {
+      const diagnostics = result.stderr?.match(/TASK03_[A-Z0-9_]+|FATAL: password authentication failed|certificate verify failed|connection refused|canceling statement due to statement timeout/gu) ?? [];
+      console.error(JSON.stringify({phase,diagnostics:[...new Set(diagnostics)].slice(0,8)}));
+      throw new Error('Bounded staging SQL failed.');
+    }
+    const rows = result.stdout.trim().split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+    assert.equal(rows.length,2);
+    [proof,commit] = rows;
+  } else {
+    transport='protected-project-management-api';
+    phase='clean-staging-management-read-only-preflight';
+    const [facts] = await managementQuery(`select current_database() as database_name,
+      (select max(version) from supabase_migrations.schema_migrations) as ledger_tip,
+      (select count(*) from public.game_sessions)::int as games,
+      (select count(*) from cron.job where active)::int as active_jobs`,true);
+    assert.equal(facts?.database_name,'postgres');
+    assert.ok([approved.baselineMigration,exact.migrations.at(-1).version].includes(facts?.ledger_tip));
+    assert.equal(facts.games,0);
+    assert.equal(facts.active_jobs,0);
+    phase='atomic-staged-management-apply-and-proof';
+    const rows = await managementQuery(compileManagement(compiled),false);
+    assert.equal(rows.length,1);
+    const result = typeof rows[0].receipt==='string' ? JSON.parse(rows[0].receipt) : rows[0].receipt;
+    ({proof,commit} = result);
+  }
   assert.equal(proof.case,'task03-staging-synthetic-timer');
   assert.equal(proof.sourceCommit,candidate);
   assert.equal(proof.stagingTarget,target);
@@ -230,7 +324,8 @@ async function main() {
   assert.equal(proof.cancelReleaseTransactions,1);
   assert.deepEqual(proof.cancelReleaseEventDeltas,[-3,3]);
   assert.deepEqual(commit,{committed:true,fixtureRolledBack:true,timerActive:false,migrationCount:470});
-  const receipt = {status:'PASS',candidate,target,runId:process.env.GITHUB_RUN_ID,operationsHead:head,proof,commit};
+  assert.deepEqual(proof.timerRows,[1,1,1]);
+  const receipt = {status:'PASS',candidate,target,transport,runId:process.env.GITHUB_RUN_ID,operationsHead:head,proof,commit};
   writeFileSync(resolve(process.env.RUNNER_TEMP,'task03-clean-staging-receipt.json'),JSON.stringify(receipt,null,2)+'\n');
   console.log(JSON.stringify(receipt));
 }
