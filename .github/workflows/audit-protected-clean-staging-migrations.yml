@@ -1,0 +1,117 @@
+name: Audit Protected Clean Staging Migrations
+
+on:
+  push:
+    branches: [chore/staging-suffix-permission-preflight-20261126]
+    paths:
+      - .github/workflows/audit-protected-clean-staging-migrations.yml
+      - scripts/operations/audit-clean-staging-migrations/**
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: econovaria-task03-clean-staging
+  cancel-in-progress: false
+
+jobs:
+  disposable:
+    name: Replay the exact combined staging migration set on disposable PostgreSQL
+    if: >-
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
+      github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
+      github.event_name == 'push' && github.actor_id == '287640607' &&
+      github.event.sender.id == 287640607 && github.event.sender.type == 'User' &&
+      !github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: operations
+          fetch-depth: 20
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8bc375f0128868d4fde3972244fbc997363f5080
+          path: migration-source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Materialize the four digest-pinned migration inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t sources < <(jq -r '.migrations[].commit' operations/scripts/operations/audit-clean-staging-migrations/approval.json)
+          test "${#sources[@]}" -eq 4
+          for sha in "${sources[@]}"; do [[ "$sha" =~ ^[a-f0-9]{40}$ ]]; done
+          git -C migration-source -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "${sources[@]}"
+          env -u GH_TOKEN node operations/scripts/operations/audit-clean-staging-migrations/run.mjs prepare-disposable
+      - name: Replay and lint the combined migrations on the local runner
+        working-directory: migration-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@10.9.8
+          npm ci --ignore-scripts
+          excluded=studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,gotrue,postgrest,realtime,kong,mailpit,postgres-meta
+          npx --no-install supabase start --workdir backend --exclude "$excluded" 2>&1 | node scripts/redact-econovaria-ci-log.mjs
+          npx --no-install supabase db reset --workdir backend --local 2>&1 | node scripts/redact-econovaria-ci-log.mjs
+          npx --no-install supabase db lint --workdir backend --local --level warning 2>&1 | node scripts/redact-econovaria-ci-log.mjs
+      - name: Stop the disposable stack
+        if: always()
+        working-directory: migration-source
+        run: npx --no-install supabase stop --workdir backend --no-backup
+
+  protected-apply:
+    name: Apply the four reviewed migrations in protected clean staging
+    needs: disposable
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: operations
+          fetch-depth: 20
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 8bc375f0128868d4fde3972244fbc997363f5080
+          path: migration-source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Verify the native staging review and reload exact source
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t sources < <(jq -r '.migrations[].commit' operations/scripts/operations/audit-clean-staging-migrations/approval.json)
+          test "${#sources[@]}" -eq 4
+          for sha in "${sources[@]}"; do [[ "$sha" =~ ^[a-f0-9]{40}$ ]]; done
+          git -C migration-source -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "${sources[@]}"
+          node operations/scripts/operations/audit-clean-staging-migrations/run.mjs review
+      - name: Commit the four exact migrations atomically in clean staging
+        if: steps.approval.outputs.reviewed_head == github.sha
+        env:
+          AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
+          STAGING_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node operations/scripts/operations/audit-clean-staging-migrations/run.mjs apply
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: audit-clean-staging-migrations-${{ github.run_id }}
+          path: ${{ runner.temp }}/audit-clean-staging-migration-receipt.json
+          if-no-files-found: error
+          retention-days: 30

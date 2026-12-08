@@ -1,0 +1,35 @@
+{
+  "scope": "protected-clean-staging-migrations-only",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "baseline": "8bc375f0128868d4fde3972244fbc997363f5080",
+  "migrations": [
+    {
+      "pullRequest": 1105,
+      "commit": "60a8e1769b00fd481c34dc97158c840010e710fd",
+      "file": "20261208003418_record_crafting_claim_progression_v1.sql",
+      "sha256": "6ad6d15206a56b1040c6b07b5c66b94d7155b7ef731a13752150c88f1dc9b358",
+      "ledgerSha256": "f2c48ea1e2db0dea340566d1557b3051d21b4bb05ac58a52e4c43564a031ee9b"
+    },
+    {
+      "pullRequest": 1107,
+      "commit": "67a3d5873180e54e278a857f9818b1bbf48e8918",
+      "file": "20261208005701_reject_unsupported_campaign_effects_v1.sql",
+      "sha256": "9ff9711f27f6ed1186e1eb33036d437310d0b9604054ad4de0e5cc553af3b303",
+      "ledgerSha256": "764dbc62348d18c5ccbbb59a53842e039786ee7c5696b086382f648762bcf444"
+    },
+    {
+      "pullRequest": 1109,
+      "commit": "e165a0792da7eeba691e6f6f80279205f29b2582",
+      "file": "20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql",
+      "sha256": "8e7ae8ab81ac920428fc2e33b041663330fc18c5a0060ffeb66b6d3395075e66",
+      "ledgerSha256": "c1483f099642db479bf6758a938eaadad64c910149d2bdcc69863468a22f85b4"
+    },
+    {
+      "pullRequest": 1113,
+      "commit": "3e51b6cb82f24483730084c4a53d81671f4191cd",
+      "file": "20261208010231_converge_marketplace_funded_inventory_posting_v1.sql",
+      "sha256": "9274c1bcc232c9018936c4cb7afdc6cebc70271d4db5cb5f948d7f940892e705",
+      "ledgerSha256": "a65198eb30277aa5f3bfc3304a95568b97853970995b6e01753309664a080fce"
+    }
+  ]
+}
