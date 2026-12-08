@@ -261,8 +261,17 @@ async function managementQuery(query,readOnly) {
   });
   if (!response.ok) {
     const body = (await response.text()).slice(0,12000);
+    let detail = '';
+    try {
+      const payload = JSON.parse(body);
+      const message = payload.message ?? payload.error?.message;
+      if (typeof message==='string') {
+        detail = message.split(/\r?\n/u)[0].slice(0,220).replace(token,'[redacted]')
+          .replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/giu,'[uuid]');
+      }
+    } catch { /* Retain the bounded status and known diagnostic codes. */ }
     const diagnostics = body.match(/TASK03_[A-Z0-9_]+|SQLSTATE [0-9A-Z]{5}|column "[a-z_]+" of relation "[a-z_]+" does not exist/gu) ?? [];
-    console.error(JSON.stringify({phase,managementStatus:response.status,diagnostics:[...new Set(diagnostics)].slice(0,8)}));
+    console.error(JSON.stringify({phase,managementStatus:response.status,detail,diagnostics:[...new Set(diagnostics)].slice(0,8)}));
     throw new Error('Bounded staging Management API query failed.');
   }
   const rows = await response.json();
@@ -318,7 +327,15 @@ async function main() {
     assert.ok([approved.baselineMigration,exact.migrations.at(-1).version].includes(facts?.ledger_tip));
     assert.equal(facts.games,0);
     assert.equal(facts.active_jobs,0);
-    console.log(JSON.stringify({phase,isPostgres:facts.is_postgres,canAssumePostgres:facts.can_assume_postgres}));
+    phase='clean-staging-management-writer-role-preflight';
+    const [writer] = await managementQuery(`select current_database() as database_name,
+      current_user='postgres' as is_postgres, pg_has_role(session_user,'postgres','SET') as can_assume_postgres,
+      pg_has_role(session_user,'service_role','SET') as can_assume_service_role`,false);
+    assert.equal(writer?.database_name,'postgres');
+    console.log(JSON.stringify({phase,isPostgres:writer.is_postgres,canAssumePostgres:writer.can_assume_postgres,
+      canAssumeServiceRole:writer.can_assume_service_role}));
+    assert.ok(writer.is_postgres===true || writer.can_assume_postgres===true);
+    assert.equal(writer.can_assume_service_role,true);
     phase='atomic-staged-management-apply-and-proof';
     const rows = await managementQuery(compileManagement(compiled),false);
     assert.equal(rows.length,1);
