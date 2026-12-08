@@ -37,7 +37,7 @@ const dbAdmission = `if current_database()<>'postgres' or pg_is_in_recovery()
   lock table public.game_sessions in share row exclusive mode;
   lock table cron.job in access share mode;`;
 
-const noLiveOrUnknownGames = `not exists (
+const archivedGamesMatch = `not exists (
     select 1 from public.game_sessions g where g.status is distinct from 'archived'
       or g.lifecycle_state is distinct from 'archived' or g.provisioning_status is distinct from 'ready'
       or g.provisioning_pack_id is distinct from 'econovaria.beta-seed-pack.v1'
@@ -47,17 +47,20 @@ const noLiveOrUnknownGames = `not exists (
       or not exists (select 1 from public.staff_users s where s.id=g.owner_staff_user_id
         and s.display_name='Synthetic Task 04' and s.role='game_admin'
         and s.email='task04-staging-'||s.id::text||'@example.invalid'
-        and g.name='task04-staging-'||s.id::text||'-'||g.id::text))
-    and not exists(select 1 from cron.job where active)
-    and not exists(select 1 from public.player_sessions where revoked_at is null and expires_at>clock_timestamp())`;
+        and g.name='task04-staging-'||s.id::text||'-'||g.id::text))`;
+const cronIdle = 'not exists(select 1 from cron.job where active)';
+const playerSessionsIdle = 'not exists(select 1 from public.player_sessions where revoked_at is null and expires_at>clock_timestamp())';
+const noLiveOrUnknownGames = `${archivedGamesMatch} and ${cronIdle} and ${playerSessionsIdle}`;
+const dbChecks = ['database_ready','writer_ready','archives_match','cron_idle','player_sessions_idle'];
 
 export function buildAdminStagingFixtureSql({runId, candidate, projectRef, authId}) {
   requireThat(projectRef === cleanStagingProject, 'db-target');
   const fixture = fixtureIdentity(runId, candidate);
   const {staffId, gameId, email, marker, authFixtureTag} = fixture;
   const authOwner = `email=${quote(email)} and raw_user_meta_data->>'task05_staging_fixture'=${quote(authFixtureTag)}`;
-  const preflight = `select current_database()='postgres' and not pg_is_in_recovery()
-    and pg_has_role(session_user,'postgres','SET') and ${noLiveOrUnknownGames} as ready,
+  const preflight = `select current_database()='postgres' and not pg_is_in_recovery() as database_ready,
+    pg_has_role(session_user,'postgres','SET') as writer_ready,
+    ${archivedGamesMatch} as archives_match, ${cronIdle} as cron_idle, ${playerSessionsIdle} as player_sessions_idle,
     exists(select 1 from auth.users where email=${quote(email)}) as existing;`;
   const authLookup = `select id::text as id from auth.users where ${authOwner};`;
   if (authId === undefined) return {fixture, preflight, authLookup};
@@ -251,8 +254,11 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
       health.sourceCommit === candidate, 'health-identity');
     const previewAsset = await context.request.get(`${origin}${previewAssetPath}`, noRedirect);
     requireThat(previewAsset.status() === 200 && fingerprint(await previewAsset.body()) === preview.servedArtifactSha256, 'preview-asset');
-    const [db] = await sql(baseSql.preflight);
-    requireThat(db?.ready === true && db.existing === false, 'clean-db');
+    // This SELECT attests the same provider writer role used by the later SQL.
+    // The separate read-only Management transport can use a different database role.
+    const [db] = await sql(baseSql.preflight, false);
+    for (const check of dbChecks) requireThat(db?.[check] === true, `clean-db-${check.replaceAll('_','-')}`);
+    requireThat(db.existing === false, 'clean-db-auth-collision');
 
     if (deployAdminEdge) {
       checkpoint = 'staging-auth-key';
@@ -292,7 +298,7 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     authAttempted = true;
     const created = await auth('POST', '', {email: fixture.email, password, email_confirm: true,
       user_metadata: {task05_staging_fixture: fixture.authFixtureTag}});
-    const [owned] = await sql(baseSql.authLookup);
+    const [owned] = await sql(baseSql.authLookup, false);
     authId = created.id ?? created.user?.id;
     requireThat(uuid.test(authId) && owned?.id === authId, 'auth-ownership');
     fixtureSql = buildAdminStagingFixtureSql({runId, candidate, projectRef: cleanStagingProject, authId});
@@ -384,7 +390,7 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     if (authAttempted) {
       try {
         // Recover a successfully created identity even if the Auth response was lost.
-        const owned = await sql(baseSql.authLookup);
+        const owned = await sql(baseSql.authLookup, false);
         requireThat(owned.length <= 1, 'cleanup-auth-scope');
         if (owned.length === 1) {
           const ownedId = owned[0].id;
@@ -404,7 +410,7 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
           requireThat(removed?.clean === true, 'cleanup-app-residue');
         }
         if (fixtureSql) {
-          const [removed] = await sql(fixtureSql.authResidue);
+          const [removed] = await sql(fixtureSql.authResidue, false);
           requireThat(removed?.clean === true, 'cleanup-auth-residue');
         }
       } catch {

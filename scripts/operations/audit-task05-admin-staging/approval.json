@@ -3,7 +3,7 @@
   "projectRef": "hyagywlfurjjscsfxhkr",
   "pullRequest": 1108,
   "operationsBase": "8bf4a8f95f98e6ec0d6434238746cce4676f0040",
-  "previousOperationHead": "95f9d7daf5f8e0d73db253de658c7d5ded886edb",
+  "previousOperationHead": "43cc1d932b1546c8170429fb3b0d5ce42e92b31e",
   "candidate": "cc8f431da49d28d1cf0da761e21a8021bd8a3501",
   "slug": "admin-api",
   "jwtVerification": true,

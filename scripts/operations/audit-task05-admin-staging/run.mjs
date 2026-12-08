@@ -17,11 +17,12 @@ const stagingEnvironmentId = 18428073637;
 const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const candidate = 'cc8f431da49d28d1cf0da761e21a8021bd8a3501';
 const prefix = 'scripts/operations/audit-task05-admin-staging';
-const previousOperationHead = '95f9d7daf5f8e0d73db253de658c7d5ded886edb';
+const previousOperationHead = '43cc1d932b1546c8170429fb3b0d5ce42e92b31e';
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
 const previewOrigin = 'https://econovaria-staging-clean-krs46p6j2-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
   ...['approval.json','fixture.mjs','origin-lease.mjs','run.mjs'].map(name => `${prefix}/${name}`)].sort();
+const correction = ['approval.json','fixture.mjs','run.mjs'].map(name => `${prefix}/${name}`).sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
 const sourcePath = 'backend/supabase/functions/admin-api';
@@ -61,7 +62,7 @@ function admit() {
   assert.equal(event.before, previousOperationHead);
   assert.equal(git(root,'merge-base',approval.operationsBase,head), approval.operationsBase);
   assert.deepEqual(git(root,'diff','--name-only',approval.operationsBase,head).split('\n').sort(), allow);
-  assert.deepEqual(git(root,'diff','--name-only',previousOperationHead,head).split('\n').sort(), allow);
+  assert.deepEqual(git(root,'diff','--name-only',previousOperationHead,head).split('\n').sort(), correction);
   for (const checkout of [root, source]) assert.equal(git(checkout, 'status', '--porcelain', '--untracked-files=all'), '');
   assert.equal(approval.scope, 'clean-staging-admin-notifications-runtime-only');
   assert.equal(approval.projectRef, cleanStagingProject);
