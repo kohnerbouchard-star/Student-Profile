@@ -1,3 +1,4 @@
+import { isRecord } from "../../../platform/supabase/edgeParsing.ts";
 import {
   PlayerCraftingError,
   type PlayerCraftingRepository,
@@ -18,11 +19,31 @@ interface CraftingClient {
 export class SupabasePlayerCraftingRepository implements PlayerCraftingRepository {
   constructor(private readonly client: CraftingClient) {}
 
-  read(input: Parameters<PlayerCraftingRepository["read"]>[0]) {
-    return this.rpc("read_player_crafting_v1", {
+  async read(input: Parameters<PlayerCraftingRepository["read"]>[0]) {
+    const scope = {
       p_game_session_id: input.gameId,
       p_player_id: input.playerUuid,
-    });
+    };
+    const [crafting, workshopBasics] = await Promise.all([
+      this.rpc("read_player_crafting_v1", scope),
+      this.client.rpc("has_player_workshop_basics_v1", scope).then(
+        ({ data, error }) => !error && data === true,
+        () => false,
+      ),
+    ]);
+    if (!workshopBasics || !isRecord(crafting) || !Array.isArray(crafting.recipes)) {
+      return crafting;
+    }
+    return {
+      ...crafting,
+      recipes: crafting.recipes.map((recipe: unknown) => {
+        if (!isRecord(recipe) || recipe.enabled !== true || recipe.unlockStatus !== "Unlocked") {
+          return recipe;
+        }
+        const materialPlan = planDefaultCraftingMaterials(recipe.ingredients);
+        return materialPlan ? { ...recipe, materialPlan } : recipe;
+      }),
+    };
   }
 
   startJob(input: Parameters<PlayerCraftingRepository["startJob"]>[0]) {
@@ -92,6 +113,45 @@ export class SupabasePlayerCraftingRepository implements PlayerCraftingRepositor
     if (!value || typeof value !== "object") throw failed();
     return value;
   }
+}
+
+function planDefaultCraftingMaterials(ingredients: unknown) {
+  if (!Array.isArray(ingredients) || ingredients.length === 0) return null;
+
+  const materials = new Map<string, { name: string; required: number; available: number }>();
+  for (const ingredient of ingredients) {
+    if (!isRecord(ingredient) || typeof ingredient.itemKey !== "string" || !ingredient.itemKey) {
+      return null;
+    }
+    const required = stockCount(ingredient.required);
+    const available = stockCount(ingredient.owned);
+    if (required === null || required === 0 || available === null) return null;
+
+    // Distinct recipe lines for the same item draw from one available holding.
+    const previous = materials.get(ingredient.itemKey);
+    const totalRequired = required + (previous?.required ?? 0);
+    if (!Number.isSafeInteger(totalRequired) || (previous && previous.available !== available)) return null;
+    const name = typeof ingredient.name === "string" && ingredient.name.trim()
+      ? ingredient.name
+      : ingredient.itemKey;
+    materials.set(ingredient.itemKey, { name: previous?.name ?? name, required: totalRequired, available });
+  }
+
+  const coverage = Array.from(materials.values(), ({ name, required, available }) => ({
+    name,
+    crafts: Math.floor(available / required),
+  }));
+  const craftsCovered = Math.min(...coverage.map((material) => material.crafts));
+  return {
+    craftsCovered,
+    limitingMaterials: coverage.filter((material) => material.crafts === craftsCovered).map((material) => material.name),
+  };
+}
+
+function stockCount(value: unknown): number | null {
+  if (typeof value !== "number" && !(typeof value === "string" && /^\d+$/.test(value))) return null;
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
 function mapError(error: QueryError): PlayerCraftingError {

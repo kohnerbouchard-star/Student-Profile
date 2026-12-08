@@ -86,8 +86,9 @@ export function verifyNoOpControls(evidence){
  assert.equal(evidence.schedulerBefore.launchActiveJobs,'off','NO_OP_SCHEDULER_NOT_FENCED');
 }
 // Pin the complete reviewed directory, including paths, modes and every blob.
-export const REVIEWED_MIGRATIONS_TREE = '2ce9604b4df44c7b83a804119e1314b0110adcdb';
+export const REVIEWED_MIGRATIONS_TREE = 'fca39511ffd3c1552cc79bdf9925cf72ecb0ad28';
 const replayOnlyFiles = [
+  'backend/supabase/migrations/20261208003418_record_crafting_claim_progression_v1.sql',
   'backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql',
   'backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql',
 ];

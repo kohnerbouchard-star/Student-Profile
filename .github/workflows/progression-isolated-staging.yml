@@ -13,6 +13,8 @@ on:
       - "backend/supabase/functions/admin-api/progressionOperations*.ts"
       - "backend/supabase/functions/admin-api/index.ts"
       - "backend/supabase/migrations/*progression*.sql"
+      - "scripts/crafting-progression-*.sql"
+      - "scripts/crafting-progression-concurrency.mjs"
   workflow_dispatch:
     inputs:
       run_connected_staging:
@@ -45,6 +47,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
       artifact_digest: ${{ steps.artifact.outputs.digest }}
+      crafting_forward: ${{ steps.migration_scope.outputs.crafting_forward }}
     steps:
       - name: Check out exact Progression candidate
         uses: actions/checkout@v7
@@ -71,22 +74,46 @@ jobs:
           node-version: "22.23.1"
 
       - name: Validate harness and migration guards
+        id: migration_scope
         shell: bash
+        env:
+          PROGRESSION_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          for migration in \
-            20260721160000_add_progression_reputation_runtime_v1.sql \
-            20260721161000_fix_progression_read_volatility_v1.sql \
-            20260721162000_harden_progression_event_idempotency_v1.sql \
+          historical=(
+            20260721160000_add_progression_reputation_runtime_v1.sql
+            20260721161000_fix_progression_read_volatility_v1.sql
+            20260721162000_harden_progression_event_idempotency_v1.sql
             20260721163000_rebalance_progression_curve_v1.sql
-          do
+          )
+          expected=("${historical[@]}")
+          crafting=20261208003418_record_crafting_claim_progression_v1.sql
+          crafting_forward=false
+          if [[ -f "backend/supabase/migrations/$crafting" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != pull_request || "$PROGRESSION_PULL_REQUEST_NUMBER" == 261 ]]; then
+              echo 'The historical connected harness accepts only its original four migrations.' >&2
+              exit 1
+            fi
+            if [[ "$(sha256sum "backend/supabase/migrations/$crafting" | awk '{print $1}')" != 6ad6d15206a56b1040c6b07b5c66b94d7155b7ef731a13752150c88f1dc9b358 ]]; then
+              echo 'The reviewed Crafting progression migration digest changed.' >&2
+              exit 1
+            fi
+            expected+=("$crafting")
+            crafting_forward=true
+          fi
+          diff -u <(printf '%s\n' "${expected[@]}" | LC_ALL=C sort) \
+            <(find backend/supabase/migrations -maxdepth 1 -type f -name '*progression*.sql' -exec basename {} \; | LC_ALL=C sort)
+          for migration in "${expected[@]}"; do
             path="backend/supabase/migrations/$migration"
             test -f "$path"
             head -n 1 "$path" | grep -Fxq 'begin;'
             tail -n 1 "$path" | grep -Fxq 'commit;'
-            ! grep -Eiq 'create[[:space:]]+index[[:space:]]+concurrently' "$path"
+            if grep -Eiq 'create[[:space:]]+index[[:space:]]+concurrently' "$path"; then
+              echo "Concurrent index creation in transactional migration $migration" >&2
+              exit 1
+            fi
           done
-          test "$(find backend/supabase/migrations -maxdepth 1 -type f -name '*progression*.sql' | wc -l | tr -d ' ')" -eq 4
+          printf 'crafting_forward=%s\n' "$crafting_forward" >> "$GITHUB_OUTPUT"
           test -z "$(git grep -l -E '202607211(13000|14500|15500|20500)_(add|fix|harden|rebalance)_progression' || true)"
           grep -Fq 'record_progression_integration_event_v1' backend/supabase/migrations/20260721162000_harden_progression_event_idempotency_v1.sql
           grep -Fq 'read_admin_progression_corrections_v1' backend/supabase/migrations/20260721163000_rebalance_progression_curve_v1.sql
@@ -148,6 +175,67 @@ jobs:
             /tmp/progression-artifact-identity.json
           if-no-files-found: warn
           retention-days: 30
+
+  disposable-crafting-claim:
+    name: Verify native Crafting claim progression
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate-harness.outputs.crafting_forward == 'true'
+    needs: validate-harness
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.validate-harness.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
+        with:
+          version: '2.109.1'
+      - name: Replay exact candidate in a new disposable PostgreSQL project
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          suffix="$(printf '%s-%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sha256sum | cut -c1-6)"
+          project="econovaria-progression-$suffix"
+          work="$RUNNER_TEMP/$project"
+          mkdir "$work"
+          mkdir "$work/supabase"
+          printf 'CRAFTING_DISPOSABLE_WORK=%s\nCRAFTING_DISPOSABLE_PROJECT=%s\n' "$work" "$project" >> "$GITHUB_ENV"
+          sed -e "s/^project_id = \"econovaria\"$/project_id = \"$project\"/" \
+            -e 's/^port = 54322$/port = 25432/' backend/supabase/config.toml > "$work/supabase/config.toml"
+          grep -Fxq "project_id = \"$project\"" "$work/supabase/config.toml"
+          grep -Fxq 'port = 25432' "$work/supabase/config.toml"
+          cp -R backend/supabase/migrations "$work/supabase/migrations"
+          excluded=studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,gotrue,postgrest,realtime,kong,mailpit,postgres-meta
+          supabase start --workdir "$work" --exclude "$excluded" 2>&1 | node scripts/redact-econovaria-ci-log.mjs
+          supabase db reset --workdir "$work" --local 2>&1 | node scripts/redact-econovaria-ci-log.mjs
+      - name: Prove two real claims unlock Workshop Basics and retries award once
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="supabase_db_$CRAFTING_DISPOSABLE_PROJECT"
+          node scripts/crafting-progression-concurrency.mjs "$container" 2>&1 \
+            | node scripts/redact-econovaria-ci-log.mjs | tee "$RUNNER_TEMP/crafting-progression-native.log"
+          grep -Fxq CRAFTING_PROGRESSION_DATABASE_PASSED "$RUNNER_TEMP/crafting-progression-native.log"
+          grep -Fxq CRAFTING_PROGRESSION_CONCURRENCY_PASSED "$RUNNER_TEMP/crafting-progression-native.log"
+      - name: Retain disposable native receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crafting-progression-native-${{ needs.validate-harness.outputs.source_sha }}
+          path: ${{ runner.temp }}/crafting-progression-*.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Stop the disposable project
+        if: always() && env.CRAFTING_DISPOSABLE_WORK != ''
+        run: supabase stop --workdir "$CRAFTING_DISPOSABLE_WORK" --no-backup
 
   connected-isolated-staging:
     # Controller-authorized for PR #261 on 2026-07-23: PROGRESSION_CONNECTED_STAGING_AUTHORIZED_20260723
