@@ -4,14 +4,18 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { retainedArchive } from './archive.mjs';
+import { approvedBusinessSource,sourceGraphDigest } from './candidate.mjs';
 import { fxFenceLedgerDigest, stagingTarget } from './fixture.mjs';
 import { workerDeployments } from './run.mjs';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
-const workflow = '.github/workflows/task04-protected-clean-staging.yml';
 const scope = 'scripts/operations/task04-clean-staging-qualification';
-const allowedPaths = [workflow,...['approval.json','fixture.mjs','qualification.test.mjs','review.mjs','run.mjs']
-  .map(file => `${scope}/${file}`)].sort();
+const allowedPaths = [
+  '.github/workflows/task04-protected-clean-staging.yml',
+  ...['approval.json','archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','review.mjs','run.mjs']
+    .map(file => `${scope}/${file}`),
+].sort();
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(cwd,...args) {
@@ -27,12 +31,20 @@ function checkInputs(approved, environment) {
   assert.deepEqual(approved.environment,{ name:'staging',id:18428073637 });
   assert.equal(approved.operationsRef,'refs/heads/chore/staging-suffix-permission-preflight-20261126');
   assert.equal(approved.projectRef,stagingTarget);
-  assert.equal(approved.workerSource,'e165a0792da7eeba691e6f6f80279205f29b2582');
+  assert.match(approved.workerSource,/^[0-9a-f]{40}$/u);
   assert.equal(approved.pullRequest,1109);
   assert.equal(approved.temporaryBusinessSecret,true);
+  assert.deepEqual(approved.retainedArchive,retainedArchive);
   assert.deepEqual(approved.workers,workerDeployments);
+  assert.ok(approved.workers.every(worker => Number.isSafeInteger(worker.version) && worker.version >= 11));
+  assert.equal(approved.businessCandidate.version,approved.workers[0].version + 1);
+  assert.match(approved.businessCandidate.sourceGraphSha256,/^[0-9a-f]{64}$/u);
+  if (approved.businessCandidate.ezbrDigest !== undefined) {
+    assert.match(approved.businessCandidate.ezbrDigest,/^[0-9a-f]{64}$/u);
+    assert.notEqual(approved.businessCandidate.ezbrDigest,approved.workers[0].ezbrDigest);
+  }
   assert.match(approved.operationsBase ?? '',/^[0-9a-f]{40}$/u);
-  assert.deepEqual(Object.keys(approved.qualificationFiles).sort(),['fixture.mjs','qualification.test.mjs','run.mjs']);
+  assert.deepEqual(Object.keys(approved.qualificationFiles).sort(),['archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','run.mjs']);
   for (const [file, expected] of Object.entries(approved.qualificationFiles)) {
     assert.equal(sha256(readFileSync(resolve(root,scope,file))),expected,`Qualification bytes changed for ${file}`);
   }
@@ -41,6 +53,7 @@ function checkInputs(approved, environment) {
   assert.equal(workerCheckout,resolve(root,'../task04-reviewed-source'));
   assert.equal(git(workerCheckout,'rev-parse','HEAD'),approved.workerSource);
   assert.equal(git(workerCheckout,'status','--porcelain','--untracked-files=all'),'');
+  assert.equal(sourceGraphDigest(approvedBusinessSource(workerCheckout,approved.workerSource)),approved.businessCandidate.sourceGraphSha256);
   assert.equal(approved.fxFence.path,'backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql');
   assert.equal(approved.fxFence.ledgerSha256,fxFenceLedgerDigest);
   const source = readFileSync(resolve(workerCheckout,approved.fxFence.path));
@@ -70,8 +83,8 @@ function checkPush(approved, environment, event) {
   assert.equal(event.forced,false);
   assert.equal(environment.GITHUB_SHA,head);
   assert.equal(event.after,head);
+  assert.equal(event.before,approved.operationsBase);
   assert.equal(event.before,git(root,'show','-s','--format=%P',head));
-  assert.equal(git(root,'merge-base',approved.operationsBase,head),approved.operationsBase);
   assert.deepEqual(git(root,'diff','--name-only',approved.operationsBase,head).split('\n').sort(),allowedPaths);
   assert.equal(git(root,'status','--porcelain','--untracked-files=all'),'');
   return head;

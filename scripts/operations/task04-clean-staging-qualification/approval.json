@@ -9,9 +9,9 @@
     "id": 18428073637
   },
   "operationsRef": "refs/heads/chore/staging-suffix-permission-preflight-20261126",
-  "operationsBase": "f4ef29fa62adaa249c7935f4300f39313d64c9cb",
+  "operationsBase": "52225d81bbd00ddef58574f551a8beac35f8be85",
   "projectRef": "hyagywlfurjjscsfxhkr",
-  "workerSource": "e165a0792da7eeba691e6f6f80279205f29b2582",
+  "workerSource": "8e9806df05d15f5032c779a21d0e7dcf39d81916",
   "pullRequest": 1109,
   "temporaryBusinessSecret": true,
   "fxFence": {
@@ -23,19 +23,32 @@
     {
       "slug": "business-operations-worker",
       "id": "c5ed814d-3541-47b3-bff6-7dbf31eea8f9",
-      "version": 9,
+      "version": 13,
       "ezbrDigest": "9559d37f3598888f51abd4eb05d6e8616e69b9034d526b9b4278ebb7d1b809b2"
     },
     {
       "slug": "banking-fx-orchestrator",
       "id": "2f445572-7333-42d3-ac0b-d38dbce7c3a1",
-      "version": 9,
+      "version": 13,
       "ezbrDigest": "45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87"
     }
   ],
   "qualificationFiles": {
-    "fixture.mjs": "81fa2fe2e6dcddbed23778af6f9871cf54634b1c4fed68eb4ea7ad286c4a8eb7",
-    "run.mjs": "57fe8363acafd5edcfaef8c8639fc25763bc336b4d1d9f61187162c975b564da",
-    "qualification.test.mjs": "513582bfd152ddd53c5d82539fc9d9298788fece34b20ae1f48beeaa81b7ce29"
+    "archive.mjs": "3cbde25430ed9df33e0a5dceea6deb74bf373aa735c323ed4edbc5f1ea68ebe4",
+    "candidate.mjs": "6e127028d9e217fa0870bf687b9f4d861e7e014d2316c2a048f6af269668767f",
+    "fixture.mjs": "3f6be677854945060023994ff857ed3015e216f7b8ab1211d2d5387dc3d43f82",
+    "qualification.test.mjs": "58272ccd798a256468013cb0757979ff04fd89c4fa1759dd2be1f91ae5714cdf",
+    "run.mjs": "753688ba0b4a785a79df7afc21f07dac0b97c31c82d3a20303002fc0413e7aa0"
+  },
+  "businessCandidate": {
+    "version": 14,
+    "sourceGraphSha256": "959678f34bbe7f281b6de1838e97b54721c143fc0c98fcd0921d24625e397c0a"
+  },
+  "retainedArchive": {
+    "runId": "48019203784",
+    "operationsHead": "8bf4a8f95f98e6ec0d6434238746cce4676f0040",
+    "createdAt": "2026-12-08T08:25:20.565358Z",
+    "archivedAt": "2026-12-08T09:01:09.626714Z",
+    "dueAt": "2026-12-08T09:00:00Z"
   }
 }

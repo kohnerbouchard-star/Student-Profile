@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
+import { archivePreserved,archiveRows } from './archive.mjs';
 
 const fixtureId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const fxSchedulerName = 'econovaria-fx-runtime-scheduler-v1';
 export const stagingTarget = 'hyagywlfurjjscsfxhkr';
 export const fxFenceVersion = '20261208005833';
 export const fxFenceLedgerDigest = 'c1483f099642db479bf6758a938eaadad64c910149d2bdcc69863468a22f85b4';
+
+const cleanStaging = `
+  current_database()='postgres' and not pg_is_in_recovery()
+  and ${archivePreserved}
+  and (select count(*)=2 from public.game_sessions)
+  and not exists (select 1 from cron.job where active)
+  and not exists (select 1 from public.player_sessions where revoked_at is null and expires_at > clock_timestamp())
+  and not exists (select 1 from private.runtime_scheduler_tokens where scheduler_name='${fxSchedulerName}')
+  and not exists (select 1 from vault.secrets where name='${fxSchedulerName}')`;
+
+export function readEmptyStage() {
+  return `${archiveRows} select jsonb_build_object('empty', ${cleanStaging}) as receipt`;
+}
 
 function scope(fixture) {
   const { staff, auth, active, paused } = fixture;
@@ -37,15 +51,7 @@ export function prepareFixture(fixture, tokenHash) {
   set local statement_timeout = '30s';
   perform pg_advisory_xact_lock(hashtextextended('econovaria:task04:clean-staging',0));
   lock public.game_sessions in share row exclusive mode;
-  if exists (select 1 from public.game_sessions g where g.lifecycle_state <> 'archived'
-      or not exists (select 1 from public.staff_users s where s.id=g.owner_staff_user_id
-        and s.email='task04-staging-'||s.id::text||'@example.invalid'
-        and g.name='task04-staging-'||s.id::text||'-'||g.id::text))
-    or exists (select 1 from cron.job where active)
-    or exists (select 1 from public.player_sessions where revoked_at is null and expires_at > clock_timestamp())
-    or exists (select 1 from private.runtime_scheduler_tokens where scheduler_name='${fxSchedulerName}')
-    or exists (select 1 from vault.secrets where name='${fxSchedulerName}')
-    then raise exception 'TASK04_STAGING_EXCLUSIVITY_FAILED'; end if;
+  if not (${archiveRows} select ${cleanStaging}) then raise exception 'TASK04_STAGING_EXCLUSIVITY_FAILED'; end if;
   if not exists (select 1 from supabase_migrations.schema_migrations where version='${fxFenceVersion}'
       and name='fence_standard_fx_worker_game_lifecycle_v1' and cardinality(statements)=1
       and encode(sha256(convert_to(statements[1],'UTF8')),'hex')='${fxFenceLedgerDigest}')
