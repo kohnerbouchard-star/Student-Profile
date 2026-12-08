@@ -11,6 +11,7 @@
   "allowedPaths": [
     ".github/workflows/manufacturing-timer-disposable.yml",
     "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
+    "backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql",
     "docs/operations/contracts/player-cross-cutting/pr-1112.json",
     "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
@@ -28,6 +29,7 @@
   "requiredFiles": [
     ".github/workflows/manufacturing-timer-disposable.yml",
     "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
+    "backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql",
     "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
     "scripts/business-phase10-atomic-settlement-database.mjs",

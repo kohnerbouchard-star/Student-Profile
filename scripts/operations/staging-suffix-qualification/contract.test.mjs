@@ -124,7 +124,8 @@ test('frozen staging inputs exclude independently reviewed follow-ons and reject
  const commands=[];
  verifyMigrationSource((cmd,args)=>{ commands.push(args);return args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:''; });
  assert.deepEqual(commands[1],['diff','--exit-code','b62f10ffda169fd6f884cc3a254c136fbd6b862d','--','backend/supabase/migrations',...followOnFiles.map(f=>':(exclude,literal)'+f),
-  ':(exclude,literal)backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql']);
+  ':(exclude,literal)backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql',
+  ':(exclude,literal)backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql']);
  assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));
  assert.throws(()=>verifyMigrationSource((cmd,args)=>args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:args[0]==='status'?'?? unexpected.sql':''));
 });

@@ -322,6 +322,21 @@ export function businessPlayerManufacturingTimedServicesSql(game, secondGame) {
         or not exists (select 1 from public.inventory_holdings h join public.inventory_accounts a on a.id=h.inventory_account_id and a.game_session_id=h.game_session_id
           where h.game_session_id=${g} and a.account_kind='finished_goods' and h.game_item_id=proof.output_id and h.quantity_owned=expected_output and h.quantity_reserved=0)
         then raise exception 'TIMED_MANUFACTURING_INVENTORY_NOT_CONSERVED'; end if;
+      if (select count(*) from public.inventory_transactions i join timed_manufacturing_jobs t on t.job_id=i.source_id
+        where i.game_session_id=${g} and i.source_domain='business' and i.source_action='manufacturing_resources_released')<>2
+        or exists (
+          select 1 from timed_manufacturing_jobs t join public.business_manufacturing_jobs j on j.id=t.job_id
+          where t.slot in (2,3) and (
+            select count(*) from public.inventory_transactions i
+            join public.inventory_events e on e.inventory_transaction_id=i.id and e.game_session_id=i.game_session_id
+            where i.game_session_id=${g} and i.source_id=j.id and i.source_domain='business'
+              and i.source_action='manufacturing_resources_released' and i.transaction_type='transfer' and i.status='committed'
+              and e.event_type='ADJUSTED'
+              and e.metadata->>'reasonCode'=case when t.slot=2 then 'completion_attempts_exhausted' else 'player_cancelled' end
+              and ((e.metadata->>'location'='work_in_progress' and e.quantity_delta=-j.quantity*3)
+                or (e.metadata->>'location'='warehouse' and e.quantity_delta=j.quantity*3))
+          )<>2
+        ) then raise exception 'TIMED_MANUFACTURING_RELEASE_EVENTS_NOT_BALANCED'; end if;
       select count(*) into transaction_count from public.inventory_transactions i join timed_manufacturing_jobs t on t.job_id=i.source_id;
       select count(*) into event_count from public.inventory_events e join timed_manufacturing_jobs t on t.job_id=e.source_id;
       perform * from public.run_due_autonomous_timed_services_v1(clock_timestamp());
