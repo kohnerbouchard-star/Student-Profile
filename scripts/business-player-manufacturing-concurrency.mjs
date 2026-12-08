@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { businessPlayerManufacturingRaceFixtureSql } from "./business-player-manufacturing-database.mjs";
+import {
+  businessPlayerManufacturingRaceFixtureSql,
+  businessPlayerManufacturingReadyGameSql,
+} from "./business-player-manufacturing-database.mjs";
 
 // Must run after the serial harness assertions and before its normal database
 // reset. Committed fixtures are necessary for separate PostgreSQL sessions.
@@ -7,7 +10,8 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
   const lit = (value) => `'${String(value).replaceAll("'", "''")}'`;
   runSql(businessPlayerManufacturingRaceFixtureSql(game));
   const product = runJson(`select to_jsonb(public_key)::text from public.business_products where game_session_id=${lit(game.id)} and business_id=${lit(game.businessId)} and name='Loop Manufactured Output';`);
-  const ledgerBefore = runJson(`select to_jsonb(count(*))::text from public.ledger_entries where game_session_id=${lit(game.id)};`);
+  const countLedgerEntries = () => runJson(`select to_jsonb(count(*))::text from public.ledger_entries where game_session_id=${lit(game.id)};`);
+  const ledgerBefore = countLedgerEntries();
   const sessions = [];
   const open = async (name) => {
     const session = openPsqlSession(name);
@@ -16,7 +20,7 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
     session.takeOutput();
     return session;
   };
-  const command = (quantity, key) => `select public.start_player_business_manufacturing_job_v2(${lit(game.id)},${lit(game.ownerId)},${lit(game.businessKey)},${lit(product)},${quantity},'standard',${lit(key)})::text;`;
+  const command = (quantity, key, priority = "standard") => `select public.start_player_business_manufacturing_job_v2(${lit(game.id)},${lit(game.ownerId)},${lit(game.businessKey)},${lit(product)},${quantity},${lit(priority)},${lit(key)})::text;`;
   const race = async (name, left, right) => {
     const gate = await open(`mfg_gate_${name}`);
     const firstName = `mfg_first_${name}`, secondName = `mfg_second_${name}`;
@@ -71,6 +75,52 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
     )::text;`);
     assert.deepEqual(proof, { jobs: 3, minutes: 30, holds: 3, postings: 3, events: 6, warehouse: 12, reserved: 2, ledger: ledgerBefore });
     console.log("ok - concurrent same/distinct manufacturing starts acquire exclusive authority first, serialize without deadlock and commit exact holds/postings once");
+
+    const gameId = lit(game.id);
+    const tick = "select count(*) from public.run_due_autonomous_timed_services_v1(clock_timestamp());";
+    const waitForDue = `select pg_sleep(greatest(0,(select extract(epoch from max(completes_at)-clock_timestamp())
+      from public.business_manufacturing_jobs where game_session_id=${gameId} and status='in_progress')) + 0.05);`;
+    // Making the synthetic game ready provisions accounts and opening balances.
+    // Compare ledger writes only across the timer and cancellation operations.
+    runSql(businessPlayerManufacturingReadyGameSql(game));
+    const timedLedgerBefore = countLedgerEntries();
+    runSql(`${tick}\n${waitForDue}`);
+    const owner = await open("mfg_timed_owner");
+    const contender = await open("mfg_timed_contender");
+    owner.write(`begin; ${tick} select 'OWNER_WORKED';`);
+    await owner.waitFor("OWNER_WORKED");
+    contender.write(`${tick} select 'CONTENDER_WORKED';`);
+    await contender.waitFor("CONTENDER_WORKED");
+    owner.write("commit; select 'OWNER_COMMITTED';");
+    await owner.waitFor("OWNER_COMMITTED");
+    assert.equal(owner.errors, "");
+    assert.equal(contender.errors, "");
+    const completed = runJson(`select jsonb_build_object(
+      'jobs',(select count(*) from public.business_manufacturing_jobs where game_session_id=${gameId} and status='completed' and completion_attempt_count=1),
+      'receipts',(select count(*) from public.business_manufacturing_completion_receipts where game_session_id=${gameId}),
+      'ledger',(select count(*) from public.ledger_entries where game_session_id=${gameId})
+    )::text;`);
+    assert.deepEqual(completed, { jobs: 3, receipts: 3, ledger: timedLedgerBefore });
+
+    const cancelled = runJson(command(1, "loop-manufacturing-race-cancel", "expedite"));
+    runSql(`${tick}\n${waitForDue}`);
+    const canceller = await open("mfg_timed_canceller");
+    const jobKey = lit(cancelled.jobKey);
+    canceller.write(`begin; select public.cancel_player_business_manufacturing_job_v2(${gameId},${lit(game.ownerId)},${lit(game.businessKey)},${jobKey},'loop-manufacturing-race-cancel-intent'); select 'CANCELLATION_LOCKED';`);
+    await canceller.waitFor("CANCELLATION_LOCKED");
+    contender.write(`${tick} select 'CANCELLATION_CONTENDER_WORKED';`);
+    await contender.waitFor("CANCELLATION_CONTENDER_WORKED");
+    canceller.write("commit; select 'CANCELLATION_COMMITTED';");
+    await canceller.waitFor("CANCELLATION_COMMITTED");
+    assert.equal(canceller.errors, "");
+    assert.equal(contender.errors, "");
+    runSql(tick);
+    const cancellation = runJson(`select jsonb_build_object('status',j.status,'resourceState',j.resource_state,
+      'attempts',j.completion_attempt_count,'receipts',(select count(*) from public.business_manufacturing_completion_receipts r where r.job_id=j.id))::text
+      from public.business_manufacturing_jobs j where j.game_session_id=${gameId} and j.public_key=${jobKey};`);
+    assert.deepEqual(cancellation, { status: "cancelled", resourceState: "released", attempts: 0, receipts: 0 });
+    assert.equal(countLedgerEntries(), timedLedgerBefore);
+    console.log("ok - concurrent timed-service ticks settle each job once and skip a job while Player cancellation holds its row lock");
   } finally {
     for (const session of sessions) session.close();
   }
