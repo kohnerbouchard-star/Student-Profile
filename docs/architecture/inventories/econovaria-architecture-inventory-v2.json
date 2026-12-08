@@ -17,7 +17,7 @@
     "compatibilityMarkerFiles": 208,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 145
+    "capabilityStrings": 148
   },
   "domains": [
     {
@@ -3560,12 +3560,30 @@
         ]
       },
       {
+        "capability": "recipe.incomplete-stock",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
+        ]
+      },
+      {
+        "capability": "recipe.supply-shortage",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
+        ]
+      },
+      {
         "capability": "recipe.test-widget",
         "locations": [
           "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
           "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
           "backend/src/domains/crafting/api/playerCraftingNegativeStateHttpHandler.test.ts",
           "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts"
+        ]
+      },
+      {
+        "capability": "recipe.unavailable",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
         ]
       },
       {
