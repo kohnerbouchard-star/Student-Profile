@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, cp, writeFile, rm, readdir } from "node:fs/promises";
+import { readFile, mkdtemp, cp, copyFile, writeFile, rm, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -21,6 +21,25 @@ import {
 } from "./compare-schema-snapshots.mjs";
 import { verifyLedger, verifyLedgerPrefix } from "./verify-phase15-ledger.mjs";
 
+const migrationsDirectory = path.resolve("backend/supabase/migrations");
+const historicalTip = APPROVED_SUFFIXES.at(-1).version;
+let historicalDirectory;
+let laterMigrations;
+
+test.before(async () => {
+  historicalDirectory = await mkdtemp(path.join(tmpdir(), "phase15-historical-"));
+  const migrations = (await readdir(migrationsDirectory)).filter((name) => name.endsWith(".sql"));
+  laterMigrations = migrations.filter((name) => name.slice(0, 14) > historicalTip);
+  // The fixture still includes every file through the certified tip. The real
+  // planner verifies the exact file order and digests within that boundary.
+  await Promise.all(migrations.filter((name) => name.slice(0, 14) <= historicalTip).map((name) =>
+    copyFile(path.join(migrationsDirectory, name), path.join(historicalDirectory, name))));
+});
+
+test.after(async () => {
+  if (historicalDirectory) await rm(historicalDirectory, { recursive: true, force: true });
+});
+
 function immutableManifest(environment) {
   const text = execFileSync(process.execPath, [
     "scripts/operations/live-migration-reconciliation/build-phase15-forward-bundle.mjs",
@@ -37,7 +56,7 @@ for (const environment of ["staging", "production"]) {
   test(`${environment} rehearsal preserves immutable bytes and accounts for suffix across ledger states`, async () => {
     const bundle = immutableManifest(environment);
     const before = JSON.stringify(bundle);
-    const plan = await buildRehearsalPlan(bundle);
+    const plan = await buildRehearsalPlan(bundle, historicalDirectory);
     assert.equal(JSON.stringify(bundle), before);
     assert.equal(plan.bundle.migrationCount, environment === "staging" ? 151 : 169);
     assert.deepEqual(plan.suffix.migrations, APPROVED_SUFFIXES);
@@ -60,14 +79,14 @@ for (const environment of ["staging", "production"]) {
     ]) assert.throws(() => partitionRehearsalLedger(plan, invalid));
     const altered = structuredClone(bundle);
     altered.migrations.reverse();
-    await assert.rejects(buildRehearsalPlan(altered), /identity\/order\/digest mismatch/u);
+    await assert.rejects(buildRehearsalPlan(altered, historicalDirectory), /identity\/order\/digest mismatch/u);
   });
 }
 
 test("rehearsal rejects changed, missing or unapproved suffix before host access", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "phase15-rehearsal-"));
   try {
-    await cp("backend/supabase/migrations", directory, { recursive: true });
+    await cp(historicalDirectory, directory, { recursive: true });
     const bundle = immutableManifest("staging");
     const suffixPath = path.join(directory, NONCE_SUFFIX.filename);
     const source = await readFile(suffixPath);
@@ -94,6 +113,17 @@ test("rehearsal rejects changed, missing or unapproved suffix before host access
   }
 });
 
+test("hosted admission still rejects later migrations in the complete checkout", async () => {
+  for (const environment of ["staging", "production"]) {
+    const planning = buildRehearsalPlan(immutableManifest(environment));
+    if (laterMigrations.length > 0) {
+      await assert.rejects(planning, /Unapproved or missing post-bundle suffix/u);
+    } else {
+      assert.deepEqual((await planning).suffix.migrations, APPROVED_SUFFIXES);
+    }
+  }
+});
+
 test("shell binds separate suffix evidence without changing immutable certificate accounting", async () => {
   const source = await readFile("scripts/operations/live-migration-reconciliation/rehearse-live-shaped-upgrade.sh", "utf8");
   assert.ok(source.indexOf('"$manifest_path" > "$plan_path"') < source.indexOf("supabase start"));
@@ -114,7 +144,7 @@ test("actual shell application loop separates bundle/suffix logs and fails on su
   const fixture = await mkdtemp(path.join(tmpdir(), "phase15-shell-"));
   try {
     for (const environment of ["staging", "production"]) {
-      const plan = await buildRehearsalPlan(immutableManifest(environment));
+      const plan = await buildRehearsalPlan(immutableManifest(environment), historicalDirectory);
       for (const [bundlePending, suffixPending, failSuffix] of [[true, true, false], [false, true, false], [false, false, false], [false, true, true]]) {
         await writeFile(path.join(fixture, "plan.json"), JSON.stringify(plan));
         const script = `set -euo pipefail
