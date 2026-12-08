@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.audit-marketplace-writer-pr-1113.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1113,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql",
+    "docs/operations/contracts/player-cross-cutting/pr-1113.json",
+    "docs/operations/evidence/audit-20261208-06B-marketplace-writer/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/ref-024-marketplace-acceptance.ts",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql",
+    "docs/operations/evidence/audit-20261208-06B-marketplace-writer/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/ref-024-marketplace-acceptance.ts",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Database Replay"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Database Replay"
+  ]
+}
