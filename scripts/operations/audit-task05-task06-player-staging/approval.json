@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "scope": "clean-staging-player-metadata-dispatch-runtime-only",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "operationsBase": "6993b077bba68d2a8ce778ca5c165b813f65c69d",
+  "main": "d5bf494957efc0967c0edaf1238d6341eae5660b",
+  "candidate": "58e9e403be4dbe603cee81a464b2c7c19e2da32a",
+  "candidateTree": "ca1b5954b3e6332a8bc16f69c8758a840f12fe00",
+  "candidateRef": "refs/heads/chore/staging-audit-player-dispatch-20261209",
+  "reviewedPullRequests": [
+    { "number": 1106, "sha": "ac67b94899ad663ef48f252471173cd402fd5538" },
+    { "number": 1111, "sha": "3ff6e4a600bf7a0f57eca1e894630f449cb5318a" }
+  ],
+  "retainedArchive": {
+    "runId": "48019203784",
+    "operationsHead": "8bf4a8f95f98e6ec0d6434238746cce4676f0040",
+    "createdAt": "2026-12-08T08:25:20.565358Z",
+    "archivedAt": "2026-12-08T09:01:09.626714Z",
+    "dueAt": "2026-12-08T09:00:00Z"
+  },
+  "previousRoots": [
+    { "slug": "classroom-api", "id": "a8e98e03-2bbb-44db-baaa-9c8709a346ab", "version": 7, "verifyJwt": true, "ezbrSha256": "63cf51ffb22e1e5d89f4cfa8530cb83039483bc05fa4c0e313aca44f3a35114b" },
+    { "slug": "player-api", "id": "42a9913e-c2ad-4138-9729-dd5f5029bad5", "version": 15, "verifyJwt": false, "ezbrSha256": "5976e7b2ca963a90b79e60e05704851c8392b8ca8600da7f428e0102f0a634c7" }
+  ]
+}
