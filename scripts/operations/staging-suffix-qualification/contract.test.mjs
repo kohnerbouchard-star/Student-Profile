@@ -95,6 +95,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['test/persisted-share-code-browser-proof']=false;
  expected.git.deploymentEnabled['test/local-provisioning-db-guard']=false;
  expected.git.deploymentEnabled['test/audit-phase15-disposable-qualification']=false;
+ expected.git.deploymentEnabled['fix/audit-20261208-01-country-snapshots']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-03-manufacturing']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
