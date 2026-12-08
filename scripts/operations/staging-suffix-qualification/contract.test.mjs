@@ -94,6 +94,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['test/financial-market-fx-utc-boundary']=false;
  expected.git.deploymentEnabled['test/persisted-share-code-browser-proof']=false;
  expected.git.deploymentEnabled['test/local-provisioning-db-guard']=false;
+ expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
