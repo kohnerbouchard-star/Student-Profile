@@ -95,9 +95,11 @@ export function createCountryStagingProof({ runId, candidate = countryCandidate 
     insert into public.game_sessions(id,owner_staff_user_id,name,status,lifecycle_state,provisioning_status)
     values ${games.map(game => `('${game}','${staff}',${literal(marker)},'active','active','pending')`).join(",")};
     insert into public.players(id,game_session_id,display_name,status,roster_label)
-    values ${players.map((player,i) => `('${player}','${games[i]}','Synthetic Task 01 Player','active','TASK01-${i+1}')`).join(",")};
+    values ${players.map((player,i) => `('${player}','${games[i]}','Synthetic Task 01 Player','archived','TASK01-${i+1}')`).join(",")};
+    -- Assign before activation so the Country-only fixture does not provision immutable Banking accounts.
     insert into public.player_country_assignments(game_session_id,player_id,country_profile_id,assignment_reason)
     values ${players.map((player,i) => `('${games[i]}','${player}',hot,'synthetic_task01')`).join(",")};
+    update public.players set status='active' where game_session_id=any(${gameArray}) and id=any(${playerArray});
 
     insert into public.country_economic_snapshots(game_session_id,country_profile_id,snapshot_sequence,effective_at,difficulty_preset,snapshot_label)
     select '${games[0]}'::uuid, hot, n, moment - make_interval(mins=>700-n), 'custom', ${literal(marker)}
