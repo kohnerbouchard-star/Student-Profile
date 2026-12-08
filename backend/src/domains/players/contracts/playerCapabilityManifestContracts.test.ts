@@ -53,7 +53,6 @@ const BUSINESS_ENDPOINTS = new Set<PlayerCapabilityEndpointKey>([
   "businessFormationRespond",
   "businessFormationActivate",
   "businessProductCreate",
-  "businessProduction",
   "businessManufacturingJobs",
   "businessManufacturingStart",
   "businessManufacturingCancel",
@@ -80,6 +79,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
   assertEquals(manifest.schemaVersion, PLAYER_CAPABILITY_SCHEMA_VERSION);
   assertEquals(manifest.manifestVersion, PLAYER_CAPABILITY_MANIFEST_VERSION);
   assertEquals(manifest.service, "classroom-api");
+  assertEquals(manifest.servingService, "classroom-api");
   assertEquals(Object.keys(manifest.capabilities.routes), [
     ...PLAYER_ROUTE_CAPABILITY_KEYS,
   ]);
@@ -388,6 +388,36 @@ Deno.test("Business Store operations reuse the retained Store capability keys", 
   assertEquals(manifest.capabilities.routes.store, true);
   assertEquals(manifest.capabilities.actions.storePurchase, true);
   assertEquals("storeOfferPurchase" in manifest.capabilities.actions, false);
+});
+
+Deno.test("manifest exposes active manufacturing and thread-scoped messaging operations", () => {
+  const manifest = buildPlayerCapabilityManifest("player-api");
+  const endpoints = new Map<string, readonly unknown[]>(
+    manifest.endpoints.map(({ key, operations }) => [key, operations]),
+  );
+  assertEquals(manifest.service, "classroom-api");
+  assertEquals(manifest.servingService, "player-api");
+  assertEquals(manifest.capabilities.actions.businessProduction, true);
+  assertEquals(endpoints.has("businessProduction"), false);
+  assertEquals(endpoints.get("businessManufacturingJobs"), [{
+    method: "GET",
+    pathTemplate: "/players/me/businesses/:businessKey/manufacturing/jobs",
+  }]);
+  assertEquals(endpoints.get("businessManufacturingStart"), [{
+    method: "POST",
+    pathTemplate: "/players/me/businesses/:businessKey/manufacturing/jobs",
+  }]);
+  assertEquals(endpoints.get("businessManufacturingCancel"), [{
+    method: "POST",
+    pathTemplate: "/players/me/businesses/:businessKey/manufacturing/jobs/:jobKey/cancel",
+  }]);
+  assertEquals(endpoints.get("messageRead"), [{
+    method: "POST",
+    pathTemplate: "/players/me/messages/threads/:threadId/read",
+  }]);
+  for (const action of ["bankingExport", "chartRange", "marketSearch"] as const) {
+    assertEquals(manifest.capabilities.actions[action], false);
+  }
 });
 
 function assertEquals(actual: unknown, expected: unknown): void {

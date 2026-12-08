@@ -7,7 +7,7 @@ import { isEndpointEnabled, resolveCapabilities } from "../src/api/capabilities.
 import { validateStudentProfileCapabilityManifest } from "../src/integrations/student-profile-capability-manifest.js";
 
 const generated = buildPlayerCraftingCapabilityResponse(
-  buildPlayerCapabilityManifest(),
+  buildPlayerCapabilityManifest("player-api"),
 );
 
 let manifest;
@@ -25,6 +25,8 @@ try {
 }
 
 assert.equal(manifest.manifestVersion, "2026-08-31.2");
+assert.equal(manifest.service, "classroom-api");
+assert.equal(manifest.servingService, "player-api");
 assert.equal(manifest.capabilities.routes.dashboard, true);
 assert.equal(manifest.capabilities.routes.crafting, true);
 assert.equal(manifest.capabilities.routes.progression, true);
@@ -82,12 +84,20 @@ assert.equal(isEndpointEnabled(resolved, "businessFormationRespond"), true);
 assert.equal(isEndpointEnabled(resolved, "businessFormationActivate"), true);
 assert.equal(isEndpointEnabled(resolved, "businessManufacturingStart"), true);
 assert.equal(isEndpointEnabled(resolved, "businessManufacturingCancel"), true);
+assert.equal(isEndpointEnabled(resolved, "businessProduction"), false);
+for (const action of ["bankingExport", "chartRange", "marketSearch"]) {
+  assert.equal(resolved.actions[action], true);
+}
 assert.equal(isEndpointEnabled(resolved, "bankingFxQuote"), true);
 assert.equal(isEndpointEnabled(resolved, "bankingFxStandard"), true);
 assert.equal(isEndpointEnabled(resolved, "bankingFxInstant"), true);
 assert.equal(isEndpointEnabled(resolved, "bankingFxCancel"), true);
 assert.equal(isEndpointEnabled(resolved, "messageThreadCreate"), true);
 assert.equal(isEndpointEnabled(resolved, "messageRead"), true);
+assert.deepEqual(manifest.endpoints.find(({ key }) => key === "messageRead").operations, [{
+  method: "POST",
+  pathTemplate: "/players/me/messages/threads/:threadId/read",
+}]);
 for (const endpointKey of [
   "craftItem",
   "craftCancel",

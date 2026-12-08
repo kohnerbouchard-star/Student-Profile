@@ -11,6 +11,7 @@
     "deploymentEnabled": {
       "main": false,
       "test/local-provisioning-db-guard": false,
+      "fix/audit-20261208-05-api-metadata": false,
       "test/persisted-share-code-browser-proof": false,
       "test/financial-market-fx-utc-boundary": false,
       "ops/loan-purge-production-20261203": false,

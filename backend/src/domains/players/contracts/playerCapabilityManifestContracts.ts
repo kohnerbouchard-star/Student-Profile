@@ -129,7 +129,6 @@ export type PlayerCapabilityEndpointKey =
   | "businessCandidateHire"
   | "businessPrice"
   | "businessProductCreate"
-  | "businessProduction"
   | "businessManufacturingJobs"
   | "businessManufacturingStart"
   | "businessEquipmentInstall"
@@ -188,6 +187,7 @@ export type PlayerCapabilityEndpointKey =
   | "worldRuntime";
 
 export type PlayerCapabilityHttpMethod = "DELETE" | "GET" | "POST" | "PUT";
+export type PlayerCapabilityServingService = "classroom-api" | "player-api";
 
 export interface PlayerCapabilityEndpointOperation {
   readonly method: PlayerCapabilityHttpMethod;
@@ -204,7 +204,9 @@ export interface PlayerCapabilityEndpointDescriptor {
 export interface PlayerCapabilityManifest {
   readonly schemaVersion: typeof PLAYER_CAPABILITY_SCHEMA_VERSION;
   readonly manifestVersion: typeof PLAYER_CAPABILITY_MANIFEST_VERSION;
+  // The v1 service identifier is retained for clients that validate it.
   readonly service: "classroom-api";
+  readonly servingService: PlayerCapabilityServingService;
   readonly capabilities: {
     readonly routes: Readonly<Record<PlayerRouteCapabilityKey, boolean>>;
     readonly actions: Readonly<Record<PlayerActionCapabilityKey, boolean>>;
@@ -230,7 +232,9 @@ const REVIEWED_ENDPOINTS: readonly PlayerCapabilityEndpointDescriptor[] = [
   ...SOCIAL_CAPABILITY_ENDPOINTS,
 ] as const;
 
-export function buildPlayerCapabilityManifest(): PlayerCapabilityManifest {
+export function buildPlayerCapabilityManifest(
+  servingService: PlayerCapabilityServingService = "classroom-api",
+): PlayerCapabilityManifest {
   const routeCapabilities = new Set(
     REVIEWED_ENDPOINTS.flatMap((descriptor) =>
       descriptor.routeCapabilities ?? []
@@ -246,6 +250,7 @@ export function buildPlayerCapabilityManifest(): PlayerCapabilityManifest {
     schemaVersion: PLAYER_CAPABILITY_SCHEMA_VERSION,
     manifestVersion: PLAYER_CAPABILITY_MANIFEST_VERSION,
     service: "classroom-api",
+    servingService,
     capabilities: Object.freeze({
       routes: capabilityFlags(PLAYER_ROUTE_CAPABILITY_KEYS, routeCapabilities),
       actions: capabilityFlags(

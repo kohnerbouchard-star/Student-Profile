@@ -324,6 +324,9 @@ export function validateStudentProfileCapabilityManifest(raw) {
     schemaVersion: manifest.schemaVersion,
     manifestVersion: manifest.manifestVersion.trim(),
     service: manifest.service,
+    ...(manifest.servingService === "player-api" || manifest.servingService === "classroom-api"
+      ? { servingService: manifest.servingService }
+      : {}),
     capabilities: Object.freeze({ routes, actions }),
     endpoints: Object.freeze(reviewedEndpoints)
   });
