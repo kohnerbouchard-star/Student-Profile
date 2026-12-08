@@ -157,11 +157,13 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
   do $admission$
   declare versions jsonb;
   begin
-    if current_database()<>'postgres' or current_user<>'postgres' or pg_is_in_recovery()
-      or exists(select 1 from cron.job where active) or exists(select 1 from public.game_sessions)
-      or exists(select 1 from public.business_manufacturing_jobs)
+    if current_database()<>'postgres' or pg_is_in_recovery()
+      then raise exception 'TASK03_PRIMARY_DATABASE_REQUIRED'; end if;
+    if current_user<>'postgres' then raise exception 'TASK03_POSTGRES_ROLE_REQUIRED'; end if;
+    if exists(select 1 from cron.job where active) then raise exception 'TASK03_ACTIVE_CRON_PRESENT'; end if;
+    if exists(select 1 from public.game_sessions) or exists(select 1 from public.business_manufacturing_jobs)
       or exists(select 1 from public.player_sessions where revoked_at is null and expires_at>clock_timestamp())
-      then raise exception 'TASK03_CLEAN_STAGING_ADMISSION_FAILED'; end if;
+      then raise exception 'TASK03_NON_SYNTHETIC_STATE_PRESENT'; end if;
     select jsonb_agg(jsonb_build_object('version',version,'name',name) order by version) into versions
     from supabase_migrations.schema_migrations;
     if versions is distinct from ${prefix}::jsonb and versions is distinct from ${expected}::jsonb
@@ -214,7 +216,7 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
     receipt = receipt.replace(`:'task03_${phaseName}_tick'::int`,`(select ticks from task03_timer_counts where name='${phaseName}')`);
   }
   assert.equal(body.split('\\gset').length,2);
-  body = body.replace('\\gset',';');
+  body = body.replace('\\gset',';').replaceAll('reset role;','set local role postgres;');
   // Only the final SELECT may write. If the transport switches sessions after
   // creating the temporary invoker function, the SELECT cannot apply anything.
   const blocks = [prepare,patches,applyCheck,body,receipt];
@@ -222,6 +224,12 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
   return `create function pg_temp.task03_protected_apply_v1() returns jsonb language plpgsql security invoker as $task03_atomic$
   declare fixture_receipt jsonb;
   begin
+    -- The Management API may connect as a provider role. PostgreSQL itself
+    -- must already permit that role to assume the existing owner role.
+    if current_user<>'postgres' then
+      if not pg_has_role(current_user,'postgres','SET') then raise exception 'TASK03_POSTGRES_ROLE_UNAVAILABLE'; end if;
+      set local role postgres;
+    end if;
     execute $task03_prepare$${prepare}$task03_prepare$;
     if not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') then
       execute $task03_install$${patches}$task03_install$;
@@ -301,6 +309,7 @@ async function main() {
     transport='protected-project-management-api';
     phase='clean-staging-management-read-only-preflight';
     const [facts] = await managementQuery(`select current_database() as database_name,
+      current_user='postgres' as is_postgres, pg_has_role(current_user,'postgres','SET') as can_assume_postgres,
       (select max(version) from supabase_migrations.schema_migrations) as ledger_tip,
       (select count(*) from public.game_sessions)::int as games,
       (select count(*) from cron.job where active)::int as active_jobs`,true);
@@ -308,6 +317,7 @@ async function main() {
     assert.ok([approved.baselineMigration,exact.migrations.at(-1).version].includes(facts?.ledger_tip));
     assert.equal(facts.games,0);
     assert.equal(facts.active_jobs,0);
+    console.log(JSON.stringify({phase,isPostgres:facts.is_postgres,canAssumePostgres:facts.can_assume_postgres}));
     phase='atomic-staged-management-apply-and-proof';
     const rows = await managementQuery(compileManagement(compiled),false);
     assert.equal(rows.length,1);
