@@ -37,7 +37,7 @@ Stable capability definitions and acceptance requirements in the earlier roadmap
 
 The historical controller record described #296 as closed without merge, #298 as the preceding merged authority, #248/#249/#261 as reactivated, and #299/#300 as active. Its queue was #163, #294, #299, #300, #249, #248, #261, shared convergence, #295, continuous pilot and final go/no-go. That is not the current implementation queue; use the six-task sequence above and retain applicable acceptance/release gates. Production promotion still requires a separate explicit product-owner instruction.
 
-The [audit draft source and verification checkpoint](econovaria-audit-remediation-2026-12-08.md#draft-source-and-verification-checkpoint) records exact draft heads, owners, checks and open runtime evidence for every correction.
+The [audit draft source and verification checkpoint](econovaria-audit-remediation-2026-12-08.md#draft-source-and-verification-checkpoint) records exact draft heads, the native manufacturing timer workflow, and the clean-staging worker scheduler prerequisites.
 
 ## Scope Intake
 
