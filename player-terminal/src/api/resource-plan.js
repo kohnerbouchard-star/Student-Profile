@@ -106,20 +106,23 @@ export const WRITE_INVALIDATIONS = Object.freeze({
   storyDeliveryState: Object.freeze(["storyDeliveries"])
 });
 
-// Commerce changes the available ingredient quantities projected by Crafting.
-// Retire that read without making a commerce receipt wait for a Crafting read.
+// Commerce changes available ingredients, and skill unlocks can add guidance.
+// Retire the Crafting read without adding it to another route's receipt refresh.
 const DEFERRED_CRAFTING_WRITES = new Set([
   "storePurchase",
   "storeOfferPurchase",
   "marketplaceActivate",
   "marketplaceSettlement",
   "marketplaceListing",
-  "marketplaceCancel"
+  "marketplaceCancel",
+  "progressionUnlock",
 ]);
 const CRAFTING_ONLY = Object.freeze(["crafting"]);
+const PROGRESSION_ONLY = Object.freeze(["progression"]);
 const NO_DEFERRED_RESOURCES = Object.freeze([]);
 
 export function deferredWriteInvalidations(endpointKey) {
+  if (endpointKey === "craftClaim") return PROGRESSION_ONLY;
   return DEFERRED_CRAFTING_WRITES.has(endpointKey) ? CRAFTING_ONLY : NO_DEFERRED_RESOURCES;
 }
 
