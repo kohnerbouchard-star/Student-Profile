@@ -223,6 +223,9 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
   assert.ok(blocks.every(block => !/\$(?:task03_atomic|task03_prepare|task03_install|task03_check|task03_fixture_body|task03_receipt)\$/u.test(block)));
   return `create function pg_temp.task03_protected_apply_v1() returns jsonb language plpgsql security invoker as $task03_atomic$
   declare fixture_receipt jsonb;
+    operation_step text := 'role';
+    failure_message text;
+    failure_context text;
   begin
     -- The Management API may connect as a provider role. PostgreSQL itself
     -- must already permit that role to assume the existing owner role.
@@ -231,11 +234,15 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
       set local role postgres;
     end if;
     if not pg_has_role(session_user,'service_role','SET') then raise exception 'TASK03_SERVICE_ROLE_UNAVAILABLE'; end if;
+    operation_step := 'admission';
     execute $task03_prepare$${prepare}$task03_prepare$;
+    operation_step := 'approved-migrations';
     if not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') then
       execute $task03_install$${patches}$task03_install$;
     end if;
+    operation_step := 'approved-ledger-check';
     execute $task03_check$${applyCheck}$task03_check$;
+    operation_step := 'synthetic-timer';
     begin
       create temp table task03_timer_counts(name text primary key,ticks integer) on commit drop;
       grant insert,select on task03_timer_counts to service_role;
@@ -248,6 +255,10 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
       or to_regclass('pg_temp.task03_timer_counts') is not null or exists(select 1 from public.game_sessions)
       then raise exception 'TASK03_SYNTHETIC_ROLLBACK_FAILED'; end if;
     return jsonb_build_object('proof',fixture_receipt,'commit',${commitObject});
+  exception when others then
+    get stacked diagnostics failure_message = message_text, failure_context = pg_exception_context;
+    return jsonb_build_object('failed',operation_step,'sqlstate',sqlstate,
+      'detail',left(failure_message,220),'context',left(failure_context,160));
   end $task03_atomic$;
   select pg_temp.task03_protected_apply_v1() as receipt;`;
 }
@@ -260,11 +271,11 @@ async function managementQuery(query,readOnly) {
     body:JSON.stringify({query,read_only:readOnly}),redirect:'error',signal:AbortSignal.timeout(90000),
   });
   if (!response.ok) {
-    const body = (await response.text()).slice(0,12000);
+    const body = await response.text();
     let detail = '';
     try {
       const payload = JSON.parse(body);
-      const message = payload.message ?? payload.error?.message;
+      const message = payload.message ?? payload.error?.message ?? payload.error ?? (Array.isArray(payload) ? payload[0]?.message : undefined);
       if (typeof message==='string') {
         detail = message.split(/\r?\n/u)[0].slice(0,220).replace(token,'[redacted]')
           .replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/giu,'[uuid]');
@@ -336,10 +347,21 @@ async function main() {
       canAssumeServiceRole:writer.can_assume_service_role}));
     assert.ok(writer.is_postgres===true || writer.can_assume_postgres===true);
     assert.equal(writer.can_assume_service_role,true);
+    phase='clean-staging-management-transport-preflight';
+    const [{transport_ok}] = await managementQuery(`create function pg_temp.task03_transport_probe() returns boolean
+      language sql as $$select true$$; select pg_temp.task03_transport_probe() as transport_ok;`,false);
+    assert.equal(transport_ok,true);
     phase='atomic-staged-management-apply-and-proof';
     const rows = await managementQuery(compileManagement(compiled),false);
     assert.equal(rows.length,1);
     const result = typeof rows[0].receipt==='string' ? JSON.parse(rows[0].receipt) : rows[0].receipt;
+    if (result?.failed) {
+      const safe = (value) => String(value).split(/\r?\n/u)[0]
+        .replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/giu,'[uuid]').slice(0,220);
+      console.error(JSON.stringify({phase,step:result.failed,sqlstate:result.sqlstate,
+        detail:safe(result.detail),context:safe(result.context)}));
+      throw new Error('Staging SQL rolled back after a database assertion or error.');
+    }
     ({proof,commit} = result);
   }
   assert.equal(proof.case,'task03-staging-synthetic-timer');
