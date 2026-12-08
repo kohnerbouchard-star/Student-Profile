@@ -12,6 +12,7 @@
       "main": false,
       "test/audit-phase15-disposable-qualification": false,
       "test/local-provisioning-db-guard": false,
+      "fix/audit-20261208-01-country-snapshots": false,
       "feat/audit-20261208-04-worker-schedulers": false,
       "test/persisted-share-code-browser-proof": false,
       "test/financial-market-fx-utc-boundary": false,
@@ -40,7 +41,8 @@
       "fix/production-web-session-canonical-origin-v1": false,
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
-      "phase15/final-certification-repair": false
+      "phase15/final-certification-repair": false,
+      "feat/audit-20261208-02-crafting-progression": false
     }
   },
   "functions": {
