@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
 import { randomUUID } from "node:crypto";
+import { request as requestHttp } from "node:http";
+import { request as requestHttps } from "node:https";
+import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import scheduler from "../ops/worker-schedulers/economy-workers-v1.json" with { type: "json" };
 import { TARGETS } from "./release-target/contract.mjs";
@@ -13,7 +16,7 @@ export async function runEconomyWorkerTick({
   job,
   target,
   environment = process.env,
-  fetchImpl = globalThis.fetch,
+  fetchImpl = requestWorker,
   now = Date.now,
   nonceFactory = randomUUID,
 }) {
@@ -45,6 +48,32 @@ export async function runEconomyWorkerTick({
   if (response.ok && !confirmed) throw new Error("Worker success receipt was invalid.");
 
   return { job, target, ok: response.ok && confirmed, status: response.status, counts };
+}
+
+function requestWorker(url, { method, headers, signal }) {
+  const send = new URL(url).protocol === "https:" ? requestHttps : requestHttp;
+  return new Promise((resolve, reject) => {
+    const request = send(url, { method, headers, signal, agent: false }, (response) => {
+      const status = response.statusCode;
+      if (status >= 300 && status < 400) {
+        response.destroy();
+        reject(new Error("Worker request was redirected."));
+        return;
+      }
+      resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        body: Readable.toWeb(response, {
+          strategy: {
+            highWaterMark: maxReceiptBytes,
+            size: (chunk) => chunk.byteLength,
+          },
+        }),
+      });
+    });
+    request.once("error", reject);
+    request.end();
+  });
 }
 
 function workerOrigin(target, environment) {

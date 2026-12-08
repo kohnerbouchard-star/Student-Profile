@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import test from "node:test";
+import scheduler from "../ops/worker-schedulers/economy-workers-v1.json" with { type: "json" };
 import { runEconomyWorkerTick } from "./run-economy-worker-tick.mjs";
 import { authorizeInternalRunnerRequest } from "../backend/src/security/internalRunnerAuth.ts";
 import {
@@ -185,4 +189,105 @@ test("a malformed 2xx or fetch failure does not report worker success", async ()
   await assert.rejects(runEconomyWorkerTick({
     ...options, fetchImpl: () => Promise.reject(new Error(environment.ECONOVARIA_FX_SCHEDULER_TOKEN)),
   }), /^Error: Worker request failed\.$/);
+});
+
+test("default worker transport sends empty non-browser POSTs and never follows a redirect", { timeout: 5000 }, async (t) => {
+  const requests = [];
+  const server = createServer((request, response) => {
+    let bodyBytes = 0;
+    request.on("data", (chunk) => { bodyBytes += chunk.length; });
+    request.on("end", () => {
+      requests.push({ method: request.method, url: request.url, headers: request.headers, bodyBytes });
+      if (request.url === "/functions/v1/business-operations-worker") {
+        const counts = Object.fromEntries(
+          scheduler.jobs["business-operating-periods"].receiptCounts.map((field) => [field, 0]),
+        );
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ ok: true, ...counts }));
+        return;
+      }
+      response.writeHead(307, { location: "/unexpected-redirect" });
+      response.end("Private upstream diagnostic");
+    });
+  });
+  const listening = once(server, "listening");
+  server.listen(0, "127.0.0.1");
+  try {
+    await listening;
+  } catch (error) {
+    if (error.code !== "EPERM" && error.code !== "EACCES") throw error;
+    t.skip(`Loopback listen denied by the test environment (${error.code})`);
+    return;
+  }
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+
+  const options = {
+    target: "disposable",
+    environment: { ...environment, SUPABASE_URL: `http://127.0.0.1:${server.address().port}` },
+    now: () => timestampMs,
+    nonceFactory: () => nonce,
+  };
+  const receipt = await runEconomyWorkerTick({ job: "business-operating-periods", ...options });
+  assert.equal(receipt.ok, true);
+  assert.equal(receipt.counts.closedCount, 0);
+  await assert.rejects(runEconomyWorkerTick({ job: "standard-fx-settlement", ...options }), /^Error: Worker request failed\.$/);
+
+  assert.deepEqual(requests.map(({ method, url, bodyBytes }) => [method, url, bodyBytes]), [
+    ["POST", "/functions/v1/business-operations-worker", 0],
+    ["POST", "/functions/v1/banking-fx-orchestrator", 0],
+  ]);
+  for (const { headers } of requests) {
+    assert.deepEqual(Object.keys(headers).filter((header) => header.startsWith("sec-fetch-")), []);
+    for (const header of ["authorization", "cookie", "origin", "referer"]) {
+      assert.equal(headers[header], undefined);
+    }
+  }
+  const [business, fx] = requests;
+  assert.equal(business.headers["content-length"], "0");
+  assert.equal(business.headers.apikey, environment.SUPABASE_PUBLISHABLE_KEY);
+  assert.equal(business.headers["x-econovaria-runner-timestamp"], String(timestampMs / 1000));
+  assert.equal(business.headers["x-econovaria-runner-nonce"], nonce);
+  assert.match(business.headers["x-econovaria-runner-signature"], /^v1=[A-Za-z0-9_-]{43}$/u);
+  assert.equal(business.headers[BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER], undefined);
+  assert.equal(fx.headers["x-econovaria-scheduler-token"], environment.ECONOVARIA_FX_SCHEDULER_TOKEN);
+  assert.equal(fx.headers.apikey, undefined);
+});
+
+const unitDirectory = new URL("../ops/worker-schedulers/systemd/", import.meta.url);
+const readUnit = (suffix) => readFileSync(
+  new URL(`econovaria-staging-worker@.${suffix}`, unitDirectory),
+  "utf8",
+);
+const unitSetting = (unit, key) => unit.match(new RegExp(`^${key}=(.*)$`, "mu"))?.[1];
+
+test("staging timer follows both declared UTC minute jobs without scheduling backlog ticks", () => {
+  const timer = readUnit("timer");
+  assert.deepEqual(Object.keys(scheduler.jobs), [
+    "business-operating-periods",
+    "standard-fx-settlement",
+  ]);
+  assert.equal(scheduler.timezone, "UTC");
+  for (const job of Object.values(scheduler.jobs)) assert.equal(job.cron, "* * * * *");
+  assert.equal(unitSetting(timer, "OnCalendar"), "*-*-* *:*:00 UTC");
+  assert.equal(unitSetting(timer, "Persistent"), "false");
+  assert.equal(unitSetting(timer, "Unit"), undefined, "systemd must start the corresponding service instance");
+});
+
+test("staging instances execute one bounded tick with per-job configuration and a fixed target", () => {
+  const service = readUnit("service");
+  assert.equal(unitSetting(service, "Type"), "oneshot");
+  assert.equal(unitSetting(service, "DynamicUser"), "yes");
+  assert.equal(unitSetting(service, "LoadCredential"), "worker-env:/etc/econovaria/worker-schedulers/staging/%i.env");
+  assert.equal(
+    unitSetting(service, "ExecStart"),
+    "/opt/econovaria/worker-schedulers/staging/node/bin/node --env-file=${CREDENTIALS_DIRECTORY}/worker-env /opt/econovaria/worker-schedulers/staging/release/scripts/run-economy-worker-tick.mjs %i staging",
+  );
+  const timeoutMs = Number(unitSetting(service, "TimeoutStartSec")?.replace(/s$/u, "")) * 1000;
+  assert.ok(timeoutMs > scheduler.timeoutMs && timeoutMs < 60_000);
+  assert.equal(unitSetting(service, "TimeoutStartFailureMode"), "kill");
+  assert.equal(unitSetting(service, "RemainAfterExit"), undefined);
+  assert.equal(unitSetting(service, "Restart"), undefined, "retry on the next scheduled tick");
 });
