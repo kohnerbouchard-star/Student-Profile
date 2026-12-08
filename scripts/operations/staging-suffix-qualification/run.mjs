@@ -86,14 +86,17 @@ export function verifyNoOpControls(evidence){
  assert.equal(evidence.schedulerBefore.launchActiveJobs,'off','NO_OP_SCHEDULER_NOT_FENCED');
 }
 // Pin the complete reviewed directory, including paths, modes and every blob.
-export const REVIEWED_MIGRATIONS_TREE = '143dbb64a41a7346141eab7530b25b9b20d2e289';
+export const REVIEWED_MIGRATIONS_TREE = '6621bf49e30824d2f8c72d1993b6172ed11c10ab';
+const replayOnlyFiles = [
+  'backend/supabase/migrations/20261208002942_select_latest_player_country_snapshots_v1.sql',
+];
 export function verifyMigrationSource(local) {
   const directory = 'backend/supabase/migrations';
   assert.equal(local('git', ['rev-parse', 'HEAD:' + directory]), REVIEWED_MIGRATIONS_TREE, 'Unreviewed migration tree');
-  // Only registered follow-ons may differ from the historical checkout.
+  // Independently replayed migrations remain outside the historical suffix.
   // The directory tree above pins their paths, modes and contents.
   local('git', ['diff', '--exit-code', 'b62f10ffda169fd6f884cc3a254c136fbd6b862d', '--',
-    directory, ...followOnFiles.map(file => ':(exclude,literal)' + file)]);
+    directory, ...[...followOnFiles, ...replayOnlyFiles].map(file => ':(exclude,literal)' + file)]);
   assert.equal(local('git', ['status','--porcelain','--untracked-files=all','--',directory]), '');
 }
 export async function runQualification({env=process.env,root=process.cwd(),execute}={}){

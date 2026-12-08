@@ -38,10 +38,13 @@ interface QueryBuilder {
 
 interface PlayerWorldReadClient {
   from(tableName: string): QueryBuilder;
+  rpc(
+    functionName: "list_latest_player_country_state_snapshots_v1",
+    args: { readonly p_game_session_id: string; readonly p_effective_at: string },
+  ): PromiseLike<QueryResponse<readonly Record<string, unknown>[]>>;
 }
 
 const MAX_COUNTRIES = 50;
-const MAX_SNAPSHOTS = 500;
 
 const SNAPSHOT_SELECT = [
   "game_session_id",
@@ -173,26 +176,21 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
     gameId: string,
     effectiveAt: string,
   ): Promise<Map<string, PlayerWorldEconomicSnapshotRecord>> {
-    const response = await this.client
-      .from("country_economic_snapshots")
-      .select(SNAPSHOT_SELECT)
-      .eq("game_session_id", gameId)
-      .lte("effective_at", effectiveAt)
-      .order("country_profile_id", { ascending: true })
-      .order("effective_at", { ascending: false })
-      .order("snapshot_sequence", { ascending: false })
-      .limit(MAX_SNAPSHOTS);
+    const response = await this.client.rpc("list_latest_player_country_state_snapshots_v1", {
+      p_game_session_id: gameId,
+      p_effective_at: effectiveAt,
+    });
     if (response.error) throw mapPersistenceError(response.error);
 
+    const rows = response.data ?? [];
+    // The RPC returns one extra row when the country limit is exceeded.
+    if (rows.length > MAX_COUNTRIES) throw readFailed();
     const latest = new Map<string, PlayerWorldEconomicSnapshotRecord>();
-    for (const row of response.data ?? []) {
+    for (const row of rows) {
       const snapshot = toSnapshotRecord(row);
-      if (snapshot.gameId !== gameId) throw readFailed();
-      if (!latest.has(snapshot.countryProfileUuid)) {
-        latest.set(snapshot.countryProfileUuid, snapshot);
-      }
+      if (snapshot.gameId !== gameId || latest.has(snapshot.countryProfileUuid)) throw readFailed();
+      latest.set(snapshot.countryProfileUuid, snapshot);
     }
-    if (latest.size > MAX_COUNTRIES) throw readFailed();
     return latest;
   }
 
