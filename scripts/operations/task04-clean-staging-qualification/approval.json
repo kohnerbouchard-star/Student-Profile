@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "scope": "protected-clean-staging-scheduled-worker-proof",
+  "repository": "kohnerbouchard-star/Student-Profile",
+  "repositoryId": 1264495890,
+  "ownerId": 287640607,
+  "environment": {
+    "name": "staging",
+    "id": 18428073637
+  },
+  "operationsRef": "refs/heads/chore/staging-suffix-permission-preflight-20261126",
+  "operationsBase": "f4ef29fa62adaa249c7935f4300f39313d64c9cb",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "workerSource": "e165a0792da7eeba691e6f6f80279205f29b2582",
+  "pullRequest": 1109,
+  "temporaryBusinessSecret": true,
+  "fxFence": {
+    "path": "backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql",
+    "rawSha256": "8e7ae8ab81ac920428fc2e33b041663330fc18c5a0060ffeb66b6d3395075e66",
+    "ledgerSha256": "c1483f099642db479bf6758a938eaadad64c910149d2bdcc69863468a22f85b4"
+  },
+  "workers": [
+    {
+      "slug": "business-operations-worker",
+      "id": "c5ed814d-3541-47b3-bff6-7dbf31eea8f9",
+      "version": 9,
+      "ezbrDigest": "9559d37f3598888f51abd4eb05d6e8616e69b9034d526b9b4278ebb7d1b809b2"
+    },
+    {
+      "slug": "banking-fx-orchestrator",
+      "id": "2f445572-7333-42d3-ac0b-d38dbce7c3a1",
+      "version": 9,
+      "ezbrDigest": "45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87"
+    }
+  ],
+  "qualificationFiles": {
+    "fixture.mjs": "81fa2fe2e6dcddbed23778af6f9871cf54634b1c4fed68eb4ea7ad286c4a8eb7",
+    "run.mjs": "57fe8363acafd5edcfaef8c8639fc25763bc336b4d1d9f61187162c975b564da",
+    "qualification.test.mjs": "513582bfd152ddd53c5d82539fc9d9298788fece34b20ae1f48beeaa81b7ce29"
+  }
+}
