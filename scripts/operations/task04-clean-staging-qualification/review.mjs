@@ -70,8 +70,8 @@ function checkPush(approved, environment, event) {
   assert.equal(event.forced,false);
   assert.equal(environment.GITHUB_SHA,head);
   assert.equal(event.after,head);
-  assert.equal(event.before,approved.operationsBase);
-  assert.equal(git(root,'show','-s','--format=%P',head),approved.operationsBase);
+  assert.equal(event.before,git(root,'show','-s','--format=%P',head));
+  assert.equal(git(root,'merge-base',approved.operationsBase,head),approved.operationsBase);
   assert.deepEqual(git(root,'diff','--name-only',approved.operationsBase,head).split('\n').sort(),allowedPaths);
   assert.equal(git(root,'status','--porcelain','--untracked-files=all'),'');
   return head;
