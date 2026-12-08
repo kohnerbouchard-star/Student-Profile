@@ -1,8 +1,8 @@
 # Econovaria Current System Map
 
-**Source audit date:** 2026-12-08 (Asia/Seoul)  
-**Audited `main`:** `580203930b6dca0453cc90bef41c8b18a33f5f44`  
-**Scope intake:** `AUDIT-20261208`  
+**Source audit date:** 2026-12-08 (Asia/Seoul)\
+**Audited `main`:** `580203930b6dca0453cc90bef41c8b18a33f5f44`\
+**Scope intake:** `AUDIT-20261208`\
 **Evidence class:** source, architecture, integration tracing, and one reproduced read defect
 
 This is the current feature and ownership map at the commit above. It replaces older runtime descriptions in the ARCH-000 maps for present-day navigation, while preserving those documents as historical baselines. It is not a deployment inventory or a release approval. Hosted source parity, enabled schedules, content activation, and complete gameplay acceptance were not established by this audit.

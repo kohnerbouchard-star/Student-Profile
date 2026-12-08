@@ -1,25 +1,25 @@
 # Econovaria Audit Remediation — 2026-12-08
 
-**Parent intake:** `AUDIT-20261208`  
-**Audited source:** `580203930b6dca0453cc90bef41c8b18a33f5f44`  
-**Authority:** the [completion ledger](econovaria-beta-completion-roadmap-v1.md)  
-**Context:** [current system map](../architecture/econovaria-current-system-map.md)  
+**Parent intake:** `AUDIT-20261208`\
+**Audited source:** `580203930b6dca0453cc90bef41c8b18a33f5f44`\
+**Authority:** the [completion ledger](econovaria-beta-completion-roadmap-v1.md)\
+**Context:** [current system map](../architecture/econovaria-current-system-map.md)\
 **Execution:** [Codex prompt](../prompts/econovaria-audit-remediation-prompt-v1.md)
 
 The product owner requested these six corrective tasks in this order after the source audit. This plan records implementation scope and acceptance; it does not mark the fixes complete or authorize production promotion. Refresh `main`, branches, PR ownership and runtime evidence at execution time. The audit found only dependency PRs #1100–#1102 open; retained feature branches must still be inspected for relevant ownership before creating replacement work.
 
 ## Ordered ledger
 
-| Order / ID | Outcome | Initial status | Evidence still required |
+| Order / ID | Outcome | Current status | Draft evidence and remaining work |
 | --- | --- | --- | --- |
-| 1 — `AUDIT-20261208-01` | Correct latest-per-country reads | `PLANNED` | Old-code regression, scoped query correction and affected Player read verification |
-| 2 — `AUDIT-20261208-02` | One committed gameplay action earns exactly one award and unlocks a real benefit | `PLANNED` | Durable producer, rollback/replay/concurrency proof, normal gameplay and downstream benefit |
-| 3 — `AUDIT-20261208-03` | Normal Business manufacturing queue-to-goods execution | `PLANNED` | Runtime caller ownership, queue/lease/completion integration and conservation |
-| 4 — `AUDIT-20261208-04` | Accountable recurring owners for Business periods and standard FX | `RE_AUDIT_REQUIRED` | Current hosted callers and schedule evidence, then bounded implementation/activation as needed |
-| 5 — `AUDIT-20261208-05` | Capability declarations and UI reflect actual support | `PLANNED` | Campaign validation, honest Admin inbox state and accurate retired API metadata |
-| 6 — `AUDIT-20261208-06` | Remove the demonstrated frontend, transaction and dispatch coupling | `PLANNED` | Separate bounded refactors with behavior, conservation and authorization parity |
+| 1 — `AUDIT-20261208-01` | Correct latest-per-country reads | `IMPLEMENTED_NOT_MERGED` | [#1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104). Real disposable PostgREST returned all ten countries with 625 uneven histories. Staged source and receipt remain open. |
+| 2 — `AUDIT-20261208-02` | One committed gameplay action earns exactly one award and unlocks a real benefit | `IMPLEMENTED_NOT_MERGED` | [#1105](https://github.com/kohnerbouchard-star/Student-Profile/pull/1105). Real Crafting claims earned 160 XP, Workshop Basics unlocked, and the scoped Crafting read exposed the plan. Native concurrency and focused desktop/mobile tests passed. Independent migration approval and staging remain open. |
+| 3 — `AUDIT-20261208-03` | Normal Business manufacturing queue-to-goods execution | `IMPLEMENTED_NOT_MERGED` | [#1112](https://github.com/kohnerbouchard-star/Student-Profile/pull/1112). Exact hosted timer identity is recorded. Two native schema replays passed. The final timed-entrypoint and separate-session fixtures await a functioning disposable Docker service and staged runtime. |
+| 4 — `AUDIT-20261208-04` | Accountable recurring owners for Business periods and standard FX | `BLOCKED` | [#1109](https://github.com/kohnerbouchard-star/Student-Profile/pull/1109). Proposed callers and an FX lifecycle fence are in source. External owner reconciliation, local end-to-end due-work verification, approved FX verifier provisioning and staged worker receipts remain open. |
+| 5 — `AUDIT-20261208-05` | Capability declarations and UI reflect actual support | `IMPLEMENTED_NOT_MERGED` | [#1107](https://github.com/kohnerbouchard-star/Student-Profile/pull/1107) Campaign, [#1108](https://github.com/kohnerbouchard-star/Student-Profile/pull/1108) Admin notifications, [#1106](https://github.com/kohnerbouchard-star/Student-Profile/pull/1106) API metadata. Native Campaign SQL and focused handler and consumer suites passed. Mounted Admin and staging evidence remain open. |
+| 6 — `AUDIT-20261208-06` | Remove the demonstrated frontend, transaction and dispatch coupling | `IMPLEMENTED_NOT_MERGED` | [#1110](https://github.com/kohnerbouchard-star/Student-Profile/pull/1110) Business workspace, [#1113](https://github.com/kohnerbouchard-star/Student-Profile/pull/1113) Marketplace writer, [#1111](https://github.com/kohnerbouchard-star/Student-Profile/pull/1111) economy dispatch. Real-entrypoint parity passed in both roots. Full native Marketplace concurrency and a mounted Business seller-flow rerun remain open. |
 
-No implementation branch or PR is assigned by this documentation update. Establish one owner per capability from fresh repository evidence. Use bounded PRs; task 6 is explicitly several tranches. Preserve the order for implementation, but continue independent safe work when a protected runtime gate blocks a prior tranche. Record that dependency rather than pretending the gate passed.
+The linked draft pull requests record one owner per correction or capability and contain the exact implementation commits, file scopes, verification and runtime evidence. Use bounded PRs; task 6 is explicitly several tranches. Preserve the order for implementation, but continue independent safe work when a protected runtime gate blocks a prior tranche. Record that dependency rather than pretending the gate passed.
 
 ## 1. Correct the country query
 
@@ -133,6 +133,6 @@ Allowed statuses are those in the authoritative ledger. `VERIFIED_COMPLETE` requ
 
 ## Documentation publication record
 
-The documentation branch is `docs/econovaria-audit-reconciliation-20261208`, published as [draft PR #1103](https://github.com/kohnerbouchard-star/Student-Profile/pull/1103). Documentation status is `IMPLEMENTED_NOT_MERGED`; the six corrective-task statuses above remain unchanged. Initial reviewed source carrier: `1fbd458787284694dc616527219ea841f8978f34`. Publication preparation adds only that branch's `false` Vercel deployment opt-out and the matching exact whole-configuration regression expectation. Existing `main: false`, `release/production: true`, CSP, routes and all other deployment settings remain unchanged. The normal actual-PR-number verification manifest and coupled Roster source pins qualify the documentation carrier; they do not authorize deployment, hosted mutation or feature completion. No application feature implementation or SQL migration is part of this tranche.
+The documentation branch is `docs/econovaria-audit-reconciliation-20261208`, published as [draft PR #1103](https://github.com/kohnerbouchard-star/Student-Profile/pull/1103). Documentation status is `IMPLEMENTED_NOT_MERGED`; the table above tracks the separate corrective drafts. Initial reviewed source carrier: `1fbd458787284694dc616527219ea841f8978f34`. Publication preparation adds only that branch's `false` Vercel deployment opt-out and the matching exact whole-configuration regression expectation. Existing `main: false`, `release/production: true`, CSP, routes and all other deployment settings remain unchanged. The normal actual-PR-number verification manifest and coupled Roster source pins qualify the documentation carrier; they do not authorize deployment, hosted mutation or feature completion. No application feature implementation or SQL migration is part of this tranche.
 
 Documentation validation: 290 relative Markdown links resolve; independent source/documentation review found no material accuracy or scope blocker; 79 targeted authority, deployment-configuration and publication-contract tests passed on supplemental Node 24.22.3. The PR-bound authority and exact Roster source projection are checked separately. Pinned-tooling CI on the final draft head remains the merge qualification gate; no live gameplay evidence is claimed by those checks.
