@@ -46,16 +46,16 @@ async function mountMessagingFixture(page) {
   return page.getByTestId("messaging-browser-fixture");
 }
 
-test("Messages page exposes safe public-ID lifecycle controls without attachments", async ({ page }) => {
+test("Messages page selects accepted friends without exposing attachments", async ({ page }) => {
   const fixture = await mountMessagingFixture(page);
   await expect(fixture.getByRole("heading", { name: "Messages" })).toBeVisible();
-  const disclosure = fixture.locator("details.player-terminal-message-create");
+  const disclosure = fixture.locator("details").filter({ hasText: "Start a Player thread" });
   await expect(disclosure).not.toHaveAttribute("open", "");
   await disclosure.locator("summary").click();
   await expect(disclosure).toHaveAttribute("open", "");
   const createForm = disclosure.locator('[data-endpoint="messageThreadCreate"]');
   await expect(createForm).toBeVisible();
-  await expect(createForm.locator('[name="recipientPlayerId"]')).toHaveAttribute("maxlength", "160");
+  await expect(createForm.locator('select[name="recipientPlayerId"]')).toBeDisabled();
   await expect(createForm.locator('[name="body"]')).toHaveAttribute("maxlength", "1000");
   await expect(fixture.locator('[data-endpoint="messageSend"]')).toBeVisible();
   await expect(fixture.locator('[data-endpoint="messageRead"]')).toHaveCount(0);
@@ -70,6 +70,21 @@ test("Messages page exposes safe public-ID lifecycle controls without attachment
   await expect(fixture).not.toContainText(/00000000-0000-4000-8000-/);
 
   const recipient = createForm.locator('[name="recipientPlayerId"]');
+  await page.evaluate(async () => {
+    const { createMessageFriendControls } = await import("/src/features/messages/message-friend-controls.js");
+    const mount = document.getElementById("playerMessagingBrowserFixture");
+    createMessageFriendControls({ mount, api: { async execute(endpoint, payload) {
+      if (endpoint !== "messageFriends" || payload.operation !== "list") throw new Error("Unexpected lookup");
+      return { result: { canRequest: true, people: [
+        { name: "Player Two", playerId: "PLAYER-002", relationship: "friend", revision: 2 },
+        { name: "Player Three", playerId: "PLAYER-003", relationship: "outgoing", revision: 1 },
+      ] } };
+    } } });
+  });
+  await createForm.getByRole("button", { name: "Load friends" }).click();
+  await expect(recipient).toBeEnabled();
+  await expect(recipient.locator("option")).toHaveCount(2);
+  await recipient.selectOption("PLAYER-002");
   await recipient.focus();
   await expect(recipient).toBeFocused();
   const overflow = await page.evaluate(() => Math.max(
@@ -144,4 +159,40 @@ test("Opening unread conversation and replying use one central mutation dispatch
   await page.waitForTimeout(100);
   expect(await page.evaluate(() => globalThis.__messageReadDispatchCount)).toBe(1);
   expect(await page.evaluate(() => globalThis.__messageSendDispatchCount)).toBe(1);
+});
+
+test("accepting adds a recipient and removal clears it without hiding conversation history", async ({ page }) => {
+  const fixture = await mountMessagingFixture(page);
+  await page.evaluate(async () => {
+    const { createMessageFriendControls } = await import("/src/features/messages/message-friend-controls.js");
+    const mount = document.getElementById("playerMessagingBrowserFixture");
+    let relationship = "incoming";
+    createMessageFriendControls({ mount, api: { async execute(_endpoint, payload) {
+      if (payload.operation === "accept") {
+        if (payload.recipientPlayerId !== "PLAYER-002" || payload.revision !== 1) throw new Error("Unexpected accept");
+        relationship = "friend";
+      }
+      if (payload.operation === "remove") {
+        if (payload.recipientPlayerId !== "PLAYER-002" || payload.revision !== 2) throw new Error("Unexpected remove");
+        relationship = "none";
+      }
+      return { result: { canRequest: true, updated: payload.operation !== "list",
+        people: relationship === "none" ? [] : [{ name: "Player Two", playerId: "PLAYER-002",
+          relationship, revision: relationship === "friend" ? 2 : 1 }] } };
+    } } });
+  });
+  const friends = fixture.locator("details").filter({ hasText: "Both players must agree" });
+  await friends.locator("summary").click();
+  await friends.getByRole("button", { name: "Refresh friends and requests" }).click();
+  const create = fixture.locator('[data-endpoint="messageThreadCreate"]');
+  await create.locator("..").locator("summary").click();
+  const recipient = create.locator("select");
+  await expect(recipient).toBeDisabled();
+  await friends.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(recipient).toBeEnabled();
+  await recipient.selectOption("PLAYER-002");
+  await friends.getByRole("button", { name: "Remove friend" }).click();
+  await expect(recipient).toBeDisabled();
+  await expect(recipient).toHaveValue("");
+  await expect(fixture.locator(".player-terminal-message-log")).toContainText("<img src=x onerror=alert(1)>");
 });

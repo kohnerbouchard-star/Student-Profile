@@ -1,3 +1,4 @@
+import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { PlayerApi } from "./api/player-api.js";
 import { createResourceFreshnessCoordinator } from "./api/resource-freshness-coordinator.js";
 import { normalizeApiError } from "./api/errors.js";
@@ -82,6 +83,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus
   });
+  const friendControls = createMessageFriendControls({ mount, api });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
 
   function selectorForElement(element) {
@@ -386,6 +388,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return true;
     },
     destroy() {
+      friendControls.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);
       mount.removeEventListener("click", handleClick);

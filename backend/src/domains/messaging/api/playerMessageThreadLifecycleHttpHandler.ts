@@ -45,6 +45,7 @@ export async function handlePlayerMessageThreadLifecycleRequest(
   if (route.kind === "policy" && request.method !== "GET") {
     return methodError("Use GET to read Messaging policy.");
   }
+  if (route.kind === "friends" && request.method !== "POST") return methodError("Use POST for Messaging friends.");
   if (route.kind === "createThread" && request.method !== "POST") {
     return methodError("Use POST to create a Player thread.");
   }
@@ -77,6 +78,35 @@ export async function handlePlayerMessageThreadLifecycleRequest(
       if (result.error) return mapRpcError(result.error);
       const policy = normalizePolicy(result.data);
       return privateResponse(200, { ok: true, data: { policy } });
+    }
+
+    if (route.kind === "friends") {
+      const body: unknown = await request.json().catch(() => null);
+      if (!isRecord(body)) return invalid("Provide a valid friendship request.");
+      const operation = body.operation;
+      const repository = createSupabasePlayerMessageThreadRepository(client);
+      if (operation === "list" || operation === "search") {
+        const prefix = operation === "search" ? clean(body.prefix) : null;
+        if (Object.keys(body).some((key) => key !== "operation" && !(operation === "search" && key === "prefix"))
+          || (prefix !== null && !safeText(prefix, 60, 2))) return invalid("Enter at least two characters of a Player name.");
+        const result = await repository.readFriends(scope, prefix);
+        if (result.error) return mapRpcError(result.error);
+        const friends = projectFriends(result.data, operation === "search" ? 8 : 200);
+        if (!friends) throw new Error("invalid friends results");
+        return privateResponse(200, { ok: true, data: friends });
+      }
+      if (typeof operation !== "string" || !["request", "accept", "remove"].includes(operation)
+        || Object.keys(body).some((key) => !["operation", "recipientPlayerId", "revision"].includes(key))
+        || !safeFriendId(clean(body.recipientPlayerId))
+        || typeof body.revision !== "number" || !Number.isSafeInteger(body.revision) || body.revision < 0) {
+        return invalid("Choose a valid Player and friendship action.");
+      }
+      const result = await repository.changeFriend(scope, clean(body.recipientPlayerId), operation, body.revision);
+      if (result.error) return mapRpcError(result.error);
+      // A read failure cannot turn a committed friendship change into a reported failure.
+      const fresh = await Promise.resolve().then(() => repository.readFriends(scope, null)).catch(() => null);
+      const friends = fresh && !fresh.error ? projectFriends(fresh.data, 200) : null;
+      return privateResponse(200, { ok: true, data: { updated: true, ...(friends ?? {}) } });
     }
 
     const parsed = await parseCreateCommand(request);
@@ -165,6 +195,8 @@ function normalizeCreateRow(value: unknown) {
 
 function mapRpcError(error: RpcError): Response {
   const source = `${error.code ?? ""} ${error.message}`.toUpperCase();
+  if (source.includes("FRIENDSHIP_REQUIRED")) return responseError(403, "player_message_friendship_required", "You can only send direct messages to accepted friends.");
+  if (source.includes("FRIEND_STALE")) return responseError(409, "player_message_friend_stale", "The friendship changed. Refresh the list and try again.");
   if (source.includes("THREADS_DISABLED")) {
     return responseError(423, "player_message_threads_disabled", "Player-created threads are disabled for this game.");
   }
@@ -199,6 +231,23 @@ function methodError(message: string): Response {
 }
 function responseError(status: number, code: string, message: string, retryable = false): Response {
   return jsonError(status, { code, message, retryable });
+}
+function projectFriends(value: unknown, limit: number) {
+  if (!isRecord(value) || !Array.isArray(value.people)) return null;
+  const people = value.people.slice(0, limit).flatMap((row) => {
+    if (!isRecord(row)) return [];
+    const playerId = clean(row.playerId);
+    const name = clean(row.name);
+    if (!safeFriendId(playerId) || !safeText(name, 160, 1)
+      || !["none", "incoming", "outgoing", "friend"].includes(String(row.relationship))
+      || typeof row.revision !== "number" || !Number.isSafeInteger(row.revision) || row.revision < 0) return [];
+    return [{ playerId, name, relationship: row.relationship, revision: row.revision }];
+  });
+  return { people, canRequest: value.canRequest === true };
+}
+function safeFriendId(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/.test(value)
+    && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 function clean(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
