@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "main": false,
+      "docs/econovaria-audit-reconciliation-20261208": false,
       "test/local-provisioning-db-guard": false,
       "test/persisted-share-code-browser-proof": false,
       "test/financial-market-fx-utc-boundary": false,

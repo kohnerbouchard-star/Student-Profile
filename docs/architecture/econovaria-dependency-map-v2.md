@@ -1,5 +1,8 @@
 # Econovaria Dependency Map v2
 
+> **Historical ARCH-000 baseline.** This document records the commit named below. For current entrypoints, all 30 domain folders, concrete runtime gaps, scheduler ownership and count interpretation, read the [current system map](econovaria-current-system-map.md) audited on 2026-12-08. Its current-source findings supersede historical descriptions here; this baseline remains evidence, not the present execution queue.
+
+
 **Roadmap item:** `ARCH-000`
 **Audited main:** `72cefb73a0038aa2bc24261d63e70c113cb7c24c`
 **Generated evidence:** `docs/architecture/inventories/econovaria-architecture-inventory-v2.json`

@@ -2,24 +2,45 @@
 
 **Document ID:** `ECON-BETA-ROADMAP-V1`  
 **Roadmap authority:** Chat 1  
-**Audited main:** `80f5eb8e24a364bc878de11acfdf196add878f10`
-**Audit date:** 2026-08-31
+**Audited main:** `580203930b6dca0453cc90bef41c8b18a33f5f44`
+**Audit date:** 2026-12-08 (source audit; hosted runtime unverified)
+**Historical controller baseline:** `80f5eb8e24a364bc878de11acfdf196add878f10` (2026-08-31)
 **Current decision:** `BLOCKED`  
 **Production deployment authorized:** No
 
-The detailed stable capability definitions and acceptance criteria in the prior roadmap revision remain authoritative unless changed by the live controller records below. Current status, ownership, merge order, migration collision decisions, and exact next actions are governed by:
+## Current source reconciliation — 2026-12-08
 
-- `docs/roadmaps/econovaria-beta-live-reconciliation-v3.md`;
-- `docs/operations/econovaria-beta-coordination-matrix-v1.md`;
-- `docs/operations/econovaria-beta-controller-reconciliation-2026-07-21.md`.
+The latest source audit is recorded in the [current system map](../architecture/econovaria-current-system-map.md). The product owner requested the following corrective sequence after that audit. The [remediation plan](econovaria-audit-remediation-2026-12-08.md) supplies scope, code references and acceptance; the [Codex prompt](../prompts/econovaria-audit-remediation-prompt-v1.md) is the execution handoff.
 
-Use only `VERIFIED_COMPLETE`, `IMPLEMENTED_NOT_MERGED`, `IN_PROGRESS`, `PLANNED`, `BLOCKED`, and `RE_AUDIT_REQUIRED`.
+| Order | Roadmap ID | Required outcome | Status |
+| --- | --- | --- | --- |
+| 1 | `AUDIT-20261208-01` | Correct latest-per-country selection before historical-row limits | `PLANNED` |
+| 2 | `AUDIT-20261208-02` | One committed gameplay action → exactly one progression award → actual unlocked benefit | `PLANNED` |
+| 3 | `AUDIT-20261208-03` | Player manufacturing start → normal queue/lease/completion → finished goods | `PLANNED` |
+| 4 | `AUDIT-20261208-04` | Reconcile hosted callers, then establish Business-period and standard-FX scheduler owners | `RE_AUDIT_REQUIRED` |
+| 5 | `AUDIT-20261208-05` | Truthful Campaign support, Admin notifications and retired API metadata | `PLANNED` |
+| 6 | `AUDIT-20261208-06` | Remove Business routing/HTML coupling, then bounded transaction and dispatch duplication | `PLANNED` |
 
-PR #296 is closed without merge. PR #298 is the preceding merged controller authority. PRs #248, #249, and #261 are explicitly reactivated. PRs #299 and #300 are active authorities.
+Current `main` was rechecked at `580203930b6dca0453cc90bef41c8b18a33f5f44`; the open-PR snapshot contains only dependency updates #1100, #1101 and #1102. Retained feature/operations branches remain reference or ownership candidates until individually inspected. Earlier entries describing now-closed PRs as active are historical evidence, not permission to recreate or execute their old queue. Refresh this snapshot at the next work session.
 
-The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared convergence, #295, continuous pilot, and final go/no-go. Production promotion requires a separate explicit product-owner instruction.
+This reconciliation updates documentation and its normal source-publication safeguards only. None of the six corrections is implemented by this tranche. It does not certify hosted schedules, deployed source parity, activated content, complete gameplay acceptance or production readiness. Preserve `BLOCKED` and the separate production-promotion authorization requirement until the applicable evidence and owner instruction exist.
+
+Use only `VERIFIED_COMPLETE`, `IMPLEMENTED_NOT_MERGED`, `IN_PROGRESS`, `PLANNED`, `BLOCKED`, and `RE_AUDIT_REQUIRED`. Mark an item `VERIFIED_COMPLETE` only after merge into `main`, required checks, and required staging/runtime evidence. Record each tranche's PR/commit, changed files, migrations/routes/RPCs, tests/workflows, runtime evidence, blockers and next exact item in this ledger and the remediation plan.
+
+### Historical controller records
+
+Stable capability definitions and acceptance requirements in the earlier roadmap/controller records remain reference requirements unless superseded by an explicit owner decision. Their dated status and PR ownership claims must be reconciled against current source:
+
+- [Live reconciliation v3](econovaria-beta-live-reconciliation-v3.md);
+- [Coordination matrix](../operations/econovaria-beta-coordination-matrix-v1.md);
+- [Controller reconciliation, 2026-07-21](../operations/econovaria-beta-controller-reconciliation-2026-07-21.md).
+
+The historical controller record described #296 as closed without merge, #298 as the preceding merged authority, #248/#249/#261 as reactivated, and #299/#300 as active. Its queue was #163, #294, #299, #300, #249, #248, #261, shared convergence, #295, continuous pilot and final go/no-go. That is not the current implementation queue; use the six-task sequence above and retain applicable acceptance/release gates. Production promotion still requires a separate explicit product-owner instruction.
 
 ## Scope Intake
+
+- **`AUDIT-20261208` — current-system documentation and ordered corrective work (2026-12-08):** The source audit at `580203930b6dca0453cc90bef41c8b18a33f5f44` maps 30 backend folders, 16 Player routes, 18 Admin v2 routes and the SQL/worker ownership boundaries. The owner requested `AUDIT-20261208-01` through `-06` in the order above. The country omission is reproduced; Progression and manufacturing have source integration gaps; hosted Business-period/standard-FX ownership needs re-audit; partial capabilities and concrete coupling need bounded correction. Initial corrective statuses are `PLANNED`, except scheduler ownership `RE_AUDIT_REQUIRED`. The documentation tranche updates the current map, READMEs, historical-map pointers, this ledger and execution prompts, with an exact documentation-branch preview opt-out and the existing verification metadata/pin procedure. No application runtime code, migration, route/RPC, hosted schedule, production action or feature-completion status is changed. [Scope and acceptance](econovaria-audit-remediation-2026-12-08.md). Next exact implementation item: `AUDIT-20261208-01`.
+
 
 - **`STOCK-MARKET-OUTAGE-OBSERVATION-GAP-001` archive follow-up (2026-12-05):** `IMPLEMENTED_NOT_MERGED` in [PR #1096](https://github.com/kohnerbouchard-star/Student-Profile/pull/1096), based on `40da4879b9226838522072e1e5e74ba71fe879fb`. #1095 is on main, not promoted. Preserve the optional five-minute marker from the existing Player asset detail RPC through its scoped repository/service and chart; keep normal buckets connected and real missing time blank. Add repository, service, model and browser coverage. No migration, workflow, schedule, permissions or hosted change. Next: qualify exact-head CI and coordinate the Player Edge and frontend for any separately approved release. [Workstream](../workstreams/stock-market-outage-recovery.md).
 

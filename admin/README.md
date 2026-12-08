@@ -1,43 +1,103 @@
 # Econovaria Admin Runtime
 
-The `/admin/` runtime hosts the accepted v606 Admin Overview Terminal bundle inside the authenticated application shell.
+The current repository runtime is **Admin v2**. Both `/admin` and `/admin/`
+rewrite to [`admin/v2.html`](v2.html) in [`vercel.json`](../vercel.json). That
+entrypoint loads [`v2/src/main.js`](v2/src/main.js), which verifies the current
+HttpOnly session and selected game before mounting the console.
 
-## Visual baseline
+This description is based on source audit `580203930b6dca0453cc90bef41c8b18a33f5f44`
+on **2026-12-08**. It describes repository wiring, not a hosted deployment
+attestation.
 
-The generated terminal bundle and its primary CSS remain the accepted v606 files. Runtime wiring must not redesign or replace their UI.
+## Application map and corrective work
 
-Original repository-owned assets are served from `admin/assets/` using the filenames expected by the bundle. This includes the player-action, bank, holdings, Google Classroom, and ten-country currency SVGs; CSV/export and mask PNGs; and the original modal videos:
+- [Current system and domain map](../docs/architecture/econovaria-current-system-map.md)
+- [Ordered audit remediation](../docs/roadmaps/econovaria-audit-remediation-2026-12-08.md)
+- [Codex remediation prompt](../docs/prompts/econovaria-audit-remediation-prompt-v1.md)
+- [Authoritative completion roadmap](../docs/roadmaps/econovaria-beta-completion-roadmap-v1.md)
 
-- SCI-ID card: `assets/videos/id-background.mp4`
-- Add Player: `assets/videos/player-background.mp4`
-- Add Contract: `assets/videos/contract-background.mp4`
-- Add Store Item: `assets/videos/store-background.mp4`
-- Attendance Scanner: `assets/videos/scanner-background.mp4`
+All 18 product destinations have native v2 route controllers. The
+[navigation registry](v2/src/core/navigation-registry.js) defines the groups,
+permissions, and interaction modes; [the application](v2/src/app.js) composes
+the concrete route controllers.
 
-Generic media fallbacks apply only to uploaded/content media. They must not replace interface symbols or modal videos.
+| Group | Routes |
+| --- | --- |
+| Overview | Overview |
+| Operations | Players, Attendance |
+| Finance | Market Monitor, Banking, Loans |
+| Work | Contracts, Business Oversight, Crafting Operations |
+| Trade | Store, Marketplace, Inventory |
+| World | World Management, News & Event Monitor |
+| Engagement | Messages, Progression |
+| System | Settings, Logs |
 
-The current branch has been cross-checked against v606 commit `2a1d223c3d986fbb75f8c0b87d93c53820ef2e35`. The generated terminal bundle, primary terminal CSS, page-shell CSS, and integrity CSS are byte-identical. Remaining differences are intentional authentication, API, asset-restoration, credential-wiring, confirmation-layout, and validation layers.
+Having a controller does not establish that every underlying capability is
+complete. Business manufacturing orchestration, normal gameplay progression,
+and the Admin notification feed have explicit gaps in the remediation plan.
 
-## Player credentials
+## Runtime and transport ownership
 
-The existing **Edit Player Profile** popup is the only existing-player credential editing surface.
+The current entrypoint still uses shared files outside `v2/`:
 
-- Player ID / RFID card is editable there.
-- New Access Code is optional; leaving it blank preserves the current Access Code.
-- Existing Access Codes cannot be displayed because only secure hashes are stored.
-- The internal player UUID remains hidden and immutable and is used only as the backend route target.
-- No Overview Player IDs button, standalone credential manager, or separate inline identity panel is permitted.
+- `../frontend/src/core/runtime-config.js` and `admin-game-selection.js`;
+- `auth-session-manager.js`, `session-gate.js`, and `css/session-gate.css`;
+- repository-owned assets under `admin/assets/` and other explicitly imported
+  shared media.
 
-In **Add Player**, Player ID / RFID card and Access Code are optional inputs. A blank field is generated with browser cryptographic randomness immediately before the authenticated create request is sent. Manually entered credentials are preserved unchanged.
+Use the existing authenticated `/api/admin` transport. The
+[v2 BFF transport](v2/src/api/admin-bff-transport.js) carries session, game,
+CSRF, and idempotency context without installing a global fetch wrapper. The
+server remains responsible for authorization and ownership. Do not add another
+fetch/XHR interception layer or duplicate an authoritative economic write.
 
-A successful create closes the editor and opens a bounded, responsive v606-style **Player created** confirmation. It displays the Player ID and Access Code once, identifies generated versus custom values, supports copying, and requires explicit acknowledgement. The old inline-styled credential overlay is suppressed and removed.
+## Visual baseline and retained source
 
-## Runtime rule
+Preserve the accepted Admin visual system and the v2 route implementations.
+The v606 bundle, styles, compatibility adapters, and related assets remain in
+`admin/` as retained source and reference material. They are not the normal
+`/admin/` entrypoint. Their presence alone neither requires their removal nor
+proves they are active; inspect imports, HTML entrypoints, transport forwarding,
+and regression coverage before retiring an individual file.
 
-Use the authenticated `/api/admin` transport. Do not add additional fetch/XHR wrapper layers. Non-create requests must pass through the create-action adapter without consuming their `Request` bodies. Player creation UX may prepare form values, but it must not intercept or replace the network transport.
+The earlier v606 comparison against commit
+`2a1d223c3d986fbb75f8c0b87d93c53820ef2e35` is historical baseline evidence. It
+must not be presented as a current v2 byte-equality result. Original interface
+symbols and modal media remain repository assets; generic uploaded-media
+fallbacks must not replace required interface assets.
+
+## Current Player credential workflows
+
+The native [Players route](v2/src/routes/players/PlayersRoute.js) separates
+**Edit admin metadata** from **Update credentials**. The latter accepts a
+replacement Player ID/RFID or Access Code without revealing the existing
+credential. Leaving New Access Code blank preserves it; setting a new code
+uses the authoritative session-revocation contract.
+
+Single-player **Add Player** requires Player ID/RFID and Access Code, as defined
+by [the current forms](v2/src/routes/players/PlayerForms.js). The separate
+[CSV roster import](v2/src/routes/players/RosterCsvReview.js) accepts names,
+generates credentials, and shows them once. Replaying an already committed
+import does not create another roster or reveal the original Access Codes.
+The roster presentation keeps internal Player UUIDs and existing sign-in
+credentials hidden.
+
+The former v606-only description of an Edit Player Profile popup and
+browser-generated blank single-create credentials does not describe these v2
+workflows.
 
 ## Validation and known gaps
 
-The browser suite covers desktop, compact, and narrow layouts; all create workflows; blank and manual player credentials; the Player-created confirmation; Edit Player Profile; player login; and attendance. Backend Typecheck, Admin API Check, Admin Bundle Contract Audit, and Admin Shell Smoke must remain green.
+For implementation work, use the required checks in
+[CONTRIBUTING.md](../CONTRIBUTING.md), the relevant `test:admin-v2` and browser
+suites in [package.json](../package.json), and the acceptance evidence for the
+specific roadmap item. A successful source check or synthetic browser fixture
+is not a substitute for required database or staging verification.
 
-The broader audit identified incomplete game-code reset UX, partial net-worth scoring, missing attendance reward-ledger aggregation, safe empty notification/help states, advanced contract/store/settings mutations that still need live verification, and session-based rather than heartbeat-based presence. These are existing feature-completeness gaps, not visual or architectural regressions introduced by this branch.
+The notification drawer exists, but the current global
+[Admin notification handler](../backend/supabase/functions/admin-api/adminGlobalRoutes.ts)
+returns an empty list with `implementationStatus: "not_configured"`; the
+[game summary](../backend/supabase/functions/admin-api/gameRoutes.ts) also
+returns an empty notification list. This must be represented as an unavailable
+capability, not verified zero notifications or a working delivery service.
+Player notification functionality is a separate capability.
