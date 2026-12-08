@@ -1,0 +1,63 @@
+name: Audit Protected Staged Economic Proofs
+
+on:
+  push:
+    branches: [chore/staging-suffix-permission-preflight-20261126]
+    paths:
+      - .github/workflows/audit-protected-staged-economic-proofs.yml
+      - scripts/operations/audit-staged-economic-proofs/**
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: econovaria-task03-clean-staging
+  cancel-in-progress: false
+
+jobs:
+  economic-proofs:
+    name: Prove Crafting, Campaign and Marketplace in protected clean staging
+    if: >-
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
+      github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
+      github.event_name == 'push' && github.actor_id == '287640607' &&
+      github.event.sender.id == 287640607 && github.event.sender.type == 'User' &&
+      !github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: operations
+          fetch-depth: 20
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 60a8e1769b00fd481c34dc97158c840010e710fd
+          path: reviewed-crafting-source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Check the native protected staging review and pinned proof inputs
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node operations/scripts/operations/audit-staged-economic-proofs/run.mjs review
+      - name: Execute actual staged contracts with transaction rollback for each fixture
+        if: steps.approval.outputs.reviewed_head == github.sha
+        env:
+          AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
+          STAGING_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node operations/scripts/operations/audit-staged-economic-proofs/run.mjs prove
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.approval.outputs.reviewed_head == github.sha
+        with:
+          name: audit-staged-economic-proofs-${{ github.run_id }}
+          path: ${{ runner.temp }}/audit-staged-economic-proofs-receipt.json
+          if-no-files-found: ignore
+          retention-days: 30

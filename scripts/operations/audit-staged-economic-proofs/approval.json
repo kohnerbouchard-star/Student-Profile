@@ -1,0 +1,24 @@
+{
+  "scope": "protected-clean-staging-database-proofs-only",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "operationsBase": "1010514fa475ce5d4a0a7916b3cc98f7f13aff1f",
+  "craftingSource": "60a8e1769b00fd481c34dc97158c840010e710fd",
+  "proofs": {
+    "campaign.sql": "3b173543dc48c71af3a18faa3247d0b16451cb570808760fa283d08073780173",
+    "crafting.mjs": "a4de59c3209ec75616e5f4eb9e9d4b4187fd8834a3bb6b833f05ac491296c4c4",
+    "marketplace.sql": "50034f4780e7f5ea4e50c7c88ca4acb7c416a1244bde99166fc9fb76a0d61741"
+  },
+  "marketplaceEvidence": {
+    "sourceCommit": "3e51b6cb82f24483730084c4a53d81671f4191cd",
+    "fundedOrders": 1,
+    "fundingReceipts": 1,
+    "canonicalTransfers": 1,
+    "transferLines": 2,
+    "compatibilityEvents": 2,
+    "remainingSellerReservation": 1,
+    "sellerCheckingDelta": 10,
+    "buyerCheckingDelta": -10,
+    "immutableOnReplay": true,
+    "wrongOwnerDenied": true
+  }
+}
