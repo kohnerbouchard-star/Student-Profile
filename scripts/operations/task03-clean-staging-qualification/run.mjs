@@ -151,7 +151,8 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
   set local timezone='UTC';
   select pg_advisory_xact_lock(hashtextextended('econovaria:clean-staging:reviewed-sql-apply',0));
   lock table supabase_migrations.schema_migrations in exclusive mode;
-  lock table cron.job, public.game_sessions, public.business_manufacturing_jobs, public.player_sessions in share row exclusive mode;
+  lock table public.game_sessions, public.business_manufacturing_jobs, public.player_sessions in share row exclusive mode;
+  lock table cron.job in access share mode;
   create temp table task03_approved_migrations(version text,name text,digest text) on commit drop;
   insert into task03_approved_migrations values ${rows};
   do $admission$
@@ -184,12 +185,19 @@ values (${literal(row.version)},${literal(row.name)},array[$task03_migration$${r
           or encode(sha256(convert_to(s.statements[1],'UTF8')),'hex') is distinct from e.digest)
       then raise exception 'TASK03_APPLIED_LEDGER_DIGEST_MISMATCH'; end if;
   end $applied$;`;
+  const verifyClean = `do $clean$
+  begin
+    if exists(select 1 from cron.job where active)
+      or exists(select 1 from public.game_sessions)
+      or exists(select 1 from public.business_manufacturing_jobs)
+      then raise exception 'TASK03_SYNTHETIC_ROLLBACK_FAILED'; end if;
+  end $clean$;`;
   const commitObject = `jsonb_build_object('committed',true,'fixtureRolledBack',true,'timerActive',(select active from cron.job
     where jobname='econovaria-autonomous-timed-services-v1'),'migrationCount',(select count(*) from supabase_migrations.schema_migrations))`;
-  return {prepare, patches, applyCheck, fixture, commitObject};
+  return {prepare, patches, applyCheck, fixture, verifyClean, commitObject};
 }
 
-function compilePsql({prepare,patches,applyCheck,fixture,commitObject}) {
+function compilePsql({prepare,patches,applyCheck,fixture,verifyClean,commitObject}) {
   return `begin isolation level serializable;
   ${prepare}
   select not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') as task03_install \\gset
@@ -198,11 +206,12 @@ function compilePsql({prepare,patches,applyCheck,fixture,commitObject}) {
   \\endif
   ${applyCheck}
   ${fixture}
+  ${verifyClean}
   commit;
   select ${commitObject};`;
 }
 
-function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
+function compileManagement({prepare,patches,applyCheck,fixture,verifyClean,commitObject}) {
   const fixtureStart = fixture.indexOf('do $guard$');
   const receiptStart = fixture.indexOf("select json_build_object('case'");
   const receiptEnd = fixture.indexOf(' as task03_proof;',receiptStart);
@@ -252,8 +261,10 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
     exception when sqlstate 'Z0301' then null;
     end;
     if fixture_receipt is null or to_regclass('pg_temp.task03_fixture') is not null
-      or to_regclass('pg_temp.task03_timer_counts') is not null or exists(select 1 from public.game_sessions)
+      or to_regclass('pg_temp.task03_timer_counts') is not null
       then raise exception 'TASK03_SYNTHETIC_ROLLBACK_FAILED'; end if;
+    operation_step := 'post-fixture-clean-staging';
+    execute $task03_verify_clean$${verifyClean}$task03_verify_clean$;
     return jsonb_build_object('proof',fixture_receipt,'commit',${commitObject});
   exception when others then
     get stacked diagnostics failure_message = message_text, failure_context = pg_exception_context;
