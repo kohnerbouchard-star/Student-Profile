@@ -217,6 +217,7 @@ Deno.test("mounted Crafting preserves the reviewed Inventory and Crafting rate a
       "hash:token",
       "resolve:handler-client:handler-hash",
       "craft:server-scope",
+      "workshop:server-scope",
     ]);
     const bridgeDenied = await bridgeParityRun([false], "bridge");
     assertEquals(bridgeDenied.status, 429);
@@ -256,6 +257,7 @@ Deno.test("mounted Crafting preserves the reviewed Inventory and Crafting rate a
         "hash:token",
         "resolve:handler-client:handler-hash",
         "craft:server-scope",
+        "workshop:server-scope",
       ],
     });
     const outerDenied = await bridgeParityRun([false], "mounted");
@@ -277,7 +279,7 @@ Deno.test("mounted Crafting preserves the reviewed Inventory and Crafting rate a
       refreshRequired: true,
     });
     assertEquals(post.trace, [
-      ...bridgeAccepted.trace.slice(0, -1),
+      ...bridgeAccepted.trace.slice(0, -2),
       "start:server-scope",
     ]);
   } finally {
@@ -395,8 +397,12 @@ async function bridgeParityRun(
         trace.push("start:server-scope");
         return Promise.resolve({ data: { jobKey: "cft_test" }, error: null });
       }
-      assertEquals(name, "read_player_crafting_v1");
       assertEquals(args, { p_game_session_id: game, p_player_id: player });
+      if (name === "has_player_workshop_basics_v1") {
+        trace.push("workshop:server-scope");
+        return Promise.resolve({ data: false, error: null });
+      }
+      assertEquals(name, "read_player_crafting_v1");
       trace.push("craft:server-scope");
       return Promise.resolve({ data: { recipes: [] }, error: null });
     },
