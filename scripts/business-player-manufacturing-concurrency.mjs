@@ -10,7 +10,8 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
   const lit = (value) => `'${String(value).replaceAll("'", "''")}'`;
   runSql(businessPlayerManufacturingRaceFixtureSql(game));
   const product = runJson(`select to_jsonb(public_key)::text from public.business_products where game_session_id=${lit(game.id)} and business_id=${lit(game.businessId)} and name='Loop Manufactured Output';`);
-  const ledgerBefore = runJson(`select to_jsonb(count(*))::text from public.ledger_entries where game_session_id=${lit(game.id)};`);
+  const countLedgerEntries = () => runJson(`select to_jsonb(count(*))::text from public.ledger_entries where game_session_id=${lit(game.id)};`);
+  const ledgerBefore = countLedgerEntries();
   const sessions = [];
   const open = async (name) => {
     const session = openPsqlSession(name);
@@ -79,7 +80,11 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
     const tick = "select count(*) from public.run_due_autonomous_timed_services_v1(clock_timestamp());";
     const waitForDue = `select pg_sleep(greatest(0,(select extract(epoch from max(completes_at)-clock_timestamp())
       from public.business_manufacturing_jobs where game_session_id=${gameId} and status='in_progress')) + 0.05);`;
-    runSql(`${businessPlayerManufacturingReadyGameSql(game)}\n${tick}\n${waitForDue}`);
+    // Making the synthetic game ready provisions accounts and opening balances.
+    // Compare ledger writes only across the timer and cancellation operations.
+    runSql(businessPlayerManufacturingReadyGameSql(game));
+    const timedLedgerBefore = countLedgerEntries();
+    runSql(`${tick}\n${waitForDue}`);
     const owner = await open("mfg_timed_owner");
     const contender = await open("mfg_timed_contender");
     owner.write(`begin; ${tick} select 'OWNER_WORKED';`);
@@ -95,7 +100,7 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
       'receipts',(select count(*) from public.business_manufacturing_completion_receipts where game_session_id=${gameId}),
       'ledger',(select count(*) from public.ledger_entries where game_session_id=${gameId})
     )::text;`);
-    assert.deepEqual(completed, { jobs: 3, receipts: 3, ledger: ledgerBefore });
+    assert.deepEqual(completed, { jobs: 3, receipts: 3, ledger: timedLedgerBefore });
 
     const cancelled = runJson(command(1, "loop-manufacturing-race-cancel", "expedite"));
     runSql(`${tick}\n${waitForDue}`);
@@ -114,6 +119,7 @@ export async function verifyBusinessPlayerManufacturingConcurrency({ game, runSq
       'attempts',j.completion_attempt_count,'receipts',(select count(*) from public.business_manufacturing_completion_receipts r where r.job_id=j.id))::text
       from public.business_manufacturing_jobs j where j.game_session_id=${gameId} and j.public_key=${jobKey};`);
     assert.deepEqual(cancellation, { status: "cancelled", resourceState: "released", attempts: 0, receipts: 0 });
+    assert.equal(countLedgerEntries(), timedLedgerBefore);
     console.log("ok - concurrent timed-service ticks settle each job once and skip a job while Player cancellation holds its row lock");
   } finally {
     for (const session of sessions) session.close();
