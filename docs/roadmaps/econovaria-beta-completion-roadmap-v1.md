@@ -21,6 +21,8 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
+- **`AUDIT-20261208-05` clean-staging Admin identity (2026-12-09)** `IMPLEMENTED_NOT_MERGED`. The protected Admin Preview exposed a separate staging trust dependency. The clean Supabase origin selects the exact clean Vercel Preview project and established team issuer. [Evidence and qualification](../operations/evidence/audit-20261208-05-clean-staging-admin-identity/scope.md).
+
 - **`AUDIT-20261208` / `AUDIT-20261208-01` (2026-12-08):** `VERIFIED_COMPLETE`. [PR #1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104) merged at `0de2d6ebbc4506a094ffd26835d4df424202da08` after exact-head checks. Authenticated clean staging returned all ten eligible countries across 632 histories and removed the fixtures. [Protected staging receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48017232853)
 
 - **`AUDIT-20261208` / `AUDIT-20261208-02` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1105](https://github.com/kohnerbouchard-star/Student-Profile/pull/1105) at `efe81c3c193516845b7336ff5539417fc6239a38`. A successful Crafting claim records progression in the same transaction. Two claims earn level 2 and a point for the existing Workshop Basics material plan. [Evidence, release blocker and verification](../operations/evidence/audit-20261208-02/scope.md). Next correction is `AUDIT-20261208-03`.

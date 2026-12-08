@@ -1,4 +1,4 @@
-import type { HostedEnvironment } from "./adminBffOidcVerification.ts";
+import type { HostedBffTarget } from "./adminBffOidcVerification.ts";
 import { verifyVercelOidcToken, MAX_OIDC_TOKEN_BYTES } from "./adminBffOidcVerification.ts";
 import type { DeploymentEnvironment } from "./adminBffTargetPolicy.ts";
 import {
@@ -76,7 +76,7 @@ export interface AdminBffRequestAuthDependencies {
   readonly now?: () => Date;
   readonly verifyOidc?: (
     token: string,
-    expectedEnvironment: HostedEnvironment,
+    target: HostedBffTarget,
     nowSeconds: number,
   ) => Promise<boolean>;
 }
