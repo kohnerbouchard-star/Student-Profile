@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.audit-timed-manufacturing-pr-1112.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1112,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
+    "docs/operations/contracts/player-cross-cutting/pr-1112.json",
+    "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/business-phase10-atomic-settlement-database.mjs",
+    "scripts/business-player-manufacturing-concurrency.mjs",
+    "scripts/business-player-manufacturing-database.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
+    "docs/operations/evidence/audit-20261208-03-timed-manufacturing/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/business-phase10-atomic-settlement-database.mjs",
+    "scripts/business-player-manufacturing-concurrency.mjs",
+    "scripts/business-player-manufacturing-database.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Database Replay"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Database Replay"
+  ]
+}
