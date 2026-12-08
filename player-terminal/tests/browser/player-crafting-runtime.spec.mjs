@@ -271,6 +271,26 @@ test("Crafting acquisition controls honor unavailable route capabilities", async
   await page.evaluate(() => craftingGuidanceFixture.terminal.destroy());
 });
 
+test("Workshop Basics adds the server-provided material plan without changing Crafting controls", async ({ page }) => {
+  await render(page);
+  const guidance = page.getByRole("region", { name: "Recipe requirements" });
+  const planHeading = guidance.getByRole("heading", { name: "Workshop Basics material plan" });
+  const startButton = page.getByRole("button", { name: "Craft item", exact: true });
+  await expect(planHeading).toHaveCount(0);
+  await expect(guidance).toContainText("Ingredients are available for one craft");
+  await expect(startButton).toBeEnabled();
+
+  const unlocked = structuredClone(crafting);
+  unlocked.recipes[0].materialPlan = { craftsCovered: 2, limitingMaterials: ["Carbon", "Fiber"] };
+  await render(page, unlocked);
+  await expect(planHeading).toBeVisible();
+  await expect(guidance).toContainText("Available stock covers 2 individual crafts using the default materials");
+  await expect(guidance).toContainText("Materials limiting this plan include Carbon, Fiber.");
+  await expect(startButton).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Claim output" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+});
+
 for (const width of [1280, 390]) {
   test(`recipe discloses each output at ${width}px without writes`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

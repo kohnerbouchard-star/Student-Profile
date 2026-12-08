@@ -53,6 +53,78 @@ Deno.test("Player Crafting read is private and does not claim a mutation commit"
   assertNoUuid(JSON.stringify(body));
 });
 
+Deno.test("Player Crafting returns a stock-based material plan only with the server-owned Workshop Basics capability", async () => {
+  const recipe = {
+    id: "recipe.test-widget",
+    enabled: true,
+    unlockStatus: "Unlocked",
+    ingredients: [
+      { itemKey: "sheet", name: "Metal sheet", required: 2, owned: 7 },
+      { itemKey: "sheet", name: "Metal sheet", required: 1, owned: 7 },
+      { itemKey: "resin", name: "Resin", required: 2, owned: 7 },
+    ],
+  };
+  const unlockedRecipeWithShortage = {
+    ...recipe,
+    id: "recipe.supply-shortage",
+    ingredients: [{ itemKey: "fiber", name: "Fiber", required: "3", owned: "0" }],
+  };
+  const unavailableRecipe = { ...recipe, id: "recipe.unavailable", enabled: false };
+  const invalidRecipe = {
+    ...recipe,
+    id: "recipe.incomplete-stock",
+    ingredients: [{ itemKey: "resin", required: 2, owned: null }],
+  };
+  const baseCrafting = { recipes: [recipe, unlockedRecipeWithShortage, unavailableRecipe, invalidRecipe], queue: [] };
+  const scope = { p_game_session_id: GAME, p_player_id: PLAYER };
+  for (const capability of [
+    { data: false, error: null },
+    { data: true, error: null },
+    { data: null, error: { code: "42883", message: "Capability read unavailable" } },
+    { data: "true", error: null },
+  ]) {
+    const calls: [string, unknown][] = [];
+    const handlerDependencies = {
+      ...dependencies(),
+      createServiceClient: () => ({
+        rpc(name: string, args: unknown) {
+          calls.push([name, args]);
+          return Promise.resolve(name === "read_player_crafting_v1"
+            ? { data: baseCrafting, error: null }
+            : capability);
+        },
+      }) as never,
+    };
+    const response = await handlePlayerCraftingRequest(
+      request("GET", "/players/me/crafting"),
+      { kind: "read" },
+      handlerDependencies,
+    );
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(response.headers.get("cache-control"), "private, no-store");
+    assertEquals(body.committed, undefined);
+    assertEquals(calls, [["read_player_crafting_v1", scope], ["has_player_workshop_basics_v1", scope]]);
+    assertEquals(body.data, capability.data === true ? {
+      ...baseCrafting,
+      recipes: [
+        { ...recipe, materialPlan: { craftsCovered: 2, limitingMaterials: ["Metal sheet"] } },
+        { ...unlockedRecipeWithShortage, materialPlan: { craftsCovered: 0, limitingMaterials: ["Fiber"] } },
+        unavailableRecipe,
+        invalidRecipe,
+      ],
+    } : baseCrafting);
+    assertNoUuid(JSON.stringify(body));
+
+    await assertError(await handlePlayerCraftingRequest(
+      request("GET", "/players/me/crafting?workshopBasics=true"),
+      { kind: "read" },
+      handlerDependencies,
+    ), 400, "invalid_player_crafting_request");
+    assertEquals(calls.length, 2);
+  }
+});
+
 Deno.test("Player Crafting rejects an expired session before repository mutation", async () => {
   const repository = new FakeRepository();
   const base = dependencies(repository);
@@ -151,7 +223,7 @@ class FakeRepository implements PlayerCraftingRepository {
   }
 }
 
-function dependencies(repository: PlayerCraftingRepository) {
+function dependencies(repository?: PlayerCraftingRepository) {
   return {
     createServiceClient: () => ({}) as never,
     readSupabaseEnv: () => ({
@@ -165,7 +237,7 @@ function dependencies(repository: PlayerCraftingRepository) {
       gameSession: { id: GAME, name: "Game", status: "active" },
       player: { id: PLAYER, display_name: "Crafter", roster_label: null, status: "active" },
     }),
-    createRepository: () => repository,
+    ...(repository ? { createRepository: () => repository } : {}),
     now: () => NOW,
   };
 }

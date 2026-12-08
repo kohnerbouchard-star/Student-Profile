@@ -60,6 +60,7 @@ Deno.test("Crafting repository routes every Player operation through reviewed RP
 
   assertEquals(client.calls, [
     ["read_player_crafting_v1", { p_game_session_id: GAME, p_player_id: PLAYER }],
+    ["has_player_workshop_basics_v1", { p_game_session_id: GAME, p_player_id: PLAYER }],
     ["start_player_crafting_job_v1", {
       p_game_session_id: GAME,
       p_player_id: PLAYER,
