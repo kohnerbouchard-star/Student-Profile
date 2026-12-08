@@ -1,4 +1,4 @@
-import { readVisibleCountryReference, readVisibleCountryReferences } from "./supabaseCountryReferenceReads.ts";
+import { COUNTRY_PROFILE_SELECT, readVisibleCountryReference } from "./supabaseCountryReferenceReads.ts";
 import {
   type PlayerWorldCountryCollectionRecord,
   type PlayerWorldCountryDetailRecord,
@@ -24,11 +24,10 @@ interface QueryResponse<T> {
 
 interface FilterBuilder extends PromiseLike<QueryResponse<readonly Record<string, unknown>[]>> {
   eq(column: string, value: unknown): FilterBuilder;
-  in(column: string, values: readonly unknown[]): FilterBuilder;
   lte(column: string, value: unknown): FilterBuilder;
   or(filters: string): FilterBuilder;
-  order(column: string, options?: { readonly ascending?: boolean }): FilterBuilder;
-  limit(count: number): FilterBuilder;
+  order(column: string, options?: { readonly ascending?: boolean; readonly referencedTable?: string }): FilterBuilder;
+  limit(count: number, options?: { readonly referencedTable?: string }): FilterBuilder;
   maybeSingle(): PromiseLike<QueryResponse<Record<string, unknown>>>;
 }
 
@@ -41,7 +40,6 @@ interface PlayerWorldReadClient {
 }
 
 const MAX_COUNTRIES = 50;
-const MAX_SNAPSHOTS = 500;
 
 const SNAPSHOT_SELECT = [
   "game_session_id",
@@ -58,6 +56,7 @@ const SNAPSHOT_SELECT = [
   "market_risk_index",
   "political_stability_index",
 ].join(",");
+const SNAPSHOT_RELATION = "latest_snapshot";
 
 const ASSIGNMENT_SELECT = "game_session_id,player_id,country_profile_id,status,assigned_at";
 
@@ -86,17 +85,10 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
   constructor(private readonly client: PlayerWorldReadClient) {}
 
   async readCountries(scope: PlayerWorldReadScope): Promise<PlayerWorldCountryCollectionRecord> {
-    const snapshots = await this.readLatestGameSnapshots(scope.gameId, scope.effectiveAt);
-    const profileIds = [...snapshots.keys()];
-    const [profiles, playerCountryProfileUuid] = await Promise.all([
-      this.readVisibleProfiles(profileIds),
+    const [countries, playerCountryProfileUuid] = await Promise.all([
+      this.readCountriesWithLatestSnapshot(scope.gameId, scope.effectiveAt),
       this.readPlayerCountryProfileUuid(scope.gameId, scope.playerUuid),
     ]);
-
-    const countries = profiles.flatMap((profile) => {
-      const snapshot = snapshots.get(profile.countryProfileUuid);
-      return snapshot ? [{ ...profile, snapshot }] : [];
-    });
 
     return {
       gameId: scope.gameId,
@@ -169,31 +161,41 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
     };
   }
 
-  private async readLatestGameSnapshots(
+  private async readCountriesWithLatestSnapshot(
     gameId: string,
     effectiveAt: string,
-  ): Promise<Map<string, PlayerWorldEconomicSnapshotRecord>> {
+  ): Promise<readonly PlayerWorldCountryRecord[]> {
+    // The inner embed removes profiles without an eligible snapshot before the
+    // outer limit. The embedded limit applies independently to each profile.
     const response = await this.client
-      .from("country_economic_snapshots")
-      .select(SNAPSHOT_SELECT)
-      .eq("game_session_id", gameId)
-      .lte("effective_at", effectiveAt)
-      .order("country_profile_id", { ascending: true })
-      .order("effective_at", { ascending: false })
-      .order("snapshot_sequence", { ascending: false })
-      .limit(MAX_SNAPSHOTS);
+      .from("country_profiles")
+      .select(`${COUNTRY_PROFILE_SELECT},${SNAPSHOT_RELATION}:country_economic_snapshots!inner(${SNAPSHOT_SELECT})`)
+      .eq("status", "active")
+      .eq(`${SNAPSHOT_RELATION}.game_session_id`, gameId)
+      .lte(`${SNAPSHOT_RELATION}.effective_at`, effectiveAt)
+      .order("effective_at", { ascending: false, referencedTable: SNAPSHOT_RELATION })
+      .order("snapshot_sequence", { ascending: false, referencedTable: SNAPSHOT_RELATION })
+      .limit(1, { referencedTable: SNAPSHOT_RELATION })
+      .order("country_name", { ascending: true })
+      .limit(MAX_COUNTRIES + 1);
     if (response.error) throw mapPersistenceError(response.error);
 
-    const latest = new Map<string, PlayerWorldEconomicSnapshotRecord>();
-    for (const row of response.data ?? []) {
-      const snapshot = toSnapshotRecord(row);
-      if (snapshot.gameId !== gameId) throw readFailed();
-      if (!latest.has(snapshot.countryProfileUuid)) {
-        latest.set(snapshot.countryProfileUuid, snapshot);
-      }
-    }
-    if (latest.size > MAX_COUNTRIES) throw readFailed();
-    return latest;
+    const rows = response.data ?? [];
+    if (rows.length > MAX_COUNTRIES) throw readFailed();
+    const cutoff = Date.parse(effectiveAt);
+    const seen = new Set<string>();
+    return rows.map((row) => {
+      const profile = toCountryProfileRecord(row);
+      const latest = row[SNAPSHOT_RELATION];
+      if (!Array.isArray(latest) || latest.length !== 1 || !isRecord(latest[0])) throw readFailed();
+      const snapshot = toSnapshotRecord(latest[0]);
+      if (
+        snapshot.gameId !== gameId || snapshot.countryProfileUuid !== profile.countryProfileUuid ||
+        Date.parse(snapshot.effectiveAt) > cutoff || seen.has(profile.countryProfileUuid)
+      ) throw readFailed();
+      seen.add(profile.countryProfileUuid);
+      return { ...profile, snapshot };
+    });
   }
 
   private async readLatestSnapshot(
@@ -219,17 +221,6 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
       throw readFailed();
     }
     return snapshot;
-  }
-
-  private async readVisibleProfiles(
-    profileIds: readonly string[],
-  ): Promise<readonly Omit<PlayerWorldCountryRecord, "snapshot">[]> {
-    if (profileIds.length === 0) return [];
-    const response = await readVisibleCountryReferences(this.client, profileIds, MAX_COUNTRIES + 1);
-    if (response.error) throw mapPersistenceError(response.error);
-    const rows = response.data ?? [];
-    if (rows.length > MAX_COUNTRIES) throw readFailed();
-    return rows.map(toCountryProfileRecord);
   }
 
   private async readVisibleProfile(

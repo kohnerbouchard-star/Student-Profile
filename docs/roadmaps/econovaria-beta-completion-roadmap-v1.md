@@ -21,6 +21,8 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
+- **`AUDIT-20261208` / `AUDIT-20261208-01` (2026-12-08):** `VERIFIED_COMPLETE`. [PR #1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104) merged at `0de2d6ebbc4506a094ffd26835d4df424202da08` after exact-head checks. Authenticated clean staging returned all ten eligible countries across 632 histories and removed the fixtures. [Protected staging receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48017232853)
+
 - **`AUDIT-20261208` / `AUDIT-20261208-06C` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1111](https://github.com/kohnerbouchard-star/Student-Profile/pull/1111) at `a7004fa4c5888ed3ac338a9a763ebabf19ef1ecc`. Player and retained Classroom share economy dispatch with tested entrypoint policies. [Scope, qualification and remaining gates](../operations/evidence/audit-20261208-06C-player-economy-dispatch/scope.md).
 
 - **`STOCK-MARKET-OUTAGE-OBSERVATION-GAP-001` archive follow-up (2026-12-05):** `IMPLEMENTED_NOT_MERGED` in [PR #1096](https://github.com/kohnerbouchard-star/Student-Profile/pull/1096), based on `40da4879b9226838522072e1e5e74ba71fe879fb`. #1095 is on main, not promoted. Preserve the optional five-minute marker from the existing Player asset detail RPC through its scoped repository/service and chart; keep normal buckets connected and real missing time blank. Add repository, service, model and browser coverage. No migration, workflow, schedule, permissions or hosted change. Next: qualify exact-head CI and coordinate the Player Edge and frontend for any separately approved release. [Workstream](../workstreams/stock-market-outage-recovery.md).
