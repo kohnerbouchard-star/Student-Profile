@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanStagingProject, previewAssetPath, qualifyAdminNotificationsStaging } from './fixture.mjs';
+import { createAdminGenerationFence } from './generation.mjs';
 import { createOriginLease, webOriginSetting } from './origin-lease.mjs';
 
 const approvalBytes = readFileSync(new URL('approval.json', import.meta.url));
@@ -17,12 +18,14 @@ const stagingEnvironmentId = 18428073637;
 const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const candidate = 'cc8f431da49d28d1cf0da761e21a8021bd8a3501';
 const prefix = 'scripts/operations/audit-task05-admin-staging';
-const previousOperationHead = '43cc1d932b1546c8170429fb3b0d5ce42e92b31e';
+const previousOperationHead = 'fa77fc3899b13ae367287a33862159e264c32a04';
+const reviewedFunctionId = '4a45fdc4-1769-4fce-b632-38c4c458453a';
+const priorAdminBundle = 'd274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08';
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
 const previewOrigin = 'https://econovaria-staging-clean-krs46p6j2-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','fixture.mjs','origin-lease.mjs','run.mjs'].map(name => `${prefix}/${name}`)].sort();
-const correction = ['approval.json','fixture.mjs','run.mjs'].map(name => `${prefix}/${name}`).sort();
+  ...['approval.json','fixture.mjs','generation.mjs','origin-lease.mjs','run.mjs'].map(name => `${prefix}/${name}`)].sort();
+const correction = ['approval.json','generation.mjs','run.mjs'].map(name => `${prefix}/${name}`).sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
 const sourcePath = 'backend/supabase/functions/admin-api';
@@ -70,6 +73,9 @@ function admit() {
   assert.equal(approval.candidate, candidate);
   assert.equal(approval.slug, 'admin-api');
   assert.equal(approval.jwtVerification, true);
+  assert.equal(approval.functionId, reviewedFunctionId);
+  assert.equal(approval.previousBundleSha256, priorAdminBundle);
+  assert.deepEqual([approval.previousVersion,approval.temporaryOriginVersion,approval.reviewedDeployVersion,approval.restoredOriginVersion], [11,12,13,14]);
   assert.equal(approval.preview.sourceCommit, candidate);
   assert.equal(approval.preview.projectRef, cleanStagingProject);
   assert.equal(approval.previousWebOrigin, previousOrigin);
@@ -124,7 +130,7 @@ function createManagement(token) {
     const response = await fetch(`${host}/${path}`, {
       method: body ? 'POST' : 'GET',
       headers: {Authorization:`Bearer ${token}`, ...(body ? {'Content-Type':'application/json'} : {})},
-      body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(90_000), redirect:'error',
+      body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(path === 'functions/admin-api' ? 8_000 : 90_000), redirect:'error',
     });
     if (!response.ok) {
       const summary = {provider: 'supabase-management', httpStatus: response.status};
@@ -164,14 +170,6 @@ function stagingOriginLease(head, management) {
   });
 }
 
-function checkFunction(record) {
-  assert.equal(record.slug, approval.slug);
-  assert.equal(record.status, 'ACTIVE');
-  assert.equal(record.verify_jwt, approval.jwtVerification);
-  assert.match(record.id, /^[a-f0-9-]{36}$/u);
-  assert.match(record.ezbr_sha256, /^[a-f0-9]{64}$/u);
-}
-
 async function deployAndQualify(head) {
   assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);
   assert.ok(!process.env.GH_TOKEN);
@@ -180,6 +178,9 @@ async function deployAndQualify(head) {
   assert.match(token, /^[!-~]{21,512}$/u);
   const management = createManagement(token);
   const originLease = stagingOriginLease(head, management);
+  const generations = createAdminGenerationFence({functionId:reviewedFunctionId, readFunction:() => management('functions/admin-api')});
+  const baseline = {version:approval.previousVersion,bundleSha256:priorAdminBundle};
+  const leasedBaseline = {version:approval.temporaryOriginVersion,bundleSha256:priorAdminBundle};
   const executeSql = (query, read_only) => management('database/query',{query, read_only});
   function cleanStageJwt(key) {
     try {
@@ -215,32 +216,25 @@ async function deployAndQualify(head) {
       candidate, preview:approval.preview, previewAccess, executeSql, browser,
       serviceKey,
       beforeAppAccess: async () => {
+        phase = 'admin-baseline-generation';
+        await generations.exact(baseline);
         phase = 'temporary-preview-origin';
-        const before = await management('functions/admin-api');
-        checkFunction(before);
-        assert.equal(before.version, approval.previousVersion);
-        assert.equal(before.ezbr_sha256, approval.previousBundleSha256);
         try { await originLease.enable(); }
         catch { throw new Error('Approved web-origin baseline or OPTIONS check failed.'); }
+        phase = 'admin-temporary-origin-generation';
+        await generations.transition(baseline,approval.temporaryOriginVersion,true);
       },
       deployAdminEdge: async () => {
         phase = 'reviewed-admin-api-deploy';
-        const before = await management('functions/admin-api');
-        checkFunction(before);
-        assert.equal(before.version, approval.previousVersion);
-        assert.equal(before.ezbr_sha256, approval.previousBundleSha256);
+        await generations.exact(leasedBaseline);
         const cliEnv = {...browserEnv, SUPABASE_ACCESS_TOKEN:token, SUPABASE_TELEMETRY_DISABLED:'1'};
         const commandOptions = {cwd:source, env:cliEnv, stdio:['ignore','pipe','pipe'], timeout:150_000, maxBuffer:1_000_000};
         assert.equal(execFileSync('supabase',['--version'],commandOptions).toString().trim(),'2.109.1');
         execFileSync('supabase',['functions','deploy','admin-api','--project-ref',cleanStagingProject,
           '--workdir','backend','--use-api'],commandOptions);
-        const after = await management('functions/admin-api');
-        checkFunction(after);
-        assert.equal(after.id,before.id);
-        assert.equal(after.version,before.version+1);
-        assert.notEqual(after.ezbr_sha256,before.ezbr_sha256);
+        const after = await generations.transition(leasedBaseline,approval.reviewedDeployVersion,false);
         confirmedDeployment = {projectRef:cleanStagingProject, functionSlug:'admin-api',sourceCommit:candidate,
-          servedBundleSha256:after.ezbr_sha256,version:after.version};
+          functionId:reviewedFunctionId, servedBundleSha256:after.bundleSha256,version:after.version};
         console.log(JSON.stringify({phase,...confirmedDeployment}));
         phase = 'real-staged-admin-journey';
         return confirmedDeployment;
@@ -259,11 +253,11 @@ async function deployAndQualify(head) {
   }
   phase = 'served-admin-api-receipt';
   assert.equal(originRestoration, 'RESTORED');
-  const served = await management('functions/admin-api');
-  checkFunction(served);
-  assert.equal(served.version, confirmedDeployment.version);
-  assert.equal(served.ezbr_sha256, confirmedDeployment.servedBundleSha256);
-  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256, originRestoration,...evidence};
+  const served = await generations.transition({version:confirmedDeployment.version,bundleSha256:confirmedDeployment.servedBundleSha256},
+    approval.restoredOriginVersion,true);
+  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256, originRestoration,
+    functionId:reviewedFunctionId, baselineAdminApiVersion:baseline.version, originLeaseAdminApiVersion:leasedBaseline.version,
+    restoredAdminApiVersion:served.version, ...evidence};
 }
 
 function emit(receipt) {
