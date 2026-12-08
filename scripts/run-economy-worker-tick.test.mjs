@@ -9,6 +9,7 @@ import { runEconomyWorkerTick } from "./run-economy-worker-tick.mjs";
 import { authorizeInternalRunnerRequest } from "../backend/src/security/internalRunnerAuth.ts";
 import {
   BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
+  businessOperationsWorkerSignatureUrl,
   handleBusinessOperationsWorkerRequest,
 } from "../backend/src/domains/business/api/businessOperationsWorkerHttpHandler.ts";
 import {
@@ -102,6 +103,72 @@ test("Business tick signs the exact empty request and authenticates through the 
   assert.equal(requests, 3);
   assert.equal(closed, 1);
   assert.equal(JSON.stringify(first).includes(environment.STOCK_MARKET_RUNNER_SECRET), false);
+});
+
+test("hosted Business signing accepts the fixed project route across the Edge proxy and rejects tampering", async () => {
+  const project = "https://hyagywlfurjjscsfxhkr.supabase.co";
+  const otherProject = "https://aaaaaaaaaaaaaaaaaaaa.supabase.co";
+  const edge = "https://edge-runtime.supabase.com";
+  const route = "/business-operations-worker";
+  const publicUrl = `${project}/functions/v1${route}`;
+  const claims = new Set();
+  let nonceAttempts = 0;
+  const invoke = (incoming, { configuredProject = project, body, normalize = true } = {}) => runEconomyWorkerTick({
+    job: "business-operating-periods",
+    target: "staging",
+    environment,
+    now: () => timestampMs,
+    nonceFactory: () => nonce,
+    fetchImpl: async (url, { method, headers }) => {
+      assert.equal(url, publicUrl);
+      const request = new Request(incoming, {
+        method, body, headers: { ...headers, "x-forwarded-host": new URL(project).host },
+      });
+      const canonicalSignatureUrl = normalize
+        ? businessOperationsWorkerSignatureUrl(request.url, configuredProject)
+        : undefined;
+      if (canonicalSignatureUrl === null) return Response.json({ ok: false }, { status: 401 });
+
+      const authorization = await authorizeInternalRunnerRequest(request, {
+        runnerName: "business-operations-worker",
+        internalSecretHeader: BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
+        canonicalSignatureUrl,
+        dependencies: {
+          readSecret: () => environment.STOCK_MARKET_RUNNER_SECRET,
+          now: () => timestamp,
+          claimNonce: async ({ nonceHash }) => {
+            nonceAttempts += 1;
+            if (claims.has(nonceHash)) return false;
+            claims.add(nonceHash);
+            return true;
+          },
+        },
+      });
+      if (!authorization.ok) return authorization.response;
+      assert.equal(authorization.request.url, incoming);
+      const counts = Object.fromEntries(scheduler.jobs["business-operating-periods"].receiptCounts.map((field) => [field, 0]));
+      return Response.json({ ok: true, ...counts });
+    },
+  });
+
+  assert.equal(businessOperationsWorkerSignatureUrl(publicUrl, project), publicUrl);
+  assert.equal(businessOperationsWorkerSignatureUrl(`${origin}/functions/v1${route}`, origin),
+    `${origin}/functions/v1${route}`);
+  for (const [incoming, options] of [
+    [`${edge}${route}`, { normalize: false }],
+    [`${edge}${route}`, { configuredProject: otherProject }],
+    [`${edge}${route}`, { configuredProject: "https://hyagywlfurjjscsfxhkr.supabase.co.example.com" }],
+    [`${edge}${route}/other`, {}],
+    [`${edge}${route}?scope=other`, {}],
+    [`${edge}${route}`, { body: "{}" }],
+    [`https://edge-runtime.supabase.com.example.com${route}`, {}],
+  ]) assert.equal((await invoke(incoming, options)).status, 401);
+  assert.equal(nonceAttempts, 0);
+
+  assert.equal((await invoke(`${edge}${route}`)).status, 200);
+  assert.equal((await invoke(`${edge}/functions/v1${route}`)).status, 409);
+  assert.equal(claims.size, 1);
+  assert.equal(nonceAttempts, 2);
 });
 
 test("standard FX tick uses database scheduler authentication and the real standard settlement handler", async () => {

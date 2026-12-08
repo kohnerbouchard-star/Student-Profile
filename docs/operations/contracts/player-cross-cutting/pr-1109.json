@@ -9,6 +9,9 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
+    "backend/src/domains/business/api/businessOperationsWorkerHttpHandler.ts",
+    "backend/src/security/internalRunnerAuth.ts",
+    "backend/supabase/functions/business-operations-worker/index.ts",
     "backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql",
     "docs/operations/contracts/player-cross-cutting/pr-1109.json",
     "docs/operations/economy-worker-scheduler-ownership-v1.md",
@@ -29,6 +32,9 @@
     "vercel.json"
   ],
   "requiredFiles": [
+    "backend/src/domains/business/api/businessOperationsWorkerHttpHandler.ts",
+    "backend/src/security/internalRunnerAuth.ts",
+    "backend/supabase/functions/business-operations-worker/index.ts",
     "backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql",
     "docs/operations/economy-worker-scheduler-ownership-v1.md",
     "docs/operations/evidence/audit-20261208-04-worker-schedulers/scope.md",

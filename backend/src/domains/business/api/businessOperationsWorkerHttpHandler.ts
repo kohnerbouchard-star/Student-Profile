@@ -15,6 +15,11 @@ declare const Deno: {
 export const BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER =
   "x-business-operations-worker-secret";
 
+const MANAGED_EDGE_ORIGIN = "https://edge-runtime.supabase.com";
+const BUSINESS_WORKER_ROUTE = "/business-operations-worker";
+const BUSINESS_WORKER_PUBLIC_ROUTE = `/functions/v1${BUSINESS_WORKER_ROUTE}`;
+const SUPABASE_PROJECT_ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/;
+
 const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
   "authorization",
   "cookie",
@@ -37,6 +42,25 @@ const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
 export interface BusinessOperationsWorkerHttpDependencies {
   readonly createRepository: () => BusinessOperationsWorkerRepository;
   readonly readRunnerSecret?: () => string | undefined;
+}
+
+export function businessOperationsWorkerSignatureUrl(
+  requestUrl: string,
+  supabaseUrl: string,
+): string | null {
+  const incoming = new URL(requestUrl);
+  if (incoming.origin !== MANAGED_EDGE_ORIGIN) return requestUrl;
+
+  // Supabase forwards hosted requests through a shared runtime origin.
+  // Bind the signature to the fixed public route on the configured project.
+  if (
+    incoming.search || incoming.hash ||
+    (incoming.pathname !== BUSINESS_WORKER_ROUTE &&
+      incoming.pathname !== BUSINESS_WORKER_PUBLIC_ROUTE) ||
+    !SUPABASE_PROJECT_ORIGIN.test(supabaseUrl)
+  ) return null;
+
+  return new URL(BUSINESS_WORKER_PUBLIC_ROUTE, supabaseUrl).href;
 }
 
 export async function handleBusinessOperationsWorkerRequest(
