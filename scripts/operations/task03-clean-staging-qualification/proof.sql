@@ -87,21 +87,21 @@ begin
     base_duration_seconds,difficulty_profile,status)
   values(pack_id,'recipe.task03.staging.'||f.tag,'Synthetic Task 03 Recipe','manufacturing',1,1,1,'standard','active') returning id into recipe_id;
   insert into public.physical_economy_recipe_inputs(recipe_id,line_key,item_key,base_quantity,scaling_class)
-  values(recipe_id,'material','task03.material.'||f.tag,3,'fixed');
+  values(recipe_id,'material','task03_material_'||f.tag,3,'fixed');
   insert into public.physical_economy_recipe_outputs(recipe_id,line_key,item_key,quantity,output_kind)
-  values(recipe_id,'output','task03.output.'||f.tag,3,'stackable');
+  values(recipe_id,'output','task03_output_'||f.tag,3,'stackable');
   insert into public.game_session_recipe_availability(game_session_id,recipe_id,enabled) values(f.game_id,recipe_id,true);
   insert into public.business_recipe_access(game_session_id,business_id,recipe_id,source_type) values(f.game_id,f.business_id,recipe_id,'staff');
   insert into public.game_items(id,game_session_id,canonical_key,source_kind,name,item_class,subtype,stackable,serialized,transferable,status)
-  values(f.material_id,f.game_id,'task03.material.'||f.tag,'business_product','Synthetic Material','material','material',true,false,true,'active'),
-    (f.output_id,f.game_id,'task03.output.'||f.tag,'business_product','Synthetic Output','finished_good','widget',true,false,true,'active');
+  values(f.material_id,f.game_id,'task03_material_'||f.tag,'business_product','Synthetic Material','material','material',true,false,true,'active'),
+    (f.output_id,f.game_id,'task03_output_'||f.tag,'business_product','Synthetic Output','finished_good','widget',true,false,true,'active');
   insert into public.game_session_physical_economy_packs(game_session_id,pack_id,status) values(f.game_id,pack_id,'active');
   insert into public.business_products(game_session_id,business_id,name,category,status,unit_price,reference_price,unit_input_cost,
     unit_labor_cost,product_kind,output_game_item_id)
   values(f.game_id,f.business_id,'Synthetic Task 03 Product','finished_goods','active',12,12,6,0,'physical_good',f.output_id)
   returning public_key into product_ref;
   insert into public.business_inventory(game_session_id,business_id,item_key,inventory_kind,quantity,unit_cost,game_item_id)
-  values(f.game_id,f.business_id,'task03.material.'||f.tag,'input',15,2,f.material_id);
+  values(f.game_id,f.business_id,'task03_material_'||f.tag,'input',15,2,f.material_id);
   perform economy_private.ensure_business_inventory_account_v2(f.game_id,f.business_id,'warehouse');
   perform economy_private.ensure_business_inventory_account_v2(f.game_id,f.business_id,'work_in_progress');
   perform economy_private.ensure_business_inventory_account_v2(f.game_id,f.business_id,'finished_goods');

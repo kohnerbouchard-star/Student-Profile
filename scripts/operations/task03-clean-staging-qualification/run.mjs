@@ -227,9 +227,10 @@ function compileManagement({prepare,patches,applyCheck,fixture,commitObject}) {
     -- The Management API may connect as a provider role. PostgreSQL itself
     -- must already permit that role to assume the existing owner role.
     if current_user<>'postgres' then
-      if not pg_has_role(current_user,'postgres','SET') then raise exception 'TASK03_POSTGRES_ROLE_UNAVAILABLE'; end if;
+      if not pg_has_role(session_user,'postgres','SET') then raise exception 'TASK03_POSTGRES_ROLE_UNAVAILABLE'; end if;
       set local role postgres;
     end if;
+    if not pg_has_role(session_user,'service_role','SET') then raise exception 'TASK03_SERVICE_ROLE_UNAVAILABLE'; end if;
     execute $task03_prepare$${prepare}$task03_prepare$;
     if not exists(select 1 from supabase_migrations.schema_migrations where version='20261208004252') then
       execute $task03_install$${patches}$task03_install$;
@@ -309,7 +310,7 @@ async function main() {
     transport='protected-project-management-api';
     phase='clean-staging-management-read-only-preflight';
     const [facts] = await managementQuery(`select current_database() as database_name,
-      current_user='postgres' as is_postgres, pg_has_role(current_user,'postgres','SET') as can_assume_postgres,
+      current_user='postgres' as is_postgres, pg_has_role(session_user,'postgres','SET') as can_assume_postgres,
       (select max(version) from supabase_migrations.schema_migrations) as ledger_tip,
       (select count(*) from public.game_sessions)::int as games,
       (select count(*) from cron.job where active)::int as active_jobs`,true);
