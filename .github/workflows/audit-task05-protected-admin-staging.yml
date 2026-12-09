@@ -36,12 +36,12 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 90715d85ffb0a21f5ea7a47bae7d7aa4ef74274a
+          ref: ffacc0324dd9396b5a35632ea0b4cc1bf204d35a
           path: reviewed-admin-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 9fdf01fb20687a0d2b2622eeb62dc2cc8682a4d2
+          ref: ef090660d5538a7bd5566e487c01ed8d55130077
           path: reviewed-web-session-source
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020

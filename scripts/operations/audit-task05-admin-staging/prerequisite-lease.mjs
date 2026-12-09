@@ -13,7 +13,9 @@ export const prerequisiteNames = Object.freeze([encryptionKey,rateLimitKey,trust
 const digest = value => createHash('sha256').update(value).digest('hex');
 const digestPattern = /^[a-f0-9]{64}$/u;
 const header = 'x-real-ip';
-const headerDigests = [header,`${header}\n`,`${header}\r\n`].map(digest);
+// The Admin and Staff MFA gateway adapters accept either provider-bound header.
+const trustedHeaders = [header,'cf-connecting-ip'];
+const headerDigests = trustedHeaders.flatMap(value => [value,`${value}\n`,`${value}\r\n`]).map(digest);
 
 function validHmac(value) {
   return /^[A-Za-z0-9_-]{43,128}$/u.test(value) && new Set(value).size >= 20;
@@ -37,7 +39,7 @@ function observedDigest(secrets,name,allowAbsent,checkShape = true) {
   const hashed = digestPattern.test(value);
   if (!checkShape) return hashed ? value : digest(value);
   if (name === trustedIpHeader) {
-    assert.ok(value.trim().toLowerCase() === header || headerDigests.includes(value),
+    assert.ok(trustedHeaders.includes(value.trim().toLowerCase()) || headerDigests.includes(value),
       'The clean staging trusted-IP header is incompatible with the authenticated Admin BFF.');
   }
   if (name === encryptionKey && !hashed) {

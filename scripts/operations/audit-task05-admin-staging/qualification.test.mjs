@@ -57,6 +57,12 @@ test('clean staging preflight checks names and the exact trusted IP without leak
   const values = names.map(name => ({name,value:'a'.repeat(64)}));
   values[3].value = createHash('sha256').update('x-real-ip').digest('hex');
   assert.doesNotThrow(() => assertSessionPrerequisites(values));
+  for (const providerHeader of ['cf-connecting-ip', createHash('sha256').update('cf-connecting-ip\n').digest('hex')]) {
+    const compatible = values.map((entry,index) => index === 3 ? {...entry,value:providerHeader} : entry);
+    assert.doesNotThrow(() => assertSessionPrerequisites(compatible));
+  }
+  const untrusted = values.map((entry,index) => index === 3 ? {...entry,value:'x-forwarded-for'} : entry);
+  assert.throws(() => assertSessionPrerequisites(untrusted),/trusted-IP header is incompatible/u);
   assert.throws(() => assertSessionPrerequisites(values.slice(1)),/ECONOVARIA_WEB_ALLOWED_ORIGINS/u);
   assert.throws(() => assertSessionPrerequisites([...values,values[1]]),/ECONOVARIA_WEB_SESSION_ENCRYPTION_KEY/u);
   for (const [index,expectation] of [[1,/web session key has an invalid shape/u],[2,/rate-limit key has an invalid shape/u],

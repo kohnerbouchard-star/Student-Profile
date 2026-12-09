@@ -19,7 +19,7 @@ const repositoryId = 1264495890;
 const ownerId = 287640607;
 const stagingEnvironmentId = 18428073637;
 const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
-const candidate = '90715d85ffb0a21f5ea7a47bae7d7aa4ef74274a';
+const candidate = 'ffacc0324dd9396b5a35632ea0b4cc1bf204d35a';
 const prefix = 'scripts/operations/audit-task05-admin-staging';
 const reviewedFunctionId = '4a45fdc4-1769-4fce-b632-38c4c458453a';
 const priorAdminBundle = 'd274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08';
@@ -28,9 +28,9 @@ const priorWebBundle = 'a06433b0181792d3f9142d3b1f27234230a3b7a62059b5f6fa9c3af8
 const reviewedMfaFunctionId = '68260bc5-d3d6-4b9e-b34b-e091bcfdceff';
 const priorMfaBundle = '9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9';
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
-const previewOrigin = 'https://econovaria-staging-clean-rc79xd6aq-econovaria.vercel.app';
+const previewOrigin = 'https://econovaria-staging-clean-54i596pxi-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','edge-artifact.mjs','fixture.mjs','generation.mjs','origin-lease.mjs','prerequisite-lease.mjs','qualification.test.mjs','run.mjs']
+  ...['approval.json','prerequisite-lease.mjs','qualification.test.mjs','run.mjs']
     .map(name => `${prefix}/${name}`)].sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
