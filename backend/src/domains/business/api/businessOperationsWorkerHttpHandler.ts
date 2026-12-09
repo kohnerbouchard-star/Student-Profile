@@ -15,6 +15,12 @@ declare const Deno: {
 export const BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER =
   "x-business-operations-worker-secret";
 
+const BUSINESS_WORKER_ROUTE = "/business-operations-worker";
+const BUSINESS_WORKER_PUBLIC_ROUTE = `/functions/v1${BUSINESS_WORKER_ROUTE}`;
+const SUPABASE_PROJECT_ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/;
+const LOCAL_SUPABASE_ORIGIN =
+  /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]|kong)(?::[0-9]{1,5})?\/?$/;
+
 const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
   "authorization",
   "cookie",
@@ -37,6 +43,27 @@ const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
 export interface BusinessOperationsWorkerHttpDependencies {
   readonly createRepository: () => BusinessOperationsWorkerRepository;
   readonly readRunnerSecret?: () => string | undefined;
+}
+
+export function businessOperationsWorkerSignatureUrl(
+  requestUrl: string,
+  supabaseUrl: string,
+): string | null {
+  const incoming = new URL(requestUrl);
+  if (
+    !["http:", "https:"].includes(incoming.protocol) ||
+    incoming.username || incoming.password || incoming.search ||
+    incoming.hash ||
+    (incoming.pathname !== BUSINESS_WORKER_ROUTE &&
+      incoming.pathname !== BUSINESS_WORKER_PUBLIC_ROUTE)
+  ) return null;
+
+  // Edge ingress may replace the transport host and strip the public prefix.
+  // Use trusted project configuration to recover the URL signed by the caller.
+  if (SUPABASE_PROJECT_ORIGIN.test(supabaseUrl)) {
+    return new URL(BUSINESS_WORKER_PUBLIC_ROUTE, supabaseUrl).href;
+  }
+  return LOCAL_SUPABASE_ORIGIN.test(supabaseUrl) ? requestUrl : null;
 }
 
 export async function handleBusinessOperationsWorkerRequest(
