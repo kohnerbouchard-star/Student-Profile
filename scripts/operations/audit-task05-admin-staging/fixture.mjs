@@ -168,6 +168,28 @@ async function appJson(response, code, status = 200) {
   return response.json();
 }
 
+const anonymousErrorCodes = new Set([
+  'admin_bff_authentication_failed',
+  'admin_bff_configuration_invalid',
+  'admin_bff_identity_unavailable',
+  'admin_bff_network_metadata_unavailable',
+  'admin_bff_replay_protection_unavailable',
+  'invalid_publishable_key',
+  'origin_not_allowed',
+  'trusted_client_ip_unavailable',
+  'web_session_unavailable',
+]);
+
+export async function anonymousFailureCode(response) {
+  try {
+    if (!/^application\/json(?:\s*;|$)/iu.test(response.headers()['content-type'] ?? '')) return null;
+    const bytes = await response.body();
+    if (bytes.length > 8192) return null;
+    const code = JSON.parse(bytes.toString('utf8'))?.error?.code;
+    return anonymousErrorCodes.has(code) ? code : null;
+  } catch { return null; }
+}
+
 function checkPreviewAccess(origin, {shareUrl, cookie, automationBypass}) {
   requireThat([shareUrl, cookie, automationBypass].filter(Boolean).length === 1, 'preview-access');
   if (shareUrl) {
@@ -276,7 +298,9 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     const notificationsPath = '/api/admin/notifications?scope=admin-console';
     checkpoint = 'anonymous-denied';
     for (const [path, code] of [[notificationsPath, 'anonymous-notifications'], [dashboardPath, 'anonymous-dashboard']]) {
-      const denied = await appJson(await context.request.get(`${origin}${path}`, noRedirect), code, 401);
+      const response = await context.request.get(`${origin}${path}`,noRedirect);
+      const failureCode = response.status() === 401 ? null : await anonymousFailureCode(response);
+      const denied = await appJson(response,failureCode ? `${code}-${failureCode}` : code,401);
       requireThat(denied.ok === false && typeof denied.error?.code === 'string', code);
     }
 

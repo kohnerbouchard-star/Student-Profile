@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   admin-notifications:
-    name: Deploy the reviewed Admin API and verify the protected staging dashboard
+    name: Deploy the reviewed Admin roots and verify the protected staging dashboard
     if: >-
       github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
       github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
@@ -36,8 +36,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: cc8f431da49d28d1cf0da761e21a8021bd8a3501
+          ref: 90715d85ffb0a21f5ea7a47bae7d7aa4ef74274a
           path: reviewed-admin-source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 68a3f06d05d05ea8085bd56ac67521928cb0ac79
+          path: reviewed-web-session-source
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -46,18 +51,20 @@ jobs:
       - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
         with:
           version: 2.109.1
-      - name: Check the protected staging approval and exact Admin source
+      - name: Check the protected staging approval and both exact source roots
         id: approval
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node operations/scripts/operations/audit-task05-admin-staging/run.mjs review
+        run: |
+          node --test operations/scripts/operations/audit-task05-admin-staging/qualification.test.mjs
+          node operations/scripts/operations/audit-task05-admin-staging/run.mjs review
       - name: Install the reviewed Playwright and Chromium build
         if: steps.approval.outputs.reviewed_head == github.sha
         working-directory: reviewed-admin-source
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
-      - name: Qualify the exact Admin API and no-notification dashboard through real staged sign-in
+      - name: Deploy and attest both exact Admin roots, then qualify real staged sign-in
         if: steps.approval.outputs.reviewed_head == github.sha
         env:
           AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}

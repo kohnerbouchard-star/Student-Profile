@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export function createAdminGenerationFence({functionId, readFunction, wait = delay}) {
+export function createEdgeGenerationFence({slug,jwtVerification,functionId,readFunction,checkSourceConfig = false,wait = delay}) {
+  assert.ok(['admin-api','web-session-api'].includes(slug));
   async function read() {
     const record = await readFunction();
-    assert.equal(record?.slug, 'admin-api', 'Unexpected staged Edge function.');
-    assert.equal(record.id, functionId, 'Unexpected staged Admin function ID.');
-    assert.equal(record.status, 'ACTIVE', 'Reviewed staged Admin function is inactive.');
-    assert.equal(record.verify_jwt, true, 'Staged Admin JWT verification changed.');
-    assert.match(record.ezbr_sha256, /^[a-f0-9]{64}$/u, 'Invalid staged Admin bundle digest.');
+    assert.equal(record?.slug, slug, 'Unexpected staged Edge function.');
+    assert.equal(record.id, functionId, 'Unexpected staged Edge function ID.');
+    assert.equal(record.status, 'ACTIVE', 'Reviewed staged Edge function is inactive.');
+    assert.equal(record.verify_jwt, jwtVerification, 'Staged Edge JWT verification changed.');
+    assert.match(record.ezbr_sha256, /^[a-f0-9]{64}$/u, 'Invalid staged Edge bundle digest.');
+    if (checkSourceConfig) {
+      assert.equal(record.import_map,true,'Staged Edge import map is missing.');
+      const matchesPath = (value,file) => typeof value === 'string' && ['','backend/'].some(prefix =>
+        value.endsWith(`/source/${prefix}supabase/functions/${slug}/${file}`));
+      assert.ok(matchesPath(record.entrypoint_path,'index.ts') && matchesPath(record.import_map_path,'deno.json'),
+        'Staged Edge provider source paths changed.');
+    }
     return {version:record.version, bundleSha256:record.ezbr_sha256};
   }
   return {
@@ -32,4 +40,8 @@ export function createAdminGenerationFence({functionId, readFunction, wait = del
       throw new Error('Reviewed staged Admin generation did not propagate.');
     },
   };
+}
+
+export function createAdminGenerationFence(options) {
+  return createEdgeGenerationFence({...options,slug:'admin-api',jwtVerification:true});
 }
