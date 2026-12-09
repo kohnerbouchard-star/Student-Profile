@@ -145,6 +145,7 @@ export function effectsSection(model, { mutationsDisabled, onReviewedAction }) {
         align: "end",
         render: (_value, effect) => {
           if (effect.status !== "failed") return "No action required";
+          if (effect.recoveryAvailable === false) return effect.recoveryUnavailableReason || "Recovery unavailable";
           return actionButton({
             label: "Recover",
             quiet: true,

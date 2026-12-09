@@ -85,6 +85,25 @@ Deno.test("program rejects gaps, duplicate events, raw effects, and invalid evid
   );
 });
 
+Deno.test("campaign program refuses unavailable effects in arrival or a terminal branch", () => {
+  const program = fixture();
+  const unsupported: CampaignEffectDefinition[] = [
+    { kind: "publish_cutscene", cutsceneDefinitionId: "cutscene.arrival.v1", audience: "all_players" },
+    { kind: "create_contract", contractDefinitionId: "contract.arrival.v1", targetLocationIds: ["loc_meridian_harbor"] },
+    { kind: "apply_player_impact", playerImpactDefinitionId: "impact.arrival.v1", audience: "all_players", magnitudeBasisPoints: 100 },
+  ];
+  for (const effect of unsupported) {
+    assertThrowsCode(() => validateCampaignProgram({
+      ...program,
+      eventsByPhase: { ...program.eventsByPhase, arrival: { ...program.eventsByPhase.arrival, effects: [effect] } },
+    }), "campaign_effect_unsupported");
+    assertThrowsCode(() => validateCampaignProgram({
+      ...program,
+      terminalEvents: { ...program.terminalEvents, continuedConflict: { ...program.terminalEvents.continuedConflict, effects: [effect] } },
+    }), "campaign_effect_unsupported");
+  }
+});
+
 function fixture(): CampaignProgramDefinition {
   return {
     programId: "campaign.beta.primary.v1",
