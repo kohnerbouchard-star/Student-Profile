@@ -80,6 +80,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   messageThread: Object.freeze(["messageThread"]),
   messagePolicy: Object.freeze(["messagePolicy"]),
   messageSearch: Object.freeze(["messageSearch"]),
+  messageFriends: Object.freeze(["messageFriends"]),
   messageThreadCreate: Object.freeze(["messageThreadCreate"]),
   messageSend: Object.freeze(["messageSend"]),
   messageRead: Object.freeze(["messageRead"]),

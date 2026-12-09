@@ -2,6 +2,7 @@ import { readPlayerApiRouteSegments } from "../../players/index.ts";
 
 export type PlayerMessageThreadLifecycleRoute =
   | { readonly kind: "policy" }
+  | { readonly kind: "friends" }
   | { readonly kind: "createThread" }
   | { readonly kind: "malformed" };
 
@@ -17,6 +18,8 @@ export function readPlayerMessageThreadLifecycleRoutePath(
   ) {
     return null;
   }
+
+  if (segments.length === 4 && segments[3] === "friends") return { kind: "friends" };
 
   if (segments.length === 4 && segments[3] === "policy") {
     return { kind: "policy" };
