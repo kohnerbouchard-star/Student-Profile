@@ -48,6 +48,11 @@ on:
 permissions:
   contents: read
 
+# Reclaim runners on a new PR commit; leave main and non-PR runs independent.
+concurrency:
+  group: runtime-interaction-wiring-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   trace-runtime-controls:
     runs-on: ubuntu-latest
