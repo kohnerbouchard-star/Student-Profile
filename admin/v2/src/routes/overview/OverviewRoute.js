@@ -9,6 +9,7 @@ import {
 } from "../../components/index.js";
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
+import { overviewNotificationUnavailable } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
 function present(value, fallback = "Not available") {
@@ -326,14 +327,15 @@ function contractsPanel(model, dashboardResult, onRefresh) {
 }
 
 function notificationsPanel(model, result, onRefresh) {
-  if (result?.status === "rejected") {
+  const unavailable = overviewNotificationUnavailable({ model, result, onRetry: onRefresh });
+  if (unavailable) {
     return panel({
       eyebrow: "Alerts",
       title: "Administrator notifications",
-      content: panelError(result, "Notifications are unavailable", onRefresh),
+      content: unavailable,
     });
   }
-  if (Array.isArray(model.notifications) && model.notifications.length === 0) {
+  if (model.notifications.length === 0) {
     return panel({
       eyebrow: "Alerts",
       title: "Administrator notifications",
@@ -345,7 +347,7 @@ function notificationsPanel(model, result, onRefresh) {
     });
   }
   const list = createElement("div", { className: "admin-overview-route__notice-list" });
-  (model.notifications || []).slice(0, 5).forEach((notice) => {
+  model.notifications.slice(0, 5).forEach((notice) => {
     list.append(createElement("article", {
       className: "admin-overview-route__notice",
       children: [

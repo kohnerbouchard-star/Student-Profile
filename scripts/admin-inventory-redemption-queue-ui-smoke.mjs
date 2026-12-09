@@ -144,8 +144,9 @@ async function runViewport(viewport, fullFlow) {
     await page.waitForSelector("#adminPreview:not([hidden])", { timeout: 15_000 });
     await page.waitForSelector('[data-admin-section="Store"]', { timeout: 15_000 });
     await page.locator('[data-admin-section="Store"]').click();
-    await page.waitForSelector("[data-admin-inventory-redemptions-open]", { timeout: 5_000 });
-    await page.locator("[data-admin-inventory-redemptions-open]").click();
+    // The compact sidebar can shift the loading layout as the Store route mounts.
+    const store = page.locator('#adminPreview main[data-admin-data-route="store"][data-admin-data-state="empty"]');
+    await store.locator("[data-admin-inventory-redemptions-open]").click({ timeout: 15_000 });
     await page.waitForSelector(`#adminInventoryRedemptionDrawer:not([hidden]) [data-admin-redemption-request="${REQUEST_ID}"]`, { timeout: 10_000 });
 
     const structure = await page.evaluate(() => ({

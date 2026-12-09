@@ -582,6 +582,51 @@ test("Overview display normalization strips ownership identifiers and preserves 
   assert.equal(partialFailure.isEmpty, false);
 });
 
+test("Overview separates unconfigured, unverified, configured-empty, and populated notification data", () => {
+  const empty = { notifications: [], notificationCount: 0 };
+  const unconfigured = { ...empty, implementationStatus: "not_configured" };
+  const rejected = { status: "rejected", reason: normalizeAdminError({ status: 503 }) };
+  const read = (notifications, dashboard) => normalizeOverviewReadModel({
+    panels: {
+      notifications,
+      dashboard: fulfilled({ data: dashboard }),
+    },
+  });
+
+  for (const model of [read(fulfilled({ data: unconfigured }), empty), read(rejected, unconfigured)]) {
+    assert.equal(model.notificationImplementationStatus, "not_configured");
+    assert.equal(model.notifications, null);
+    assert.equal(model.notificationCount, null);
+    assert.equal(model.emptyPanels.notifications, null);
+    assert.equal(model.availablePanels.notifications, false);
+  }
+
+  const oldDashboard = read(rejected, empty);
+  assert.equal(oldDashboard.notificationImplementationStatus, null);
+  assert.equal(oldDashboard.notifications, null);
+  assert.equal(oldDashboard.availablePanels.notifications, false);
+
+  for (const model of [
+    read(fulfilled({ data: { ...empty, implementationStatus: "available" } }), unconfigured),
+    read(rejected, { ...empty, implementationStatus: "configured" }),
+  ]) {
+    assert.deepEqual(model.notifications, []);
+    assert.equal(model.notificationCount, 0);
+    assert.equal(model.emptyPanels.notifications, true);
+    assert.equal(model.availablePanels.notifications, true);
+  }
+
+  const populated = read(fulfilled({ data: {
+    implementationStatus: "available",
+    notifications: [{ title: "Attendance review", ownerId: OTHER_INTERNAL_ID }],
+    notificationCount: 3,
+  } }), unconfigured);
+  assert.equal(populated.notifications[0].title, "Attendance review");
+  assert.equal(populated.notificationCount, 3);
+  assert.equal(populated.emptyPanels.notifications, false);
+  assert.equal(JSON.stringify(populated).includes(OTHER_INTERNAL_ID), false);
+});
+
 test("Overview API client performs the four read-only scoped requests through /api/admin", async () => {
   const calls = [];
   const rawLeak = "SELECT secret FROM auth.users WITH service_role";
