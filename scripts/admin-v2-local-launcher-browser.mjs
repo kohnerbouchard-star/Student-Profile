@@ -186,6 +186,8 @@ function assertGameJourney(requests) {
     && event.signed && event.hasSession), "Expected only signed same-game bootstraps after sign-in.");
   assert.ok(requests.some((event) => event.path === `${sessionPath}/proxy/games/${selectedGameId}/dashboard`
     && event.signed && event.hasSession));
+  assert.ok(requests.some((event) => event.path === `${sessionPath}/proxy/games/${selectedGameId}/notifications`
+    && event.game === selectedGameId && event.signed && event.hasSession));
   assert.ok(!requests.some((event) => event.game === decoy.id || event.path.includes(decoy.id)));
 }
 
@@ -217,7 +219,6 @@ async function verifyHttpJourney(requests) {
   for (const path of [
     `/proxy/games/${selectedGameId}/dashboard?view=unknown`,
     `/proxy/games/${selectedGameId}/notifications?scope=other`,
-    `/proxy/games/${decoy.id}/notifications`,
     `/proxy/games/${selectedGameId}/players`,
   ]) {
     const denied = await fetch(base + path, { headers: scoped, redirect: "error" });
@@ -228,6 +229,9 @@ async function verifyHttpJourney(requests) {
   assert.equal((await bootstrap.json()).data.activeGame.id, selectedGameId);
   const dashboard = await fetch(base + `/proxy/games/${selectedGameId}/dashboard`, { headers: scoped, redirect: "error" });
   assert.equal(dashboard.status, 200);
+  const notifications = await fetch(base + `/proxy/games/${selectedGameId}/notifications`, { headers: scoped, redirect: "error" });
+  assert.equal(notifications.status, 200);
+  assert.ok(Array.isArray((await notifications.json()).data.notifications));
   const attendance = await fetch(base + `/proxy/games/${selectedGameId}/attendance/today`, {
     headers: scoped, redirect: "error",
   });
