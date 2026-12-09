@@ -224,6 +224,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
     "messageThread",
     "messagePolicy",
     "messageSearch",
+    "messageFriends",
     "messageThreadCreate",
     "messageSend",
     "messageRead",
@@ -337,7 +338,8 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
           operation.key === "marketplaceDispute"
       ? readPlayerMarketplaceRoutePath(operation.path)
       : operation.key === "messagePolicy" ||
-          operation.key === "messageThreadCreate"
+          operation.key === "messageThreadCreate" ||
+          operation.key === "messageFriends"
       ? readPlayerMessageThreadLifecycleRoutePath(operation.path)
       : operation.key === "messages" || operation.key === "messageThread" ||
           operation.key === "messageSearch" ||
@@ -357,6 +359,10 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
       : operation.key === "logout"
       ? readPlayerSessionLogoutRoutePath(operation.path)
       : null;
+
+    if (operation.key === "messageFriends") {
+      assertEquals(parsed, { kind: "friends" });
+    }
 
     if (!parsed || ("kind" in parsed && parsed.kind === "malformed")) {
       throw new Error(
