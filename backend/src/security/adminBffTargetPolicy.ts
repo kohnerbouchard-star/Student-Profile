@@ -1,10 +1,12 @@
-import type { HostedEnvironment } from "./adminBffOidcVerification.ts";
+import type { HostedBffTarget } from "./adminBffOidcVerification.ts";
 
 const PRODUCTION_PROJECT_REF = "cgiukdjwicykrmtkhudh";
 
 const STAGING_PROJECT_REF = "eecvbssdvarfcykcfrny";
 
-export type DeploymentEnvironment = HostedEnvironment | "local";
+const CLEAN_STAGING_ORIGIN = "https://hyagywlfurjjscsfxhkr.supabase.co";
+
+export type DeploymentEnvironment = HostedBffTarget | "local";
 
 export function canonicalAdminBffTargetUrl(
   requestUrlValue: string,
@@ -44,6 +46,10 @@ export function expectedDeploymentEnvironment(value: string): DeploymentEnvironm
   if (url.protocol !== "https:") return null;
   if (url.hostname === `${PRODUCTION_PROJECT_REF}.supabase.co`) return "production";
   if (url.hostname === `${STAGING_PROJECT_REF}.supabase.co`) return "preview";
+  if (
+    url.origin === CLEAN_STAGING_ORIGIN && !url.username && !url.password &&
+    url.pathname === "/" && !url.search && !url.hash
+  ) return "clean-staging-preview";
   return null;
 }
 
