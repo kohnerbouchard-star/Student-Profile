@@ -6,4 +6,4 @@ Status `IMPLEMENTED_NOT_MERGED` in [draft PR #1106](https://github.com/kohnerbou
 
 Pinned handler, capability route and browser-consumer contract tests passed. The same server action flag still gates manufacturing, and local Banking export, chart range and Market search remain local actions.
 
-[Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1106/checks) and applicable staged evidence remain required.
+The integration with Campaign main `2d01d7c19e6897fff610bfce2c4bb7c5820ee5eb` preserves the API metadata runtime bytes shared with combined staging source `faad22ef9e4249ba975176df825fca6d65d11346`. The integrated head requires fresh verification and the protected Player runtime receipt. [Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1106/checks)
