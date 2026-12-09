@@ -55,12 +55,13 @@ export function verifyPrimaryIpoPurge(game, other, additionalTables = []) {
         ${q(`staging/game_session=${game.id}/`)},clock_timestamp()-interval '1 minute'
       from public.game_sessions where id=${q(game.id)};
     commit;`);
+  const finalizeCursor = 208;
   const preflight = jsonService(`public.get_game_data_purge_preflight_v1(${q(ids.request)})`);
-  assert.equal(preflight.registrySha256, '7bcda40cfba058b0a712782671ba91cb3c50b29adb1bbe105dfbf84998907ac3');
-  assert.equal(preflight.fkGraphSha256, '0c932d6e620cec801b527e81f3e4d3e91bd8d70fd4fb45d6e1a72166ff0c7a82');
-  assert.equal(preflight.deleteOrderSha256, '19c4c6bf8e005c53c6dddfadcf63d5c5e955307a63d93b0343f48d73c4504897');
-  assert.deepEqual([preflight.registryTableCount,preflight.fkGraphEdgeCount,preflight.deleteOrderTableCount], [207,460,206]);
-  expectSqlError(`begin; update private.game_data_purge_requests set db_delete_cursor=207 where id=${q(ids.request)};
+  assert.equal(preflight.registrySha256, '046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb');
+  assert.equal(preflight.fkGraphSha256, '9c4643bb713a4a09191ad266eaef8004baebd8fc1e8fa3c5be0eb4f207557f9c');
+  assert.equal(preflight.deleteOrderSha256, '26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748');
+  assert.deepEqual([preflight.registryTableCount,preflight.fkGraphEdgeCount,preflight.deleteOrderTableCount], [208,462,207]);
+  expectSqlError(`begin; update private.game_data_purge_requests set db_delete_cursor=${finalizeCursor} where id=${q(ids.request)};
     set local role service_role; select public.finalize_game_data_purge_v1(${q(ids.request)}); commit;`, /GAME_PURGE_DATABASE_ROWS_REMAIN/);
   for (const call of [`public.execute_game_data_purge_db_batch_v2(${q(ids.request)},20)`, `public.finalize_game_data_purge_v1(${q(ids.request)})`]) {
     expectSqlError(`begin; set local role service_role;
@@ -72,11 +73,11 @@ export function verifyPrimaryIpoPurge(game, other, additionalTables = []) {
       end $claim$; reset role;
       alter table public.loan_applications add constraint ref025_unexpected_edge
       foreign key(game_session_id,player_id) references public.players(game_session_id,id);
-      update private.game_data_purge_requests set db_delete_cursor=207 where id=${q(ids.request)};
+      update private.game_data_purge_requests set db_delete_cursor=${finalizeCursor} where id=${q(ids.request)};
       set local role service_role; select ${call}; commit;`, /GAME_PURGE_FK_GRAPH_DRIFT/);
   }
   let cursor = 0;
-  while (cursor < 207) {
+  while (cursor < finalizeCursor) {
     const claims = runJson(`begin; set local role service_role;
       select coalesce(jsonb_agg(to_jsonb(c)),'[]'::jsonb)::text from public.claim_confirmed_game_data_purge_v1() c; commit;`);
     assert.equal(claims.length, 1); assert.equal(claims[0].request_id, ids.request); assert.equal(claims[0].stage, 'db');
@@ -84,11 +85,12 @@ export function verifyPrimaryIpoPurge(game, other, additionalTables = []) {
     assert.ok(next.cursor > cursor && next.cursor - cursor <= 20);
     cursor = next.cursor;
   }
+  assert.equal(cursor, finalizeCursor);
   const result = jsonService(`public.finalize_game_data_purge_v1(${q(ids.request)})`);
   assert.equal(result.status, 'completed'); assert.equal(result.leverDisarmed, true);
   assert.equal(runSql(`select count(*) from public.game_sessions where id=${q(game.id)};`).output, '0');
   const deleted = runJson(`select db_deleted_rows::text from private.game_data_purge_requests where id=${q(ids.request)};`);
   for (const table of tables) assert.equal(deleted[`public.${table}`], counts[table], table);
   assert.deepEqual(snapshot(other.id), before, 'canonical IPO purge must preserve the comparison game');
-  console.log('Phase 14C populated IPO purge: 207 registry / 460 FK / 206 ordered / 207 final cursor; immutable evidence removed with other-game isolation.');
+  console.log('Phase 14C populated IPO purge: 208 registry / 462 FK / 207 ordered / 208 final cursor; immutable evidence removed with other-game isolation.');
 }
