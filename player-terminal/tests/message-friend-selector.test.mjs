@@ -43,7 +43,10 @@ test("the normal Player adapter forwards the public recipient, never client owne
     } }),
   });
   const intent = { operation: "remove", recipientPlayerId: "CLASS-02", revision: 2 };
-  assert.equal((await api.execute("messageFriends", intent)).result.updated, true);
+  const response = await api.execute("messageFriends", intent);
+  assert.equal(response.result.updated, true);
+  assert.deepEqual(response.invalidatedResources, []);
+  assert.ok(response.idempotencyKey);
   assert.equal(requests[0].path, "/players/me/messages/friends");
   assert.deepEqual(requests[0].payload, intent);
   assert.equal(requests[0].headers["x-econovaria-csrf-token"], "C".repeat(43));
