@@ -34,6 +34,11 @@ export const SOCIAL_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDescr
     actionCapabilities: ["messageSearch"],
   },
   {
+    key: "messageFriends",
+    operations: [{ method: "POST", pathTemplate: "/players/me/messages/friends" }],
+    routeCapabilities: ["messages"],
+  },
+  {
     key: "messageThreadCreate",
     operations: [{
       method: "POST",

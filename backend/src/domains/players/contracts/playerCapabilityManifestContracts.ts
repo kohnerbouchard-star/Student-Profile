@@ -164,6 +164,7 @@ export type PlayerCapabilityEndpointKey =
   | "messages"
   | "messageThread"
   | "messagePolicy"
+  | "messageFriends"
   | "messageSearch"
   | "messageThreadCreate"
   | "messageSend"
