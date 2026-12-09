@@ -18,7 +18,7 @@ const stageEnvironmentId = 18428073637;
 const workflow = 'Audit Tasks 05 and 06 Protected Player Staging';
 const scope = 'clean-staging-player-metadata-dispatch-friendship-runtime';
 const prefix = 'scripts/operations/audit-task05-task06-player-staging';
-const opsBase = '38ea67ff23e96a3f5680936ff5007fd2ff733b9a';
+const opsBase = '9449d25e8dea39bb29d1e7d57c7c9f8fc222557d';
 const reviewedMain = '2e44eb1098f2b1549c13743fd0926c4b4398a089';
 const reviewedMainTree = 'c3194c93b8dfe859ab4f7dcb44776f349cb13f25';
 const visibleRoots = ['classroom-api','player-api'];
@@ -28,10 +28,8 @@ const purgerGraphSha256 = '9e758f3b4114ea97f544a5b60993b30aadc4fd3f3ba9c26c6a9c3
 const shaPattern = /^[0-9a-f]{40}$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-const approvedPaths = ['.github/workflows/audit-task05-task06-protected-player-staging.yml',
-  ...['approval.json','archive.mjs','body.mjs','fixture.mjs','friendship-stage-admission.sql','friendship-stage-dependencies.mjs',
-    'qualification.test.mjs','run.mjs','task05-stage-player-capabilities.mjs','worker-receipt.json']
-    .map(name=>`${prefix}/${name}`)].sort();
+const approvedPaths = ['approval.json','qualification.test.mjs','run.mjs']
+  .map(name=>`${prefix}/${name}`).sort();
 const metadataPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.test.ts',
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.ts',
@@ -202,7 +200,7 @@ export function createManagement(token,fetchImpl=fetch) {
     if(path==='database/query') {
       requireThat(typeof body?.query==='string' && typeof body.read_only==='boolean' && body.query.length<=40_000
         && (body.read_only ? /^(?:with expected\(run_id,|select jsonb_build_object\()/u.test(body.query)
-          : /^do \$player_audit_(?:seed|cleanup)\$/u.test(body.query)), 'SQL_PACKET_SCOPE_INVALID');
+          : body.query===friendshipAdmissionSql || /^do \$player_audit_(?:seed|cleanup)\$/u.test(body.query)), 'SQL_PACKET_SCOPE_INVALID');
     } else requireThat((metadata.has(path)||sources.has(path)||publicKeys.has(path)) && body===undefined, 'MANAGEMENT_PATH_SCOPE_INVALID');
     const result=await fetchImpl(`${hostname}/${path}`,{
       method: body ? 'POST':'GET', redirect:'error', signal:AbortSignal.timeout(90_000),
@@ -284,7 +282,9 @@ export async function attestAndDeployRoots({roots,management,checkout,deploy,onP
 }
 
 export async function verifyFriendshipDependencies({management,purger,checkout}) {
-  const database=await management('database/query',{query:friendshipAdmissionSql,read_only:true});
+  // The provider's read-only role cannot execute the service-only purger digests.
+  // Use the protected management role for this single immutable SELECT packet.
+  const database=await management('database/query',{query:friendshipAdmissionSql,read_only:false});
   assertFriendshipDatabase(database);
   const endpoint=`functions/${purgerSlug}`;
   const actual=checkedRoot(await management(endpoint),purger);

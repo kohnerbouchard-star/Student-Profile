@@ -105,7 +105,9 @@ test('Management transport refuses production/foreign routes, secrets and arbitr
   });
   for(const [path,body] of [['../cgiukdjwicykrmtkhudh',undefined],['secrets',undefined],['functions/admin-api',undefined],
     ['api-keys?reveal=true',undefined],['api-keys/service_role?reveal=true',undefined],['functions/player-api',{fake:true}],
-    ['database/query',{query:'drop table public.game_sessions;',read_only:false}]]) {
+    ['database/query',{query:'drop table public.game_sessions;',read_only:false}],
+    ['database/query',{query:friendshipAdmissionSql+'\nselect 1;',read_only:false}],
+    ['database/query',{query:'select jsonb_build_object()',read_only:false}]]) {
     await assert.rejects(management(path,body),/SCOPE_INVALID/);
   }
   assert.equal(seen.length,0);
@@ -115,6 +117,8 @@ test('Management transport refuses production/foreign routes, secrets and arbitr
     [`https://api.supabase.com/v1/projects/${stage}/functions/classroom-api/body`,'GET','multipart/form-data'],
     [`https://api.supabase.com/v1/projects/${stage}/api-keys/anon?reveal=true`,'GET','application/json'],
   ]);
+  await management('database/query',{query:friendshipAdmissionSql,read_only:false});
+  assert.deepEqual(JSON.parse(seen.at(-1).body),{query:friendshipAdmissionSql,read_only:false});
   const hostile=createManagement(token,()=>Response.json({message:'Misleading secret-in-error'},{status:403}));
   await assert.rejects(hostile('api-keys?reveal=false'),{message:'TASK05_TASK06_MANAGEMENT_HTTP_403'});
 });
@@ -248,7 +252,7 @@ test('requires exact applied Messaging schema and matching purger metadata and s
   const recorded=[];
   await assert.rejects(verifyFriendshipDependencies({purger,checkout,management:(path,body)=>{
     recorded.push(path);
-    assert.deepEqual(body,{query:friendshipAdmissionSql,read_only:true});
+    assert.deepEqual(body,{query:friendshipAdmissionSql,read_only:false});
     return sqlReceipt({...clean,exact_upstream_migrations:false});
   }}),/DEPENDENCY_EXACT_UPSTREAM_MIGRATIONS/);
   assert.deepEqual(recorded,['database/query']);
@@ -266,7 +270,7 @@ test('requires exact applied Messaging schema and matching purger metadata and s
   const execute=({paths=names,readback=metadata}={})=>{
     let metadataReads=0;
     return verifyFriendshipDependencies({purger,checkout,management:(path,body)=>{
-      if(path==='database/query') { assert.equal(body.read_only,true); return sqlReceipt(); }
+      if(path==='database/query') { assert.equal(body.read_only,false); return sqlReceipt(); }
       if(path.endsWith('/body')) return mime(paths);
       assert.equal(path,'functions/game-data-purger');
       return metadataReads++===0?metadata:readback;
