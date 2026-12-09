@@ -6,4 +6,4 @@ Status `IMPLEMENTED_NOT_MERGED` in [draft PR #1111](https://github.com/kohnerbou
 
 The real-entrypoint regression passes seven parity and security cases on both main and the refactor. All 67 pinned Player security cases and 92 retained finite source contract checks passed, including checks for connected modules and exact read permissions.
 
-[Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1111/checks) and applicable staged evidence remain required.
+The integration with Campaign main `2d01d7c19e6897fff610bfce2c4bb7c5820ee5eb` preserves the shared economy dispatcher and both entrypoint bindings from combined staging source `faad22ef9e4249ba975176df825fca6d65d11346`. The integrated head requires fresh verification and the protected Player runtime receipt. [Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1111/checks)
