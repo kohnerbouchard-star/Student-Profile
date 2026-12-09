@@ -38,7 +38,7 @@ export async function dispatchClassroomMessagingRequest(
     const endpointKey: ReviewedPlayerRateLimitEndpointKey =
       lifecycleRoute.kind === "createThread"
         ? "messageThreadCreate"
-        : "messagePolicy";
+        : lifecycleRoute.kind === "friends" ? "messageFriends" : "messagePolicy";
     return dispatchRateLimitedReviewedPlayerRequest(
       request,
       endpointKey,

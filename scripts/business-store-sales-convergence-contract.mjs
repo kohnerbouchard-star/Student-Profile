@@ -18,15 +18,15 @@ const migrationPaths = Object.freeze({
 
 const purgeFingerprint = Object.freeze({
   registrySha256:
-    "7bcda40cfba058b0a712782671ba91cb3c50b29adb1bbe105dfbf84998907ac3",
-  registryTableCount: 207,
+    "046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb",
+  registryTableCount: 208,
   fkGraphSha256:
-    "0c932d6e620cec801b527e81f3e4d3e91bd8d70fd4fb45d6e1a72166ff0c7a82",
-  fkGraphEdgeCount: 460,
+    "9c4643bb713a4a09191ad266eaef8004baebd8fc1e8fa3c5be0eb4f207557f9c",
+  fkGraphEdgeCount: 462,
   deleteOrderSha256:
-    "19c4c6bf8e005c53c6dddfadcf63d5c5e955307a63d93b0343f48d73c4504897",
-  deleteOrderTableCount: 206,
-  finalizeCursor: 207,
+    "26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748",
+  deleteOrderTableCount: 207,
+  finalizeCursor: 208,
 });
 
 const phase11MigrationPurgeFingerprint = Object.freeze({
@@ -126,7 +126,7 @@ for (const [name, value] of [
 ]) {
   assert.ok(
     normalizedPurgeWorker.includes(`const ${name} = ${value};`),
-    `game-data-purger must bind the prospective Phase 11 ${name} fingerprint`,
+    `game-data-purger must bind the current ${name} fingerprint`,
   );
 }
 
