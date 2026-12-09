@@ -99,6 +99,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['feat/audit-20261208-02-crafting-progression']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-03-manufacturing']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-campaign-effects']=false;
+ expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-04-worker-schedulers']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
