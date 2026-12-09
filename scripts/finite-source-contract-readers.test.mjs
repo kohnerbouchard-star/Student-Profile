@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 const root = path.resolve(import.meta.dirname, "..");
-const economy = "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts";
+const economy = "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts";
 const cases = [
   ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-funding-form.js", "normalizeStoreFundingIntent(allocationDraft", /Store funding form missing token/],
   ["business-phase10-player-store-cutover-contract.mjs", "player-terminal/src/features/store/store-purchase-flow.js", 'from "./store-funding-form.js"', /reach|import|closure/i],
@@ -19,13 +19,13 @@ const cases = [
   ["player-local-currency-authority-contract.test.mjs", "player-terminal/src/integrations/student-profile-api-call.js", "bindBankingCurrency(snapshot);", /after normalizing the ledger snapshot/],
   ["player-local-currency-authority-contract.test.mjs", "player-terminal/src/integrations/student-profile-currency-projection.js", "const balances = snapshot.banking?.balances;", /must use the normalized Banking balances/],
   ["admin-world-runtime-console-contract.mjs", "backend/supabase/functions/admin-api/campaignOperations.ts", "control_campaign_instance_atomic_v1", /Missing Admin World operation control_campaign_instance_atomic_v1/],
-  ["business-banking-runtime-contract.mjs", "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts", "handlePlayerBusinessBankingRequest", /handlePlayerBusinessBankingRequest/],
+  ["business-banking-runtime-contract.mjs", economy, "handlePlayerBusinessBankingRequest", /handlePlayerBusinessBankingRequest/],
   ["business-multicurrency-treasury-contract.mjs", "backend/src/domains/players/contracts/playerGameplayCapabilityEndpoints.ts", "/players/me/marketplace/listings/:listingId/quotes", /C4 retained Marketplace server capability operations/],
   ["business-phase4c-player-recovery-contract.mjs", "backend/src/domains/players/contracts/playerBusinessCapabilityEndpoints.ts", 'key: "business"', /existing Business capability manifest path/],
   ["admin-v2-teacher-safety-contract.test.mjs", "backend/supabase/functions/admin-api/gameResourceReadModels.ts", "game_item:game_items!store_items_game_item_scope_fk(source_kind)", /Admin Store reads must include canonical game-item provenance/],
   ["admin-local-handler-architecture-contract.test.mjs", "backend/supabase/functions/admin-api/gameResourceReadModels.ts", "readAdminGameSettingsView({", /readAdminGameSettingsView/],
   ["business-phase10-player-store-cutover-contract.mjs", "backend/src/domains/players/contracts/playerGameplayCapabilityEndpoints.ts", "/players/me/store/offer-quotes", /Player capabilities missing token/],
-  ["business-player-store-fx-final-contract.mjs", economy, "../../../src/domains/store/api/playerStorePublicHttpHandler.ts", /player-api Store entrypoint is missing/],
+  ["business-player-store-fx-final-contract.mjs", economy, "../../../src/domains/store/api/playerStorePublicHttpHandler.ts", /(?:classroom|player)-api Store entrypoint is missing/],
   ["business-phase10-player-store-cutover-contract.mjs", economy, "readPlayerStorePublicRoutePath", /Player API runtime missing token/],
   ["business-store-procurement-authority-contract.mjs", economy, 'businessStoreQuote: "storeQuote"', /businessStoreQuote/],
   ["apply-shared-game-timezone-ui-v1.mjs", "frontend/src/core/login-game-selection.js", 'text("adminNewGameTimeZone")', /Shared game-timezone integration is missing/],
@@ -94,7 +94,7 @@ test("timezone verifier rejects forbidden state in its extracted owner", () => {
 });
 
 
-test("direct Cutover Deno invocation retains exactly eight explicit source reads", () => {
+test("direct Cutover Deno invocation retains exactly nine explicit source reads", () => {
   const workflow = readFileSync(path.join(root, ".github/workflows/business-player-store-cutover-v2.yml"), "utf8");
   const invocations = [...workflow.matchAll(/deno test \\\r?\n([\s\S]*?)src\/security\/classroomApiRateLimitDispatch\.test\.ts/g)];
   assert.equal(invocations.length, 1, "Exactly one direct classroom composition invocation must remain.");
@@ -109,6 +109,7 @@ test("direct Cutover Deno invocation retains exactly eight explicit source reads
     "supabase/functions/player-api/runtime.ts",
     "supabase/functions/player-api/dispatchPlayerWorldRoutes.ts",
     "supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts",
+    "supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts",
   ].sort());
   assert.match(invocations[0][1], /--frozen/);
   assert.match(invocations[0][1], /--lock=supabase\/functions\/deno\.lock/);
@@ -162,6 +163,7 @@ for (const file of [
   "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts",
   "backend/supabase/functions/classroom-api/dispatchStaffRoutes.ts",
   "backend/supabase/functions/classroom-api/classroomClients.ts",
+  economy,
   "backend/src/domains/players/contracts/playerWorldBankingCapabilityEndpoints.ts",
   "backend/src/domains/players/contracts/playerBusinessCapabilityEndpoints.ts",
   "backend/src/domains/players/contracts/playerGameplayCapabilityEndpoints.ts",
