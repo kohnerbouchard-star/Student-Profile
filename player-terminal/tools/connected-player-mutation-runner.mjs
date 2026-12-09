@@ -11,7 +11,7 @@ const GAME_NAME = process.env.ECONOVARIA_BROWSER_GAME_NAME || "Player Multiplaye
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;
 const PLAYERS = Object.freeze([
   { playerIdentifier: "BROWSER-PLAYER-ALPHA", accessCode: "BROWSER-ALPHA-ACCESS-001" },
-  { playerIdentifier: "BROWSER-PLAYER-BETA", accessCode: "BROWSER-BETA-ACCESS-002" },
+  { displayName: "Browser Player Beta", playerIdentifier: "BROWSER-PLAYER-BETA", accessCode: "BROWSER-BETA-ACCESS-002" },
 ]);
 
 await mkdir(OUTPUT_DIR, { recursive: true });
@@ -21,6 +21,7 @@ const evidence = {
   gameResolved: false,
   playersLoggedIn: 0,
   messaging: {
+    friendRequestAccepted: false,
     threadCreated: false,
     initialMessagePersisted: false,
     recipientObservedThread: false,
@@ -207,12 +208,49 @@ function messageInLog(page, message) {
   return page.locator(".player-terminal-message-log p").filter({ hasText: message }).first();
 }
 
+async function friendshipAction(page, operation, interact) {
+  const pending = page.waitForResponse((response) => {
+    const request = response.request();
+    return request.method() === "POST"
+      && new URL(response.url()).pathname.endsWith("/players/me/messages/friends")
+      && request.postDataJSON()?.operation === operation;
+  }, { timeout: 30_000 });
+  const [response] = await Promise.all([pending, interact()]);
+  if (!response.ok()) throw new Error(`Connected friendship ${operation} returned ${response.status()}.`);
+}
+
+async function establishFriendship(sender, recipient, recipientFixture) {
+  await Promise.all([openMessages(sender), openMessages(recipient)]);
+  const friends = (page) => page.locator("[data-player-friends]");
+  const senderPanel = friends(sender.page);
+  const senderDetails = senderPanel.locator("xpath=ancestor::details[1]");
+  if (!await senderDetails.evaluate((node) => node.open)) await senderDetails.locator("summary").click();
+  await senderPanel.locator('[name="prefix"]').fill(recipientFixture.displayName);
+  await friendshipAction(sender.page, "search", () => senderPanel.getByRole("button", { name: "Search", exact: true }).click());
+  const classmate = senderPanel.locator("li").filter({ hasText: recipientFixture.playerIdentifier });
+  await friendshipAction(sender.page, "request", () => classmate.getByRole("button", { name: "Add friend", exact: true }).click());
+  const form = await openThreadCreationForm(sender.page);
+  if (!await form.locator("[data-player-friend-recipient]").isDisabled()) {
+    throw new Error("Pending friendship enabled the sender's recipient picker.");
+  }
+
+  const recipientPanel = friends(recipient.page);
+  const recipientDetails = recipientPanel.locator("xpath=ancestor::details[1]");
+  if (!await recipientDetails.evaluate((node) => node.open)) await recipientDetails.locator("summary").click();
+  await friendshipAction(recipient.page, "list", () => recipientPanel.getByRole("button", { name: "Refresh friends and requests", exact: true }).click());
+  const request = recipientPanel.locator("li").filter({ hasText: PLAYERS[0].playerIdentifier });
+  await friendshipAction(recipient.page, "accept", () => request.getByRole("button", { name: "Accept", exact: true }).click());
+  await request.getByRole("button", { name: "Remove friend", exact: true }).waitFor();
+  evidence.messaging.friendRequestAccepted = true;
+}
+
 async function createThread(sender, recipient) {
   await openMessages(sender);
   const message = `Connected mutation message ${Date.now()}`;
   const title = `Connected mutation ${Date.now()}`;
   const form = await openThreadCreationForm(sender.page);
-  await form.locator('[name="recipientPlayerId"]').fill(recipient.playerIdentifier);
+  await friendshipAction(sender.page, "list", () => form.getByRole("button", { name: "Load friends", exact: true }).click());
+  await form.locator('[name="recipientPlayerId"]').selectOption(recipient.playerIdentifier);
   await form.locator('[name="title"]').fill(title);
   await form.locator('[name="body"]').fill(message);
   const requestIndex = evidence.requests.length;
@@ -323,6 +361,7 @@ try {
   const alpha = await loginPlayer(browser, gameCode, PLAYERS[0], "Player Alpha");
   const beta = await loginPlayer(browser, gameCode, PLAYERS[1], "Player Beta");
   sessions.push(alpha, beta);
+  await establishFriendship(alpha, beta, PLAYERS[1]);
   const initial = await createThread(alpha, PLAYERS[1]);
   const reply = await receiveReadAndReply(beta, initial);
   await verifyReply(alpha, initial, reply);
