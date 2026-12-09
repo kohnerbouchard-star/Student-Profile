@@ -56,7 +56,7 @@
     "dev": "python3 -m http.server ${PORT:-4173}",
     "story-delivery": "node tests/story-delivery-flow.mjs",
     "marketplace-connected": "node tests/marketplace-connected-lifecycle.mjs && node --test tests/marketplace-funding-ownership.mjs",
-    "messaging-connected": "node tests/messaging-connected-lifecycle.mjs",
+    "messaging-connected": "node tests/messaging-connected-lifecycle.mjs && node --test tests/message-friend-selector.test.mjs",
     "country-news-projections": "node --test tests/country-news-projection-contract.mjs",
     "loans-lifecycle": "node tests/business-banking-surface.mjs && node --test tests/loans-lifecycle-forecast.mjs tests/loans-principal-progress.mjs",
     "feature-read-models": "node --test tests/feature-read-model-projections.mjs",

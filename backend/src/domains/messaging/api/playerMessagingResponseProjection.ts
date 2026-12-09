@@ -165,6 +165,9 @@ export function mapRpcError(error: RpcError): Response {
   if (message.includes("PLAYER_MESSAGE_THREAD_NOT_FOUND") || message.includes("PLAYER_MESSAGES_SCOPE_FORBIDDEN")) {
     return messagingError(404, "player_message_thread_not_found", "Message thread was not found.");
   }
+  if (message.includes("PLAYER_MESSAGE_FRIENDSHIP_REQUIRED")) {
+    return messagingError(403, "player_message_friendship_required", "You can only send direct messages to accepted friends.");
+  }
   if (message.includes("PLAYER_MESSAGE_IDEMPOTENCY_CONFLICT")) {
     return messagingError(409, "player_message_idempotency_conflict", "This idempotency key was already used for another message.");
   }
