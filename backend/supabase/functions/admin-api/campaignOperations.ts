@@ -28,6 +28,7 @@ import {
   idempotency,
   tokenArray,
 } from "./worldRuntimeValidation.ts";
+import { unsupportedCampaignEffect } from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
 
 
 export async function readCampaign(
@@ -113,7 +114,14 @@ export async function readCampaignEffects(
   if (status !== "all") query = query.eq("status", status);
   const result = await query;
   if (result.error) return databaseError(result.error);
-  const effects = (result.data ?? []).map(publicRecord);
+  const effects = (result.data ?? []).map<Record<string, unknown>>((row) => {
+    const unsupported = unsupportedCampaignEffect(row.effect_kind);
+    return {
+      ...publicRecord(row),
+      recovery_available: row.status === "failed" && unsupported === null,
+      recovery_unavailable_reason: unsupported?.reason ?? null,
+    };
+  });
   return success({
     effects,
     summary: {

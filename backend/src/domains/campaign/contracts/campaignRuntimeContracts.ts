@@ -128,6 +128,7 @@ export class CampaignRuntimeError extends Error {
       | "campaign_phase_conflict"
       | "campaign_transition_invalid"
       | "campaign_prerequisite_missing"
+      | "campaign_effect_unsupported"
       | "campaign_event_invalid",
     message: string,
     readonly retryable: boolean,
@@ -135,4 +136,33 @@ export class CampaignRuntimeError extends Error {
     super(message);
     this.name = "CampaignRuntimeError";
   }
+}
+
+export const SUPPORTED_CAMPAIGN_EFFECT_KINDS = [
+  "publish_news",
+  "notify_players",
+  "apply_market_shock",
+  "set_store_scarcity",
+  "set_route_state",
+] as const;
+
+export const UNSUPPORTED_CAMPAIGN_EFFECTS = {
+  publish_cutscene: {
+    deliveryCode: "campaign_cutscene_adapter_unavailable",
+    reason: "Campaign cutscene publication is unavailable. Remove the cutscene effect before activating or triggering the Campaign.",
+  },
+  create_contract: {
+    deliveryCode: "campaign_contract_adapter_unavailable",
+    reason: "Campaign Contract creation is unavailable. Remove the Contract effect before activating or triggering the Campaign.",
+  },
+  apply_player_impact: {
+    deliveryCode: "campaign_player_impact_adapter_unavailable",
+    reason: "Campaign Player impacts are unavailable. Remove the Player impact effect before activating or triggering the Campaign.",
+  },
+} as const;
+
+export function unsupportedCampaignEffect(kind: unknown) {
+  return typeof kind === "string" && Object.hasOwn(UNSUPPORTED_CAMPAIGN_EFFECTS, kind)
+    ? UNSUPPORTED_CAMPAIGN_EFFECTS[kind as keyof typeof UNSUPPORTED_CAMPAIGN_EFFECTS]
+    : null;
 }
