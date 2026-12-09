@@ -10,6 +10,7 @@ import {
   IDEMPOTENCY,
   UUID,
 } from "./worldRuntimeContracts.ts";
+import { unsupportedCampaignEffect } from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
 
 
 export async function internalCampaignId(
@@ -40,6 +41,8 @@ export function strictEffects(value: unknown): readonly {
   return Object.freeze(value.map((effect) => {
     if (!isRecord(effect)) throw new Error("Each effect must be an object.");
     exactKeys(effect, ["effectKind", "payload"]);
+    const unsupported = unsupportedCampaignEffect(effect.effectKind);
+    if (unsupported) throw new Error(unsupported.reason);
     const effectKind = enumText(effect.effectKind, EFFECT_KINDS);
     if (!isRecord(effect.payload)) throw new Error("Effect payload must be an object.");
     validateEffectPayload(effectKind, effect.payload);
@@ -54,7 +57,6 @@ export function validateEffectPayload(
 ): void {
   const contracts: Record<typeof EFFECT_KINDS[number], readonly string[]> = {
     publish_news: ["audience", "newsDefinitionId"],
-    create_contract: ["contractDefinitionId", "targetLocationIds"],
     notify_players: ["audience", "notificationDefinitionId"],
     apply_market_shock: ["magnitudeBasisPoints", "marketShockDefinitionId"],
     set_store_scarcity: ["scarcityDefinitionId", "targetLocationIds"],
@@ -135,6 +137,9 @@ export function rpcResult<T>(result: DatabaseResult<T[]>, label: string): Operat
 
 export function databaseError(error: DatabaseError): OperationResult {
   const message = error.message.toUpperCase();
+  const unsupportedKind = /^CAMPAIGN_EFFECT_UNSUPPORTED:([A-Z_]+)$/u.exec(message)?.[1];
+  const unsupported = unsupportedCampaignEffect(unsupportedKind?.toLowerCase());
+  if (unsupported) return errorResult(409, "campaign_effect_unsupported", unsupported.reason);
   if (error.code === "40001" || message.includes("REVISION_CONFLICT")) {
     return errorResult(409, "world_revision_conflict", "World state changed before this operation.", true);
   }

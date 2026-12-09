@@ -192,7 +192,7 @@ export function createWorldManagementController({
   }
 
   function recoverEffect(effect) {
-    if (!effect?.effectId || effect.status !== "failed") {
+    if (!effect?.effectId || effect.status !== "failed" || effect.recoveryAvailable === false) {
       return Promise.resolve(invalidMutation());
     }
     return mutate({

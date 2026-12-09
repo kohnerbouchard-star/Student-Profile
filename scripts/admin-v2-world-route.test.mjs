@@ -15,9 +15,9 @@ test("World public module links and retains its sole route export", async () => 
   assert.deepEqual(Object.keys(module), ["WorldManagementRoute"]);
 });
 
-test("World extraction preserves every original function body", () => {
-  // Frozen from unchanged main c616ece3. This supplements executed import and
-  // callback characterization; it is not a replacement for browser acceptance.
+test("World route preserves the reviewed function bodies", () => {
+  // The extraction baseline is c616ece3. The effects panel includes the
+  // reviewed unsupported Campaign effect recovery state.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-world-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/world-management";
   const actual = {};
@@ -162,6 +162,18 @@ test("World emergency disable and recovery preserve their review and callback id
   await h.reviews[0].accept();
   assert.equal(calls[0], "emergency_disable");
   assert.strictEqual(calls[1], h.model.effects[0]);
+});
+
+test("World effects explains unavailable Campaign recovery and retains supported recovery", () => {
+  const model = worldModel();
+  model.effects[0].recoveryAvailable = false;
+  model.effects[0].recoveryUnavailableReason = "Campaign Contract creation is unavailable. Remove the Contract effect from the program.";
+  const unsupported = ready({ model });
+  assert.equal(unsupported.button("effect-recover"), undefined);
+  assert.equal(unsupported.table("Durable World effects").cells[0].at(-1), model.effects[0].recoveryUnavailableReason);
+
+  model.effects[0].recoveryAvailable = true;
+  assert.equal(ready({ model }).button("effect-recover").attrs.disabled, false);
 });
 
 test("World arrival choices, unchanged-value guard and reviewed callback remain intact", async () => {
