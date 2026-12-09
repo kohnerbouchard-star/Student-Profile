@@ -2,6 +2,7 @@ import type {
   CampaignEffectPorts,
   PurposeBuiltCommand,
 } from "../services/campaignEffectWorker.ts";
+import { UNSUPPORTED_CAMPAIGN_EFFECTS } from "../contracts/campaignRuntimeContracts.ts";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -66,17 +67,13 @@ export function createSupabaseCampaignEffectPorts(
     },
 
     async publishCutscene() {
-      throw failure(
-        "campaign_cutscene_adapter_unavailable",
-        "No canonical campaign cutscene definition is enabled in this program version.",
-      );
+      const unsupported = UNSUPPORTED_CAMPAIGN_EFFECTS.publish_cutscene;
+      throw failure(unsupported.deliveryCode, unsupported.reason);
     },
 
     async createContract() {
-      throw failure(
-        "campaign_contract_adapter_unavailable",
-        "Campaign contract publication is not enabled until a versioned contract definition is present.",
-      );
+      const unsupported = UNSUPPORTED_CAMPAIGN_EFFECTS.create_contract;
+      throw failure(unsupported.deliveryCode, unsupported.reason);
     },
 
     async notifyPlayers(command) {
@@ -194,10 +191,8 @@ export function createSupabaseCampaignEffectPorts(
     },
 
     async applyPlayerImpact() {
-      throw failure(
-        "campaign_player_impact_adapter_unavailable",
-        "No canonical campaign player-impact definition is enabled in this program version.",
-      );
+      const unsupported = UNSUPPORTED_CAMPAIGN_EFFECTS.apply_player_impact;
+      throw failure(unsupported.deliveryCode, unsupported.reason);
     },
   };
 }

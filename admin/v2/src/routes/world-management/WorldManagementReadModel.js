@@ -70,13 +70,17 @@ function normalizeHistory(row, index) {
 function normalizeEffect(row, index) {
   if (!isRecord(row)) return null;
   const effectId = safePublicId(row.public_id ?? row.publicId, EFFECT_ID_PATTERN);
+  const status = safeToken(row.status, 48).toLowerCase();
+  const recoveryAvailable = row.recovery_available ?? row.recoveryAvailable;
   return Object.freeze({
     effectId,
     rowKey: effectId || `world-effect-${index + 1}`,
     effectKind: safeToken(row.effect_kind ?? row.effectKind, 80),
-    status: safeToken(row.status, 48).toLowerCase(),
+    status,
     attemptCount: safeInteger(row.attempt_count ?? row.attemptCount, 0),
     lastErrorCode: safeToken(row.last_error_code ?? row.lastErrorCode, 120),
+    recoveryAvailable: typeof recoveryAvailable === "boolean" ? recoveryAvailable : status === "failed",
+    recoveryUnavailableReason: safeText(row.recovery_unavailable_reason ?? row.recoveryUnavailableReason, 240),
     claimedAt: safeTimestamp(row.claimed_at ?? row.claimedAt),
     completedAt: safeTimestamp(row.completed_at ?? row.completedAt),
     createdAt: safeTimestamp(row.created_at ?? row.createdAt),
