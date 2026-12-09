@@ -26,10 +26,25 @@ Deno.test("player capability manifest authenticates and returns a UUID-private n
   assertEquals(body.ok, true);
   assertEquals(body.schemaVersion, 1);
   assertEquals(body.service, "classroom-api");
+  assertEquals(body.servingService, "classroom-api");
   assertEquals(body.capabilities.routes.market, true);
   assertEquals(body.capabilities.routes.portfolio, true);
   assertEquals(body.capabilities.actions.marketOrder, true);
   assertNoUuid(JSON.stringify(body));
+});
+
+Deno.test("Player capability response identifies its serving entrypoint without changing v1 service identity", async () => {
+  const response = await handlePlayerCapabilityManifestRequest(
+    request(),
+    { kind: "manifest" },
+    { ...dependencies(activeResolution()), servingService: "player-api" },
+  );
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.service, "classroom-api");
+  assertEquals(body.servingService, "player-api");
+  assertEquals(body.endpoints.some(({ key }: { key: string }) => key === "businessProduction"), false);
+  assertEquals(body.capabilities.actions.businessProduction, true);
 });
 
 Deno.test("player capability manifest rejects unsupported methods, malformed paths, and browser scope injection", async () => {
