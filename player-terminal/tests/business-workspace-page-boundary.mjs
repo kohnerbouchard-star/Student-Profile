@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { renderBusinessProductionIntents } from "../src/pages/business-workspace-page.js";
+import {
+  renderBusinessProductionIntents,
+  renderBusinessWorkspacePage,
+} from "../src/pages/business-workspace-page.js";
 
 const businessKey = `biz_${"a".repeat(32)}`;
 const readyProductKey = `bpr_${"1".repeat(32)}`;
@@ -76,13 +79,24 @@ assert.doesNotMatch(invalidMaximumHtml, /business-manufacturing-start/u);
 
 const routeSource = await readFile(new URL("../src/core/route-renderer.js", import.meta.url), "utf8");
 const pageSource = await readFile(new URL("../src/pages/business-workspace-page.js", import.meta.url), "utf8");
+const sectionsSource = await readFile(new URL("../src/pages/business-workspace-sections.js", import.meta.url), "utf8");
+const controlsSource = await readFile(new URL("../src/pages/business-production-controls.js", import.meta.url), "utf8");
 assert.match(routeSource, /business-workspace\.js/u);
 assert.doesNotMatch(routeSource, /STOCKROOM_ORDER/u);
 assert.doesNotMatch(routeSource, /function production\(/u);
 assert.doesNotMatch(routeSource, /max="10000"/u);
-assert.match(pageSource, /nextRunReady !== true/u);
-assert.match(pageSource, /maxRunnableUnits/u);
+assert.match(controlsSource, /nextRunReady !== true/u);
+assert.match(controlsSource, /maxRunnableUnits/u);
 assert.match(pageSource, /renderBusinessProductionIntents/u);
-assert.doesNotMatch(pageSource, /max="10000"/u);
+assert.doesNotMatch(pageSource, /(?:indexOf|slice)\(/u);
+assert.doesNotMatch(sectionsSource, /PAGE_RENDERERS|ROUTE_TITLES|max="10000"/u);
+
+ready.business.configured = true;
+ready.business.operations = { employees: 0, output: 0, backlog: 0 };
+const workspace = renderBusinessWorkspacePage(ready);
+assert.equal(workspace.split('data-business-production-intent="ready"').length - 1, 1);
+assert.equal(workspace.split('data-business-manufacturing-jobs').length - 1, 1);
+assert.equal(workspace.split('data-endpoint="businessManufacturingStart"').length - 1, 1);
+assert.match(workspace, /data-business-production-intent="ready"[\s\S]*data-business-manufacturing-jobs/u);
 
 process.stdout.write("Business workspace page boundary and production intent enforcement passed.\n");

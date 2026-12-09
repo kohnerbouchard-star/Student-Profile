@@ -78,7 +78,9 @@ for (const token of [
 for (const token of [
   "FINITE LABOR",
   "data-business-workforce-utilization",
-  "The server atomically reserves materials, labor, and equipment",
+  "row?.nextRunReady !== true",
+  "runnableUnitLimit(row?.maxRunnableUnits)",
+  'data-endpoint="businessManufacturingStart"',
   "payroll",
 ]) requireToken(installedPage, token, "Player Business UI");
 if (/name="unitLaborCost"/u.test(installedPage)) {
