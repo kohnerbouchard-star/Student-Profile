@@ -90,12 +90,18 @@ export function verifyApproval(environment) {
   assert.equal(environment.TASK04_WORKER_SOURCE_SHA, approvedWorkerSource);
 }
 
-function api(token) {
+export function api(token, fetchImpl = fetch) {
   assert.match(token ?? '', /^[!-~]{21,8192}$/u);
   return async (path, { method = 'GET', body, rawResponse = false } = {}) => {
-    const response = await fetch(`https://api.supabase.com/v1/projects/${stagingTarget}/${path}`, {
+    if (rawResponse) {
+      assert.equal(path, 'functions/business-operations-worker/body');
+      assert.equal(method, 'GET');
+      assert.equal(body, undefined);
+    }
+    const response = await fetchImpl(`https://api.supabase.com/v1/projects/${stagingTarget}/${path}`, {
       method, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, Accept: rawResponse ? 'multipart/form-data' : 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!response.ok) {

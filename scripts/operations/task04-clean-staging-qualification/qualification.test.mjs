@@ -6,10 +6,28 @@ import test from 'node:test';
 import { readRetainedArchive,retainedArchive } from './archive.mjs';
 import { approvedBusinessSource,attestBusinessCandidate,businessCandidateMetadata,sourceGraphDigest,verifyBusinessBundle } from './candidate.mjs';
 import { fxFenceLedgerDigest, prepareFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
-import { attestWorkerGeneration,businessDeploymentArguments,preflightBusiness,summarizeJournal,verifyApproval,workerDeployments } from './run.mjs';
+import { api,attestWorkerGeneration,businessDeploymentArguments,preflightBusiness,summarizeJournal,verifyApproval,workerDeployments } from './run.mjs';
 import { checkReview } from './review.mjs';
 
 const approval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
+
+test('the protected Management transport requests multipart only for the exact Business source readback', async () => {
+  const requests = [];
+  const bundle = new Response('source', {headers:{'Content-Type':'multipart/form-data; boundary=test'}});
+  const request = api('test-management-token-for-clean-staging', async (url, options) => {
+    requests.push({url, method:options.method, accept:options.headers.Accept});
+    return url.endsWith('/body') ? bundle : Response.json({version:14});
+  });
+  const path = 'functions/business-operations-worker';
+  assert.deepEqual(await request(path),{version:14});
+  assert.equal(await request(`${path}/body`,{rawResponse:true}),bundle);
+  await assert.rejects(request('functions/banking-fx-orchestrator/body',{rawResponse:true}));
+  await assert.rejects(request(`${path}/body`,{rawResponse:true,method:'POST'}));
+  assert.deepEqual(requests,[
+    {url:`https://api.supabase.com/v1/projects/${stagingTarget}/${path}`,method:'GET',accept:'application/json'},
+    {url:`https://api.supabase.com/v1/projects/${stagingTarget}/${path}/body`,method:'GET',accept:'multipart/form-data'},
+  ]);
+});
 
 test('the protected staged scheduler rejects the wrong target, ref, review, or source', () => {
   const head = 'a'.repeat(40);
@@ -64,7 +82,7 @@ test('the retry admits only the exact prior failed-run archive and proves it sur
   assert.doesNotMatch(readRetainedArchive(),/\b(?:insert|update|delete)\b/iu);
 });
 
-test('the protected deployment command fixes one Business slug and the clean project', () => {
+test('the deployment command fixes the Business slug and the protected retry attests the staged bundle first', () => {
   assert.deepEqual(businessDeploymentArguments('/reviewed-checkout',stagingTarget),[
     'functions','deploy','business-operations-worker','--project-ref',stagingTarget,
     '--workdir','/reviewed-checkout/backend','--use-api','--no-verify-jwt','--yes',
@@ -74,9 +92,11 @@ test('the protected deployment command fixes one Business slug and the clean pro
   assert.match(workflow,/environment: staging/u);
   assert.match(workflow,/group: econovaria-task03-clean-staging/u);
   assert.match(workflow,/if: always\(\) && steps\.approval\.outputs\.reviewed_head == github\.sha/u);
-  const deploy = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs deploy');
-  assert.ok(deploy > workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/review.mjs'));
-  assert.ok(deploy < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs | tee'));
+  const hold = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs hold');
+  const review = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/review.mjs');
+  assert.ok(review >= 0 && hold > review);
+  assert.ok(hold < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs | tee'));
+  assert.doesNotMatch(workflow,/run\.mjs deploy\b/u);
 });
 
 test('the native approval is from the named staging reviewer and pins the exact operation', async () => {

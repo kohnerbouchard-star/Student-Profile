@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/operations/task04-clean-staging-qualification/run.mjs deploy
+          node scripts/operations/task04-clean-staging-qualification/run.mjs hold
           node scripts/operations/task04-clean-staging-qualification/run.mjs | tee "$RUNNER_TEMP/task04-clean-staging-receipt.json"
       - name: Recover any incomplete staging teardown
         if: always() && steps.approval.outputs.reviewed_head == github.sha

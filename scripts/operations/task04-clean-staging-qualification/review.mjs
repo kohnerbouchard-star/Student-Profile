@@ -16,6 +16,10 @@ const allowedPaths = [
   ...['approval.json','archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','review.mjs','run.mjs']
     .map(file => `${scope}/${file}`),
 ].sort();
+const previousWorkerOperation = '406420a29902860c5f7cb88f74c138fe45d4365d';
+const reviewedOperationsBase = '52225d81bbd00ddef58574f551a8beac35f8be85';
+const readbackRetryPaths = ['.github/workflows/task04-protected-clean-staging.yml',
+  ...['approval.json','qualification.test.mjs','review.mjs','run.mjs'].map(file => `${scope}/${file}`)].sort();
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(cwd,...args) {
@@ -43,7 +47,8 @@ function checkInputs(approved, environment) {
     assert.match(approved.businessCandidate.ezbrDigest,/^[0-9a-f]{64}$/u);
     assert.notEqual(approved.businessCandidate.ezbrDigest,approved.workers[0].ezbrDigest);
   }
-  assert.match(approved.operationsBase ?? '',/^[0-9a-f]{40}$/u);
+  assert.equal(approved.operationsBase,previousWorkerOperation);
+  assert.equal(approved.reviewedOperationsBase,reviewedOperationsBase);
   assert.deepEqual(Object.keys(approved.qualificationFiles).sort(),['archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','run.mjs']);
   for (const [file, expected] of Object.entries(approved.qualificationFiles)) {
     assert.equal(sha256(readFileSync(resolve(root,scope,file))),expected,`Qualification bytes changed for ${file}`);
@@ -85,7 +90,8 @@ function checkPush(approved, environment, event) {
   assert.equal(event.after,head);
   assert.equal(event.before,approved.operationsBase);
   assert.equal(event.before,git(root,'show','-s','--format=%P',head));
-  assert.deepEqual(git(root,'diff','--name-only',approved.operationsBase,head).split('\n').sort(),allowedPaths);
+  assert.deepEqual(git(root,'diff','--name-only',reviewedOperationsBase,previousWorkerOperation).split('\n').sort(),allowedPaths);
+  assert.deepEqual(git(root,'diff','--name-only',previousWorkerOperation,head).split('\n').sort(),readbackRetryPaths);
   assert.equal(git(root,'status','--porcelain','--untracked-files=all'),'');
   return head;
 }

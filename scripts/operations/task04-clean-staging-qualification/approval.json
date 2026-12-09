@@ -9,7 +9,7 @@
     "id": 18428073637
   },
   "operationsRef": "refs/heads/chore/staging-suffix-permission-preflight-20261126",
-  "operationsBase": "52225d81bbd00ddef58574f551a8beac35f8be85",
+  "operationsBase": "406420a29902860c5f7cb88f74c138fe45d4365d",
   "projectRef": "hyagywlfurjjscsfxhkr",
   "workerSource": "8e9806df05d15f5032c779a21d0e7dcf39d81916",
   "pullRequest": 1109,
@@ -37,12 +37,13 @@
     "archive.mjs": "3cbde25430ed9df33e0a5dceea6deb74bf373aa735c323ed4edbc5f1ea68ebe4",
     "candidate.mjs": "6e127028d9e217fa0870bf687b9f4d861e7e014d2316c2a048f6af269668767f",
     "fixture.mjs": "3f6be677854945060023994ff857ed3015e216f7b8ab1211d2d5387dc3d43f82",
-    "qualification.test.mjs": "58272ccd798a256468013cb0757979ff04fd89c4fa1759dd2be1f91ae5714cdf",
-    "run.mjs": "753688ba0b4a785a79df7afc21f07dac0b97c31c82d3a20303002fc0413e7aa0"
+    "qualification.test.mjs": "b0418a64d49fc96ff49bfb2501ccda3df04854f1321b97f0b7f198dec5b6e420",
+    "run.mjs": "8f259d4a7fbeec7d7eb795792ec6c97a55b4fa3e6d360e244404327e2fdac25b"
   },
   "businessCandidate": {
     "version": 14,
-    "sourceGraphSha256": "959678f34bbe7f281b6de1838e97b54721c143fc0c98fcd0921d24625e397c0a"
+    "sourceGraphSha256": "959678f34bbe7f281b6de1838e97b54721c143fc0c98fcd0921d24625e397c0a",
+    "ezbrDigest": "975ba83e9a44f7f4fefb693116a78704a98f6f6d2552534573ab470a3ae9c7fd"
   },
   "retainedArchive": {
     "runId": "48019203784",
@@ -50,5 +51,6 @@
     "createdAt": "2026-12-08T08:25:20.565358Z",
     "archivedAt": "2026-12-08T09:01:09.626714Z",
     "dueAt": "2026-12-08T09:00:00Z"
-  }
+  },
+  "reviewedOperationsBase": "52225d81bbd00ddef58574f551a8beac35f8be85"
 }
