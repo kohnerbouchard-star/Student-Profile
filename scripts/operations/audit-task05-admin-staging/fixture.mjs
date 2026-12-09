@@ -237,11 +237,11 @@ function unconfigured(data, code) {
  * executeSql(sql, readOnly) returns Management row arrays, executing each packet atomically.
  * browser is a fresh Playwright browser. The function does no screenshots, traces or credential logging.
  */
-export async function qualifyAdminNotificationsStaging({runId, candidate, preview, adminEdge, deployAdminEdge, beforeAppAccess, executeSql,
+export async function qualifyAdminNotificationsStaging({runId, candidate, preview, adminEdge, attestAdminEdge, beforeAppAccess, executeSql,
   serviceKey, previewAccess, vercelBypass, browser, fetchImpl = globalThis.fetch}) {
   const origin = checkPreview(candidate, preview);
   const access = checkPreviewAccess(origin, previewAccess ?? {automationBypass: vercelBypass});
-  requireThat(Boolean(adminEdge) !== (typeof deployAdminEdge === 'function'), 'edge-inputs');
+  requireThat(Boolean(adminEdge) !== (typeof attestAdminEdge === 'function'), 'edge-inputs');
   if (adminEdge) checkAdminEdge(candidate, adminEdge);
   requireThat(validServiceKey(serviceKey) && typeof executeSql === 'function' &&
     typeof browser?.newContext === 'function' && typeof fetchImpl === 'function', 'protected-inputs');
@@ -283,7 +283,7 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
     for (const check of dbChecks) requireThat(db?.[check] === true, `clean-db-${check.replaceAll('_','-')}`);
     requireThat(db.existing === false, 'clean-db-auth-collision');
 
-    if (deployAdminEdge) {
+    if (attestAdminEdge) {
       checkpoint = 'staging-auth-key';
       const authPreflight = await authRequest('GET', `/${fixture.unownedGameId}`);
       const denied = await authPreflight.json().catch(() => null);
@@ -313,9 +313,9 @@ export async function qualifyAdminNotificationsStaging({runId, candidate, previe
       return config?.environment === 'staging' && config.projectRef === ref && config.apiTransport === 'same-origin-bff';
     }, cleanStagingProject), 'browser-runtime');
 
-    if (deployAdminEdge) {
-      checkpoint = 'reviewed-edge-deploy';
-      adminEdge = await deployAdminEdge();
+    if (attestAdminEdge) {
+      checkpoint = 'reviewed-edge-readback';
+      adminEdge = await attestAdminEdge();
       checkAdminEdge(candidate, adminEdge);
     }
 

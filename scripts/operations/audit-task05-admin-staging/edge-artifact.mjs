@@ -15,7 +15,7 @@ export function reviewedEdgeSource(checkout, commit, slug) {
   assert.ok(approvedRoots.has(slug),'Unreviewed Edge root.');
   assert.match(commit,/^[0-9a-f]{40}$/u);
   const paths = graphs[slug];
-  assert.equal(paths.length,slug === 'admin-api' ? 155 : 29);
+  assert.equal(paths.length,slug === 'admin-api' ? 156 : 29);
   assert.equal(new Set(paths).size,paths.length);
   return new Map(paths.map(path => {
     assert.match(path,/^backend\/(?:src|supabase\/functions)\/[-A-Za-z0-9_./]+$/u);

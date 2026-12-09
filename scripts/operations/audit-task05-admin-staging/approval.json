@@ -2,13 +2,13 @@
   "scope": "clean-staging-admin-notifications-runtime-only",
   "projectRef": "hyagywlfurjjscsfxhkr",
   "pullRequest": 1108,
-  "operationsBase": "fcdb85c5dddb574c502d08abb92220a42cfd944f",
+  "operationsBase": "601e2098fbef9688301ca8e10abc380a50446648",
   "candidate": "ffacc0324dd9396b5a35632ea0b4cc1bf204d35a",
   "slug": "admin-api",
   "jwtVerification": true,
   "functionId": "4a45fdc4-1769-4fce-b632-38c4c458453a",
-  "previousVersion": 19,
-  "previousBundleSha256": "d274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08",
+  "previousVersion": 24,
+  "previousBundleSha256": "129ee6e7534b4766c56e26e286ea761897f87facb019c94b7e373b328688740f",
   "adminSourceTree": "841255331ca2962b21289d016d87da5ae77354f1",
   "dashboardSourceSha256": "5d89f4e772284e44e09e3d067f2c1697cee0f29947675774484a6e0f1e09757a",
   "lockfileSha256": "a76a38c7b273f74cdb4890c4503ac06dd5f829312db202e19ef0a9f1ec054247",
@@ -24,7 +24,7 @@
     "slug": "staff-mfa-api",
     "jwtVerification": true,
     "functionId": "68260bc5-d3d6-4b9e-b34b-e091bcfdceff",
-    "previousVersion": 19,
+    "previousVersion": 23,
     "previousBundleSha256": "9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9"
   },
   "preview": {
@@ -35,7 +35,7 @@
     "origin": "https://econovaria-staging-clean-54i596pxi-econovaria.vercel.app",
     "servedArtifactSha256": "e620ee449ba527dfcc30d86f2edca4c92b317173cda6124daac578939e059e0a"
   },
-  "adminSourceGraphSha256": "2af8cfe8f369bb2fd80961fdac0368be83c5c1ac4919041f79477c1b836e7f75",
+  "adminSourceGraphSha256": "da627c8cf51aba9e676ffb254bffbe812f29e66bd0a81a4fd20347ca23fb6a40",
   "webSession": {
     "pullRequest": 1117,
     "candidate": "ef090660d5538a7bd5566e487c01ed8d55130077",
@@ -43,8 +43,8 @@
     "slug": "web-session-api",
     "jwtVerification": false,
     "functionId": "4d62b497-0e53-4bad-adb8-dd2c68710f16",
-    "previousVersion": 19,
-    "previousBundleSha256": "a06433b0181792d3f9142d3b1f27234230a3b7a62059b5f6fa9c3af85b60a11d",
+    "previousVersion": 24,
+    "previousBundleSha256": "78467d395470247279fa4f505797bb20fc4102e03b815711e5b07fc342000120",
     "sourceGraphSha256": "ea27f87d0613cb80493d656c41d0f426398c040552a15d0f0c8820a238519838"
   }
 }

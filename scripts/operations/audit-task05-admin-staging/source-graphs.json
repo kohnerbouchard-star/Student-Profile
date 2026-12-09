@@ -8,6 +8,7 @@
     "backend/src/domains/attendance/infrastructure/supabaseAttendanceRewardReadRepository.ts",
     "backend/src/domains/auth/application/staffGameSessionBootstrap.ts",
     "backend/src/domains/auth/infrastructure/supabaseStaffGameSessionBootstrapRepository.ts",
+    "backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts",
     "backend/src/domains/contracts/api/contractRoutePaths.ts",
     "backend/src/domains/contracts/api/staffContractHttpHandler.ts",
     "backend/src/domains/contracts/api/staffContractProgressHttpHandler.ts",

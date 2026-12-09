@@ -22,15 +22,15 @@ const ref = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const candidate = 'ffacc0324dd9396b5a35632ea0b4cc1bf204d35a';
 const prefix = 'scripts/operations/audit-task05-admin-staging';
 const reviewedFunctionId = '4a45fdc4-1769-4fce-b632-38c4c458453a';
-const priorAdminBundle = 'd274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08';
+const priorAdminBundle = '129ee6e7534b4766c56e26e286ea761897f87facb019c94b7e373b328688740f';
 const reviewedWebFunctionId = '4d62b497-0e53-4bad-adb8-dd2c68710f16';
-const priorWebBundle = 'a06433b0181792d3f9142d3b1f27234230a3b7a62059b5f6fa9c3af85b60a11d';
+const priorWebBundle = '78467d395470247279fa4f505797bb20fc4102e03b815711e5b07fc342000120';
 const reviewedMfaFunctionId = '68260bc5-d3d6-4b9e-b34b-e091bcfdceff';
 const priorMfaBundle = '9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9';
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
 const previewOrigin = 'https://econovaria-staging-clean-54i596pxi-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','prerequisite-lease.mjs','qualification.test.mjs','run.mjs']
+  ...['approval.json','edge-artifact.mjs','fixture.mjs','qualification.test.mjs','run.mjs','source-graphs.json']
     .map(name => `${prefix}/${name}`)].sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
@@ -300,20 +300,7 @@ function stagingOriginLease(head, management) {
   });
 }
 
-function deployReviewedEdge(slug,checkout,token) {
-  assert.ok((slug === 'admin-api' && checkout === source) || (slug === 'web-session-api' && checkout === webSource));
-  try {
-    const options = {cwd:checkout,env:{
-      PATH:process.env.PATH, SUPABASE_ACCESS_TOKEN:token, SUPABASE_TELEMETRY_DISABLED:'1',
-    },stdio:['ignore','pipe','pipe'],timeout:150_000,maxBuffer:1_000_000};
-    assert.equal(execFileSync('supabase',['--version'],options).toString().trim(),'2.109.1');
-    const command = ['functions','deploy',slug,'--project-ref',cleanStagingProject,'--workdir','backend','--use-api','--yes'];
-    if (slug === 'web-session-api') command.push('--no-verify-jwt');
-    execFileSync('supabase',command,options);
-  } catch { throw new Error(`The reviewed clean staging ${slug} deployment failed.`); }
-}
-
-async function deployAndQualify(head) {
+async function qualifyExistingArtifacts(head) {
   assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);
   assert.ok(!process.env.GH_TOKEN);
   receiptAllowed = true;
@@ -387,16 +374,14 @@ async function deployAndQualify(head) {
         }
         await exact(prerequisiteState);
         console.log(JSON.stringify({phase,temporarySettings:leasedNames}));
-        phase = 'reviewed-web-session-prerequisite-deploy';
-        deployReviewedEdge('web-session-api',webSource,token);
-        const candidateWeb = await webGenerations.transition(prerequisiteState.web,prerequisiteState.web.version + 1,false);
+        const candidateWeb = prerequisiteState.web;
         phase = 'reviewed-web-session-source-readback';
         const proof = await attestEdgeSource({management,generations:webGenerations,expected:candidateWeb,checkout:webSource,
           commit:approval.webSession.candidate,slug:'web-session-api',sourceDigest:approval.webSession.sourceGraphSha256});
         confirmedWebDeployment = {projectRef:cleanStagingProject,functionSlug:'web-session-api',sourceCommit:approval.webSession.candidate,
           functionId:reviewedWebFunctionId,servedBundleSha256:candidateWeb.bundleSha256,version:candidateWeb.version,...proof};
         console.log(JSON.stringify({phase,...confirmedWebDeployment}));
-        const beforeOrigin = {...prerequisiteState,web:candidateWeb};
+        const beforeOrigin = prerequisiteState;
         await exact(beforeOrigin);
         phase = 'temporary-preview-origin';
         try { await originLease.enable(); }
@@ -404,15 +389,13 @@ async function deployAndQualify(head) {
         phase = 'temporary-origin-generations';
         originLeaseState = await settingsRollout(beforeOrigin);
       },
-      deployAdminEdge: async () => {
-        phase = 'reviewed-admin-api-deploy';
-        await exact(originLeaseState);
-        deployReviewedEdge('admin-api',source,token);
-        const after = await generations.transition(originLeaseState.admin,originLeaseState.admin.version + 1,false);
+      attestAdminEdge: async () => {
         phase = 'reviewed-admin-api-source-readback';
+        await exact(originLeaseState);
+        const after = originLeaseState.admin;
         const proof = await attestEdgeSource({management,generations,expected:after,checkout:source,commit:candidate,
           slug:'admin-api',sourceDigest:approval.adminSourceGraphSha256});
-        servingState = {...originLeaseState,admin:after};
+        servingState = originLeaseState;
         await exact(servingState);
         confirmedDeployment = {projectRef:cleanStagingProject, functionSlug:'admin-api',sourceCommit:candidate,
           functionId:reviewedFunctionId, servedBundleSha256:after.bundleSha256,version:after.version,...proof};
@@ -468,7 +451,7 @@ async function main() {
   if (command === 'review') {
     phase = 'review';
     await verifyReview(head);
-  } else if (command === 'qualify') emit(await deployAndQualify(head));
+  } else if (command === 'qualify') emit(await qualifyExistingArtifacts(head));
   else {
     phase = 'stage-runtime-settings-recovery';
     assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);

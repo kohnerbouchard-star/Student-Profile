@@ -32,7 +32,7 @@ function sourceResponse(rows) {
 
 test('full exact Admin and web-session source graphs match the reviewed checked-out commits', async () => {
   const inputs = [
-    ['admin-api',approval.candidate,approval.adminSourceGraphSha256,155,
+    ['admin-api',approval.candidate,approval.adminSourceGraphSha256,156,
       process.env.TASK05_ADMIN_TEST_CHECKOUT ?? resolve(root,'../reviewed-admin-source')],
     ['web-session-api',approval.webSession.candidate,approval.webSession.sourceGraphSha256,29,
       process.env.TASK05_WEB_TEST_CHECKOUT ?? resolve(root,'../reviewed-web-session-source')],
@@ -47,6 +47,16 @@ test('full exact Admin and web-session source graphs match the reviewed checked-
     const [, ...omitted] = files;
     for (const rows of [changed,omitted,[...files,[path,bytes]],[...files,['backend/src/unreviewed.ts',bytes]]]) {
       await assert.rejects(verifyEdgeSource(sourceResponse(rows),files,checkout,slug),/source graph differed/u);
+    }
+    if (slug === 'admin-api') {
+      const campaignContract = 'backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts';
+      const campaignBytes = files.get(campaignContract);
+      assert.ok(campaignBytes);
+      const legacyGraph = new Map(files);
+      legacyGraph.delete(campaignContract);
+      await assert.rejects(verifyEdgeSource(sourceResponse(legacyGraph),files,checkout,slug),/source graph differed/u);
+      const changedCampaign = new Map(files).set(campaignContract,Buffer.concat([campaignBytes,Buffer.from('\n')]));
+      await assert.rejects(verifyEdgeSource(sourceResponse(changedCampaign),files,checkout,slug),/source graph differed/u);
     }
   }
   assert.throws(() => reviewedEdgeSource(root,approval.candidate,'banking-fx-orchestrator'),/Unreviewed Edge root/u);

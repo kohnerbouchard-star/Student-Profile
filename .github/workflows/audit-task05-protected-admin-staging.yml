@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   admin-notifications:
-    name: Deploy the reviewed Admin roots and verify the protected staging dashboard
+    name: Verify the reviewed Admin roots and the protected staging dashboard
     if: >-
       github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
       github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
@@ -48,9 +48,6 @@ jobs:
         with:
           node-version: '22.23.1'
           package-manager-cache: false
-      - uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
-        with:
-          version: 2.109.1
       - name: Check the protected staging approval and both exact source roots
         id: approval
         env:
@@ -64,7 +61,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
-      - name: Deploy and attest both exact Admin roots, then qualify real staged sign-in
+      - name: Verify both deployed Admin roots, then qualify real staged sign-in
         if: steps.approval.outputs.reviewed_head == github.sha
         env:
           AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
