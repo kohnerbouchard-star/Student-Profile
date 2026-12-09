@@ -148,6 +148,55 @@ Deno.test("business operations repository preserves bigint period identity as te
   assertEquals(claims[0].periodNumber, "9223372036854775806");
 });
 
+Deno.test("a PostgreSQL deadlock retries the same leased Business close once", async () => {
+  const client = new FakeRpcClient([
+    failed("deadlock detected", "40P01"),
+    ok([{
+      close_receipt_key: RECEIPT_KEY,
+      business_key: BUSINESS_KEY,
+      payroll_period_key: "payroll:7",
+      replayed: false,
+    }]),
+  ]);
+  const repository = new SupabaseBusinessOperationsRepository(client);
+
+  const closed = await repository.closeClaimedOperatingPeriod({
+    claim: mappedClaim(),
+    idempotencyKey: `business-period-close:${CLAIM_KEY}`,
+  });
+
+  assertEquals(closed.closeReceiptKey, RECEIPT_KEY);
+  assertEquals(client.calls.length, 2);
+  assertEquals(client.calls[0], client.calls[1]);
+});
+
+Deno.test("a second deadlock or an expired lease returns to Business worker recovery", async () => {
+  const close = {
+    claim: mappedClaim(),
+    idempotencyKey: `business-period-close:${CLAIM_KEY}`,
+  };
+  const deadlock = failed("deadlock detected", "40P01");
+  const busyClient = new FakeRpcClient([deadlock, deadlock]);
+  await assertRejectsCode(
+    () =>
+      new SupabaseBusinessOperationsRepository(busyClient)
+        .closeClaimedOperatingPeriod(close),
+    "business_operating_period_close_failed",
+  );
+  assertEquals(busyClient.calls.length, 2);
+
+  const expiredClient = new FakeRpcClient([
+    failed("BUSINESS_OPERATING_PERIOD_LEASE_EXPIRED"),
+  ]);
+  await assertRejectsCode(
+    () =>
+      new SupabaseBusinessOperationsRepository(expiredClient)
+        .closeClaimedOperatingPeriod(close),
+    "business_operating_period_lease_expired",
+  );
+  assertEquals(expiredClient.calls.length, 1);
+});
+
 Deno.test("business operations repository rejects malformed or plural command results", async () => {
   const malformedRecovery = new SupabaseBusinessOperationsRepository(
     new FakeRpcClient([ok([{ ...recoveryRow(), recovered: "true" }])]),

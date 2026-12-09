@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "owner": "econovaria-operations-external-scheduler-v1",
+  "timezone": "UTC",
+  "timeoutMs": 45000,
+  "jobs": {
+    "business-operating-periods": {
+      "cron": "* * * * *",
+      "functionSlug": "business-operations-worker",
+      "receiptCounts": ["recoveryScannedCount", "recoveredCount", "taxRecoveryScannedCount", "taxRecoveredCount", "claimedCount", "closedCount", "replayedCount", "failedCount", "releasedCount", "releaseFailedCount"]
+    },
+    "standard-fx-settlement": {
+      "cron": "* * * * *",
+      "functionSlug": "banking-fx-orchestrator",
+      "receiptCounts": ["claimedCount", "appliedCount", "replayedCount", "terminalFailedCount", "retryableFailedCount", "failureRecordFailedCount", "failedCount"]
+    }
+  }
+}
