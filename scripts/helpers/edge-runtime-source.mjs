@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 // Unknown files retain ordinary readFileSync behavior. Assertions remain unchanged.
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const extractedModules = {
+  "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts": [
+    "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts"
+  ],
+  "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts": [
+    "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts"
+  ],
   "backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts": [
     "backend/src/domains/players/contracts/playerWorldBankingCapabilityEndpoints.ts",
     "backend/src/domains/players/contracts/playerBusinessCapabilityEndpoints.ts",
@@ -18,6 +24,7 @@ const extractedModules = {
     "backend/supabase/functions/classroom-api/dispatchPlayerWorldRoutes.ts",
     "backend/supabase/functions/classroom-api/classroomClients.ts",
     "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts",
+    "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts",
     "backend/supabase/functions/classroom-api/dispatchStaffRoutes.ts"
   ],
   "backend/supabase/functions/admin-api/readModels.ts": [
@@ -79,7 +86,8 @@ const extractedModules = {
   ],
   "backend/supabase/functions/player-api/runtime.ts": [
     "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts",
-    "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts"
+    "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts",
+    "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts"
   ],
   "backend/supabase/functions/stripe-license-webhook/index.ts": [
     "backend/supabase/functions/stripe-license-webhook/stripeCheckoutValidation.ts",
