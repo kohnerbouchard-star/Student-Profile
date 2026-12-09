@@ -43,6 +43,7 @@
       "ops/staging-recovery-preflight-20261126": false,
       "phase15/final-certification-repair": false,
       "feat/audit-20261208-02-crafting-progression": false,
+      "fix/audit-20261208-05-campaign-effects": false,
       "fix/audit-20261208-05-admin-notifications": false
     }
   },

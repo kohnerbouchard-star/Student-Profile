@@ -649,6 +649,11 @@ async function verifyWorldMigratedBoundary(page, fixture, runId) {
   assert.deepEqual(await links.evaluateAll((nodes) => nodes.map((node) => [node.textContent.trim(), node.getAttribute("href")])),
     sections.map(([label, id]) => [label, `#${id}`]));
   for (const [, id] of sections) assert.equal(await world.locator(`[id="${id}"]`).count(), 1);
+  const effects = world.locator("#world-effects");
+  const unavailableEffect = effects.getByRole("row", { name: /Create Contract/i });
+  await unavailableEffect.getByText("Campaign Contract creation is unavailable.", { exact: true }).waitFor({ state: "visible" });
+  assert.equal(await unavailableEffect.getByRole("button", { name: "Recover", exact: true }).count(), 0);
+  await effects.getByRole("row", { name: /Publish News/i }).getByRole("button", { name: "Recover", exact: true }).waitFor({ state: "visible" });
   assert.equal(await world.getByRole("link").count(), sections.length, "World exposed a non-section destination");
   const reads = fixture.requestsFor(runId).filter((request) => request.pathname.includes("/world/"));
   assert.deepEqual(reads.map((request) => request.pathname + request.search).sort(),
