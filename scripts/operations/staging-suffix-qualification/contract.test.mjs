@@ -99,6 +99,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['feat/audit-20261208-02-crafting-progression']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-03-manufacturing']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-campaign-effects']=false;
+ expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-api-metadata']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
  expected.git.deploymentEnabled['chore/staging-audit-player-dispatch-20261209']=false;
