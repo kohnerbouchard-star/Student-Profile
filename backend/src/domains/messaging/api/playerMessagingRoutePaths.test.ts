@@ -63,6 +63,7 @@ Deno.test("both messaging route families preserve supported Player and retained 
       readPlayerMessageThreadLifecycleRoutePath(`${prefix}/players/me/messages/policy`),
       { kind: "policy" },
     );
+    assertEquals(readPlayerMessageThreadLifecycleRoutePath(`${prefix}/players/me/messages/friends`), { kind: "friends" });
     assertEquals(
       readPlayerMessageThreadLifecycleRoutePath(`${prefix}/players/me/messages/threads`),
       { kind: "createThread" },
