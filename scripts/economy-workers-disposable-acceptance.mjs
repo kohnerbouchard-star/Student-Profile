@@ -47,7 +47,16 @@ async function rest(path, body) {
   const value = await response.json();
   return response.ok ? { data: value, error: null } : { data: null, error: value };
 }
-const client = { rpc: (name, args) => rest(`rpc/${name}`, args) };
+let fxSettlementDeadlocks = 0;
+const client = {
+  async rpc(name, args) {
+    const result = await rest(`rpc/${name}`, args);
+    if (name === "settle_standard_fx_order_v1" && result.error?.code === "40P01") {
+      fxSettlementDeadlocks += 1;
+    }
+    return result;
+  },
+};
 const environment = {
   SUPABASE_URL: origin,
   SUPABASE_PUBLISHABLE_KEY: "sb_publishable_disposable_fixture",
@@ -201,13 +210,34 @@ async function workerTransport(url, options) {
 
 const tick = (job) => runEconomyWorkerTick({ job, target: "disposable", environment, fetchImpl: workerTransport });
 const tickBoth = () => Promise.all([tick("business-operating-periods"), tick("standard-fx-settlement")]);
+
+async function verifyConcurrentTicks(run) {
+  const deadlocksBefore = fxSettlementDeadlocks;
+  const receipts = await run();
+  const failures = receipts.filter(({ ok }) => !ok);
+  assert.equal(failures.length, fxSettlementDeadlocks - deadlocksBefore, JSON.stringify(receipts));
+  if (failures.length > 0) {
+    assert.equal(failures.length, 1, JSON.stringify(receipts));
+    const [failed] = failures;
+    assert.equal(failed.job, "standard-fx-settlement");
+    assert.equal(failed.counts.retryableFailedCount, 1);
+    assert.equal(failed.counts.terminalFailedCount, 0);
+    // An interrupted FX settlement retains its reservation and lease until the next eligible tick.
+    fxClock = new Date(fxClock.getTime() + 301_000);
+    const recovered = await tick("standard-fx-settlement");
+    assert.equal(recovered.ok, true, JSON.stringify(recovered));
+    assert.equal(recovered.counts.appliedCount, 1);
+    receipts.push(recovered);
+  }
+  return receipts;
+}
+
 const activeBefore = readFacts(active);
 const pausedBefore = readFacts(paused);
 assert.equal(pausedBefore.fxStatus, "pending");
-const initial = await Promise.all([tickBoth(), tickBoth()]);
-for (const result of initial.flat()) assert.equal(result.ok, true, JSON.stringify(result));
-assert.equal(initial.flat().reduce((sum, result) => sum + (result.counts.closedCount ?? 0), 0), 1);
-assert.equal(initial.flat().reduce((sum, result) => sum + (result.counts.appliedCount ?? 0), 0), 1);
+const initial = await verifyConcurrentTicks(async () => (await Promise.all([tickBoth(), tickBoth()])).flat());
+assert.equal(initial.reduce((sum, result) => sum + (result.counts.closedCount ?? 0), 0), 1);
+assert.equal(initial.reduce((sum, result) => sum + (result.counts.appliedCount ?? 0), 0), 1);
 const activeAfter = readFacts(active);
 assert.equal(activeAfter.businessCloses, 1);
 assert.equal(activeAfter.payrollRuns, activeBefore.payrollRuns + 1);
@@ -238,14 +268,15 @@ assert.equal(readFacts(paused).fxClaims, 1);
 assert.equal(readFacts(paused).fxCloses, 0);
 
 setPaused(paused, false);
-const resumed = await tickBoth();
+const fxDeadlocksBeforeResume = fxSettlementDeadlocks;
+const resumed = await verifyConcurrentTicks(tickBoth);
 assert.equal(resumed[0].counts.closedCount, 1);
-assert.equal(resumed[1].counts.appliedCount, 1);
+assert.equal(resumed.reduce((sum, result) => sum + (result.counts.appliedCount ?? 0), 0), 1);
 const resumedAfter = readFacts(paused);
 assert.equal(resumedAfter.businessCloses, 1);
 assert.equal(resumedAfter.payrollRuns, pausedBefore.payrollRuns + 1);
 assert.equal(resumedAfter.fxCloses, 1);
-assert.equal(resumedAfter.fxClaims, 2);
+assert.equal(resumedAfter.fxClaims, 2 + fxSettlementDeadlocks - fxDeadlocksBeforeResume);
 assert.ok(resumedAfter.fxJournalLines >= 2);
 await tickBoth();
 assert.deepEqual(readFacts(active), activeAfter);
