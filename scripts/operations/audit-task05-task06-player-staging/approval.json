@@ -1,21 +1,21 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "scope": "clean-staging-player-metadata-dispatch-runtime-only",
   "projectRef": "hyagywlfurjjscsfxhkr",
-  "operationsBase": "0c69662d4a5308aa59cc1d08284c029bbe5c0abe",
-  "main": "1223f242186b775aef17d10964957595280842f5",
-  "currentMain": "2d01d7c19e6897fff610bfce2c4bb7c5820ee5eb",
-  "candidate": "faad22ef9e4249ba975176df825fca6d65d11346",
-  "candidateTree": "b7f0aa6770af252c236327782f83b33e5ba31d8a",
+  "operationsBase": "d46a051deff57597dd340ab41b0a2364a400b231",
+  "main": "fd0a42905161c0a050ae6828a2afcbab0cd44309",
+  "currentMain": "fd0a42905161c0a050ae6828a2afcbab0cd44309",
+  "candidate": "0a9c6fa118dfbc3854aa3b4e837cbb3c2f83fea0",
+  "candidateTree": "5239ec10dac68864eeadc6fa0393e141c47b26ab",
   "candidateRef": "refs/heads/chore/staging-audit-player-campaign-20261209",
   "reviewedPullRequests": [
     {
       "number": 1106,
-      "sha": "ac67b94899ad663ef48f252471173cd402fd5538"
+      "sha": "7a2e9fbdd00e4b589cebf625ede61d81508722a2"
     },
     {
       "number": 1111,
-      "sha": "3ff6e4a600bf7a0f57eca1e894630f449cb5318a"
+      "sha": "d116e27516892233dc8bf958f491c6b0f1d3bb02"
     }
   ],
   "retainedArchive": {
@@ -29,18 +29,30 @@
   "previousRoots": [
     {
       "slug": "classroom-api",
+      "action": "attest",
       "id": "a8e98e03-2bbb-44db-baaa-9c8709a346ab",
-      "version": 9,
+      "version": 12,
       "verifyJwt": true,
-      "ezbrSha256": "63cf51ffb22e1e5d89f4cfa8530cb83039483bc05fa4c0e313aca44f3a35114b"
+      "artifactVersion": 10,
+      "ezbrSha256": "79e1aa0f1f5603455c24d72ae7256979669fef4d7c1a3693eb0ee0252c7a3b22",
+      "graph": {
+        "verifiedFiles": 380,
+        "sourceGraphSha256": "a31f9565b5848add0296254dd476baca9bdd14e9f47e7bb7e693bd289b1d5261"
+      }
     },
     {
       "slug": "player-api",
+      "action": "deploy",
       "id": "42a9913e-c2ad-4138-9729-dd5f5029bad5",
-      "version": 17,
+      "version": 19,
       "verifyJwt": false,
-      "ezbrSha256": "5976e7b2ca963a90b79e60e05704851c8392b8ca8600da7f428e0102f0a634c7"
+      "artifactVersion": 11,
+      "ezbrSha256": "5976e7b2ca963a90b79e60e05704851c8392b8ca8600da7f428e0102f0a634c7",
+      "graph": {
+        "verifiedFiles": 293,
+        "sourceGraphSha256": "6ddd19ff9bcb188f80bc829fb22e42b58653123360ecf8774191c055d038989c"
+      }
     }
   ],
-  "sourceBaseTree": "9f8b3369fc365cd860ba0f829835645904b35f1b"
+  "sourceBaseTree": "948bedc2e0535188d699cc3fd6c231d8320b11f0"
 }

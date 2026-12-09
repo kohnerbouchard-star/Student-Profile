@@ -17,15 +17,15 @@ const stageEnvironmentId = 18428073637;
 const workflow = 'Audit Tasks 05 and 06 Protected Player Staging';
 const scope = 'clean-staging-player-metadata-dispatch-runtime-only';
 const prefix = 'scripts/operations/audit-task05-task06-player-staging';
-const opsBase = '0c69662d4a5308aa59cc1d08284c029bbe5c0abe';
-const campaignBase = '1223f242186b775aef17d10964957595280842f5';
-const campaignBaseTree = '9f8b3369fc365cd860ba0f829835645904b35f1b';
+const opsBase = 'd46a051deff57597dd340ab41b0a2364a400b231';
+const reviewedMain = 'fd0a42905161c0a050ae6828a2afcbab0cd44309';
+const reviewedMainTree = '948bedc2e0535188d699cc3fd6c231d8320b11f0';
 const visibleRoots = ['classroom-api','player-api'];
 const shaPattern = /^[0-9a-f]{40}$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const approvedPaths = ['.github/workflows/audit-task05-task06-protected-player-staging.yml',
-  ...['approval.json','archive.mjs','body.mjs','fixture.mjs','qualification.test.mjs','run.mjs','worker-receipt.json']
+  ...['approval.json','body.mjs','fixture.mjs','qualification.test.mjs','run.mjs','task05-stage-player-capabilities.mjs']
     .map(name=>`${prefix}/${name}`)].sort();
 const metadataPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.test.ts',
@@ -68,9 +68,9 @@ function same(left,right) {
 }
 
 export function validateApproval(value) {
-  requireThat(value?.schemaVersion===3 && value.scope===scope && value.projectRef===playerStageTarget
-    && value.operationsBase===opsBase && value.main===campaignBase && value.sourceBaseTree===campaignBaseTree
-    && typeof value.currentMain==='string' && shaPattern.test(value.currentMain), 'APPROVAL_SCOPE_INVALID');
+  requireThat(value?.schemaVersion===4 && value.scope===scope && value.projectRef===playerStageTarget
+    && value.operationsBase===opsBase && value.main===reviewedMain && value.currentMain===reviewedMain
+    && value.sourceBaseTree===reviewedMainTree, 'APPROVAL_SCOPE_INVALID');
   requireThat(typeof value.candidate==='string' && shaPattern.test(value.candidate)
     && typeof value.candidateRef==='string' && /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9/._-]{4,120}$/u.test(value.candidateRef)
     && !value.candidateRef.includes('..') && !value.candidateRef.includes('//')
@@ -83,7 +83,10 @@ export function validateApproval(value) {
   requireThat(Array.isArray(value.previousRoots) && same(value.previousRoots.map(row=>row.slug),visibleRoots)
     && value.previousRoots.every(row=>typeof row.id==='string' && uuidPattern.test(row.id) && Number.isSafeInteger(row.version)
       && row.version>0 && typeof row.ezbrSha256==='string' && hashPattern.test(row.ezbrSha256)
-      && row.verifyJwt===(row.slug==='classroom-api')), 'APPROVAL_ROOTS_INVALID');
+      && Number.isSafeInteger(row.artifactVersion) && row.artifactVersion>0 && row.artifactVersion<=row.version
+      && row.verifyJwt===(row.slug==='classroom-api') && row.action===(row.slug==='classroom-api'?'attest':'deploy')
+      && Number.isSafeInteger(row.graph?.verifiedFiles) && row.graph.verifiedFiles>=250 && row.graph.verifiedFiles<=1000
+      && typeof row.graph.sourceGraphSha256==='string' && hashPattern.test(row.graph.sourceGraphSha256)), 'APPROVAL_ROOTS_INVALID');
   return value;
 }
 
@@ -109,10 +112,8 @@ export function assertCandidateSource({checkout,approval}) {
 }
 
 export function assertCurrentMainEquivalence({checkout,main,currentMain}) {
-  requireThat(main===campaignBase && typeof currentMain==='string' && shaPattern.test(currentMain), 'UPSTREAM_PINS_MISMATCH');
-  requireThat(git(checkout,'rev-parse',`${main}^{tree}`)===campaignBaseTree, 'CAMPAIGN_BASE_TREE_MISMATCH');
-  requireThat(git(checkout,'rev-parse',`${currentMain}^{tree}`)===campaignBaseTree, 'UPSTREAM_RUNTIME_SCOPE_CHANGED');
-  git(checkout,'merge-base','--is-ancestor',main,currentMain);
+  requireThat(main===reviewedMain && currentMain===reviewedMain, 'UPSTREAM_PINS_MISMATCH');
+  requireThat(git(checkout,'rev-parse',`${main}^{tree}`)===reviewedMainTree, 'UPSTREAM_RUNTIME_SCOPE_CHANGED');
 }
 
 function admit(approval) {
@@ -126,8 +127,8 @@ function admit(approval) {
   requireThat(event.repository?.id===repositoryId && event.repository?.owner?.id===ownerId
     && event.sender?.id===ownerId && event.sender?.type==='User' && event.ref===operationsRef
     && event.created===false && event.deleted===false && event.forced===false
-    && event.after===head && event.before===git(checkoutRoot,'show','-s','--format=%P',head)
-    && git(checkoutRoot,'merge-base',opsBase,head)===opsBase, 'OPERATIONS_EVENT_INVALID');
+    && event.after===head && event.before===opsBase && event.before===git(checkoutRoot,'show','-s','--format=%P',head),
+  'OPERATIONS_EVENT_INVALID');
   requireThat(same(git(checkoutRoot,'diff','--name-only',opsBase,head).split('\n').sort(),approvedPaths)
     && !git(checkoutRoot,'status','--porcelain','--untracked-files=all'), 'OPERATIONS_FILES_INVALID');
   assertCandidateSource({checkout:candidateCheckout,approval});
@@ -229,8 +230,51 @@ export async function getRootKeys(management) {
 function checkedRoot(record,expected) {
   requireThat(record?.status==='ACTIVE'&&record.slug===expected.slug&&record.id===expected.id
     && record.verify_jwt===expected.verifyJwt&&Number.isSafeInteger(record.version)
-    && typeof record.ezbr_sha256==='string'&&hashPattern.test(record.ezbr_sha256),'ROOT_IDENTITY_MISMATCH');
-  return {slug:record.slug,id:record.id,version:record.version,verifyJwt:record.verify_jwt,ezbrSha256:record.ezbr_sha256};
+    && typeof record.ezbr_sha256==='string'&&hashPattern.test(record.ezbr_sha256)
+    && record.import_map===true && typeof record.entrypoint_path==='string' && typeof record.import_map_path==='string',
+  'ROOT_IDENTITY_MISMATCH');
+  const rootDir=`/tmp/user_fn_${playerStageTarget}_${expected.id}_`;
+  const sourceDir=`/source/backend/supabase/functions/${expected.slug}`;
+  const entrypoint=record.entrypoint_path.replace(/^file:\/\//u,'');
+  const artifactVersion=Number(new RegExp(`^${rootDir}([1-9][0-9]*)${sourceDir}/index[.]ts$`,'u').exec(entrypoint)?.[1]);
+  requireThat(Number.isSafeInteger(artifactVersion)&&artifactVersion<=record.version
+    && record.import_map_path.replace(/^file:\/\//u,'')===`${rootDir}${artifactVersion}${sourceDir}/deno.json`,
+  'ROOT_ARTIFACT_PATH_MISMATCH');
+  return {slug:record.slug,id:record.id,version:record.version,verifyJwt:record.verify_jwt,
+    artifactVersion,ezbrSha256:record.ezbr_sha256};
+}
+
+function matchesRoot(observed,expected) {
+  return observed.version===expected.version && observed.artifactVersion===expected.artifactVersion
+    && observed.ezbrSha256===expected.ezbrSha256;
+}
+
+export async function attestAndDeployRoots({roots,management,checkout,deploy,onPhase,onVerified}) {
+  const [classroom,player]=roots;
+  const readRoot=async expected=>checkedRoot(await management(`functions/${expected.slug}`),expected);
+  const readBaseline=async expected=>{
+    const observed=await readRoot(expected);
+    requireThat(matchesRoot(observed,expected),'PREVIOUS_ROOT_CHANGED');
+    return observed;
+  };
+  const readBody=async ({slug,graph})=>verifyServedBody(await management(`functions/${slug}/body`),{slug,checkout,graph});
+  onPhase('root-admission');
+  await readBaseline(classroom);
+  await readBaseline(player);
+  onPhase('attest-classroom-api');
+  const classroomSource=await readBody(classroom);
+  const classroomRoot=await readBaseline(classroom);
+  await readBaseline(player);
+  onVerified({...classroomRoot,...classroomSource});
+  onPhase('deploy-player-api');
+  await deploy(player.slug,player.verifyJwt);
+  onPhase('attest-player-api');
+  const next=await readRoot(player);
+  requireThat(next.version===player.version+1&&next.artifactVersion===next.version&&next.ezbrSha256!==player.ezbrSha256,
+    'NEW_ROOT_VERSION_MISMATCH');
+  const playerSource=await readBody(player);
+  requireThat(matchesRoot(await readRoot(classroom),classroom)&&matchesRoot(await readRoot(player),next),'SERVED_ROOT_CHANGED');
+  onVerified({...next,...playerSource});
 }
 
 async function gatewayPreflight({publishableKey,classroomGatewayAnonJwt}) {
@@ -261,32 +305,19 @@ async function qualify(approval,head) {
   phase='gateway-admission';
   const keys=await getRootKeys(management);
   await gatewayPreflight(keys);
-  phase='root-admission';
-  for(const expected of approval.previousRoots) {
-    requireThat(same(checkedRoot(await management(`functions/${expected.slug}`),expected),{
-      slug:expected.slug,id:expected.id,version:expected.version,verifyJwt:expected.verifyJwt,ezbrSha256:expected.ezbrSha256,
-    }),'PREVIOUS_ROOT_CHANGED');
-  }
   const cliEnvironment={PATH:env.PATH,HOME:env.HOME,SUPABASE_ACCESS_TOKEN:env.STAGING_MANAGEMENT_TOKEN,SUPABASE_TELEMETRY_DISABLED:'1'};
   const supabase=args=>execFileSync('supabase',args,{cwd:candidateCheckout,env:cliEnvironment,encoding:'utf8',
     stdio:['ignore','pipe','pipe'],timeout:150_000,maxBuffer:1024*1024}).trim();
   requireThat(supabase(['--version'])==='2.109.1','SUPABASE_CLI_VERSION_MISMATCH');
-  for(const expected of approval.previousRoots) {
-    const slug=expected.slug;
-    phase=`deploy-${slug}`;
-    supabase(['functions','deploy',slug,'--project-ref',playerStageTarget,'--workdir','backend',
-      ...(expected.verifyJwt?[]:['--no-verify-jwt']),'--use-api']);
-    phase=`attest-${slug}`;
-    const next=checkedRoot(await management(`functions/${slug}`),expected);
-    requireThat(next.version===expected.version+1 && next.ezbrSha256!==expected.ezbrSha256,'NEW_ROOT_VERSION_MISMATCH');
-    const source=await verifyServedBody(await management(`functions/${slug}/body`),{slug,checkout:candidateCheckout});
-    verified.push({...next,...source});
-  }
+  await attestAndDeployRoots({roots:approval.previousRoots,management,checkout:candidateCheckout,
+    deploy:(slug,verifyJwt)=>supabase(['functions','deploy',slug,'--project-ref',playerStageTarget,'--workdir','backend',
+      ...(verifyJwt?[]:['--no-verify-jwt']),'--use-api']),
+    onPhase:next=>{phase=next;},onVerified:root=>verified.push(root)});
   async function readDeployments() {
     const records=[];
     for(const prior of verified) {
       const now=checkedRoot(await management(`functions/${prior.slug}`),prior);
-      requireThat(now.version===prior.version&&now.ezbrSha256===prior.ezbrSha256,'SERVED_ROOT_CHANGED');
+      requireThat(matchesRoot(now,prior),'SERVED_ROOT_CHANGED');
       records.push({functionSlug:now.slug,projectRef:playerStageTarget,sourceCommit:approval.candidate,
         version:now.version,servedBundleSha256:now.ezbrSha256,verifyJwt:now.verifyJwt});
     }

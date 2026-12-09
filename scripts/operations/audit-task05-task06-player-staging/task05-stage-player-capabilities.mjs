@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const target = "hyagywlfurjjscsfxhkr";
-const candidate = "ac67b94899ad663ef48f252471173cd402fd5538";
+const candidate = "7a2e9fbdd00e4b589cebf625ede61d81508722a2";
 const maxResponseBytes = 96 * 1024;
 const route = "/players/me/businesses/:businessKey/manufacturing/jobs";
 const expectedOperations = new Map([

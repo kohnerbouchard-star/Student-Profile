@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { approvedSuccessRun, assertArchiveEvidence, buildArchiveEvidence, retainedArchive, verifyWorkerReceipt } from './archive.mjs';
 import { readBoundedBody, verifyServedBody } from './body.mjs';
-import { assertCandidateSource, assertCurrentMainEquivalence, createManagement, getRootKeys, validateApproval, verifyWorkerRun } from './run.mjs';
+import { assertCandidateSource, assertCurrentMainEquivalence, attestAndDeployRoots, createManagement, getRootKeys, validateApproval, verifyWorkerRun } from './run.mjs';
 
 const recordedApproval=JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
 const approval={...recordedApproval,currentMain:recordedApproval.currentMain ?? recordedApproval.main};
@@ -33,13 +33,15 @@ test('requires the exact candidate review shape and the retained gateway verific
   assert.equal(validateApproval(approval).projectRef,'hyagywlfurjjscsfxhkr');
   assert.throws(()=>validateApproval({...approval,projectRef:'cgiukdjwicykrmtkhudh'}),/APPROVAL_SCOPE_INVALID/);
   assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,verifyJwt:false}))}),/APPROVAL_ROOTS_INVALID/);
+  assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,action:'deploy'}))}),/APPROVAL_ROOTS_INVALID/);
+  assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,graph:undefined}))}),/APPROVAL_ROOTS_INVALID/);
   assert.throws(()=>validateApproval({...approval,candidate:'refs/heads/main'}),/APPROVAL_CANDIDATE_INVALID/);
   assert.throws(()=>validateApproval({...approval,currentMain:null}),/APPROVAL_SCOPE_INVALID/);
   assert.throws(()=>assertCurrentMainEquivalence({checkout:'.',main:'unreviewed',currentMain:approval.main}),/UPSTREAM_PINS_MISMATCH/);
   if(process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT) {
     const checkout=process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT;
     assertCandidateSource({approval,checkout});
-    assert.throws(()=>assertCurrentMainEquivalence({checkout,main:approval.main,currentMain:approval.candidate}),/UPSTREAM_RUNTIME_SCOPE_CHANGED/);
+    assert.throws(()=>assertCurrentMainEquivalence({checkout,main:approval.main,currentMain:approval.candidate}),/UPSTREAM_PINS_MISMATCH/);
   }
 });
 
@@ -124,40 +126,102 @@ test('legacy JWT fallback reveals one anon record exclusively and rejects wrong-
   }
 });
 
-test('multipart served graph compares byte, identity and retained code from each root',async()=>{
-  const checkout=mkdtempSync(join(tmpdir(),'player-graph-'));
+function graphFixture(checkout) {
   const boundary='012345abcdef';
   const common=['src/domains/players/api/playerCapabilityManifestHttpHandler.ts',
     'src/domains/players/contracts/playerCapabilityManifestContracts.ts',
     'src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts',
     'src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts',
-    'src/domains/campaign/contracts/campaignRuntimeContracts.ts',
-    'supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts'];
-  const additional=Array.from({length:245},(_,i)=>`src/shared/auditSyntheticFile${i}.ts`);
+    'supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts',
+    'supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs'];
+  const optional='src/shared/reviewedDependency.ts';
+  const typeOnly='src/domains/campaign/contracts/campaignRuntimeContracts.ts';
+  const pathsFor=slug=>[...common,optional,...['index.ts','deno.json','dispatchPlayerEconomyRoutes.ts']
+    .map(name=>`supabase/functions/${slug}/${name}`)];
+  for(const path of new Set([...pathsFor('player-api'),...pathsFor('classroom-api'),typeOnly])) {
+    const target=join(checkout,'backend',path);
+    mkdirSync(dirname(target),{recursive:true});
+    writeFileSync(target,`// synthetic fixture ${path}\n`);
+  }
+  const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const graphFor=paths=>({verifiedFiles:paths.length,sourceGraphSha256:digest(JSON.stringify([...paths].sort()
+    .map(path=>[`backend/${path}`,digest(readFileSync(join(checkout,'backend',path)))])))});
   const mime=(files,badPath)=>new Response(Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n{}\r\n`),
     ...files.map(path=>Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"\r\nSupabase-Path: backend/${path}\r\n\r\n`),
       path===badPath?Buffer.from('different bytes'):readFileSync(join(checkout,'backend',path)),Buffer.from('\r\n')])),
     Buffer.from(`--${boundary}--\r\n`),
   ]),{headers:{'Content-Type':`multipart/form-data; boundary=${boundary}`}});
+  return {common,optional,typeOnly,pathsFor,graphFor,mime};
+}
+
+test('requires the exact per-root runtime graph, including the provider import map and mapped local module',async()=>{
+  const checkout=mkdtempSync(join(tmpdir(),'player-graph-'));
   try {
+    const {common,optional,typeOnly,pathsFor,graphFor,mime}=graphFixture(checkout);
     for(const slug of ['player-api','classroom-api']) {
-      const paths=[...common,...additional,...['index.ts','deno.json','dispatchPlayerEconomyRoutes.ts'].map(name=>`supabase/functions/${slug}/${name}`)];
-      for(const path of paths) {
-        const target=join(checkout,'backend',path);
-        mkdirSync(dirname(target),{recursive:true});
-        writeFileSync(target,`// synthetic fixture ${path}\n`);
+      const paths=pathsFor(slug);
+      const graph=graphFor(paths);
+      const verify=(files,badPath)=>verifyServedBody(mime(files,badPath),{slug,checkout,graph});
+      assert.deepEqual(await verify([...paths].reverse()),graph);
+      await assert.rejects(verify(paths,common[2]),/BODY_SOURCE_BYTES_MISMATCH/);
+      await assert.rejects(verify(paths,common[4]),/BODY_SOURCE_BYTES_MISMATCH/);
+      for(const required of [common[2],common[4],common[5],optional,`supabase/functions/${slug}/deno.json`]) {
+        await assert.rejects(verify(paths.filter(path=>path!==required)),/BODY_GRAPH_INCOMPLETE/);
       }
-      const result=await verifyServedBody(mime(paths),{slug,checkout});
-      assert.equal(result.verifiedFiles,254);
-      assert.match(result.sourceGraphSha256,/^[0-9a-f]{64}$/u);
-      await assert.rejects(verifyServedBody(mime(paths,common[2]),{slug,checkout}),/BODY_SOURCE_BYTES_MISMATCH/);
-      await assert.rejects(verifyServedBody(mime(paths.filter(path=>path!==common[2])),{slug,checkout}),/BODY_GRAPH_INCOMPLETE/);
-      await assert.rejects(verifyServedBody(mime(paths,common[4]),{slug,checkout}),/BODY_SOURCE_BYTES_MISMATCH/);
-      await assert.rejects(verifyServedBody(mime(paths.filter(path=>path!==common[4])),{slug,checkout}),/BODY_GRAPH_INCOMPLETE/);
-      await assert.rejects(verifyServedBody(mime([...paths,paths[0]]),{slug,checkout}),/BODY_DUPLICATE_PATH/);
+      await assert.rejects(verify(paths.map(path=>path===optional?typeOnly:path)),/BODY_GRAPH_DIGEST_MISMATCH/);
+      await assert.rejects(verify([...paths,paths[0]]),/BODY_DUPLICATE_PATH/);
     }
     await assert.rejects(readBoundedBody(new Response('x'.repeat(8)),7),/BODY_LIMIT/);
+  } finally {
+    rmSync(checkout,{recursive:true,force:true});
+  }
+});
+
+test('attests held Classroom before deploying Player once and fails if either generation drifts',async()=>{
+  const checkout=mkdtempSync(join(tmpdir(),'player-graph-'));
+  try {
+    const {mime,graphFor,pathsFor}=graphFixture(checkout);
+    const roots=approval.previousRoots.map(root=>({...root,graph:graphFor(pathsFor(root.slug))}));
+    function scenario({badGraph=false,badImport=false,changedPlayer=false,staleDeploy=false}={}) {
+      const actions=[];
+      const verified=[];
+      const phase=[];
+      let deployed=false;
+      const management=path=>{
+        actions.push(path);
+        const [,slug,body]=path.split('/');
+        const root=roots.find(row=>row.slug===slug);
+        if(body) {
+          const paths=pathsFor(slug);
+          return mime(badGraph&&slug==='classroom-api'?paths.slice(1):paths);
+        }
+        const player=slug==='player-api';
+        const newPlayer=player&&deployed&&!staleDeploy;
+        const version=root.version+(newPlayer||changedPlayer&&player?1:0);
+        const artifactVersion=newPlayer?version:root.artifactVersion;
+        const provider=`/tmp/user_fn_${stage}_${root.id}_${artifactVersion}/source/backend/supabase/functions/${slug}`;
+        return {slug,id:root.id,status:'ACTIVE',version,verify_jwt:root.verifyJwt,import_map:true,
+          ezbr_sha256:newPlayer?'a'.repeat(64):root.ezbrSha256,entrypoint_path:`${provider}/index.ts`,
+          import_map_path:`file://${provider}/${badImport&&!player?'index.ts':'deno.json'}`};
+      };
+      const execute=()=>attestAndDeployRoots({roots,management,checkout,onVerified:row=>verified.push(row),onPhase:next=>phase.push(next),
+        deploy:(slug,verifyJwt)=>{assert.equal(verifyJwt,false); actions.push(`deploy:${slug}`); deployed=true;}});
+      return {execute,actions,phase,verified};
+    }
+    const valid=scenario();
+    await valid.execute();
+    assert.deepEqual(valid.actions.filter(value=>value.startsWith('deploy:')),['deploy:player-api']);
+    assert(valid.actions.indexOf('functions/classroom-api/body')<valid.actions.indexOf('deploy:player-api'));
+    assert.deepEqual(valid.verified.map(row=>[row.slug,row.version]),[['classroom-api',roots[0].version],['player-api',roots[1].version+1]]);
+    assert.deepEqual(valid.phase,['root-admission','attest-classroom-api','deploy-player-api','attest-player-api']);
+    for(const [option,error] of [[{badGraph:true},/BODY_GRAPH_INCOMPLETE/],[{badImport:true},/ROOT_ARTIFACT_PATH_MISMATCH/],
+      [{changedPlayer:true},/PREVIOUS_ROOT_CHANGED/]]) {
+      const rejected=scenario(option);
+      await assert.rejects(rejected.execute(),error);
+      assert(!rejected.actions.some(value=>value.startsWith('deploy:')));
+    }
+    await assert.rejects(scenario({staleDeploy:true}).execute(),/NEW_ROOT_VERSION_MISMATCH/);
   } finally {
     rmSync(checkout,{recursive:true,force:true});
   }

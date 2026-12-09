@@ -47,14 +47,15 @@ const commonPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.ts',
   'backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts',
   'backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts',
-  'backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts',
   'backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts',
   'backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts',
+  'backend/supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs',
 ];
 
 // Compare the provider's returned source graph byte-for-byte with the clean
-// immutable Git checkout. The management metadata separately attests served version.
-export async function verifyServedBody(response, { slug, checkout }) {
+// immutable Git checkout and the complete root-specific runtime graph. Deno's
+// type-only edges (including campaignRuntimeContracts.ts) are not served files.
+export async function verifyServedBody(response, { slug, checkout, graph }) {
   const mime = response.headers.get('content-type') ?? '';
   const parsed = /(?:^|;)\s*boundary=(?:"([A-Za-z0-9'()+_,./:=? -]+)"|([A-Za-z0-9'()+_,./:=?-]+))/iu.exec(mime);
   const boundary = parsed?.[1] ?? parsed?.[2];
@@ -101,7 +102,9 @@ export async function verifyServedBody(response, { slug, checkout }) {
   }
   const required = [...commonPaths,`backend/supabase/functions/${slug}/index.ts`,`backend/supabase/functions/${slug}/deno.json`,
     `backend/supabase/functions/${slug}/dispatchPlayerEconomyRoutes.ts`];
-  if (!required.every(path=>files.has(path)) || files.size < 250) throw new Error('TASK05_TASK06_BODY_GRAPH_INCOMPLETE');
+  if (!required.every(path=>files.has(path)) || files.size !== graph.verifiedFiles) throw new Error('TASK05_TASK06_BODY_GRAPH_INCOMPLETE');
   const rows = [...files].sort(([left],[right])=>left<right?-1:left>right?1:0);
-  return { verifiedFiles: files.size, sourceGraphSha256: hash(JSON.stringify(rows)) };
+  const sourceGraphSha256 = hash(JSON.stringify(rows));
+  if (sourceGraphSha256 !== graph.sourceGraphSha256) throw new Error('TASK05_TASK06_BODY_GRAPH_DIGEST_MISMATCH');
+  return { verifiedFiles: files.size, sourceGraphSha256 };
 }

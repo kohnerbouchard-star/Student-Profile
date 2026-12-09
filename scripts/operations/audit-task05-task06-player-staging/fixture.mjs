@@ -6,8 +6,8 @@ import { requireCleanStagingAnonJwt, runTask05PlayerCapabilities } from './task0
 export const playerStageTarget = 'hyagywlfurjjscsfxhkr';
 export const playerStageReviewedSources = {
   country: '38a9f63b0d8ca9f313644aecd951cba74c809498',
-  metadata: 'ac67b94899ad663ef48f252471173cd402fd5538',
-  dispatch: '3ff6e4a600bf7a0f57eca1e894630f449cb5318a',
+  metadata: '7a2e9fbdd00e4b589cebf625ede61d81508722a2',
+  dispatch: 'd116e27516892233dc8bf958f491c6b0f1d3bb02',
 };
 const roots = ['player-api', 'classroom-api'];
 const stocksPath = '/players/me/stocks';
