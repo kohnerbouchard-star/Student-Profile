@@ -40,7 +40,7 @@ async function snapshot(f: Fixture) {
     from ${ident(t.schema)}.${ident(t.name)} r where game_session_id=${q(f.game)}::uuid`);
   return await json(`select jsonb_object_agg(name,rows)::text from (${queries.join(" union all ")}) s`);
 }
-async function seed(): Promise<Fixture> {
+async function seed(quantity = 1): Promise<Fixture> {
   const f: Fixture = { game: crypto.randomUUID(), seller: crypto.randomUUID(), buyer: crypto.randomUUID(),
     rival: crypto.randomUUID(), item: crypto.randomUUID(), store: crypto.randomUUID(), currency: "", listing: "", version: 0 };
   const staff = crypto.randomUUID();
@@ -65,8 +65,8 @@ async function seed(): Promise<Fixture> {
       values(${q(f.store)},${q(f.game)},'ref024_input','REF024 input','goods',10,${q(f.currency)},0,${q(f.item)});
     select economy_private.post_inventory_transaction_v2(${q(f.game)},'grant','validation','ref024_seed',null,'ref024-seed','{}',
       jsonb_build_array(jsonb_build_object('inventoryAccountId',economy_private.ensure_player_inventory_account_v2(${q(f.game)},${q(f.seller)}),
-      'gameItemId',${q(f.item)},'playerId',${q(f.seller)},'storeItemId',${q(f.store)},'quantityDelta',1,
-      'reservationDelta',0,'unitCost',10,'currencyCode',${q(f.currency)},'eventType','ADJUSTED','legacyEventQuantityDelta',1)));
+      'gameItemId',${q(f.item)},'playerId',${q(f.seller)},'storeItemId',${q(f.store)},'quantityDelta',${quantity},
+      'reservationDelta',0,'unitCost',10,'currencyCode',${q(f.currency)},'eventType','ADJUSTED','legacyEventQuantityDelta',${quantity})));
     commit;`);
   for (const player of [f.seller, f.buyer, f.rival]) await fund(f, player, 100);
   await fund(f, f.seller, 1, "cash");
@@ -78,7 +78,7 @@ async function seed(): Promise<Fixture> {
     from public.country_profiles c join public.difficulty_policy_profiles d on d.preset_key='standard' where c.status='active';
     select public.initialize_fx_authority_for_game_v1(${q(f.game)},clock_timestamp()-interval '1 minute',true);`);
   const listing = await rpc("create_marketplace_listing_public_v2",
-    `${q(f.game)},${q(f.seller)},'ref024_input',1,10,${q(f.currency)},'Used',24,'ref024-listing'`);
+    `${q(f.game)},${q(f.seller)},'ref024_input',${quantity},10,${q(f.currency)},'Used',24,'ref024-listing'`);
   f.listing = listing.listing_key;
   const active = await rpc("activate_marketplace_listing_public_v1",
     `${q(f.game)},${q(f.seller)},${q(f.listing)},${listing.version},'ref024-activate'`);
@@ -115,15 +115,21 @@ async function rejectedUnchanged(f: Fixture, action: () => Promise<unknown>, err
 }
 function assertSettlement(f: Fixture, before: any, after: any, buyer = f.buyer) {
   for (const [table, count] of [["marketplace_orders", 1], ["purchase_funding_receipts", 1], ["bank_transactions", 2],
-    ["ledger_entries", 4], ["inventory_events", 2], ["marketplace_financial_postings", 2], ["marketplace_audit_events", 1]] as const) {
+    ["ledger_entries", 4], ["inventory_events", 2], ["inventory_transactions", 1], ["inventory_transaction_lines", 2],
+    ["marketplace_financial_postings", 2], ["marketplace_audit_events", 1]] as const) {
     assert.equal(after[`public.${table}`].length - before[`public.${table}`].length, count, table);
   }
   // The accepted compatibility patch omits zero fee/tax rows; retain exact nonzero evidence.
   assert.deepEqual(after["public.marketplace_financial_postings"].map((r: any) => [r.posting_type, Number(r.amount), r.currency_code]).sort(),
     [["buyer_commercial_debit", -10, f.currency], ["seller_credit", 10, f.currency]]);
   const holdings = after["public.inventory_holdings"].filter((r: any) => r.game_item_id === f.item && r.player_id);
-  assert.equal(holdings.find((r: any) => r.player_id === f.seller).quantity_owned, 0);
-  assert.equal(holdings.find((r: any) => r.player_id === buyer).quantity_owned, 1);
+  const sellerHolding = holdings.find((r: any) => r.player_id === f.seller);
+  const buyerHolding = holdings.find((r: any) => r.player_id === buyer);
+  assert.equal(sellerHolding.quantity_owned, 0);
+  assert.equal(buyerHolding.quantity_owned, 1);
+  assert.deepEqual([sellerHolding.average_unit_cost, sellerHolding.cost_currency_code], [10, f.currency]);
+  assert.deepEqual([buyerHolding.average_unit_cost, buyerHolding.cost_currency_code], [0, null]);
+  assert.ok(holdings.every((r: any) => r.store_item_id === f.store));
   assert.equal(holdings.reduce((n: number, r: any) => n + r.quantity_owned, 0), 1);
   assert.ok(holdings.every((r: any) => r.quantity_reserved === 0));
   for (const [player, delta] of [[buyer, -10], [f.seller, 10]] as const) {
@@ -134,6 +140,29 @@ function assertSettlement(f: Fixture, before: any, after: any, buyer = f.buyer) 
   assert.equal(after["public.marketplace_orders"][0].status, "completed");
   assert.equal(after["public.marketplace_purchase_reservations"][0].status, "settled");
   assert.equal(after["public.inventory_reservations"][0].status, "consumed");
+  const order = after["public.marketplace_orders"][0];
+  const transaction = after["public.inventory_transactions"].find((row: any) => row.source_id === order.id);
+  assert.ok(transaction);
+  assert.deepEqual([transaction.transaction_type, transaction.source_domain, transaction.source_action, transaction.status],
+    ["transfer", "marketplace", "marketplace_funded_settlement", "committed"]);
+  const lines = after["public.inventory_transaction_lines"].filter((row: any) => row.transaction_id === transaction.id)
+    .sort((left: any, right: any) => left.quantity_delta - right.quantity_delta);
+  assert.deepEqual(lines.map((row: any) => [row.inventory_account_id, row.game_item_id, row.quantity_delta, row.reservation_delta]),
+    [[sellerHolding.inventory_account_id, f.item, -1, -1], [buyerHolding.inventory_account_id, f.item, 1, 0]]);
+  const events = after["public.inventory_events"].filter((row: any) => row.inventory_transaction_id === transaction.id)
+    .sort((left: any, right: any) => left.quantity_delta - right.quantity_delta);
+  assert.deepEqual(events.map((row: any) => [row.source_action, row.event_type, row.player_id, row.store_item_id, row.game_item_id, row.quantity_delta]),
+    [["marketplace_funded_sale", "MARKETPLACE_SOLD", f.seller, f.store, f.item, -1],
+     ["marketplace_funded_purchase", "MARKETPLACE_PURCHASED", buyer, f.store, f.item, 1]]);
+  const reservation = after["public.marketplace_purchase_reservations"][0];
+  for (const event of events) assert.deepEqual(event.metadata, { listingKey: f.listing, orderKey: order.public_id, reservationKey: reservation.public_id });
+}
+
+async function seedBuyerHolding(f: Fixture, { provenance, unitCost }: { provenance: boolean; unitCost: number }) {
+  const storeField = provenance ? `,'storeItemId',${q(f.store)}` : "";
+  await sql(`select economy_private.post_inventory_transaction_v2(${q(f.game)},'grant','validation','ref024_buyer_seed',null,'ref024-buyer-seed','{}',
+    jsonb_build_array(jsonb_build_object('inventoryAccountId',economy_private.ensure_player_inventory_account_v2(${q(f.game)},${q(f.buyer)}),
+    'gameItemId',${q(f.item)},'playerId',${q(f.buyer)}${storeField},'quantityDelta',1,'unitCost',${unitCost},'currencyCode',${q(f.currency)})));`);
 }
 async function waitFor(predicate: () => Promise<boolean>) {
   const end = Date.now() + 15000;
@@ -194,6 +223,53 @@ async function race(replay: boolean) {
     await Promise.allSettled(pending);
   }
 }
+async function raceReciprocalOrders() {
+  const f = await seed();
+  await seedBuyerHolding(f, { provenance: true, unitCost: 21 });
+  const reverseListing = await rpc("create_marketplace_listing_public_v2",
+    `${q(f.game)},${q(f.buyer)},'ref024_input',1,10,${q(f.currency)},'Used',24,'ref024-reverse-listing'`);
+  const active = await rpc("activate_marketplace_listing_public_v1",
+    `${q(f.game)},${q(f.buyer)},${q(reverseListing.listing_key)},${reverseListing.version},'ref024-reverse-activate'`);
+  const reverse = { ...f, buyer: f.seller, seller: f.buyer, listing: reverseListing.listing_key, version: Number(active.version) };
+  const left = await quote(f), right = await quote(reverse);
+  const holderName = "ref024-reciprocal-holder", firstName = "ref024-reciprocal-a", secondName = "ref024-reciprocal-b";
+  const held = command(`begin; select id from public.inventory_holdings
+    where game_session_id=${q(f.game)} and player_id=${q(f.seller)} and game_item_id=${q(f.item)} for update;
+    select pg_sleep(35); rollback;`, holderName).spawn().output();
+  const pending: Promise<any>[] = [];
+  try {
+    await waitFor(async () => await sql(`select count(*) from pg_stat_activity where application_name=${q(holderName)} and wait_event='PgSleep'`) === "1");
+    pending.push(settle(f, left.reservationKey, f.buyer, "ref024-reciprocal-left", firstName));
+    void pending[0].catch(() => {});
+    await waitFor(async () => await sql(`select count(*) from pg_stat_activity where application_name=${q(firstName)} and wait_event_type='Lock'`) === "1");
+    pending.push(settle(reverse, right.reservationKey, reverse.buyer, "ref024-reciprocal-right", secondName));
+    void pending[1].catch(() => {});
+    await waitFor(async () => await sql(`select count(*) from pg_stat_activity where application_name=${q(secondName)} and lower(wait_event)='advisory'`) === "1");
+    await sql(`select pg_cancel_backend(pid) from pg_stat_activity where application_name=${q(holderName)}`);
+    await held;
+    assert.ok((await Promise.all(pending)).every(order => order.replayed === false));
+    const after = await snapshot(f);
+    const transfers = after["public.inventory_transactions"].filter((row: any) => row.source_action === "marketplace_funded_settlement" && row.status === "committed");
+    assert.equal(transfers.length, 2);
+    for (const transfer of transfers) {
+      const lines = after["public.inventory_transaction_lines"].filter((row: any) => row.transaction_id === transfer.id);
+      assert.equal(lines.length, 2);
+      assert.equal(lines.reduce((sum: number, row: any) => sum + row.quantity_delta, 0), 0);
+    }
+    const holdings = after["public.inventory_holdings"].filter((row: any) => row.game_item_id === f.item && row.player_id);
+    assert.equal(holdings.length, 2);
+    for (const [player, cost] of [[f.seller, 10], [f.buyer, 21]]) {
+      const holding = holdings.find((row: any) => row.player_id === player);
+      assert.deepEqual([holding.quantity_owned, holding.quantity_reserved, holding.average_unit_cost, holding.cost_currency_code], [1, 0, cost, f.currency]);
+    }
+    checks.reciprocalOrdersConservedInventory = true;
+  } finally {
+    await sql(`select pg_cancel_backend(pid) from pg_stat_activity where application_name=${q(holderName)}`);
+    await held;
+    await Promise.allSettled(pending);
+  }
+}
+
 let injection = false;
 async function removeInjection() {
   if (!injection) return;
@@ -225,6 +301,20 @@ try {
   assert.deepEqual(await snapshot(f), settled);
   await rejectedUnchanged(f, () => settle(f, reservation.reservationKey, f.buyer, "ref024-conflict"), /MARKETPLACE_FUNDED_SETTLEMENT_CONFLICT/);
   checks.commitReplayConflictStockScopeAndStaleVersion = true;
+  const partial = await seed(2);
+  const partialReservation = await quote(partial);
+  await settle(partial, partialReservation.reservationKey);
+  const remaining = await snapshot(partial);
+  const remainingSeller = remaining["public.inventory_holdings"].find((row: any) => row.player_id === partial.seller && row.game_item_id === partial.item);
+  assert.deepEqual([remainingSeller.quantity_owned, remainingSeller.quantity_reserved, remainingSeller.average_unit_cost], [1, 1, 10]);
+  assert.deepEqual(remaining["public.inventory_reservations"].map((row: any) => [row.status, row.quantity]), [["active", 1]]);
+  checks.partialSaleLeavesOneAuthoritativeReservation = true;
+
+  const withoutStoreBinding = await seed();
+  await seedBuyerHolding(withoutStoreBinding, { provenance: false, unitCost: 12 });
+  const incompatibleReservation = await quote(withoutStoreBinding);
+  await rejectedUnchanged(withoutStoreBinding, () => settle(withoutStoreBinding, incompatibleReservation.reservationKey), /MARKETPLACE_INVENTORY_PROVENANCE_CONFLICT/);
+  checks.differentBuyerProvenancePreservesAllRows = true;
   const cancelled = await seed();
   assert.equal((await cancel(cancelled)).outcome, "applied");
   const afterCancel = await snapshot(cancelled);
@@ -245,6 +335,7 @@ try {
     if new.game_session_id=${q(rollback.game)}::uuid and new.status='completed' then
       if not exists(select 1 from public.inventory_holdings where game_session_id=new.game_session_id and player_id=new.buyer_player_id and quantity_owned=1)
         or not exists(select 1 from public.bank_transactions where game_session_id=new.game_session_id and source_action='marketplace_purchase_distribution')
+        or not exists(select 1 from public.inventory_transactions where game_session_id=new.game_session_id and source_id=new.id and source_action='marketplace_funded_settlement' and status='committed')
       then raise exception 'REF024_FAILURE_POINT_NOT_REACHED'; end if;
       raise exception 'REF024_INJECTED_AFTER_MONEY_INVENTORY'; end if; return new; end $f$;
     create trigger ref024_failure before update on public.marketplace_orders for each row execute function ref024_test.fail_completion();`);
@@ -256,6 +347,7 @@ try {
   checks.inRpcRollbackAndSameKeyRetry = true;
   await race(false);
   await race(true);
+  await raceReciprocalOrders();
   evidence.status = "pass";
 } catch (error) {
   evidence.status = "fail";
