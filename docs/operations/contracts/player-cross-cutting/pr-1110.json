@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.audit-business-workspace-pr-1110.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1110,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1110.json",
+    "docs/operations/evidence/audit-20261208-06A-business-workspace/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "player-terminal/src/pages/business-production-controls.js",
+    "player-terminal/src/pages/business-workspace-page.js",
+    "player-terminal/src/pages/business-workspace-sections.js",
+    "player-terminal/tests/business-workspace-page-boundary.mjs",
+    "scripts/business-multicurrency-treasury-contract.mjs",
+    "scripts/business-phase4c-player-recovery-contract.mjs",
+    "scripts/helpers/business-page-source.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "docs/operations/evidence/audit-20261208-06A-business-workspace/scope.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "player-terminal/src/pages/business-production-controls.js",
+    "player-terminal/src/pages/business-workspace-page.js",
+    "player-terminal/src/pages/business-workspace-sections.js",
+    "player-terminal/tests/business-workspace-page-boundary.mjs",
+    "scripts/business-multicurrency-treasury-contract.mjs",
+    "scripts/business-phase4c-player-recovery-contract.mjs",
+    "scripts/helpers/business-page-source.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E"
+  ]
+}
