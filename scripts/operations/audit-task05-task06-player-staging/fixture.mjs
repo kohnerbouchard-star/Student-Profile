@@ -6,13 +6,15 @@ import { requireCleanStagingAnonJwt, runTask05PlayerCapabilities } from './task0
 export const playerStageTarget = 'hyagywlfurjjscsfxhkr';
 export const playerStageReviewedSources = {
   country: '38a9f63b0d8ca9f313644aecd951cba74c809498',
-  metadata: '7a2e9fbdd00e4b589cebf625ede61d81508722a2',
-  dispatch: 'd116e27516892233dc8bf958f491c6b0f1d3bb02',
+  metadata: '47aabff5805c3dfb5a9a1a9bc3ef0750015dcbaa',
+  dispatch: '39297b8fe1749b977c05165686cb7837dd996c97',
 };
 const roots = ['player-api', 'classroom-api'];
 const stocksPath = '/players/me/stocks';
 const workforcePath = '/players/me/business/workforce/candidates';
 const countryPath = '/players/me/world/countries';
+const friendsPath = '/players/me/messages/friends';
+const threadsPath = '/players/me/messages/threads';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const sqlLiteral = value => `'${value.replaceAll("'", "''")}'`;
 const uuidArray = ids => `array[${ids.map(sqlLiteral).join(',')}]::uuid[]`;
@@ -52,10 +54,14 @@ function pairFor(runId, candidate) {
     const digest = sha256(`econovaria:${playerStageTarget}:${candidate}:task05-task06:${runId}:${purpose}`);
     return `${digest.slice(0,8)}-${digest.slice(8,12)}-4${digest.slice(13,16)}-8${digest.slice(17,20)}-${digest.slice(20,32)}`;
   };
-  return [0, 1].map(index => ({ game: id(`game-${index}`), player: id(`player-${index}`),
+  const scope = [0, 1].map(index => ({ game: id(`game-${index}`), player: id(`player-${index}`),
     asset: id(`asset-${index}`), order: id(`order-${index}`), token: randomBytes(32).toString('base64url'),
     ticker: `SAUDIT${index + 1}`, idempotencyKey: `staging-player-audit-${index + 1}`, sequence: 5001 + index,
+    publicId: `STAGE-${index + 1}`, name: index === 0 ? 'Synthetic Messaging Sender' : 'Synthetic Messaging Foreign',
     staff: id('staff'), staffAuth: id('staff-auth'), }));
+  const peer = { game: scope[0].game, player: id('messaging-peer'), token: randomBytes(32).toString('base64url'),
+    publicId: 'STAGE-PEER', name: 'Synthetic Messaging Peer' };
+  return { scope, peer };
 }
 
 async function limitedBody(response, label) {
@@ -103,17 +109,35 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
   requireProof(Array.isArray(archivedTask04GameIds) && [0, 2, 4].includes(archivedTask04GameIds.length)
     && archivedTask04GameIds.every(id => typeof id === 'string' && uuid.test(id))
     && new Set(archivedTask04GameIds).size === archivedTask04GameIds.length, 'TASK04_RECEIPT_SCOPE_INVALID');
-  const scope = pairFor(runId, candidate);
-  const [{ staff, staffAuth }] = scope;
+  const { scope, peer } = pairFor(runId, candidate);
+  const [sender] = scope;
+  const { staff, staffAuth } = sender;
+  const roster = [...scope, peer];
   const marker = `Econovaria Task 05-06 staging ${runId}`;
   const markerSql = sqlLiteral(marker);
   const staffEmail = `audit-task05-task06-${runId}@example.invalid`;
   const staffEmailSql = sqlLiteral(staffEmail);
   const games = uuidArray(scope.map(row => row.game));
-  const players = uuidArray(scope.map(row => row.player));
+  const players = uuidArray(roster.map(row => row.player));
   const orders = uuidArray(scope.map(row => row.order));
   const assets = uuidArray(scope.map(row => row.asset));
   const archived = uuidArray([...archivedTask04GameIds].sort());
+  const friendPair = uuidArray([sender.player, peer.player]);
+  const threadKey = `task05-task06-friendship-${runId}`;
+  const threadTitle = 'Synthetic friendship qualification';
+  const messageBody = 'Synthetic authorized direct message';
+  const ownedFriendship = `f.game_session_id='${sender.game}' and f.player_low=any(${friendPair})
+    and f.player_high=any(${friendPair}) and f.requested_by='${sender.player}'`;
+  const ownedThread = `t.game_session_id='${sender.game}' and t.created_by_type='player'
+    and t.created_by_player_id='${sender.player}' and t.creation_idempotency_key=${sqlLiteral(threadKey)}
+    and t.title=${sqlLiteral(threadTitle)} and t.thread_type='player'`;
+  const ownedMessage = `m.game_session_id=t.game_session_id and m.thread_id=t.id
+    and m.sender_type='player' and m.sender_player_id='${sender.player}'
+    and m.idempotency_key=${sqlLiteral(`${threadKey}:initial`)} and m.body=${sqlLiteral(messageBody)}`;
+  const ownedNotification = `n.game_session_id=t.game_session_id
+    and n.source_type='message' and n.notification_type='message_received'
+    and n.source_id=m.public_message_id and n.payload->>'threadId'=t.public_thread_id
+    and n.payload->>'messageId'=m.public_message_id`;
   const exclusive = `
     if coalesce((select array_agg(id order by id) from public.game_sessions where id<>all(${games})),array[]::uuid[]) <> ${archived}
       or exists (select 1 from public.game_sessions g where g.id=any(${archived}) and (
@@ -146,7 +170,13 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
     or exists(select 1 from public.stock_orders where id=any(${orders}) or game_session_id=any(${games}))
     or exists(select 1 from public.game_session_stock_assets where id=any(${assets}) or game_session_id=any(${games}))
     or exists(select 1 from public.staff_users where id='${staff}')
-    or exists(select 1 from public.staff_permission_grants where staff_user_id='${staff}')`;
+    or exists(select 1 from public.staff_permission_grants where staff_user_id='${staff}')
+    or exists(select 1 from public.message_player_friendships where game_session_id=any(${games}))
+    or exists(select 1 from public.message_threads where game_session_id=any(${games}))
+    or exists(select 1 from public.message_thread_participants where game_session_id=any(${games}))
+    or exists(select 1 from public.messages where game_session_id=any(${games}))
+    or exists(select 1 from public.notifications where game_session_id=any(${games}))
+    or exists(select 1 from public.notification_deliveries where game_session_id=any(${games}))`;
   const cleanupBody = `
     if exists(select 1 from public.game_sessions where id=any(${games}) and
         (name is distinct from ${markerSql} or owner_staff_user_id is distinct from '${staff}'::uuid))
@@ -158,7 +188,26 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
       or exists(select 1 from public.stock_orders where game_session_id=any(${games}) and id<>all(${orders}))
       or exists(select 1 from public.bank_accounts where game_session_id=any(${games}))
       or exists(select 1 from public.bank_transactions where game_session_id=any(${games}))
+      or exists(select 1 from public.message_player_friendships f where f.game_session_id=any(${games})
+        and (${ownedFriendship}) is not true)
+      or exists(select 1 from public.message_threads t where t.game_session_id=any(${games})
+        and (${ownedThread}) is not true)
+      or exists(select 1 from public.message_thread_participants p where p.game_session_id=any(${games})
+        and not (p.player_id=any(${friendPair}) and exists(select 1 from public.message_threads t
+          where p.game_session_id=t.game_session_id and p.thread_id=t.id and ${ownedThread})))
+      or exists(select 1 from public.messages m where m.game_session_id=any(${games})
+        and not exists(select 1 from public.message_threads t where ${ownedThread} and ${ownedMessage}))
+      or exists(select 1 from public.notifications n where n.game_session_id=any(${games})
+        and not exists(select 1 from public.message_threads t, public.messages m
+          where ${ownedThread} and ${ownedMessage} and ${ownedNotification}))
+      or exists(select 1 from public.notification_deliveries d where d.game_session_id=any(${games})
+        and not (d.player_id='${peer.player}' and exists(select 1 from public.notifications n
+          where n.game_session_id=d.game_session_id and n.id=d.notification_id)))
       then raise exception 'TASK05_TASK06_CLEANUP_OWNERSHIP_MISMATCH'; end if;
+    delete from public.notifications n using public.message_threads t, public.messages m
+      where ${ownedThread} and ${ownedMessage} and ${ownedNotification};
+    delete from public.message_threads t where ${ownedThread};
+    delete from public.message_player_friendships f where ${ownedFriendship};
     delete from public.stock_orders where game_session_id=any(${games}) and id=any(${orders});
     delete from public.game_session_stock_assets where game_session_id=any(${games}) and id=any(${assets});
     delete from public.player_sessions where game_session_id=any(${games}) and player_id=any(${players});
@@ -186,11 +235,12 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
     values('${staff}','${staffAuth}',${staffEmailSql},'Synthetic Player audit staff');
     insert into public.game_sessions(id,owner_staff_user_id,name,status,lifecycle_state,provisioning_status)
     values ${scope.map(({game}) => `('${game}','${staff}',${markerSql},'active','active','pending')`).join(',')};
-    insert into public.players(id,game_session_id,display_name,status,roster_label)
-    values ${scope.map(({game,player},i) => `('${player}','${game}','Synthetic Player audit learner','archived','STAGE-${i+1}')`).join(',')};
+    insert into public.players(id,game_session_id,display_name,status,roster_label,player_identifier,player_identifier_normalized)
+    values ${roster.map(({game,player,name,publicId}) => `('${player}','${game}',${sqlLiteral(name)},'archived',
+      ${sqlLiteral(publicId)},${sqlLiteral(publicId)},${sqlLiteral(publicId)})`).join(',')};
     -- Assignment before activation avoids canonical immutable Banking provisioning.
     insert into public.player_country_assignments(game_session_id,player_id,country_profile_id,assignment_reason)
-    values ${scope.map(({game,player}) => `('${game}','${player}',country.id,'synthetic_task05_task06')`).join(',')};
+    values ${roster.map(({game,player}) => `('${game}','${player}',country.id,'synthetic_task05_task06')`).join(',')};
     update public.players set status='active' where game_session_id=any(${games}) and id=any(${players});
     insert into public.country_economic_snapshots(game_session_id,country_profile_id,snapshot_sequence,effective_at,difficulty_preset,snapshot_label)
     values ${scope.map(({game,sequence}) => `('${game}',country.id,${sequence},moment-interval '1 minute','custom',${markerSql})`).join(',')};
@@ -199,7 +249,7 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
     values ${scope.map(({game,asset,ticker}) => `('${asset}','${game}','${ticker}','Synthetic audit stock','technology',country.country_code,country.currency_code,20,20,20,20,20,1,1,0.02,0.02)`).join(',')};
     perform set_config('request.jwt.claim.role','service_role',true);
     set local role service_role;
-    ${scope.map(({game,player,token}) => `perform public.create_player_session_v2('${game}','${player}','${sha256(token)}',moment+interval '15 minutes');`).join('\n    ')}
+    ${roster.map(({game,player,token}) => `perform public.create_player_session_v2('${game}','${player}','${sha256(token)}',moment+interval '15 minutes');`).join('\n    ')}
     set local role postgres;
     insert into public.stock_orders(id,game_session_id,player_session_id,player_id,stock_asset_id,ticker,side,quantity,
       status,rejection_reason,idempotency_key,cash_currency_code,listing_currency_code,created_at)
@@ -223,6 +273,18 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
     select jsonb_build_object('rows',count(*),'digest',encode(sha256(convert_to(coalesce(string_agg(
       to_jsonb(t)::text, E'\\n' order by to_jsonb(t)::text),''),'UTF8')),'hex'))
     from public.${table} t where t.game_session_id=any(${games}))`).join(',\n')}) as fixture;`;
+  const messagingSql = `select jsonb_build_object(
+    'friendships',(select count(*) from public.message_player_friendships where game_session_id=any(${games})),
+    'acceptedPair',(select count(*) from public.message_player_friendships f where ${ownedFriendship}
+      and f.status='accepted' and f.revision=2),
+    'threads',(select count(*) from public.message_threads where game_session_id=any(${games})),
+    'messages',(select count(*) from public.messages where game_session_id=any(${games})),
+    'participants',(select count(*) from public.message_thread_participants where game_session_id=any(${games})),
+    'notifications',(select count(*) from public.notifications where game_session_id=any(${games})),
+    'deliveries',(select count(*) from public.notification_deliveries where game_session_id=any(${games})),
+    'ownedDelivery',(select count(*) from public.notification_deliveries d, public.notifications n,
+      public.messages m, public.message_threads t where ${ownedThread} and ${ownedMessage} and ${ownedNotification}
+      and d.notification_id=n.id and d.game_session_id=n.game_session_id and d.player_id='${peer.player}')) as fixture;`;
   const cleanupSql = `do $player_audit_cleanup$
   begin
     ${admission}
@@ -242,11 +304,13 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
       TASK05_PROTECTED_STAGE_READ: playerStageTarget,
     }, fetchImpl });
     let checks = 0;
-    async function get(root, path, token, status, label, headers = {}) {
+    async function request(root, path, token, status, label, headers = {}, content) {
       const response = await fetchImpl(`https://${playerStageTarget}.supabase.co/functions/v1/${root}${path}`, {
-        method: 'GET', headers: { apikey: publishableKey,
+        method: content === undefined ? 'GET' : 'POST', headers: { apikey: publishableKey,
           ...(root === 'classroom-api' ? { authorization: `Bearer ${classroomGatewayAnonJwt}` } : {}),
+          ...(content === undefined ? {} : { 'content-type': 'application/json' }),
           ...(token ? { 'x-player-session-token': token } : {}), ...headers },
+        ...(content === undefined ? {} : { body: JSON.stringify(content) }),
         redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10_000),
       });
       requireProof(response.status === status, `${label}_STATUS_${response.status}`);
@@ -255,12 +319,14 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
         || isDeepStrictEqual(cache, ['max-age=0', 'no-store', 'private']), `${label}_CACHE`);
       const bytes = await limitedBody(response, label);
       requireProof(!/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/iu.test(bytes)
-        && !scope.some(row => bytes.includes(row.token)) && !bytes.includes(classroomGatewayAnonJwt), `${label}_RESPONSE_PRIVACY`);
+        && !roster.some(row => bytes.includes(row.token)) && !bytes.includes(classroomGatewayAnonJwt), `${label}_RESPONSE_PRIVACY`);
       let body;
       try { body = JSON.parse(bytes); } catch { throw new Error(`TASK05_TASK06_${label}_JSON_INVALID`); }
       checks++;
       return body;
     }
+    const get = (root, path, token, status, label, headers) => request(root, path, token, status, label, headers);
+    const post = (root, path, token, status, label, body) => request(root, path, token, status, label, {}, body);
     for (const root of roots) {
       for (const row of scope) {
         const response = await get(root, `${stocksPath}/orders?limit=1`, row.token, 200, 'SCOPED_STOCK_ORDERS');
@@ -293,11 +359,45 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
         && countries.items[0].id === 'NORTHREACH' && countries.items[0].isPlayerCountry === true
         && countries.items[0].economy?.sequence === row.sequence, 'RETAINED_COUNTRY_CONTRACT');
     }
-    return { metadata: capability, dispatchReadChecks: checks, scopedOrderReceipts: 4,
+    const dispatchReadChecks = checks;
+    const list = (root, owner) => post(root, friendsPath, owner.token, 200, 'FRIENDS_LIST', { operation: 'list' });
+    const assertList = (body, people) => requireProof(isDeepStrictEqual(body, {
+      ok: true, data: { people, canRequest: true },
+    }), 'FRIENDSHIP_PUBLIC_CONTRACT');
+    const person = (row, relationship, revision) => ({ playerId: row.publicId, name: row.name, relationship, revision });
+    const thread = { recipientPlayerId: peer.publicId, title: threadTitle, body: messageBody, idempotencyKey: threadKey };
+    for (const root of roots) {
+      assertList(await list(root, sender), []);
+      assertList(await post(root, friendsPath, sender.token, 200, 'FRIENDS_SEARCH',
+        { operation: 'search', prefix: 'Synthetic Messaging' }), [person(peer, 'none', 0)]);
+      const denied = await post(root, threadsPath, sender.token, 403, 'UNRELATED_DIRECT_THREAD', thread);
+      requireProof(denied?.error?.code === 'player_message_friendship_required', 'FRIENDSHIP_REQUIRED_ERROR_CODE');
+    }
+    const requested = await post('player-api', friendsPath, sender.token, 200, 'FRIEND_REQUEST',
+      { operation: 'request', recipientPlayerId: peer.publicId, revision: 0 });
+    requireProof(requested?.ok === true && requested.data?.updated === true, 'FRIEND_REQUEST_CONTRACT');
+    assertList(await list('classroom-api', peer), [person(sender, 'incoming', 1)]);
+    const accepted = await post('classroom-api', friendsPath, peer.token, 200, 'FRIEND_ACCEPT',
+      { operation: 'accept', recipientPlayerId: sender.publicId, revision: 1 });
+    requireProof(accepted?.ok === true && accepted.data?.updated === true, 'FRIEND_ACCEPT_CONTRACT');
+    for (const root of roots) {
+      assertList(await list(root, sender), [person(peer, 'friend', 2)]);
+      assertList(await list(root, peer), [person(sender, 'friend', 2)]);
+      assertList(await list(root, scope[1]), []);
+    }
+    const sent = await post('player-api', threadsPath, sender.token, 201, 'FRIEND_DIRECT_THREAD', thread);
+    const data = sent?.data;
+    requireProof(sent?.ok === true && data?.outcome === 'applied' && /^thr_[0-9a-f]{32}$/u.test(data.threadId)
+      && /^msg_[0-9a-f]{32}$/u.test(data.messageId) && data.recipientPlayerId === peer.publicId
+      && data.title === threadTitle && Number.isFinite(Date.parse(data.createdAt)), 'FRIEND_DIRECT_THREAD_CONTRACT');
+    const replay = await post('classroom-api', threadsPath, sender.token, 200, 'FRIEND_THREAD_REPLAY', thread);
+    requireProof(isDeepStrictEqual(replay, { ok: true, data: { ...data, outcome: 'replayed' } }), 'FRIEND_THREAD_REPLAY_CONTRACT');
+    return { metadata: capability, dispatchReadChecks, scopedOrderReceipts: 4,
       forgedPlayerDeniedOnBothRoots: true, foreignGameDeniedOnBothRoots: true,
-      countryScopeRetained: true };
+      countryScopeRetained: true, friendship: { routeChecks: checks - dispatchReadChecks,
+        deniedUnrelatedOnBothRoots: true, acceptedOnBothRoots: true, directThreadReplayed: true } };
   }
-  return { seedSql, snapshotSql, cleanupSql, absenceSql, verify };
+  return { seedSql, snapshotSql, messagingSql, cleanupSql, absenceSql, verify };
 }
 
 // The protected controller must bind executeSql(sql, readOnly) and readDeployments()
@@ -312,13 +412,16 @@ export async function qualifyPlayerStaging({ runId, candidate, archivedTask04Gam
   let evidence;
   try {
     const seeded = decodeReceipt(await executeSql(proof.seedSql, false));
-    requireProof(isDeepStrictEqual(seeded, { orders: 2, activeSessions: 2, countrySnapshots: 2 }), 'SEED_RECEIPT_MISMATCH');
+    requireProof(isDeepStrictEqual(seeded, { orders: 2, activeSessions: 3, countrySnapshots: 2 }), 'SEED_RECEIPT_MISMATCH');
     const before = decodeReceipt(await executeSql(proof.snapshotSql, true));
     requireProof(before.stock_orders?.rows === 2 && before.stock_trades?.rows === 0 && before.bank_accounts?.rows === 0,
       'SEED_ECONOMIC_BASELINE_INVALID');
     evidence = await proof.verify({ publishableKey, classroomGatewayAnonJwt, fetchImpl });
     const after = decodeReceipt(await executeSql(proof.snapshotSql, true));
     requireProof(isDeepStrictEqual(before, after), 'SCOPED_DURABLE_STATE_CHANGED');
+    const messaging = decodeReceipt(await executeSql(proof.messagingSql, true));
+    requireProof(isDeepStrictEqual(messaging, { friendships: 1, acceptedPair: 1, threads: 1, messages: 1,
+      participants: 2, notifications: 1, deliveries: 1, ownedDelivery: 1 }), 'SCOPED_MESSAGING_RECEIPT_MISMATCH');
     requireProof(isDeepStrictEqual(served, assertDeployments(await readDeployments(), candidate)), 'SERVED_EDGE_CHANGED');
   } finally {
     requireProof(decodeReceipt(await executeSql(proof.cleanupSql, false)).clean === true, 'CLEANUP_FAILED');

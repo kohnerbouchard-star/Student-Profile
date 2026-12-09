@@ -1,21 +1,21 @@
 {
-  "schemaVersion": 4,
-  "scope": "clean-staging-player-metadata-dispatch-runtime-only",
+  "schemaVersion": 5,
+  "scope": "clean-staging-player-metadata-dispatch-friendship-runtime",
   "projectRef": "hyagywlfurjjscsfxhkr",
-  "operationsBase": "d46a051deff57597dd340ab41b0a2364a400b231",
-  "main": "fd0a42905161c0a050ae6828a2afcbab0cd44309",
-  "currentMain": "fd0a42905161c0a050ae6828a2afcbab0cd44309",
-  "candidate": "0a9c6fa118dfbc3854aa3b4e837cbb3c2f83fea0",
-  "candidateTree": "5239ec10dac68864eeadc6fa0393e141c47b26ab",
+  "operationsBase": "38ea67ff23e96a3f5680936ff5007fd2ff733b9a",
+  "main": "2e44eb1098f2b1549c13743fd0926c4b4398a089",
+  "currentMain": "2e44eb1098f2b1549c13743fd0926c4b4398a089",
+  "candidate": "8c99981bd03d299b53795cb89acb5ca862bdf48c",
+  "candidateTree": "93fbf60935055f7d9616cd5319449f4b35624bb8",
   "candidateRef": "refs/heads/chore/staging-audit-player-campaign-20261209",
   "reviewedPullRequests": [
     {
       "number": 1106,
-      "sha": "7a2e9fbdd00e4b589cebf625ede61d81508722a2"
+      "sha": "47aabff5805c3dfb5a9a1a9bc3ef0750015dcbaa"
     },
     {
       "number": 1111,
-      "sha": "d116e27516892233dc8bf958f491c6b0f1d3bb02"
+      "sha": "39297b8fe1749b977c05165686cb7837dd996c97"
     }
   ],
   "retainedArchive": {
@@ -25,34 +25,57 @@
     "archivedAt": "2026-12-08T09:01:09.626714Z",
     "dueAt": "2026-12-08T09:00:00Z"
   },
-  "retainedSuccessfulArchive": null,
+  "retainedSuccessfulArchive": {
+    "runId": "48215381035",
+    "operationsHead": "95fa25a08e0f31a3a615a7b5ecaf66d6f35afe92",
+    "sourceCommit": "9e6ef49a376459203a6fa035fe3e4657be74a812",
+    "artifactId": 16247287723,
+    "artifactSha256": "1f89701ac47ce7d5cb1a32223d704956d6c67b98d660fedd3c6d4c3339d08460",
+    "receiptSha256": "13782fbdd872485e53c6c0d736af4fde1371036f10453b55d1da7225bfeedd17",
+    "createdAt": "2026-12-09T03:29:13.72312Z",
+    "archivedAt": "2026-12-09T04:04:15.032825Z",
+    "dueAt": "2026-12-09T04:00:00Z",
+    "fxJournalLines": 6
+  },
   "previousRoots": [
     {
       "slug": "classroom-api",
-      "action": "attest",
+      "action": "deploy",
       "id": "a8e98e03-2bbb-44db-baaa-9c8709a346ab",
-      "version": 12,
+      "version": 14,
       "verifyJwt": true,
       "artifactVersion": 10,
       "ezbrSha256": "79e1aa0f1f5603455c24d72ae7256979669fef4d7c1a3693eb0ee0252c7a3b22",
       "graph": {
         "verifiedFiles": 380,
-        "sourceGraphSha256": "a31f9565b5848add0296254dd476baca9bdd14e9f47e7bb7e693bd289b1d5261"
+        "sourceGraphSha256": "8174513fa86dc8cafd169a9b2750625278ebda1008a9e30a499981b96bdb446d"
       }
     },
     {
       "slug": "player-api",
       "action": "deploy",
       "id": "42a9913e-c2ad-4138-9729-dd5f5029bad5",
-      "version": 19,
+      "version": 22,
       "verifyJwt": false,
-      "artifactVersion": 11,
-      "ezbrSha256": "5976e7b2ca963a90b79e60e05704851c8392b8ca8600da7f428e0102f0a634c7",
+      "artifactVersion": 20,
+      "ezbrSha256": "1664afbe322f347d86600e375c5755b3d157b98e6f742d4f8c7223f8ac60b3ee",
       "graph": {
         "verifiedFiles": 293,
-        "sourceGraphSha256": "6ddd19ff9bcb188f80bc829fb22e42b58653123360ecf8774191c055d038989c"
+        "sourceGraphSha256": "87b08e157510ffbbceecd1969aec044becd3e13dd774aca2125ecf74315192f7"
       }
     }
   ],
-  "sourceBaseTree": "948bedc2e0535188d699cc3fd6c231d8320b11f0"
+  "purger": {
+    "slug": "game-data-purger",
+    "id": "87eac97e-e790-49b0-8224-7c030a13cfef",
+    "verifyJwt": false,
+    "version": 16,
+    "artifactVersion": 16,
+    "ezbrSha256": "9308166eca3b37efa21d194ea6b1c1e59a090c7fdfd191625efbfe1772870caf",
+    "graph": {
+      "verifiedFiles": 4,
+      "sourceGraphSha256": "9e758f3b4114ea97f544a5b60993b30aadc4fd3f3ba9c26c6a9c3a293a2793fb"
+    }
+  },
+  "sourceBaseTree": "c3194c93b8dfe859ab4f7dcb44776f349cb13f25"
 }

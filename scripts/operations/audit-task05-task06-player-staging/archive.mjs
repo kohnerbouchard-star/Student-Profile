@@ -15,9 +15,9 @@ export const retainedArchive = Object.freeze({
 });
 
 export const approvedSuccessRun = Object.freeze({
-  runId: '48195291686',
-  operationsHead: '0c69662d4a5308aa59cc1d08284c029bbe5c0abe',
-  sourceCommit: '8e9806df05d15f5032c779a21d0e7dcf39d81916',
+  runId: '48215381035',
+  operationsHead: '95fa25a08e0f31a3a615a7b5ecaf66d6f35afe92',
+  sourceCommit: '9e6ef49a376459203a6fa035fe3e4657be74a812',
 });
 
 function requireThat(condition, code) {

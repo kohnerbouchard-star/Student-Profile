@@ -6,10 +6,15 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { approvedSuccessRun, assertArchiveEvidence, buildArchiveEvidence, retainedArchive, verifyWorkerReceipt } from './archive.mjs';
 import { readBoundedBody, verifyServedBody } from './body.mjs';
-import { assertCandidateSource, assertCurrentMainEquivalence, attestAndDeployRoots, createManagement, getRootKeys, validateApproval, verifyWorkerRun } from './run.mjs';
+import { assertCandidateSource, assertCurrentMainEquivalence, attestAndDeployRoots, createManagement, getRootKeys, validateApproval, verifyFriendshipDependencies, verifyWorkerRun } from './run.mjs';
+import { friendshipAdmissionFields, friendshipAdmissionSql } from './friendship-stage-dependencies.mjs';
 
 const recordedApproval=JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
-const approval={...recordedApproval,currentMain:recordedApproval.currentMain ?? recordedApproval.main};
+// Only the offline test fills the unobserved provider pins. Native review and
+// qualification both read the real manifest and reject unset placeholders.
+const approval={...recordedApproval,purger:recordedApproval.purger.version===null
+  ? {...recordedApproval.purger,version:21,artifactVersion:17,ezbrSha256:'1'.repeat(64)}
+  : recordedApproval.purger};
 const stage=approval.projectRef;
 const token='synthetic_management_fixture_012345';
 const publicKey='sb_publishable_public_fixture_012345';
@@ -33,8 +38,9 @@ test('requires the exact candidate review shape and the retained gateway verific
   assert.equal(validateApproval(approval).projectRef,'hyagywlfurjjscsfxhkr');
   assert.throws(()=>validateApproval({...approval,projectRef:'cgiukdjwicykrmtkhudh'}),/APPROVAL_SCOPE_INVALID/);
   assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,verifyJwt:false}))}),/APPROVAL_ROOTS_INVALID/);
-  assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,action:'deploy'}))}),/APPROVAL_ROOTS_INVALID/);
+  assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,action:'attest'}))}),/APPROVAL_ROOTS_INVALID/);
   assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,graph:undefined}))}),/APPROVAL_ROOTS_INVALID/);
+  assert.throws(()=>validateApproval({...approval,purger:{...approval.purger,version:null}}),/APPROVAL_FRIENDSHIP_PURGER_INVALID/);
   assert.throws(()=>validateApproval({...approval,candidate:'refs/heads/main'}),/APPROVAL_CANDIDATE_INVALID/);
   assert.throws(()=>validateApproval({...approval,currentMain:null}),/APPROVAL_SCOPE_INVALID/);
   assert.throws(()=>assertCurrentMainEquivalence({checkout:'.',main:'unreviewed',currentMain:approval.main}),/UPSTREAM_PINS_MISMATCH/);
@@ -61,11 +67,15 @@ test('only the exact failed Task 04 archive pair and two expected terminal state
   assert.throws(()=>assertArchiveEvidence([both],null),/ARCHIVE_EVIDENCE_MISMATCH/);
   assert.throws(()=>assertArchiveEvidence([row],successfulArchive),/ARCHIVE_EVIDENCE_MISMATCH/);
   assert.throws(()=>assertArchiveEvidence([{...both,owners:1}],successfulArchive),/ARCHIVE_EVIDENCE_MISMATCH/);
-  assert.match(buildArchiveEvidence(successfulArchive),/48195291686/u);
-  assert.doesNotMatch(buildArchiveEvidence(null),/48195291686/u);
+  const approvedRun = new RegExp(`'${approvedSuccessRun.runId}'`, 'u');
+  assert.match(buildArchiveEvidence(successfulArchive),approvedRun);
+  assert.doesNotMatch(buildArchiveEvidence(null),approvedRun);
 });
 
 test('a second archive requires exact GitHub worker and receipt evidence',async()=>{
+  if (recordedApproval.retainedSuccessfulArchive) {
+    verifyWorkerReceipt(readFileSync(new URL('./worker-receipt.json',import.meta.url)),recordedApproval.retainedSuccessfulArchive);
+  }
   verifyWorkerReceipt(Buffer.from('null\n'),null);
   assert.throws(()=>verifyWorkerReceipt(receiptBytes,null),/UNAPPROVED_WORKER_RECEIPT/);
   verifyWorkerReceipt(receiptBytes,successfulArchive);
@@ -178,7 +188,7 @@ test('requires the exact per-root runtime graph, including the provider import m
   }
 });
 
-test('attests held Classroom before deploying Player once and fails if either generation drifts',async()=>{
+test('deploys and attests both roots sequentially, stopping on baseline or source drift',async()=>{
   const checkout=mkdtempSync(join(tmpdir(),'player-graph-'));
   try {
     const {mime,graphFor,pathsFor}=graphFixture(checkout);
@@ -187,7 +197,7 @@ test('attests held Classroom before deploying Player once and fails if either ge
       const actions=[];
       const verified=[];
       const phase=[];
-      let deployed=false;
+      const deployed=new Set();
       const management=path=>{
         actions.push(path);
         const [,slug,body]=path.split('/');
@@ -197,25 +207,28 @@ test('attests held Classroom before deploying Player once and fails if either ge
           return mime(badGraph&&slug==='classroom-api'?paths.slice(1):paths);
         }
         const player=slug==='player-api';
-        const newPlayer=player&&deployed&&!staleDeploy;
-        const version=root.version+(newPlayer||changedPlayer&&player?1:0);
-        const artifactVersion=newPlayer?version:root.artifactVersion;
+        const newGeneration=deployed.has(slug)&&!staleDeploy;
+        const version=root.version+(newGeneration||changedPlayer&&player?1:0);
+        const artifactVersion=newGeneration?version:root.artifactVersion;
         const provider=`/tmp/user_fn_${stage}_${root.id}_${artifactVersion}/source/backend/supabase/functions/${slug}`;
         return {slug,id:root.id,status:'ACTIVE',version,verify_jwt:root.verifyJwt,import_map:true,
-          ezbr_sha256:newPlayer?'a'.repeat(64):root.ezbrSha256,entrypoint_path:`${provider}/index.ts`,
+          ezbr_sha256:newGeneration?'a'.repeat(64):root.ezbrSha256,entrypoint_path:`${provider}/index.ts`,
           import_map_path:`file://${provider}/${badImport&&!player?'index.ts':'deno.json'}`};
       };
       const execute=()=>attestAndDeployRoots({roots,management,checkout,onVerified:row=>verified.push(row),onPhase:next=>phase.push(next),
-        deploy:(slug,verifyJwt)=>{assert.equal(verifyJwt,false); actions.push(`deploy:${slug}`); deployed=true;}});
+        deploy:(slug,verifyJwt)=>{assert.equal(verifyJwt,slug==='classroom-api'); actions.push(`deploy:${slug}`); deployed.add(slug);}});
       return {execute,actions,phase,verified};
     }
     const valid=scenario();
     await valid.execute();
-    assert.deepEqual(valid.actions.filter(value=>value.startsWith('deploy:')),['deploy:player-api']);
+    assert.deepEqual(valid.actions.filter(value=>value.startsWith('deploy:')),['deploy:classroom-api','deploy:player-api']);
     assert(valid.actions.indexOf('functions/classroom-api/body')<valid.actions.indexOf('deploy:player-api'));
-    assert.deepEqual(valid.verified.map(row=>[row.slug,row.version]),[['classroom-api',roots[0].version],['player-api',roots[1].version+1]]);
-    assert.deepEqual(valid.phase,['root-admission','attest-classroom-api','deploy-player-api','attest-player-api']);
-    for(const [option,error] of [[{badGraph:true},/BODY_GRAPH_INCOMPLETE/],[{badImport:true},/ROOT_ARTIFACT_PATH_MISMATCH/],
+    assert.deepEqual(valid.verified.map(row=>[row.slug,row.version]),roots.map(row=>[row.slug,row.version+1]));
+    assert.deepEqual(valid.phase,['root-admission','deploy-classroom-api','attest-classroom-api','deploy-player-api','attest-player-api']);
+    const badGraph=scenario({badGraph:true});
+    await assert.rejects(badGraph.execute(),/BODY_GRAPH_INCOMPLETE/);
+    assert.deepEqual(badGraph.actions.filter(value=>value.startsWith('deploy:')),['deploy:classroom-api']);
+    for(const [option,error] of [[{badImport:true},/ROOT_ARTIFACT_PATH_MISMATCH/],
       [{changedPlayer:true},/PREVIOUS_ROOT_CHANGED/]]) {
       const rejected=scenario(option);
       await assert.rejects(rejected.execute(),error);
@@ -225,4 +238,42 @@ test('attests held Classroom before deploying Player once and fails if either ge
   } finally {
     rmSync(checkout,{recursive:true,force:true});
   }
+});
+
+test('requires exact applied Messaging schema and matching purger metadata and source before Player deployment',async()=>{
+  const checkout=process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT;
+  const purger=approval.purger;
+  const clean=Object.fromEntries(friendshipAdmissionFields.map(field=>[field,true]));
+  const sqlReceipt=(result=clean)=>[{friendship_admission:result}];
+  const recorded=[];
+  await assert.rejects(verifyFriendshipDependencies({purger,checkout,management:(path,body)=>{
+    recorded.push(path);
+    assert.deepEqual(body,{query:friendshipAdmissionSql,read_only:true});
+    return sqlReceipt({...clean,exact_upstream_migrations:false});
+  }}),/DEPENDENCY_EXACT_UPSTREAM_MIGRATIONS/);
+  assert.deepEqual(recorded,['database/query']);
+  if (!checkout) return;
+  const prefix=`/tmp/user_fn_${stage}_${purger.id}_${purger.artifactVersion}/source/backend/supabase/functions/game-data-purger`;
+  const metadata={slug:purger.slug,id:purger.id,status:'ACTIVE',version:purger.version,verify_jwt:false,import_map:true,
+    ezbr_sha256:purger.ezbrSha256,entrypoint_path:`${prefix}/index.ts`,import_map_path:`file://${prefix}/deno.json`};
+  const names=['functions/game-data-purger/index.ts','functions/game-data-purger/runtimeBinding.ts',
+    'functions/_shared/vendor/tslib-2.8.1/tslib.mjs','functions/game-data-purger/deno.json'];
+  const mime=files=>new Response(Buffer.concat([
+    ...files.map(name=>Buffer.concat([Buffer.from(`--bound\r\nSupabase-Path: ${name}\r\n\r\n`),
+      readFileSync(join(checkout,'backend','supabase',name)),Buffer.from('\r\n')])),
+    Buffer.from('--bound--\r\n'),
+  ]),{headers:{'Content-Type':'multipart/form-data; boundary=bound'}});
+  const execute=({paths=names,readback=metadata}={})=>{
+    let metadataReads=0;
+    return verifyFriendshipDependencies({purger,checkout,management:(path,body)=>{
+      if(path==='database/query') { assert.equal(body.read_only,true); return sqlReceipt(); }
+      if(path.endsWith('/body')) return mime(paths);
+      assert.equal(path,'functions/game-data-purger');
+      return metadataReads++===0?metadata:readback;
+    }});
+  };
+  const proof=await execute();
+  assert.equal(proof.purger.sourceGraphSha256,purger.graph.sourceGraphSha256);
+  await assert.rejects(execute({paths:names.slice(1)}),/BODY_GRAPH_INCOMPLETE/);
+  await assert.rejects(execute({readback:{...metadata,version:metadata.version+1}}),/FRIENDSHIP_PURGER_CHANGED/);
 });

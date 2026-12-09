@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 
 const target = "hyagywlfurjjscsfxhkr";
-const candidate = "7a2e9fbdd00e4b589cebf625ede61d81508722a2";
+const candidate = "47aabff5805c3dfb5a9a1a9bc3ef0750015dcbaa";
 const maxResponseBytes = 96 * 1024;
 const route = "/players/me/businesses/:businessKey/manufacturing/jobs";
 const expectedOperations = new Map([
@@ -13,6 +13,7 @@ const expectedOperations = new Map([
   ["businessManufacturingStart", { method: "POST", pathTemplate: route }],
   ["businessManufacturingCancel", { method: "POST", pathTemplate: route + "/:jobKey/cancel" }],
   ["messageRead", { method: "POST", pathTemplate: "/players/me/messages/threads/:threadId/read" }],
+  ["messageFriends", { method: "POST", pathTemplate: "/players/me/messages/friends" }],
 ]);
 
 function requireCondition(condition, code) {
@@ -115,7 +116,7 @@ export async function runTask05PlayerCapabilities({ environment = process.env, f
   }
   return {
     case: "task05-staging-player-capabilities", sourceCandidate: candidate, stagingTarget: target,
-    servingRoots: ["player-api", "classroom-api"], equivalentManifests: true, reviewedOperations: 4,
+    servingRoots: ["player-api", "classroom-api"], equivalentManifests: true, reviewedOperations: expectedOperations.size,
     localActionsRemainDisabled: true, missingSessionDenied: true,
   };
 }

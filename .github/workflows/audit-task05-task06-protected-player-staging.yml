@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 0a9c6fa118dfbc3854aa3b4e837cbb3c2f83fea0
+          ref: 8c99981bd03d299b53795cb89acb5ca862bdf48c
           path: reviewed-player-source
           fetch-depth: 0
           persist-credentials: false
@@ -58,7 +58,7 @@ jobs:
         if: steps.approval.outputs.reviewed_head == github.sha
         with:
           version: 2.109.1
-      - name: Verify the held Classroom artifact, deploy Player and prove both routes
+      - name: Verify Messaging dependencies and qualify both reviewed Edge deployments
         if: steps.approval.outputs.reviewed_head == github.sha
         env:
           AUDIT_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}

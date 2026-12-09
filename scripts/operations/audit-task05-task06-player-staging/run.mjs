@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { approvedSuccessRun, assertArchiveEvidence, buildArchiveEvidence, retainedArchive, validateSuccessArchive, verifyWorkerReceipt } from './archive.mjs';
 import { readBoundedBody, verifyServedBody } from './body.mjs';
 import { assertPlayerStagingSource, playerStageTarget, qualifyPlayerStaging } from './fixture.mjs';
+import { assertFriendshipDatabase, friendshipAdmissionSql } from './friendship-stage-dependencies.mjs';
 import { requireCleanStagingAnonJwt } from './task05-stage-player-capabilities.mjs';
 
 export const operationsRef = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
@@ -15,17 +16,21 @@ const repositoryId = 1264495890;
 const ownerId = 287640607;
 const stageEnvironmentId = 18428073637;
 const workflow = 'Audit Tasks 05 and 06 Protected Player Staging';
-const scope = 'clean-staging-player-metadata-dispatch-runtime-only';
+const scope = 'clean-staging-player-metadata-dispatch-friendship-runtime';
 const prefix = 'scripts/operations/audit-task05-task06-player-staging';
-const opsBase = 'd46a051deff57597dd340ab41b0a2364a400b231';
-const reviewedMain = 'fd0a42905161c0a050ae6828a2afcbab0cd44309';
-const reviewedMainTree = '948bedc2e0535188d699cc3fd6c231d8320b11f0';
+const opsBase = '38ea67ff23e96a3f5680936ff5007fd2ff733b9a';
+const reviewedMain = '2e44eb1098f2b1549c13743fd0926c4b4398a089';
+const reviewedMainTree = 'c3194c93b8dfe859ab4f7dcb44776f349cb13f25';
 const visibleRoots = ['classroom-api','player-api'];
+const purgerSlug = 'game-data-purger';
+const purgerId = '87eac97e-e790-49b0-8224-7c030a13cfef';
+const purgerGraphSha256 = '9e758f3b4114ea97f544a5b60993b30aadc4fd3f3ba9c26c6a9c3a293a2793fb';
 const shaPattern = /^[0-9a-f]{40}$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const approvedPaths = ['.github/workflows/audit-task05-task06-protected-player-staging.yml',
-  ...['approval.json','body.mjs','fixture.mjs','qualification.test.mjs','run.mjs','task05-stage-player-capabilities.mjs']
+  ...['approval.json','archive.mjs','body.mjs','fixture.mjs','friendship-stage-admission.sql','friendship-stage-dependencies.mjs',
+    'qualification.test.mjs','run.mjs','task05-stage-player-capabilities.mjs','worker-receipt.json']
     .map(name=>`${prefix}/${name}`)].sort();
 const metadataPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.test.ts',
@@ -68,7 +73,7 @@ function same(left,right) {
 }
 
 export function validateApproval(value) {
-  requireThat(value?.schemaVersion===4 && value.scope===scope && value.projectRef===playerStageTarget
+  requireThat(value?.schemaVersion===5 && value.scope===scope && value.projectRef===playerStageTarget
     && value.operationsBase===opsBase && value.main===reviewedMain && value.currentMain===reviewedMain
     && value.sourceBaseTree===reviewedMainTree, 'APPROVAL_SCOPE_INVALID');
   requireThat(typeof value.candidate==='string' && shaPattern.test(value.candidate)
@@ -84,9 +89,15 @@ export function validateApproval(value) {
     && value.previousRoots.every(row=>typeof row.id==='string' && uuidPattern.test(row.id) && Number.isSafeInteger(row.version)
       && row.version>0 && typeof row.ezbrSha256==='string' && hashPattern.test(row.ezbrSha256)
       && Number.isSafeInteger(row.artifactVersion) && row.artifactVersion>0 && row.artifactVersion<=row.version
-      && row.verifyJwt===(row.slug==='classroom-api') && row.action===(row.slug==='classroom-api'?'attest':'deploy')
+      && row.verifyJwt===(row.slug==='classroom-api') && row.action==='deploy'
       && Number.isSafeInteger(row.graph?.verifiedFiles) && row.graph.verifiedFiles>=250 && row.graph.verifiedFiles<=1000
       && typeof row.graph.sourceGraphSha256==='string' && hashPattern.test(row.graph.sourceGraphSha256)), 'APPROVAL_ROOTS_INVALID');
+  const purger=value.purger;
+  requireThat(purger?.slug===purgerSlug && purger.id===purgerId && purger.verifyJwt===false
+    && Number.isSafeInteger(purger.version) && Number.isSafeInteger(purger.artifactVersion) && purger.artifactVersion>0
+    && purger.artifactVersion<=purger.version && typeof purger.ezbrSha256==='string' && hashPattern.test(purger.ezbrSha256)
+    && purger.graph?.verifiedFiles===4 && purger.graph.sourceGraphSha256===purgerGraphSha256,
+  'APPROVAL_FRIENDSHIP_PURGER_INVALID');
   return value;
 }
 
@@ -183,8 +194,8 @@ export async function verifyWorkerRun(read, archive) {
 
 export function createManagement(token,fetchImpl=fetch) {
   const hostname=`https://api.supabase.com/v1/projects/${playerStageTarget}`;
-  const metadata = new Set(visibleRoots.map(slug=>`functions/${slug}`));
-  const sources = new Set(visibleRoots.map(slug=>`functions/${slug}/body`));
+  const metadata = new Set([...visibleRoots,purgerSlug].map(slug=>`functions/${slug}`));
+  const sources = new Set([...visibleRoots,purgerSlug].map(slug=>`functions/${slug}/body`));
   const publicKeys = new Set(['api-keys?reveal=false','api-keys/anon?reveal=true']);
   requireThat(typeof token==='string' && /^[!-~]{21,512}$/u.test(token), 'MANAGEMENT_CREDENTIAL_INVALID');
   return async (path,body) => {
@@ -250,31 +261,37 @@ function matchesRoot(observed,expected) {
 }
 
 export async function attestAndDeployRoots({roots,management,checkout,deploy,onPhase,onVerified}) {
-  const [classroom,player]=roots;
   const readRoot=async expected=>checkedRoot(await management(`functions/${expected.slug}`),expected);
-  const readBaseline=async expected=>{
-    const observed=await readRoot(expected);
-    requireThat(matchesRoot(observed,expected),'PREVIOUS_ROOT_CHANGED');
-    return observed;
+  const expectedRoots=[...roots];
+  const checkRoots=async error=>{
+    for(const expected of expectedRoots) requireThat(matchesRoot(await readRoot(expected),expected),error);
   };
-  const readBody=async ({slug,graph})=>verifyServedBody(await management(`functions/${slug}/body`),{slug,checkout,graph});
   onPhase('root-admission');
-  await readBaseline(classroom);
-  await readBaseline(player);
-  onPhase('attest-classroom-api');
-  const classroomSource=await readBody(classroom);
-  const classroomRoot=await readBaseline(classroom);
-  await readBaseline(player);
-  onVerified({...classroomRoot,...classroomSource});
-  onPhase('deploy-player-api');
-  await deploy(player.slug,player.verifyJwt);
-  onPhase('attest-player-api');
-  const next=await readRoot(player);
-  requireThat(next.version===player.version+1&&next.artifactVersion===next.version&&next.ezbrSha256!==player.ezbrSha256,
-    'NEW_ROOT_VERSION_MISMATCH');
-  const playerSource=await readBody(player);
-  requireThat(matchesRoot(await readRoot(classroom),classroom)&&matchesRoot(await readRoot(player),next),'SERVED_ROOT_CHANGED');
-  onVerified({...next,...playerSource});
+  await checkRoots('PREVIOUS_ROOT_CHANGED');
+  for(const [index,prior] of roots.entries()) {
+    const {slug,verifyJwt,graph}=prior;
+    onPhase(`deploy-${slug}`);
+    await deploy(slug,verifyJwt);
+    onPhase(`attest-${slug}`);
+    const next=await readRoot(prior);
+    requireThat(next.version===prior.version+1&&next.artifactVersion===next.version&&next.ezbrSha256!==prior.ezbrSha256,
+      'NEW_ROOT_VERSION_MISMATCH');
+    const source=await verifyServedBody(await management(`functions/${slug}/body`),{slug,checkout,graph});
+    expectedRoots[index]=next;
+    await checkRoots('SERVED_ROOT_CHANGED');
+    onVerified({...next,...source});
+  }
+}
+
+export async function verifyFriendshipDependencies({management,purger,checkout}) {
+  const database=await management('database/query',{query:friendshipAdmissionSql,read_only:true});
+  assertFriendshipDatabase(database);
+  const endpoint=`functions/${purgerSlug}`;
+  const actual=checkedRoot(await management(endpoint),purger);
+  requireThat(matchesRoot(actual,purger),'FRIENDSHIP_PURGER_CHANGED');
+  const source=await verifyServedBody(await management(`${endpoint}/body`),{slug:purgerSlug,checkout,graph:purger.graph});
+  requireThat(matchesRoot(checkedRoot(await management(endpoint),purger),purger),'FRIENDSHIP_PURGER_CHANGED');
+  return {migrationsAndSchemaVerified:true,purger:{...actual,...source}};
 }
 
 async function gatewayPreflight({publishableKey,classroomGatewayAnonJwt}) {
@@ -302,6 +319,9 @@ async function qualify(approval,head) {
   const archiveEvidenceSql=buildArchiveEvidence(approval.retainedSuccessfulArchive);
   phase='archive-admission';
   const archivedTask04GameIds=assertArchiveEvidence(await executeSql(archiveEvidenceSql,true),approval.retainedSuccessfulArchive);
+  phase='friendship-dependency-admission';
+  const readDependencies=()=>verifyFriendshipDependencies({management,purger:approval.purger,checkout:candidateCheckout});
+  const friendshipDependencies=await readDependencies();
   phase='gateway-admission';
   const keys=await getRootKeys(management);
   await gatewayPreflight(keys);
@@ -328,10 +348,12 @@ async function qualify(approval,head) {
     archivedTask04GameIds,...keys,executeSql,readDeployments});
   phase='archive-postflight';
   requireThat(same(assertArchiveEvidence(await executeSql(archiveEvidenceSql,true),approval.retainedSuccessfulArchive),archivedTask04GameIds),'RETAINED_ARCHIVE_CHANGED');
+  phase='friendship-dependency-postflight';
+  requireThat(same(await readDependencies(),friendshipDependencies),'FRIENDSHIP_DEPENDENCY_CHANGED');
   const receipt={...proof,operationsHead:head,reviewedPullRequests:approval.reviewedPullRequests,
     runId:env.GITHUB_RUN_ID,currentMain:approval.currentMain,privateArchivePreserved:true,
     archiveEvidenceRuns:[retainedArchive.runId,...(approval.retainedSuccessfulArchive?[approval.retainedSuccessfulArchive.runId]:[])],
-    verifiedSource:verified};
+    verifiedSource:verified,friendshipDependencies};
   writeReceipt(receipt);
   console.log(JSON.stringify(receipt));
 }

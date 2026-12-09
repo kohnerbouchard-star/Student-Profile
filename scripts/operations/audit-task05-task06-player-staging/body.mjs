@@ -37,7 +37,9 @@ function partPath(headers, slug) {
   if (!path && /(?:^|;)\s*name="?metadata"?(?:;|$)/iu.test(disposition)) return null;
   if (!path) throw new Error('TASK05_TASK06_BODY_PATH_MISSING');
   const normalized = path.replace(/^\.\//u, '').replace(new RegExp(`^supabase/functions/${slug}/backend/`, 'u'), 'backend/');
-  const full = normalized.startsWith('backend/') ? normalized : `backend/${normalized}`;
+  const full = slug==='game-data-purger' && /^functions\//u.test(normalized)
+    ? `backend/supabase/${normalized}`
+    : normalized.startsWith('backend/') ? normalized : `backend/${normalized}`;
   if (!/^backend\/(?:src|supabase\/functions)\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/u.test(full)
     || full.split('/').some(segment => segment === '.' || segment === '..')) throw new Error('TASK05_TASK06_BODY_PATH_INVALID');
   return full;
@@ -50,6 +52,10 @@ const commonPaths = [
   'backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts',
   'backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts',
   'backend/supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs',
+];
+const purgerPaths = [
+  'backend/supabase/functions/_shared/vendor/tslib-2.8.1/tslib.mjs',
+  ...['deno.json','index.ts','runtimeBinding.ts'].map(name=>`backend/supabase/functions/game-data-purger/${name}`),
 ];
 
 // Compare the provider's returned source graph byte-for-byte with the clean
@@ -100,7 +106,7 @@ export async function verifyServedBody(response, { slug, checkout, graph }) {
     }
     cursor = next+boundaryLine.length;
   }
-  const required = [...commonPaths,`backend/supabase/functions/${slug}/index.ts`,`backend/supabase/functions/${slug}/deno.json`,
+  const required = slug==='game-data-purger' ? purgerPaths : [...commonPaths,`backend/supabase/functions/${slug}/index.ts`,`backend/supabase/functions/${slug}/deno.json`,
     `backend/supabase/functions/${slug}/dispatchPlayerEconomyRoutes.ts`];
   if (!required.every(path=>files.has(path)) || files.size !== graph.verifiedFiles) throw new Error('TASK05_TASK06_BODY_GRAPH_INCOMPLETE');
   const rows = [...files].sort(([left],[right])=>left<right?-1:left>right?1:0);
