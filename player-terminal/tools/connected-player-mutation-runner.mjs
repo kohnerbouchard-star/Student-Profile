@@ -178,12 +178,9 @@ async function refreshMessages(session) {
     (response) => new URL(response.url()).pathname.endsWith("/players/me/messages") && response.request().method() === "GET",
     { timeout: 60_000 },
   );
-  await page.evaluate(() => {
-    globalThis.dispatchEvent(new CustomEvent("econovaria:player-resources-invalidated", {
-      detail: { resources: ["messages"] },
-    }));
-  });
-  const response = await refreshResponse;
+  // A browser reload proves persistence even while live refresh is correctly
+  // deferred for a focused composer or an open disclosure.
+  const [response] = await Promise.all([refreshResponse, page.reload({ waitUntil: "domcontentloaded" })]);
   if (!response.ok()) throw new Error(`${session.label} Messages refresh returned ${response.status()}.`);
   await page.locator(".player-terminal-messages-page").waitFor({ state: "visible", timeout: 30_000 });
   await page.waitForFunction(() => {
