@@ -8,10 +8,10 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1671,
+    "sourceFiles": 1673,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 83,
+    "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 26,
     "compatibilityMarkerFiles": 208,
@@ -700,6 +700,14 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/inventoryRedemptionOperationsCore.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/loanReviewNotifications.ts",
         "layer": "outside-domain"
       },
       {
@@ -3089,13 +3097,16 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "admin/v2/src/app.js",
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/banking/BankingController.js",
           "admin/v2/src/routes/loans/LoansController.js",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
-          "backend/supabase/functions/admin-api/bankingOperations.test.ts"
+          "backend/supabase/functions/admin-api/bankingOperations.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.ts"
         ]
       },
       {
@@ -3264,7 +3275,8 @@
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeOperations.test.ts",
-          "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts"
+          "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts"
         ]
       },
       {
