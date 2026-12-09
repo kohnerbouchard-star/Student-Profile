@@ -73,13 +73,16 @@ assert.throws(() => installedBusinessPageSource(sections.replace('import { rende
 assert.throws(() => installedBusinessPageSource(sections.replace('${renderProcurementFundingLines(', '${unusedProcurementPanel('), procurementPage));
 assert.throws(() => installedBusinessPageSource(sections, procurementPage.replace('export function renderProcurementFundingLines(', 'function renderProcurementFundingLines(')));
 assert.throws(() => installedBusinessPageSource(sections.replace('${businessTreasuryPanel(data)}', ''), procurementPage));
+assert.throws(() => installedBusinessPageSource(sections.replace('from "./business-production-controls.js"', 'from "./uninstalled-production.js"'), procurementPage));
+assert.throws(() => installedBusinessPageSource(sections.replace('${renderBusinessProductionIntents(data)}', ''), procurementPage));
 const topology = {
   route: readFileSync("player-terminal/src/core/route-renderer.js", "utf8"),
   workspace: readFileSync("player-terminal/src/pages/business-workspace.js", "utf8"),
   page: readFileSync("player-terminal/src/pages/business-workspace-page.js", "utf8"),
   shared: source.page,
+  production: readFileSync("player-terminal/src/pages/business-production-controls.js", "utf8"),
 };
-for (const [key, token] of [["route", "business: renderBusinessWorkspacePage"], ["workspace", "renderBusinessWorkspacePage as renderPhase12BusinessPage"], ["page", "renderBusinessWorkspaceSections(data)"], ["shared", "export function businessTreasuryPanel(data)"]]) {
+for (const [key, token] of [["route", "business: renderBusinessWorkspacePage"], ["workspace", "renderBusinessWorkspacePage as renderPhase12BusinessPage"], ["page", "renderBusinessWorkspaceSections(data)"], ["shared", "export function businessTreasuryPanel(data)"], ["production", "export function renderBusinessProductionIntents(data)"]]) {
   assert.throws(() => installedBusinessPageSource(sections, procurementPage, { ...topology, [key]: topology[key].replace(token, "__broken_route_link__") }));
 }
 assert.ok(installedBusinessPageSource(sections, `${procurementPage}\n__leaf_negative_scan_probe__`).includes('__leaf_negative_scan_probe__'));
