@@ -2,18 +2,31 @@
   "scope": "clean-staging-admin-notifications-runtime-only",
   "projectRef": "hyagywlfurjjscsfxhkr",
   "pullRequest": 1108,
-  "operationsBase": "69e27365b59fa8d523875b00d84d97ba00cfd14e",
+  "operationsBase": "148b3bc618a0d5d078f36f3c1cb4edcf49008388",
   "candidate": "90715d85ffb0a21f5ea7a47bae7d7aa4ef74274a",
   "slug": "admin-api",
   "jwtVerification": true,
   "functionId": "4a45fdc4-1769-4fce-b632-38c4c458453a",
-  "previousVersion": 15,
+  "previousVersion": 17,
   "previousBundleSha256": "d274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08",
   "adminSourceTree": "841255331ca2962b21289d016d87da5ae77354f1",
   "dashboardSourceSha256": "5d89f4e772284e44e09e3d067f2c1697cee0f29947675774484a6e0f1e09757a",
   "lockfileSha256": "a76a38c7b273f74cdb4890c4503ac06dd5f829312db202e19ef0a9f1ec054247",
   "playwrightVersion": "1.65.1",
   "previousWebOrigin": "https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app",
+  "prerequisiteLease": [
+    "ECONOVARIA_WEB_SESSION_ENCRYPTION_KEY",
+    "ECONOVARIA_RATE_LIMIT_HMAC_SECRET",
+    "ECONOVARIA_TRUSTED_CLIENT_IP_HEADER",
+    "ECONOVARIA_MFA_HANDLE_KEY"
+  ],
+  "staffMfa": {
+    "slug": "staff-mfa-api",
+    "jwtVerification": true,
+    "functionId": "68260bc5-d3d6-4b9e-b34b-e091bcfdceff",
+    "previousVersion": 17,
+    "previousBundleSha256": "9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9"
+  },
   "preview": {
     "projectName": "econovaria-staging-clean",
     "projectRef": "hyagywlfurjjscsfxhkr",
@@ -25,12 +38,12 @@
   "adminSourceGraphSha256": "2af8cfe8f369bb2fd80961fdac0368be83c5c1ac4919041f79477c1b836e7f75",
   "webSession": {
     "pullRequest": 1117,
-    "candidate": "68a3f06d05d05ea8085bd56ac67521928cb0ac79",
-    "tree": "51556ba2e3e3d2a3e182423f0ccdb1951ccd95af",
+    "candidate": "9fdf01fb20687a0d2b2622eeb62dc2cc8682a4d2",
+    "tree": "d6f124386549153c4effad2820b4f58be5bbd946",
     "slug": "web-session-api",
     "jwtVerification": false,
     "functionId": "4d62b497-0e53-4bad-adb8-dd2c68710f16",
-    "previousVersion": 15,
+    "previousVersion": 17,
     "previousBundleSha256": "a06433b0181792d3f9142d3b1f27234230a3b7a62059b5f6fa9c3af85b60a11d",
     "sourceGraphSha256": "ea27f87d0613cb80493d656c41d0f426398c040552a15d0f0c8820a238519838"
   }

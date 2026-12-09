@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync,readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { writePrivateJson } from './generation.mjs';
 
 export const webOriginSetting = 'ECONOVARIA_WEB_ALLOWED_ORIGINS';
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -33,9 +34,7 @@ export function createOriginLease({previousOrigin, previewOrigin, head, runId, r
   }
 
   function record(receipt) {
-    const temporaryPath = `${receiptPath}.tmp`;
-    writeFileSync(temporaryPath, `${JSON.stringify(receipt,null,2)}\n`, {mode:0o600});
-    renameSync(temporaryPath, receiptPath);
+    writePrivateJson(receiptPath,receipt);
   }
 
   async function confirm(value, wantsPreview) {
@@ -64,17 +63,23 @@ export function createOriginLease({previousOrigin, previewOrigin, head, runId, r
       await setOriginValue(receipt.temporary);
       await confirm(receipt.temporary, true);
     },
-    async restore() {
+    async restore({beforeWrite = async () => {},recordWrite = () => {}} = {}) {
       if (!existsSync(receiptPath)) return 'NOT_REQUIRED';
       const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
       assert.ok(baselines.includes(receipt.original), 'Invalid origin recovery baseline.');
       assert.ok(['armed','restored'].includes(receipt.status), 'Invalid origin recovery status.');
       assert.deepEqual(receipt,receiptFor(receipt.original,receipt.status),'Invalid origin recovery scope.');
-      const current = await currentDigest();
+      let current = await currentDigest();
       if (current !== digest(receipt.original)) {
         assert.equal(receipt.status,'armed','Origin changed after verified restoration.');
         assert.equal(current,digest(receipt.temporary),'Clean staging origin changed outside this run.');
-        await setOriginValue(receipt.original);
+        await beforeWrite();
+        current = await currentDigest();
+        if (current !== digest(receipt.original)) {
+          assert.equal(current,digest(receipt.temporary),'Clean staging origin changed outside this run.');
+          recordWrite();
+          await setOriginValue(receipt.original);
+        }
       }
       await confirm(receipt.original, false);
       record(receiptFor(receipt.original,'restored'));

@@ -4,36 +4,12 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+export { assertSessionPrerequisites } from './prerequisite-lease.mjs';
 
 const graphs = JSON.parse(readFileSync(new URL('source-graphs.json',import.meta.url),'utf8'));
 const digest = value => createHash('sha256').update(value).digest('hex');
 const bundleLimit = 8 * 1024 * 1024;
 const approvedRoots = new Set(['admin-api','web-session-api']);
-const prerequisites = [
-  'ECONOVARIA_WEB_ALLOWED_ORIGINS',
-  'ECONOVARIA_WEB_SESSION_ENCRYPTION_KEY',
-  'ECONOVARIA_RATE_LIMIT_HMAC_SECRET',
-  'ECONOVARIA_TRUSTED_CLIENT_IP_HEADER',
-];
-
-export function assertSessionPrerequisites(secrets) {
-  assert.ok(Array.isArray(secrets),'Clean staging secret metadata is unavailable.');
-  for (const name of prerequisites) {
-    const entries = secrets.filter(entry => entry?.name === name);
-    assert.ok(entries.length === 1 && typeof entries[0].value === 'string' && entries[0].value.length > 0,
-      `Required clean staging secret metadata is missing: ${name}`);
-    const { value } = entries[0];
-    if (name === 'ECONOVARIA_TRUSTED_CLIENT_IP_HEADER') {
-      const headerForms = ['x-real-ip', 'x-real-ip\n', 'x-real-ip\r\n'];
-      assert.ok(value.trim().toLowerCase() === 'x-real-ip' || headerForms.some(header => digest(header) === value),
-        'The clean staging trusted-IP header is incompatible with the authenticated Admin BFF.');
-    }
-    if (name === 'ECONOVARIA_WEB_SESSION_ENCRYPTION_KEY' && !/^[0-9a-f]{64}$/u.test(value)) {
-      assert.ok(/^[A-Za-z0-9_-]{43}$/u.test(value.trim()) && Buffer.from(value.trim(),'base64url').length === 32,
-        'The clean staging web session key has an invalid shape.');
-    }
-  }
-}
 
 export function reviewedEdgeSource(checkout, commit, slug) {
   assert.ok(approvedRoots.has(slug),'Unreviewed Edge root.');

@@ -51,7 +51,7 @@ const archivedGamesMatch = `not exists (
 const cronIdle = 'not exists(select 1 from cron.job where active)';
 const playerSessionsIdle = 'not exists(select 1 from public.player_sessions where revoked_at is null and expires_at>clock_timestamp())';
 const noLiveOrUnknownGames = `${archivedGamesMatch} and ${cronIdle} and ${playerSessionsIdle}`;
-const dbChecks = ['database_ready','writer_ready','archives_match','cron_idle','player_sessions_idle'];
+const dbChecks = ['database_ready','writer_ready','archives_match','cron_idle','player_sessions_idle','auth_sessions_idle'];
 
 export function buildAdminStagingFixtureSql({runId, candidate, projectRef, authId}) {
   requireThat(projectRef === cleanStagingProject, 'db-target');
@@ -61,6 +61,7 @@ export function buildAdminStagingFixtureSql({runId, candidate, projectRef, authI
   const preflight = `select current_database()='postgres' and not pg_is_in_recovery() as database_ready,
     pg_has_role(session_user,'postgres','SET') as writer_ready,
     ${archivedGamesMatch} as archives_match, ${cronIdle} as cron_idle, ${playerSessionsIdle} as player_sessions_idle,
+    not exists(select 1 from auth.sessions where not_after is null or not_after>clock_timestamp()) as auth_sessions_idle,
     exists(select 1 from auth.users where email=${quote(email)}) as existing;`;
   const authLookup = `select id::text as id from auth.users where ${authOwner};`;
   if (authId === undefined) return {fixture, preflight, authLookup};

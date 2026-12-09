@@ -5,10 +5,12 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { cleanStagingProject, previewAssetPath, qualifyAdminNotificationsStaging } from './fixture.mjs';
 import { assertSessionPrerequisites,attestEdgeSource,edgeSourceDigest,reviewedEdgeSource } from './edge-artifact.mjs';
-import { createAdminGenerationFence,createEdgeGenerationFence } from './generation.mjs';
+import { createAdminGenerationFence,createEdgeGenerationFence,createRestorationJournal } from './generation.mjs';
 import { createOriginLease, webOriginSetting } from './origin-lease.mjs';
+import { assertPrerequisiteMutation,createPrerequisiteLease,prerequisiteNames } from './prerequisite-lease.mjs';
 
 const approvalBytes = readFileSync(new URL('approval.json', import.meta.url));
 const approval = JSON.parse(approvalBytes);
@@ -23,10 +25,12 @@ const reviewedFunctionId = '4a45fdc4-1769-4fce-b632-38c4c458453a';
 const priorAdminBundle = 'd274217285e96de78671e28afec253d534257d0d36dfd1a201617b8c33929c08';
 const reviewedWebFunctionId = '4d62b497-0e53-4bad-adb8-dd2c68710f16';
 const priorWebBundle = 'a06433b0181792d3f9142d3b1f27234230a3b7a62059b5f6fa9c3af85b60a11d';
+const reviewedMfaFunctionId = '68260bc5-d3d6-4b9e-b34b-e091bcfdceff';
+const priorMfaBundle = '9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9';
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
 const previewOrigin = 'https://econovaria-staging-clean-rc79xd6aq-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','edge-artifact.mjs','fixture.mjs','generation.mjs','qualification.test.mjs','run.mjs','source-graphs.json']
+  ...['approval.json','edge-artifact.mjs','fixture.mjs','generation.mjs','origin-lease.mjs','prerequisite-lease.mjs','qualification.test.mjs','run.mjs']
     .map(name => `${prefix}/${name}`)].sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
@@ -82,7 +86,13 @@ function admit() {
   assert.equal(webSession.jwtVerification,false);
   assert.equal(webSession.functionId,reviewedWebFunctionId);
   assert.equal(webSession.previousBundleSha256,priorWebBundle);
-  for (const baseline of [approval.previousVersion,webSession.previousVersion]) {
+  assert.deepEqual(approval.prerequisiteLease,prerequisiteNames);
+  const { staffMfa } = approval;
+  assert.equal(staffMfa.slug,'staff-mfa-api');
+  assert.equal(staffMfa.jwtVerification,true);
+  assert.equal(staffMfa.functionId,reviewedMfaFunctionId);
+  assert.equal(staffMfa.previousBundleSha256,priorMfaBundle);
+  for (const baseline of [approval.previousVersion,webSession.previousVersion,staffMfa.previousVersion]) {
     assert.ok(Number.isSafeInteger(baseline) && baseline >= 13,'An exact observed staging generation is required.');
   }
   assert.match(webSession.candidate,/^[0-9a-f]{40}$/u);
@@ -134,23 +144,31 @@ async function verifyReview(head) {
   appendFileSync(process.env.GITHUB_OUTPUT,`reviewed_head=${head}\n`);
 }
 
-function createManagement(token) {
+export function createManagement(token, fetchImpl = fetch) {
   const host = `https://api.supabase.com/v1/projects/${cleanStagingProject}`;
-  return async (path, body) => {
-    if (path === 'database/query') assert.ok(body && typeof body.query === 'string' && typeof body.read_only === 'boolean');
+  return async (path, body, method = body === undefined ? 'GET' : 'POST') => {
+    if (path === 'database/query') assert.ok(method === 'POST' && body && typeof body.query === 'string' && typeof body.read_only === 'boolean');
     else if (path === 'secrets') {
-      if (body !== undefined) {
-        assert.ok(Array.isArray(body) && body.length === 1 && body[0].name === webOriginSetting && typeof body[0].value === 'string');
+      if (method === 'GET') assert.equal(body,undefined);
+      else if (method === 'POST' && Array.isArray(body) && body.length === 1 && body[0]?.name === webOriginSetting) {
+        const originals = [previousOrigin,`${previousOrigin}\n`,`${previousOrigin}\r\n`];
+        assert.ok(Object.keys(body[0]).length === 2 &&
+          [...originals,...originals.map(origin => `${origin},${previewOrigin}`)].includes(body[0].value),
+        'Unreviewed clean staging origin payload.');
+      } else {
+        assertPrerequisiteMutation(method,body);
       }
     } else {
       assert.ok(['functions/admin-api','functions/admin-api/body','functions/web-session-api',
-        'functions/web-session-api/body','api-keys?reveal=true'].includes(path) && body === undefined);
+        'functions/web-session-api/body','functions/staff-mfa-api','api-keys?reveal=true','config/auth'].includes(path) &&
+        method === 'GET' && body === undefined);
     }
-    const response = await fetch(`${host}/${path}`, {
-      method: body ? 'POST' : 'GET',
+    const response = await fetchImpl(`${host}/${path}`, {
+      method,
       headers: {Authorization:`Bearer ${token}`, Accept:path.endsWith('/body') ? 'multipart/form-data' : 'application/json',
         ...(body ? {'Content-Type':'application/json'} : {})},
-      body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(path === 'functions/admin-api' ? 8_000 : 90_000), redirect:'error',
+      body: body ? JSON.stringify(body) : undefined,
+      signal:AbortSignal.timeout(path.startsWith('functions/') && !path.endsWith('/body') ? 8_000 : 90_000), redirect:'error',
     });
     if (!response.ok) {
       const summary = {provider: 'supabase-management', httpStatus: response.status};
@@ -170,6 +188,97 @@ function createManagement(token) {
     const text = await response.text();
     return text ? JSON.parse(text) : null;
   };
+}
+
+function stagingPrerequisiteLease(head, management) {
+  const runId = process.env.GITHUB_RUN_ID;
+  return createPrerequisiteLease({head,runId,
+    receiptPath:join(process.env.RUNNER_TEMP,`audit-task05-prerequisite-lease-${runId}.json`),
+    listSecrets:() => management('secrets'),
+    putMissing:entries => management('secrets',entries),
+    deleteOwned:names => management('secrets',names,'DELETE'),
+  });
+}
+
+const versions = state => Object.fromEntries(Object.entries(state).map(([name,value]) => [name,value.version]));
+
+export async function restoreStageRuntimeSettings(originLease, prerequisiteLease, {
+  capture,attest,journal,report = value => console.log(JSON.stringify(value)),
+}) {
+  const statuses = {};
+  const failures = [];
+  const transitions = {};
+  for (const [name,lease] of [['origin',originLease],['prerequisites',prerequisiteLease]]) {
+    let before = null;
+    let attempted = false;
+    function persist(record) {
+      try { journal.set(name,record); }
+      catch { failures.push(`${name}-generation-journal`); }
+    }
+    try {
+      statuses[name] = await lease.restore({
+        beforeWrite:async () => {
+          try { before = await capture(); } catch {}
+        },
+        recordWrite:() => {
+          attempted = true;
+          persist({status:before ? 'PENDING' : 'UNVERIFIED',before});
+        },
+      });
+    } catch { failures.push(name); }
+
+    let record;
+    if (attempted) record = {status:before ? 'PENDING' : 'UNVERIFIED',before};
+    else {
+      try { record = journal.get(name); }
+      catch { failures.push(`${name}-generation-journal`); }
+    }
+    if (!record) {
+      transitions[name] = {status:'NO_WRITE'};
+    } else if (record.status === 'ATTESTED') {
+      transitions[name] = {status:'ATTESTED',before:versions(record.before),after:versions(record.after)};
+    } else if (record.status === 'PENDING' && statuses[name] === 'RESTORED') {
+      try {
+        const after = await attest(record.before);
+        persist({...record,status:'ATTESTED',after});
+        transitions[name] = {status:'ATTESTED',before:versions(record.before),after:versions(after)};
+      } catch {
+        failures.push(`${name}-generation-transition`);
+        transitions[name] = {status:'PENDING'};
+      }
+    } else {
+      failures.push(`${name}-generation-transition`);
+      transitions[name] = {status:record.status};
+    }
+  }
+  report({phase:'stage-runtime-settings-recovery',settings:statuses,transitions,failedSettings:failures});
+  if (failures.length) {
+    throw new Error('Clean staging settings restoration needs recovery.');
+  }
+  return statuses;
+}
+
+function runtimeGenerations(management) {
+  const admin = createAdminGenerationFence({functionId:reviewedFunctionId,checkSourceConfig:true,
+    readFunction:() => management('functions/admin-api')});
+  const web = createEdgeGenerationFence({slug:'web-session-api',jwtVerification:false,checkSourceConfig:true,
+    functionId:reviewedWebFunctionId,readFunction:() => management('functions/web-session-api')});
+  const mfa = createEdgeGenerationFence({slug:'staff-mfa-api',jwtVerification:true,checkSourceConfig:true,
+    functionId:reviewedMfaFunctionId,readFunction:() => management('functions/staff-mfa-api')});
+  const fences = Object.entries({admin,web,mfa});
+  return {
+    admin,web,
+    exact:state => Promise.all(fences.map(([name,fence]) => fence.exact(state[name]))),
+    capture:async () => Object.fromEntries(await Promise.all(fences
+      .map(async ([name,fence]) => [name,await fence.snapshot()]))),
+    rollout:async state => Object.fromEntries(await Promise.all(fences
+      .map(async ([name,fence]) => [name,await fence.transition(state[name],state[name].version + 1,true)]))),
+  };
+}
+
+function stagingRestorationJournal(head) {
+  const runId = process.env.GITHUB_RUN_ID;
+  return createRestorationJournal({head,runId,path:join(process.env.RUNNER_TEMP,`audit-task05-runtime-restoration-${runId}.json`)});
 }
 
 function stagingOriginLease(head, management) {
@@ -212,14 +321,14 @@ async function deployAndQualify(head) {
   assert.match(token, /^[!-~]{21,512}$/u);
   const management = createManagement(token);
   const originLease = stagingOriginLease(head, management);
-  const generations = createAdminGenerationFence({functionId:reviewedFunctionId,checkSourceConfig:true,
-    readFunction:() => management('functions/admin-api')});
+  const prerequisiteLease = stagingPrerequisiteLease(head,management);
+  const runtime = runtimeGenerations(management);
+  const {admin:generations,web:webGenerations,exact,rollout:settingsRollout} = runtime;
   const baseline = {version:approval.previousVersion,bundleSha256:priorAdminBundle};
-  const leasedBaseline = {version:baseline.version + 1,bundleSha256:priorAdminBundle};
-  const webGenerations = createEdgeGenerationFence({slug:'web-session-api',jwtVerification:false,checkSourceConfig:true,
-    functionId:reviewedWebFunctionId,readFunction:() => management('functions/web-session-api')});
   const webBaseline = {version:approval.webSession.previousVersion,bundleSha256:priorWebBundle};
-  let candidateWeb, leasedWeb;
+  const mfaBaseline = {version:approval.staffMfa.previousVersion,bundleSha256:priorMfaBundle};
+  let prerequisiteState = {admin:baseline,web:webBaseline,mfa:mfaBaseline};
+  let leasedNames, originLeaseState, servingState;
   const executeSql = (query, read_only) => management('database/query',{query, read_only});
   function cleanStageJwt(key) {
     try {
@@ -249,49 +358,62 @@ async function deployAndQualify(head) {
   delete browserEnv.PWDEBUG;
   phase = 'preview-and-auth-admission';
   const browser = await chromium.launch({headless:true, env:browserEnv});
-  let evidence, originRestoration;
+  let evidence, restoration, restoredState;
+  let restorationPredecessorDrift = false;
   try {
     evidence = await qualifyAdminNotificationsStaging({runId:`${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`,
       candidate, preview:approval.preview, previewAccess, executeSql, browser,
       serviceKey,
       beforeAppAccess: async () => {
-        phase = 'clean-stage-web-session-prerequisites';
-        try { assertSessionPrerequisites(await management('secrets')); }
-        catch (error) {
-          if (/^(?:Required clean staging secret metadata is missing: ECONOVARIA_[A-Z_]+|The clean staging (?:trusted-IP|web session key))/u.test(error.message)) {
+        phase = 'clean-stage-totp-admission';
+        const auth = await management('config/auth');
+        const totpEnrollment = auth?.mfa_totp_enroll_enabled ?? null;
+        const totpVerification = auth?.mfa_totp_verify_enabled ?? null;
+        assert.ok([totpEnrollment,totpVerification].every(value => value === null || typeof value === 'boolean'));
+        console.log(JSON.stringify({phase,totpEnrollment,totpVerification}));
+        assert.ok(totpEnrollment !== false && totpVerification !== false,
+          'Clean staging Auth has explicitly disabled enrollment or verification of TOTP factors.');
+        phase = 'clean-stage-session-prerequisite-lease';
+        await exact(prerequisiteState);
+        try {
+          leasedNames = await prerequisiteLease.enable();
+          if (leasedNames.length) prerequisiteState = await settingsRollout(prerequisiteState);
+          assertSessionPrerequisites(await management('secrets'));
+        } catch (error) {
+          if (/^(?:Required clean staging secret metadata is missing: ECONOVARIA_[A-Z_]+|The clean staging (?:trusted-IP|web session key|rate-limit key|MFA handle key))/u.test(error.message)) {
             console.error(error.message);
           }
           throw error;
         }
-        await Promise.all([generations.exact(baseline),webGenerations.exact(webBaseline)]);
+        await exact(prerequisiteState);
+        console.log(JSON.stringify({phase,temporarySettings:leasedNames}));
         phase = 'reviewed-web-session-prerequisite-deploy';
         deployReviewedEdge('web-session-api',webSource,token);
-        candidateWeb = await webGenerations.transition(webBaseline,webBaseline.version + 1,false);
+        const candidateWeb = await webGenerations.transition(prerequisiteState.web,prerequisiteState.web.version + 1,false);
         phase = 'reviewed-web-session-source-readback';
         const proof = await attestEdgeSource({management,generations:webGenerations,expected:candidateWeb,checkout:webSource,
           commit:approval.webSession.candidate,slug:'web-session-api',sourceDigest:approval.webSession.sourceGraphSha256});
         confirmedWebDeployment = {projectRef:cleanStagingProject,functionSlug:'web-session-api',sourceCommit:approval.webSession.candidate,
           functionId:reviewedWebFunctionId,servedBundleSha256:candidateWeb.bundleSha256,version:candidateWeb.version,...proof};
         console.log(JSON.stringify({phase,...confirmedWebDeployment}));
-        await generations.exact(baseline);
+        const beforeOrigin = {...prerequisiteState,web:candidateWeb};
+        await exact(beforeOrigin);
         phase = 'temporary-preview-origin';
         try { await originLease.enable(); }
         catch { throw new Error('Approved web-origin baseline or OPTIONS check failed.'); }
-        phase = 'admin-temporary-origin-generation';
-        [,leasedWeb] = await Promise.all([
-          generations.transition(baseline,leasedBaseline.version,true),
-          webGenerations.transition(candidateWeb,candidateWeb.version + 1,true),
-        ]);
+        phase = 'temporary-origin-generations';
+        originLeaseState = await settingsRollout(beforeOrigin);
       },
       deployAdminEdge: async () => {
         phase = 'reviewed-admin-api-deploy';
-        await Promise.all([generations.exact(leasedBaseline),webGenerations.exact(leasedWeb)]);
+        await exact(originLeaseState);
         deployReviewedEdge('admin-api',source,token);
-        const after = await generations.transition(leasedBaseline,leasedBaseline.version + 1,false);
+        const after = await generations.transition(originLeaseState.admin,originLeaseState.admin.version + 1,false);
         phase = 'reviewed-admin-api-source-readback';
         const proof = await attestEdgeSource({management,generations,expected:after,checkout:source,commit:candidate,
           slug:'admin-api',sourceDigest:approval.adminSourceGraphSha256});
-        await webGenerations.exact(leasedWeb);
+        servingState = {...originLeaseState,admin:after};
+        await exact(servingState);
         confirmedDeployment = {projectRef:cleanStagingProject, functionSlug:'admin-api',sourceCommit:candidate,
           functionId:reviewedFunctionId, servedBundleSha256:after.bundleSha256,version:after.version,...proof};
         console.log(JSON.stringify({phase,...confirmedDeployment}));
@@ -304,23 +426,34 @@ async function deployAndQualify(head) {
     if (/^Task 05 staging (?:check failed at|synthetic)/u.test(message)) console.error(message);
     throw new Error('Task 05 staged qualification failed.');
   } finally {
-    try { originRestoration = await originLease.restore(); }
-    catch {
-      phase = 'web-origin-restore';
-      throw new Error('Clean staging origin restoration needs recovery.');
+    try {
+      restoredState = evidence ? servingState : undefined;
+      restoration = await restoreStageRuntimeSettings(originLease,prerequisiteLease,{
+        journal:stagingRestorationJournal(head),
+        capture:runtime.capture,
+        attest:async before => {
+          if (restoredState && !isDeepStrictEqual(before,restoredState)) restorationPredecessorDrift = true;
+          restoredState = await settingsRollout(before);
+          return restoredState;
+        },
+      });
+    } catch {
+      phase = 'stage-runtime-settings-restore';
+      throw new Error('Clean staging runtime settings restoration needs recovery.');
     } finally { await browser.close(); }
   }
   phase = 'served-admin-api-receipt';
-  assert.equal(originRestoration, 'RESTORED');
-  const [served,restoredWeb] = await Promise.all([
-    generations.transition({version:confirmedDeployment.version,bundleSha256:confirmedDeployment.servedBundleSha256},
-      confirmedDeployment.version + 1,true),
-    webGenerations.transition(leasedWeb,leasedWeb.version + 1,true),
-  ]);
-  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256, originRestoration,
-    functionId:reviewedFunctionId, baselineAdminApiVersion:baseline.version, originLeaseAdminApiVersion:leasedBaseline.version,
-    restoredAdminApiVersion:served.version,adminApiSourceGraphSha256:confirmedDeployment.sourceDigest,
-    webSessionApi:{...confirmedWebDeployment,restoredVersion:restoredWeb.version},...evidence};
+  assert.equal(restoration.origin,'RESTORED');
+  assert.equal(restoration.prerequisites,leasedNames.length ? 'RESTORED' : 'NOT_REQUIRED');
+  assert.equal(restorationPredecessorDrift,false,'Unexpected staged Edge state before restoration.');
+  await exact(restoredState);
+  return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256,originRestoration:restoration.origin,
+    prerequisiteLease:{ names:leasedNames,restoration:restoration.prerequisites },
+    functionId:reviewedFunctionId, baselineAdminApiVersion:baseline.version, originLeaseAdminApiVersion:originLeaseState.admin.version,
+    restoredAdminApiVersion:restoredState.admin.version,adminApiSourceGraphSha256:confirmedDeployment.sourceDigest,
+    webSessionApi:{...confirmedWebDeployment,restoredVersion:restoredState.web.version},
+    staffMfaApi:{functionId:reviewedMfaFunctionId,bundleSha256:priorMfaBundle,baselineVersion:mfaBaseline.version,
+      servingVersion:servingState.mfa.version,restoredVersion:restoredState.mfa.version},...evidence};
 }
 
 function emit(receipt) {
@@ -330,26 +463,32 @@ function emit(receipt) {
 
 async function main() {
   const command = process.argv[2];
-  assert.ok(['review','qualify','recover-origin'].includes(command));
+  assert.ok(['review','qualify','recover-settings'].includes(command));
   const head = admit();
   if (command === 'review') {
     phase = 'review';
     await verifyReview(head);
   } else if (command === 'qualify') emit(await deployAndQualify(head));
   else {
-    phase = 'web-origin-recovery';
+    phase = 'stage-runtime-settings-recovery';
     assert.equal(process.env.AUDIT_REVIEWED_HEAD, head);
     assert.ok(!process.env.GH_TOKEN);
     const token = process.env.STAGING_MANAGEMENT_TOKEN;
     assert.match(token, /^[!-~]{21,512}$/u);
-    const status = await stagingOriginLease(head, createManagement(token)).restore();
-    console.log(JSON.stringify({phase, status}));
+    const management = createManagement(token);
+    const runtime = runtimeGenerations(management);
+    const statuses = await restoreStageRuntimeSettings(stagingOriginLease(head,management),stagingPrerequisiteLease(head,management),{
+      capture:runtime.capture,attest:runtime.rollout,journal:stagingRestorationJournal(head),
+    });
+    console.log(JSON.stringify({phase,...statuses}));
   }
 }
-main().catch(() => {
-  const failure = {status:'FAILED',phase,...(confirmedDeployment ? {confirmedDeployment} : {}),
-    ...(confirmedWebDeployment ? {confirmedWebDeployment} : {})};
-  if (receiptAllowed) emit(failure);
-  else console.error(JSON.stringify(failure));
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(() => {
+    const failure = {status:'FAILED',phase,...(confirmedDeployment ? {confirmedDeployment} : {}),
+      ...(confirmedWebDeployment ? {confirmedWebDeployment} : {})};
+    if (receiptAllowed) emit(failure);
+    else console.error(JSON.stringify(failure));
+    process.exitCode = 1;
+  });
+}
