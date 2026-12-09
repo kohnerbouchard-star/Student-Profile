@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 58e9e403be4dbe603cee81a464b2c7c19e2da32a
+          ref: faad22ef9e4249ba975176df825fca6d65d11346
           path: reviewed-player-source
           fetch-depth: 0
           persist-credentials: false

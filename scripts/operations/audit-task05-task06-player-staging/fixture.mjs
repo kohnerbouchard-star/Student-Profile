@@ -100,7 +100,7 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
   requireProof(typeof candidate === 'string' && candidateSha.test(candidate), 'CANDIDATE_INVALID');
   // Obtain exact ID pairs only from the verified protected Task 04 receipt. The SQL
   // additionally requires their archived state, common owner, and tool-generated tags.
-  requireProof(Array.isArray(archivedTask04GameIds) && [0, 2].includes(archivedTask04GameIds.length)
+  requireProof(Array.isArray(archivedTask04GameIds) && [0, 2, 4].includes(archivedTask04GameIds.length)
     && archivedTask04GameIds.every(id => typeof id === 'string' && uuid.test(id))
     && new Set(archivedTask04GameIds).size === archivedTask04GameIds.length, 'TASK04_RECEIPT_SCOPE_INVALID');
   const scope = pairFor(runId, candidate);
@@ -121,7 +121,7 @@ export function createPlayerStagingProof({ runId, candidate, archivedTask04GameI
         or not exists (select 1 from public.staff_users s where s.id=g.owner_staff_user_id
           and s.email='task04-staging-'||s.id::text||'@example.invalid'
           and g.name='task04-staging-'||s.id::text||'-'||g.id::text)))
-      or (select count(distinct owner_staff_user_id) from public.game_sessions where id=any(${archived})) > 1
+      or (select count(distinct owner_staff_user_id) from public.game_sessions where id=any(${archived})) <> ${archivedTask04GameIds.length/2}
       or exists (select 1 from cron.job where active)
       or exists (select 1 from private.runtime_scheduler_tokens where scheduler_name='econovaria-fx-runtime-scheduler-v1')
       or exists (select 1 from vault.secrets where name='econovaria-fx-runtime-scheduler-v1')

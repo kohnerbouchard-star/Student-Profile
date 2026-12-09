@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { assertArchiveEvidence } from './archive.mjs';
+import { approvedSuccessRun, assertArchiveEvidence, buildArchiveEvidence, retainedArchive, verifyWorkerReceipt } from './archive.mjs';
 import { readBoundedBody, verifyServedBody } from './body.mjs';
-import { assertCandidateSource, createManagement, getRootKeys, validateApproval } from './run.mjs';
+import { assertCandidateSource, assertCurrentMainEquivalence, createManagement, getRootKeys, validateApproval, verifyWorkerRun } from './run.mjs';
 
-const approval=JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
+const recordedApproval=JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
+const approval={...recordedApproval,currentMain:recordedApproval.currentMain ?? recordedApproval.main};
 const stage=approval.projectRef;
 const token='synthetic_management_fixture_012345';
 const publicKey='sb_publishable_public_fixture_012345';
@@ -15,23 +17,70 @@ const legacyJwt=(ref,role='anon')=>[{alg:'HS256'}, {ref,role,exp:Math.floor(Date
   .map(value=>Buffer.from(JSON.stringify(value)).toString('base64url')).concat('mockSignature').join('.');
 const anonRecord=api_key=>({id:'anon',name:'anon',type:'legacy',disabled:false,api_key});
 const publicRecords=[{id:'public',name:'default',type:'publishable',disabled:false,api_key:publicKey}];
+const settledArchive={...approvedSuccessRun,artifactId:1,artifactSha256:'a'.repeat(64),
+  createdAt:'2026-12-08T23:59:00.123456Z',dueAt:'2026-12-09T00:15:00Z',archivedAt:'2026-12-09T00:17:00.123456Z',fxJournalLines:4};
+const due=Date.parse(settledArchive.dueAt);
+const successReceipt={status:'PASS',projectRef:stage,runId:approvedSuccessRun.runId,sourceCommit:approvedSuccessRun.sourceCommit,
+  dueAt:settledArchive.dueAt,businessPreflight:{status:200,counts:{processed:0}},
+  database:{exclusive:true,cronDisabled:true,active:{businessCloses:1,payrollRuns:1,advancedClock:true,fxCloses:1,fxStatus:'settled',
+    fxJournalLines:settledArchive.fxJournalLines,heldFunding:0},paused:{state:'paused',businessCloses:0,businessClaims:0,fxCloses:0,fxStatus:'pending',fxClaims:0}},
+  cleanup:{fixturesArchived:true,temporaryVerifierAbsent:true,temporaryBusinessSecretAbsent:true,unreleasedFixtureFunding:0},
+  scheduledTicks:[0.000123,5.000789].map(second=>[{time:due+second*1000,processed:1},{time:due+(60+second)*1000,processed:0}])};
+const receiptBytes=Buffer.from(JSON.stringify(successReceipt));
+const successfulArchive={...settledArchive,receiptSha256:createHash('sha256').update(receiptBytes).digest('hex')};
 
 test('requires the exact candidate review shape and the retained gateway verification modes',()=>{
   assert.equal(validateApproval(approval).projectRef,'hyagywlfurjjscsfxhkr');
   assert.throws(()=>validateApproval({...approval,projectRef:'cgiukdjwicykrmtkhudh'}),/APPROVAL_SCOPE_INVALID/);
   assert.throws(()=>validateApproval({...approval,previousRoots:approval.previousRoots.map(row=>({...row,verifyJwt:false}))}),/APPROVAL_ROOTS_INVALID/);
   assert.throws(()=>validateApproval({...approval,candidate:'refs/heads/main'}),/APPROVAL_CANDIDATE_INVALID/);
-  if(process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT) assertCandidateSource({approval,checkout:process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT});
+  assert.throws(()=>validateApproval({...approval,currentMain:null}),/APPROVAL_SCOPE_INVALID/);
+  assert.throws(()=>assertCurrentMainEquivalence({checkout:'.',main:'unreviewed',currentMain:approval.main}),/UPSTREAM_PINS_MISMATCH/);
+  if(process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT) {
+    const checkout=process.env.AUDIT_PROOF_CANDIDATE_CHECKOUT;
+    assertCandidateSource({approval,checkout});
+    assert.throws(()=>assertCurrentMainEquivalence({checkout,main:approval.main,currentMain:approval.candidate}),/UPSTREAM_RUNTIME_SCOPE_CHANGED/);
+  }
 });
 
 test('only the exact failed Task 04 archive pair and two expected terminal states are accepted',()=>{
-  const row={target_ready:true,game_count:2,active_cron:0,live_player_sessions:0,owners:1,fx_verifier_absent:true,fx_vault_absent:true,
-    game_ids:['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'],outcomes:['cancelled','settled']};
-  assert.deepEqual(assertArchiveEvidence([row]),row.game_ids);
+  const failedPair={run_id:retainedArchive.runId,owners:1,game_ids:['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'],
+    outcomes:['cancelled','settled']};
+  const row={target_ready:true,game_count:2,active_cron:0,live_player_sessions:0,owners:1,fx_verifier_absent:true,fx_vault_absent:true,pairs:[failedPair]};
+  assert.deepEqual(assertArchiveEvidence([row],null),failedPair.game_ids);
   for(const mismatch of [{game_count:3},{owners:2},{active_cron:1},{live_player_sessions:1},{fx_verifier_absent:false},
-    {outcomes:['settled','settled']},{game_ids:[row.game_ids[0],row.game_ids[0]]}]) {
-    assert.throws(()=>assertArchiveEvidence([{...row,...mismatch}]),/ARCHIVE_EVIDENCE_MISMATCH/);
+    {pairs:[{...failedPair,outcomes:['settled','settled']}]},{pairs:[{...failedPair,game_ids:[failedPair.game_ids[0],failedPair.game_ids[0]]}]}]) {
+    assert.throws(()=>assertArchiveEvidence([{...row,...mismatch}],null),/ARCHIVE_EVIDENCE_MISMATCH/);
   }
+  const successPair={...failedPair,run_id:successfulArchive.runId,
+    game_ids:['00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000004']};
+  const both={...row,game_count:4,owners:2,pairs:[failedPair,successPair]};
+  assert.deepEqual(assertArchiveEvidence([both],successfulArchive),[...failedPair.game_ids,...successPair.game_ids]);
+  assert.throws(()=>assertArchiveEvidence([both],null),/ARCHIVE_EVIDENCE_MISMATCH/);
+  assert.throws(()=>assertArchiveEvidence([row],successfulArchive),/ARCHIVE_EVIDENCE_MISMATCH/);
+  assert.throws(()=>assertArchiveEvidence([{...both,owners:1}],successfulArchive),/ARCHIVE_EVIDENCE_MISMATCH/);
+  assert.match(buildArchiveEvidence(successfulArchive),/48195291686/u);
+  assert.doesNotMatch(buildArchiveEvidence(null),/48195291686/u);
+});
+
+test('a second archive requires exact GitHub worker and receipt evidence',async()=>{
+  verifyWorkerReceipt(Buffer.from('null\n'),null);
+  assert.throws(()=>verifyWorkerReceipt(receiptBytes,null),/UNAPPROVED_WORKER_RECEIPT/);
+  verifyWorkerReceipt(receiptBytes,successfulArchive);
+  assert.throws(()=>verifyWorkerReceipt(receiptBytes,{...successfulArchive,receiptSha256:'b'.repeat(64)}),/WORKER_RECEIPT_DIGEST_MISMATCH/);
+  assert.throws(()=>verifyWorkerReceipt(receiptBytes,{...successfulArchive,fxJournalLines:5}),/WORKER_RECEIPT_BEHAVIOR_MISMATCH/);
+  const run={id:Number(approvedSuccessRun.runId),repository:{id:1264495890},head_repository:{id:1264495890},head_sha:approvedSuccessRun.operationsHead,
+    head_branch:'chore/staging-suffix-permission-preflight-20261126',path:'.github/workflows/task04-protected-clean-staging.yml',run_attempt:1,
+    event:'push',status:'completed',conclusion:'success',run_started_at:'2026-12-08T23:58:00Z',updated_at:'2026-12-09T00:18:00Z'};
+  const artifact={id:successfulArchive.artifactId,name:`task04-clean-staging-${successfulArchive.runId}`,expired:false,
+    digest:`sha256:${successfulArchive.artifactSha256}`};
+  const getter=(run,artifact)=>path=>path.endsWith('/artifacts')?{artifacts:[artifact]}:run;
+  await verifyWorkerRun(getter(run,artifact),successfulArchive);
+  await verifyWorkerRun(getter({...run,conclusion:'failure'},artifact),null);
+  await assert.rejects(verifyWorkerRun(getter(run,artifact),null),/WORKER_SUCCESS_ARCHIVE_REQUIRED/);
+  await assert.rejects(verifyWorkerRun(getter({...run,status:'queued'},artifact),null),/WORKER_RUN_ATTESTATION_MISMATCH/);
+  await assert.rejects(verifyWorkerRun(getter({...run,conclusion:'failure'},artifact),successfulArchive),/WORKER_RUN_ATTESTATION_MISMATCH/);
+  await assert.rejects(verifyWorkerRun(getter(run,{...artifact,digest:`sha256:${'0'.repeat(64)}`}),successfulArchive),/WORKER_ARTIFACT_ATTESTATION_MISMATCH/);
 });
 
 test('Management transport refuses production/foreign routes, secrets and arbitrary writer packets before requests',async()=>{
@@ -82,6 +131,7 @@ test('multipart served graph compares byte, identity and retained code from each
     'src/domains/players/contracts/playerCapabilityManifestContracts.ts',
     'src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts',
     'src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts',
+    'src/domains/campaign/contracts/campaignRuntimeContracts.ts',
     'supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts'];
   const additional=Array.from({length:245},(_,i)=>`src/shared/auditSyntheticFile${i}.ts`);
   const mime=(files,badPath)=>new Response(Buffer.concat([
@@ -99,10 +149,12 @@ test('multipart served graph compares byte, identity and retained code from each
         writeFileSync(target,`// synthetic fixture ${path}\n`);
       }
       const result=await verifyServedBody(mime(paths),{slug,checkout});
-      assert.equal(result.verifiedFiles,253);
+      assert.equal(result.verifiedFiles,254);
       assert.match(result.sourceGraphSha256,/^[0-9a-f]{64}$/u);
       await assert.rejects(verifyServedBody(mime(paths,common[2]),{slug,checkout}),/BODY_SOURCE_BYTES_MISMATCH/);
       await assert.rejects(verifyServedBody(mime(paths.filter(path=>path!==common[2])),{slug,checkout}),/BODY_GRAPH_INCOMPLETE/);
+      await assert.rejects(verifyServedBody(mime(paths,common[4]),{slug,checkout}),/BODY_SOURCE_BYTES_MISMATCH/);
+      await assert.rejects(verifyServedBody(mime(paths.filter(path=>path!==common[4])),{slug,checkout}),/BODY_GRAPH_INCOMPLETE/);
       await assert.rejects(verifyServedBody(mime([...paths,paths[0]]),{slug,checkout}),/BODY_DUPLICATE_PATH/);
     }
     await assert.rejects(readBoundedBody(new Response('x'.repeat(8)),7),/BODY_LIMIT/);

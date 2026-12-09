@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { archiveEvidenceSql, assertArchiveEvidence, retainedArchive } from './archive.mjs';
+import { approvedSuccessRun, assertArchiveEvidence, buildArchiveEvidence, retainedArchive, validateSuccessArchive, verifyWorkerReceipt } from './archive.mjs';
 import { readBoundedBody, verifyServedBody } from './body.mjs';
 import { assertPlayerStagingSource, playerStageTarget, qualifyPlayerStaging } from './fixture.mjs';
 import { requireCleanStagingAnonJwt } from './task05-stage-player-capabilities.mjs';
@@ -17,14 +17,15 @@ const stageEnvironmentId = 18428073637;
 const workflow = 'Audit Tasks 05 and 06 Protected Player Staging';
 const scope = 'clean-staging-player-metadata-dispatch-runtime-only';
 const prefix = 'scripts/operations/audit-task05-task06-player-staging';
-const opsBase = '6993b077bba68d2a8ce778ca5c165b813f65c69d';
-const expectedMain = 'd5bf494957efc0967c0edaf1238d6341eae5660b';
+const opsBase = '0c69662d4a5308aa59cc1d08284c029bbe5c0abe';
+const campaignBase = '1223f242186b775aef17d10964957595280842f5';
+const campaignBaseTree = '9f8b3369fc365cd860ba0f829835645904b35f1b';
 const visibleRoots = ['classroom-api','player-api'];
 const shaPattern = /^[0-9a-f]{40}$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const approvedPaths = ['.github/workflows/audit-task05-task06-protected-player-staging.yml',
-  ...['approval.json','archive.mjs','body.mjs','fixture.mjs','run.mjs','task05-stage-player-capabilities.mjs','qualification.test.mjs']
+  ...['approval.json','archive.mjs','body.mjs','fixture.mjs','qualification.test.mjs','run.mjs','worker-receipt.json']
     .map(name=>`${prefix}/${name}`)].sort();
 const metadataPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.test.ts',
@@ -67,8 +68,9 @@ function same(left,right) {
 }
 
 export function validateApproval(value) {
-  requireThat(value?.schemaVersion===1 && value.scope===scope && value.projectRef===playerStageTarget
-    && value.operationsBase===opsBase && value.main===expectedMain, 'APPROVAL_SCOPE_INVALID');
+  requireThat(value?.schemaVersion===3 && value.scope===scope && value.projectRef===playerStageTarget
+    && value.operationsBase===opsBase && value.main===campaignBase && value.sourceBaseTree===campaignBaseTree
+    && typeof value.currentMain==='string' && shaPattern.test(value.currentMain), 'APPROVAL_SCOPE_INVALID');
   requireThat(typeof value.candidate==='string' && shaPattern.test(value.candidate)
     && typeof value.candidateRef==='string' && /^refs\/heads\/[a-zA-Z0-9][a-zA-Z0-9/._-]{4,120}$/u.test(value.candidateRef)
     && !value.candidateRef.includes('..') && !value.candidateRef.includes('//')
@@ -77,6 +79,7 @@ export function validateApproval(value) {
   requireThat(Array.isArray(value.reviewedPullRequests) && same(value.reviewedPullRequests.map(row=>row.number),[1106,1111])
     && value.reviewedPullRequests.every(row=>typeof row.sha==='string' && shaPattern.test(row.sha)), 'APPROVAL_PR_HEADS_INVALID');
   requireThat(same(value.retainedArchive,retainedArchive), 'APPROVAL_ARCHIVE_INVALID');
+  validateSuccessArchive(value.retainedSuccessfulArchive);
   requireThat(Array.isArray(value.previousRoots) && same(value.previousRoots.map(row=>row.slug),visibleRoots)
     && value.previousRoots.every(row=>typeof row.id==='string' && uuidPattern.test(row.id) && Number.isSafeInteger(row.version)
       && row.version>0 && typeof row.ezbrSha256==='string' && hashPattern.test(row.ezbrSha256)
@@ -85,10 +88,11 @@ export function validateApproval(value) {
 }
 
 export function assertCandidateSource({checkout,approval}) {
-  const {candidate, main, reviewedPullRequests} = approval;
+  const {candidate, main, currentMain, reviewedPullRequests} = approval;
   assertPlayerStagingSource({checkout,candidate});
   requireThat(git(checkout,'rev-parse',`${candidate}^{tree}`)===approval.candidateTree, 'CANDIDATE_TREE_MISMATCH');
   for(const sha of [main,...reviewedPullRequests.map(row=>row.sha)]) git(checkout,'merge-base','--is-ancestor',sha,candidate);
+  assertCurrentMainEquivalence({checkout,main,currentMain});
   requireThat(same(git(checkout,'diff','--name-only',main,candidate,'--','backend','player-terminal').split('\n').sort(),
     [...metadataPaths,...dispatchPaths].sort()), 'CANDIDATE_RUNTIME_SCOPE_CHANGED');
   for(const [paths,{sha}] of [[metadataPaths,reviewedPullRequests[0]],[dispatchPaths,reviewedPullRequests[1]]]) {
@@ -102,6 +106,13 @@ export function assertCandidateSource({checkout,approval}) {
   }
   const deployOptOuts = JSON.parse(readFileSync(join(checkout,'vercel.json'),'utf8')).git?.deploymentEnabled;
   requireThat(deployOptOuts?.[approval.candidateRef.slice('refs/heads/'.length)]===false, 'CANDIDATE_PREVIEW_NOT_OPTED_OUT');
+}
+
+export function assertCurrentMainEquivalence({checkout,main,currentMain}) {
+  requireThat(main===campaignBase && typeof currentMain==='string' && shaPattern.test(currentMain), 'UPSTREAM_PINS_MISMATCH');
+  requireThat(git(checkout,'rev-parse',`${main}^{tree}`)===campaignBaseTree, 'CAMPAIGN_BASE_TREE_MISMATCH');
+  requireThat(git(checkout,'rev-parse',`${currentMain}^{tree}`)===campaignBaseTree, 'UPSTREAM_RUNTIME_SCOPE_CHANGED');
+  git(checkout,'merge-base','--is-ancestor',main,currentMain);
 }
 
 function admit(approval) {
@@ -138,7 +149,7 @@ async function verifiedReview(approval, approvalBytes, head) {
   requireThat(review.length===1 && review[0].state==='approved' && review[0].user?.id===ownerId
     && review[0].user?.type==='User' && review[0].comment===expectedComment, 'NATIVE_REVIEW_MISMATCH');
   const main = await read('git/ref/heads/main');
-  requireThat(main.ref==='refs/heads/main' && main.object?.sha===approval.main, 'REMOTE_MAIN_CHANGED');
+  requireThat(main.ref==='refs/heads/main' && main.object?.sha===approval.currentMain, 'REMOTE_MAIN_CHANGED');
   const candidateRef = approval.candidateRef.slice('refs/'.length).split('/').map(encodeURIComponent).join('/');
   const carrier = await read(`git/ref/${candidateRef}`);
   requireThat(carrier.ref===approval.candidateRef && carrier.object?.sha===approval.candidate, 'REMOTE_CANDIDATE_CHANGED');
@@ -147,7 +158,26 @@ async function verifiedReview(approval, approvalBytes, head) {
     requireThat(pr.number===number && pr.state==='open' && pr.base?.ref==='main' && pr.base?.repo?.id===repositoryId
       && pr.head?.repo?.id===repositoryId && pr.head?.sha===sha, 'REMOTE_REVIEWED_PR_CHANGED');
   }
+  await verifyWorkerRun(read,approval.retainedSuccessfulArchive);
   appendFileSync(env.GITHUB_OUTPUT,`reviewed_head=${head}\n`);
+}
+
+export async function verifyWorkerRun(read, archive) {
+  const run=await read(`actions/runs/${approvedSuccessRun.runId}`);
+  requireThat(String(run.id)===approvedSuccessRun.runId && run.repository?.id===repositoryId && run.head_repository?.id===repositoryId
+    && run.head_sha===approvedSuccessRun.operationsHead && run.head_branch===operationsRef.slice('refs/heads/'.length)
+    && run.run_attempt===1 && run.event==='push' && run.status==='completed'
+    && run.path?.split('@')[0]==='.github/workflows/task04-protected-clean-staging.yml', 'WORKER_RUN_ATTESTATION_MISMATCH');
+  if(archive===null) {
+    requireThat(['cancelled','failure'].includes(run.conclusion), 'WORKER_SUCCESS_ARCHIVE_REQUIRED');
+    return;
+  }
+  requireThat(run.conclusion==='success' && Date.parse(run.run_started_at)<=Date.parse(archive.createdAt)
+    && Date.parse(run.updated_at)>=Date.parse(archive.archivedAt), 'WORKER_RUN_ATTESTATION_MISMATCH');
+  const artifact=await read(`actions/runs/${archive.runId}/artifacts`);
+  const receipts=artifact.artifacts?.filter(row=>row.name===`task04-clean-staging-${archive.runId}`) ?? [];
+  requireThat(receipts.length===1 && receipts[0].id===archive.artifactId && receipts[0].expired===false
+    && receipts[0].digest===`sha256:${archive.artifactSha256}`, 'WORKER_ARTIFACT_ATTESTATION_MISMATCH');
 }
 
 export function createManagement(token,fetchImpl=fetch) {
@@ -159,7 +189,7 @@ export function createManagement(token,fetchImpl=fetch) {
   return async (path,body) => {
     if(path==='database/query') {
       requireThat(typeof body?.query==='string' && typeof body.read_only==='boolean' && body.query.length<=40_000
-        && (body.read_only ? /^(?:with known as \(|select jsonb_build_object\()/u.test(body.query)
+        && (body.read_only ? /^(?:with expected\(run_id,|select jsonb_build_object\()/u.test(body.query)
           : /^do \$player_audit_(?:seed|cleanup)\$/u.test(body.query)), 'SQL_PACKET_SCOPE_INVALID');
     } else requireThat((metadata.has(path)||sources.has(path)||publicKeys.has(path)) && body===undefined, 'MANAGEMENT_PATH_SCOPE_INVALID');
     const result=await fetchImpl(`${hostname}/${path}`,{
@@ -225,8 +255,9 @@ async function qualify(approval,head) {
   requireThat(env.AUDIT_REVIEWED_HEAD===head&&!env.GH_TOKEN,'QUALIFICATION_REVIEW_REQUIRED');
   const management=createManagement(env.STAGING_MANAGEMENT_TOKEN);
   const executeSql=(query,read_only)=>management('database/query',{query,read_only});
+  const archiveEvidenceSql=buildArchiveEvidence(approval.retainedSuccessfulArchive);
   phase='archive-admission';
-  const archivedTask04GameIds=assertArchiveEvidence(await executeSql(archiveEvidenceSql,true));
+  const archivedTask04GameIds=assertArchiveEvidence(await executeSql(archiveEvidenceSql,true),approval.retainedSuccessfulArchive);
   phase='gateway-admission';
   const keys=await getRootKeys(management);
   await gatewayPreflight(keys);
@@ -265,9 +296,11 @@ async function qualify(approval,head) {
   const proof=await qualifyPlayerStaging({runId:`${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,candidate:approval.candidate,
     archivedTask04GameIds,...keys,executeSql,readDeployments});
   phase='archive-postflight';
-  requireThat(same(assertArchiveEvidence(await executeSql(archiveEvidenceSql,true)),archivedTask04GameIds),'RETAINED_ARCHIVE_CHANGED');
+  requireThat(same(assertArchiveEvidence(await executeSql(archiveEvidenceSql,true),approval.retainedSuccessfulArchive),archivedTask04GameIds),'RETAINED_ARCHIVE_CHANGED');
   const receipt={...proof,operationsHead:head,reviewedPullRequests:approval.reviewedPullRequests,
-    runId:env.GITHUB_RUN_ID,privateArchivePreserved:true,archiveEvidenceRun:retainedArchive.runId,verifiedSource:verified};
+    runId:env.GITHUB_RUN_ID,currentMain:approval.currentMain,privateArchivePreserved:true,
+    archiveEvidenceRuns:[retainedArchive.runId,...(approval.retainedSuccessfulArchive?[approval.retainedSuccessfulArchive.runId]:[])],
+    verifiedSource:verified};
   writeReceipt(receipt);
   console.log(JSON.stringify(receipt));
 }
@@ -277,6 +310,7 @@ async function main() {
   requireThat(process.argv.length===3&&['review','qualify'].includes(command),'COMMAND_INVALID');
   const bytes=readFileSync(new URL('./approval.json',import.meta.url));
   const approval=validateApproval(JSON.parse(bytes));
+  verifyWorkerReceipt(readFileSync(new URL('./worker-receipt.json',import.meta.url)),approval.retainedSuccessfulArchive);
   const head=admit(approval);
   if(command==='review') {
     phase='native-review';

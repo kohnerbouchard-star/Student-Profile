@@ -47,6 +47,7 @@ const commonPaths = [
   'backend/src/domains/players/api/playerCapabilityManifestHttpHandler.ts',
   'backend/src/domains/countries/infrastructure/supabasePlayerWorldReadRepository.ts',
   'backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.ts',
+  'backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts',
   'backend/src/domains/players/contracts/playerCapabilityManifestContracts.ts',
   'backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts',
 ];
