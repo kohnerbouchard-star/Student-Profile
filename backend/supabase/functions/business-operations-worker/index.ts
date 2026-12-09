@@ -4,6 +4,7 @@ import {
 import {
   BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
   businessOperationsWorkerBrowserRequestFailure,
+  businessOperationsWorkerSignatureUrl,
   handleBusinessOperationsWorkerRequest,
 } from "../../../src/domains/business/api/businessOperationsWorkerHttpHandler.ts";
 import {
@@ -31,6 +32,17 @@ Deno.serve(async (request) => {
       retryable: false,
     });
   }
+  const canonicalSignatureUrl = businessOperationsWorkerSignatureUrl(
+    request.url,
+    envResult.value.supabaseUrl,
+  );
+  if (canonicalSignatureUrl === null) {
+    return jsonError(401, {
+      code: "invalid_internal_runner_signature",
+      message: "Internal runner signature is missing or invalid.",
+      retryable: false,
+    });
+  }
 
   const serviceClient = createServiceRoleClient(
     envResult.value.supabaseUrl,
@@ -40,6 +52,7 @@ Deno.serve(async (request) => {
   const authorization = await authorizeInternalRunnerRequest(request, {
     runnerName: "business-operations-worker",
     internalSecretHeader: BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
+    canonicalSignatureUrl,
     dependencies: {
       readSecret: () => Deno.env.get("STOCK_MARKET_RUNNER_SECRET"),
       claimNonce: async (claim) => {
