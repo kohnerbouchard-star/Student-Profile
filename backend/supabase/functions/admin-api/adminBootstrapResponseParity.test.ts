@@ -1,5 +1,6 @@
 import { ensureOwnedGame, gameDto, selectGame } from "./common.ts";
 import { handleAdminBootstrapGlobalRoute } from "./adminBootstrapRoutes.ts";
+import { handleGlobalRoute } from "./adminGlobalRoutes.ts";
 import { createAdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
 import { handleGameRead } from "./gameRoutes.ts";
 
@@ -279,6 +280,24 @@ Deno.test("Admin dashboard route preserves its response and uses only injected r
       notifications: [],
       notificationCount: 0,
       ...attendance,
+      implementationStatus: "not_configured",
+    },
+  });
+  assertBootstrapPrivacy(body);
+});
+
+Deno.test("Admin notifications route reports an unconfigured inbox with its compatibility fields", async () => {
+  const request = new Request("https://example.test/admin-api/notifications?scope=admin-console");
+  const response = await handleGlobalRoute(request, routeContext(), "/notifications");
+  assert(response !== null);
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body, {
+    data: {
+      notifications: [],
+      notificationCount: 0,
+      notificationPreferences: {},
+      implementationStatus: "not_configured",
     },
   });
   assertBootstrapPrivacy(body);
