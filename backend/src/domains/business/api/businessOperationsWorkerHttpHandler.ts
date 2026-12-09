@@ -5,6 +5,7 @@ import {
   type BusinessOperationsWorkerRepository,
   runBusinessOperationsWorker,
 } from "../services/businessOperationsWorker.ts";
+import type { InternalRunnerSignatureFailure } from "../../../security/internalRunnerAuth.ts";
 
 declare const Deno: {
   readonly env: {
@@ -19,6 +20,9 @@ const MANAGED_EDGE_ORIGIN = "https://edge-runtime.supabase.com";
 const BUSINESS_WORKER_ROUTE = "/business-operations-worker";
 const BUSINESS_WORKER_PUBLIC_ROUTE = `/functions/v1${BUSINESS_WORKER_ROUTE}`;
 const SUPABASE_PROJECT_ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/;
+const CLEAN_STAGING_ORIGIN = "https://hyagywlfurjjscsfxhkr.supabase.co";
+const CLEAN_STAGING_WORKER_DEPLOYMENT =
+  /^hyagywlfurjjscsfxhkr_c5ed814d-3541-47b3-bff6-7dbf31eea8f9_[1-9][0-9]*$/;
 
 const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
   "authorization",
@@ -61,6 +65,47 @@ export function businessOperationsWorkerSignatureUrl(
   ) return null;
 
   return new URL(BUSINESS_WORKER_PUBLIC_ROUTE, supabaseUrl).href;
+}
+
+export function createBusinessWorkerSignatureReporter(input: {
+  readonly deploymentId: string | undefined;
+  readonly requestUrl: string;
+  readonly supabaseUrl: string;
+  readonly canonicalSignatureUrl: string | null;
+  readonly report?: (record: string) => void;
+}): ((failure: InternalRunnerSignatureFailure | { readonly gate: "canonical_url" }) => void) | undefined {
+  // Supabase sets DENO_DEPLOYMENT_ID to {project_ref}_{function_id}_{version}.
+  // Use that identity so a misconfigured SUPABASE_URL is still observable.
+  if (!CLEAN_STAGING_WORKER_DEPLOYMENT.test(input.deploymentId ?? "")) return undefined;
+
+  return (failure) => {
+    try {
+      const request = new URL(input.requestUrl);
+      const origin = request.origin === MANAGED_EDGE_ORIGIN ? "managed_https"
+        : request.origin === "http://edge-runtime.supabase.com" ? "managed_http"
+        : request.origin === CLEAN_STAGING_ORIGIN ? "stage_public" : "other";
+      const path = request.pathname === BUSINESS_WORKER_ROUTE ? "short"
+        : request.pathname === BUSINESS_WORKER_PUBLIC_ROUTE ? "public"
+        : request.pathname === `${BUSINESS_WORKER_ROUTE}/` ||
+          request.pathname === `${BUSINESS_WORKER_PUBLIC_ROUTE}/` ? "trailing_slash" : "other";
+      const configuredProject = input.supabaseUrl === CLEAN_STAGING_ORIGIN ||
+          input.supabaseUrl === `${CLEAN_STAGING_ORIGIN}/` ? "stage_public"
+        : SUPABASE_PROJECT_ORIGIN.test(input.supabaseUrl) ? "other_project" : "other";
+      const record = JSON.stringify({
+        event: "business_worker_signature_diagnostic",
+        origin,
+        path,
+        configuredProject,
+        hasQuery: Boolean(request.search),
+        hasFragment: Boolean(request.hash),
+        canonicalTargetMatches: input.canonicalSignatureUrl === `${CLEAN_STAGING_ORIGIN}${BUSINESS_WORKER_PUBLIC_ROUTE}`,
+        ...failure,
+      });
+      (input.report ?? console.warn)(record);
+    } catch {
+      // A diagnostic sink cannot alter the worker response.
+    }
+  };
 }
 
 export async function handleBusinessOperationsWorkerRequest(

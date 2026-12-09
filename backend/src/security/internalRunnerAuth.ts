@@ -32,8 +32,20 @@ export interface InternalRunnerAuthOptions {
   readonly runnerName: string;
   readonly internalSecretHeader: string;
   readonly canonicalSignatureUrl?: string;
+  readonly onSignatureFailure?: (failure: InternalRunnerSignatureFailure) => void;
   readonly dependencies: InternalRunnerAuthDependencies;
 }
+
+export type InternalRunnerSignatureFailure =
+  | { readonly gate: "header_shape"; readonly headers: {
+    readonly timestampPresent: boolean;
+    readonly timestampValid: boolean;
+    readonly noncePresent: boolean;
+    readonly nonceValid: boolean;
+    readonly signaturePresent: boolean;
+    readonly signatureValid: boolean;
+  } }
+  | { readonly gate: "hmac_mismatch"; readonly bodyIsEmpty: boolean };
 
 export type InternalRunnerAuthResult =
   | {
@@ -91,12 +103,21 @@ export async function authorizeInternalRunnerRequest(
     request.headers.get(INTERNAL_RUNNER_SIGNATURE_HEADER) || "",
   ).trim();
   const signatureMatch = signatureText.match(SIGNATURE_PATTERN);
+  const timestampValid = TIMESTAMP_PATTERN.test(timestampText);
+  const nonceValid = NONCE_PATTERN.test(nonce);
 
-  if (
-    !TIMESTAMP_PATTERN.test(timestampText) ||
-    !NONCE_PATTERN.test(nonce) ||
-    !signatureMatch
-  ) {
+  if (!timestampValid || !nonceValid || !signatureMatch) {
+    reportSignatureFailure(options.onSignatureFailure, {
+      gate: "header_shape",
+      headers: {
+        timestampPresent: request.headers.has(INTERNAL_RUNNER_TIMESTAMP_HEADER),
+        timestampValid,
+        noncePresent: request.headers.has(INTERNAL_RUNNER_NONCE_HEADER),
+        nonceValid,
+        signaturePresent: request.headers.has(INTERNAL_RUNNER_SIGNATURE_HEADER),
+        signatureValid: signatureMatch !== null,
+      },
+    });
     return failure(
       401,
       "invalid_internal_runner_signature",
@@ -163,6 +184,10 @@ export async function authorizeInternalRunnerRequest(
     signatureMatch[1],
   );
   if (!verified) {
+    reportSignatureFailure(options.onSignatureFailure, {
+      gate: "hmac_mismatch",
+      bodyIsEmpty: bodyBytes.byteLength === 0,
+    });
     return failure(
       401,
       "invalid_internal_runner_signature",
@@ -217,6 +242,17 @@ export async function authorizeInternalRunnerRequest(
     nonceHash,
     timestampSeconds,
   };
+}
+
+function reportSignatureFailure(
+  observer: InternalRunnerAuthOptions["onSignatureFailure"],
+  failure: InternalRunnerSignatureFailure,
+) {
+  try {
+    observer?.(failure);
+  } catch {
+    // A diagnostic sink cannot alter the authorization response.
+  }
 }
 
 export function buildInternalRunnerSignaturePayload(input: {

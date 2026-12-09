@@ -5,6 +5,7 @@ import {
   BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
   businessOperationsWorkerBrowserRequestFailure,
   businessOperationsWorkerSignatureUrl,
+  createBusinessWorkerSignatureReporter,
   handleBusinessOperationsWorkerRequest,
 } from "../../../src/domains/business/api/businessOperationsWorkerHttpHandler.ts";
 import {
@@ -16,6 +17,14 @@ import {
   requirePublishableRequest,
 } from "../_shared/econovariaAuth.ts";
 import { jsonError } from "../../../src/platform/supabase/edgeResponse.ts";
+
+function readDeploymentId(): string | undefined {
+  try {
+    return Deno.env.get("DENO_DEPLOYMENT_ID");
+  } catch {
+    return undefined;
+  }
+}
 
 Deno.serve(async (request) => {
   const browserFailure = businessOperationsWorkerBrowserRequestFailure(request);
@@ -36,7 +45,14 @@ Deno.serve(async (request) => {
     request.url,
     envResult.value.supabaseUrl,
   );
+  const reportSignatureFailure = createBusinessWorkerSignatureReporter({
+    deploymentId: readDeploymentId(),
+    requestUrl: request.url,
+    supabaseUrl: envResult.value.supabaseUrl,
+    canonicalSignatureUrl,
+  });
   if (canonicalSignatureUrl === null) {
+    reportSignatureFailure?.({ gate: "canonical_url" });
     return jsonError(401, {
       code: "invalid_internal_runner_signature",
       message: "Internal runner signature is missing or invalid.",
@@ -53,6 +69,7 @@ Deno.serve(async (request) => {
     runnerName: "business-operations-worker",
     internalSecretHeader: BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
     canonicalSignatureUrl,
+    onSignatureFailure: reportSignatureFailure,
     dependencies: {
       readSecret: () => Deno.env.get("STOCK_MARKET_RUNNER_SECRET"),
       claimNonce: async (claim) => {
