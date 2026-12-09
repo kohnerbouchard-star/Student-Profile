@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { retainedArchive } from './archive.mjs';
 import { approvedBusinessSource,sourceGraphDigest } from './candidate.mjs';
 import { fxFenceLedgerDigest, stagingTarget } from './fixture.mjs';
-import { workerDeployments } from './run.mjs';
+import { diagnosticScope,workerIdentities } from './run.mjs';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const scope = 'scripts/operations/task04-clean-staging-qualification';
@@ -18,36 +18,41 @@ const allowedPaths = [
 ].sort();
 const previousWorkerOperation = '406420a29902860c5f7cb88f74c138fe45d4365d';
 const reviewedOperationsBase = '52225d81bbd00ddef58574f551a8beac35f8be85';
+const readbackRetryOperation = '0c69662d4a5308aa59cc1d08284c029bbe5c0abe';
+const diagnosticOperationsBase = '0f3689c84df532caeaa8b39d4c30b8c0708ab2f4';
 const readbackRetryPaths = ['.github/workflows/task04-protected-clean-staging.yml',
   ...['approval.json','qualification.test.mjs','review.mjs','run.mjs'].map(file => `${scope}/${file}`)].sort();
+const diagnosticOperationPaths = readbackRetryPaths;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(cwd,...args) {
   return execFileSync('git',args,{ cwd,encoding:'utf8',timeout:10_000,stdio:['ignore','pipe','pipe'] }).trim();
 }
 
-function checkInputs(approved, environment) {
-  assert.equal(approved.schemaVersion,1);
-  assert.equal(approved.scope,'protected-clean-staging-scheduled-worker-proof');
+export function checkInputs(approved, environment) {
+  assert.equal(approved.schemaVersion,2);
+  assert.equal(approved.scope,diagnosticScope);
   assert.equal(approved.repository,'kohnerbouchard-star/Student-Profile');
   assert.equal(approved.repositoryId,1264495890);
   assert.equal(approved.ownerId,287640607);
   assert.deepEqual(approved.environment,{ name:'staging',id:18428073637 });
   assert.equal(approved.operationsRef,'refs/heads/chore/staging-suffix-permission-preflight-20261126');
   assert.equal(approved.projectRef,stagingTarget);
-  assert.match(approved.workerSource,/^[0-9a-f]{40}$/u);
+  assert.equal(approved.workerSource,'2cbddb76ae12556859a70401ebf5c9277d66f293');
   assert.equal(approved.pullRequest,1109);
   assert.equal(approved.temporaryBusinessSecret,true);
   assert.deepEqual(approved.retainedArchive,retainedArchive);
-  assert.deepEqual(approved.workers,workerDeployments);
-  assert.ok(approved.workers.every(worker => Number.isSafeInteger(worker.version) && worker.version >= 11));
+  assert.deepEqual(approved.workers.map(({slug,id})=>({slug,id})),workerIdentities);
+  assert.ok(approved.workers.every(worker => Number.isSafeInteger(worker.version) && worker.version >= 11
+    && typeof worker.ezbrDigest==='string' && /^[0-9a-f]{64}$/u.test(worker.ezbrDigest)),
+  'Pin fresh Business and FX baseline versions and bundle digests after prior staging operations');
   assert.equal(approved.businessCandidate.version,approved.workers[0].version + 1);
-  assert.match(approved.businessCandidate.sourceGraphSha256,/^[0-9a-f]{64}$/u);
+  assert.equal(approved.businessCandidate.sourceGraphSha256,'902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0');
   if (approved.businessCandidate.ezbrDigest !== undefined) {
     assert.match(approved.businessCandidate.ezbrDigest,/^[0-9a-f]{64}$/u);
     assert.notEqual(approved.businessCandidate.ezbrDigest,approved.workers[0].ezbrDigest);
   }
-  assert.equal(approved.operationsBase,previousWorkerOperation);
+  assert.equal(approved.operationsBase,diagnosticOperationsBase);
   assert.equal(approved.reviewedOperationsBase,reviewedOperationsBase);
   assert.deepEqual(Object.keys(approved.qualificationFiles).sort(),['archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','run.mjs']);
   for (const [file, expected] of Object.entries(approved.qualificationFiles)) {
@@ -91,7 +96,9 @@ function checkPush(approved, environment, event) {
   assert.equal(event.before,approved.operationsBase);
   assert.equal(event.before,git(root,'show','-s','--format=%P',head));
   assert.deepEqual(git(root,'diff','--name-only',reviewedOperationsBase,previousWorkerOperation).split('\n').sort(),allowedPaths);
-  assert.deepEqual(git(root,'diff','--name-only',previousWorkerOperation,head).split('\n').sort(),readbackRetryPaths);
+  assert.deepEqual(git(root,'diff','--name-only',previousWorkerOperation,readbackRetryOperation).split('\n').sort(),readbackRetryPaths);
+  assert.equal(git(root,'merge-base',readbackRetryOperation,diagnosticOperationsBase),readbackRetryOperation);
+  assert.deepEqual(git(root,'diff','--name-only',diagnosticOperationsBase,head).split('\n').sort(),diagnosticOperationPaths);
   assert.equal(git(root,'status','--porcelain','--untracked-files=all'),'');
   return head;
 }

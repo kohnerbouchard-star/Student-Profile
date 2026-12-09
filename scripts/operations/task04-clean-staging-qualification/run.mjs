@@ -14,6 +14,8 @@ const repository = 'kohnerbouchard-star/Student-Profile';
 const operationsRef = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const approval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
 const approvedWorkerSource = approval.workerSource;
+export const diagnosticScope = 'protected-clean-staging-business-signature-diagnostic';
+const scheduledScope = 'protected-clean-staging-scheduled-worker-proof';
 const businessSecretName = 'STOCK_MARKET_RUNNER_SECRET';
 const unitName = 'econovaria-staging-worker@';
 const installRoot = '/opt/econovaria/worker-schedulers/staging';
@@ -38,12 +40,13 @@ const businessErrorCodes = new Set([
   'missing_edge_runtime_config',
   'business_operating_period_batch_incomplete',
 ]);
-export const workerDeployments = [
-  { slug:'business-operations-worker',id:'c5ed814d-3541-47b3-bff6-7dbf31eea8f9',
-    version:approval.workers[0].version,ezbrDigest:'9559d37f3598888f51abd4eb05d6e8616e69b9034d526b9b4278ebb7d1b809b2' },
-  { slug:'banking-fx-orchestrator',id:'2f445572-7333-42d3-ac0b-d38dbce7c3a1',
-    version:approval.workers[1].version,ezbrDigest:'45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87' },
+export const workerIdentities = [
+  { slug:'business-operations-worker',id:'c5ed814d-3541-47b3-bff6-7dbf31eea8f9' },
+  { slug:'banking-fx-orchestrator',id:'2f445572-7333-42d3-ac0b-d38dbce7c3a1' },
 ];
+export const workerDeployments = workerIdentities.map((identity,index) => ({ ...identity,
+  version:approval.workers[index].version,ezbrDigest:approval.workers[index].ezbrDigest,
+}));
 const processingCounts = ['closedCount', 'appliedCount'];
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -115,6 +118,33 @@ export function api(token, fetchImpl = fetch) {
   };
 }
 
+export function diagnosticManagement(request) {
+  const readQueries = new Set([readEmptyStage(),readRetainedArchive()]);
+  const readPaths = new Set([
+    ...workerIdentities.map(({slug}) => `functions/${slug}`),
+    'functions/business-operations-worker/body',
+    'api-keys?reveal=false','secrets',
+  ]);
+  return (path, options = {}) => {
+    const { method='GET',body,rawResponse=false }=options;
+    if (path==='database/query') {
+      assert.ok(method==='POST' && !rawResponse && body?.read_only===true && readQueries.has(body.query),
+        'The diagnostic accepts only the exact stage and retained archive reads');
+    } else if (path==='secrets' && method!=='GET') {
+      assert.ok(!rawResponse && Array.isArray(body) && body.length===1);
+      if (method==='POST') {
+        assert.deepEqual(Object.keys(body[0]).sort(),['name','value']);
+        assert.equal(body[0].name,businessSecretName);
+        assert.ok(typeof body[0].value==='string' && /^[0-9a-f]{64}$/u.test(body[0].value),'Invalid diagnostic signer shape');
+      } else assert.ok(method==='DELETE' && body[0]===businessSecretName);
+    } else {
+      assert.ok(method==='GET' && body===undefined && readPaths.has(path));
+      assert.equal(rawResponse,path==='functions/business-operations-worker/body');
+    }
+    return request(path,options);
+  };
+}
+
 async function sql(request, query, readOnly) {
   const rows = await request('database/query', { method: 'POST', body: { query, read_only: readOnly } });
   assert.equal(rows.length, 1);
@@ -159,12 +189,11 @@ async function holdCandidate(request, checkout) {
   return { baseline:[baseline,fx],businessSource:{ sourceGraphSha256,sourceFileCount } };
 }
 
-async function deploy(environment) {
+async function deploy(environment, request = api(environment.STAGING_MANAGEMENT_TOKEN)) {
   verifyApproval(environment);
   const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
   assert.equal(command('git',['rev-parse','HEAD'],checkout),approvedWorkerSource);
   assert.equal(command('git',['status','--porcelain','--untracked-files=all'],checkout),'');
-  const request = api(environment.STAGING_MANAGEMENT_TOKEN);
   assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,'Business deployment requires the exact retained clean staging archive');
   await businessSecret(request,'assert-absent');
   await attestWorkers(request,workerDeployments);
@@ -211,7 +240,9 @@ function task04BusinessRequest(url, { method, headers, signal, redirect }) {
       });
       response.on('end', () => {
         const body = status === 204 || status === 205 ? null : Buffer.concat(chunks);
-        resolve(new Response(body, { status }));
+        const value = response.headers['sb-request-id'];
+        const requestId = typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value);
+        resolve(new Response(body, { status,headers:requestId?{'sb-request-id':value}:{} }));
       });
     });
     request.on('error', reject);
@@ -219,12 +250,18 @@ function task04BusinessRequest(url, { method, headers, signal, redirect }) {
   });
 }
 
-export async function preflightBusiness(run, environment, transport = task04BusinessRequest) {
+export async function observeBusinessPreflight(run, environment, transport = task04BusinessRequest) {
   let code = 'unclassified';
+  let requestId = null;
+  let requests = 0;
+  const startedAt = new Date().toISOString();
   const receipt = await run({
     job:workerJobs[0],target:'staging',environment,
     fetchImpl:async (url,options) => {
+      assert.equal(++requests,1,'The Business diagnostic sends a single signed request');
       const response = await transport(url,options);
+      const requestHeader=response.headers.get('sb-request-id');
+      if (requestHeader && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(requestHeader)) requestId=requestHeader;
       if (!response.ok) {
         try {
           const candidate = (await response.clone().json())?.error?.code;
@@ -234,12 +271,22 @@ export async function preflightBusiness(run, environment, transport = task04Busi
       return response;
     },
   });
-  if (!receipt.ok || receipt.status !== 200) {
-    throw new Error(`Authenticated no-game Business preflight failed (HTTP ${receipt.status}; ${code})`);
+  assert.equal(requests,1);
+  if (receipt.ok && receipt.status===200) {
+    assert.ok(Object.keys(receipt.counts).length > 0 && Object.values(receipt.counts).every(count => count === 0),
+      'Authenticated no-game Business preflight encountered processing work');
+    return { result:'authenticated-empty',status:200,counts:receipt.counts,requestId,startedAt,finishedAt:new Date().toISOString() };
   }
-  assert.ok(Object.keys(receipt.counts).length > 0 && Object.values(receipt.counts).every(count => count === 0),
-    'Authenticated no-game Business preflight encountered processing work');
-  return { status:receipt.status, counts:receipt.counts };
+  const result=receipt.status===401 && code==='invalid_internal_runner_signature'?'signature-rejected':'unexpected-response';
+  return { result,status:receipt.status,code,requestId,startedAt,finishedAt:new Date().toISOString() };
+}
+
+export async function preflightBusiness(run, environment, transport = task04BusinessRequest) {
+  const receipt=await observeBusinessPreflight(run,environment,transport);
+  if(receipt.result!=='authenticated-empty') {
+    throw new Error(`Authenticated no-game Business preflight failed (HTTP ${receipt.status}; ${receipt.code})`);
+  }
+  return { status:receipt.status,counts:receipt.counts };
 }
 
 async function businessSecret(request, mode, ownedDigest) {
@@ -375,7 +422,9 @@ async function removeBusinessSecret(request, ownedDigest) {
   if (await businessSecret(request,'assert-matches',ownedDigest)) {
     await request('secrets',{ method:'DELETE', body:[businessSecretName] });
     await businessSecret(request,'assert-absent');
+    return true;
   }
+  return false;
 }
 
 async function recover(environment) {
@@ -403,6 +452,7 @@ async function recover(environment) {
 }
 
 async function qualify(environment) {
+  assert.equal(approval.scope,scheduledScope);
   verifyApproval(environment);
   const workerCheckout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
   assert.equal(command('git',['rev-parse','HEAD'],workerCheckout),approvedWorkerSource);
@@ -544,6 +594,113 @@ async function qualify(environment) {
   return { status:'PASS',projectRef:stagingTarget,sourceCommit:approvedWorkerSource,runId:environment.GITHUB_RUN_ID,...results };
 }
 
+function diagnosticRecoveryPath(environment) {
+  return join(environment.RUNNER_TEMP,`task04-business-diagnostic-${environment.GITHUB_RUN_ID}.json`);
+}
+
+async function verifyDiagnosticStage(request) {
+  assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,
+    'The Business diagnostic requires the exact retained archive and no active games or schedulers');
+  assert.equal((await sql(request,readRetainedArchive(),true))?.retainedArchivePreserved,true,
+    'The prior protected Task 04 archive must remain intact');
+}
+
+async function readDiagnosticCleanup(request, baseline, ownedDigest) {
+  const removed = await removeBusinessSecret(request,ownedDigest);
+  const current = await attestWorkers(request,baseline,0,2);
+  const workerGenerations = removed || current.some((worker,index) => worker.version!==baseline[index].version)
+    ? await waitForSecretRollout(request,baseline,2)
+    : current;
+  await businessSecret(request,'assert-absent');
+  await verifyDiagnosticStage(request);
+  return { temporaryBusinessSecretAbsent:true,retainedArchivePreserved:true,workerGenerations };
+}
+
+export async function observeWithDiagnosticSigner({ request, baseline, businessRunnerSecret, remember, forget, probe }) {
+  const ownedDigest = digest(businessRunnerSecret);
+  await verifyDiagnosticStage(request);
+  await businessSecret(request,'assert-absent');
+  remember(ownedDigest);
+  let observation;
+  let cleanup;
+  let signerConfirmed = false;
+  try {
+    await request('secrets',{method:'POST',body:[{name:businessSecretName,value:businessRunnerSecret}]});
+    signerConfirmed = true;
+    const serving = await waitForSecretRollout(request,baseline,1);
+    assert.equal(await businessSecret(request,'assert-matches',ownedDigest),true);
+    await verifyDiagnosticStage(request);
+    observation = await probe();
+    await attestWorkers(request,baseline,1);
+    observation = { ...observation,servingBusinessVersion:serving[0].version };
+  } finally {
+    cleanup = await readDiagnosticCleanup(request,baseline,ownedDigest);
+    if (signerConfirmed) forget();
+  }
+  return { observation,cleanup };
+}
+
+async function diagnose(environment) {
+  assert.equal(approval.scope,diagnosticScope);
+  verifyApproval(environment);
+  assert.equal(environment.TASK04_TEMPORARY_BUSINESS_SECRET,'true');
+  assert.ok(!environment.TASK04_STAGING_BUSINESS_SECRET && !environment.STAGING_DATABASE_URL);
+  const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
+  const request = diagnosticManagement(api(environment.STAGING_MANAGEMENT_TOKEN));
+  const path = diagnosticRecoveryPath(environment);
+  assert.ok(!existsSync(path),'A prior signer recovery record exists');
+  const keys = await request('api-keys?reveal=false');
+  const published = keys.filter(({type,name,disabled})=>type==='publishable'&&name==='default'&&disabled!==true);
+  assert.equal(published.length,1);
+  const publishable = published[0].api_key;
+  assert.ok(/^sb_publishable_[a-z0-9_-]+$/iu.test(publishable ?? ''),'Clean staging publishable key is invalid');
+  const { baseline,businessSource } = await deploy(environment,request);
+  const { runEconomyWorkerTick } = await import(pathToFileURL(join(checkout,'scripts/run-economy-worker-tick.mjs')));
+  const businessRunnerSecret = randomBytes(32).toString('hex');
+  const { observation,cleanup } = await observeWithDiagnosticSigner({
+    request,baseline,businessRunnerSecret,
+    remember: (temporaryBusinessDigest) => writeFileSync(path,JSON.stringify({ mode:'business-signature-diagnostic',
+      operationsHead:environment.GITHUB_SHA,projectRef:stagingTarget,runId:environment.GITHUB_RUN_ID,baseline,temporaryBusinessDigest,
+    }),{mode:0o600,flag:'wx'}),
+    forget: () => rmSync(path),
+    probe: () => observeBusinessPreflight(runEconomyWorkerTick,{
+      SUPABASE_PUBLISHABLE_KEY:publishable,[businessSecretName]:businessRunnerSecret,
+    }),
+  });
+  return { status:observation.result==='unexpected-response'?'DIAGNOSTIC_UNEXPECTED_RESPONSE':'DIAGNOSTIC_CAPTURED',
+    projectRef:stagingTarget,sourceCommit:approvedWorkerSource,businessSource,observation,cleanup };
+}
+
+async function recoverDiagnostic(environment) {
+  assert.equal(approval.scope,diagnosticScope);
+  verifyApproval(environment);
+  const request = diagnosticManagement(api(environment.STAGING_MANAGEMENT_TOKEN));
+  const path = diagnosticRecoveryPath(environment);
+  if (!existsSync(path)) {
+    await businessSecret(request,'assert-absent');
+    await verifyDiagnosticStage(request);
+    return { status:'NO_DIAGNOSTIC_RECOVERY_REQUIRED',temporaryBusinessSecretAbsent:true,retainedArchivePreserved:true };
+  }
+  const record = JSON.parse(readFileSync(path,'utf8'));
+  assert.equal(record.mode,'business-signature-diagnostic');
+  assert.equal(record.operationsHead,environment.GITHUB_SHA);
+  assert.equal(record.projectRef,stagingTarget);
+  assert.equal(record.runId,environment.GITHUB_RUN_ID);
+  assert.ok(typeof record.temporaryBusinessDigest==='string' && /^[0-9a-f]{64}$/u.test(record.temporaryBusinessDigest),
+    'Invalid diagnostic signer recovery state');
+  assert.ok(Array.isArray(record.baseline) && record.baseline.length===2);
+  for (const [index,worker] of record.baseline.entries()) {
+    assert.equal(worker.slug,workerIdentities[index].slug);
+    assert.equal(worker.id,workerIdentities[index].id);
+    assert.equal(worker.version,index===0?approval.businessCandidate.version:approval.workers[1].version);
+    assert.match(worker.ezbrDigest,/^[0-9a-f]{64}$/u);
+    if (index===1) assert.equal(worker.ezbrDigest,approval.workers[1].ezbrDigest);
+  }
+  const cleanup = await readDiagnosticCleanup(request,record.baseline,record.temporaryBusinessDigest);
+  rmSync(path);
+  return { status:'DIAGNOSTIC_RECOVERED',...cleanup };
+}
+
 async function hold(environment) {
   verifyApproval(environment);
   const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
@@ -555,10 +712,18 @@ async function hold(environment) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2);
-    assert.ok(args.length===0 || (args.length===1 && ['deploy','hold','recover'].includes(args[0])));
-    const operation = { deploy, hold, recover }[args[0]] ?? qualify;
+    let operation;
+    if (approval.scope===diagnosticScope) {
+      assert.ok(args.length===1 && ['diagnose','recover'].includes(args[0]),'Only diagnostic or signer recovery is approved');
+      operation=args[0]==='diagnose'?diagnose:recoverDiagnostic;
+    } else {
+      assert.equal(approval.scope,scheduledScope);
+      assert.ok(args.length===0 || (args.length===1 && ['deploy','hold','recover'].includes(args[0])));
+      operation = { deploy, hold, recover }[args[0]] ?? qualify;
+    }
     const result = await operation(process.env);
     console.log(JSON.stringify(result));
+    if(result.status==='DIAGNOSTIC_UNEXPECTED_RESPONSE') process.exitCode=1;
   } catch (error) {
     console.error(JSON.stringify({ status:'FAIL',message: error.message }));
     process.exitCode = 1;

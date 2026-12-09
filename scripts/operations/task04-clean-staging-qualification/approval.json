@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "scope": "protected-clean-staging-scheduled-worker-proof",
+  "schemaVersion": 2,
+  "scope": "protected-clean-staging-business-signature-diagnostic",
   "repository": "kohnerbouchard-star/Student-Profile",
   "repositoryId": 1264495890,
   "ownerId": 287640607,
@@ -9,9 +9,9 @@
     "id": 18428073637
   },
   "operationsRef": "refs/heads/chore/staging-suffix-permission-preflight-20261126",
-  "operationsBase": "406420a29902860c5f7cb88f74c138fe45d4365d",
+  "operationsBase": "0f3689c84df532caeaa8b39d4c30b8c0708ab2f4",
   "projectRef": "hyagywlfurjjscsfxhkr",
-  "workerSource": "8e9806df05d15f5032c779a21d0e7dcf39d81916",
+  "workerSource": "2cbddb76ae12556859a70401ebf5c9277d66f293",
   "pullRequest": 1109,
   "temporaryBusinessSecret": true,
   "fxFence": {
@@ -23,13 +23,13 @@
     {
       "slug": "business-operations-worker",
       "id": "c5ed814d-3541-47b3-bff6-7dbf31eea8f9",
-      "version": 13,
-      "ezbrDigest": "9559d37f3598888f51abd4eb05d6e8616e69b9034d526b9b4278ebb7d1b809b2"
+      "version": 16,
+      "ezbrDigest": "975ba83e9a44f7f4fefb693116a78704a98f6f6d2552534573ab470a3ae9c7fd"
     },
     {
       "slug": "banking-fx-orchestrator",
       "id": "2f445572-7333-42d3-ac0b-d38dbce7c3a1",
-      "version": 13,
+      "version": 15,
       "ezbrDigest": "45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87"
     }
   ],
@@ -37,13 +37,12 @@
     "archive.mjs": "3cbde25430ed9df33e0a5dceea6deb74bf373aa735c323ed4edbc5f1ea68ebe4",
     "candidate.mjs": "6e127028d9e217fa0870bf687b9f4d861e7e014d2316c2a048f6af269668767f",
     "fixture.mjs": "3f6be677854945060023994ff857ed3015e216f7b8ab1211d2d5387dc3d43f82",
-    "qualification.test.mjs": "b0418a64d49fc96ff49bfb2501ccda3df04854f1321b97f0b7f198dec5b6e420",
-    "run.mjs": "8f259d4a7fbeec7d7eb795792ec6c97a55b4fa3e6d360e244404327e2fdac25b"
+    "qualification.test.mjs": "b7bb4d339771566e2b51f9680a718883f273f2f22f61c7a0ca71cd2f5c19224e",
+    "run.mjs": "b514028be80cc983c4929e5f9ccc24dc2644e5c05603aa0a934726b04d751e64"
   },
   "businessCandidate": {
-    "version": 14,
-    "sourceGraphSha256": "959678f34bbe7f281b6de1838e97b54721c143fc0c98fcd0921d24625e397c0a",
-    "ezbrDigest": "975ba83e9a44f7f4fefb693116a78704a98f6f6d2552534573ab470a3ae9c7fd"
+    "version": 17,
+    "sourceGraphSha256": "902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0"
   },
   "retainedArchive": {
     "runId": "48019203784",

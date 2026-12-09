@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,10 +7,17 @@ import test from 'node:test';
 import { readRetainedArchive,retainedArchive } from './archive.mjs';
 import { approvedBusinessSource,attestBusinessCandidate,businessCandidateMetadata,sourceGraphDigest,verifyBusinessBundle } from './candidate.mjs';
 import { fxFenceLedgerDigest, prepareFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
-import { api,attestWorkerGeneration,businessDeploymentArguments,preflightBusiness,summarizeJournal,verifyApproval,workerDeployments } from './run.mjs';
-import { checkReview } from './review.mjs';
+import { api,attestWorkerGeneration,businessDeploymentArguments,diagnosticManagement,observeBusinessPreflight,observeWithDiagnosticSigner,
+  preflightBusiness,summarizeJournal,verifyApproval,workerDeployments as recordedWorkerDeployments } from './run.mjs';
+import { checkInputs,checkReview } from './review.mjs';
 
-const approval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
+const recordedApproval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
+const workerDeployments=recordedWorkerDeployments.map((worker,index)=>({...worker,
+  version:worker.version??(19+index),ezbrDigest:worker.ezbrDigest??String(index+1).repeat(64),
+}));
+const approval={...recordedApproval,workers:workerDeployments,businessCandidate:{...recordedApproval.businessCandidate,
+  version:recordedApproval.businessCandidate.version??(workerDeployments[0].version+1),
+}};
 
 test('the protected Management transport requests multipart only for the exact Business source readback', async () => {
   const requests = [];
@@ -82,7 +90,7 @@ test('the retry admits only the exact prior failed-run archive and proves it sur
   assert.doesNotMatch(readRetainedArchive(),/\b(?:insert|update|delete)\b/iu);
 });
 
-test('the deployment command fixes the Business slug and the protected retry attests the staged bundle first', () => {
+test('the protected diagnostic deploys only Business and does not route to timers or fixture seeding', () => {
   assert.deepEqual(businessDeploymentArguments('/reviewed-checkout',stagingTarget),[
     'functions','deploy','business-operations-worker','--project-ref',stagingTarget,
     '--workdir','/reviewed-checkout/backend','--use-api','--no-verify-jwt','--yes',
@@ -92,11 +100,19 @@ test('the deployment command fixes the Business slug and the protected retry att
   assert.match(workflow,/environment: staging/u);
   assert.match(workflow,/group: econovaria-task03-clean-staging/u);
   assert.match(workflow,/if: always\(\) && steps\.approval\.outputs\.reviewed_head == github\.sha/u);
-  const hold = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs hold');
+  const diagnose = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs diagnose | tee');
   const review = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/review.mjs');
-  assert.ok(review >= 0 && hold > review);
-  assert.ok(hold < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs | tee'));
-  assert.doesNotMatch(workflow,/run\.mjs deploy\b/u);
+  assert.ok(review >= 0 && diagnose > review);
+  assert.ok(diagnose < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs recover'));
+  assert.doesNotMatch(workflow,/run\.mjs (?:deploy|hold|qualify)\b|run\.mjs \| tee/u);
+  assert.throws(()=>checkInputs({...recordedApproval,workers:recordedApproval.workers.map(worker=>({...worker,version:null,ezbrDigest:null}))},{}),
+    /Pin fresh Business and FX baseline/u);
+  for (const args of [[],['deploy'],['hold'],['qualify']]) {
+    const url = new URL('./run.mjs',import.meta.url);
+    const child = spawnSync(process.execPath,[url.pathname,...args],{encoding:'utf8',timeout:3_000});
+    assert.equal(child.status,1);
+    assert.match(child.stderr,/Only diagnostic or signer recovery is approved/u);
+  }
 });
 
 test('the native approval is from the named staging reviewer and pins the exact operation', async () => {
@@ -173,6 +189,90 @@ test('Business no-game preflight requires authenticated HTTP 200, empty processi
     { message:'Authenticated no-game Business preflight failed (HTTP 401; invalid_internal_runner_signature)' });
   await assert.rejects(check({ok:false,error:{code:'untrusted-data',message:'secret'}},401),
     { message:'Authenticated no-game Business preflight failed (HTTP 401; unclassified)' });
+  const requestId='00000000-0000-4000-8000-000000000001';
+  const observed=await observeBusinessPreflight(run,{mocked:true},async()=>Response.json(
+    {ok:false,error:{code:'invalid_internal_runner_signature',message:'untrusted secret'}},{status:401,headers:{'sb-request-id':requestId}}));
+  assert.equal(observed.result,'signature-rejected');
+  assert.equal(observed.requestId,requestId);
+  assert.doesNotMatch(JSON.stringify(observed),/untrusted secret/u);
+});
+
+test('diagnostic Management admits only reviewed reads and the exact temporary signer', async () => {
+  const requests=[];
+  const request=diagnosticManagement((path,options)=>{ requests.push({path,method:options?.method??'GET'});return []; });
+  const read={method:'POST',body:{query:readEmptyStage(),read_only:true}};
+  request('database/query',read);
+  request('functions/business-operations-worker/body',{rawResponse:true});
+  request('secrets',{method:'POST',body:[{name:'STOCK_MARKET_RUNNER_SECRET',value:'a'.repeat(64)}]});
+  request('secrets',{method:'DELETE',body:['STOCK_MARKET_RUNNER_SECRET']});
+  assert.equal(requests.length,4);
+  for(const invoke of [
+    ()=>request('database/query',{...read,body:{...read.body,read_only:false}}),
+    ()=>request('database/query',{...read,body:{...read.body,query:'select 1;'}}),
+    ()=>request('secrets',{method:'DELETE',body:['UNOWNED_SECRET']}),
+    ()=>request('secrets',{method:'POST',body:[{name:'UNOWNED_SECRET',value:'a'.repeat(64)}]}),
+    ()=>request('functions/banking-fx-orchestrator/body',{rawResponse:true}),
+    ()=>request('api-keys?reveal=true'),
+  ]) assert.throws(invoke);
+  assert.equal(requests.length,4);
+});
+
+test('one staged diagnostic probe always checks the archive and restores its temporary signer', async () => {
+  for(const reject of [false,true]) {
+    const secret='b'.repeat(64);
+    const digest=createHash('sha256').update(secret).digest('hex');
+    let lease=false;
+    let generation=0;
+    let remembered=false;
+    let forgotten=false;
+    let requests=0;
+    const dbQueries=[];
+    const request=diagnosticManagement((path,{method='GET',body}={})=>{
+      if(path==='database/query') {
+        assert.equal(body.read_only,true);
+        dbQueries.push(body.query);
+        return [{receipt:body.query===readEmptyStage()?{empty:true}:{retainedArchivePreserved:true}}];
+      }
+      if(path==='secrets') {
+        if(method==='POST') {
+          assert.ok(remembered);
+          assert.deepEqual(body,[{name:'STOCK_MARKET_RUNNER_SECRET',value:secret}]);
+          lease=true;
+          generation++;
+        } else if(method==='DELETE') {
+          assert.ok(lease);
+          lease=false;
+          generation++;
+        }
+        return lease?[{name:'STOCK_MARKET_RUNNER_SECRET',value:digest}]:[];
+      }
+      const worker=workerDeployments.find(row=>path===`functions/${row.slug}`);
+      assert(worker);
+      return {...worker,version:worker.version+generation,verify_jwt:false,status:'ACTIVE',ezbr_sha256:worker.ezbrDigest};
+    });
+    const task=observeWithDiagnosticSigner({request,baseline:workerDeployments,businessRunnerSecret:secret,
+      remember(value){assert.equal(value,digest);remembered=true;},forget(){forgotten=true;},
+      probe: async()=>{
+        assert.equal(lease,true);
+        assert.equal(++requests,1);
+        if(reject) throw new Error('fixture transport timed out');
+        return {result:'signature-rejected',status:401,code:'invalid_internal_runner_signature'};
+      },
+    });
+    if(reject) await assert.rejects(task,/fixture transport timed out/u);
+    else {
+      const outcome=await task;
+      assert.equal(outcome.observation.result,'signature-rejected');
+      assert.equal(outcome.cleanup.temporaryBusinessSecretAbsent,true);
+      assert.doesNotMatch(JSON.stringify(outcome),new RegExp(secret,'u'));
+    }
+    assert.equal(lease,false);
+    assert.equal(generation,2);
+    assert.equal(requests,1);
+    assert.equal(forgotten,true);
+    assert.deepEqual(dbQueries,[readEmptyStage(),readRetainedArchive(),readEmptyStage(),readRetainedArchive(),
+      readEmptyStage(),readRetainedArchive()]);
+  }
 });
 
 test('worker deployment hold rejects wrong project artifact, generation, and gateway configuration', () => {
