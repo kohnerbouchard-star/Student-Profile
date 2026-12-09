@@ -590,6 +590,23 @@ async function verifyDialogFocusLifecycle(page) {
   assert.equal(await opener.evaluate((element) => document.activeElement === element), true, "Dialog did not restore opener focus");
 }
 
+async function assertNotificationSurface(page, { label, panelText, drawerText, count }) {
+  const panel = page.getByRole("region", { name: "Administrator notifications", exact: true });
+  await panel.getByText(panelText, { exact: true }).waitFor({ state: "visible" });
+  const metric = page.locator(".admin-overview-route__metric").filter({ hasText: "Alerts" });
+  assert.equal(await metric.locator("output").innerText(), count ?? "—");
+
+  const opener = page.getByRole("button", { name: label, exact: true });
+  const badge = opener.locator(".admin-topbar__notification-count");
+  if (count && count !== "0") assert.equal(await badge.innerText(), count);
+  else assert.equal(await badge.isHidden(), true);
+  await opener.click();
+  const drawer = page.getByRole("dialog").last();
+  await drawer.getByText(drawerText, { exact: true }).waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+}
+
 async function verifyWorldMigratedBoundary(page, fixture, runId) {
   const initialUrl = new URL(page.url());
   const worldPath = `/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/`;
@@ -1099,6 +1116,14 @@ try {
       await waitForState(runtime.page, "ready");
       await waitForSessionGateRelease(runtime.page);
       await assertMeaningfulOverview(runtime.page, label);
+      if (STATIC_ROOT === REPOSITORY_ROOT && viewport.width === DEFAULT_VIEWPORT.width) {
+        await assertNotificationSurface(runtime.page, {
+          label: "Open notifications, 2 unread",
+          panelText: "Attendance review recommended",
+          drawerText: "Contract submissions ready",
+          count: "2",
+        });
+      }
       await verifyCanonicalNavigationLayout(runtime.page, label, { openMobile: viewport.width <= 760 });
       if (viewport.width === 320 && viewport.height === 568) {
         await verifyShortRail(runtime.page, { openMobile: true });
@@ -1502,6 +1527,14 @@ try {
       await waitForState(runtime.page, "empty");
       await waitForSessionGateRelease(runtime.page);
       await runtime.page.locator('.admin-state[data-tone="empty"]').first().waitFor({ state: "visible" });
+      if (STATIC_ROOT === REPOSITORY_ROOT) {
+        await assertNotificationSurface(runtime.page, {
+          label: "Open notifications",
+          panelText: "No administrator alerts",
+          drawerText: "No administrator notifications",
+          count: "0",
+        });
+      }
       const bodyText = await runtime.page.locator("body").innerText();
       assert.equal(bodyText.includes(ADMIN_V2_FIXTURE_LONG_PLAYER_NAME), false, "Empty state fabricated a player row");
       assert.doesNotMatch(bodyText, /\b(?:demo|sample|placeholder) (?:player|contract|notification|record)\b/i);
@@ -1513,6 +1546,26 @@ try {
       checks.push({ scenario: "empty", viewport: "1280x720", status: "passed" });
     } finally {
       await runtime.close();
+    }
+  }
+
+  if (STATIC_ROOT === REPOSITORY_ROOT) {
+    for (const viewport of [DEFAULT_VIEWPORT, { width: 390, height: 844 }]) {
+      const runtime = await createScenarioRuntime(browser, fixture, "notifications-not-configured", viewport);
+      try {
+        await waitForState(runtime.page, "ready");
+        await waitForSessionGateRelease(runtime.page);
+        await assertNotificationSurface(runtime.page, {
+          label: "Open notifications, not configured",
+          panelText: "Notifications are not configured",
+          drawerText: "Notifications are not configured",
+          count: null,
+        });
+        await assertNoRuntimeErrors(runtime, "unconfigured Administrator notifications");
+        checks.push({ scenario: "notifications-not-configured", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+      } finally {
+        await runtime.close();
+      }
     }
   }
 

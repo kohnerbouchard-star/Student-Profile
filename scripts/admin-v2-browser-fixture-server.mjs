@@ -1100,7 +1100,11 @@ export async function startAdminV2FixtureServer({
 
     const empty = scenario === "empty";
     if (upstreamPath === overviewPath) {
-      sendJson(response, 200, responseEnvelope(dashboardData({ empty, gameId }), "admin-v2-dashboard"));
+      const dashboard = dashboardData({ empty, gameId });
+      if (scenario === "notifications-not-configured") {
+        Object.assign(dashboard, { notifications: [], notificationCount: 0, implementationStatus: "not_configured" });
+      }
+      sendJson(response, 200, responseEnvelope(dashboard, "admin-v2-dashboard"));
       return;
     }
     if (upstreamPath === "/games") {
@@ -1108,7 +1112,10 @@ export async function startAdminV2FixtureServer({
       return;
     }
     if (upstreamPath === "/notifications") {
-      sendJson(response, 200, responseEnvelope(notificationsData({ empty }), "admin-v2-notifications"));
+      const inbox = scenario === "notifications-not-configured"
+        ? { notifications: [], notificationCount: 0, notificationPreferences: {}, implementationStatus: "not_configured" }
+        : notificationsData({ empty });
+      sendJson(response, 200, responseEnvelope(inbox, "admin-v2-notifications"));
       return;
     }
     if (upstreamPath === storePath) {

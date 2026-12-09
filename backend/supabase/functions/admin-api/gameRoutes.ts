@@ -103,6 +103,7 @@ export async function handleGameRead(
         notifications: [],
         notificationCount: 0,
         ...attendance,
+        implementationStatus: "not_configured",
       },
     });
   }
