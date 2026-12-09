@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 208,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -2345,6 +2345,12 @@
         "markers": [
           "fallback",
           "legacy"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/adminBootstrapResponseParity.test.ts",
+        "markers": [
+          "compatibility"
         ]
       },
       {

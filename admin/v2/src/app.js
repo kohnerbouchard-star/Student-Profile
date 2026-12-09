@@ -175,7 +175,6 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     title: getAdminNavigationRoute(activeRouteId)?.label || "Overview",
     context: "Game administration",
     navigationId: navigation.id,
-    notificationCount: 0,
     identity: {
       name: text(session.user?.displayName || session.user?.email, "Administrator"),
       gameName: initialGame.name,
@@ -333,7 +332,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       name: text(session.user?.displayName || session.user?.email, "Administrator"),
       gameName: game.name,
     });
-    topbar.setNotificationCount(data.model.notificationCount ?? data.model.notifications?.length ?? 0);
+    topbar.setNotificationCount(data.model.notificationCount, data.model.notificationImplementationStatus);
     notificationDrawer.setContent(overview.renderNotifications());
     accountDetails.replaceChildren(accountDrawerContent(session, game));
     gameDrawer.setContent(gameDrawerContent({
