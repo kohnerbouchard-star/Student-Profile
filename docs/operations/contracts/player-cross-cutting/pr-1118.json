@@ -34,6 +34,7 @@
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs",
+    "scripts/roster-connected/sources.json",
     "vercel.json"
   ],
   "requiredFiles": [
@@ -60,6 +61,7 @@
     "scripts/admin-v2-local-launcher-browser.mjs",
     "scripts/admin-v2-unit.test.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
     "vercel.json"
   ],
   "requiredChecks": [
