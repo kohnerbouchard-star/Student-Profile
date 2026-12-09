@@ -5,22 +5,37 @@ function text(value, fallback = "") {
   const normalized = String(value || "").trim();
   return normalized || fallback;
 }
-/** Presents Overview notification data in the shell-owned notification drawer. */
-export function OverviewNotifications({ data, onRetry } = {}) {
-  const result = data?.panels?.notifications;
-  if (result?.status === "rejected") {
-    return AdminErrorState({
-      title: "Notifications are unavailable",
-      message: result.reason?.userMessage,
-      requestId: result.reason?.requestId,
-      retryAfterSeconds: result.reason?.retryAfterSeconds,
+export function overviewNotificationUnavailable({ model, result, onRetry } = {}) {
+  if (Array.isArray(model?.notifications)) return null;
+  if (model?.notificationImplementationStatus === "not_configured") {
+    return AdminEmptyState({
+      title: "Notifications are not configured",
+      message: "Administrator notification delivery is unavailable.",
       compact: true,
-      retry: result.reason?.retryable ? { label: "Retry Overview", onClick: onRetry } : null,
     });
   }
+  const error = result?.status === "rejected" ? result.reason : null;
+  return AdminErrorState({
+    title: "Notifications are unavailable",
+    message: error?.userMessage || "Administrator notification status could not be confirmed.",
+    requestId: error?.requestId,
+    retryAfterSeconds: error?.retryAfterSeconds,
+    compact: true,
+    retry: error?.retryable ? { label: "Retry Overview", onClick: onRetry } : null,
+  });
+}
 
-  const notices = data?.model?.notifications;
-  if (!Array.isArray(notices) || notices.length === 0) {
+/** Presents Overview notification data in the shell-owned notification drawer. */
+export function OverviewNotifications({ data, onRetry } = {}) {
+  const unavailable = overviewNotificationUnavailable({
+    model: data?.model,
+    result: data?.panels?.notifications,
+    onRetry,
+  });
+  if (unavailable) return unavailable;
+
+  const notices = data.model.notifications;
+  if (notices.length === 0) {
     return AdminEmptyState({
       title: "No administrator notifications",
       message: "There are no notifications in the current administrator scope.",

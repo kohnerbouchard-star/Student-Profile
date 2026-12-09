@@ -147,14 +147,6 @@ export const BUSINESS_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDes
     actionCapabilities: ["businessProductCreate"],
   },
   {
-    key: "businessProduction",
-    operations: [{
-      method: "POST",
-      pathTemplate: "/players/me/business/production-runs",
-    }],
-    actionCapabilities: ["businessProduction"],
-  },
-  {
     key: "businessManufacturingJobs",
     operations: [{
       method: "GET",

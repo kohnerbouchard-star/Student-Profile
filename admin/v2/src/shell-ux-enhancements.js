@@ -233,7 +233,6 @@ function enhanceNotificationButton(mount) {
   const button = mount.querySelector(".admin-topbar__notification");
   if (!button) return;
   button.dataset.adminInteractive = "notifications";
-  button.title = "Open notifications";
   if (!button.querySelector(".admin-topbar__action-label")) {
     const label = createElement("span", { className: "admin-topbar__action-label", text: "Notifications" });
     const badge = button.querySelector(".admin-topbar__notification-count");

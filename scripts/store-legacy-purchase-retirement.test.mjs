@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { readEdgeRuntimeSource } from './helpers/edge-runtime-source.mjs';
 const read=p=>readFileSync(p,'utf8');
 const root='backend/src/domains/store/';
 test('Old disconnected Store island stays retired',()=>{
@@ -8,7 +9,7 @@ test('Old disconnected Store island stays retired',()=>{
 });
 test('Both runtime roots keep public Store ownership',()=>{
  for(const r of ['player-api','classroom-api']){
-  const s=read(`backend/supabase/functions/${r}/dispatchPlayerEconomyRoutes.ts`);
+  const s=readEdgeRuntimeSource(`backend/supabase/functions/${r}/dispatchPlayerEconomyRoutes.ts`);
   assert.match(s,/handlePlayerStorePublicRequest/);assert.doesNotMatch(s,/handlePlayerStoreQuoteRequest|handlePlayerStorePurchaseRequest|handlePlayerStorePurchaseHistoryRequest|handlePlayerStoreCatalogRequest/);
  }
 });
