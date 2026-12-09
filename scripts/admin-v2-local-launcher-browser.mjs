@@ -51,8 +51,8 @@ function fixedFixtureReadPath({ pathname, search }) {
       return search === "" ? `${sessionPath}/proxy/session/bootstrap` : null;
     case `${sessionPath}/proxy/games`:
       return search === "" ? `${sessionPath}/proxy/games` : null;
-    case `${sessionPath}/proxy/notifications`:
-      return search === "?scope=admin-console" ? `${sessionPath}/proxy/notifications?scope=admin-console` : null;
+    case `${sessionPath}/proxy/games/${selectedGameId}/notifications`:
+      return search === "" ? `${sessionPath}/proxy/games/${selectedGameId}/notifications` : null;
     case `${sessionPath}/proxy/games/${selectedGameId}/lifecycle`:
       return search === "" ? `${sessionPath}/proxy/games/${selectedGameId}/lifecycle` : null;
     case `${sessionPath}/proxy/games/${selectedGameId}/dashboard`:
@@ -216,7 +216,8 @@ async function verifyHttpJourney(requests) {
   const scoped = { ...signedSession, "x-econovaria-game-id": selectedGameId };
   for (const path of [
     `/proxy/games/${selectedGameId}/dashboard?view=unknown`,
-    "/proxy/notifications?scope=other",
+    `/proxy/games/${selectedGameId}/notifications?scope=other`,
+    `/proxy/games/${decoy.id}/notifications`,
     `/proxy/games/${selectedGameId}/players`,
   ]) {
     const denied = await fetch(base + path, { headers: scoped, redirect: "error" });
