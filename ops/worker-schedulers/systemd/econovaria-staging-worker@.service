@@ -1,0 +1,20 @@
+[Unit]
+Description=Econovaria staging worker tick (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+LoadCredential=worker-env:/etc/econovaria/worker-schedulers/staging/%i.env
+WorkingDirectory=/opt/econovaria/worker-schedulers/staging/release
+ExecStart=/opt/econovaria/worker-schedulers/staging/node/bin/node --env-file=${CREDENTIALS_DIRECTORY}/worker-env /opt/econovaria/worker-schedulers/staging/release/scripts/run-economy-worker-tick.mjs %i staging
+TimeoutStartSec=55s
+TimeoutStartFailureMode=kill
+DynamicUser=yes
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

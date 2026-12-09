@@ -195,14 +195,17 @@ export class SupabaseBusinessOperationsRepository
     readonly claim: BusinessOperatingPeriodClaim;
     readonly idempotencyKey: string;
   }): Promise<BusinessOperatingPeriodCloseResult> {
-    const response = await this.client.rpc<readonly CloseRow[]>(
-      "close_claimed_business_operating_period_v1",
-      {
-        p_claim_key: input.claim.claimKey,
-        p_lease_token: input.claim.leaseToken,
-        p_idempotency_key: input.idempotencyKey,
-      },
-    );
+    const command = "close_claimed_business_operating_period_v1";
+    const args = {
+      p_claim_key: input.claim.claimKey,
+      p_lease_token: input.claim.leaseToken,
+      p_idempotency_key: input.idempotencyKey,
+    };
+    let response = await this.client.rpc<readonly CloseRow[]>(command, args);
+    // PostgreSQL rolled back the deadlock victim. Retry the same leased command once.
+    if (response.error?.code === "40P01") {
+      response = await this.client.rpc<readonly CloseRow[]>(command, args);
+    }
     if (response.error) {
       throw mapRpcError(
         response.error,
