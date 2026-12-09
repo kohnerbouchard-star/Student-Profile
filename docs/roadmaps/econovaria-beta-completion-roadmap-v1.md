@@ -37,6 +37,8 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 - **`AUDIT-20261208` / `AUDIT-20261208-05` Campaign (2026-12-09)** `VERIFIED_COMPLETE`. [PR #1107](https://github.com/kohnerbouchard-star/Student-Profile/pull/1107) merged at `2d01d7c19e6897fff610bfce2c4bb7c5820ee5eb` after all 96 applicable checks. [Staging receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48016178653)
 
+- **`AUDIT-20261208` / `AUDIT-20261208-05` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1106](https://github.com/kohnerbouchard-star/Student-Profile/pull/1106) at `ff4822114f5727df4c4a0db1555d36718493d949`. The capability manifest advertises active manufacturing and thread receipts while preserving v1 identity and compatibility responses. [Scope, qualification and remaining gates](../operations/evidence/audit-20261208-05-api-metadata/scope.md).
+
 - **`AUDIT-20261208` / `AUDIT-20261208-06A` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1110](https://github.com/kohnerbouchard-star/Student-Profile/pull/1110) at `7afe504d68d61acfe4935baab5a1c3baf2a2e681`. Business composes production sections directly and keeps core routing authoritative. [Scope, qualification and remaining gates](../operations/evidence/audit-20261208-06A-business-workspace/scope.md).
 
 - **`AUDIT-20261208` / `AUDIT-20261208-06B` (2026-12-08):** `IMPLEMENTED_NOT_MERGED` in [draft PR #1113](https://github.com/kohnerbouchard-star/Student-Profile/pull/1113) at `c618d4df959c4553c56065596374595f79bda87f`. Funded Marketplace uses one canonical transfer for both holdings and the reservation delta. [Scope, qualification and remaining gates](../operations/evidence/audit-20261208-06B-marketplace-writer/scope.md).
