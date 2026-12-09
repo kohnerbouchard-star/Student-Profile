@@ -190,6 +190,7 @@ const REVIEWED_PLAYER_RATE_LIMIT_OPERATIONS: Readonly<
   messageSearch: byMethod({
     GET: operation("player.messages.search", "read"),
   }),
+  messageFriends: byMethod({ POST: operation("player.messages.friends", "sensitive") }),
   messageThreadCreate: byMethod({
     POST: operation("player.messages.thread.create", "sensitive"),
   }),

@@ -97,6 +97,9 @@ export const WRITE_INVALIDATIONS = Object.freeze({
   bankingFxCancel: Object.freeze(["banking", "bankingFx"]),
   loanApply: Object.freeze(["dashboard", "banking", "loans"]),
   loanRepay: Object.freeze(["dashboard", "banking", "loans"]),
+  // The Friends panel applies the returned relationship snapshot itself.
+  // POST-based name search and list must not refresh unrelated read models.
+  messageFriends: Object.freeze([]),
   messageThreadCreate: Object.freeze(["dashboard", "messages", "notifications"]),
   messageSend: Object.freeze(["dashboard", "messages", "notifications"]),
   messageRead: Object.freeze(["dashboard", "messages", "notifications"]),

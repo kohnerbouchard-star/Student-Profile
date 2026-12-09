@@ -21,6 +21,8 @@ The mandatory queue is #163, #294, #299, #300, #249, #248, #261, shared converge
 
 ## Scope Intake
 
+- **`PLAYER-MESSAGING-FRIENDSHIP-001` (2026-12-09):** `IMPLEMENTED_NOT_MERGED` in [PR #1116](https://github.com/kohnerbouchard-star/Student-Profile/pull/1116), predecessor `55ba970232ea5691ccac4de972bebfbcd9b23a61`. Same-class accepted friends can send new direct messages; removal blocks either direction and preserves history. The Player Messages picker and Messaging repository use `POST /players/me/messages/friends`; migrations `20261208220400` and `20261208220500` pair friendship authorization with cleanup compatibility. The 473-migration disposable replay and two-student browser flow passed before the CI-only inventory and Player refresh-policy follow-up. Hosted exact-head checks and staged deployment/acceptance remain pending. Next: qualify the repaired head, stage the paired release and verify before production.
+
 - **`AUDIT-20261208-05` clean-staging Admin identity (2026-12-09)** `IMPLEMENTED_NOT_MERGED`. The protected Admin Preview exposed a separate staging trust dependency. The clean Supabase origin selects the exact clean Vercel Preview project and established team issuer. [Evidence and qualification](../operations/evidence/audit-20261208-05-clean-staging-admin-identity/scope.md).
 
 - **`AUDIT-20261208` / `AUDIT-20261208-01` (2026-12-08):** `VERIFIED_COMPLETE`. [PR #1104](https://github.com/kohnerbouchard-star/Student-Profile/pull/1104) merged at `0de2d6ebbc4506a094ffd26835d4df424202da08` after exact-head checks. Authenticated clean staging returned all ten eligible countries across 632 histories and removed the fixtures. [Protected staging receipt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48017232853)

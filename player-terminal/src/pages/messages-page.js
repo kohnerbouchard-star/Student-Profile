@@ -35,14 +35,32 @@ function composer(thread) {
 
 function createThreadPanel() {
   return `<details class="player-terminal-disclosure player-terminal-message-create">
-    <summary><span>${icon("messages")}</span><div><strong>Start a Player thread</strong><small>Same-game public Player IDs only</small></div>${icon("chevronRight")}</summary>
+    <summary><span>${icon("messages")}</span><div><strong>Start a Player thread</strong><small>Message an accepted friend</small></div>${icon("chevronRight")}</summary>
     <form data-player-form="message-thread-create" data-endpoint="messageThreadCreate">
-      <label>RECIPIENT PLAYER ID<input name="recipientPlayerId" maxlength="160" autocomplete="off" required placeholder="Public Player ID"></label>
+      <label>RECIPIENT<select name="recipientPlayerId" data-player-friend-recipient required disabled>
+        <option value="">Load your friends</option>
+      </select></label>
+      <button class="player-terminal-secondary-button" type="button" data-player-friends-load>Load friends</button>
       <label>THREAD TITLE<input name="title" maxlength="160" required placeholder="Conversation title"></label>
       <label>FIRST MESSAGE<textarea name="body" rows="4" maxlength="1000" required placeholder="Write the first message…"></textarea></label>
       <p>Player UUIDs and attachments are never accepted. Administrators may moderate or retain this thread under the game policy.</p>
-      <button class="player-terminal-secondary-button" type="submit">${icon("send")} Create thread</button>
+      <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Create thread</button>
     </form>
+  </details>`;
+}
+
+function friendsPanel() {
+  return `<details class="player-terminal-disclosure player-terminal-message-create">
+    <summary><span>${icon("messages")}</span><div><strong>Friends</strong><small>Both players must agree before direct messaging</small></div>${icon("chevronRight")}</summary>
+    <div data-player-friends>
+      <form data-player-friend-search>
+        <label>FIND A CLASSMATE<input name="prefix" minlength="2" maxlength="60" required autocomplete="off" placeholder="Enter the beginning of a name"></label>
+        <button class="player-terminal-secondary-button" type="submit">Search</button>
+      </form>
+      <button class="player-terminal-secondary-button" type="button" data-player-friends-load>Refresh friends and requests</button>
+      <p role="status" data-player-friend-status>Load friends to see incoming requests.</p>
+      <ul data-player-friend-list></ul>
+    </div>
   </details>`;
 }
 
@@ -54,12 +72,14 @@ export function renderMessagesPage(data, ui) {
   if (!thread) {
     return `<section class="player-terminal-page player-terminal-messages-page">
       ${heading}
+      ${friendsPanel()}
       ${createThreadPanel()}
       <section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Start a same-game Player thread or wait for a Contract, system, or administrator message.", iconName: "messages" })}</section>
     </section>`;
   }
   return `<section class="player-terminal-page player-terminal-messages-page">
     ${heading}
+    ${friendsPanel()}
     ${createThreadPanel()}
     <div class="player-terminal-messages-layout">
       <section class="player-terminal-panel player-terminal-thread-list">

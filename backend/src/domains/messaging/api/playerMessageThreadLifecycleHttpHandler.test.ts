@@ -312,3 +312,64 @@ function assertEquals(actual: unknown, expected: unknown): void {
     throw new Error(`Actual: ${JSON.stringify(actual)} Expected: ${JSON.stringify(expected)}`);
   }
 }
+
+Deno.test("Friend search uses the authenticated game and returns only safe public fields", async () => {
+  const calls: unknown[] = [];
+  const response = await handlePlayerMessageThreadLifecycleRequest(
+    request("/players/me/messages/friends", { method: "POST", body: { operation: "search", prefix: "  Lee " } }),
+    { kind: "friends" },
+    dependencies({ read_player_message_friends_v1: { canRequest: true, people: [
+      { playerId: "CLASS-02", name: "Lee", relationship: "none", revision: 0, internalId: PLAYER },
+      { playerId: PLAYER, name: "Hidden", relationship: "none", revision: 0 },
+    ] } }, null, calls),
+  );
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "private, no-store");
+  assertEquals((await response.json()).data.people, [{ playerId: "CLASS-02", name: "Lee", relationship: "none", revision: 0 }]);
+  assertEquals(calls, [{ name: "read_player_message_friends_v1", args: { p_game: GAME, p_actor: PLAYER, p_prefix: "Lee" } }]);
+});
+
+Deno.test("Friend actions retain scoped actor and observed relationship revision", async () => {
+  for (const operation of ["request", "accept", "remove"]) {
+    const calls: unknown[] = [];
+    const response = await handlePlayerMessageThreadLifecycleRequest(
+      request("/players/me/messages/friends", { method: "POST", body: { operation, recipientPlayerId: "CLASS-02", revision: 1 } }),
+      { kind: "friends" }, dependencies({}, null, calls),
+    );
+    assertEquals(response.status, 200);
+    assertEquals(calls, [{ name: "change_player_message_friend_v1", args: {
+      p_game: GAME, p_actor: PLAYER, p_peer: "CLASS-02", p_action: operation, p_revision: 1,
+    } }, { name: "read_player_message_friends_v1", args: { p_game: GAME, p_actor: PLAYER, p_prefix: null } }]);
+  }
+});
+
+Deno.test("Friend operations reject missing sessions, roster enumeration and client scope fields", async () => {
+  const attempts = [
+    { body: { operation: "list" }, token: null, status: 401 },
+    { body: { operation: "search", prefix: "" }, status: 400 },
+    { body: { operation: "search", prefix: "A" }, status: 400 },
+    { body: { operation: "search", prefix: "Lee", gameId: GAME }, status: 400 },
+    { body: { operation: "accept", recipientPlayerId: PLAYER, revision: 1 }, status: 400 },
+    { body: { operation: "remove", recipientPlayerId: "CLASS-02", revision: -1 }, status: 400 },
+  ];
+  for (const attempt of attempts) {
+    const calls: unknown[] = [];
+    const response = await handlePlayerMessageThreadLifecycleRequest(
+      request("/players/me/messages/friends", { method: "POST", ...attempt }),
+      { kind: "friends" }, dependencies({}, null, calls),
+    );
+    assertEquals(response.status, attempt.status);
+    assertEquals(calls, []);
+  }
+});
+
+Deno.test("Direct thread creation reports refusal when the database friendship gate denies it", async () => {
+  const response = await handlePlayerMessageThreadLifecycleRequest(
+    request("/players/me/messages/threads", { method: "POST", body: {
+      recipientPlayerId: "CLASS-02", title: "Hello", body: "Checking in", idempotencyKey: "friend-gate:1",
+    } }),
+    { kind: "createThread" }, dependencies({}, { message: "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" }),
+  );
+  assertEquals(response.status, 403);
+  assertEquals((await response.json()).error.code, "player_message_friendship_required");
+});

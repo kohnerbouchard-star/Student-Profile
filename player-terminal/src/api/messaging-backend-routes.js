@@ -9,6 +9,7 @@ export const MESSAGING_BACKEND_ROUTE_KEYS = Object.freeze([
   "messageThread",
   "messagePolicy",
   "messageSearch",
+  "messageFriends",
   "messageThreadCreate",
   "messageSend",
   "messageRead",
@@ -98,6 +99,23 @@ export function resolveMessagingBackendRequest({ endpointKey, payload = {}, para
   if (endpointKey === "messageThread") {
     const id = threadId(params.threadId || payload.threadId, endpointKey);
     return { method: "GET", path: queryPath(`/players/me/messages/threads/${encodeURIComponent(id)}`, { messageLimit: payload.messageLimit }) };
+  }
+  if (endpointKey === "messageFriends") {
+    const operation = payload.operation;
+    let body;
+    if (operation === "list") body = { operation };
+    else if (operation === "search") {
+      const prefix = boundedText(payload.prefix, "name", 60, endpointKey);
+      if (prefix.length < 2) return invalid("Enter at least two characters.", endpointKey);
+      body = { operation, prefix };
+    } else if (["request", "accept", "remove"].includes(operation)) {
+      const playerId = required(payload.recipientPlayerId, "recipientPlayerId", endpointKey);
+      if (!PLAYER_ID.test(playerId) || UUID.test(playerId) || !Number.isSafeInteger(payload.revision) || payload.revision < 0) {
+        return invalid("Choose a valid Player and friendship action.", endpointKey);
+      }
+      body = { operation, recipientPlayerId: playerId, revision: payload.revision };
+    } else return invalid("Choose a valid friendship action.", endpointKey);
+    return { method: "POST", path: "/players/me/messages/friends", payload: body };
   }
   if (endpointKey === "messageThreadCreate") {
     const recipientPlayerId = required(payload.recipientPlayerId, "recipientPlayerId", endpointKey);
