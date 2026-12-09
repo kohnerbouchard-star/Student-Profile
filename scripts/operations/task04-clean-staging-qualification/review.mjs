@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { retainedArchive } from './archive.mjs';
 import { approvedBusinessSource,sourceGraphDigest } from './candidate.mjs';
 import { fxFenceLedgerDigest, stagingTarget } from './fixture.mjs';
-import { diagnosticScope,workerIdentities } from './run.mjs';
+import { assertFinalPins } from './run.mjs';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const scope = 'scripts/operations/task04-clean-staging-qualification';
@@ -20,9 +20,11 @@ const previousWorkerOperation = '406420a29902860c5f7cb88f74c138fe45d4365d';
 const reviewedOperationsBase = '52225d81bbd00ddef58574f551a8beac35f8be85';
 const readbackRetryOperation = '0c69662d4a5308aa59cc1d08284c029bbe5c0abe';
 const diagnosticOperationsBase = '0f3689c84df532caeaa8b39d4c30b8c0708ab2f4';
+const diagnosticOperation = 'd46a051deff57597dd340ab41b0a2364a400b231';
 const readbackRetryPaths = ['.github/workflows/task04-protected-clean-staging.yml',
   ...['approval.json','qualification.test.mjs','review.mjs','run.mjs'].map(file => `${scope}/${file}`)].sort();
 const diagnosticOperationPaths = readbackRetryPaths;
+const finalOperationPaths = [...readbackRetryPaths,`${scope}/fixture.mjs`].sort();
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function git(cwd,...args) {
@@ -30,29 +32,16 @@ function git(cwd,...args) {
 }
 
 export function checkInputs(approved, environment) {
-  assert.equal(approved.schemaVersion,2);
-  assert.equal(approved.scope,diagnosticScope);
+  assertFinalPins(approved);
   assert.equal(approved.repository,'kohnerbouchard-star/Student-Profile');
   assert.equal(approved.repositoryId,1264495890);
   assert.equal(approved.ownerId,287640607);
   assert.deepEqual(approved.environment,{ name:'staging',id:18428073637 });
   assert.equal(approved.operationsRef,'refs/heads/chore/staging-suffix-permission-preflight-20261126');
   assert.equal(approved.projectRef,stagingTarget);
-  assert.equal(approved.workerSource,'2cbddb76ae12556859a70401ebf5c9277d66f293');
-  assert.equal(approved.pullRequest,1109);
-  assert.equal(approved.temporaryBusinessSecret,true);
   assert.deepEqual(approved.retainedArchive,retainedArchive);
-  assert.deepEqual(approved.workers.map(({slug,id})=>({slug,id})),workerIdentities);
-  assert.ok(approved.workers.every(worker => Number.isSafeInteger(worker.version) && worker.version >= 11
-    && typeof worker.ezbrDigest==='string' && /^[0-9a-f]{64}$/u.test(worker.ezbrDigest)),
-  'Pin fresh Business and FX baseline versions and bundle digests after prior staging operations');
-  assert.equal(approved.businessCandidate.version,approved.workers[0].version + 1);
-  assert.equal(approved.businessCandidate.sourceGraphSha256,'902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0');
-  if (approved.businessCandidate.ezbrDigest !== undefined) {
-    assert.match(approved.businessCandidate.ezbrDigest,/^[0-9a-f]{64}$/u);
-    assert.notEqual(approved.businessCandidate.ezbrDigest,approved.workers[0].ezbrDigest);
-  }
-  assert.equal(approved.operationsBase,diagnosticOperationsBase);
+  assert.match(approved.operationsBase,/^[0-9a-f]{40}$/u);
+  assert.equal(approved.diagnosticOperation,diagnosticOperation);
   assert.equal(approved.reviewedOperationsBase,reviewedOperationsBase);
   assert.deepEqual(Object.keys(approved.qualificationFiles).sort(),['archive.mjs','candidate.mjs','fixture.mjs','qualification.test.mjs','run.mjs']);
   for (const [file, expected] of Object.entries(approved.qualificationFiles)) {
@@ -98,7 +87,10 @@ function checkPush(approved, environment, event) {
   assert.deepEqual(git(root,'diff','--name-only',reviewedOperationsBase,previousWorkerOperation).split('\n').sort(),allowedPaths);
   assert.deepEqual(git(root,'diff','--name-only',previousWorkerOperation,readbackRetryOperation).split('\n').sort(),readbackRetryPaths);
   assert.equal(git(root,'merge-base',readbackRetryOperation,diagnosticOperationsBase),readbackRetryOperation);
-  assert.deepEqual(git(root,'diff','--name-only',diagnosticOperationsBase,head).split('\n').sort(),diagnosticOperationPaths);
+  assert.equal(git(root,'show','-s','--format=%P',diagnosticOperation),diagnosticOperationsBase);
+  assert.deepEqual(git(root,'diff','--name-only',diagnosticOperationsBase,diagnosticOperation).split('\n').sort(),diagnosticOperationPaths);
+  assert.equal(git(root,'merge-base',diagnosticOperation,event.before),diagnosticOperation);
+  assert.deepEqual(git(root,'diff','--name-only',event.before,head).split('\n').sort(),finalOperationPaths);
   assert.equal(git(root,'status','--porcelain','--untracked-files=all'),'');
   return head;
 }
@@ -108,10 +100,11 @@ export async function checkReview({ approved, approvalDigest, head, environment,
   assert.ok(!environment.STAGING_MANAGEMENT_TOKEN && !environment.STAGING_DATABASE_URL &&
     !environment.TASK04_STAGING_BUSINESS_SECRET && !environment.TASK04_STAGING_PUBLISHABLE_KEY);
   const run = environment.GITHUB_RUN_ID;
-  const response = await fetchImpl(`https://api.github.com/repos/${approved.repository}/actions/runs/${run}/approvals`,{
+  const request = path => fetchImpl(`https://api.github.com/repos/${approved.repository}/${path}`,{
     headers:{ Authorization:`Bearer ${environment.GH_TOKEN}`,Accept:'application/vnd.github+json' },
     redirect:'error',signal:AbortSignal.timeout(10_000),
   });
+  const response = await request(`actions/runs/${run}/approvals`);
   assert.equal(response.status,200);
   const reviews = (await response.json()).filter(review => review.environments?.some(row =>
     row.id===approved.environment.id && row.name===approved.environment.name));
@@ -121,6 +114,14 @@ export async function checkReview({ approved, approvalDigest, head, environment,
   assert.equal(review.user?.type,'User');
   assert.equal(review.user?.id,approved.ownerId);
   assert.equal(review.comment,`task04-clean-staging-v1 ${run} ${head} ${approved.workerSource} ${approvalDigest}`);
+  const candidate = await request(`pulls/${approved.pullRequest}`);
+  assert.equal(candidate.status,200);
+  const change = await candidate.json();
+  assert.equal(change.state,'open');
+  assert.equal(change.base?.ref,'main');
+  assert.equal(change.head?.repo?.id,approved.repositoryId);
+  assert.equal(change.head?.ref,'feat/audit-20261208-04-worker-schedulers');
+  assert.equal(change.head?.sha,approved.workerSource,'The approval must bind the actual reviewed #1109 head');
 }
 
 async function main(environment) {

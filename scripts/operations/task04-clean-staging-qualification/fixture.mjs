@@ -142,12 +142,15 @@ export function prepareFixture(fixture, tokenHash) {
 export function readFixture(fixture) {
   const { staff, active, paused } = scope(fixture);
   return `select jsonb_build_object(
-    'exclusive', (select count(*)=1 and bool_and(id='${active}' and owner_staff_user_id='${staff}')
-      from public.game_sessions where status='active' and lifecycle_state='active'),
+    'exclusive', (select count(*)=4 from public.game_sessions)
+      and (select count(*)=1 and bool_and(id='${active}' and owner_staff_user_id='${staff}')
+        from public.game_sessions where status='active' or lifecycle_state='active'),
     'cronDisabled', not exists(select 1 from cron.job where active),
     'active', (select jsonb_build_object(
+      'businessClaims',(select count(*) from public.business_operating_period_claims where game_session_id=g.id),
       'businessCloses',(select count(*) from public.business_operating_period_close_receipts where game_session_id=g.id),
       'payrollRuns',(select count(*) from public.business_payroll_runs where game_session_id=g.id),
+      'fxClaims',(select count(*) from public.fx_order_events where game_session_id=g.id and event_type='claimed'),
       'fxCloses',(select count(*) from public.fx_settlement_receipts where game_session_id=g.id),
       'fxStatus',(select status from private.fx_order_runtime_state where game_session_id=g.id),
       'fxJournalLines',(select count(*) from public.ledger_entries l join public.fx_settlement_receipts r
@@ -168,6 +171,21 @@ export function readFixture(fixture) {
   ) as receipt`;
 }
 
+export function readArchivedFixture(fixture) {
+  const { staff, active, paused, tag } = scope(fixture);
+  return `select jsonb_build_object(
+    'stageArchived',(select count(*)=4 and bool_and(status='archived' and lifecycle_state='archived') from public.game_sessions),
+    'cronDisabled',not exists(select 1 from cron.job where active),
+    'temporaryVerifierAbsent',not exists(select 1 from private.runtime_scheduler_tokens where scheduler_name='${fxSchedulerName}'),
+    'games',(select jsonb_object_agg(case when g.id='${active}' then 'active' else 'paused' end,jsonb_build_object(
+      'id',g.id,'createdAt',g.created_at,'archivedAt',g.updated_at,
+      'businessCloses',(select count(*) from public.business_operating_period_close_receipts where game_session_id=g.id),
+      'fxStatus',(select status from private.fx_order_runtime_state where game_session_id=g.id)
+    )) from public.game_sessions g where g.id in ('${active}','${paused}') and g.owner_staff_user_id='${staff}'
+      and g.name='${tag}-'||g.id::text and g.status='archived' and g.lifecycle_state='archived')
+  ) as receipt`;
+}
+
 export function retireFixture(fixture, tokenHash) {
   const { staff, active, paused, tag } = scope(fixture);
   assert.match(tokenHash, /^[0-9a-f]{64}$/u);
@@ -176,7 +194,7 @@ export function retireFixture(fixture, tokenHash) {
   perform pg_advisory_xact_lock(hashtextextended('econovaria:task04:clean-staging',0));
   if not exists(select 1 from public.staff_users where id='${staff}')
     and not exists(select 1 from public.game_sessions where id in ('${active}','${paused}'))
-    and not exists(select 1 from private.runtime_scheduler_tokens where scheduler_name='${fxSchedulerName}' and token_sha256='${tokenHash}')
+    and not exists(select 1 from private.runtime_scheduler_tokens where scheduler_name='${fxSchedulerName}')
     then return jsonb_build_object('fixturesArchived',true,'temporaryVerifierAbsent',true,'unreleasedFixtureFunding',0); end if;
   if not exists(select 1 from public.staff_users where id='${staff}' and email='${tag}@example.invalid')
     or (select count(*) from public.game_sessions where owner_staff_user_id='${staff}' and id in ('${active}','${paused}')

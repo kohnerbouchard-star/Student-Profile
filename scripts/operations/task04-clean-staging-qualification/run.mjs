@@ -8,20 +8,23 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { readRetainedArchive,retainedArchive } from './archive.mjs';
 import { attestBusinessCandidate } from './candidate.mjs';
-import { prepareFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
+import { prepareFixture, readArchivedFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
 
 const repository = 'kohnerbouchard-star/Student-Profile';
 const operationsRef = 'refs/heads/chore/staging-suffix-permission-preflight-20261126';
 const approval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
 const approvedWorkerSource = approval.workerSource;
-export const diagnosticScope = 'protected-clean-staging-business-signature-diagnostic';
-const scheduledScope = 'protected-clean-staging-scheduled-worker-proof';
+export const finalScope = 'protected-clean-staging-scheduled-worker-proof';
+const diagnosticSource = '2cbddb76ae12556859a70401ebf5c9277d66f293';
+const diagnosticGraph = '902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0';
+const frozenFxDigest = '45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87';
 const businessSecretName = 'STOCK_MARKET_RUNNER_SECRET';
 const unitName = 'econovaria-staging-worker@';
 const installRoot = '/opt/econovaria/worker-schedulers/staging';
 const credentialRoot = '/etc/econovaria/worker-schedulers/staging';
 const unitRoot = '/run/systemd/system';
 const workerJobs = ['business-operating-periods', 'standard-fx-settlement'];
+const [businessJob,fxJob] = workerJobs;
 const businessWorkerUrl = `https://${stagingTarget}.supabase.co/functions/v1/business-operations-worker`;
 const supabaseCli = '2.109.1';
 const businessErrorCodes = new Set([
@@ -78,7 +81,30 @@ function deployBusinessWorker(environment, checkout) {
   }
 }
 
+export function assertFinalPins(approved) {
+  assert.equal(approved.schemaVersion,3);
+  assert.equal(approved.scope,finalScope);
+  assert.equal(approved.projectRef,stagingTarget);
+  assert.equal(approved.pullRequest,1109);
+  assert.equal(approved.temporaryBusinessSecret,true);
+  assert.match(approved.workerSource ?? '',/^[a-f0-9]{40}$/u,'Pin the final fixed #1109 head');
+  assert.notEqual(approved.workerSource,diagnosticSource,'The stage diagnostic source cannot qualify the final proof');
+  assert.match(approved.businessCandidate.sourceGraphSha256 ?? '',/^[a-f0-9]{64}$/u,'Pin the final Business source graph');
+  assert.notEqual(approved.businessCandidate.sourceGraphSha256,diagnosticGraph,'The stage diagnostic graph cannot qualify the final proof');
+  assert.deepEqual(approved.workers.map(({slug,id})=>({slug,id})),workerIdentities);
+  assert.ok(approved.workers.every(worker => Number.isSafeInteger(worker.version) && worker.version >= 11 &&
+    /^[a-f0-9]{64}$/u.test(worker.ezbrDigest ?? '')),
+  'Pin fresh Business and FX baseline versions and bundle digests after diagnostic recovery');
+  assert.equal(approved.workers[1].ezbrDigest,frozenFxDigest,'The final proof requires the unchanged staged FX bundle');
+  assert.equal(approved.businessCandidate.version,approved.workers[0].version+1);
+  if (approved.businessCandidate.ezbrDigest !== undefined) {
+    assert.match(approved.businessCandidate.ezbrDigest,/^[a-f0-9]{64}$/u);
+    assert.notEqual(approved.businessCandidate.ezbrDigest,approved.workers[0].ezbrDigest);
+  }
+}
+
 export function verifyApproval(environment) {
+  assertFinalPins(approval);
   assert.equal(environment.GITHUB_ACTIONS, 'true');
   assert.equal(environment.GITHUB_EVENT_NAME, 'push');
   assert.equal(environment.GITHUB_REPOSITORY, repository);
@@ -118,24 +144,31 @@ export function api(token, fetchImpl = fetch) {
   };
 }
 
-export function diagnosticManagement(request) {
+export function qualificationManagement(request, fixture, tokenHash) {
   const readQueries = new Set([readEmptyStage(),readRetainedArchive()]);
+  const writeQueries = new Set();
+  if (fixture) {
+    readQueries.add(readFixture(fixture));
+    readQueries.add(readArchivedFixture(fixture));
+    writeQueries.add(prepareFixture(fixture,tokenHash));
+    writeQueries.add(retireFixture(fixture,tokenHash));
+  }
   const readPaths = new Set([
     ...workerIdentities.map(({slug}) => `functions/${slug}`),
-    'functions/business-operations-worker/body',
-    'api-keys?reveal=false','secrets',
+    'functions/business-operations-worker/body','api-keys?reveal=false','secrets',
   ]);
   return (path, options = {}) => {
     const { method='GET',body,rawResponse=false }=options;
     if (path==='database/query') {
-      assert.ok(method==='POST' && !rawResponse && body?.read_only===true && readQueries.has(body.query),
-        'The diagnostic accepts only the exact stage and retained archive reads');
+      assert.ok(method==='POST' && !rawResponse && typeof body?.read_only==='boolean' &&
+        (body.read_only ? readQueries : writeQueries).has(body.query),
+      'The protected proof accepts only exact admitted or owned fixture SQL');
     } else if (path==='secrets' && method!=='GET') {
       assert.ok(!rawResponse && Array.isArray(body) && body.length===1);
       if (method==='POST') {
         assert.deepEqual(Object.keys(body[0]).sort(),['name','value']);
         assert.equal(body[0].name,businessSecretName);
-        assert.ok(typeof body[0].value==='string' && /^[0-9a-f]{64}$/u.test(body[0].value),'Invalid diagnostic signer shape');
+        assert.ok(typeof body[0].value==='string' && /^[a-f0-9]{64}$/u.test(body[0].value),'Invalid temporary signer shape');
       } else assert.ok(method==='DELETE' && body[0]===businessSecretName);
     } else {
       assert.ok(method==='GET' && body===undefined && readPaths.has(path));
@@ -182,32 +215,22 @@ async function waitForSecretRollout(request, baseline, generation, signal) {
   throw new Error('Clean staging worker generation did not reach the approved secret rollout');
 }
 
-async function holdCandidate(request, checkout) {
-  const business = await attestBusinessCandidate(request,checkout,approval);
-  const { sourceGraphSha256,sourceFileCount,...baseline } = business;
-  const [fx] = await attestWorkers(request,workerDeployments.slice(1));
-  return { baseline:[baseline,fx],businessSource:{ sourceGraphSha256,sourceFileCount } };
-}
-
-async function deploy(environment, request = api(environment.STAGING_MANAGEMENT_TOKEN)) {
-  verifyApproval(environment);
-  const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
-  assert.equal(command('git',['rev-parse','HEAD'],checkout),approvedWorkerSource);
-  assert.equal(command('git',['status','--porcelain','--untracked-files=all'],checkout),'');
+export async function deployAndAttest({ request, before, deployWorker, attestCandidate, pause = sleep }) {
   assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,'Business deployment requires the exact retained clean staging archive');
   await businessSecret(request,'assert-absent');
-  await attestWorkers(request,workerDeployments);
+  await attestWorkers(request,before);
 
-  deployBusinessWorker(environment,checkout);
+  await deployWorker();
   const deadline = Date.now() + 60_000;
   do {
     const metadata = await request('functions/business-operations-worker');
-    if (metadata.version !== workerDeployments[0].version) {
-      const proof = await holdCandidate(request,checkout);
-      return { status:'CANDIDATE_DEPLOYED_AND_ATTESTED',projectRef:stagingTarget,sourceCommit:approvedWorkerSource,...proof };
+    if (metadata.version !== before[0].version) {
+      const { sourceGraphSha256,sourceFileCount,...business } = await attestCandidate();
+      const [fx] = await attestWorkers(request,before.slice(1));
+      return { baseline:[business,fx],businessSource:{ sourceGraphSha256,sourceFileCount } };
     }
-    attestWorkerGeneration(metadata,workerDeployments[0],0,0);
-    await sleep(3_000);
+    attestWorkerGeneration(metadata,before[0],0,0);
+    await pause(3_000);
   } while (Date.now() < deadline);
   throw new Error('The approved Business candidate generation was not observed in clean staging');
 }
@@ -258,7 +281,7 @@ export async function observeBusinessPreflight(run, environment, transport = tas
   const receipt = await run({
     job:workerJobs[0],target:'staging',environment,
     fetchImpl:async (url,options) => {
-      assert.equal(++requests,1,'The Business diagnostic sends a single signed request');
+      assert.equal(++requests,1,'The preflight sends a single signed Business request');
       const response = await transport(url,options);
       const requestHeader=response.headers.get('sb-request-id');
       if (requestHeader && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(requestHeader)) requestId=requestHeader;
@@ -289,6 +312,18 @@ export async function preflightBusiness(run, environment, transport = task04Busi
   return { status:receipt.status,counts:receipt.counts };
 }
 
+export async function preflightFx(run, fxToken) {
+  const receipt = await run({
+    job:fxJob,target:'staging',environment:{ ECONOVARIA_FX_SCHEDULER_TOKEN:fxToken },
+  });
+  if (!receipt.ok || receipt.status !== 200) {
+    throw new Error(`Authenticated pre-due FX preflight failed (HTTP ${receipt.status})`);
+  }
+  assert.ok(Object.keys(receipt.counts).length > 0 && Object.values(receipt.counts).every(count => count === 0),
+    'Authenticated pre-due FX preflight encountered processing work');
+  return { status:receipt.status, counts:receipt.counts };
+}
+
 async function businessSecret(request, mode, ownedDigest) {
   const rows = await request('secrets');
   assert.ok(Array.isArray(rows));
@@ -305,12 +340,15 @@ async function businessSecret(request, mode, ownedDigest) {
   return true;
 }
 
-function installTimers(source, scratch, credentials) {
+function assertNativeRunner() {
   assert.equal(process.platform, 'linux');
   assert.equal(command('ps', ['-p','1','-o','comm=']), 'systemd');
   assert.ok(Number(command('systemctl', ['--version']).match(/^systemd (\d+)/u)?.[1]) >= 247);
-  assert.equal(command('git',['rev-parse','HEAD'],source), approvedWorkerSource);
   assert.equal(process.version,'v22.23.1');
+}
+
+function installTimers(source, scratch, credentials) {
+  assert.equal(command('git',['rev-parse','HEAD'],source), approvedWorkerSource);
   const archive = join(scratch, 'worker-source.tar');
   command('git',['archive','--output',archive,approvedWorkerSource,'scripts','ops/worker-schedulers'],source);
   sudo('install','-d','-m','0755',join(installRoot,'node/bin'),join(installRoot,'release'));
@@ -332,11 +370,28 @@ function installTimers(source, scratch, credentials) {
 }
 
 function stopTimers() {
-  const units = workerJobs.flatMap(job => [`${unitName}${job}.timer`,`${unitName}${job}.service`]);
-  sudo('systemctl','stop',...units);
-  for (const unit of units) {
+  const timers = workerJobs.map(job => `${unitName}${job}.timer`);
+  const services = workerJobs.map(job => `${unitName}${job}.service`);
+  sudo('systemctl','stop',...timers);
+  sudo('systemctl','stop',...services);
+  for (const unit of [...timers,...services]) {
     assert.ok(['inactive','failed'].includes(sudo('systemctl','show','-p','ActiveState','--value',unit)));
   }
+}
+
+async function stopAndDrainTimer(job, signal) {
+  const timer = `${unitName}${job}.timer`;
+  const service = `${unitName}${job}.service`;
+  sudo('systemctl','stop',timer);
+  assert.equal(sudo('systemctl','show','-p','ActiveState','--value',timer),'inactive');
+  const deadline = Date.now() + 55_000;
+  do {
+    const state = sudo('systemctl','show','-p','ActiveState','--value',service);
+    if (state === 'inactive') return;
+    assert.notEqual(state,'failed',`The ${job} service failed before it drained`);
+    await sleep(1_000,undefined,{ signal });
+  } while (Date.now() < deadline);
+  throw new Error(`Timed out draining the ${job} service`);
 }
 
 function removeTimerFiles() {
@@ -374,17 +429,16 @@ export function summarizeJournal(lines, job, countKey, startedAt) {
   return { ticks:[...byInvocation.values()].sort((a,b) => a.time-b.time), failures:failures.slice(-4) };
 }
 
-function receipts(startedAt) {
-  const batches = workerJobs.map((job,index) => summarizeJournal(sudo('journalctl','--unit',`${unitName}${job}.service`,
-    '--since',`@${Math.floor(startedAt/1000)}`,'-o','json','-n','100','--no-pager'),job,processingCounts[index],startedAt));
-  if (batches.some(batch => batch.failures.length > 0)) {
-    const jobs = Object.fromEntries(workerJobs.map((job,index) => [job,{
-      successfulTicks:batches[index].ticks.length, failures:batches[index].failures,
-    }]));
-    console.error(JSON.stringify({ stage:'systemd-journal', jobs }));
-    throw new Error('A staging worker timer reported a failed tick');
+function receipts(job, startedAt) {
+  const batch = summarizeJournal(sudo('journalctl','--unit',`${unitName}${job}.service`,
+    '--since',`@${Math.floor(startedAt/1000)}`,'-o','json','-n','100','--no-pager'),
+  job,processingCounts[workerJobs.indexOf(job)],startedAt);
+  if (batch.failures.length > 0) {
+    console.error(JSON.stringify({ stage:'systemd-journal', job,
+      successfulTicks:batch.ticks.length, failures:batch.failures }));
+    throw new Error(`The ${job} staging timer reported a failed tick`);
   }
-  return batches.map(batch => batch.ticks);
+  return batch.ticks;
 }
 
 function validateIsolated(facts) {
@@ -395,15 +449,65 @@ function validateIsolated(facts) {
   });
 }
 
-function validateSuccess(facts) {
+function validatePending(facts) {
   validateIsolated(facts);
-  assert.equal(facts.active.businessCloses, 1);
-  assert.equal(facts.active.payrollRuns, 1);
-  assert.equal(facts.active.advancedClock, true);
+  assert.equal(facts.active.businessClaims, 0);
+  assert.equal(facts.active.businessCloses, 0);
+  assert.equal(facts.active.payrollRuns, 0);
+  assert.equal(facts.active.fxClaims, 0);
+  assert.equal(facts.active.fxCloses, 0);
+  assert.equal(facts.active.fxStatus, 'pending');
+  assert.ok(facts.active.heldFunding > 0);
+}
+
+export function validatePhaseFacts(facts, job) {
+  validateIsolated(facts);
+  assert.ok(workerJobs.includes(job));
+  const businessProcessed = job === businessJob;
+  const expectedBusinessCount = businessProcessed ? 1 : 0;
+  assert.equal(facts.active.businessClaims, expectedBusinessCount);
+  assert.equal(facts.active.businessCloses, expectedBusinessCount);
+  assert.equal(facts.active.payrollRuns, expectedBusinessCount);
+  assert.equal(facts.active.advancedClock, businessProcessed);
+  assert.equal(facts.active.fxClaims, 1);
   assert.equal(facts.active.fxCloses, 1);
   assert.equal(facts.active.fxStatus, 'settled');
   assert.ok(facts.active.fxJournalLines >= 2);
   assert.equal(facts.active.heldFunding, 0);
+}
+
+export function validatePhaseReceipts(ticks) {
+  assert.ok(ticks.length >= 2,'A scheduled worker must run on at least two minute boundaries');
+  assert.equal(ticks[0].processed,1);
+  assert.ok(ticks.slice(1).every(tick => tick.processed === 0));
+  assert.ok(ticks.slice(1).every((tick,index) =>
+    Math.floor(tick.time/60_000) > Math.floor(ticks[index].time/60_000)),
+  'The receipts did not arrive on distinct UTC minute ticks.');
+}
+
+async function proveTimer(job, read, signal) {
+  const startedAt = Date.now();
+  sudo('systemctl','start',`${unitName}${job}.timer`);
+  let first;
+  let ticks;
+  do {
+    await sleep(10_000,undefined,{ signal });
+    ticks = receipts(job,startedAt);
+    const facts = await read();
+    validateIsolated(facts);
+    if (!first && ticks.length > 0) {
+      validatePhaseFacts(facts,job);
+      first = facts;
+    }
+    if (Date.now()-startedAt > 190_000) throw new Error(`Timed out waiting for two autonomous ${job} timer ticks`);
+  } while (ticks.length < 2);
+  await stopAndDrainTimer(job,signal);
+  ticks = receipts(job,startedAt);
+  validatePhaseReceipts(ticks);
+  const after = await read();
+  validatePhaseFacts(after,job);
+  assert.deepEqual(after,first,'A repeat tick changed the fixture receipts or funding');
+  return { ticks,database:after };
 }
 
 function recoveryPath(environment) {
@@ -419,23 +523,51 @@ async function retire(request, fixture, tokenHash) {
 }
 
 async function removeBusinessSecret(request, ownedDigest) {
-  if (await businessSecret(request,'assert-matches',ownedDigest)) {
-    await request('secrets',{ method:'DELETE', body:[businessSecretName] });
-    await businessSecret(request,'assert-absent');
-    return true;
-  }
-  return false;
+  if (!(await businessSecret(request,'assert-matches',ownedDigest))) return false;
+  await request('secrets',{ method:'DELETE', body:[businessSecretName] });
+  await businessSecret(request,'assert-absent');
+  return true;
+}
+
+async function restoreBusinessSigner(request, baseline, ownedDigest) {
+  const removed = await removeBusinessSecret(request,ownedDigest);
+  const current = await attestWorkers(request,baseline,0,2);
+  const workers = removed || current.some((worker,index) => worker.version!==baseline[index].version)
+    ? await waitForSecretRollout(request,baseline,2)
+    : current;
+  await businessSecret(request,'assert-absent');
+  return workers;
+}
+
+function assertRecoveryBaseline(baseline) {
+  assert.ok(Array.isArray(baseline) && baseline.length===2);
+  const [business,fx] = baseline;
+  assert.deepEqual(fx,workerDeployments[1]);
+  assert.deepEqual({slug:business.slug,id:business.id},workerIdentities[0]);
+  assert.equal(business.version,approval.businessCandidate.version);
+  assert.match(business.ezbrDigest,/^[a-f0-9]{64}$/u);
+  assert.notEqual(business.ezbrDigest,workerDeployments[0].ezbrDigest);
+  if (approval.businessCandidate.ezbrDigest !== undefined) assert.equal(business.ezbrDigest,approval.businessCandidate.ezbrDigest);
 }
 
 async function recover(environment) {
   verifyApproval(environment);
   const path = recoveryPath(environment);
-  if (!existsSync(path)) return { status:'NO_RECOVERY_REQUIRED' };
+  const transport = api(environment.STAGING_MANAGEMENT_TOKEN);
+  if (!existsSync(path)) {
+    const request = qualificationManagement(transport);
+    await businessSecret(request,'assert-absent');
+    assert.equal((await sql(request,readRetainedArchive(),true))?.retainedArchivePreserved,true);
+    return { status:'NO_RECOVERY_REQUIRED',temporaryBusinessSecretAbsent:true,retainedArchivePreserved:true };
+  }
   const state = JSON.parse(readFileSync(path,'utf8'));
   assert.equal(state.operationsHead,environment.GITHUB_SHA);
   assert.equal(state.projectRef,stagingTarget);
+  assert.equal(state.runId,environment.GITHUB_RUN_ID);
+  assert.equal(state.sourceCommit,approvedWorkerSource);
   assert.match(state.tokenHash ?? '', /^[0-9a-f]{64}$/u);
-  const request = api(environment.STAGING_MANAGEMENT_TOKEN);
+  assertRecoveryBaseline(state.baseline);
+  const request = qualificationManagement(transport,state.fixture,state.tokenHash);
   const operations = [];
   if (existsSync(join(unitRoot,`${unitName}.timer`))) {
     try { stopTimers(); } catch { operations.push('timer-stop'); }
@@ -444,7 +576,8 @@ async function recover(environment) {
   try { await retire(request,state.fixture,state.tokenHash); } catch { operations.push('fixture-retirement'); }
   if (state.temporaryBusinessDigest !== null) {
     assert.match(state.temporaryBusinessDigest ?? '', /^[0-9a-f]{64}$/u);
-    try { await removeBusinessSecret(request,state.temporaryBusinessDigest); } catch { operations.push('temporary-business-credential'); }
+    try { await restoreBusinessSigner(request,state.baseline,state.temporaryBusinessDigest); }
+    catch { operations.push('temporary-business-credential'); }
   }
   if (operations.length > 0) throw new Error(`Qualification cleanup requires operator inspection (${operations.join(', ')})`);
   rmSync(path);
@@ -452,36 +585,44 @@ async function recover(environment) {
 }
 
 async function qualify(environment) {
-  assert.equal(approval.scope,scheduledScope);
   verifyApproval(environment);
+  assertNativeRunner();
   const workerCheckout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
   assert.equal(command('git',['rev-parse','HEAD'],workerCheckout),approvedWorkerSource);
-  const temporaryBusiness = environment.TASK04_TEMPORARY_BUSINESS_SECRET === 'true';
-  const businessRunnerSecret = temporaryBusiness ? randomBytes(32).toString('hex') : environment.TASK04_STAGING_BUSINESS_SECRET;
-  assert.ok(/^[A-Za-z0-9_+/=-]{16,512}$/u.test(businessRunnerSecret ?? ''),'Business staging credential is invalid');
-  if (temporaryBusiness) assert.ok(!environment.TASK04_STAGING_BUSINESS_SECRET);
+  assert.equal(command('git',['status','--porcelain','--untracked-files=all'],workerCheckout),'');
+  assert.equal(environment.TASK04_TEMPORARY_BUSINESS_SECRET,'true');
+  assert.ok(!environment.TASK04_STAGING_BUSINESS_SECRET && !environment.STAGING_DATABASE_URL);
+  const businessRunnerSecret = randomBytes(32).toString('hex');
   const businessDigest = digest(businessRunnerSecret);
   const fxToken = randomBytes(32).toString('hex');
   const tokenHash = digest(fxToken);
-  const request = api(environment.STAGING_MANAGEMENT_TOKEN);
+  const fixture = Object.fromEntries(['staff','auth','active','paused'].map(key => [key,randomUUID()]));
+  const files = [installRoot,credentialRoot,join(unitRoot,`${unitName}.service`),join(unitRoot,`${unitName}.timer`)];
+  assert(files.every(path => !existsSync(path)), 'The qualification VM already has scheduler files.');
+  const recovery = recoveryPath(environment);
+  assert.ok(!existsSync(recovery),'A prior qualification recovery record exists');
+  const request = qualificationManagement(api(environment.STAGING_MANAGEMENT_TOKEN),fixture,tokenHash);
   const keys = await request('api-keys?reveal=false');
   const published = keys.filter(({type,name,disabled})=>type==='publishable' && name==='default' && disabled!==true);
   assert.equal(published.length,1);
   const publishable = published[0].api_key;
   assert.ok(/^sb_publishable_[a-z0-9_-]+$/iu.test(publishable ?? ''),'Clean staging publishable key is invalid');
-  const { baseline,businessSource } = await holdCandidate(request,workerCheckout);
   const { runEconomyWorkerTick } = await import(pathToFileURL(join(workerCheckout,'scripts/run-economy-worker-tick.mjs')));
+  const { baseline,businessSource } = await deployAndAttest({
+    request,before:workerDeployments,
+    deployWorker:() => deployBusinessWorker(environment,workerCheckout),
+    attestCandidate:() => attestBusinessCandidate(request,workerCheckout,approval),
+  });
+  assertRecoveryBaseline(baseline);
+  console.error(JSON.stringify({stage:'business-candidate-deployed-and-attested',projectRef:stagingTarget,
+    sourceCommit:approvedWorkerSource,businessSource,workerBaselines:baseline}));
   const businessEnvironment = {
     SUPABASE_PUBLISHABLE_KEY:publishable,
     [businessSecretName]:businessRunnerSecret,
   };
-  const fixture = Object.fromEntries(['staff','auth','active','paused'].map(key => [key,randomUUID()]));
-  const files = [installRoot,credentialRoot,join(unitRoot,`${unitName}.service`),join(unitRoot,`${unitName}.timer`)];
-  assert(files.every(path => !existsSync(path)), 'The qualification VM already has scheduler files.');
   const scratch = mkdtempSync(join(environment.RUNNER_TEMP,'task04-systemd-'));
-  const recovery = recoveryPath(environment);
   const recoveryState = { operationsHead:environment.GITHUB_SHA,projectRef:stagingTarget,
-    fixture,tokenHash,temporaryBusinessDigest:null };
+    runId:environment.GITHUB_RUN_ID,sourceCommit:approvedWorkerSource,baseline,fixture,tokenHash,temporaryBusinessDigest:null };
   writeFileSync(recovery,JSON.stringify(recoveryState),{ mode:0o600,flag:'wx' });
   let businessSet = false;
   let preparing = false;
@@ -494,17 +635,14 @@ async function qualify(environment) {
 
   try {
     assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,'Business preflight requires exclusive clean staging');
-    let attestation = baseline;
-    if (temporaryBusiness) {
-      await businessSecret(request,'assert-absent');
-      recoveryState.temporaryBusinessDigest = businessDigest;
-      const update = join(scratch,'recovery.json');
-      writeFileSync(update,JSON.stringify(recoveryState),{ mode:0o600,flag:'wx' });
-      renameSync(update,recovery);
-      businessSet = true;
-      await request('secrets',{ method:'POST', body:[{ name:businessSecretName,value:businessRunnerSecret }] });
-      attestation = await waitForSecretRollout(request,baseline,1,cancel.signal);
-    }
+    await businessSecret(request,'assert-absent');
+    recoveryState.temporaryBusinessDigest = businessDigest;
+    const update = join(scratch,'recovery.json');
+    writeFileSync(update,JSON.stringify(recoveryState),{ mode:0o600,flag:'wx' });
+    renameSync(update,recovery);
+    businessSet = true;
+    await request('secrets',{ method:'POST', body:[{ name:businessSecretName,value:businessRunnerSecret }] });
+    const attestation = await waitForSecretRollout(request,baseline,1,cancel.signal);
     assert.equal(await businessSecret(request,'assert-matches',businessDigest),true);
     assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,'Business preflight requires zero active games');
     const businessPreflight = await preflightBusiness(runEconomyWorkerTick,businessEnvironment);
@@ -516,6 +654,12 @@ async function qualify(environment) {
     assert.equal(fixtureStatus?.prepared,true);
     const due = Date.parse(fixtureStatus.dueAt);
     assert(due > Date.now() + 120_000 && due < Date.now() + 71 * 60_000, 'Staging FX fixture is outside its approved real-time window.');
+    const read = () => sql(request,readFixture(fixture),true);
+    const beforeFxPreflight = await read();
+    validatePending(beforeFxPreflight);
+    const fxPreflight = await preflightFx(runEconomyWorkerTick,fxToken);
+    assert.deepEqual(await read(),beforeFxPreflight,'The pre-due FX preflight changed fixture state');
+    console.error(JSON.stringify({ stage:'pre-due-fx-preflight', status:fxPreflight.status }));
 
     installing = true;
     installTimers(workerCheckout,scratch,{
@@ -524,46 +668,19 @@ async function qualify(environment) {
     });
 
     while (Date.now() < due) {
-      validateIsolated(await sql(request,readFixture(fixture),true));
+      validatePending(await read());
       await sleep(Math.min(30_000,Math.max(0,due-Date.now())),undefined,{ signal:cancel.signal });
     }
-    const before = await sql(request,readFixture(fixture),true);
-    validateIsolated(before);
-    assert.equal(before.active.businessCloses,0);
-    assert.equal(before.active.fxCloses,0);
-    assert.equal(before.active.fxStatus,'pending');
-    assert.ok(before.active.heldFunding > 0);
-    const startedAt = Date.now();
+    validatePending(await read());
     starting = true;
-    sudo('systemctl','start',...workerJobs.map(job => `${unitName}${job}.timer`));
-    let first;
-    let batches;
-    do {
-      await sleep(10_000,undefined,{ signal:cancel.signal });
-      batches = receipts(startedAt);
-      const facts = await sql(request,readFixture(fixture),true);
-      validateIsolated(facts);
-      if (!first && batches.every(batch => batch.length > 0)) {
-        validateSuccess(facts);
-        first = facts;
-      }
-      if (Date.now()-startedAt > 190_000) throw new Error('Timed out waiting for two autonomous timer ticks.');
-    } while (batches.some(batch => batch.length < 2));
-
-    stopTimers();
+    const fx = await proveTimer(fxJob,read,cancel.signal);
+    const business = await proveTimer(businessJob,read,cancel.signal);
     starting = false;
-    for (const batch of batches) {
-      assert.equal(batch[0].processed,1);
-      assert.ok(batch.slice(1).every(tick => tick.processed===0));
-      assert.ok(Math.floor(batch[1].time/60_000)>Math.floor(batch[0].time/60_000),
-        'The receipts did not arrive on distinct UTC minute ticks.');
-    }
-    const after = await sql(request,readFixture(fixture),true);
-    validateSuccess(after);
-    assert.deepEqual(after,first);
-    assert.deepEqual(await attestWorkers(request,baseline,temporaryBusiness ? 1 : 0),attestation);
-    results = { workerBaselines:baseline,workers:attestation,businessSource,businessPreflight,
-      dueAt:fixtureStatus.dueAt,scheduledTicks:batches,database:after };
+    assert.ok(business.ticks[0].time > fx.ticks.at(-1).time);
+    assert.deepEqual(await attestWorkers(request,baseline,1),attestation);
+    results = { workerBaselines:baseline,workers:attestation,businessSource,businessPreflight,fxPreflight,
+      dueAt:fixtureStatus.dueAt,scheduledOrder:[fxJob,businessJob],scheduledTicks:[business.ticks,fx.ticks],
+      fxDatabase:fx.database,database:business.database };
   } finally {
     if (starting) {
       try { stopTimers(); } catch { failures.push('timer-stop'); }
@@ -574,15 +691,29 @@ async function qualify(environment) {
     if (preparing) {
       try {
         const cleanup = await retire(request,fixture,tokenHash);
-        if (results) results.cleanup = cleanup;
+        if (results) {
+          const { games,...exclusivity } = await sql(request,readArchivedFixture(fixture),true);
+          assert.deepEqual(exclusivity,{ stageArchived:true,cronDisabled:true,temporaryVerifierAbsent:true });
+          assert.equal(games?.active?.id,fixture.active);
+          assert.equal(games?.active?.businessCloses,1);
+          assert.equal(games?.active?.fxStatus,'settled');
+          assert.equal(games?.paused?.id,fixture.paused);
+          assert.equal(games?.paused?.businessCloses,0);
+          assert.equal(games?.paused?.fxStatus,'cancelled');
+          const due = Date.parse(results.dueAt);
+          for (const {createdAt,archivedAt} of Object.values(games)) {
+            assert.ok(Date.parse(createdAt) < due && Date.parse(archivedAt) >= due);
+          }
+          results.cleanup = { ...cleanup,archivedGames:games };
+        }
       } catch { failures.push('fixture-retirement'); }
     }
     if (businessSet) {
       try {
-        await removeBusinessSecret(request,businessDigest);
-        if (results) {
+        const workers = await restoreBusinessSigner(request,baseline,businessDigest);
+        if (results?.cleanup) {
           results.cleanup.temporaryBusinessSecretAbsent = true;
-          results.cleanup.workerGenerations = await waitForSecretRollout(request,baseline,2);
+          results.cleanup.workerGenerations = workers;
         }
       } catch { failures.push('temporary-business-credential'); }
     }
@@ -594,136 +725,13 @@ async function qualify(environment) {
   return { status:'PASS',projectRef:stagingTarget,sourceCommit:approvedWorkerSource,runId:environment.GITHUB_RUN_ID,...results };
 }
 
-function diagnosticRecoveryPath(environment) {
-  return join(environment.RUNNER_TEMP,`task04-business-diagnostic-${environment.GITHUB_RUN_ID}.json`);
-}
-
-async function verifyDiagnosticStage(request) {
-  assert.equal((await sql(request,readEmptyStage(),true))?.empty,true,
-    'The Business diagnostic requires the exact retained archive and no active games or schedulers');
-  assert.equal((await sql(request,readRetainedArchive(),true))?.retainedArchivePreserved,true,
-    'The prior protected Task 04 archive must remain intact');
-}
-
-async function readDiagnosticCleanup(request, baseline, ownedDigest) {
-  const removed = await removeBusinessSecret(request,ownedDigest);
-  const current = await attestWorkers(request,baseline,0,2);
-  const workerGenerations = removed || current.some((worker,index) => worker.version!==baseline[index].version)
-    ? await waitForSecretRollout(request,baseline,2)
-    : current;
-  await businessSecret(request,'assert-absent');
-  await verifyDiagnosticStage(request);
-  return { temporaryBusinessSecretAbsent:true,retainedArchivePreserved:true,workerGenerations };
-}
-
-export async function observeWithDiagnosticSigner({ request, baseline, businessRunnerSecret, remember, forget, probe }) {
-  const ownedDigest = digest(businessRunnerSecret);
-  await verifyDiagnosticStage(request);
-  await businessSecret(request,'assert-absent');
-  remember(ownedDigest);
-  let observation;
-  let cleanup;
-  let signerConfirmed = false;
-  try {
-    await request('secrets',{method:'POST',body:[{name:businessSecretName,value:businessRunnerSecret}]});
-    signerConfirmed = true;
-    const serving = await waitForSecretRollout(request,baseline,1);
-    assert.equal(await businessSecret(request,'assert-matches',ownedDigest),true);
-    await verifyDiagnosticStage(request);
-    observation = await probe();
-    await attestWorkers(request,baseline,1);
-    observation = { ...observation,servingBusinessVersion:serving[0].version };
-  } finally {
-    cleanup = await readDiagnosticCleanup(request,baseline,ownedDigest);
-    if (signerConfirmed) forget();
-  }
-  return { observation,cleanup };
-}
-
-async function diagnose(environment) {
-  assert.equal(approval.scope,diagnosticScope);
-  verifyApproval(environment);
-  assert.equal(environment.TASK04_TEMPORARY_BUSINESS_SECRET,'true');
-  assert.ok(!environment.TASK04_STAGING_BUSINESS_SECRET && !environment.STAGING_DATABASE_URL);
-  const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
-  const request = diagnosticManagement(api(environment.STAGING_MANAGEMENT_TOKEN));
-  const path = diagnosticRecoveryPath(environment);
-  assert.ok(!existsSync(path),'A prior signer recovery record exists');
-  const keys = await request('api-keys?reveal=false');
-  const published = keys.filter(({type,name,disabled})=>type==='publishable'&&name==='default'&&disabled!==true);
-  assert.equal(published.length,1);
-  const publishable = published[0].api_key;
-  assert.ok(/^sb_publishable_[a-z0-9_-]+$/iu.test(publishable ?? ''),'Clean staging publishable key is invalid');
-  const { baseline,businessSource } = await deploy(environment,request);
-  const { runEconomyWorkerTick } = await import(pathToFileURL(join(checkout,'scripts/run-economy-worker-tick.mjs')));
-  const businessRunnerSecret = randomBytes(32).toString('hex');
-  const { observation,cleanup } = await observeWithDiagnosticSigner({
-    request,baseline,businessRunnerSecret,
-    remember: (temporaryBusinessDigest) => writeFileSync(path,JSON.stringify({ mode:'business-signature-diagnostic',
-      operationsHead:environment.GITHUB_SHA,projectRef:stagingTarget,runId:environment.GITHUB_RUN_ID,baseline,temporaryBusinessDigest,
-    }),{mode:0o600,flag:'wx'}),
-    forget: () => rmSync(path),
-    probe: () => observeBusinessPreflight(runEconomyWorkerTick,{
-      SUPABASE_PUBLISHABLE_KEY:publishable,[businessSecretName]:businessRunnerSecret,
-    }),
-  });
-  return { status:observation.result==='unexpected-response'?'DIAGNOSTIC_UNEXPECTED_RESPONSE':'DIAGNOSTIC_CAPTURED',
-    projectRef:stagingTarget,sourceCommit:approvedWorkerSource,businessSource,observation,cleanup };
-}
-
-async function recoverDiagnostic(environment) {
-  assert.equal(approval.scope,diagnosticScope);
-  verifyApproval(environment);
-  const request = diagnosticManagement(api(environment.STAGING_MANAGEMENT_TOKEN));
-  const path = diagnosticRecoveryPath(environment);
-  if (!existsSync(path)) {
-    await businessSecret(request,'assert-absent');
-    await verifyDiagnosticStage(request);
-    return { status:'NO_DIAGNOSTIC_RECOVERY_REQUIRED',temporaryBusinessSecretAbsent:true,retainedArchivePreserved:true };
-  }
-  const record = JSON.parse(readFileSync(path,'utf8'));
-  assert.equal(record.mode,'business-signature-diagnostic');
-  assert.equal(record.operationsHead,environment.GITHUB_SHA);
-  assert.equal(record.projectRef,stagingTarget);
-  assert.equal(record.runId,environment.GITHUB_RUN_ID);
-  assert.ok(typeof record.temporaryBusinessDigest==='string' && /^[0-9a-f]{64}$/u.test(record.temporaryBusinessDigest),
-    'Invalid diagnostic signer recovery state');
-  assert.ok(Array.isArray(record.baseline) && record.baseline.length===2);
-  for (const [index,worker] of record.baseline.entries()) {
-    assert.equal(worker.slug,workerIdentities[index].slug);
-    assert.equal(worker.id,workerIdentities[index].id);
-    assert.equal(worker.version,index===0?approval.businessCandidate.version:approval.workers[1].version);
-    assert.match(worker.ezbrDigest,/^[0-9a-f]{64}$/u);
-    if (index===1) assert.equal(worker.ezbrDigest,approval.workers[1].ezbrDigest);
-  }
-  const cleanup = await readDiagnosticCleanup(request,record.baseline,record.temporaryBusinessDigest);
-  rmSync(path);
-  return { status:'DIAGNOSTIC_RECOVERED',...cleanup };
-}
-
-async function hold(environment) {
-  verifyApproval(environment);
-  const checkout = resolve(environment.TASK04_WORKER_CHECKOUT ?? '');
-  assert.equal(command('git',['rev-parse','HEAD'],checkout),approvedWorkerSource);
-  const result = await holdCandidate(api(environment.STAGING_MANAGEMENT_TOKEN),checkout);
-  return { status:'CANDIDATE_ATTESTED',projectRef:stagingTarget,sourceCommit:approvedWorkerSource,...result };
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2);
-    let operation;
-    if (approval.scope===diagnosticScope) {
-      assert.ok(args.length===1 && ['diagnose','recover'].includes(args[0]),'Only diagnostic or signer recovery is approved');
-      operation=args[0]==='diagnose'?diagnose:recoverDiagnostic;
-    } else {
-      assert.equal(approval.scope,scheduledScope);
-      assert.ok(args.length===0 || (args.length===1 && ['deploy','hold','recover'].includes(args[0])));
-      operation = { deploy, hold, recover }[args[0]] ?? qualify;
-    }
+    assert.ok(args.length===1 && ['qualify','recover'].includes(args[0]),'Only the integrated final proof or its recovery is approved');
+    const operation = args[0]==='qualify' ? qualify : recover;
     const result = await operation(process.env);
     console.log(JSON.stringify(result));
-    if(result.status==='DIAGNOSTIC_UNEXPECTED_RESPONSE') process.exitCode=1;
   } catch (error) {
     console.error(JSON.stringify({ status:'FAIL',message: error.message }));
     process.exitCode = 1;

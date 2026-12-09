@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 2,
-  "scope": "protected-clean-staging-business-signature-diagnostic",
+  "schemaVersion": 3,
+  "scope": "protected-clean-staging-scheduled-worker-proof",
   "repository": "kohnerbouchard-star/Student-Profile",
   "repositoryId": 1264495890,
   "ownerId": 287640607,
@@ -9,9 +9,9 @@
     "id": 18428073637
   },
   "operationsRef": "refs/heads/chore/staging-suffix-permission-preflight-20261126",
-  "operationsBase": "0f3689c84df532caeaa8b39d4c30b8c0708ab2f4",
+  "operationsBase": "fe4d4adc5ee130ad5046893052df6294d209c5bc",
   "projectRef": "hyagywlfurjjscsfxhkr",
-  "workerSource": "2cbddb76ae12556859a70401ebf5c9277d66f293",
+  "workerSource": "9e6ef49a376459203a6fa035fe3e4657be74a812",
   "pullRequest": 1109,
   "temporaryBusinessSecret": true,
   "fxFence": {
@@ -23,26 +23,26 @@
     {
       "slug": "business-operations-worker",
       "id": "c5ed814d-3541-47b3-bff6-7dbf31eea8f9",
-      "version": 16,
-      "ezbrDigest": "975ba83e9a44f7f4fefb693116a78704a98f6f6d2552534573ab470a3ae9c7fd"
+      "version": 19,
+      "ezbrDigest": "74b501e2e3ffa7f67a9865bc71955810bc542a2f551e7c9f6e3dc4927900799c"
     },
     {
       "slug": "banking-fx-orchestrator",
       "id": "2f445572-7333-42d3-ac0b-d38dbce7c3a1",
-      "version": 15,
+      "version": 17,
       "ezbrDigest": "45c8c60056394f5f24fe110a38581c0cd69ba4af43808de02deb5a515da29d87"
     }
   ],
   "qualificationFiles": {
     "archive.mjs": "3cbde25430ed9df33e0a5dceea6deb74bf373aa735c323ed4edbc5f1ea68ebe4",
     "candidate.mjs": "6e127028d9e217fa0870bf687b9f4d861e7e014d2316c2a048f6af269668767f",
-    "fixture.mjs": "3f6be677854945060023994ff857ed3015e216f7b8ab1211d2d5387dc3d43f82",
-    "qualification.test.mjs": "b7bb4d339771566e2b51f9680a718883f273f2f22f61c7a0ca71cd2f5c19224e",
-    "run.mjs": "b514028be80cc983c4929e5f9ccc24dc2644e5c05603aa0a934726b04d751e64"
+    "fixture.mjs": "31864ee39acbf86a5ca9493a74b0367dbe4ebf35d0fbde3eebe41d85885d2d46",
+    "qualification.test.mjs": "551007baee15854ffbb17c78c5d5cf417c93e1f2da98526020a3b76ffcd4a1fd",
+    "run.mjs": "baeeedb0f4e20dc2d251af41ae6d5803d549e6d69cb49201c25b19c17af57934"
   },
   "businessCandidate": {
-    "version": 17,
-    "sourceGraphSha256": "902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0"
+    "version": 20,
+    "sourceGraphSha256": "82a486b34c910d6a277a0f0f845d73a9c7ece6caf57de9108f302278786524b1"
   },
   "retainedArchive": {
     "runId": "48019203784",
@@ -51,5 +51,6 @@
     "archivedAt": "2026-12-08T09:01:09.626714Z",
     "dueAt": "2026-12-08T09:00:00Z"
   },
-  "reviewedOperationsBase": "52225d81bbd00ddef58574f551a8beac35f8be85"
+  "reviewedOperationsBase": "52225d81bbd00ddef58574f551a8beac35f8be85",
+  "diagnosticOperation": "d46a051deff57597dd340ab41b0a2364a400b231"
 }

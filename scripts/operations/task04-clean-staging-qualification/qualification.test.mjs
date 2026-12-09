@@ -6,18 +6,12 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { readRetainedArchive,retainedArchive } from './archive.mjs';
 import { approvedBusinessSource,attestBusinessCandidate,businessCandidateMetadata,sourceGraphDigest,verifyBusinessBundle } from './candidate.mjs';
-import { fxFenceLedgerDigest, prepareFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
-import { api,attestWorkerGeneration,businessDeploymentArguments,diagnosticManagement,observeBusinessPreflight,observeWithDiagnosticSigner,
-  preflightBusiness,summarizeJournal,verifyApproval,workerDeployments as recordedWorkerDeployments } from './run.mjs';
-import { checkInputs,checkReview } from './review.mjs';
+import { fxFenceLedgerDigest, prepareFixture, readArchivedFixture, readEmptyStage, readFixture, retireFixture, stagingTarget } from './fixture.mjs';
+import { api,assertFinalPins,attestWorkerGeneration,businessDeploymentArguments,deployAndAttest,preflightBusiness,preflightFx,
+  qualificationManagement,summarizeJournal,validatePhaseFacts,validatePhaseReceipts,verifyApproval,workerDeployments } from './run.mjs';
+import { checkReview } from './review.mjs';
 
-const recordedApproval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
-const workerDeployments=recordedWorkerDeployments.map((worker,index)=>({...worker,
-  version:worker.version??(19+index),ezbrDigest:worker.ezbrDigest??String(index+1).repeat(64),
-}));
-const approval={...recordedApproval,workers:workerDeployments,businessCandidate:{...recordedApproval.businessCandidate,
-  version:recordedApproval.businessCandidate.version??(workerDeployments[0].version+1),
-}};
+const approval = JSON.parse(readFileSync(new URL('./approval.json',import.meta.url),'utf8'));
 
 test('the protected Management transport requests multipart only for the exact Business source readback', async () => {
   const requests = [];
@@ -69,6 +63,10 @@ test('fixture SQL binds approved migration bytes, keeps due-time authority, and 
   assert.match(readEmptyStage(),/g\.lifecycle_state='archived'/u);
   assert.match(readEmptyStage(),/not exists \(select 1 from cron\.job where active\)/u);
   assert.match(readFixture(ids),/business_operating_period_close_receipts/u);
+  const archived = readArchivedFixture(ids);
+  assert.match(archived,/g\.status='archived' and g\.lifecycle_state='archived'/u);
+  assert.match(archived,new RegExp(`g.id in \\('${ids.active}','${ids.paused}'\\)`,'u'));
+  assert.doesNotMatch(archived,/\b(?:insert|update|delete)\b/iu);
   assert.match(retireFixture(ids,tokenHash),/cancel_player_standard_fx_order_v1/u);
   assert.match(retireFixture(ids,tokenHash),new RegExp(`and token_sha256='${tokenHash}'`,'u'));
   assert.throws(() => prepareFixture({ ...ids,paused:ids.active },tokenHash));
@@ -90,7 +88,7 @@ test('the retry admits only the exact prior failed-run archive and proves it sur
   assert.doesNotMatch(readRetainedArchive(),/\b(?:insert|update|delete)\b/iu);
 });
 
-test('the protected diagnostic deploys only Business and does not route to timers or fixture seeding', () => {
+test('only the integrated native operation may deploy Business and prove both timers', () => {
   assert.deepEqual(businessDeploymentArguments('/reviewed-checkout',stagingTarget),[
     'functions','deploy','business-operations-worker','--project-ref',stagingTarget,
     '--workdir','/reviewed-checkout/backend','--use-api','--no-verify-jwt','--yes',
@@ -100,19 +98,95 @@ test('the protected diagnostic deploys only Business and does not route to timer
   assert.match(workflow,/environment: staging/u);
   assert.match(workflow,/group: econovaria-task03-clean-staging/u);
   assert.match(workflow,/if: always\(\) && steps\.approval\.outputs\.reviewed_head == github\.sha/u);
-  const diagnose = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs diagnose | tee');
+  const qualify = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs qualify | tee');
   const review = workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/review.mjs');
-  assert.ok(review >= 0 && diagnose > review);
-  assert.ok(diagnose < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs recover'));
-  assert.doesNotMatch(workflow,/run\.mjs (?:deploy|hold|qualify)\b|run\.mjs \| tee/u);
-  assert.throws(()=>checkInputs({...recordedApproval,workers:recordedApproval.workers.map(worker=>({...worker,version:null,ezbrDigest:null}))},{}),
-    /Pin fresh Business and FX baseline/u);
-  for (const args of [[],['deploy'],['hold'],['qualify']]) {
-    const url = new URL('./run.mjs',import.meta.url);
-    const child = spawnSync(process.execPath,[url.pathname,...args],{encoding:'utf8',timeout:3_000});
+  assert.ok(review >= 0 && qualify > review);
+  assert.ok(qualify < workflow.indexOf('node scripts/operations/task04-clean-staging-qualification/run.mjs recover'));
+  assert.doesNotMatch(workflow,/run\.mjs (?:deploy|hold|diagnose)\b/u);
+  assert.ok(workflow.includes(`ref: ${approval.workerSource}`));
+  for (const args of [[],['deploy'],['hold'],['diagnose']]) {
+    const child = spawnSync(process.execPath,[new URL('./run.mjs',import.meta.url).pathname,...args],{
+      encoding:'utf8',timeout:3_000,
+    });
     assert.equal(child.status,1);
-    assert.match(child.stderr,/Only diagnostic or signer recovery is approved/u);
+    assert.match(child.stderr,/Only the integrated final proof or its recovery is approved/u);
   }
+});
+
+test('template pins fail closed and the previous diagnostic or a changed FX artifact cannot qualify', () => {
+  assert.doesNotThrow(() => assertFinalPins(approval));
+  const changed = update => { const candidate=structuredClone(approval); update(candidate); return candidate; };
+  for (const remove of [
+    candidate => { candidate.workerSource=null; },
+    candidate => { candidate.businessCandidate.sourceGraphSha256=null; },
+    candidate => { candidate.workers[0].version=null; },
+    candidate => { candidate.workers[1].ezbrDigest=null; },
+    candidate => { candidate.businessCandidate.version=null; },
+    candidate => { candidate.workers[1].ezbrDigest='f'.repeat(64); },
+    candidate => { candidate.workerSource='2cbddb76ae12556859a70401ebf5c9277d66f293'; },
+    candidate => { candidate.businessCandidate.sourceGraphSha256='902c7bc6284e99941ada3563c20570e6b98a3efdfde8789768dd02c71e6fcfe0'; },
+  ]) assert.throws(()=>assertFinalPins(changed(remove)));
+});
+
+test('the same run deploys Business once, attests its new provider digest, and rechecks unchanged FX', async () => {
+  const [business,fx] = workerDeployments;
+  const deployed = {...business,version:business.version+1,ezbrDigest:'e'.repeat(64)};
+  for (const failure of [undefined,'stage','fx']) {
+    const requests = [];
+    let deployCount = 0;
+    const request=qualificationManagement(async (path,{method='GET',body}={}) => {
+      requests.push(path);
+      if (path==='database/query') {
+        assert.equal(method,'POST');
+        assert.deepEqual(body,{query:readEmptyStage(),read_only:true});
+        return [{receipt:{empty:failure!=='stage'}}];
+      }
+      if (path==='secrets') return [];
+      const current = path===`functions/${business.slug}` ? (deployCount ? deployed : business)
+        : {...fx,...(deployCount && failure==='fx' ? {ezbrDigest:'9'.repeat(64)} : {})};
+      return {...current,status:'ACTIVE',verify_jwt:false,ezbr_sha256:current.ezbrDigest};
+    });
+    const outcome=deployAndAttest({
+      request,before:workerDeployments,pause:async()=>{},
+      deployWorker:()=>{requests.push('deploy Business'); assert.equal(++deployCount,1);},
+      attestCandidate:async()=>{
+        requests.push('attest Business source');
+        return {...deployed,sourceGraphSha256:approval.businessCandidate.sourceGraphSha256,sourceFileCount:18};
+      },
+    });
+    if(failure==='stage') {
+      await assert.rejects(outcome,/exact retained clean staging archive/u);
+      assert.deepEqual(requests,['database/query']);
+      assert.equal(deployCount,0);
+    } else {
+      if(failure==='fx') await assert.rejects(outcome,/differs from the audited staging artifact/u);
+      else assert.deepEqual(await outcome,{baseline:[deployed,fx],
+        businessSource:{sourceGraphSha256:approval.businessCandidate.sourceGraphSha256,sourceFileCount:18}});
+      assert.equal(deployCount,1);
+      assert.deepEqual(requests,['database/query','secrets',`functions/${business.slug}`,`functions/${fx.slug}`,
+        'deploy Business',`functions/${business.slug}`,'attest Business source',`functions/${fx.slug}`]);
+    }
+  }
+});
+
+test('protected Management permits fixture writes only against exact owned SQL and the temporary signer', () => {
+  const fixture=Object.fromEntries(['staff','auth','active','paused'].map(key=>[key,randomUUID()]));
+  const tokenHash='f'.repeat(64);
+  const forwarded = [];
+  const request=qualificationManagement((path,options)=>forwarded.push({path,options}),fixture,tokenHash);
+  const query=(statement,read_only) => request('database/query',{method:'POST',body:{query:statement,read_only}});
+  query(prepareFixture(fixture,tokenHash),false);
+  query(readFixture(fixture),true);
+  query(retireFixture(fixture,tokenHash),false);
+  for (const attempt of [
+    ()=>query(readFixture(fixture),false),
+    ()=>query(prepareFixture({...fixture,paused:randomUUID()},tokenHash),false),
+    ()=>query(retireFixture(fixture,'a'.repeat(64)),false),
+    ()=>request('functions/banking-fx-orchestrator/body',{rawResponse:true}),
+    ()=>request('secrets',{method:'DELETE',body:['UNOWNED_SIGNER']}),
+    ()=>request('api-keys?reveal=true'),
+  ]) assert.throws(attempt);
+  assert.equal(forwarded.length,3);
 });
 
 test('the native approval is from the named staging reviewer and pins the exact operation', async () => {
@@ -124,16 +198,22 @@ test('the native approval is from the named staging reviewer and pins the exact 
     state:'approved',user:{type:'User',id:287640607},environments:[{name:'staging',id:18428073637}],
     comment:`task04-clean-staging-v1 99 ${head} ${approved.workerSource} ${approvalDigest}`,
   };
-  const check = (reviews,vars=environment) => checkReview({ approved,approvalDigest,head,environment:vars,
+  const candidate = {state:'open',base:{ref:'main'},head:{
+    repo:{id:approved.repositoryId},ref:'feat/audit-20261208-04-worker-schedulers',sha:approved.workerSource,
+  }};
+  const check = (reviews,vars=environment,change=candidate) => checkReview({ approved,approvalDigest,head,environment:vars,
     fetchImpl:async (url,options) => {
-      assert.match(url,/actions\/runs\/99\/approvals$/u);
       assert.equal(options.redirect,'error');
+      if (url.endsWith('/pulls/1109')) return Response.json(change);
+      assert.match(url,/actions\/runs\/99\/approvals$/u);
       return Response.json(reviews);
     } });
   await assert.doesNotReject(check([review]));
   await assert.rejects(check([{...review,user:{type:'User',id:1}}]));
   await assert.rejects(check([{...review,environments:[{name:'staging',id:1}]}]));
   await assert.rejects(check([{...review,comment:''}]));
+  await assert.rejects(check([review],environment,{...candidate,head:{...candidate.head,sha:'8'.repeat(40)}}),
+    /actual reviewed #1109 head/u);
   await assert.rejects(check([review],{...environment,STAGING_MANAGEMENT_TOKEN:'must-not-enter-admission'}));
 });
 
@@ -154,6 +234,29 @@ test('journal evidence requires two distinct successful service invocations afte
   const late = Array.from({length:6},(_,index)=>entry(String(index),80_000+index,0,{ok:false,status:'untrusted'}));
   assert.deepEqual(summarizeJournal(late.join('\n'),job,'appliedCount',30_000).failures,
     [2,3,4,5].map(index=>({time:80_000+index,status:null})));
+});
+
+test('both workers must process once and then idle on a distinct UTC minute', () => {
+  const ticks = [{time:60_050,processed:1},{time:120_127,processed:0}];
+  assert.doesNotThrow(() => validatePhaseReceipts(ticks));
+  assert.throws(() => validatePhaseReceipts(ticks.slice(0,1)));
+  assert.throws(() => validatePhaseReceipts([ticks[0],{time:118_000,processed:0}]),/distinct UTC minute/u);
+  assert.throws(() => validatePhaseReceipts([...ticks,{time:180_000,processed:1}]));
+});
+
+test('phase facts prove FX completes before Business and paused work stays untouched', () => {
+  const paused = {state:'paused',businessClaims:0,businessCloses:0,fxClaims:0,fxCloses:0,fxStatus:'pending'};
+  const fx = {exclusive:true,cronDisabled:true,paused,active:{
+    businessClaims:0,businessCloses:0,payrollRuns:0,advancedClock:false,
+    fxClaims:1,fxCloses:1,fxStatus:'settled',fxJournalLines:2,heldFunding:0,
+  }};
+  const business = {...fx,active:{...fx.active,businessClaims:1,businessCloses:1,payrollRuns:1,advancedClock:true}};
+  assert.doesNotThrow(() => validatePhaseFacts(fx,'standard-fx-settlement'));
+  assert.doesNotThrow(() => validatePhaseFacts(business,'business-operating-periods'));
+  assert.throws(() => validatePhaseFacts(fx,'business-operating-periods'));
+  assert.throws(() => validatePhaseFacts(business,'standard-fx-settlement'));
+  assert.throws(() => validatePhaseFacts({...fx,paused:{...paused,fxClaims:1}},'standard-fx-settlement'));
+  assert.throws(() => validatePhaseFacts({...business,active:{...business.active,fxCloses:2}},'business-operating-periods'));
 });
 
 test('the protected secret rollout allows exactly the pinned generations of unchanged active workers', () => {
@@ -189,90 +292,23 @@ test('Business no-game preflight requires authenticated HTTP 200, empty processi
     { message:'Authenticated no-game Business preflight failed (HTTP 401; invalid_internal_runner_signature)' });
   await assert.rejects(check({ok:false,error:{code:'untrusted-data',message:'secret'}},401),
     { message:'Authenticated no-game Business preflight failed (HTTP 401; unclassified)' });
-  const requestId='00000000-0000-4000-8000-000000000001';
-  const observed=await observeBusinessPreflight(run,{mocked:true},async()=>Response.json(
-    {ok:false,error:{code:'invalid_internal_runner_signature',message:'untrusted secret'}},{status:401,headers:{'sb-request-id':requestId}}));
-  assert.equal(observed.result,'signature-rejected');
-  assert.equal(observed.requestId,requestId);
-  assert.doesNotMatch(JSON.stringify(observed),/untrusted secret/u);
 });
 
-test('diagnostic Management admits only reviewed reads and the exact temporary signer', async () => {
-  const requests=[];
-  const request=diagnosticManagement((path,options)=>{ requests.push({path,method:options?.method??'GET'});return []; });
-  const read={method:'POST',body:{query:readEmptyStage(),read_only:true}};
-  request('database/query',read);
-  request('functions/business-operations-worker/body',{rawResponse:true});
-  request('secrets',{method:'POST',body:[{name:'STOCK_MARKET_RUNNER_SECRET',value:'a'.repeat(64)}]});
-  request('secrets',{method:'DELETE',body:['STOCK_MARKET_RUNNER_SECRET']});
-  assert.equal(requests.length,4);
-  for(const invoke of [
-    ()=>request('database/query',{...read,body:{...read.body,read_only:false}}),
-    ()=>request('database/query',{...read,body:{...read.body,query:'select 1;'}}),
-    ()=>request('secrets',{method:'DELETE',body:['UNOWNED_SECRET']}),
-    ()=>request('secrets',{method:'POST',body:[{name:'UNOWNED_SECRET',value:'a'.repeat(64)}]}),
-    ()=>request('functions/banking-fx-orchestrator/body',{rawResponse:true}),
-    ()=>request('api-keys?reveal=true'),
-  ]) assert.throws(invoke);
-  assert.equal(requests.length,4);
-});
-
-test('one staged diagnostic probe always checks the archive and restores its temporary signer', async () => {
-  for(const reject of [false,true]) {
-    const secret='b'.repeat(64);
-    const digest=createHash('sha256').update(secret).digest('hex');
-    let lease=false;
-    let generation=0;
-    let remembered=false;
-    let forgotten=false;
-    let requests=0;
-    const dbQueries=[];
-    const request=diagnosticManagement((path,{method='GET',body}={})=>{
-      if(path==='database/query') {
-        assert.equal(body.read_only,true);
-        dbQueries.push(body.query);
-        return [{receipt:body.query===readEmptyStage()?{empty:true}:{retainedArchivePreserved:true}}];
-      }
-      if(path==='secrets') {
-        if(method==='POST') {
-          assert.ok(remembered);
-          assert.deepEqual(body,[{name:'STOCK_MARKET_RUNNER_SECRET',value:secret}]);
-          lease=true;
-          generation++;
-        } else if(method==='DELETE') {
-          assert.ok(lease);
-          lease=false;
-          generation++;
-        }
-        return lease?[{name:'STOCK_MARKET_RUNNER_SECRET',value:digest}]:[];
-      }
-      const worker=workerDeployments.find(row=>path===`functions/${row.slug}`);
-      assert(worker);
-      return {...worker,version:worker.version+generation,verify_jwt:false,status:'ACTIVE',ezbr_sha256:worker.ezbrDigest};
+test('FX preflight requires authenticated HTTP 200 before accepting a zero-work receipt', async () => {
+  const token = 'fixture-token';
+  const check = (receipt) => preflightFx(async (options) => {
+    assert.deepEqual(options,{
+      job:'standard-fx-settlement',target:'staging',environment:{ECONOVARIA_FX_SCHEDULER_TOKEN:token},
     });
-    const task=observeWithDiagnosticSigner({request,baseline:workerDeployments,businessRunnerSecret:secret,
-      remember(value){assert.equal(value,digest);remembered=true;},forget(){forgotten=true;},
-      probe: async()=>{
-        assert.equal(lease,true);
-        assert.equal(++requests,1);
-        if(reject) throw new Error('fixture transport timed out');
-        return {result:'signature-rejected',status:401,code:'invalid_internal_runner_signature'};
-      },
-    });
-    if(reject) await assert.rejects(task,/fixture transport timed out/u);
-    else {
-      const outcome=await task;
-      assert.equal(outcome.observation.result,'signature-rejected');
-      assert.equal(outcome.cleanup.temporaryBusinessSecretAbsent,true);
-      assert.doesNotMatch(JSON.stringify(outcome),new RegExp(secret,'u'));
-    }
-    assert.equal(lease,false);
-    assert.equal(generation,2);
-    assert.equal(requests,1);
-    assert.equal(forgotten,true);
-    assert.deepEqual(dbQueries,[readEmptyStage(),readRetainedArchive(),readEmptyStage(),readRetainedArchive(),
-      readEmptyStage(),readRetainedArchive()]);
-  }
+    return receipt;
+  },token);
+  const idle = {ok:true,status:200,counts:{appliedCount:0,claimedCount:0}};
+  assert.deepEqual(await check(idle),{ status:200,counts:idle.counts });
+  await assert.rejects(check({...idle,counts:{appliedCount:1}}),/encountered processing work/u);
+  await assert.rejects(check({...idle,counts:{}}),/encountered processing work/u);
+  await assert.rejects(check({ok:false,status:401,secret:'ignored'}),{
+    message:'Authenticated pre-due FX preflight failed (HTTP 401)',
+  });
 });
 
 test('worker deployment hold rejects wrong project artifact, generation, and gateway configuration', () => {

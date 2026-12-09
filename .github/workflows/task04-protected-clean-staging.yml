@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   qualify:
-    name: Diagnose the Business signer in clean staging
+    name: Exercise both scheduled economy workers in clean staging
     if: >-
       github.repository == 'kohnerbouchard-star/Student-Profile' && github.repository_id == '1264495890' &&
       github.ref == 'refs/heads/chore/staging-suffix-permission-preflight-20261126' &&
@@ -26,17 +26,17 @@ jobs:
       !github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == 1
     environment: staging
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           path: operations
-          fetch-depth: 16
+          fetch-depth: 24
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 2cbddb76ae12556859a70401ebf5c9277d66f293
+          ref: 9e6ef49a376459203a6fa035fe3e4657be74a812
           path: task04-reviewed-source
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -59,8 +59,9 @@ jobs:
         uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1
         with:
           version: '2.109.1'
-      - name: Attest the diagnostic Business build and send one signed empty-stage request
+      - name: Deploy and attest Business, then qualify the FX and Business timers
         if: steps.approval.outputs.reviewed_head == github.sha
+        timeout-minutes: 85
         working-directory: operations
         env:
           TASK04_REVIEWED_HEAD: ${{ steps.approval.outputs.reviewed_head }}
@@ -72,8 +73,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/operations/task04-clean-staging-qualification/run.mjs diagnose | tee "$RUNNER_TEMP/task04-business-signature-diagnostic.json"
-      - name: Recover the temporary signer and verify the retained staging archive
+          node scripts/operations/task04-clean-staging-qualification/run.mjs qualify | tee "$RUNNER_TEMP/task04-clean-staging-receipt.json"
+      - name: Recover any incomplete fixture, timer, or signer teardown
         if: always() && steps.approval.outputs.reviewed_head == github.sha
         working-directory: operations
         env:
@@ -83,9 +84,9 @@ jobs:
           STAGING_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: node scripts/operations/task04-clean-staging-qualification/run.mjs recover
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always() && steps.approval.outputs.reviewed_head == github.sha
+        if: success()
         with:
-          name: task04-business-signature-diagnostic-${{ github.run_id }}
-          path: ${{ runner.temp }}/task04-business-signature-diagnostic.json
-          if-no-files-found: ignore
+          name: task04-clean-staging-${{ github.run_id }}
+          path: ${{ runner.temp }}/task04-clean-staging-receipt.json
+          if-no-files-found: error
           retention-days: 30
