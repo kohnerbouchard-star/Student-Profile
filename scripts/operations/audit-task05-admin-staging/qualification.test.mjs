@@ -11,6 +11,7 @@ import { createEdgeGenerationFence,createRestorationJournal } from './generation
 import { createOriginLease } from './origin-lease.mjs';
 import { assertPrerequisiteMutation,createPrerequisiteLease,prerequisiteNames } from './prerequisite-lease.mjs';
 import { createManagement,restoreStageRuntimeSettings } from './run.mjs';
+import { createTrustedIpHeaderLease } from './trusted-ip-header-lease.mjs';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const approval = JSON.parse(readFileSync(new URL('approval.json',import.meta.url),'utf8'));
@@ -186,9 +187,10 @@ function generationJournalHarness(t) {
   return {journal:createRestorationJournal(options),options,initial,advance};
 }
 
-test('restoration attests both actual writes in sequence and idempotent rechecks do not expect more versions', async t => {
+test('restoration attests each sequential write and idempotent rechecks expect no further versions', async t => {
   const {journal,options,initial,advance} = generationJournalHarness(t);
-  const {lease:prerequisites,dependencies} = leaseHarness(t);
+  const {lease:prerequisites,dependencies,state:secrets} = leaseHarness(t);
+  secrets.set(trustedIpHeader,digest('cf-connecting-ip\r\n'));
   await prerequisites.enable();
   const previousOrigin = 'https://econovaria-staging-clean-old-econovaria.vercel.app';
   const previewOrigin = 'https://econovaria-staging-clean-new-econovaria.vercel.app';
@@ -203,6 +205,14 @@ test('restoration attests both actual writes in sequence and idempotent rechecks
     },
     checkOptions:async value => configuredOrigin.split(',').includes(value),wait:async () => {},
   });
+  const trustedIpHeaderLease = createTrustedIpHeaderLease({...dependencies,head:options.head,runId:options.runId,
+    receiptPath:join(options.path,'../trusted-header.json'),
+    setHeaderValue:async value => {
+      secrets.set(trustedIpHeader,digest(value));
+      state=advance(state);
+    },
+  });
+  await trustedIpHeaderLease.enable({beforeWrite:async () => {},recordWrite:() => {}});
   await origin.enable();
   state = initial;
   const prerequisiteRestore = createPrerequisiteLease({...dependencies,deleteOwned:async names => {
@@ -212,21 +222,23 @@ test('restoration attests both actual writes in sequence and idempotent rechecks
   const captures = [];
   const proofs = [];
   const reports = [];
-  const verification = {journal,report:value => reports.push(value),
+  const verification = {journal,trustedIpHeaderLease,report:value => reports.push(value),
     capture:async () => { captures.push(state); return state; },
     attest:async before => { assert.deepEqual(state,advance(before)); proofs.push(state); return state; }};
   assert.deepEqual(await restoreStageRuntimeSettings(origin,prerequisiteRestore,verification),
-    {origin:'RESTORED',prerequisites:'RESTORED'});
-  assert.equal(captures.length,2);
-  assert.equal(proofs.length,2);
+    {origin:'RESTORED',trustedIpHeader:'RESTORED',prerequisites:'RESTORED'});
+  assert.equal(captures.length,3);
+  assert.equal(proofs.length,3);
   assert.deepEqual(reports[0].transitions.origin.after,{admin:20,web:21,mfa:22});
-  assert.deepEqual(reports[0].transitions.prerequisites.after,{admin:21,web:22,mfa:23});
+  assert.deepEqual(reports[0].transitions.trustedIpHeader.after,{admin:21,web:22,mfa:23});
+  assert.deepEqual(reports[0].transitions.prerequisites.after,{admin:22,web:23,mfa:24});
+  assert.equal(secrets.get(trustedIpHeader),digest('cf-connecting-ip\r\n'));
   assert.doesNotMatch(JSON.stringify(reports),/b{64}/u);
   assert.equal(statSync(options.path).mode & 0o777,0o600);
   assert.deepEqual(await restoreStageRuntimeSettings(origin,prerequisiteRestore,verification),
-    {origin:'RESTORED',prerequisites:'RESTORED'});
-  assert.equal(captures.length,2);
-  assert.equal(proofs.length,2);
+    {origin:'RESTORED',trustedIpHeader:'RESTORED',prerequisites:'RESTORED'});
+  assert.equal(captures.length,3);
+  assert.equal(proofs.length,3);
 });
 
 test('recovery resumes an interrupted pending generation proof without replaying a settings write', async t => {
@@ -292,11 +304,14 @@ test('Management wire limits bulk POST and DELETE to the approved clean staging 
     return new Response(null,{status:204});
   });
   const payload = [{name:encryptionKey,value:Buffer.alloc(32,19).toString('base64url')},{name:trustedIpHeader,value:'x-real-ip'}];
+  const headerPayload = [{name:trustedIpHeader,value:'cf-connecting-ip\r\n'}];
   await management('secrets',payload);
+  await management('secrets',headerPayload);
   await management('secrets',[encryptionKey,trustedIpHeader],'DELETE');
   await management('functions/staff-mfa-api');
   await management('config/auth');
   for (const input of [['secrets',[originKey],'DELETE'],['secrets',[{name:originKey,value:'https://unexpected.invalid'}]],
+    ['secrets',[{name:trustedIpHeader,value:'x-forwarded-for'}]],['secrets',[{name:trustedIpHeader,value:'cf-connecting-ip',extra:true}]],
     ['functions/staff-mfa-api',[encryptionKey],'DELETE'],['secrets/extra',payload],['secrets',payload,'PUT'],
     ['config/auth',{mfa_totp_enroll_enabled:true},'PATCH']]) {
     await assert.rejects(management(...input));
@@ -304,6 +319,7 @@ test('Management wire limits bulk POST and DELETE to the approved clean staging 
   const host = 'https://api.supabase.com/v1/projects/hyagywlfurjjscsfxhkr';
   assert.deepEqual(requests,[
     {url:`${host}/secrets`,method:'POST',body:payload,redirect:'error'},
+    {url:`${host}/secrets`,method:'POST',body:headerPayload,redirect:'error'},
     {url:`${host}/secrets`,method:'DELETE',body:[encryptionKey,trustedIpHeader],redirect:'error'},
     {url:`${host}/functions/staff-mfa-api`,method:'GET',body:undefined,redirect:'error'},
     {url:`${host}/config/auth`,method:'GET',body:undefined,redirect:'error'},
@@ -347,6 +363,8 @@ test('anonymous failures disclose only bounded allowlisted response codes', asyn
   });
   assert.equal(await anonymousFailureCode(response({error:{code:'admin_bff_configuration_invalid',message:'hidden'}})),
     'admin_bff_configuration_invalid');
+  assert.equal(await anonymousFailureCode(response({error:{code:'staff_login_unavailable',message:'hidden'}})),
+    'staff_login_unavailable');
   assert.equal(await anonymousFailureCode(response({error:{code:'unrelated-private-input'}})),null);
   assert.equal(await anonymousFailureCode(response({error:{code:'web_session_unavailable',message:'x'.repeat(8192)}})),null);
   assert.equal(await anonymousFailureCode(response({error:{code:'web_session_unavailable'}},'text/html')),null);

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync,readFileSync,renameSync,rmSync,writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const restoreNames = ['origin','prerequisites'];
+const restoreNames = ['origin','trustedIpHeader','prerequisites'];
 const functionKeys = ['admin','mfa','web'];
 const sha256 = /^[a-f0-9]{64}$/u;
 

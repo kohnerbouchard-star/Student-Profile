@@ -165,7 +165,10 @@ function stepResponse(page, origin, path, method) {
 }
 
 async function appJson(response, code, status = 200) {
-  requireThat(response.status() === status, `${code}-http-${response.status()}`);
+  if (response.status() !== status) {
+    const failureCode = await anonymousFailureCode(response);
+    requireThat(false, `${code}-http-${response.status()}${failureCode ? `-${failureCode}` : ''}`);
+  }
   return response.json();
 }
 
@@ -177,6 +180,7 @@ const anonymousErrorCodes = new Set([
   'admin_bff_replay_protection_unavailable',
   'invalid_publishable_key',
   'origin_not_allowed',
+  'staff_login_unavailable',
   'trusted_client_ip_unavailable',
   'web_session_unavailable',
 ]);

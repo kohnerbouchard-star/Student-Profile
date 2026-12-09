@@ -53,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node --test operations/scripts/operations/audit-task05-admin-staging/qualification.test.mjs
+          node --test operations/scripts/operations/audit-task05-admin-staging/{qualification,trusted-ip-header-lease}.test.mjs
           node operations/scripts/operations/audit-task05-admin-staging/run.mjs review
       - name: Install the reviewed Playwright and Chromium build
         if: steps.approval.outputs.reviewed_head == github.sha

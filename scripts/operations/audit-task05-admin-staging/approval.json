@@ -2,12 +2,12 @@
   "scope": "clean-staging-admin-notifications-runtime-only",
   "projectRef": "hyagywlfurjjscsfxhkr",
   "pullRequest": 1108,
-  "operationsBase": "601e2098fbef9688301ca8e10abc380a50446648",
+  "operationsBase": "add145ed3b0804deedeab26d60ab0504b1977e71",
   "candidate": "ffacc0324dd9396b5a35632ea0b4cc1bf204d35a",
   "slug": "admin-api",
   "jwtVerification": true,
   "functionId": "4a45fdc4-1769-4fce-b632-38c4c458453a",
-  "previousVersion": 24,
+  "previousVersion": 28,
   "previousBundleSha256": "129ee6e7534b4766c56e26e286ea761897f87facb019c94b7e373b328688740f",
   "adminSourceTree": "841255331ca2962b21289d016d87da5ae77354f1",
   "dashboardSourceSha256": "5d89f4e772284e44e09e3d067f2c1697cee0f29947675774484a6e0f1e09757a",
@@ -20,11 +20,16 @@
     "ECONOVARIA_TRUSTED_CLIENT_IP_HEADER",
     "ECONOVARIA_MFA_HANDLE_KEY"
   ],
+  "trustedIpHeaderLease": {
+    "setting": "ECONOVARIA_TRUSTED_CLIENT_IP_HEADER",
+    "prior": "cf-connecting-ip",
+    "temporary": "x-real-ip"
+  },
   "staffMfa": {
     "slug": "staff-mfa-api",
     "jwtVerification": true,
     "functionId": "68260bc5-d3d6-4b9e-b34b-e091bcfdceff",
-    "previousVersion": 23,
+    "previousVersion": 27,
     "previousBundleSha256": "9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0164ae8b9"
   },
   "preview": {
@@ -43,7 +48,7 @@
     "slug": "web-session-api",
     "jwtVerification": false,
     "functionId": "4d62b497-0e53-4bad-adb8-dd2c68710f16",
-    "previousVersion": 24,
+    "previousVersion": 28,
     "previousBundleSha256": "78467d395470247279fa4f505797bb20fc4102e03b815711e5b07fc342000120",
     "sourceGraphSha256": "ea27f87d0613cb80493d656c41d0f426398c040552a15d0f0c8820a238519838"
   }

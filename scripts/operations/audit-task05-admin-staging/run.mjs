@@ -11,6 +11,7 @@ import { assertSessionPrerequisites,attestEdgeSource,edgeSourceDigest,reviewedEd
 import { createAdminGenerationFence,createEdgeGenerationFence,createRestorationJournal } from './generation.mjs';
 import { createOriginLease, webOriginSetting } from './origin-lease.mjs';
 import { assertPrerequisiteMutation,createPrerequisiteLease,prerequisiteNames } from './prerequisite-lease.mjs';
+import { assertTrustedIpHeaderMutation,createTrustedIpHeaderLease,trustedIpHeaderSetting } from './trusted-ip-header-lease.mjs';
 
 const approvalBytes = readFileSync(new URL('approval.json', import.meta.url));
 const approval = JSON.parse(approvalBytes);
@@ -30,8 +31,8 @@ const priorMfaBundle = '9f96b314c0bbaceb894dc336fb49748c465770110b8e50038dd218a0
 const previousOrigin = 'https://econovaria-staging-clean-9jqdtobbi-econovaria.vercel.app';
 const previewOrigin = 'https://econovaria-staging-clean-54i596pxi-econovaria.vercel.app';
 const allow = ['.github/workflows/audit-task05-protected-admin-staging.yml',
-  ...['approval.json','edge-artifact.mjs','fixture.mjs','qualification.test.mjs','run.mjs','source-graphs.json']
-    .map(name => `${prefix}/${name}`)].sort();
+  ...['approval.json','fixture.mjs','generation.mjs','qualification.test.mjs','run.mjs',
+    'trusted-ip-header-lease.mjs','trusted-ip-header-lease.test.mjs'].map(name => `${prefix}/${name}`)].sort();
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = resolve(root, '../reviewed-admin-source');
 const webSource = resolve(root,'../reviewed-web-session-source');
@@ -87,6 +88,7 @@ function admit() {
   assert.equal(webSession.functionId,reviewedWebFunctionId);
   assert.equal(webSession.previousBundleSha256,priorWebBundle);
   assert.deepEqual(approval.prerequisiteLease,prerequisiteNames);
+  assert.deepEqual(approval.trustedIpHeaderLease,{setting:trustedIpHeaderSetting,prior:'cf-connecting-ip',temporary:'x-real-ip'});
   const { staffMfa } = approval;
   assert.equal(staffMfa.slug,'staff-mfa-api');
   assert.equal(staffMfa.jwtVerification,true);
@@ -155,6 +157,8 @@ export function createManagement(token, fetchImpl = fetch) {
         assert.ok(Object.keys(body[0]).length === 2 &&
           [...originals,...originals.map(origin => `${origin},${previewOrigin}`)].includes(body[0].value),
         'Unreviewed clean staging origin payload.');
+      } else if (method === 'POST' && Array.isArray(body) && body.length === 1 && body[0]?.name === trustedIpHeaderSetting) {
+        assertTrustedIpHeaderMutation(method,body);
       } else {
         assertPrerequisiteMutation(method,body);
       }
@@ -203,12 +207,14 @@ function stagingPrerequisiteLease(head, management) {
 const versions = state => Object.fromEntries(Object.entries(state).map(([name,value]) => [name,value.version]));
 
 export async function restoreStageRuntimeSettings(originLease, prerequisiteLease, {
-  capture,attest,journal,report = value => console.log(JSON.stringify(value)),
+  capture,attest,journal,trustedIpHeaderLease,report = value => console.log(JSON.stringify(value)),
 }) {
   const statuses = {};
   const failures = [];
   const transitions = {};
-  for (const [name,lease] of [['origin',originLease],['prerequisites',prerequisiteLease]]) {
+  const leases = [['origin',originLease],['trustedIpHeader',trustedIpHeaderLease],['prerequisites',prerequisiteLease]];
+  for (const [name,lease] of leases) {
+    if (!lease) continue;
     let before = null;
     let attempted = false;
     function persist(record) {
@@ -281,6 +287,15 @@ function stagingRestorationJournal(head) {
   return createRestorationJournal({head,runId,path:join(process.env.RUNNER_TEMP,`audit-task05-runtime-restoration-${runId}.json`)});
 }
 
+function stagingTrustedIpHeaderLease(head, management) {
+  const runId = process.env.GITHUB_RUN_ID;
+  return createTrustedIpHeaderLease({head,runId,
+    receiptPath:join(process.env.RUNNER_TEMP,`audit-task05-trusted-ip-header-${runId}.json`),
+    listSecrets:() => management('secrets'),
+    setHeaderValue:value => management('secrets',[{name:trustedIpHeaderSetting,value}]),
+  });
+}
+
 function stagingOriginLease(head, management) {
   const runId = process.env.GITHUB_RUN_ID;
   return createOriginLease({previousOrigin, previewOrigin, head, runId,
@@ -309,13 +324,14 @@ async function qualifyExistingArtifacts(head) {
   const management = createManagement(token);
   const originLease = stagingOriginLease(head, management);
   const prerequisiteLease = stagingPrerequisiteLease(head,management);
+  const trustedIpHeaderLease = stagingTrustedIpHeaderLease(head,management);
   const runtime = runtimeGenerations(management);
   const {admin:generations,web:webGenerations,exact,rollout:settingsRollout} = runtime;
   const baseline = {version:approval.previousVersion,bundleSha256:priorAdminBundle};
   const webBaseline = {version:approval.webSession.previousVersion,bundleSha256:priorWebBundle};
   const mfaBaseline = {version:approval.staffMfa.previousVersion,bundleSha256:priorMfaBundle};
   let prerequisiteState = {admin:baseline,web:webBaseline,mfa:mfaBaseline};
-  let leasedNames, originLeaseState, servingState;
+  let leasedNames, trustedIpHeaderStatus, originLeaseState, servingState;
   const executeSql = (query, read_only) => management('database/query',{query, read_only});
   function cleanStageJwt(key) {
     try {
@@ -374,14 +390,23 @@ async function qualifyExistingArtifacts(head) {
         }
         await exact(prerequisiteState);
         console.log(JSON.stringify({phase,temporarySettings:leasedNames}));
-        const candidateWeb = prerequisiteState.web;
+        phase = 'clean-stage-signed-client-ip-header';
+        let headerWrite = false;
+        trustedIpHeaderStatus = await trustedIpHeaderLease.enable({
+          beforeWrite:() => exact(prerequisiteState),
+          recordWrite:() => { headerWrite = true; },
+        });
+        assert.equal(headerWrite,trustedIpHeaderStatus === 'LEASED');
+        const headerState = headerWrite ? await settingsRollout(prerequisiteState) : prerequisiteState;
+        console.log(JSON.stringify({phase,lease:trustedIpHeaderStatus,versions:versions(headerState)}));
+        const candidateWeb = headerState.web;
         phase = 'reviewed-web-session-source-readback';
         const proof = await attestEdgeSource({management,generations:webGenerations,expected:candidateWeb,checkout:webSource,
           commit:approval.webSession.candidate,slug:'web-session-api',sourceDigest:approval.webSession.sourceGraphSha256});
         confirmedWebDeployment = {projectRef:cleanStagingProject,functionSlug:'web-session-api',sourceCommit:approval.webSession.candidate,
           functionId:reviewedWebFunctionId,servedBundleSha256:candidateWeb.bundleSha256,version:candidateWeb.version,...proof};
         console.log(JSON.stringify({phase,...confirmedWebDeployment}));
-        const beforeOrigin = prerequisiteState;
+        const beforeOrigin = headerState;
         await exact(beforeOrigin);
         phase = 'temporary-preview-origin';
         try { await originLease.enable(); }
@@ -413,6 +438,7 @@ async function qualifyExistingArtifacts(head) {
       restoredState = evidence ? servingState : undefined;
       restoration = await restoreStageRuntimeSettings(originLease,prerequisiteLease,{
         journal:stagingRestorationJournal(head),
+        trustedIpHeaderLease,
         capture:runtime.capture,
         attest:async before => {
           if (restoredState && !isDeepStrictEqual(before,restoredState)) restorationPredecessorDrift = true;
@@ -427,10 +453,12 @@ async function qualifyExistingArtifacts(head) {
   }
   phase = 'served-admin-api-receipt';
   assert.equal(restoration.origin,'RESTORED');
+  assert.equal(restoration.trustedIpHeader,trustedIpHeaderStatus === 'LEASED' ? 'RESTORED' : 'NOT_REQUIRED');
   assert.equal(restoration.prerequisites,leasedNames.length ? 'RESTORED' : 'NOT_REQUIRED');
   assert.equal(restorationPredecessorDrift,false,'Unexpected staged Edge state before restoration.');
   await exact(restoredState);
   return {status:'PASS', operationsHead:head, dashboardSourceSha256:approval.dashboardSourceSha256,originRestoration:restoration.origin,
+    trustedIpHeaderLease:{ status:trustedIpHeaderStatus,restoration:restoration.trustedIpHeader },
     prerequisiteLease:{ names:leasedNames,restoration:restoration.prerequisites },
     functionId:reviewedFunctionId, baselineAdminApiVersion:baseline.version, originLeaseAdminApiVersion:originLeaseState.admin.version,
     restoredAdminApiVersion:restoredState.admin.version,adminApiSourceGraphSha256:confirmedDeployment.sourceDigest,
@@ -462,6 +490,7 @@ async function main() {
     const runtime = runtimeGenerations(management);
     const statuses = await restoreStageRuntimeSettings(stagingOriginLease(head,management),stagingPrerequisiteLease(head,management),{
       capture:runtime.capture,attest:runtime.rollout,journal:stagingRestorationJournal(head),
+      trustedIpHeaderLease:stagingTrustedIpHeaderLease(head,management),
     });
     console.log(JSON.stringify({phase,...statuses}));
   }
