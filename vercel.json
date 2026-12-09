@@ -47,6 +47,7 @@
       "fix/audit-20261208-05-campaign-effects": false,
       "refactor/audit-20261208-06a-business-workspace": false,
       "feat/audit-20261208-04-worker-schedulers": false,
+      "refactor/audit-20261208-06b-marketplace-writer": false,
       "fix/audit-20261208-05-admin-notifications": false
     }
   },
