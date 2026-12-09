@@ -1,0 +1,9 @@
+# Clean-staging Admin BFF identity
+
+The protected Admin qualification reached the staged `web-session-api` and received HTTP 503 before the Admin API ran. The BFF target policy recognized the legacy preview database and production but lacked the separate clean-staging database. The hosted OIDC verifier likewise expected the older Vercel project. The qualified Preview belongs to the separate `econovaria-staging-clean` Vercel project under the Econovaria team. [Protected staging attempt](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48184757875)
+
+The exact clean Supabase origin now selects the exact clean Vercel project's preview identity. The team issuer, audience, owner, RSA signature, session, origin and replay checks continue to apply. Legacy preview, clean preview and production use distinct target and token combinations. The trust policy leaves ordinary Player and Admin UI contracts, database migrations, routes and runtime deployments outside this source change.
+
+The bundled test exercises real RSA verification across all three target and token combinations. It also rejects incorrect provider claims, expired tokens, malformed target URLs and repeated signatures. The protected browser rerun is the runtime gate for signed-in Admin capability evidence under [#1108](https://github.com/kohnerbouchard-star/Student-Profile/pull/1108). The native GitHub `staging` workflow controls exact staged publication separately.
+
+The successor integrates the actual Worker merge `7db117e508929fe52c22fc5bc060a4990cb29fe5` with the same 29-file web-session-api runtime graph as the protected candidate `ef090660d5538a7bd5566e487c01ed8d55130077`. Fresh source qualification covers the combined mainline. The active protected Admin run remains pinned to its reviewed source. [Protected Admin qualification](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/48229459282)

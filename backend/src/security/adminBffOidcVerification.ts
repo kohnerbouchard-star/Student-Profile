@@ -14,13 +14,19 @@ const VERCEL_AUDIENCE = "https://vercel.com/econovaria";
 
 const VERCEL_OWNER_ID = "team_PRsNkw4DHrGsUHl6ikKw2XyJ";
 
-const VERCEL_PROJECT_ID = "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9";
-
 const VERCEL_OWNER_SLUG = "econovaria";
 
-const VERCEL_PROJECT_NAME = "econovaria";
+const VERCEL_PROJECT = {
+  name: "econovaria",
+  id: "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",
+};
 
-export type HostedEnvironment = "production" | "preview";
+const VERCEL_CLEAN_STAGING_PROJECT = {
+  name: "econovaria-staging-clean",
+  id: "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
+};
+
+export type HostedBffTarget = "production" | "preview" | "clean-staging-preview";
 
 interface JwtHeader {
   readonly alg?: unknown;
@@ -59,7 +65,7 @@ let cachedJwks: CachedJwks | null = null;
 
 export async function verifyVercelOidcToken(
   token: string,
-  expectedEnvironment: HostedEnvironment,
+  target: HostedBffTarget,
   nowSeconds: number,
 ): Promise<boolean> {
   if (new TextEncoder().encode(token).byteLength > MAX_OIDC_TOKEN_BYTES) return false;
@@ -98,8 +104,11 @@ export async function verifyVercelOidcToken(
   );
   if (!verified) return false;
 
+  const cleanStaging = target === "clean-staging-preview";
+  const project = cleanStaging ? VERCEL_CLEAN_STAGING_PROJECT : VERCEL_PROJECT;
+  const environment = cleanStaging ? "preview" : target;
   const expectedSubject =
-    `owner:${VERCEL_OWNER_SLUG}:project:${VERCEL_PROJECT_NAME}:environment:${expectedEnvironment}`;
+    `owner:${VERCEL_OWNER_SLUG}:project:${project.name}:environment:${environment}`;
   const audience = Array.isArray(payload.aud)
     ? payload.aud
     : [payload.aud];
@@ -110,8 +119,8 @@ export async function verifyVercelOidcToken(
     audience.some((candidate) => typeof candidate === "string" && candidate === VERCEL_AUDIENCE) &&
     payload.sub === expectedSubject &&
     payload.owner_id === VERCEL_OWNER_ID &&
-    payload.project_id === VERCEL_PROJECT_ID &&
-    payload.environment === expectedEnvironment &&
+    payload.project_id === project.id &&
+    payload.environment === environment &&
     Number.isSafeInteger(exp) && exp > nowSeconds - 30 &&
     (nbf === null || (Number.isSafeInteger(nbf) && nbf <= nowSeconds + 30)) &&
     (iat === null || (Number.isSafeInteger(iat) && iat <= nowSeconds + 60));
