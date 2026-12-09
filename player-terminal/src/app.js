@@ -2,7 +2,7 @@ import { createMessageFriendControls } from "./features/messages/message-friend-
 import { PlayerApi } from "./api/player-api.js";
 import { createResourceFreshnessCoordinator } from "./api/resource-freshness-coordinator.js";
 import { normalizeApiError } from "./api/errors.js";
-import { isRouteEnabled } from "./api/capabilities.js";
+import { isEndpointEnabled, isRouteEnabled } from "./api/capabilities.js";
 import { renderShell } from "./components/layout.js";
 import { renderModal } from "./components/modal.js";
 import { renderConnectionError, renderSkeletonPage } from "./components/ui.js";
@@ -83,7 +83,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus
   });
-  const friendControls = createMessageFriendControls({ mount, api });
+  const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
 
   function selectorForElement(element) {
@@ -160,6 +160,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
 
   function render() {
     const state = store.getState();
+    const capabilities = state.data?.capabilities;
+    friendControls.beforeRender(state.status === "ready" && state.route === "messages"
+      && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
+    isEndpointEnabled(capabilities, "messageThreadCreate"));
     if (state.status === "loading" || state.status === "waiting") {
       mount.innerHTML = initialMarkup(state.status === "waiting" ? "AWAITING EXISTING PLAYER SESSION" : "INITIALIZING PLAYER TERMINAL");
       mount.setAttribute("aria-busy", "true");
@@ -192,6 +196,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     }
     mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
+    friendControls.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
     const appRoot = mount.querySelector(".player-terminal-app-root");
     const shell = mount.querySelector(".player-terminal-shell");

@@ -162,6 +162,10 @@ async function openMessages(session) {
   await route.click();
   await session.page.waitForFunction(() => location.hash === "#messages", undefined, { timeout: 30_000 });
   await session.page.locator(".player-terminal-messages-page").waitFor({ state: "visible", timeout: 30_000 });
+  await session.page.waitForFunction(() => {
+    const surface = document.querySelector(".player-terminal-messages-page");
+    return Boolean(surface && surface.getAttribute("aria-busy") !== "true");
+  }, undefined, { timeout: 60_000 });
   assertNoFailedRequests(`${session.label} Messages route`, requestIndex);
 }
 
@@ -192,12 +196,18 @@ async function refreshMessages(session) {
 async function openThreadCreationForm(page) {
   const form = page.locator('form[data-endpoint="messageThreadCreate"]');
   const details = form.locator("xpath=ancestor::details[1]");
-  if (await details.count()) {
-    const open = await details.evaluate((node) => node.open === true);
-    if (!open) await details.locator("summary").click();
+  // A background render can replace the disclosure while this route settles.
+  // Retry only the disclosure, never a submitted write.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await form.isVisible()) return form;
+    await details.locator("summary").click({ timeout: 5_000 });
+    try {
+      await form.waitFor({ state: "visible", timeout: 2_000 });
+      return form;
+    } catch (error) {
+      if (error?.name !== "TimeoutError" || attempt === 2) throw error;
+    }
   }
-  await form.waitFor({ state: "visible", timeout: 30_000 });
-  return form;
 }
 
 function threadByTitle(page, title) {
@@ -217,6 +227,7 @@ async function friendshipAction(page, operation, interact) {
   }, { timeout: 30_000 });
   const [response] = await Promise.all([pending, interact()]);
   if (!response.ok()) throw new Error(`Connected friendship ${operation} returned ${response.status()}.`);
+  return response;
 }
 
 async function establishFriendship(sender, recipient, recipientFixture) {
@@ -226,7 +237,11 @@ async function establishFriendship(sender, recipient, recipientFixture) {
   const senderDetails = senderPanel.locator("xpath=ancestor::details[1]");
   if (!await senderDetails.evaluate((node) => node.open)) await senderDetails.locator("summary").click();
   await senderPanel.locator('[name="prefix"]').fill(recipientFixture.displayName);
-  await friendshipAction(sender.page, "search", () => senderPanel.getByRole("button", { name: "Search", exact: true }).click());
+  const search = await friendshipAction(sender.page, "search", () => senderPanel.getByRole("button", { name: "Search", exact: true }).click());
+  const data = (await search.json())?.data;
+  if (!data?.canRequest || !data?.people?.some((person) => person.playerId === recipientFixture.playerIdentifier && person.relationship === "none")) {
+    throw new Error(`Connected friend search did not include the eligible fixture (requests allowed: ${data?.canRequest === true}, number of matches: ${data?.people?.length ?? 0}).`);
+  }
   const classmate = senderPanel.locator("li").filter({ hasText: recipientFixture.playerIdentifier });
   await friendshipAction(sender.page, "request", () => classmate.getByRole("button", { name: "Add friend", exact: true }).click());
   const form = await openThreadCreationForm(sender.page);
@@ -245,7 +260,6 @@ async function establishFriendship(sender, recipient, recipientFixture) {
 }
 
 async function createThread(sender, recipient) {
-  await openMessages(sender);
   const message = `Connected mutation message ${Date.now()}`;
   const title = `Connected mutation ${Date.now()}`;
   const form = await openThreadCreationForm(sender.page);

@@ -196,3 +196,41 @@ test("accepting adds a recipient and removal clears it without hiding conversati
   await expect(recipient).toHaveValue("");
   await expect(fixture.locator(".player-terminal-message-log")).toContainText("<img src=x onerror=alert(1)>");
 });
+
+test("Friends search survives a Messages rerender and is cleared on session change", async ({ page }) => {
+  const fixture = await mountMessagingFixture(page);
+  await page.evaluate(async () => {
+    const { createMessageFriendControls } = await import("/src/features/messages/message-friend-controls.js");
+    const mount = document.getElementById("playerMessagingBrowserFixture");
+    const freshMarkup = mount.innerHTML;
+    let session = 1;
+    let resolveSearch;
+    const friendControls = createMessageFriendControls({
+      mount, capture: () => session, current: (ticket) => ticket === session,
+      api: { execute: () => new Promise((resolve) => { resolveSearch = resolve; }) },
+    });
+    globalThis.__rerenderFriendsFixture = (rotate = false) => {
+      if (rotate) session++;
+      friendControls.beforeRender(true);
+      mount.innerHTML = freshMarkup;
+      friendControls.afterRender();
+    };
+    globalThis.__finishFriendsSearch = () => resolveSearch({ result: {
+      canRequest: true, people: [{ name: "Player Two", playerId: "PLAYER-002", relationship: "none", revision: 0 }],
+    } });
+  });
+  const friends = fixture.locator("details").filter({ hasText: "Both players must agree" });
+  await friends.locator("summary").click();
+  await friends.locator('[name="prefix"]').fill("Pl");
+  await friends.getByRole("button", { name: "Search", exact: true }).click();
+  await page.evaluate(() => {
+    globalThis.__rerenderFriendsFixture();
+    globalThis.__finishFriendsSearch();
+  });
+  await expect(friends.getByRole("button", { name: "Add friend", exact: true })).toBeVisible();
+  await page.evaluate(() => globalThis.__rerenderFriendsFixture());
+  await expect(friends.getByRole("button", { name: "Add friend", exact: true })).toBeVisible();
+  await page.evaluate(() => globalThis.__rerenderFriendsFixture(true));
+  await expect(fixture.locator("[data-player-friend-list] li")).toHaveCount(0);
+  await expect(fixture.locator("[data-player-friend-recipient]")).toBeDisabled();
+});
