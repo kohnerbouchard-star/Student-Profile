@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import test from "node:test";
 import scheduler from "../ops/worker-schedulers/economy-workers-v1.json" with { type: "json" };
 import { runEconomyWorkerTick } from "./run-economy-worker-tick.mjs";
+import { createInternalRunnerHeaders } from "./trigger-stock-market-tick.mjs";
 import { authorizeInternalRunnerRequest } from "../backend/src/security/internalRunnerAuth.ts";
 import {
   BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER,
@@ -109,11 +110,12 @@ test("hosted Business signing accepts the fixed project route across the Edge pr
   const project = "https://hyagywlfurjjscsfxhkr.supabase.co";
   const otherProject = "https://aaaaaaaaaaaaaaaaaaaa.supabase.co";
   const edge = "https://edge-runtime.supabase.com";
+  const proxy = "http://forwarded-runtime.invalid";
   const route = "/business-operations-worker";
   const publicUrl = `${project}/functions/v1${route}`;
   const claims = new Set();
   let nonceAttempts = 0;
-  const invoke = (incoming, { configuredProject = project, body, normalize = true } = {}) => runEconomyWorkerTick({
+  const invoke = (incoming, { configuredProject = project, body, normalize = true, signedUrl } = {}) => runEconomyWorkerTick({
     job: "business-operating-periods",
     target: "staging",
     environment,
@@ -121,8 +123,17 @@ test("hosted Business signing accepts the fixed project route across the Edge pr
     nonceFactory: () => nonce,
     fetchImpl: async (url, { method, headers }) => {
       assert.equal(url, publicUrl);
+      const signature = signedUrl ? createInternalRunnerHeaders({
+        runnerName: "business-operations-worker",
+        url: signedUrl,
+        bodyText: "",
+        publishableKey: environment.SUPABASE_PUBLISHABLE_KEY,
+        runnerSecret: environment.STOCK_MARKET_RUNNER_SECRET,
+        timestampSeconds: timestampMs / 1000,
+        nonce,
+      }) : headers;
       const request = new Request(incoming, {
-        method, body, headers: { ...headers, "x-forwarded-host": new URL(project).host },
+        method, body, headers: { ...signature, "x-forwarded-host": "spoofed.invalid" },
       });
       const canonicalSignatureUrl = normalize
         ? businessOperationsWorkerSignatureUrl(request.url, configuredProject)
@@ -152,6 +163,7 @@ test("hosted Business signing accepts the fixed project route across the Edge pr
   });
 
   assert.equal(businessOperationsWorkerSignatureUrl(publicUrl, project), publicUrl);
+  assert.equal(businessOperationsWorkerSignatureUrl(`${proxy}${route}`, project), publicUrl);
   assert.equal(businessOperationsWorkerSignatureUrl(`${origin}/functions/v1${route}`, origin),
     `${origin}/functions/v1${route}`);
   for (const [incoming, options] of [
@@ -161,11 +173,12 @@ test("hosted Business signing accepts the fixed project route across the Edge pr
     [`${edge}${route}/other`, {}],
     [`${edge}${route}?scope=other`, {}],
     [`${edge}${route}`, { body: "{}" }],
-    [`https://edge-runtime.supabase.com.example.com${route}`, {}],
+    [`${proxy}${route}`, { signedUrl: `${proxy}${route}` }],
+    [`${proxy}${route}`, { signedUrl: `${otherProject}/functions/v1${route}` }],
   ]) assert.equal((await invoke(incoming, options)).status, 401);
   assert.equal(nonceAttempts, 0);
 
-  assert.equal((await invoke(`${edge}${route}`)).status, 200);
+  assert.equal((await invoke(`${proxy}${route}`)).status, 200);
   assert.equal((await invoke(`${edge}/functions/v1${route}`)).status, 409);
   assert.equal(claims.size, 1);
   assert.equal(nonceAttempts, 2);

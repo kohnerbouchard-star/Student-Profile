@@ -15,10 +15,11 @@ declare const Deno: {
 export const BUSINESS_OPERATIONS_WORKER_INTERNAL_HEADER =
   "x-business-operations-worker-secret";
 
-const MANAGED_EDGE_ORIGIN = "https://edge-runtime.supabase.com";
 const BUSINESS_WORKER_ROUTE = "/business-operations-worker";
 const BUSINESS_WORKER_PUBLIC_ROUTE = `/functions/v1${BUSINESS_WORKER_ROUTE}`;
 const SUPABASE_PROJECT_ORIGIN = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/;
+const LOCAL_SUPABASE_ORIGIN =
+  /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]|kong)(?::[0-9]{1,5})?\/?$/;
 
 const FORBIDDEN_BROWSER_HEADERS = Object.freeze([
   "authorization",
@@ -49,18 +50,20 @@ export function businessOperationsWorkerSignatureUrl(
   supabaseUrl: string,
 ): string | null {
   const incoming = new URL(requestUrl);
-  if (incoming.origin !== MANAGED_EDGE_ORIGIN) return requestUrl;
-
-  // Supabase forwards hosted requests through a shared runtime origin.
-  // Bind the signature to the fixed public route on the configured project.
   if (
-    incoming.search || incoming.hash ||
+    !["http:", "https:"].includes(incoming.protocol) ||
+    incoming.username || incoming.password || incoming.search ||
+    incoming.hash ||
     (incoming.pathname !== BUSINESS_WORKER_ROUTE &&
-      incoming.pathname !== BUSINESS_WORKER_PUBLIC_ROUTE) ||
-    !SUPABASE_PROJECT_ORIGIN.test(supabaseUrl)
+      incoming.pathname !== BUSINESS_WORKER_PUBLIC_ROUTE)
   ) return null;
 
-  return new URL(BUSINESS_WORKER_PUBLIC_ROUTE, supabaseUrl).href;
+  // Edge ingress may replace the transport host and strip the public prefix.
+  // Use trusted project configuration to recover the URL signed by the caller.
+  if (SUPABASE_PROJECT_ORIGIN.test(supabaseUrl)) {
+    return new URL(BUSINESS_WORKER_PUBLIC_ROUTE, supabaseUrl).href;
+  }
+  return LOCAL_SUPABASE_ORIGIN.test(supabaseUrl) ? requestUrl : null;
 }
 
 export async function handleBusinessOperationsWorkerRequest(
