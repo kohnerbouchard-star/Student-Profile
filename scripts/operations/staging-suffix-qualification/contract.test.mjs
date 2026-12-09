@@ -98,6 +98,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-01-country-snapshots']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-02-crafting-progression']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-03-manufacturing']=false;
+ expected.git.deploymentEnabled['fix/audit-20261208-05-campaign-effects']=false;
  expected.git.deploymentEnabled['feat/player-messaging-friendship-v1']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
@@ -131,6 +132,7 @@ test('frozen staging inputs exclude independently reviewed follow-ons and reject
   ':(exclude,literal)backend/supabase/migrations/20261208003418_record_crafting_claim_progression_v1.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql',
+  ':(exclude,literal)backend/supabase/migrations/20261208005701_reject_unsupported_campaign_effects_v1.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208220400_gate_direct_messaging_on_player_friendship.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208220500_qualify_friendship_game_cleanup.sql']);
  assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));

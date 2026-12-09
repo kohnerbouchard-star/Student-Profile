@@ -79,6 +79,37 @@ Deno.test("Admin World rejects generic or extra manual effect payload fields", a
   assertEquals(calls.length, 0);
 });
 
+Deno.test("Admin World rejects unsupported Campaign effects before it enqueues a mixed transition", async () => {
+  for (const unsupported of [
+    { effectKind: "publish_cutscene", payload: { cutsceneDefinitionId: "cutscene.arrival.v1", audience: "all_players" } },
+    { effectKind: "create_contract", payload: { contractDefinitionId: "contract.arrival.v1", targetLocationIds: ["loc_meridian_harbor"] } },
+    { effectKind: "apply_player_impact", payload: { playerImpactDefinitionId: "impact.arrival.v1", audience: "all_players", magnitudeBasisPoints: 100 } },
+  ]) {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const result = await handleWorldRuntimeAdminOperation(service(calls), {
+      request: jsonRequest("/world/campaign/manual-trigger", {
+        campaignId: CAMPAIGN_ID,
+        completeCampaign: false,
+        effects: [{ effectKind: "publish_news", payload: { newsDefinitionId: "news.arrival.v1", audience: "all_players" } }, unsupported],
+        eventKey: "campaign.arrival.v1",
+        expectedPhase: "arrival",
+        expectedRevision: 0,
+        nextPhase: "opportunity",
+        nextScheduledAt: "2026-07-22T00:00:00.000Z",
+        prerequisiteEventKeys: [],
+        reason: "Teacher approved the reviewed Campaign transition.",
+        requestId: "campaign-test-unsupported-0001",
+      }),
+      gameId: GAME_ID,
+      staffUserId: STAFF_ID,
+      suffix: "/world/campaign/manual-trigger",
+    });
+    assertEquals(result.status, 400);
+    assertEquals(JSON.stringify(result.body).includes("Remove the"), true);
+    assertEquals(calls.length, 0);
+  }
+});
+
 Deno.test("Admin World route state and correction operations preserve public IDs", async () => {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const route = await handleWorldRuntimeAdminOperation(service(calls), {
@@ -129,6 +160,55 @@ Deno.test("Admin World effect recovery is public-ID and audit scoped", async () 
   assertEquals(calls[0]?.name, "recover_campaign_effect_command_v1");
   assertEquals(calls[0]?.args.p_command_public_id, EFFECT_ID);
   assertEquals(calls[0]?.args.p_actor_staff_user_id, STAFF_ID);
+});
+
+Deno.test("Admin World returns actionable rejection from the Campaign recovery authority", async () => {
+  const suffix = `/world/campaign/effects/${EFFECT_ID}/recover`;
+  const result = await handleWorldRuntimeAdminOperation({
+    from: () => { throw new Error("Expected scoped recovery RPC"); },
+    rpc: () => Promise.resolve({ data: null, error: { code: "P0001", message: "CAMPAIGN_EFFECT_UNSUPPORTED:create_contract" } }),
+  }, {
+    request: jsonRequest(suffix, { reason: "Review the failed Campaign Contract effect.", requestId: "effect-recovery-0002" }),
+    gameId: GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix,
+  });
+  assertEquals(result.status, 409);
+  assertEquals(JSON.stringify(result.body).includes("campaign_effect_unsupported"), true);
+  assertEquals(JSON.stringify(result.body).includes("Campaign Contract creation is unavailable"), true);
+});
+
+Deno.test("Admin World projects distinct recovery controls for supported and unsupported Campaign effects", async () => {
+  const base = {
+    status: "failed", attempt_count: 1, game_session_id: GAME_ID, campaign_instance_id: STAFF_ID,
+  };
+  const query = {
+    eq() { return query; },
+    order() { return query; },
+    limit() { return query; },
+    then(resolve: (value: unknown) => unknown) {
+      return Promise.resolve({ error: null, data: [
+        { ...base, public_id: EFFECT_ID, effect_kind: "apply_player_impact", last_error_code: "campaign_effect_unsupported" },
+        { ...base, public_id: `cec_${"d".repeat(32)}`, effect_kind: "publish_news", last_error_code: "temporary_failure" },
+      ] }).then(resolve);
+    },
+  };
+  const suffix = "/world/campaign/effects";
+  const result = await handleWorldRuntimeAdminOperation({
+    from: () => ({ select: () => query }),
+    rpc: () => { throw new Error("Expected a read-only projection"); },
+  }, {
+    request: new Request(`https://example.test/admin-api/games/${GAME_ID}${suffix}`),
+    gameId: GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix,
+  });
+  assertEquals(result.status, 200);
+  const effects = (result.body as { data: { effects: Record<string, unknown>[] } }).data.effects;
+  assertEquals(effects.map((effect) => effect.recovery_available), [false, true]);
+  assertEquals(String(effects[0]?.recovery_unavailable_reason).includes("Campaign Player impacts are unavailable"), true);
+  assertEquals(effects[1]?.recovery_unavailable_reason, null);
+  assertEquals(JSON.stringify(effects).includes(GAME_ID) || JSON.stringify(effects).includes(STAFF_ID), false);
 });
 
 function service(calls: { name: string; args: Record<string, unknown> }[]) {
