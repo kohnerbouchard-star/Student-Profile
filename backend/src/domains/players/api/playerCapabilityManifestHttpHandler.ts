@@ -16,12 +16,14 @@ import {
   buildPlayerCapabilityManifest,
   type PlayerCapabilityManifestResponseBody,
   type PlayerCapabilityManifestRoute,
+  type PlayerCapabilityServingService,
 } from "../contracts/playerCapabilityManifestContracts.ts";
 import { resolveActivePlayerSession } from "./playerSessionHttpHelpers.ts";
 import { resolvePlayerRequestScope } from "./playerRequestScope.ts";
 
 export interface PlayerCapabilityManifestHttpHandlerDependencies {
   readonly createServiceClient: (env: SupabaseEnv) => EdgeSupabaseClient;
+  readonly servingService?: PlayerCapabilityServingService;
   readonly readSupabaseEnv?: typeof readSupabaseEnv;
   readonly hashSessionToken?: (token: string) => Promise<string>;
   readonly resolvePlayerSession?: (
@@ -69,7 +71,9 @@ export async function handlePlayerCapabilityManifestRequest(
     });
 
     return playerCapabilityManifestJsonResponse(
-      buildPlayerCraftingCapabilityResponse(buildPlayerCapabilityManifest()),
+      buildPlayerCraftingCapabilityResponse(
+        buildPlayerCapabilityManifest(dependencies.servingService),
+      ),
     );
   } catch (error) {
     if (error instanceof EdgeActivationError) {

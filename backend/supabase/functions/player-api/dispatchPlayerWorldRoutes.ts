@@ -91,7 +91,7 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
         handlePlayerCapabilityManifestRequest(
           request,
           playerCapabilityManifestRoute,
-          { createServiceClient },
+          { createServiceClient, servingService: "player-api" },
         ),
       { createServiceClient },
     );

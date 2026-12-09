@@ -10,6 +10,7 @@ export type ReviewedPlayerRateLimitEndpointKey =
   | PlayerCapabilityEndpointKey
   | "inventoryRedemption"
   | "businessInputPurchase"
+  | "businessProduction"
   | "businessRetiredHire"
   | "businessStoreWithdrawal";
 

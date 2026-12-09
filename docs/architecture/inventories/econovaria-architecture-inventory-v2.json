@@ -8,16 +8,16 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1673,
+    "sourceFiles": 1675,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
-    "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 208,
+    "browserTransportShimFiles": 27,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 147
+    "capabilityStrings": 148
   },
   "domains": [
     {
@@ -1373,6 +1373,12 @@
         ]
       },
       {
+        "file": "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts",
+        "patterns": [
+          "globalThis.fetch="
+        ]
+      },
+      {
         "file": "backend/supabase/functions/admin-api/common.test.ts",
         "patterns": [
           "globalThis.fetch="
@@ -2331,6 +2337,12 @@
         ]
       },
       {
+        "file": "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
         "file": "backend/supabase/functions/admin-api/accountOperations.test.ts",
         "markers": [
           "legacy"
@@ -3179,6 +3191,12 @@
         "capability": "effect.value",
         "locations": [
           "backend/src/domains/storylines/contracts/storyEffectContracts.ts"
+        ]
+      },
+      {
+        "capability": "eq.active",
+        "locations": [
+          "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts"
         ]
       },
       {
