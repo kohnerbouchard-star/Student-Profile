@@ -1,8 +1,58 @@
 import assert from "node:assert/strict";
 import { readBrowserSource as readFile } from "./lib/browser-module-source.mjs";
 import test from "node:test";
+import { createLoansController } from "../admin/v2/src/routes/loans/LoansController.js";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("Loan notifications open the review queue for the selected class and refresh only after a committed review", async () => {
+  const applicationId = `lna_${"a".repeat(32)}`;
+  const gameId = "synthetic-review-class";
+  const reads = [];
+  const mutations = [];
+  let refreshes = 0;
+  let allowed = false;
+  let resolveReview;
+  const api = {
+    async readLoans(input) { reads.push(input); throw { status: 503 }; },
+    async reviewApplication(input) {
+      mutations.push(input);
+      if (mutations.length > 1) throw { status: 409 };
+      return new Promise(resolve => { resolveReview = resolve; });
+    },
+    upsertProduct() {},
+    restructureLoan() {},
+    serviceLoans() {},
+  };
+  const controller = createLoansController({
+    api,
+    selectedGameId: gameId,
+    hasPermission: () => allowed,
+    onReviewCompleted: () => { refreshes += 1; },
+  });
+  try {
+    assert.equal(controller.openApplicationReviewQueue(applicationId), false);
+    allowed = true;
+    assert.equal(controller.openApplicationReviewQueue([applicationId]), false);
+    assert.equal(controller.openApplicationReviewQueue("/external"), false);
+    assert.equal(controller.openApplicationReviewQueue(applicationId), true);
+    assert.deepEqual(reads, [{ gameId }]);
+    assert.deepEqual(mutations, []);
+
+    const review = controller.reviewApplication({ id: applicationId }, "approve", "Synthetic review");
+    assert.equal(refreshes, 0);
+    resolveReview({ status: "approved" });
+    assert.equal((await review).ok, true);
+    assert.equal(refreshes, 1);
+    assert.equal(mutations[0].gameId, gameId);
+    assert.equal(mutations[0].applicationId, applicationId);
+
+    assert.equal((await controller.reviewApplication({ id: applicationId }, "decline", "Stale review")).ok, false);
+    assert.equal(refreshes, 1);
+  } finally {
+    controller.destroy();
+  }
+});
 
 test("Loans V2 consumes the economy-scoped authoritative supervisory contract", async () => {
   const [navigation, client, controller, route, app] = await Promise.all([

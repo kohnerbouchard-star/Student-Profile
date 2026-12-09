@@ -431,10 +431,16 @@ function assertNoBearerRequests(fixture, runId, label) {
   }
 }
 
+function overviewNotificationPath() {
+  return STATIC_ROOT === REPOSITORY_ROOT
+    ? `/games/${ADMIN_V2_FIXTURE_GAME_ID}/notifications`
+    : "/notifications";
+}
+
 async function assertBffReadBoundary(fixture, runId) {
   const overviewRequests = fixture.requestsFor(runId).filter((request) =>
     request.pathname === "/games"
-      || request.pathname === "/notifications"
+      || request.pathname === overviewNotificationPath()
       || request.pathname.endsWith("/dashboard")
       || request.pathname.endsWith("/store/items")
   );
@@ -444,7 +450,7 @@ async function assertBffReadBoundary(fixture, runId) {
       "/games",
       `/games/${ADMIN_V2_FIXTURE_GAME_ID}/dashboard`,
       `/games/${ADMIN_V2_FIXTURE_GAME_ID}/store/items`,
-      "/notifications",
+      overviewNotificationPath(),
     ].sort(),
   );
   for (const request of overviewRequests) {
@@ -678,7 +684,7 @@ async function verifyWorldMigratedBoundary(page, fixture, runId) {
 function adminDataRequests(fixture, runId) {
   return fixture.requestsFor(runId).filter((request) =>
     request.pathname === "/games"
-      || request.pathname === "/notifications"
+      || request.pathname === overviewNotificationPath()
       || request.pathname.endsWith("/dashboard")
       || request.pathname.endsWith("/store/items")
   );
@@ -1116,14 +1122,6 @@ try {
       await waitForState(runtime.page, "ready");
       await waitForSessionGateRelease(runtime.page);
       await assertMeaningfulOverview(runtime.page, label);
-      if (STATIC_ROOT === REPOSITORY_ROOT && viewport.width === DEFAULT_VIEWPORT.width) {
-        await assertNotificationSurface(runtime.page, {
-          label: "Open notifications, 2 unread",
-          panelText: "Attendance review recommended",
-          drawerText: "Contract submissions ready",
-          count: "2",
-        });
-      }
       await verifyCanonicalNavigationLayout(runtime.page, label, { openMobile: viewport.width <= 760 });
       if (viewport.width === 320 && viewport.height === 568) {
         await verifyShortRail(runtime.page, { openMobile: true });
@@ -1132,6 +1130,18 @@ try {
       evidence.push(path.relative(REPOSITORY_ROOT, destination));
       await assertNoRuntimeErrors(runtime, label);
       await assertBffReadBoundary(fixture, runtime.runId);
+      if (STATIC_ROOT === REPOSITORY_ROOT && viewport.width === DEFAULT_VIEWPORT.width) {
+        const offset = fixture.requestsFor(runtime.runId).length;
+        const refresh = runtime.page.waitForResponse(response => new URL(response.url()).pathname.endsWith(overviewNotificationPath()));
+        await assertNotificationSurface(runtime.page, {
+          label: "Open notifications, 2 notifications",
+          panelText: "Attendance review recommended",
+          drawerText: "Contract submissions ready",
+          count: "2",
+        });
+        await refresh;
+        await assertBffReadBoundary({ requestsFor: () => fixture.requestsFor(runtime.runId).slice(offset) }, runtime.runId);
+      }
       // The historical baseline intentionally retains its original assertions.
       if (STATIC_ROOT === REPOSITORY_ROOT) {
         let requestOffset = fixture.requestsFor(runtime.runId).length;
@@ -1240,7 +1250,7 @@ try {
       const bootstrapIndex = requestPaths.indexOf("/session/bootstrap");
       const firstDataIndex = requestPaths.findIndex((pathname) =>
         pathname === "/games"
-          || pathname === "/notifications"
+          || pathname === overviewNotificationPath()
           || pathname.endsWith("/dashboard")
           || pathname.endsWith("/store/items")
       );
@@ -1481,7 +1491,7 @@ try {
       const overviewRequests = fixture.requestsFor(runtime.runId).filter((request) =>
         request.pathname.endsWith("/dashboard")
           || request.pathname === "/games"
-          || request.pathname === "/notifications"
+          || request.pathname === overviewNotificationPath()
           || request.pathname.endsWith("/store/items")
       );
       assert.equal(overviewRequests.length, 0, "Permission denial still fetched Overview data");

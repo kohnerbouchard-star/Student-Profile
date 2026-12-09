@@ -138,7 +138,7 @@ function overviewResourceSpecs(gameId) {
   return Object.freeze({
     dashboard: () => `/games/${requireGameToken(gameId)}/dashboard`,
     games: () => "/games",
-    notifications: () => "/notifications?scope=admin-console",
+    notifications: () => `/games/${requireGameToken(gameId)}/notifications`,
     store: () => storeCollectionPath(gameId, { includeReadProjection: true }),
   });
 }

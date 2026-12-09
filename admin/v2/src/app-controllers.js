@@ -119,6 +119,7 @@ export function createAppControllers({ transport, selectedGameId, hasPermission,
     selectedGameId,
     hasPermission,
     onChange: () => renderControllerChange("loans"),
+    onReviewCompleted: () => { void overview.refreshNotifications(); },
   });
   const players = createPlayersController({
     api,
