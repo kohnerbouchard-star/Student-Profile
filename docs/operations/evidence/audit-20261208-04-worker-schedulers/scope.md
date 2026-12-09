@@ -16,4 +16,6 @@ Local replay with the existing signer and verifier reproduced the rejection at e
 
 On disposable PostgreSQL, concurrent signed calls initially found a deadlock between a Business period close and standard FX settlement in the same game. PostgreSQL rolled back the Business close and the worker released its claim. The Business repository now repeats that exact leased command once after PostgreSQL returns `40P01`. On the fresh disposable rerun PostgreSQL recorded two Business deadlocks, and both calls recovered within their ticks. A second fresh replay with Campaign's migration recorded an FX deadlock on resume. FX reported a retryable failure and settled exactly once on the next eligible authenticated invocation after lease expiry. Every eligible game recorded one period close, one payroll run and one FX settlement. The paused game stayed untouched until resume and the idle replay left all counts unchanged.
 
+A fresh run with two overdue periods in the paused game recovered one period per signed tick after resume. Both payroll receipts were unique. FX settled once, and a final idle tick left the journal and receipt counts unchanged.
+
 [Exact-head verification](https://github.com/kohnerbouchard-star/Student-Profile/pull/1109/checks) and applicable staged evidence remain required.

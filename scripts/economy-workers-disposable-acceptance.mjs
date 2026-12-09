@@ -115,8 +115,11 @@ where g.id in (${games}) and d.preset_key='standard';
 select public.ensure_business_payroll_clock_v2(game_session_id,id) from public.business_entities
 where game_session_id in (${games});
 update public.business_payroll_clocks set
-  period_started_at=statement_timestamp()-make_interval(secs=>period_duration_seconds),
-  next_due_at=statement_timestamp(),version=version+1
+  period_started_at=statement_timestamp()-make_interval(secs=>period_duration_seconds *
+    case when game_session_id=${sqlLiteral(paused.id)} then 2 else 1 end),
+  next_due_at=statement_timestamp()-make_interval(secs=>period_duration_seconds *
+    case when game_session_id=${sqlLiteral(paused.id)} then 1 else 0 end),
+  version=version+1
 where game_session_id in (${games});
 commit;`);
 
@@ -278,7 +281,22 @@ assert.equal(resumedAfter.payrollRuns, pausedBefore.payrollRuns + 1);
 assert.equal(resumedAfter.fxCloses, 1);
 assert.equal(resumedAfter.fxClaims, 2 + fxSettlementDeadlocks - fxDeadlocksBeforeResume);
 assert.ok(resumedAfter.fxJournalLines >= 2);
-await tickBoth();
+
+const backlog = await tickBoth();
+assert.ok(backlog.every(({ ok }) => ok), JSON.stringify(backlog));
+assert.equal(backlog[0].counts.closedCount, 1);
+assert.equal(backlog[1].counts.appliedCount, 0);
+const afterBacklog = readFacts(paused);
+assert.equal(afterBacklog.businessCloses, 2);
+assert.equal(afterBacklog.payrollRuns, pausedBefore.payrollRuns + 2);
+assert.equal(afterBacklog.fxCloses, 1);
+assert.equal(afterBacklog.fxClaims, resumedAfter.fxClaims);
+assert.equal(afterBacklog.fxJournalLines, resumedAfter.fxJournalLines);
+
+const idle = await tickBoth();
+assert.ok(idle.every(({ ok }) => ok), JSON.stringify(idle));
+assert.equal(idle[0].counts.closedCount, 0);
+assert.equal(idle[1].counts.appliedCount, 0);
 assert.deepEqual(readFacts(active), activeAfter);
-assert.deepEqual(readFacts(paused), resumedAfter);
-console.log(JSON.stringify({ ok: true, transport: "actual caller and authenticated handlers with native PostgREST", initial, held, resumed }));
+assert.deepEqual(readFacts(paused), afterBacklog);
+console.log(JSON.stringify({ ok: true, transport: "actual caller and authenticated handlers with native PostgREST", initial, held, resumed, backlog, idle }));
