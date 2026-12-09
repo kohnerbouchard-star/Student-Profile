@@ -3,7 +3,7 @@
   "authorityId": "econovaria.admin-loan-review-notifications-pr-1118.v1",
   "purpose": "authorize-cross-cutting-player-verification",
   "pullRequestNumber": 1118,
-  "baseRef": "fix/audit-20261208-05-admin-notifications",
+  "baseRef": "main",
   "scopeLock": "exact-path-allowlist",
   "productionDeploymentAllowed": false,
   "productionMutationAllowed": false,
