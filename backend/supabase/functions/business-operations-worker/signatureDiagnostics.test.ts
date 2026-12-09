@@ -84,6 +84,7 @@ Deno.test("Business signature diagnostics observe only the exact clean-staging d
 
     Deno.env.set("DENO_DEPLOYMENT_ID", ENV.DENO_DEPLOYMENT_ID);
     await rejected(`${RUNTIME_URL}?probe=${privateQuery}`);
+    await rejected(new URL("/", RUNTIME_URL).href);
     await rejected(RUNTIME_URL, { [INTERNAL_RUNNER_SIGNATURE_HEADER]: "malformed-signature-fixture" });
     await rejected(RUNTIME_URL, signedShape, privateBody);
     Deno.env.set("SUPABASE_URL", `https://${PROD}.supabase.co`);
@@ -100,6 +101,7 @@ Deno.test("Business signature diagnostics observe only the exact clean-staging d
     };
     assert.deepEqual(logs.map((row) => JSON.parse(row)), [
       { ...base, gate: "canonical_url", hasQuery: true, canonicalTargetMatches: false },
+      { ...base, gate: "canonical_url", path: "root", canonicalTargetMatches: false },
       {
         ...base,
         gate: "header_shape",

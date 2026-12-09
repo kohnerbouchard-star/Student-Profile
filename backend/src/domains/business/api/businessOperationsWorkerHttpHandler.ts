@@ -86,6 +86,7 @@ export function createBusinessWorkerSignatureReporter(input: {
         : request.origin === CLEAN_STAGING_ORIGIN ? "stage_public" : "other";
       const path = request.pathname === BUSINESS_WORKER_ROUTE ? "short"
         : request.pathname === BUSINESS_WORKER_PUBLIC_ROUTE ? "public"
+        : request.pathname === "/" ? "root"
         : request.pathname === `${BUSINESS_WORKER_ROUTE}/` ||
           request.pathname === `${BUSINESS_WORKER_PUBLIC_ROUTE}/` ? "trailing_slash" : "other";
       const configuredProject = input.supabaseUrl === CLEAN_STAGING_ORIGIN ||
