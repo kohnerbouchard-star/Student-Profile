@@ -1,0 +1,27 @@
+{
+  "scope": "protected-clean-staging-messaging-pair-and-purger",
+  "projectRef": "hyagywlfurjjscsfxhkr",
+  "operationsBase": "95fa25a08e0f31a3a615a7b5ecaf66d6f35afe92",
+  "source": "2e44eb1098f2b1549c13743fd0926c4b4398a089",
+  "sourceTree": "c3194c93b8dfe859ab4f7dcb44776f349cb13f25",
+  "purger": {
+    "slug": "game-data-purger",
+    "id": "87eac97e-e790-49b0-8224-7c030a13cfef",
+    "jwtVerification": false,
+    "previousVersion": 15,
+    "previousBundleSha256": "7f3caa9e1a5f7fd05d30964856daa95da4e3251333716b47ae3a09ad1edb4298",
+    "sourceGraphSha256": "9e758f3b4114ea97f544a5b60993b30aadc4fd3f3ba9c26c6a9c3a293a2793fb"
+  },
+  "migrations": [
+    {
+      "file": "20261208220400_gate_direct_messaging_on_player_friendship.sql",
+      "sha256": "08700ec636dab3b9a1ab0477c91d0dbb60432c9e2997024823dccd97d5af1380",
+      "ledgerSha256": "7a6b6da48986efcfbd2f264aa627c186f63e53ff3828e9bb0376a5094fcbc783"
+    },
+    {
+      "file": "20261208220500_qualify_friendship_game_cleanup.sql",
+      "sha256": "67910a998cbff6edb1f44e6fb93049e08dddc32ba30f15d2f5326b36be66a52c",
+      "ledgerSha256": "a97498fdaada4449037cca73197628ecff85b88d285320fb441b1cc221e739b4"
+    }
+  ]
+}
