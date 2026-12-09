@@ -1,6 +1,6 @@
 # Econovaria Complete Program Execution Prompt
 
-Copy this complete prompt into a new ChatGPT or Codex session that has access to the Econovaria repository.
+Copy this prompt for the broader approved program. For the six corrections requested after the 2026-12-08 audit, use the [Audit Remediation Codex Prompt](econovaria-audit-remediation-prompt-v1.md). That bounded prompt and the current completion ledger take priority over historical workstream assumptions. Do not expand a six-task request into the full product roadmap.
 
 ---
 
@@ -77,21 +77,15 @@ Use only these statuses:
 - `PLANNED`
 - `BLOCKED`
 - `RE_AUDIT_REQUIRED`
-- `DEFERRED_BY_OWNER`
-- `REMOVED_BY_OWNER`
-- `NOT_FOUND`
 
-You may not independently mark an item `DEFERRED_BY_OWNER` or `REMOVED_BY_OWNER`.
+Record missing evidence as `RE_AUDIT_REQUIRED` or a concrete `BLOCKED` reason. Owner scope changes must be recorded explicitly; do not invent deferral or removal statuses beyond the current ledger vocabulary.
 
 Code in a local workspace, draft PR, donor branch, preview fixture, documentation-only design, or undeployed migration is not complete.
 
 ## Repository coordination rules
 
-Current program assumptions must be reverified, but the latest known ownership is:
+Inspect current ownership; do not use historical PR numbers as active assignments. The 2026-12-08 source audit found only dependency-update PRs #1100–#1102 open. Retained feature branches still require individual inspection. PRs #158/#163 and donor PRs #141/#143 belong to earlier program records, not a current execution queue.
 
-- PR #158 / `agent/player-backend-reconciliation-v2` owns Backend player reconciliation.
-- PR #163 / `agent/seed-content-foundation-v1` owns seeded-content foundation work.
-- PR #141 and PR #143 are donor/reference work only unless the roadmap and current repository explicitly say otherwise.
 - Do not create a replacement Backend, Player Terminal, Admin, or seed-content branch without proving no active branch owns the capability.
 - Keep pull requests bounded by capability.
 - Synchronize active branches with current `main` before implementation.
@@ -122,134 +116,20 @@ Preserve all of the following:
 
 ## Required implementation order
 
-Follow the roadmap dependency sequence. The immediate program order is:
+Follow the current completion ledger and the product owner's latest scope. The 2026-12-08 corrective order is:
 
-### Phase 0 — Program control
+1. `AUDIT-20261208-01`: fix latest-per-country selection before history limits, with the reproduced omission as a regression.
+2. `AUDIT-20261208-02`: connect one approved committed gameplay outcome to exactly one durable progression award and a real existing skill benefit.
+3. `AUDIT-20261208-03`: connect normal Business manufacturing queue start, leasing and completion through finished goods.
+4. `AUDIT-20261208-04`: inspect hosted callers first, then establish single accountable Business-period and standard-FX scheduler owners.
+5. `AUDIT-20261208-05`: make Campaign support, Admin notification availability and retired API metadata accurate.
+6. `AUDIT-20261208-06`: remove Business routing/HTML composition duplication, then converge bounded transaction and compatibility-dispatch ownership.
 
-- Re-audit `main`, PRs, branches, and deployment authority.
-- Update the roadmap baseline.
-- Confirm one branch owner per capability.
-- Account for donor work.
-- Close or archive superseded work only after useful changes are reconciled.
+Use the [remediation plan](../roadmaps/econovaria-audit-remediation-2026-12-08.md) for exact scope and acceptance and the [current system map](../architecture/econovaria-current-system-map.md) for owners. Work in bounded tranches, preserving release/qualification controls. A missing external caller in a source search is not proof that no hosted schedule exists.
 
-### Phase 1 — Finish Backend PR #158
+The former hard-coded PR #158/#163 phases and Classroom-first Player cutover instructions are superseded as current execution instructions. Normal Admin is v2; normal Player transport uses the current Player API/BFF composition, with Classroom retained as bounded compatibility. Inspect actual configuration and routes before changing transport.
 
-Complete and verify:
-
-- notifications list and mark-read;
-- player logout;
-- capability manifest and version;
-- atomic Contract acceptance;
-- inventory-redemption schema and atomic RPCs;
-- Player redemption request and history;
-- Admin redemption queue and transitions;
-- security and privacy review;
-- database replay and lint;
-- staging and runtime contracts;
-- final verification and merge.
-
-Do not deploy these changes before merge and isolated staging rehearsal.
-
-### Phase 2 — Connect Player Terminal
-
-After the Backend contract is authoritative:
-
-- install the Student-Profile adapter before `PlayerApi` construction;
-- select `/functions/v1/classroom-api`;
-- prohibit `/api/player` fallback in connected Student-Profile mode;
-- validate manifest version and route coverage;
-- connect all beta reads and writes;
-- connect logout;
-- verify connected desktop and mobile behavior;
-- verify preview isolation;
-- verify UUID privacy;
-- verify timeout, offline, 429, expiry, ambiguous-write, and refresh-failure behavior.
-
-### Phase 3 — Close beta gameplay gaps
-
-Complete:
-
-- Contract acceptance;
-- inventory redemption;
-- notification inbox and cutscenes;
-- minimal onboarding;
-- game start, pause, resume, end, archive, and session revoke;
-- emergency economic mutation pause;
-- recovery and degraded states;
-- one complete tutorial Contract chain;
-- one Store purchase/redemption chain;
-- one market trade/portfolio chain;
-- one story event/news/notification chain.
-
-### Phase 4 — Executable seed content
-
-Convert design content into repository-controlled, machine-readable, deterministic content:
-
-- 3,200-instrument library ingestion;
-- bounded active market selection;
-- issuer, exchange, sector, industry, commodity, and benchmark registries;
-- countries, currencies, locations, adjacency, routes, and map verification;
-- ten arrival packages;
-- starting balances, items, Contracts, and recovery paths;
-- Store catalogs;
-- tutorials;
-- campaign events, news, interactions, and notifications;
-- deterministic fixtures;
-- importer;
-- preflight;
-- rollback;
-- reproducible simulations;
-- bounded staging activation.
-
-Do not fabricate prices, financials, coupons, yields, maturities, weights, holdings, scarcity, or starting values without an approved generation and simulation method.
-
-### Phase 5 — Beta security and operations
-
-Complete:
-
-- migration-history reconciliation;
-- live schema and applied-ledger audit;
-- isolated restore comparison;
-- legacy runtime containment or retirement;
-- credential rotation;
-- isolated development, staging, and production;
-- immutable artifact promotion;
-- release manifests;
-- secret scanning, dependency review, SBOM, and provenance;
-- staff access policy;
-- rate limiting;
-- structured logs and monitoring;
-- backup and encrypted off-platform backup;
-- restore rehearsal;
-- RPO/RTO;
-- incident and classroom fallback procedures;
-- load and query-plan review;
-- staging-backed Admin and Player tests.
-
-### Phase 6 — Beta pilot
-
-Run every scenario listed in the roadmap and record evidence.
-
-Do not approve beta while there is an unresolved P0/P1 security, data-integrity, authorization, duplicate-write, migration, recovery, or cross-game isolation defect.
-
-### Full expansion after beta
-
-Continue through every roadmap section:
-
-- Business and employment;
-- Player Marketplace;
-- Crafting;
-- full item effects and equipment;
-- savings, transfers, loans, credit, and business banking;
-- messaging;
-- progression, reputation, and achievements;
-- arrival class system;
-- geography, travel, immigration, and residency;
-- full campaign, relationships, factions, and policy consequences;
-- complete 3,200-instrument multi-asset universe;
-- bonds, ETFs, trusts, indexes, and benchmarks;
-- advanced order lifecycle after reservations are proven;
-- long-term architecture, privacy, and production maturity.
+When the owner authorizes broader program continuation, use the current ledger's dependency order for remaining beta, content, security, operations, pilot and expansion work. Do not resurrect an old queue, invent new scope, or treat retained source/content as deployed completion. Production promotion requires its separate explicit authorization and the existing evidence gates.
 
 ## Research requirements
 
