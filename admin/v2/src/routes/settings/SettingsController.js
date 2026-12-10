@@ -211,6 +211,7 @@ export function createSettingsController({
   }
 
   let state = createAdminDataState();
+  let lastSettledState = state;
   let requestVersion = 0;
   let mutationSequence = 0;
   let destroyed = false;
@@ -262,6 +263,7 @@ export function createSettingsController({
       if (destroyed || version !== requestVersion) return state;
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
     }
+    lastSettledState = state;
     publish();
     return state;
   }
@@ -348,7 +350,10 @@ export function createSettingsController({
     discardChanges: destroyView,
     deactivate() {
       currentView?.deactivate?.();
-      api.cancelSettingsRequest?.();
+      if (api.cancelSettingsRequest?.() === true) {
+        requestVersion += 1;
+        state = lastSettledState.hasResolved ? lastSettledState : createAdminDataState();
+      }
     },
     destroy() {
       destroyed = true;

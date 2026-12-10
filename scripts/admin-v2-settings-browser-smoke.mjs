@@ -107,6 +107,7 @@ async function createRuntime(browser, fixture, {
   staleAfterFirstRead = false,
   twoGames = false,
   holdPatch = false,
+  holdFirstRead = false,
 } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   const runId = randomUUID();
@@ -115,6 +116,8 @@ async function createRuntime(browser, fixture, {
   if (twoGames) session.activeGameSessions.push({ ...session.activeGameSessions[0], id: "10000000-0000-4000-8000-000000000002", name: "Second game" });
   let releasePatch;
   const patchGate = new Promise((resolve) => { releasePatch = resolve; });
+  const readGate = Promise.withResolvers();
+  const heldReadSettled = Promise.withResolvers();
   let settings = fixtureSettings({ longKoreanPreset });
   let getCount = 0;
   const requests = [];
@@ -171,6 +174,17 @@ async function createRuntime(browser, fixture, {
 
     if (method === "GET") {
       getCount += 1;
+      if (holdFirstRead && getCount === 1) {
+        await readGate.promise;
+        try {
+          return await fulfillJson(route, 503, { error: { code: "UPSTREAM_UNAVAILABLE" } });
+        } catch (error) {
+          if (!/closed|cancel|interception/i.test(error.message)) throw error;
+        } finally {
+          heldReadSettled.resolve();
+        }
+        return;
+      }
       if (staleAfterFirstRead && getCount > 1) {
         return fulfillJson(route, 503, {
           error: {
@@ -231,6 +245,10 @@ async function createRuntime(browser, fixture, {
     requests,
     browserErrors,
     releasePatch,
+    releaseFirstRead() {
+      readGate.resolve();
+      return heldReadSettled.promise;
+    },
     async close() { await context.close(); },
   };
 }
@@ -291,6 +309,25 @@ const fixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 
 try {
+  const reentry = await createRuntime(browser, fixture, { viewport: { width: 1024, height: 540 }, holdFirstRead: true });
+  try {
+    await waitForRequestCount(reentry, "GET", 1);
+    await reentry.page.locator('.admin-navigation__link[data-route="overview"]').click();
+    await reentry.page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+    await reentry.page.locator('.admin-navigation__link[data-route="settings"]').click();
+    await waitReady(reentry.page);
+    await reentry.releaseFirstRead();
+    assert.equal(await reentry.page.getByLabel("Price multiplier").inputValue(), "1");
+    assert.deepEqual(reentry.requests.map(({ method, headers }) => [method, headers["x-econovaria-game-id"]]), [
+      ["GET", ADMIN_V2_FIXTURE_GAME_ID], ["GET", ADMIN_V2_FIXTURE_GAME_ID],
+    ]);
+    assertClean(reentry, "Settings re-entry");
+    pass("leaving a held first read reopens Settings with a fresh read");
+  } finally {
+    void reentry.releaseFirstRead();
+    await reentry.close();
+  }
+
   const ready = await createRuntime(browser, fixture);
   try {
     await waitReady(ready.page);

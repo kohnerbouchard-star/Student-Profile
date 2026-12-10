@@ -187,6 +187,53 @@ test("Settings validation enforces authoritative modifier and attendance boundar
   ]));
 });
 
+test("Settings re-arms its first load and ignores the retired response", async () => {
+  const retired = Promise.withResolvers();
+  const requests = [];
+  const api = createSettingsApi({
+    fetchImpl: (_url, { signal }) => {
+      requests.push(signal);
+      return requests.length === 1 ? retired.promise : jsonResponse(readPayload({ priceMultiplier: 1.2 }));
+    },
+  });
+  const controller = createSettingsController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "settings.manage",
+  });
+
+  const firstLoad = controller.load();
+  controller.deactivate();
+  assert.ok(requests[0].aborted);
+  const returnEntry = controller.getState();
+  const reopened = returnEntry.requestVersion === 0 ? await controller.load() : null;
+  retired.resolve(jsonResponse(readPayload({ priceMultiplier: 1.5 })));
+  await firstLoad;
+  assert.equal(returnEntry.requestVersion, 0);
+  assert.equal(requests.length, 2);
+  assert.equal(reopened.status, "ready");
+  assert.equal(controller.getState(), reopened);
+  controller.destroy();
+});
+
+test("Settings keeps the last confirmed view when a canceled refresh rejects", async () => {
+  const retired = Promise.withResolvers();
+  let requests = 0;
+  const api = createSettingsApi({
+    fetchImpl: () => ++requests === 1 ? jsonResponse(readPayload()) : retired.promise,
+  });
+  const controller = createSettingsController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "settings.manage",
+  });
+  const confirmed = await controller.load();
+  const refresh = controller.load();
+  controller.deactivate();
+  retired.resolve(jsonResponse({}, { status: 503 }));
+  await refresh;
+  assert.equal(controller.getState().status, "ready");
+  assert.equal(controller.getState().data, confirmed.data);
+  assert.equal(controller.getState().updatedAt, confirmed.updatedAt);
+  controller.destroy();
+});
+
 test("Settings controller fails closed on permission and retains idempotency across retryable failure", async () => {
   let allowed = false;
   let readCount = 0;
