@@ -16,6 +16,12 @@ function fixture({ status = "pending", onReview = async () => ({ outcome: "commi
     status() { return h.nodes.filter((n) => n.className === "admin-inventory-route__review-status").at(-1); },
   };
 }
+test("Inventory opts into the shared reflow table with the canonical column labels", () => {
+  const { tables } = fixture();
+  assert.equal(tables[0].options.reflow, true);
+  assert.deepEqual(tables[0].options.columns.map(({ label }) => label),
+    ["Player", "Item", "Requested quantity", "State", "Requested", "Actions"]);
+});
 for (const [status, actions] of [["pending", ["approve", "reject"]], ["approved", ["fulfill"]], ["rejected", []], ["fulfilled", []]]) {
   test(`${status} exposes only its existing review actions`, () => {
     const f = fixture({ status });

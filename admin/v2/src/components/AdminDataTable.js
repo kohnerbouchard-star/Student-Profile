@@ -47,20 +47,31 @@ export function AdminDataTable({
   sort,
   onSort,
   emptyState,
+  reflow = false,
 } = {}) {
-  const root = createElement("div", { className: "admin-data-table" });
+  const root = createElement("div", {
+    className: reflow ? "admin-data-table admin-data-table--reflow" : "admin-data-table",
+  });
   const resultStatus = createElement("div", {
     className: "admin-data-table__result-count",
     attrs: { role: "status", "aria-live": "polite" },
   });
   const scroll = createElement("div", {
     className: "admin-data-table__scroll",
-    attrs: { tabindex: "0", role: "region", "aria-label": `${caption}, horizontally scrollable` },
+    attrs: {
+      tabindex: reflow ? null : "0",
+      role: "region",
+      "aria-label": reflow ? caption : `${caption}, horizontally scrollable`,
+    },
   });
-  const table = createElement("table", { className: "admin-data-table__table" });
+  const table = createElement("table", {
+    className: "admin-data-table__table",
+    attrs: { role: reflow ? "table" : null },
+  });
   const captionElement = createElement("caption", { className: "admin-u-visually-hidden", text: caption });
-  const head = createElement("thead");
-  const body = createElement("tbody");
+  // Explicit roles retain table relationships when the opted-in rows change CSS display.
+  const head = createElement("thead", { attrs: { role: reflow ? "rowgroup" : null } });
+  const body = createElement("tbody", { attrs: { role: reflow ? "rowgroup" : null } });
   const status = createElement("div", { className: "admin-data-table__status" });
   let sourceRows = Array.isArray(rows) ? rows : [];
   let localSort = sort || null;
@@ -87,17 +98,23 @@ export function AdminDataTable({
       .map(({ record }) => record);
   }
 
-  function renderHead() {
-    const row = createElement("tr");
+  function renderHead(focusedColumn = null) {
+    const row = createElement("tr", { attrs: { role: reflow ? "row" : null } });
     const current = activeSort();
+    let nextFocus = null;
     columns.forEach((column) => {
       const sortable = canSort(column);
       const direction = current?.key === column.key ? current.direction : null;
       const cell = createElement("th", {
         className: "admin-data-table__heading",
-        dataset: { align: column.align || "start" },
+        dataset: {
+          align: column.align || "start",
+          column: reflow ? column.key : null,
+          sortable: reflow ? sortable : null,
+        },
         attrs: {
           scope: "col",
+          role: reflow ? "columnheader" : null,
           "aria-sort": sortable
             ? (direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none")
             : null,
@@ -120,10 +137,11 @@ export function AdminDataTable({
             onSort(nextSort);
           } else {
             localSort = nextSort;
-            renderHead();
+            renderHead(document.activeElement === button ? column : null);
             renderRows();
           }
         });
+        if (column === focusedColumn) nextFocus = button;
         cell.append(button);
       } else {
         cell.textContent = column.label;
@@ -131,6 +149,7 @@ export function AdminDataTable({
       row.append(cell);
     });
     head.replaceChildren(row);
+    nextFocus?.focus({ preventScroll: true });
   }
 
   function renderRows() {
@@ -139,6 +158,7 @@ export function AdminDataTable({
       const tableRow = createElement("tr", {
         className: "admin-data-table__row",
         dataset: { rowKey: rowKey(record, rowIndex) },
+        attrs: { role: reflow ? "row" : null },
       });
       columns.forEach((column) => {
         const rawValue = record?.[column.key];
@@ -148,8 +168,18 @@ export function AdminDataTable({
         const cell = createElement(column.rowHeader ? "th" : "td", {
           className: "admin-data-table__cell",
           dataset: { align: column.align || "start", column: column.key },
-          attrs: column.rowHeader ? { scope: "row" } : {},
+          attrs: {
+            scope: column.rowHeader ? "row" : null,
+            role: reflow ? (column.rowHeader ? "rowheader" : "cell") : null,
+          },
         });
+        if (reflow) {
+          cell.append(createElement("span", {
+            className: "admin-data-table__reflow-label",
+            attrs: { "aria-hidden": "true" },
+            text: column.label,
+          }));
+        }
         appendContent(cell, normalizeCell(rendered));
         tableRow.append(cell);
       });

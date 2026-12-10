@@ -94,7 +94,7 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--admin-space-1);
-  inline-size: min(23rem, 32vw);
+  max-inline-size: 23rem;
 }
 
 .admin-inventory-route__identity strong,
@@ -111,11 +111,17 @@
   font-size: var(--admin-text-xs);
 }
 
+:where(.admin-inventory-route) .admin-data-table__heading[data-column="status"] {
+  --admin-table-column-size: 7rem;
+}
+
+:where(.admin-inventory-route) .admin-data-table__heading[data-column="actions"] {
+  --admin-table-column-size: 12rem;
+}
+
 .admin-inventory-route__row-actions {
   display: flex;
-  min-inline-size: max-content;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--admin-space-2);
 }
 
@@ -208,74 +214,6 @@
   .admin-inventory-route__controls {
     grid-template-columns: 1fr;
   }
-
-  .admin-inventory-route .admin-data-table__scroll {
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .admin-inventory-route .admin-data-table__table,
-  .admin-inventory-route .admin-data-table__table tbody {
-    display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .admin-inventory-route .admin-data-table__table thead {
-    position: absolute;
-    overflow: hidden;
-    inline-size: 1px;
-    block-size: 1px;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .admin-inventory-route .admin-data-table__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    margin-block-end: var(--admin-space-4);
-    padding: var(--admin-space-4);
-    border: 1px solid var(--admin-color-line);
-    border-block-start: 2px solid var(--admin-color-cyan);
-    background: var(--admin-color-surface-1);
-  }
-
-  .admin-inventory-route .admin-data-table__cell {
-    display: grid;
-    grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1.3fr);
-    gap: var(--admin-space-3);
-    align-items: start;
-    max-inline-size: none;
-    padding: var(--admin-space-3) 0;
-    border-block-end: 1px solid var(--admin-color-line);
-    text-align: start;
-  }
-
-  .admin-inventory-route .admin-data-table__cell::before {
-    content: attr(data-column);
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
-    font-size: var(--admin-text-xs);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .admin-inventory-route .admin-data-table__cell:last-child {
-    border-block-end: 0;
-  }
-
-  .admin-inventory-route__identity,
-  .admin-inventory-route__item {
-    inline-size: 100%;
-  }
-
-  .admin-inventory-route__row-actions {
-    min-inline-size: 0;
-    justify-content: flex-start;
-  }
 }
 
 @media (max-width: 620px) {
@@ -296,18 +234,4 @@
   .admin-inventory-route__review-summary {
     grid-template-columns: 1fr;
   }
-
-  .admin-inventory-route .admin-data-table__cell {
-    grid-template-columns: 1fr;
-    gap: var(--admin-space-1);
-  }
-}
-
-@media (max-width: 900px) {
-  .admin-inventory-route .admin-data-table__cell[data-column="player"]::before { content: "Player"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="item"]::before { content: "Item"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="quantity"]::before { content: "Requested quantity"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="status"]::before { content: "State"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="requestedAt"]::before { content: "Requested"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
 }

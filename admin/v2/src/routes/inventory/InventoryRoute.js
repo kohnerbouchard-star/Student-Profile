@@ -185,6 +185,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
   let activeDialog = null;
   const table = AdminDataTable({
     caption: "Canonical inventory redemption records",
+    reflow: true,
     rowKey: (row) => row.rowKey,
     columns: [
       { key: "player", label: "Player", rowHeader: true, render: (_value, row) => playerCell(row) },
@@ -200,7 +201,6 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
       {
         key: "actions",
         label: "Actions",
-        align: "end",
         render: (_value, row) => reviewActions(row, (selectedRow, action, opener) => {
           activeDialog?.destroy?.();
           activeDialog = reviewDialog({
