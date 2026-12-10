@@ -67,3 +67,9 @@ The final ref check confirmed the same main, production and #1118 heads. #1122 a
 ## Integrated local verification
 
 Runtime and test source is pinned by local commit `f79e6024455c54c59562d58150243e75bb09bc0e` on GitHub main `c4caaef8150196cf58f1c044bfff34b9c06e4b64`. Node 22.23.1 passed `npm test`, `npm run test:admin-v2` (399 cases), the Admin build fixture (nine cases), `npm --prefix player-terminal run verify`, `npm --prefix backend run typecheck:all` (28 Edge roots), and `npm --prefix backend run smoke`. The receipts above identify exact mounted slices, known skips and synthetic data limits. The existing owners retain merge and release qualification. Connected staging and production acceptance remain open.
+
+## Paired layout and data verification
+
+The local runtime and test source at `980a8e711af8c0d9b4714ee35b6492c8dc3f6408` passed `npm test`, `npm run test:admin-v2` (402 cases), the Admin Chromium smoke (36 checks, eight expected legacy cases), `npm --prefix player-terminal run verify`, and backend `typecheck:all` and `smoke`. Focused mounted receipts cover independent Admin notices, Inventory reflow, Player inbox, Store and Crafting, exact Banking, and time presentation on Contracts. These runs use pinned local synthetic fixtures.
+
+The ref check reconfirmed main `c4caaef8150196cf58f1c044bfff34b9c06e4b64`, production `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`, #1118 at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`, #1122 at `48e4db551067dc451dedc1995f3e9e56a81662e0`, and #1124 at `69507c3b26cfb0ab2538b4f7fe702ffa3badf2ca`. Exact Player balances belong to #1129 at `327f28dc870c93b3e70e17f7f20a73898fe709b2`. Its existing runtime is integrated locally as `9d49cc99d3590d46576f29a066dc01fbcdbc2db4`. Draft, package, database, staging and release acceptance remain with the existing tracked owners. [Player balance receipt](../frd-016/player-balances.md) · [Admin notice receipt](../frd-014/admin.md#independent-overview-notification-refresh)

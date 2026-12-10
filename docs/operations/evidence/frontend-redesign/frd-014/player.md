@@ -25,6 +25,6 @@ Source at main is `player-terminal/src/realtime/player-invalidation-controller.j
 
 ## Integration requalification
 
-The exact owner implementation `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190` is now in the local redesign stack as `644617355a3538d4aafa3202e13ec86dca506125`. The current draft #1122 at `e8f0229b05bea6ce5dd394ae6d03874942f5e8aa` has identical Player source to the implementation commit (`git diff --exit-code d0bfd8221 origin/review/1122 -- player-terminal`). The preview and branch-qualification changes stay on the owner draft.
+The exact owner implementation `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190` is now in the local redesign stack as `644617355a3538d4aafa3202e13ec86dca506125`. The checked draft #1122 at `48e4db551067dc451dedc1995f3e9e56a81662e0` has identical Player source to the implementation commit (`git diff --exit-code d0bfd8221 origin/review/1122 -- player-terminal`). The preview and branch-qualification changes stay on the owner draft.
 
 On 10 December, Node 22.23.1 passed `node tests/realtime-freshness.mjs` on the redesign candidate. The locked Player browser suite then passed all 18 desktop and mobile checks with `CI=1 npm run browser -- player-background-freshness.spec.mjs player-banking-freshness.spec.mjs --retries=0`. The initial browser invocation failed at app loading until the harness runtime-config fixtures were restored following `.github/workflows/player-terminal-verify.yml`. The rerun used local loopback fixtures. Hosted release and real selected-class updates remain open.
