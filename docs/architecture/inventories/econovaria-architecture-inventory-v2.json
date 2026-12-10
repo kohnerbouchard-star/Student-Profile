@@ -8,10 +8,10 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1693,
+    "sourceFiles": 1694,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 86,
+    "persistenceOutsideInfrastructure": 87,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
     "compatibilityMarkerFiles": 210,
@@ -834,6 +834,10 @@
       },
       {
         "file": "backend/supabase/functions/stock-market-player-read/index.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/stock-market-player-read/portfolioDecimalTransport.test.ts",
         "layer": "outside-domain"
       },
       {
