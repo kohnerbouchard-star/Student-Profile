@@ -15,7 +15,7 @@ import {
   WORLD_ARRIVAL_CLASS_IDS,
 } from "./WorldManagementApi.js";
 import { WorldManagementRoute } from "./WorldManagementRoute.js";
-import { normalizeWorldManagementReadModel } from "./WorldManagementReadModel.js";
+import { normalizeWorldManagementReadModel, reconcileWorldEffects } from "./WorldManagementReadModel.js";
 
 export { normalizeWorldManagementReadModel } from "./WorldManagementReadModel.js";
 
@@ -67,15 +67,22 @@ export function createWorldManagementController({
   let mutationSequence = 0;
   let destroyed = false;
   let currentView = null;
+  let activeRead = null;
+  let pendingRefresh = null;
   const activeMutations = new Set();
-  const refreshTimers = new Set();
 
   function publish() {
     if (!destroyed) onChange(state);
   }
 
-  async function load() {
+  async function readWorld({ effectsOnly = false, recoveringEffects = false } = {}) {
     if (destroyed || !hasPermission("world.manage")) return state;
+    // A write accepted during a full read must not discard the operator's
+    // broader refresh or let its pre-commit effects response publish.
+    const scoped = effectsOnly && state.hasResolved
+      && (state.status === ADMIN_DATA_STATES.READY || activeRead?.effectsOnly === true);
+    const read = { effectsOnly: scoped, recoveringEffects: recoveringEffects || activeRead?.recoveringEffects === true };
+    activeRead = read;
     worldApi.cancelWorldRequest?.();
     requestVersion += 1;
     const version = requestVersion;
@@ -83,24 +90,39 @@ export function createWorldManagementController({
     publish();
 
     try {
-      const batch = await worldApi.readWorldManagement();
+      const batch = await worldApi.readWorldManagement({ effectsOnly: scoped });
       if (destroyed || version !== requestVersion || batch?.current === false) return state;
-      const entries = Object.values(batch?.panels || {});
-      if (entries.length === 0 || entries.every((entry) => entry?.status === "rejected")) {
+      const entries = scoped ? [batch?.panels?.effects] : Object.values(batch?.panels || {});
+      if (!entries.some((entry) => entry?.status === "fulfilled")) {
         throw entries.find((entry) => entry?.reason)?.reason
           || createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
       }
-      const model = normalizeWorldManagementReadModel(batch);
+      const model = scoped ? reconcileWorldEffects(state.data, batch) : normalizeWorldManagementReadModel(batch);
       state = resolveAdminDataLoad(state, model, {
         empty: model.isEmpty,
         requestVersion: version,
+        ...(scoped ? { updatedAt: state.updatedAt } : {}),
       });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
+    } finally {
+      if (activeRead === read) activeRead = null;
     }
     publish();
     return state;
+  }
+
+  function clearScheduledRefresh() {
+    if (!pendingRefresh) return;
+    clearTimeoutImpl?.(pendingRefresh.timer);
+    pendingRefresh = null;
+  }
+
+  function load() {
+    const recoveringEffects = pendingRefresh?.recoveringEffects === true;
+    clearScheduledRefresh();
+    return readWorld({ recoveringEffects });
   }
 
   function nextRequestId(action) {
@@ -112,12 +134,19 @@ export function createWorldManagementController({
     return `admin.world.${action}.${uuid}.${mutationSequence}`.slice(0, 159);
   }
 
-  function scheduleRefresh() {
+  function scheduleRefresh(effectsOnly) {
+    if (pendingRefresh) {
+      pendingRefresh.effectsOnly &&= effectsOnly;
+      pendingRefresh.recoveringEffects ||= effectsOnly;
+      return;
+    }
+    const work = { effectsOnly, recoveringEffects: effectsOnly };
     const timer = setTimeoutImpl?.(() => {
-      refreshTimers.delete(timer);
-      if (!destroyed) void load();
+      if (pendingRefresh !== work) return;
+      pendingRefresh = null;
+      void readWorld(work);
     }, 0);
-    if (timer !== undefined && timer !== null) refreshTimers.add(timer);
+    if (timer !== undefined && timer !== null) pendingRefresh = Object.assign(work, { timer });
   }
 
   function canMutate() {
@@ -126,7 +155,7 @@ export function createWorldManagementController({
       && state.status === ADMIN_DATA_STATES.READY;
   }
 
-  async function mutate({ action, fingerprint, request, successTitle, successMessage }) {
+  async function mutate({ action, fingerprint, request, successTitle, successMessage, effectsOnly = false }) {
     if (!canMutate()) return invalidMutation("CONFLICT");
     if (activeMutations.has(fingerprint)) return invalidMutation("CONFLICT");
 
@@ -142,7 +171,7 @@ export function createWorldManagementController({
       const result = successfulMutation(await request(requestId));
       if (!destroyed) {
         notify({ tone: "success", title: successTitle, message: successMessage });
-        scheduleRefresh();
+        scheduleRefresh(effectsOnly);
       }
       return { ok: true, result, refreshScheduled: !destroyed };
     } catch (error) {
@@ -206,6 +235,7 @@ export function createWorldManagementController({
       }),
       successTitle: "Effect recovery requested",
       successMessage: "The failed World effect was submitted to the authoritative recovery contract.",
+      effectsOnly: true,
     });
   }
 
@@ -271,10 +301,13 @@ export function createWorldManagementController({
   }
 
   function cancelReadForDeactivation() {
+    // A committed recovery must still reconcile its own selected game's
+    // queue if the operator leaves the route before the response arrives.
+    if (activeRead?.recoveringEffects) return;
     if (worldApi.cancelWorldRequest?.() !== true) return;
+    activeRead = null;
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
       state = createAdminDataState();
       return;
     }
@@ -307,8 +340,7 @@ export function createWorldManagementController({
       destroyed = true;
       requestVersion += 1;
       worldApi.cancelWorldRequest?.();
-      refreshTimers.forEach((timer) => clearTimeoutImpl?.(timer));
-      refreshTimers.clear();
+      clearScheduledRefresh();
       currentView?.destroy?.();
       currentView = null;
       activeMutations.clear();

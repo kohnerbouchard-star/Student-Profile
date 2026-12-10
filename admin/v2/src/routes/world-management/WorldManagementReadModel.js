@@ -330,11 +330,41 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
+function normalizeEffects(data) {
+  return (Array.isArray(data?.effects) ? data.effects : [])
+    .slice(0, 250).map(normalizeEffect).filter(Boolean);
+}
+
+function failedEffects(effects) {
+  return effects.filter((effect) => effect.status === "failed").length;
+}
+
+function emptyWorld(model) {
+  return !model.runtime
+    && model.campaign.campaigns.length === 0
+    && model.effects.length === 0
+    && model.arrivals.length === 0
+    && model.geography.locations.length === 0
+    && model.geography.routes.length === 0
+    && model.travel.journeys.length === 0
+    && model.residency.length === 0;
+}
+
+export function reconcileWorldEffects(current, batch) {
+  const effects = normalizeEffects(panel(batch, "effects"));
+  const model = {
+    ...current,
+    effects,
+    panels: { ...current.panels, effects: panelStatuses(batch).effects },
+    summary: { ...current.summary, failedEffectCount: failedEffects(effects) },
+  };
+  return deepFreeze({ ...model, isEmpty: emptyWorld(model) });
+}
+
 /** Builds the World Management view model while dropping private UUID-backed fields. */
 export function normalizeWorldManagementReadModel(batch) {
   const campaignData = panel(batch, "campaign") || {};
   const historyData = panel(batch, "history") || {};
-  const effectsData = panel(batch, "effects") || {};
   const arrivalsData = panel(batch, "arrivals") || {};
   const geographyData = panel(batch, "geography") || {};
   const travelData = panel(batch, "travel") || {};
@@ -344,8 +374,7 @@ export function normalizeWorldManagementReadModel(batch) {
     .slice(0, 20).map(normalizeCampaign).filter(Boolean);
   const history = (Array.isArray(historyData.history) ? historyData.history : [])
     .slice(0, 250).map(normalizeHistory).filter(Boolean);
-  const effects = (Array.isArray(effectsData.effects) ? effectsData.effects : [])
-    .slice(0, 250).map(normalizeEffect).filter(Boolean);
+  const effects = normalizeEffects(panel(batch, "effects"));
   const arrivals = (Array.isArray(arrivalsData.assignments) ? arrivalsData.assignments : [])
     .slice(0, 250).map(normalizeArrival).filter(Boolean);
   const locations = (Array.isArray(geographyData.locations) ? geographyData.locations : [])
@@ -401,17 +430,10 @@ export function normalizeWorldManagementReadModel(batch) {
         !["completed", "cancelled", "failed"].includes(journey.status.toLowerCase())
       ).length,
       residencyCount: residency.length,
-      failedEffectCount: effects.filter((effect) => effect.status === "failed").length,
+      failedEffectCount: failedEffects(effects),
     }),
   };
-  model.isEmpty = !runtime
-    && campaigns.length === 0
-    && effects.length === 0
-    && arrivals.length === 0
-    && locations.length === 0
-    && routes.length === 0
-    && journeys.length === 0
-    && residency.length === 0;
+  model.isEmpty = emptyWorld(model);
 
   return deepFreeze(model);
 }

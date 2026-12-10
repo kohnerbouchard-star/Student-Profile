@@ -817,18 +817,41 @@ async function verifyWorldMigratedBoundary(page, fixture, runId) {
 async function verifyCompactWorldEffectRecovery(browser, fixture, viewport) {
   const longEffect = "NorthreachRecoveryQueueDispatchAcknowledgementValidationPendingAfterRetry재시도";
   const reason = "현재 교실 캠페인에서 계약 효과를 복구할 수 없습니다. Northreach needs an administrator to review the previous event and its affected class.";
-  const path = `/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects?status=all&limit=100`;
+  const effectId = "cec_00000000000000000000000000000006";
+  const worldPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world`;
+  const effectsPath = worldPath + "/campaign/effects?status=all&limit=100";
+  const recoveryPath = worldPath + `/campaign/effects/${effectId}/recover`;
+  const writes = [];
+  let queued = false;
   const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
     hash: "world-management",
     async configureContext(context) {
-      await context.route(`${fixture.origin}/functions/v1/web-session-api/proxy${path}`, async (route) => {
+      await context.route(`${fixture.origin}${effectsPath}`, async (route) => {
         const response = await route.fetch();
         const json = await response.json();
         const [blocked, recoverable] = json.data.effects;
         blocked.recovery_unavailable_reason = reason;
         json.data.effects.push({ ...recoverable, public_id: "cec_00000000000000000000000000000007", effect_kind: longEffect });
+        if (queued) Object.assign(recoverable, { status: "pending", last_error_code: null, recovery_available: false });
         json.data.summary.failed += 1;
+        if (queued) Object.assign(json.data.summary, { pending: 1, failed: json.data.summary.failed - 1 });
         await route.fulfill({ response, json });
+      });
+      await context.route(`${fixture.origin}${recoveryPath}`, async (route) => {
+        const request = route.request(), headers = await request.allHeaders(), body = request.postDataJSON();
+        assert.equal(request.method(), "POST");
+        assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+        assert.equal(headers.authorization, undefined);
+        assert.deepEqual(Object.keys(body).sort(), ["reason", "requestId"]);
+        assert.match(body.reason, /requested bounded recovery/);
+        assert.match(body.requestId, /^admin\.world\.effect\.recover\.[0-9a-f-]{36}\.1$/u);
+        assert.equal(headers["idempotency-key"], body.requestId);
+        writes.push(request.method());
+        queued = true;
+        await route.fulfill({ json: { data: { operation: "campaign effect recovery", outcome: {
+          recovery_outcome: "recovered", command_id: effectId, command_status: "pending", attempt_count: 1,
+        } } } });
       });
     },
   });
@@ -866,8 +889,31 @@ async function verifyCompactWorldEffectRecovery(browser, fixture, viewport) {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await recover.evaluate((button) => document.activeElement === button), true);
-    const writes = fixture.requestsFor(runtime.runId).filter((request) => request.method !== "GET");
     assert.deepEqual(writes, [], "Dismissing the effect review made a write");
+
+    const reads = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (request.method() === "GET" && url.pathname.startsWith(worldPath + "/")) {
+        reads.push(url.pathname + url.search);
+      }
+    });
+    const configuration = page.locator("#world-configuration");
+    const previousConfig = await configuration.textContent();
+    const publishNews = effects.getByRole("row", { name: /Publish News/i });
+    await publishNews.getByRole("button", { name: "Recover", exact: true }).click();
+    await confirm.click();
+    await publishNews.getByText("Pending", { exact: true }).waitFor();
+    assert.deepEqual(writes, ["POST"]);
+    assert.deepEqual(reads.splice(0), [effectsPath], "Committed recovery should reconcile only the effects queue");
+    assert.equal(await configuration.textContent(), previousConfig);
+
+    const resources = ["/campaign", "/campaign/history?limit=100", "/campaign/effects?status=all&limit=100",
+      "/arrival-classes?limit=100", "/geography", "/travel?limit=100", "/residency?limit=100"];
+    const fullRefresh = Promise.all(resources.map((resource) => page.waitForResponse(`${fixture.origin}${worldPath}${resource}`)));
+    await page.locator('.admin-page-frame__actions [data-world-action="refresh"]').click();
+    for (const response of await fullRefresh) assert.equal(response.status(), 200);
+    assert.deepEqual(reads.sort(), resources.map((resource) => worldPath + resource).sort(), "Explicit Refresh should reread all World resources");
     await assertNoDocumentHorizontalOverflow(page, "compact World effect recovery");
     await assertNoRuntimeErrors(runtime, "compact World effect recovery");
   } finally {

@@ -30,7 +30,7 @@ export function createWorldManagementApi({
   let activeController = null;
   const inFlightMutations = new Map();
 
-  async function readWorldManagement({ signal, timeoutMs: requestTimeoutMs } = {}) {
+  async function readWorldManagement({ signal, timeoutMs: requestTimeoutMs, effectsOnly = false } = {}) {
     activeRequestVersion += 1;
     const requestVersion = activeRequestVersion;
     activeController?.abort();
@@ -42,7 +42,8 @@ export function createWorldManagementApi({
     const requestTimeout = normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs));
 
     try {
-      const entries = await Promise.all(WORLD_MANAGEMENT_RESOURCE_KEYS.map(async (key) => [
+      const resources = effectsOnly ? ["effects"] : WORLD_MANAGEMENT_RESOURCE_KEYS;
+      const entries = await Promise.all(resources.map(async (key) => [
         key,
         await settlePanel(
           transport,

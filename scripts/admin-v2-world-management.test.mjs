@@ -415,7 +415,7 @@ test("World model treats an uninitialized authoritative runtime as empty", () =>
   assert.equal(model.currencies.length, 0);
 });
 
-function controllerApi(readImpl) {
+function controllerApi(readImpl, effectImpl = async () => ({ data: { operation: "effect" } })) {
   const calls = {
     read: 0,
     campaign: 0,
@@ -426,13 +426,13 @@ function controllerApi(readImpl) {
   return {
     calls,
     api: {
-      async readWorldManagement() {
+      async readWorldManagement(options) {
         calls.read += 1;
-        return readImpl(calls.read);
+        return readImpl(calls.read, options);
       },
       cancelWorldRequest() { return false; },
       async controlCampaign() { calls.campaign += 1; return { data: { operation: "campaign" } }; },
-      async recoverEffect() { calls.effect += 1; return { data: { operation: "effect" } }; },
+      async recoverEffect() { calls.effect += 1; return effectImpl(); },
       async correctArrivalClass() { calls.arrival += 1; return { data: { operation: "arrival" } }; },
       async updateRouteState() { calls.route += 1; return { data: { operation: "route" } }; },
     },
@@ -523,6 +523,105 @@ test("World controller rejects unsupported Arrival Class corrections without mut
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "VALIDATION_FAILED");
   assert.equal(fixture.calls.arrival, 0);
+  controller.destroy();
+});
+
+function pendingEffectPanel(batch) {
+  return fulfilled({ effects: batch.panels.effects.value.data.effects.map((effect) => ({
+    ...effect, status: "pending", last_error_code: null, recovery_available: false,
+  })) });
+}
+
+test("Committed World recovery reconciles only effects and preserves the full snapshot's freshness", async () => {
+  const batch = populatedWorldBatch(), scopes = [];
+  const response = Promise.withResolvers(), settled = Promise.withResolvers();
+  let queuedRefresh;
+  const { api, calls } = controllerApi((count, { effectsOnly }) => {
+    scopes.push(effectsOnly);
+    return count === 1 ? batch : response.promise;
+  });
+  const controller = createWorldManagementController({
+    api, selectedGameId: GAME_ID, hasPermission: () => true,
+    setTimeoutImpl(callback) { queuedRefresh = callback; return 1; },
+    onChange(state) {
+      if (state.data?.effects[0]?.status === "pending") settled.resolve(state);
+    },
+  });
+  const initial = await controller.load();
+  assert.equal((await controller.recoverEffect(initial.data.effects[0])).ok, true);
+  queuedRefresh();
+  assert.deepEqual(scopes, [false, true]);
+  assert.equal(controller.getState().status, "refreshing");
+  controller.deactivate();
+  response.resolve({ panels: { effects: pendingEffectPanel(batch) } });
+  const current = await settled.promise;
+  assert.equal(calls.effect, 1);
+  assert.equal(current.status, "ready");
+  assert.equal(current.updatedAt, initial.updatedAt);
+  assert.equal(current.data.campaign, initial.data.campaign);
+  assert.equal(current.data.runtime, initial.data.runtime);
+  assert.equal(current.data.panels.geography, initial.data.panels.geography);
+  assert.equal(current.data.summary.failedEffectCount, 0);
+  assert.deepEqual(Object.keys(current.data.panels), WORLD_MANAGEMENT_RESOURCE_KEYS);
+  controller.destroy();
+});
+
+test("An unavailable effects reread keeps the previous World snapshot stale", async () => {
+  const batch = populatedWorldBatch(), settled = Promise.withResolvers();
+  let queuedRefresh;
+  const reason = createAdminErrorEnvelope({ code: "SERVICE_UNAVAILABLE", retryable: true });
+  const { api, calls } = controllerApi((count) => count === 1 ? batch : {
+    panels: { effects: { status: "rejected", reason } },
+  });
+  const controller = createWorldManagementController({
+    api, selectedGameId: GAME_ID, hasPermission: () => true,
+    setTimeoutImpl(callback) { queuedRefresh = callback; return 1; },
+    onChange(state) {
+      if (state.status === "stale") settled.resolve(state);
+    },
+  });
+  const initial = await controller.load();
+  assert.equal((await controller.recoverEffect(initial.data.effects[0])).ok, true);
+  queuedRefresh();
+  const stale = await settled.promise;
+  assert.equal(stale.data, initial.data);
+  assert.equal(stale.updatedAt, initial.updatedAt);
+  assert.equal(stale.error, reason);
+  assert.equal((await controller.recoverEffect(stale.data.effects[0])).ok, false);
+  assert.equal(calls.effect, 1);
+  controller.destroy();
+});
+
+test("A committed recovery retires a held older Refresh without dropping the full read scope", async () => {
+  const batch = populatedWorldBatch(), scopes = [];
+  const command = Promise.withResolvers(), held = Promise.withResolvers(), settled = Promise.withResolvers();
+  let queuedRefresh;
+  const { api, calls } = controllerApi((count, { effectsOnly }) => {
+    scopes.push(effectsOnly);
+    if (count === 1) return batch;
+    if (count === 2) return held.promise;
+    return { panels: { ...batch.panels, effects: pendingEffectPanel(batch) } };
+  }, () => command.promise);
+  const controller = createWorldManagementController({
+    api, selectedGameId: GAME_ID, hasPermission: () => true,
+    setTimeoutImpl(callback) { queuedRefresh = callback; return 1; },
+    onChange(state) {
+      if (state.data?.effects[0]?.status === "pending") settled.resolve(state);
+    },
+  });
+  const initial = await controller.load();
+  const write = controller.recoverEffect(initial.data.effects[0]);
+  const olderRefresh = controller.load();
+  command.resolve({ data: { operation: "effect" } });
+  assert.equal((await write).ok, true);
+  queuedRefresh();
+  const current = await settled.promise;
+  held.resolve(batch);
+  await olderRefresh;
+  assert.equal(calls.effect, 1);
+  assert.deepEqual(scopes, [false, false, false]);
+  assert.equal(controller.getState(), current);
+  assert.deepEqual(Object.keys(current.data.panels), WORLD_MANAGEMENT_RESOURCE_KEYS);
   controller.destroy();
 });
 
