@@ -338,6 +338,47 @@ test("Marketplace controller enforces marketplace.moderate before reads or mutat
   controller.destroy();
 });
 
+for (const outcome of ["success", "failure"]) {
+  test(`Marketplace controller retires a held initial ${outcome} when moderation is reopened`, async () => {
+    const retired = Promise.withResolvers();
+    const current = Promise.withResolvers();
+    const requests = [];
+    const api = createMarketplaceApiClient({
+      fetchImpl: (_url, { signal }) => {
+        requests.push(signal);
+        return requests.length === 1 ? retired.promise : current.promise;
+      },
+    });
+    const published = [];
+    const controller = createMarketplaceController({
+      api,
+      selectedGameId: GAME_ID,
+      hasPermission: (permission) => permission === "marketplace.moderate",
+      onChange: (state) => published.push(state),
+    });
+
+    const oldLoad = controller.load();
+    controller.deactivate();
+    assert.equal(requests[0].aborted, true);
+    assert.equal(controller.getState().requestVersion, 0);
+    const newLoad = controller.load();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].aborted, false);
+    current.resolve(jsonResponse({ data: snapshot() }));
+    const returnedState = await newLoad;
+    assert.equal(returnedState.status, "ready");
+    assert.equal(returnedState.data.listings[0].id, LISTING_A);
+
+    retired.resolve(outcome === "success"
+      ? jsonResponse({ data: snapshot({ listings: [], disputes: [] }) })
+      : jsonResponse({}, { status: 503 }));
+    await oldLoad;
+    assert.equal(published.length, 3, `retired ${outcome} republished the route`);
+    assert.equal(controller.getState(), returnedState, `retired ${outcome} replaced the current snapshot`);
+    controller.destroy();
+  });
+}
+
 test("Marketplace controller commits only supported listing, dispute, and policy mutations", async () => {
   const calls = [];
   const api = {

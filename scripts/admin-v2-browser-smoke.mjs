@@ -542,6 +542,59 @@ async function verifyInventoryReadOwnership(browser, fixture) {
   }
 }
 
+async function verifyMarketplaceReadOwnership(browser, fixture) {
+  const path = `/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/marketplace`;
+  const releaseFirst = Promise.withResolvers();
+  const firstSettled = Promise.withResolvers();
+  const requests = [];
+  const listingTitle = "Current class listing 현재 학급 상품";
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", SHORT_DESKTOP_VIEWPORT, {
+    hash: "marketplace",
+    async configureContext(context) {
+      await context.route(`**${path}`, async (route) => {
+        requests.push(route.request());
+        if (requests.length === 1) {
+          await releaseFirst.promise;
+          try {
+            await route.fulfill({ status: 503, json: { error: { code: "REQUEST_FAILED" } } });
+          } catch (error) {
+            if (!/closed|cancel|interception/i.test(error.message)) throw error;
+          } finally {
+            firstSettled.resolve();
+          }
+          return;
+        }
+        await route.fulfill({ json: { data: {
+          policy: {}, reservations: [], orders: [], disputes: [], audit: [], postings: [],
+          listings: [{ id: `lst_${"a".repeat(32)}`, itemId: listingTitle, status: "active", version: 1 }],
+        } } });
+      });
+    },
+  });
+  try {
+    const { page } = runtime;
+    const held = requests[0] || await page.waitForRequest((request) => new URL(request.url()).pathname.endsWith(path));
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await page.getByRole("heading", { name: "Overview", level: 1, exact: true }).waitFor();
+    await page.locator('.admin-navigation__link[data-route="marketplace"]').click();
+    const marketplace = page.locator('.admin-route-boundary[data-route="marketplace"]');
+    const currentListing = marketplace.getByText(listingTitle, { exact: true });
+    await currentListing.waitFor();
+    releaseFirst.resolve();
+    await firstSettled.promise;
+    assert.equal(await currentListing.count(), 1);
+    assert.equal(await marketplace.getByText(/showing the last successful marketplace snapshot/i).count(), 0);
+    assert.deepEqual(requests.map((request) => request.method()), ["GET", "GET"]);
+    const expectedAbort = `GET ${held.url()} net::ERR_ABORTED`;
+    const failedRequests = runtime.failedRequests.filter((entry) => entry !== expectedAbort);
+    assert.ok(runtime.failedRequests.length - failedRequests.length <= 1);
+    await assertNoRuntimeErrors({ ...runtime, failedRequests }, "Marketplace scoped read ownership");
+  } finally {
+    releaseFirst.resolve();
+    await runtime.close();
+  }
+}
+
 async function verifyShortRail(page, { openMobile = false } = {}) {
   if (openMobile) {
     const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
@@ -1198,6 +1251,8 @@ try {
   if (STATIC_ROOT === REPOSITORY_ROOT) {
     await verifyInventoryReadOwnership(browser, fixture);
     checks.push({ scenario: "inventory-scoped-read-ownership", viewport: "1024x540", status: "passed" });
+    await verifyMarketplaceReadOwnership(browser, fixture);
+    checks.push({ scenario: "marketplace-scoped-read-ownership", viewport: "1024x540", status: "passed" });
   }
 
   for (const viewport of VIEWPORTS) {

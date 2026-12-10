@@ -223,7 +223,7 @@ export function createMarketplaceController({
     if (api.cancelMarketplaceRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
+      // Re-arm the shell's first-load gate while keeping retired reads distinct.
       state = createAdminDataState();
       return;
     }
