@@ -10,7 +10,6 @@ import { normalizeAdminError } from "../core/error-envelope.js";
 const ADMIN_OVERVIEW_RESOURCE_KEYS = Object.freeze([
   "dashboard",
   "games",
-  "notifications",
   "store",
 ]);
 const ADMIN_MARKET_RESOURCE_KEYS = Object.freeze([

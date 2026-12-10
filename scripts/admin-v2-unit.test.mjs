@@ -38,6 +38,7 @@ import {
   resolveAdminRouteBoundary,
 } from "../admin/v2/src/core/route-boundary.js";
 import { ADMIN_ICON_NAMES } from "../admin/v2/src/components/AdminIcon.js";
+import { createOverviewController } from "../admin/v2/src/routes/overview/OverviewController.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const OTHER_INTERNAL_ID = "20000000-0000-4000-8000-000000000002";
@@ -651,7 +652,7 @@ test("Overview keeps only canonical public loan-review action identifiers", () =
   assert.ok(model.notifications.slice(1).every((row) => !row.applicationId));
 });
 
-test("Overview API client performs the four read-only scoped requests through /api/admin", async () => {
+test("Overview and its separate notifications reader use the same read-only Admin BFF", async () => {
   const calls = [];
   const rawLeak = "SELECT secret FROM auth.users WITH service_role";
   const fetchImpl = async (url, options) => {
@@ -669,9 +670,12 @@ test("Overview API client performs the four read-only scoped requests through /a
     return jsonResponse({ data: {}, error: null, meta: {} });
   };
   const client = createAdminApiClient({ fetchImpl, timeoutMs: 1_000 });
-  const result = await client.readOverview({ gameId: GAME_ID });
+  const [result, notifications] = await Promise.all([
+    client.readOverview({ gameId: GAME_ID }),
+    client.readOverviewNotifications({ gameId: GAME_ID }),
+  ]);
 
-  assert.deepEqual(ADMIN_OVERVIEW_RESOURCE_KEYS, ["dashboard", "games", "notifications", "store"]);
+  assert.deepEqual(ADMIN_OVERVIEW_RESOURCE_KEYS, ["dashboard", "games", "store"]);
   assert.equal(result.requestVersion, 1);
   assert.equal(result.current, true);
   assert.deepEqual(
@@ -679,8 +683,8 @@ test("Overview API client performs the four read-only scoped requests through /a
     [
       `/api/admin/games/${GAME_ID}/dashboard`,
       "/api/admin/games",
-      `/api/admin/games/${GAME_ID}/notifications`,
       `/api/admin/games/${GAME_ID}/store/items?include=stock,prices,purchaseStats`,
+      `/api/admin/games/${GAME_ID}/notifications`,
     ],
   );
   for (const call of calls) {
@@ -704,6 +708,87 @@ test("Overview API client performs the four read-only scoped requests through /a
   assert.equal(invalid.panels.store.status, "rejected");
   assert.equal(invalid.panels.store.reason.code, "GAME_CONTEXT_REQUIRED");
   assert.equal(invalid.panels.games.status, "fulfilled");
-  assert.equal(invalid.panels.notifications.status, "rejected");
-  assert.equal(invalid.panels.notifications.reason.code, "GAME_CONTEXT_REQUIRED");
+  assert.equal(result.panels.notifications, undefined);
+  assert.equal(notifications.status, "fulfilled");
+  const invalidNotifications = await client.readOverviewNotifications({ gameId: "../../another-game" });
+  assert.equal(invalidNotifications.status, "rejected");
+  assert.equal(invalidNotifications.reason.code, "GAME_CONTEXT_REQUIRED");
+});
+
+test("Overview publishes notifications ahead of Dashboard and fences reads started before loan review", async () => {
+  const dashboard = Promise.withResolvers();
+  const requests = [];
+  const counts = [];
+  const controller = createOverviewController({
+    api: {
+      getRequestVersion: () => 0,
+      readOverview: () => dashboard.promise,
+      cancelOverviewRequest() {},
+      readOverviewNotifications({ gameId, signal }) {
+        assert.equal(gameId, GAME_ID);
+        const pending = Promise.withResolvers();
+        requests.push({ ...pending, signal });
+        return pending.promise;
+      },
+    },
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "game.read",
+    onNotificationsChange: (model) => counts.push(model?.notificationCount ?? null),
+  });
+  const notice = (count) => fulfilled({
+    data: { implementationStatus: "available", notificationCount: count, notifications: [] },
+  });
+
+  const overview = controller.load();
+  const first = controller.refreshNotifications();
+  assert.equal(controller.refreshNotifications(), first);
+  assert.equal(requests.length, 1);
+  requests[0].resolve(notice(2));
+  const existing = await first;
+  assert.deepEqual(counts, [2]);
+  assert.equal(controller.getState().status, ADMIN_DATA_STATES.INITIAL_LOADING);
+
+  const old = controller.refreshNotifications();
+  const reviewed = controller.refreshNotifications({ afterMutation: true });
+  assert.equal(requests[1].signal.aborted, true);
+  assert.equal(controller.refreshNotifications(), reviewed);
+  requests[2].resolve(notice(1));
+  const updated = await reviewed;
+  requests[1].resolve(notice(9));
+  await old;
+  assert.deepEqual(counts, [2, 1]);
+
+  const same = controller.refreshNotifications();
+  requests[3].resolve(notice(1));
+  assert.equal((await same).data, updated.data);
+  assert.deepEqual(counts, [2, 1]);
+  assert.notEqual(existing.data, updated.data);
+
+  const outage = controller.refreshNotifications();
+  requests[4].resolve(fulfilled({ data: { implementationStatus: "unavailable" } }));
+  const stale = await outage;
+  assert.equal(stale.status, ADMIN_DATA_STATES.STALE);
+  assert.equal(stale.error.retryable, true);
+  assert.equal(stale.data, updated.data);
+
+  dashboard.resolve({ current: true, requestVersion: 1, panels: {
+    dashboard: { status: "rejected", reason: normalizeAdminError({ status: 503 }) },
+  } });
+  await overview;
+  assert.equal(controller.getState().status, ADMIN_DATA_STATES.FAILED);
+  assert.deepEqual(counts, [2, 1]);
+
+  const denied = controller.refreshNotifications();
+  requests[5].resolve({ status: "rejected", reason: normalizeAdminError({ status: 403 }) });
+  const locked = await denied;
+  assert.equal(locked.error.code, "PERMISSION_DENIED");
+  assert.equal(locked.data, null);
+  assert.deepEqual(counts, [2, 1, null]);
+
+  const ending = controller.refreshNotifications();
+  controller.destroy();
+  assert.equal(requests[6].signal.aborted, true);
+  requests[6].resolve(notice(4));
+  await ending;
+  assert.deepEqual(counts, [2, 1, null]);
 });

@@ -1,6 +1,6 @@
 import { createGameLifecycleController } from "./GameLifecycleController.js";
 import { GameLifecyclePanel } from "./GameLifecyclePanel.js";
-import { normalizeOverviewReadModel } from "../../api/overview-read-model.js";
+import { normalizeOverviewNotifications, normalizeOverviewReadModel } from "../../api/overview-read-model.js";
 import {
   beginAdminDataLoad,
   createAdminDataState,
@@ -18,9 +18,17 @@ export function createOverviewController({
   hasPermission = () => false,
   onChange = () => {},
   onResolved = () => {},
+  onNotificationsChange = () => {},
 } = {}) {
-  if (!api?.readOverview) throw new TypeError("Overview API is unavailable.");
+  if (!api?.readOverview || !api.readOverviewNotifications) throw new TypeError("Overview API is unavailable.");
   let state = createAdminDataState();
+  let notificationState = createAdminDataState();
+  if (!hasPermission("game.read")) {
+    notificationState = rejectAdminDataLoad(notificationState, createAdminErrorEnvelope({ code: "PERMISSION_DENIED" }));
+  }
+  let notificationRequest = null;
+  let notificationDrawerView = null;
+  let overviewView = null;
   let destroyed = false;
   let lifecycleView = null;
   const lifecycle = createGameLifecycleController({
@@ -41,6 +49,7 @@ export function createOverviewController({
 
   async function loadOverview() {
     if (destroyed || !hasPermission("game.read")) return;
+    void refreshNotifications();
     const requestedVersion = api.getRequestVersion() + 1;
     state = beginAdminDataLoad(state, { requestVersion: requestedVersion });
     publish();
@@ -49,6 +58,7 @@ export function createOverviewController({
     try {
       result = await api.readOverview({ gameId: selectedGameId });
     } catch (error) {
+      if (destroyed || requestedVersion !== state.requestVersion) return;
       state = rejectAdminDataLoad(state, normalizeAdminError(error), { requestVersion: requestedVersion });
       publish();
       return;
@@ -66,7 +76,7 @@ export function createOverviewController({
       return;
     }
 
-    const model = normalizeOverviewReadModel(result);
+    const model = normalizeOverviewReadModel(result, { includeNotificationsInEmpty: false });
     const data = Object.freeze({ model, panels: result.panels });
     state = resolveAdminDataLoad(state, data, {
       empty: model.isEmpty,
@@ -76,29 +86,97 @@ export function createOverviewController({
     publish();
   }
 
+  function publishNotifications(nextState) {
+    const previous = notificationState;
+    notificationState = nextState;
+    notificationDrawerView?.update(nextState);
+    overviewView?.updateNotifications(nextState);
+    const previousModel = previous.data;
+    const model = nextState.data;
+    if (previousModel?.notificationCount !== model?.notificationCount
+      || previousModel?.notificationImplementationStatus !== model?.notificationImplementationStatus) {
+      onNotificationsChange(model);
+    }
+  }
+
+  function refreshNotifications({ afterMutation = false } = {}) {
+    if (destroyed || !hasPermission("game.read")) return Promise.resolve(notificationState);
+    if (notificationRequest && !afterMutation) return notificationRequest.promise;
+    notificationRequest?.controller.abort();
+
+    const request = { controller: new AbortController() };
+    const requestVersion = notificationState.requestVersion + 1;
+    notificationRequest = request;
+    publishNotifications(beginAdminDataLoad(notificationState, { requestVersion }));
+    request.promise = loadNotifications(request, requestVersion);
+    return request.promise;
+  }
+
+  async function loadNotifications(request, requestVersion) {
+    try {
+      const result = await api.readOverviewNotifications({
+        gameId: selectedGameId,
+        signal: request.controller.signal,
+      });
+      if (destroyed || notificationRequest !== request) return notificationState;
+      if (result.status === "rejected") throw result.reason;
+
+      const model = normalizeOverviewNotifications(result.value);
+      if (model.notifications === null && model.notificationImplementationStatus !== "not_configured") {
+        throw createAdminErrorEnvelope({ code: "SERVICE_UNAVAILABLE", retryable: true });
+      }
+      const unchanged = JSON.stringify(model) === JSON.stringify(notificationState.data);
+      publishNotifications(resolveAdminDataLoad(notificationState, unchanged ? notificationState.data : model, {
+        empty: model.notifications?.length === 0,
+        requestVersion,
+      }));
+    } catch (cause) {
+      if (destroyed || notificationRequest !== request) return notificationState;
+      const error = normalizeAdminError(cause);
+      const accessLost = ["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED"].includes(error.code);
+      publishNotifications(rejectAdminDataLoad(accessLost ? createAdminDataState() : notificationState, error, {
+        requestVersion,
+      }));
+    } finally {
+      if (notificationRequest === request) notificationRequest = null;
+    }
+    return notificationState;
+  }
+
   return Object.freeze({
     getState: () => state,
     load,
-    refreshNotifications: loadOverview,
+    refreshNotifications,
     render({ onOpenLegacy, onReviewLoan } = {}) {
       if (!lifecycleView) lifecycleView = GameLifecyclePanel({ controller: lifecycle, hasPermission });
       lifecycleView.setGameName(state.data?.model?.game?.name);
-      return OverviewRoute({
+      overviewView = OverviewRoute({
         lifecyclePanel: lifecycleView.element,
         state,
+        notificationState,
+        onRefreshNotifications: refreshNotifications,
         hasPermission,
         onOpenLegacy,
         onRefresh: load,
         onReviewLoan,
       });
+      return overviewView;
     },
-    deactivate() { lifecycleView?.deactivate(); },
+    deactivate() {
+      overviewView = null;
+      lifecycleView?.deactivate();
+    },
     renderNotifications({ onReviewLoan } = {}) {
-      return OverviewNotifications({ data: state.data, onRetry: loadOverview, onReviewLoan });
+      notificationDrawerView = OverviewNotifications({ state: notificationState, onRetry: refreshNotifications, onReviewLoan });
+      return notificationDrawerView.element;
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      notificationRequest?.controller.abort();
+      notificationRequest = null;
+      notificationDrawerView = null;
+      overviewView = null;
       lifecycleView?.destroy();
       lifecycle.destroy();
       api.cancelOverviewRequest();
