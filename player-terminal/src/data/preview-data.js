@@ -328,9 +328,9 @@ export const previewData = Object.freeze({
       { title: "Maintain 80+ business reputation", detail: "74 current", progress: 92, icon: "business" }
     ],
     skills: [
-      { id: "skill-1", category: "Market", name: "Analytical Discipline", description: "Reduces simulated order fees on eligible trades.", cost: 2, icon: "chart", unlocked: false },
-      { id: "skill-2", category: "Business", name: "Lean Operations", description: "Improves the output estimate for standard production runs.", cost: 3, icon: "factory", unlocked: false },
-      { id: "skill-3", category: "Contracts", name: "Clear Submission", description: "Adds an expanded checklist to contract submissions.", cost: 1, icon: "contracts", unlocked: true }
+      { id: "skl_market_literacy_v1", category: "Markets", name: "Market Literacy", description: "Gameplay benefit unavailable.", cost: 1, icon: "chart", unlocked: false, benefitAvailable: false },
+      { id: "skl_workshop_basics_v1", category: "Production", name: "Workshop Basics", description: "Unlocks Crafting material-planning guidance.", cost: 1, minimumLevel: 2, icon: "wrench", unlocked: false, benefitAvailable: true },
+      { id: "skl_enterprise_basics_v1", category: "Enterprise", name: "Enterprise Basics", description: "Gameplay benefit unavailable.", cost: 1, icon: "business", unlocked: true, benefitAvailable: false }
     ],
     achievements: [
       { id: "ach-1", name: "First Enterprise", description: "Register and operate a player-owned company.", progressText: "Completed Jul 12", complete: true, claimable: true },
@@ -338,9 +338,7 @@ export const previewData = Object.freeze({
       { id: "ach-3", name: "Creditworthy", description: "Maintain an on-time loan payment rate of 100% for four cycles.", progressText: "Completed Jul 15", complete: true, claimable: false }
     ],
     licenses: [
-      { name: "Commercial Operator License", issuer: "Eldoran Commerce Authority", description: "Permits player business operations and supplier contracts.", icon: "business", status: "Active" },
-      { name: "Tier II Workshop Permit", issuer: "Crescent Bay Fabrication Guild", description: "Permits equipment and consumable crafting recipes.", icon: "crafting", status: "Active" },
-      { name: "Advanced Market Access", issuer: "Aurora Exchange", description: "Requires Level 8 and Trading reputation of 75.", icon: "market", status: "Locked" }
+      { name: "Enterprise Basics", issuer: "Econovaria Progression Office", description: "Previously unlocked. Gameplay benefit unavailable.", icon: "certificate", status: "Benefit unavailable" }
     ]
   },
   notifications: [

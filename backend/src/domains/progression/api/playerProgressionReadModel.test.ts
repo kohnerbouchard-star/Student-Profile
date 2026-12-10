@@ -35,12 +35,13 @@ const valid = {
     track: "markets",
     tier: 1,
     name: "Market Literacy",
-    description: "Learn.",
+    description: "Gameplay benefit unavailable.",
     cost: 1,
     minimumLevel: 2,
     prerequisiteSkillId: null,
     capability: "progression.markets.literacy",
     effectBasisPoints: 100,
+    benefitAvailable: false,
     unlocked: true,
     unlockId: `pun_${"a".repeat(32)}`,
     icon: "chart",
@@ -63,8 +64,8 @@ const valid = {
     id: `pun_${"a".repeat(32)}`,
     name: "Market Literacy",
     issuer: "Econovaria Progression Office",
-    description: "Learn.",
-    status: "Active",
+    description: "Previously unlocked. Gameplay benefit unavailable.",
+    status: "Benefit unavailable",
     capability: "progression.markets.literacy",
     icon: "certificate",
   }],
@@ -80,6 +81,9 @@ Deno.test("Player Progression self read preserves private achievement and hidden
     (result.achievements as Array<{ claimable: boolean }>)[0].claimable,
     true,
   );
+  assertEquals((result.skills as Array<{ unlocked: boolean }>)[0].unlocked, true);
+  assertEquals((result.skills as Array<{ benefitAvailable: boolean }>)[0].benefitAvailable, false);
+  assertEquals((result.licenses as Array<{ status: string }>)[0].status, "Benefit unavailable");
   assertNoUuid(JSON.stringify(result));
 });
 
@@ -116,6 +120,10 @@ Deno.test("Player Progression self read rejects unexpected top-level and nested 
     {
       ...valid,
       reputation: [{ ...valid.reputation[0], idempotencyKey: "secret" }],
+    },
+    {
+      ...valid,
+      skills: [{ ...valid.skills[0], benefitAvailable: "true" }],
     },
   ]) assertInvalid(candidate);
 });
