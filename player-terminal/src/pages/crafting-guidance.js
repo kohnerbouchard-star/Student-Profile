@@ -17,6 +17,19 @@ function requirementList(label, values) {
   return names.length ? `<p><strong>${label}:</strong> ${names.map(escapeHtml).join(", ")}</p>` : "";
 }
 
+function renderWorkshopMaterialPlan(plan) {
+  if (!Number.isSafeInteger(plan?.craftsCovered) || plan.craftsCovered < 0 || !Array.isArray(plan.limitingMaterials)) {
+    return "";
+  }
+  const limitingMaterials = plan.limitingMaterials.filter((name) => typeof name === "string" && name.trim());
+  if (limitingMaterials.length === 0) return "";
+
+  const crafts = plan.craftsCovered === 1 ? "1 individual craft" : `${formatNumber(plan.craftsCovered)} individual crafts`;
+  return `<h3>Workshop Basics material plan</h3>
+    <p>Available stock covers ${crafts} using the default materials. The server checks the actual job quantity and requirements when you start.</p>
+    <p>Materials limiting this plan include ${limitingMaterials.map(escapeHtml).join(", ")}.</p>`;
+}
+
 export function renderCraftingGuidance(recipe) {
   const ingredients = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
   const availability = ingredients.map(ingredientAvailability);
@@ -39,6 +52,7 @@ export function renderCraftingGuidance(recipe) {
     ${requirementList("Required tools", recipe.requiredTools)}
     ${requirementList("Required entitlements", recipe.requiredEntitlements)}
     ${missing ? `<p>Check current offers for the missing materials. Availability and price are confirmed in each market.</p><div class="player-terminal-heading-actions"><button type="button" class="player-terminal-secondary-button" data-route="store">Browse Store</button><button type="button" class="player-terminal-secondary-button" data-route="marketplace">Browse Marketplace</button></div>` : ""}
+    ${renderWorkshopMaterialPlan(recipe.materialPlan)}
     <h3>After production</h3>
     <p>Claim a completed job from the production queue to receive its output.</p>
     ${equipment ? "<p>Equipment appears in this workshop. Review its allowed slot before equipping it.</p>" : ""}

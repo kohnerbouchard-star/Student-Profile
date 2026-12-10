@@ -12,20 +12,15 @@ const NOW = "2026-07-18T02:00:00.000Z";
 
 Deno.test("Supabase world repository scopes countries to authenticated game snapshots", async () => {
   const client = scriptedClient({
-    country_economic_snapshots: [ok([
-      snapshot(PROFILE, GAME, 2),
-      snapshot(PROFILE, GAME, 1),
-      snapshot(OTHER_PROFILE, GAME, 1),
+    country_profiles: [ok([
+      country(PROFILE, "NRC", "Northreach", GAME, 2),
+      country(OTHER_PROFILE, "SLV", "Silverreach", GAME, 1),
     ])],
     player_country_assignments: [ok({
       game_session_id: GAME,
       player_id: PLAYER,
       country_profile_id: PROFILE,
     })],
-    country_profiles: [ok([
-      profile(PROFILE, "NRC", "Northreach"),
-      profile(OTHER_PROFILE, "SLV", "Silverreach"),
-    ])],
   });
 
   const result = await new SupabasePlayerWorldReadRepository(client as never).readCountries({
@@ -37,9 +32,13 @@ Deno.test("Supabase world repository scopes countries to authenticated game snap
   assertEquals(result.countries.map((item) => item.countryCode), ["NRC", "SLV"]);
   assertEquals(result.countries[0]?.snapshot.sequence, 2);
   assertEquals(result.playerCountryProfileUuid, PROFILE);
-  assertCall(client.calls, "country_economic_snapshots", "eq", ["game_session_id", GAME]);
   assertCall(client.calls, "country_profiles", "eq", ["status", "active"]);
-  assertCall(client.calls, "country_profiles", "in", ["id", [PROFILE, OTHER_PROFILE]]);
+  assertCall(client.calls, "country_profiles", "eq", ["latest_snapshot.game_session_id", GAME]);
+  assertCall(client.calls, "country_profiles", "lte", ["latest_snapshot.effective_at", NOW]);
+  const snapshotRelation = { ascending: false, referencedTable: "latest_snapshot" };
+  assertCall(client.calls, "country_profiles", "order", ["effective_at", snapshotRelation]);
+  assertCall(client.calls, "country_profiles", "order", ["snapshot_sequence", snapshotRelation]);
+  assertCall(client.calls, "country_profiles", "limit", [1, { referencedTable: "latest_snapshot" }]);
   assertCall(client.calls, "player_country_assignments", "eq", ["player_id", PLAYER]);
 });
 
@@ -92,7 +91,7 @@ Deno.test("world news query is game-scoped, public, active, ordered, and cursor-
 
 Deno.test("cross-game rows fail closed and unsafe media is removed", async () => {
   const crossGame = scriptedClient({
-    country_economic_snapshots: [ok([snapshot(PROFILE, OTHER_GAME, 1)])],
+    country_profiles: [ok([country(PROFILE, "NRC", "Northreach", OTHER_GAME, 1)])],
     player_country_assignments: [ok(null)],
   });
   await assertRejects(() => new SupabasePlayerWorldReadRepository(crossGame as never).readCountries({
@@ -121,8 +120,7 @@ Deno.test("cross-game rows fail closed and unsafe media is removed", async () =>
 
 Deno.test("REF031 shared reference preserves distinct game snapshots and Player assignments", async () => {
   const client = scriptedClient({
-    country_economic_snapshots: [ok([snapshot(PROFILE, GAME, 2)]), ok([snapshot(PROFILE, OTHER_GAME, 9)])],
-    country_profiles: [ok([profile(PROFILE, "NRC", "Northreach")]), ok([profile(PROFILE, "NRC", "Northreach")])],
+    country_profiles: [ok([country(PROFILE, "NRC", "Northreach", GAME, 2)]), ok([country(PROFILE, "NRC", "Northreach", OTHER_GAME, 9)])],
     player_country_assignments: [ok({ game_session_id: GAME, player_id: PLAYER, country_profile_id: PROFILE }), ok(null)],
   });
   const repository = new SupabasePlayerWorldReadRepository(client as never);
@@ -132,19 +130,20 @@ Deno.test("REF031 shared reference preserves distinct game snapshots and Player 
   assertEquals([first.countries[0]?.snapshot.sequence, second.countries[0]?.snapshot.sequence], [2, 9]);
   assertEquals([first.playerCountryProfileUuid, second.playerCountryProfileUuid], [PROFILE, null]);
   assertEquals(client.calls.filter(call => call.name === "select").map(call => call.table), [
-    "country_economic_snapshots", "country_profiles", "player_country_assignments",
-    "country_economic_snapshots", "country_profiles", "player_country_assignments",
+    "country_profiles", "player_country_assignments",
+    "country_profiles", "player_country_assignments",
   ]);
   for (const game of [GAME, OTHER_GAME]) {
-    assertCall(client.calls, "country_economic_snapshots", "eq", ["game_session_id", game]);
+    assertCall(client.calls, "country_profiles", "eq", ["latest_snapshot.game_session_id", game]);
     assertCall(client.calls, "player_country_assignments", "eq", ["game_session_id", game]);
   }
   assertCall(client.calls, "player_country_assignments", "eq", ["player_id", OTHER_PLAYER]);
-  assertCall(client.calls, "country_profiles", "select", ["id,country_code,country_name,capital_name,currency_code,status,metadata"]);
+  const selection = client.calls.find(call => call.table === "country_profiles" && call.name === "select")?.args[0];
+  if (typeof selection !== "string" || !selection.startsWith(
+    "id,country_code,country_name,capital_name,currency_code,status,metadata,latest_snapshot:country_economic_snapshots!inner(",
+  )) throw new Error("Expected the active profile projection with an inner snapshot embed.");
   assertCall(client.calls, "country_profiles", "order", ["country_name", { ascending: true }]);
   assertCall(client.calls, "country_profiles", "limit", [51]);
-  assertCall(client.calls, "country_economic_snapshots", "lte", ["effective_at", NOW]);
-  assertCall(client.calls, "country_economic_snapshots", "limit", [500]);
 });
 
 Deno.test("REF031 missing reference skips detail snapshot and retains assignment", async () => {
@@ -160,13 +159,13 @@ Deno.test("REF031 missing reference skips detail snapshot and retains assignment
   assertCall(client.calls, "country_profiles", "limit", [1]);
 });
 
-Deno.test("REF031 empty history avoids reference query and empty news stays scoped", async () => {
-  const client = scriptedClient({ country_economic_snapshots: [ok([])], player_country_assignments: [ok(null)], stock_market_events: [ok([])] });
+Deno.test("REF031 empty inner embed returns no country and empty news stays scoped", async () => {
+  const client = scriptedClient({ country_profiles: [ok([])], player_country_assignments: [ok(null)], stock_market_events: [ok([])] });
   const repository = new SupabasePlayerWorldReadRepository(client as never);
   const countries = await repository.readCountries({ gameId: GAME, playerUuid: PLAYER, effectiveAt: NOW });
   assertEquals(countries.countries, []);
   assertEquals(await repository.readNews({ gameId: GAME, limit: 5, category: null, cursor: null }), { gameId: GAME, news: [] });
-  assertEquals(client.calls.filter(call => call.name === "select").map(call => call.table), ["country_economic_snapshots", "player_country_assignments", "stock_market_events"]);
+  assertEquals(client.calls.filter(call => call.name === "select").map(call => call.table), ["country_profiles", "player_country_assignments", "stock_market_events"]);
   assertCall(client.calls, "stock_market_events", "eq", ["game_session_id", GAME]);
 });
 
@@ -183,9 +182,29 @@ for (const code of ["42P01", "XX000"]) {
 }
 
 Deno.test("REF031 reference collection still rejects an oversized result", async () => {
-  const client = scriptedClient({ country_economic_snapshots: [ok([snapshot(PROFILE, GAME, 1)])],
-    player_country_assignments: [ok(null)], country_profiles: [ok(Array.from({ length: 51 }, () => profile(PROFILE, "NRC", "Northreach")))] });
+  const client = scriptedClient({
+    player_country_assignments: [ok(null)],
+    country_profiles: [ok(Array.from({ length: 51 }, (_, index) => country(
+      `00000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`, `CT${index}`, `Country ${index}`, GAME, 1,
+    )))],
+  });
   await assertRejects(() => new SupabasePlayerWorldReadRepository(client as never).readCountries({ gameId: GAME, playerUuid: PLAYER, effectiveAt: NOW }));
+});
+
+Deno.test("country collection fails closed on a malformed or out-of-scope embedded snapshot", async () => {
+  const reference = profile(PROFILE, "NRC", "Northreach");
+  const eligible = snapshot(PROFILE, GAME, 1);
+  for (const latest_snapshot of [
+    [],
+    [eligible, eligible],
+    [snapshot(OTHER_PROFILE, GAME, 1)],
+    [{ ...eligible, effective_at: "2026-07-19T02:00:00.000Z" }],
+  ]) {
+    const client = scriptedClient({ country_profiles: [ok([{ ...reference, latest_snapshot }])], player_country_assignments: [ok(null)] });
+    await assertRejects(() => new SupabasePlayerWorldReadRepository(client as never).readCountries({
+      gameId: GAME, playerUuid: PLAYER, effectiveAt: NOW,
+    }));
+  }
 });
 
 interface Call { readonly table: string; readonly name: string; readonly args: readonly unknown[] }
@@ -212,8 +231,8 @@ function query(table: string, queues: Map<string, ReturnType<typeof ok>[]>, call
     in(column: string, value: readonly unknown[]) { calls.push({ table, name: "in", args: [column, value] }); return builder; },
     lte(column: string, value: unknown) { calls.push({ table, name: "lte", args: [column, value] }); return builder; },
     or(value: string) { calls.push({ table, name: "or", args: [value] }); return builder; },
-    order(column: string, options?: { readonly ascending?: boolean }) { calls.push({ table, name: "order", args: [column, options] }); return builder; },
-    limit(value: number) { calls.push({ table, name: "limit", args: [value] }); return builder; },
+    order(column: string, options?: { readonly ascending?: boolean; readonly referencedTable?: string }) { calls.push({ table, name: "order", args: [column, options] }); return builder; },
+    limit(value: number, options?: { readonly referencedTable?: string }) { calls.push({ table, name: "limit", args: options ? [value, options] : [value] }); return builder; },
     maybeSingle() { calls.push({ table, name: "maybeSingle", args: [] }); return Promise.resolve(next(table, queues)); },
     then<TResult1 = unknown, TResult2 = never>(
       fulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null,
@@ -241,6 +260,10 @@ function profile(id: string, code: string, name: string) {
     status: "active",
     metadata: { flagUrl: `/assets/flags/${code.toLowerCase()}.svg`, mapRegion: code.toLowerCase(), mapColor: "#123456" },
   };
+}
+
+function country(id: string, code: string, name: string, gameId: string, sequence: number) {
+  return { ...profile(id, code, name), latest_snapshot: [snapshot(id, gameId, sequence)] };
 }
 
 function snapshot(countryProfileId: string, gameSessionId: string, sequence: number) {

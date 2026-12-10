@@ -357,7 +357,7 @@ function assertPublicReceipt(result, game, replayed) {
 
 resetFixture();
 verifyBusinessPlayerLoop();
-verifyBusinessPlayerManufacturing({ game: gameOne, runSql });
+verifyBusinessPlayerManufacturing({ game: gameOne, secondGame: gameTwo, runSql });
 logProof("clean two-game PostgreSQL fixture seeded");
 
 const security = runJson(`select jsonb_build_object(

@@ -2,7 +2,7 @@ import type {
   CampaignEventDefinition,
   CampaignPhase,
 } from "../contracts/campaignRuntimeContracts.ts";
-import { CampaignRuntimeError } from "../contracts/campaignRuntimeContracts.ts";
+import { CampaignRuntimeError, unsupportedCampaignEffect } from "../contracts/campaignRuntimeContracts.ts";
 
 export const CAMPAIGN_PROGRESS_PHASES = Object.freeze([
   "arrival",
@@ -190,6 +190,16 @@ function validateEvent(
     new Set(event.prerequisites).size !== event.prerequisites.length
   ) {
     throw invalid(`Campaign event for ${phase} is invalid.`);
+  }
+  for (const effect of event.effects) {
+    const unsupported = unsupportedCampaignEffect(effect?.kind);
+    if (unsupported) {
+      throw new CampaignRuntimeError(
+        "campaign_effect_unsupported",
+        `${event.eventKey}: ${unsupported.reason}`,
+        false,
+      );
+    }
   }
 }
 

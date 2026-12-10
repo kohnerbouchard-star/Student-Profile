@@ -7,6 +7,7 @@ import { SOCIAL_CAPABILITY_ENDPOINTS } from "./playerSocialCapabilityEndpoints.t
 
 export const PLAYER_CAPABILITY_SCHEMA_VERSION = 1 as const;
 export const PLAYER_CAPABILITY_MANIFEST_VERSION = "2026-08-31.2" as const;
+const PLAYER_CAPABILITY_SERVICE = "classroom-api" as const;
 
 export const PLAYER_ROUTE_CAPABILITY_KEYS = [
   "dashboard",
@@ -129,7 +130,6 @@ export type PlayerCapabilityEndpointKey =
   | "businessCandidateHire"
   | "businessPrice"
   | "businessProductCreate"
-  | "businessProduction"
   | "businessManufacturingJobs"
   | "businessManufacturingStart"
   | "businessEquipmentInstall"
@@ -164,6 +164,7 @@ export type PlayerCapabilityEndpointKey =
   | "messages"
   | "messageThread"
   | "messagePolicy"
+  | "messageFriends"
   | "messageSearch"
   | "messageThreadCreate"
   | "messageSend"
@@ -188,6 +189,7 @@ export type PlayerCapabilityEndpointKey =
   | "worldRuntime";
 
 export type PlayerCapabilityHttpMethod = "DELETE" | "GET" | "POST" | "PUT";
+export type PlayerCapabilityServingService = typeof PLAYER_CAPABILITY_SERVICE | "player-api";
 
 export interface PlayerCapabilityEndpointOperation {
   readonly method: PlayerCapabilityHttpMethod;
@@ -204,7 +206,9 @@ export interface PlayerCapabilityEndpointDescriptor {
 export interface PlayerCapabilityManifest {
   readonly schemaVersion: typeof PLAYER_CAPABILITY_SCHEMA_VERSION;
   readonly manifestVersion: typeof PLAYER_CAPABILITY_MANIFEST_VERSION;
-  readonly service: "classroom-api";
+  // The v1 service identifier is retained for clients that validate it.
+  readonly service: typeof PLAYER_CAPABILITY_SERVICE;
+  readonly servingService: PlayerCapabilityServingService;
   readonly capabilities: {
     readonly routes: Readonly<Record<PlayerRouteCapabilityKey, boolean>>;
     readonly actions: Readonly<Record<PlayerActionCapabilityKey, boolean>>;
@@ -230,7 +234,9 @@ const REVIEWED_ENDPOINTS: readonly PlayerCapabilityEndpointDescriptor[] = [
   ...SOCIAL_CAPABILITY_ENDPOINTS,
 ] as const;
 
-export function buildPlayerCapabilityManifest(): PlayerCapabilityManifest {
+export function buildPlayerCapabilityManifest(
+  servingService: PlayerCapabilityServingService = PLAYER_CAPABILITY_SERVICE,
+): PlayerCapabilityManifest {
   const routeCapabilities = new Set(
     REVIEWED_ENDPOINTS.flatMap((descriptor) =>
       descriptor.routeCapabilities ?? []
@@ -245,7 +251,8 @@ export function buildPlayerCapabilityManifest(): PlayerCapabilityManifest {
   return Object.freeze({
     schemaVersion: PLAYER_CAPABILITY_SCHEMA_VERSION,
     manifestVersion: PLAYER_CAPABILITY_MANIFEST_VERSION,
-    service: "classroom-api",
+    service: PLAYER_CAPABILITY_SERVICE,
+    servingService,
     capabilities: Object.freeze({
       routes: capabilityFlags(PLAYER_ROUTE_CAPABILITY_KEYS, routeCapabilities),
       actions: capabilityFlags(

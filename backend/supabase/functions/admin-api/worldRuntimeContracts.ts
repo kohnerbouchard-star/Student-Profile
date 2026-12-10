@@ -1,3 +1,5 @@
+import { SUPPORTED_CAMPAIGN_EFFECT_KINDS } from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
+
 export interface OperationResult {
   readonly handled: boolean;
   readonly status?: number;
@@ -83,14 +85,7 @@ export const CLASS_IDS = [
   "trader",
 ] as const;
 
-export const EFFECT_KINDS = [
-  "publish_news",
-  "create_contract",
-  "notify_players",
-  "apply_market_shock",
-  "set_store_scarcity",
-  "set_route_state",
-] as const;
+export const EFFECT_KINDS = SUPPORTED_CAMPAIGN_EFFECT_KINDS;
 
 
 export function adaptWorldRuntimeAdminService(

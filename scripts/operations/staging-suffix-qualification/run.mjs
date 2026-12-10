@@ -86,14 +86,25 @@ export function verifyNoOpControls(evidence){
  assert.equal(evidence.schedulerBefore.launchActiveJobs,'off','NO_OP_SCHEDULER_NOT_FENCED');
 }
 // Pin the complete reviewed directory, including paths, modes and every blob.
-export const REVIEWED_MIGRATIONS_TREE = '143dbb64a41a7346141eab7530b25b9b20d2e289';
+export const REVIEWED_MIGRATIONS_TREE = '439c2405671c2ee0c7dec5e074445ee482519ec7';
+const replayOnlyFiles = [
+  'backend/supabase/migrations/20261208003418_record_crafting_claim_progression_v1.sql',
+  'backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql',
+  'backend/supabase/migrations/20261208032433_repair_manufacturing_resource_release_events_v2.sql',
+  'backend/supabase/migrations/20261208005701_reject_unsupported_campaign_effects_v1.sql',
+  'backend/supabase/migrations/20261208220400_gate_direct_messaging_on_player_friendship.sql',
+  'backend/supabase/migrations/20261208220500_qualify_friendship_game_cleanup.sql',
+  'backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql',
+  'backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql',
+  'backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql',
+];
 export function verifyMigrationSource(local) {
   const directory = 'backend/supabase/migrations';
   assert.equal(local('git', ['rev-parse', 'HEAD:' + directory]), REVIEWED_MIGRATIONS_TREE, 'Unreviewed migration tree');
-  // Only registered follow-ons may differ from the historical checkout.
+  // Independently replayed migrations remain outside the historical suffix.
   // The directory tree above pins their paths, modes and contents.
   local('git', ['diff', '--exit-code', 'b62f10ffda169fd6f884cc3a254c136fbd6b862d', '--',
-    directory, ...followOnFiles.map(file => ':(exclude,literal)' + file)]);
+    directory, ...[...followOnFiles, ...replayOnlyFiles].map(file => ':(exclude,literal)' + file)]);
   assert.equal(local('git', ['status','--porcelain','--untracked-files=all','--',directory]), '');
 }
 export async function runQualification({env=process.env,root=process.cwd(),execute}={}){

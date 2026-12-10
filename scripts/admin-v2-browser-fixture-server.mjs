@@ -890,7 +890,20 @@ export async function startAdminV2FixtureServer({
       campaign: { campaigns: [], scheduler: { due: 0, active: 0, paused: 0, emergencyDisabled: 0 } },
       "campaign/history?limit=100": { history: [] },
       "campaign/effects?status=all&limit=100": {
-        effects: [], summary: { pending: 0, processing: 0, completed: 0, failed: 0 },
+        effects: [
+          {
+            public_id: "cec_00000000000000000000000000000005",
+            effect_kind: "create_contract", status: "failed", attempt_count: 0,
+            last_error_code: "campaign_effect_unsupported", recovery_available: false,
+            recovery_unavailable_reason: "Campaign Contract creation is unavailable.",
+          },
+          {
+            public_id: "cec_00000000000000000000000000000006",
+            effect_kind: "publish_news", status: "failed", attempt_count: 1,
+            last_error_code: "temporary_failure", recovery_available: true,
+          },
+        ],
+        summary: { pending: 0, processing: 0, completed: 0, failed: 2 },
       },
       "arrival-classes?limit=100": { assignments: [] },
       geography: {
@@ -1087,7 +1100,11 @@ export async function startAdminV2FixtureServer({
 
     const empty = scenario === "empty";
     if (upstreamPath === overviewPath) {
-      sendJson(response, 200, responseEnvelope(dashboardData({ empty, gameId }), "admin-v2-dashboard"));
+      const dashboard = dashboardData({ empty, gameId });
+      if (scenario === "notifications-not-configured") {
+        Object.assign(dashboard, { notifications: [], notificationCount: 0, implementationStatus: "not_configured" });
+      }
+      sendJson(response, 200, responseEnvelope(dashboard, "admin-v2-dashboard"));
       return;
     }
     if (upstreamPath === "/games") {
@@ -1095,7 +1112,10 @@ export async function startAdminV2FixtureServer({
       return;
     }
     if (upstreamPath === "/notifications") {
-      sendJson(response, 200, responseEnvelope(notificationsData({ empty }), "admin-v2-notifications"));
+      const inbox = scenario === "notifications-not-configured"
+        ? { notifications: [], notificationCount: 0, notificationPreferences: {}, implementationStatus: "not_configured" }
+        : notificationsData({ empty });
+      sendJson(response, 200, responseEnvelope(inbox, "admin-v2-notifications"));
       return;
     }
     if (upstreamPath === storePath) {

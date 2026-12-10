@@ -76,7 +76,10 @@ test("web-session BFF owns Staff MFA and exact Admin service authority", async (
   assert.match(source, /\[clientIp\.header\]: clientIp\.address/);
   assert.doesNotMatch(source, /readPlayerRateLimitConfig\(\)\.trustedIpHeader/);
   assert.match(authSource, /payload\.owner_id === VERCEL_OWNER_ID/);
-  assert.match(authSource, /payload\.project_id === VERCEL_PROJECT_ID/);
+  assert.match(authSource, /const project = cleanStaging \? VERCEL_CLEAN_STAGING_PROJECT : VERCEL_PROJECT/);
+  assert.match(authSource, /id: "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9"/);
+  assert.match(authSource, /id: "prj_QPRd2543XxG322QQPc0ldpZ4egNY"/);
+  assert.match(authSource, /payload\.project_id === project\.id/);
   assert.match(authSource, /claimNonce/);
   assert.match(authSource, /headers\.delete\("authorization"\)/);
   assert.match(authSource, /headers\.delete\(BFF_SIGNATURE_HEADER\)/);

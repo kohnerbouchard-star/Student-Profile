@@ -8,16 +8,16 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1670,
+    "sourceFiles": 1673,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 68,
-    "browserTransportShimFiles": 26,
-    "compatibilityMarkerFiles": 207,
+    "browserTransportShimFiles": 27,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 144
+    "capabilityStrings": 148
   },
   "domains": [
     {
@@ -1365,6 +1365,12 @@
         ]
       },
       {
+        "file": "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts",
+        "patterns": [
+          "globalThis.fetch="
+        ]
+      },
+      {
         "file": "backend/supabase/functions/admin-api/common.test.ts",
         "patterns": [
           "globalThis.fetch="
@@ -2323,6 +2329,12 @@
         ]
       },
       {
+        "file": "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
         "file": "backend/supabase/functions/admin-api/accountOperations.test.ts",
         "markers": [
           "legacy"
@@ -2333,6 +2345,12 @@
         "markers": [
           "fallback",
           "legacy"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/adminBootstrapResponseParity.test.ts",
+        "markers": [
+          "compatibility"
         ]
       },
       {
@@ -3165,6 +3183,12 @@
         ]
       },
       {
+        "capability": "eq.active",
+        "locations": [
+          "backend/supabase/functions/_shared/playerEconomyDispatchParity.test.ts"
+        ]
+      },
+      {
         "capability": "equipment.press",
         "locations": [
           "backend/src/domains/business/api/playerBusinessStockroomHttpHandler.test.ts"
@@ -3542,12 +3566,30 @@
         ]
       },
       {
+        "capability": "recipe.incomplete-stock",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
+        ]
+      },
+      {
+        "capability": "recipe.supply-shortage",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
+        ]
+      },
+      {
         "capability": "recipe.test-widget",
         "locations": [
           "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts",
           "backend/src/domains/crafting/api/playerCraftingInventoryBridge.test.ts",
           "backend/src/domains/crafting/api/playerCraftingNegativeStateHttpHandler.test.ts",
           "backend/src/domains/crafting/infrastructure/supabasePlayerCraftingRepository.test.ts"
+        ]
+      },
+      {
+        "capability": "recipe.unavailable",
+        "locations": [
+          "backend/src/domains/crafting/api/playerCraftingHttpHandler.test.ts"
         ]
       },
       {

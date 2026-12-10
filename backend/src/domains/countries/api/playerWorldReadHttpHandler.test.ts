@@ -244,3 +244,232 @@ function assertEquals(actual: unknown, expected: unknown): void {
     throw new Error(`Assertion failed: ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`);
   }
 }
+
+Deno.test("AUDIT-20261208-01 country collection returns all ten countries with 400 eligible histories", async () => {
+  await assertCountryHistoryCollection(Array.from({ length: 10 }, () => 40));
+});
+
+Deno.test("AUDIT-20261208-01 country collection returns all ten countries with 625 skewed histories", async () => {
+  const lengths = [180, 130, 100, 60, 55, 40, 25, 20, 10, 5];
+  const { client, readCountry } = await assertCountryHistoryCollection(lengths);
+
+  assertEquals(client.embeddedReads, 1);
+  const detail = await readCountry("CT9");
+  assertEquals(detail.status, 200);
+  const detailBody = await detail.json();
+  assertEquals(detailBody.country.countryCode, "CT9");
+  assertEquals(detailBody.country.economy.sequence, 3);
+  assertEquals(detailBody.country.isPlayerCountry, true);
+  assertNoUuid(JSON.stringify(detailBody));
+
+  for (const code of ["EMPTY", "FUTURE", "OTHER", "INACTIVE"]) {
+    const unavailable = await readCountry(code);
+    assertEquals(unavailable.status, 404);
+    assertEquals((await unavailable.json()).error.code, "player_world_country_not_found");
+  }
+  assertEquals(client.embeddedReads, 1);
+});
+
+async function assertCountryHistoryCollection(lengths: readonly number[]) {
+  const fixture = countryHistoryFixture(lengths);
+  const client = countryHistoryClient(fixture.tables);
+  const defaultHandlerDependencies = {
+    createServiceClient: () => client as never,
+    readSupabaseEnv: () => ({
+      ok: true as const,
+      value: {
+        supabaseUrl: "http://localhost:54321",
+        supabaseAnonKey: "anon",
+        supabaseServiceRoleKey: "service",
+      },
+    }),
+    hashSessionToken: (token: string) => Promise.resolve(`hash:${token}`),
+    resolvePlayerSession: () => Promise.resolve(activeResolution()),
+    now: () => NOW,
+  };
+  const response = await handlePlayerWorldReadRequest(
+    request("/players/me/world/countries"),
+    { kind: "countries" },
+    defaultHandlerDependencies,
+  );
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  const items = body.items as readonly {
+    id: string;
+    economy: { sequence: number; effectiveAt: string };
+    isPlayerCountry: boolean;
+  }[];
+  assertEquals(body.availability, "available");
+  assertEquals(items.map((item) => item.id), fixture.expectedCodes);
+  assertEquals(items.map((item) => item.economy.sequence), lengths.map((length) => length - 2));
+  assertEquals(items.map((item) => item.economy.effectiveAt), lengths.map(() => NOW.toISOString()));
+  assertEquals(items.filter((item) => item.isPlayerCountry).map((item) => item.id), ["CT9"]);
+  assertNoUuid(JSON.stringify(body));
+  return {
+    client,
+    readCountry: (code: string) => handlePlayerWorldReadRequest(
+      request(`/players/me/world/countries/${code}`),
+      { kind: "country", countryIdentifier: code },
+      defaultHandlerDependencies,
+    ),
+  };
+}
+
+type CountryHistoryRow = Record<string, string | number>;
+
+function countryHistoryFixture(lengths: readonly number[]) {
+  const codes = [...lengths.map((_, index) => `CT${index}`), "EMPTY", "FUTURE", "OTHER", "INACTIVE"];
+  const profiles = codes.map((code, index) => ({
+    id: `00000000-0000-4000-8000-${String(100 + index).padStart(12, "0")}`,
+    country_code: code,
+    country_name: `Country ${code}`,
+    capital_name: `Capital ${code}`,
+    currency_code: "USD",
+    status: code === "INACTIVE" ? "disabled" : "active",
+  }));
+  const cutoff = NOW.toISOString();
+  const earlier = "2026-07-17T02:00:00.000Z";
+  const future = "2026-07-20T02:00:00.000Z";
+  const histories = profiles.flatMap(({ id, country_code }, index) => {
+    switch (country_code) {
+      case "EMPTY": return [];
+      case "FUTURE": return [countryHistorySnapshot(id, GAME, 1, future)];
+      case "OTHER": return [countryHistorySnapshot(id, OTHER_GAME, 1, cutoff)];
+      case "INACTIVE": return [countryHistorySnapshot(id, GAME, 1, cutoff)];
+    }
+    const length = lengths[index]!;
+    return [
+      countryHistorySnapshot(id, GAME, length, future),
+      countryHistorySnapshot(id, OTHER_GAME, length + 1, cutoff),
+      ...Array.from({ length }, (_, sequence) => countryHistorySnapshot(
+        id,
+        GAME,
+        sequence,
+        sequence === length - 3 || sequence === length - 2 ? cutoff : earlier,
+      )),
+    ];
+  });
+  const playerAssignment = {
+    game_session_id: GAME,
+    player_id: PLAYER,
+    country_profile_id: profiles[9]!.id,
+    status: "active",
+    assigned_at: earlier,
+  };
+  return {
+    expectedCodes: codes.slice(0, lengths.length),
+    tables: {
+      country_profiles: profiles,
+      country_economic_snapshots: histories,
+      player_country_assignments: [
+        playerAssignment,
+        { ...playerAssignment, game_session_id: OTHER_GAME, country_profile_id: profiles[0]!.id, assigned_at: cutoff },
+      ],
+    },
+  };
+}
+
+function countryHistorySnapshot(profileId: string, gameId: string, sequence: number, effectiveAt: string) {
+  return {
+    game_session_id: gameId,
+    country_profile_id: profileId,
+    snapshot_sequence: sequence,
+    effective_at: effectiveAt,
+    gdp_growth_rate: 0.02,
+    inflation_rate: 0.03,
+    unemployment_rate: 0.04,
+    interest_rate: 0.05,
+    consumer_confidence_index: 101,
+    business_confidence_index: 99,
+    exchange_rate_index: 1,
+    market_risk_index: 0.8,
+    political_stability_index: 1.1,
+  };
+}
+
+function countryHistoryClient(tables: ReturnType<typeof countryHistoryFixture>["tables"]) {
+  const client = {
+    embeddedReads: 0,
+    from(tableName: keyof typeof tables) {
+      return { select(columns: string) {
+        if (tableName === "country_profiles" && columns.includes("latest_snapshot:country_economic_snapshots!inner(")) {
+          client.embeddedReads++;
+          return countryHistoryQuery(tables.country_profiles, tables.country_economic_snapshots);
+        }
+        return countryHistoryQuery(tables[tableName]);
+      } };
+    },
+  };
+  return client;
+}
+
+interface CountryQueryModifiers {
+  readonly predicates: ((row: CountryHistoryRow) => boolean)[];
+  readonly sorting: { column: string; ascending: boolean }[];
+  cap: number;
+}
+
+function countryHistoryQuery(rows: readonly CountryHistoryRow[], snapshots?: readonly CountryHistoryRow[]) {
+  const parent: CountryQueryModifiers = { predicates: [], sorting: [], cap: Infinity };
+  const child: CountryQueryModifiers = { predicates: [], sorting: [], cap: Infinity };
+
+  function ordered(records: readonly CountryHistoryRow[], modifiers: CountryQueryModifiers) {
+    return records.filter((row) => modifiers.predicates.every((predicate) => predicate(row))).sort((left, right) => {
+      for (const { column, ascending } of modifiers.sorting) {
+        const first = left[column]!;
+        const second = right[column]!;
+        if (first !== second) return (first < second ? -1 : 1) * (ascending ? 1 : -1);
+      }
+      return 0;
+    });
+  }
+
+  function read() {
+    const parents = ordered(rows, parent);
+    if (!snapshots) return parents.slice(0, parent.cap);
+    return parents.flatMap((profile) => {
+      const matching = snapshots.filter((snapshot) => snapshot.country_profile_id === profile.id);
+      const latest = ordered(matching, child).slice(0, child.cap);
+      return latest.length ? [{ ...profile, latest_snapshot: latest }] : [];
+    }).slice(0, parent.cap);
+  }
+
+  function filter(column: string, matches: (value: string | number) => boolean) {
+    const prefix = "latest_snapshot.";
+    if (column.startsWith(prefix)) child.predicates.push((row) => matches(row[column.slice(prefix.length)]!));
+    else parent.predicates.push((row) => matches(row[column]!));
+  }
+
+  const query = {
+    eq(column: string, value: string) {
+      filter(column, (actual) => actual === value);
+      return query;
+    },
+    in(column: string, values: readonly string[]) {
+      filter(column, (actual) => values.includes(String(actual)));
+      return query;
+    },
+    lte(column: string, value: string) {
+      filter(column, (actual) => actual <= value);
+      return query;
+    },
+    order(column: string, { ascending = true, referencedTable }: { ascending?: boolean; referencedTable?: string } = {}) {
+      (referencedTable === "latest_snapshot" ? child : parent).sorting.push({ column, ascending });
+      return query;
+    },
+    limit(value: number, { referencedTable }: { referencedTable?: string } = {}) {
+      (referencedTable === "latest_snapshot" ? child : parent).cap = value;
+      return query;
+    },
+    maybeSingle() {
+      return Promise.resolve({ data: read()[0] ?? null, error: null });
+    },
+    then<TResult1 = unknown, TResult2 = never>(
+      fulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null,
+      rejected?: ((value: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+    ) {
+      return Promise.resolve({ data: read(), error: null }).then(fulfilled, rejected);
+    },
+  };
+  return query;
+}

@@ -6,7 +6,7 @@ export function AdminTopbar({
   context = "Game administration",
   navigationId,
   actions,
-  notificationCount = 0,
+  notificationCount = null,
   onNotifications,
   identity = {},
   onIdentity,
@@ -47,13 +47,14 @@ export function AdminTopbar({
     attrs: { type: "button" },
   });
 
-  function setNotificationCount(nextCount) {
-    notificationCount = Math.max(0, Number(nextCount) || 0);
-    notificationBadge.textContent = notificationCount > 99 ? "99+" : String(notificationCount);
-    notificationBadge.hidden = notificationCount === 0;
-    notificationButton.setAttribute("aria-label", notificationCount
-      ? `Open notifications, ${notificationCount} unread`
-      : "Open notifications");
+  function setNotificationCount(nextCount, implementationStatus = null) {
+    const count = nextCount === null ? null : Math.max(0, Number(nextCount) || 0);
+    const unavailable = implementationStatus === "not_configured" ? "not configured" : "status unavailable";
+    notificationBadge.textContent = count > 99 ? "99+" : String(count ?? "");
+    notificationBadge.hidden = !count;
+    const title = count === null ? `Open notifications, ${unavailable}` : "Open notifications";
+    notificationButton.title = title;
+    notificationButton.setAttribute("aria-label", count ? `${title}, ${count} unread` : title);
   }
 
   function setIdentity(nextIdentity = {}) {

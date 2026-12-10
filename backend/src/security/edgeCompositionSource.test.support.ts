@@ -10,7 +10,11 @@ export async function readEdgeCompositionSource(
     ? path
     : new URL(path, new URL("../../", import.meta.url));
   const modules = root.pathname.endsWith("/player-api/runtime.ts")
-    ? ["dispatchPlayerWorldRoutes.ts", "dispatchPlayerEconomyRoutes.ts"]
+    ? [
+      "dispatchPlayerWorldRoutes.ts",
+      "dispatchPlayerEconomyRoutes.ts",
+      "../_shared/dispatchPlayerEconomyRoutes.ts",
+    ]
     : root.href ===
         new URL(
           "../../supabase/functions/classroom-api/index.ts",
@@ -21,6 +25,7 @@ export async function readEdgeCompositionSource(
       "dispatchPlayerEconomyRoutes.ts",
       "dispatchStaffRoutes.ts",
       "classroomClients.ts",
+      "../_shared/dispatchPlayerEconomyRoutes.ts",
     ]
     : [];
   const source = await Deno.readTextFile(root);

@@ -80,6 +80,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   messageThread: Object.freeze(["messageThread"]),
   messagePolicy: Object.freeze(["messagePolicy"]),
   messageSearch: Object.freeze(["messageSearch"]),
+  messageFriends: Object.freeze(["messageFriends"]),
   messageThreadCreate: Object.freeze(["messageThreadCreate"]),
   messageSend: Object.freeze(["messageSend"]),
   messageRead: Object.freeze(["messageRead"]),
@@ -324,6 +325,9 @@ export function validateStudentProfileCapabilityManifest(raw) {
     schemaVersion: manifest.schemaVersion,
     manifestVersion: manifest.manifestVersion.trim(),
     service: manifest.service,
+    ...(manifest.servingService === "player-api" || manifest.servingService === SUPPORTED_SERVICE
+      ? { servingService: manifest.servingService }
+      : {}),
     capabilities: Object.freeze({ routes, actions }),
     endpoints: Object.freeze(reviewedEndpoints)
   });

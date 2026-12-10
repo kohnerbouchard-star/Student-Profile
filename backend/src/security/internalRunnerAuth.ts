@@ -31,6 +31,7 @@ export interface InternalRunnerAuthDependencies {
 export interface InternalRunnerAuthOptions {
   readonly runnerName: string;
   readonly internalSecretHeader: string;
+  readonly canonicalSignatureUrl?: string;
   readonly dependencies: InternalRunnerAuthDependencies;
 }
 
@@ -153,7 +154,7 @@ export async function authorizeInternalRunnerRequest(
     timestampSeconds,
     nonce,
     method: request.method,
-    url: request.url,
+    url: options.canonicalSignatureUrl ?? request.url,
     bodyHash,
   });
   const verified = await verifyHmacSha256(
