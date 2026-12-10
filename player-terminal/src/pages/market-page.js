@@ -2,6 +2,7 @@ import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketValueLabel } from "../features/market/market-values.js";
+import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
@@ -12,20 +13,23 @@ import { renderChange, renderEmptyState, renderStatusPill } from "../components/
 import { isResourceUnavailable } from "../api/resource-status.js";
 import { marketPositionForAsset } from "../api/portfolio-market-holdings.js";
 
-function renderMarketHistory(asset) {
+function renderMarketHistory(asset, canRefresh) {
   const observations = normalizeMarketObservations(asset.history);
   const chart = marketHistoryChart(observations);
   const canFilter = observations.length > RECENT_MARKET_OBSERVATIONS;
   const listingCurrency = asset.listingCurrencyCode || "";
   const lastLoaded = asset.historyStatus === "last-loaded";
+  const loading = asset.historyRequest === "loading";
+  const feedback = asset.historyRequest === "failed" ? "Price history could not be refreshed. Try again."
+    : loading ? "Loading price history…" : "";
   return `<div class="player-terminal-chart-toolbar">
       <span>PRICE HISTORY</span>
-      ${canFilter ? `<div class="player-terminal-control-group" role="group" aria-label="Price history range">
+      ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
         ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: true, data: { "player-local-action": "chart-range", range: "all" } })}
         ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: false, data: { "player-local-action": "chart-range", range: "recent" } })}
       </div>` : ""}
     </div>
-    <div class="player-terminal-chart-frame"${canFilter ? ` data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}"` : ""}>
+    <div class="player-terminal-chart-frame" data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}">
       ${chart ? `<svg viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="Recorded price observations for ${escapeHtml(asset.name)}">
         <defs><linearGradient id="marketArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
         <g class="player-terminal-chart-grid"><path d="M18 52H702M18 104H702M18 156H702M18 208H702"/><path d="M155 18V242M292 18V242M429 18V242M566 18V242"/></g>
@@ -35,8 +39,15 @@ function renderMarketHistory(asset) {
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
       </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart", unavailable: true })}
     </div>
-    ${chart ? `<p><span data-player-market-chart-coverage role="status">${escapeHtml(chart.coverage)}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
-      ${chart.count === 1 || chart.latestPriceDecimal !== undefined ? `<p>Recorded price: <span data-player-market-chart-latest>${escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency))}</span></p>` : ""}` : ""}`;
+    <p data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
+    <p data-player-market-chart-recorded${chart && (chart.count === 1 || chart.latestPriceDecimal !== undefined) ? "" : " hidden"}>Recorded price: <span data-player-market-chart-latest>${chart ? escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency)) : ""}</span></p>
+    ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
+    <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>`;
+}
+
+export function renderSelectedMarketHistory(data, selected, config) {
+  return renderMarketHistory(marketHistoryForInstrument(data, selected),
+    marketHistoryEnabled(data, config) && Boolean(selected.listingCurrencyCode));
 }
 
 function listingCurrencyForAsset(asset, countries, defaultCurrency) {
@@ -78,8 +89,7 @@ export function renderMarketPage(data, ui, config) {
     const retry = unavailable ? renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } }) : "";
     return `<section class="player-terminal-page player-terminal-market-page" data-page="market"><header class="player-terminal-page-heading"><div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets and prepare market orders.</p></div><div class="player-terminal-heading-actions">${statusPill}${retry}</div></header>${renderEmptyState({ ...directoryStatus, iconName: "market", unavailable })}${renderBusinessIpoPanel(data)}</section>`;
   }
-  const selectedId = ui.marketAssetId || market.selectedAssetId;
-  const selected = market.assets.find((asset) => asset.id === selectedId) || market.assets[0];
+  const selected = selectedMarketInstrument(data, ui);
   const sector = ui.marketSector || "All";
   const assets = market.assets.filter((asset) => sector === "All" || asset.sector === sector);
   const sessionCurrencyCode = data.session.currencyCode;
@@ -154,7 +164,7 @@ export function renderMarketPage(data, ui, config) {
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
-        ${renderMarketHistory(selected)}
+        ${renderSelectedMarketHistory(data, selected, config)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
           <span><small>OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
           <span><small>DAY HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>

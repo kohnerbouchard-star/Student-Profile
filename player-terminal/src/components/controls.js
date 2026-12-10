@@ -10,7 +10,7 @@ const buttonClasses = {
 
 export function renderPlayerButton({
   label, variant = "secondary", iconName = "", submit = false, disabled = false,
-  pressed, expanded, controls = "", data = {},
+  pressed, expanded, ariaDisabled, controls = "", data = {},
 }) {
   const variantClass = buttonClasses[variant] || buttonClasses.secondary;
   const iconOnly = variant === "icon";
@@ -19,6 +19,7 @@ export function renderPlayerButton({
     iconOnly ? ` aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"` : "",
     pressed === undefined ? "" : ` aria-pressed="${Boolean(pressed)}"`,
     expanded === undefined ? "" : ` aria-expanded="${Boolean(expanded)}"`,
+    ariaDisabled ? ' aria-disabled="true"' : "",
     controls ? ` aria-controls="${escapeHtml(controls)}"` : "",
   ].join("");
   const hooks = Object.entries(data)

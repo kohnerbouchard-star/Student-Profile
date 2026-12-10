@@ -3,6 +3,7 @@ import test from "node:test";
 import { previewData } from "../src/data/preview-data.js";
 import { installLocalControlsFlow } from "../src/features/local-controls/local-controls-flow.js";
 import { marketHistoryChart, normalizeMarketObservations } from "../src/features/market/price-history.js";
+import { mergeSelectedMarketHistory } from "../src/features/market/selected-market-history.js";
 import { renderMarketPage } from "../src/pages/market-page.js";
 
 const start = Date.parse("2026-07-18T00:00:00.000Z");
@@ -10,6 +11,29 @@ const point = (tickIndex, ms, price = tickIndex + 10) => ({
   tickIndex, price, createdAt: new Date(start + ms).toISOString(),
 });
 const observations = (spacing) => Array.from({ length: 40 }, (_, index) => point(index, index * spacing));
+
+test("selected Market history replaces the overlapping server window once and rejects stale or invalid payloads", () => {
+  const asset = { id: "ARC", symbol: "ARC", listingCurrencyCode: "ECO" };
+  const identity = { assetId: "ARC", ticker: "ARC", listingCurrencyCode: "ECO" };
+  const current = normalizeMarketObservations([point(1, 0), point(2, 120_000), point(3, 180_000)]);
+  const latest = { ...point(7, 420_000, 0), priceDecimal: "0.0000" };
+  const replacement = { ...point(2, 300_000, 16), resolution: "5m" };
+  const response = { asset: identity, history: [latest, replacement] };
+  const merged = mergeSelectedMarketHistory(response, asset, current);
+  assert.deepEqual(merged, [current[0], replacement, latest]);
+  assert.deepEqual(mergeSelectedMarketHistory(response, asset, merged), merged);
+  assert.deepEqual(mergeSelectedMarketHistory({ asset: identity, history: [] }, asset, current), []);
+  for (const invalid of [
+    { asset: identity, history: [current[0]] },
+    { asset: identity, history: [latest, latest] },
+    { asset: identity, history: [{ ...latest, createdAt: "" }] },
+    { asset: { ...identity, listingCurrencyCode: "CRD" }, history: [latest] },
+  ]) assert.equal(mergeSelectedMarketHistory(invalid, asset, current), null);
+  const maxWindow = Array.from({ length: 200 }, (_, index) => point(index + 2, (index + 2) * 60_000));
+  const bounded = mergeSelectedMarketHistory({ asset: identity, history: maxWindow }, asset, current);
+  assert.equal(bounded.length, 200);
+  assert.equal(bounded[0].tickIndex, 2);
+});
 
 test("equal observation counts over 39 minutes and 78 days report different actual UTC coverage", () => {
   const short = marketHistoryChart(normalizeMarketObservations(observations(60_000)));

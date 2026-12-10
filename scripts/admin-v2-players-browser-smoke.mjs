@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { mountNoticeWorkspaceFixture } from "./admin-v2-notice-workspace-browser-check.mjs";
 import {
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
@@ -61,7 +62,7 @@ function assertMutation(request) {
   assert.match(h["idempotency-key"] || "", /^admin\.players\./);
 }
 
-async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, permission = true) {
+async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, { permission = true, noticeApplicationId } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   const session = createAdminV2FixtureSession("ready");
   const storedSession = permission
@@ -115,8 +116,11 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
     return json(route, 404, failed("NOT_FOUND"));
   });
   const page = await context.newPage();
+  const notices = noticeApplicationId ? await mountNoticeWorkspaceFixture(page, fixture.origin, {
+    applicationId: noticeApplicationId,
+  }) : null;
   await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#players`, { waitUntil: "domcontentloaded", timeout: 15_000 });
-  return { page, context, calls, roster };
+  return { page, context, calls, roster, notices };
 }
 
 async function state(page, name, timeout = 10_000) {
@@ -245,6 +249,79 @@ async function cardinality(browser, fixture) {
   checks.push("0-1-48-long-korean-search-filter");
 }
 
+async function verifyFilteredSelectionDuringNotice(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const run = await runtime(browser, fixture, "many", viewport, { noticeApplicationId: "lna_0123456789abcdef0123456789abcdef" });
+    const { page, notices } = run;
+    const browserErrors = [];
+    page.setDefaultTimeout(8_000);
+    page.on("pageerror", (error) => browserErrors.push(error.message));
+    try {
+      await state(page, "ready");
+      const workspace = page.locator('[data-route="players"][data-mode="source"]');
+      const search = workspace.getByLabel("Search Players");
+      const status = workspace.getByLabel("Account status", { exact: true });
+      const presence = workspace.getByLabel("Session presence", { exact: true });
+      await status.selectOption("inactive");
+      await presence.selectOption("online");
+      await search.fill("김하늘");
+      const rows = workspace.locator("tbody tr");
+      assert.equal(await rows.count(), 1);
+      const input = await search.elementHandle();
+      const row = await rows.first().elementHandle();
+      const workspaceNode = await workspace.elementHandle();
+      await notices.begin();
+      const view = rows.getByRole("button", { name: "View", exact: true });
+      await view.press("Enter");
+      const drawer = page.locator(".admin-players-drawer[data-open='true']");
+      const name = run.roster[0].displayName;
+      await drawer.getByRole("heading", { name, exact: true }).waitFor();
+      await drawer.evaluate(async (layer) => {
+        await Promise.allSettled(layer.getAnimations({ subtree: true }).map((animation) => animation.finished));
+      });
+      const drawerNode = await drawer.elementHandle();
+      const close = drawer.getByRole("button", { name: "Close dialog" });
+      const focused = await close.elementHandle();
+      const detailBody = drawer.locator(".admin-dialog__body");
+      const detailScrollTop = await detailBody.evaluate((node) => {
+        node.scrollTop = 80;
+        return node.scrollTop;
+      });
+      assert.ok(detailScrollTop > 0);
+      await assertVisibleFocus(close);
+      await notices.publish();
+      assert.equal(await focused.evaluate((node) => node.isConnected && node === document.activeElement), true);
+      assert.equal(await drawer.evaluate((node, previous) => node === previous, drawerNode), true);
+      assert.equal(await drawer.getByRole("heading", { name, exact: true }).isVisible(), true);
+      assert.equal(await detailBody.evaluate((node) => node.scrollTop), detailScrollTop);
+      await assertVisibleFocus(close);
+      await shot(page, `filtered-detail-notice-${viewport.width}x${viewport.height}`);
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(view);
+      assert.equal(await workspace.evaluate((node, previous) => node === previous, workspaceNode), true);
+      assert.equal(await search.evaluate((node, previous) => node === previous && node.value === "김하늘", input), true);
+      assert.equal(await status.inputValue(), "inactive");
+      assert.equal(await presence.inputValue(), "online");
+      assert.equal(await rows.count(), 1);
+      assert.equal(await rows.first().evaluate((node, previous) => node === previous, row), true);
+      assert.equal(new URL(page.url()).searchParams.get("game"), GAME);
+      const requests = notices.traffic();
+      assert.deepEqual(requests, ["GET /session/bootstrap", `GET ${PLAYERS}`, ...Array(2).fill(`GET /games/${GAME}/notifications`)]);
+      assert.deepEqual(browserErrors, []);
+      await safeDom(page);
+      results.push({ viewport, filters: { query: "김하늘", status: "inactive", presence: "online" }, rows: 1,
+        noticeCounts: [1, 2], retainedNodes: ["workspace", "search", "row", "drawer", "focus"], detailScrollTop, requests, writes: 0 });
+    } finally {
+      notices.release();
+      await run.context.close();
+    }
+  }
+  checks.push("scoped-notice-preserves-filtered-roster-and-detail");
+  return results;
+}
+
 async function mutations(browser, fixture) {
   const r = await runtime(browser, fixture);
   try {
@@ -293,7 +370,7 @@ async function lifecycle(browser, fixture) {
   try { await state(failedRun.page, "failed"); await safeDom(failedRun.page); await failedRun.page.getByRole("button", { name: "Try again" }).waitFor(); await shot(failedRun.page, "failed"); } finally { await failedRun.context.close(); }
   const stale = await runtime(browser, fixture, "stale");
   try { await state(stale.page, "ready"); await stale.page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).click(); await state(stale.page, "stale"); await safeDom(stale.page); } finally { await stale.context.close(); }
-  const denied = await runtime(browser, fixture, "ready", { width: 1280, height: 720 }, false);
+  const denied = await runtime(browser, fixture, "ready", { width: 1280, height: 720 }, { permission: false });
   try {
     await denied.page.getByRole("heading", { name: "Players access restricted" }).waitFor();
     assert.equal(denied.calls.length, 0, "permission denied issued protected Players request");
@@ -303,9 +380,10 @@ async function lifecycle(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts;
+let layouts, noticeWorkspace;
 try {
   layouts = await responsive(browser, fixture);
+  noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
   await lifecycle(browser, fixture);
@@ -313,5 +391,5 @@ try {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

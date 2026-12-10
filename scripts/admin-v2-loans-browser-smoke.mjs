@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { chromium } from "playwright";
+import { mountNoticeWorkspaceFixture } from "./admin-v2-notice-workspace-browser-check.mjs";
 import {
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
@@ -101,6 +102,7 @@ async function runCase(browser, fixture, { viewport, decision }) {
   const requests = [];
   const browserErrors = [];
   const label = `${viewport.width}x${viewport.height}-${decision}`;
+  let notices;
   try {
     await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
     await context.addInitScript((session) => {
@@ -110,6 +112,9 @@ async function runCase(browser, fixture, { viewport, decision }) {
     const page = await context.newPage();
     page.setDefaultTimeout(8_000);
     page.on("pageerror", (error) => browserErrors.push(error.message));
+    notices = await mountNoticeWorkspaceFixture(page, fixture.origin, {
+      applicationId: APPLICATION, reviewCompleted: () => decisionState !== null,
+    });
     await page.route((url) => url.origin === fixture.origin && url.pathname.startsWith(GAME_PATH), async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -237,8 +242,41 @@ async function runCase(browser, fixture, { viewport, decision }) {
     const footerCancelReturned = await opener.evaluate((control) => document.activeElement === control);
     assert.equal(footerCancelReturned, true, label);
     assert.equal(requests.filter((entry) => entry.method === "POST").length, 0);
+    const workspace = page.locator('[data-route="loans"][data-mode="source"]');
+    const workspaceNode = await workspace.elementHandle();
+    const queueRow = await row.elementHandle();
+    await notices.begin();
     await opener.press("Enter");
     await reason.fill(REASON);
+    await reason.press("ArrowLeft");
+    const reasonNode = await reason.elementHandle();
+    const reviewNode = await dialog.elementHandle();
+    const reviewState = () => dialog.evaluate((panel) => {
+      const field = panel.querySelector('textarea[name="loan-review-reason"]');
+      return { focused: field === document.activeElement, value: field.value, caret: field.selectionStart,
+        scrollTop: panel.querySelector(".admin-dialog__body").scrollTop,
+        terms: panel.querySelector(".admin-dialog__description").textContent };
+    });
+    const beforeNotice = await reviewState();
+    const queueScroll = () => queueRow.evaluate((node) => node.closest(".admin-data-table__scroll").scrollLeft);
+    const queueScrollLeft = await queueScroll();
+    assert.ok(queueScrollLeft > 0);
+    assert.equal(beforeNotice.focused, true);
+    assert.equal(beforeNotice.caret, REASON.length - 1);
+    assert.ok(beforeNotice.terms.includes(BORROWER));
+    assert.match(beforeNotice.terms, /75\.25 CRD/);
+    await notices.publish();
+    assert.equal(await dialog.evaluate((node, previous) => node === previous, reviewNode), true);
+    assert.equal(await reason.evaluate((node, previous) => node === previous, reasonNode), true);
+    assert.equal(await workspace.evaluate((node, previous) => node === previous, workspaceNode), true);
+    assert.equal(await queueRow.evaluate((node) => node.isConnected), true);
+    assert.equal(await queueScroll(), queueScrollLeft);
+    assert.deepEqual(await reviewState(), beforeNotice);
+    const gamePath = `/games/${ADMIN_V2_FIXTURE_GAME_ID}`;
+    const noticeRead = `GET ${gamePath}/notifications`;
+    assert.deepEqual(notices.traffic(), ["GET /session/bootstrap", `GET ${gamePath}/economy/loans`, noticeRead, noticeRead]);
+    assert.equal(new URL(page.url()).searchParams.get("game"), ADMIN_V2_FIXTURE_GAME_ID);
+    await page.screenshot({ path: join(ARTIFACT_DIRECTORY, `${label}-notice-retained-review.png`) });
     await page.keyboard.press("Tab");
     assert.equal(await cancel.evaluate((button) => button === document.activeElement), true, label);
     await page.keyboard.press("Tab");
@@ -268,9 +306,16 @@ async function runCase(browser, fixture, { viewport, decision }) {
     assert.deepEqual(requests, [
       { method: "GET", status: "pending_review" }, { method: "POST", status: decision }, { method: "GET", status: decision },
     ]);
+    await notices.confirmCompleted();
+    const workspaceTraffic = notices.traffic();
+    assert.equal(workspaceTraffic[4], `POST ${gamePath}/economy/loan-applications/${APPLICATION}/review`);
+    assert.deepEqual(workspaceTraffic.slice(5).sort(), [`GET ${gamePath}/economy/loans`, noticeRead].sort());
     assert.deepEqual(browserErrors, []);
-    return { label, receiptLayout, queueLayout, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests };
+    return { label, receiptLayout, queueLayout, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests,
+      noticeWorkspace: { noticeCounts: [1, 2, 1], retainedNodes: ["workspace", "application", "review", "reason"],
+        focused: beforeNotice.focused, caret: beforeNotice.caret, scrollTop: beforeNotice.scrollTop, queueScrollLeft, requests: workspaceTraffic } };
   } finally {
+    notices?.release();
     releaseDecision();
     await context.close();
   }

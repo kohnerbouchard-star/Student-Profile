@@ -1,5 +1,4 @@
-import { marketHistoryChart, normalizeMarketObservations } from "../market/price-history.js";
-import { marketValueLabel } from "../market/market-values.js";
+import { updateMarketChartRange } from "../market/market-history-view.js";
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -74,43 +73,6 @@ function toggleMarketSearch(mount) {
   return true;
 }
 
-function updateMarketChart(mount, range) {
-  const frame = mount.querySelector("[data-player-market-chart-history]");
-  const line = frame?.querySelector(".player-terminal-chart-line");
-  const area = frame?.querySelector(".player-terminal-chart-area");
-  if (!frame || !line || !area) return false;
-
-  let history = [];
-  try {
-    history = JSON.parse(frame.dataset.playerMarketChartHistory || "[]");
-  } catch {
-    history = [];
-  }
-  if (range !== "all" && range !== "recent") return false;
-  const chart = marketHistoryChart(normalizeMarketObservations(history), range);
-  if (!chart) return false;
-  line.setAttribute("d", chart.line);
-  area.setAttribute("d", chart.area);
-  frame.querySelector("[data-player-market-chart-isolated-dots]")?.setAttribute("d", chart.isolatedDots);
-  const dot = frame.querySelector("[data-player-market-chart-dot]");
-  dot?.setAttribute("r", chart.dot ? "4" : "0");
-  if (chart.dot) {
-    dot?.setAttribute("cx", String(chart.dot.x));
-    dot?.setAttribute("cy", String(chart.dot.y));
-  }
-
-  for (const button of mount.querySelectorAll('[data-player-local-action="chart-range"]')) {
-    const active = button.dataset.range === range;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  }
-  const coverage = mount.querySelector("[data-player-market-chart-coverage]");
-  if (coverage) coverage.textContent = chart.coverage;
-  const latest = mount.querySelector("[data-player-market-chart-latest]");
-  if (latest) latest.textContent = marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, frame.dataset.playerMarketChartCurrency);
-  return true;
-}
-
 function downloadTransactions(terminal, runtime) {
   const transactions = terminal.getState()?.data?.banking?.transactions;
   if (!Array.isArray(transactions) || !transactions.length) {
@@ -154,7 +116,7 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
     event.stopImmediatePropagation();
     if (action === "download-transactions") downloadTransactions(terminal, runtime);
     if (action === "market-search") toggleMarketSearch(mount);
-    if (action === "chart-range") updateMarketChart(mount, actionControl.dataset.range);
+    if (action === "chart-range") updateMarketChartRange(mount, actionControl.dataset.range);
   }
 
   function handleInput(event) {

@@ -1,0 +1,87 @@
+import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
+import { marketValueLabel } from "./market-values.js";
+
+export function updateMarketChartRange(mount, range) {
+  const frame = mount.querySelector("[data-player-market-chart-history]");
+  const line = frame?.querySelector(".player-terminal-chart-line");
+  const area = frame?.querySelector(".player-terminal-chart-area");
+  if (!frame || !line || !area) return false;
+
+  let history = [];
+  try {
+    history = JSON.parse(frame.dataset.playerMarketChartHistory || "[]");
+  } catch {
+    history = [];
+  }
+  if (range !== "all" && range !== "recent") return false;
+  const chart = marketHistoryChart(normalizeMarketObservations(history), range);
+  if (!chart) return false;
+  line.setAttribute("d", chart.line);
+  area.setAttribute("d", chart.area);
+  frame.querySelector("[data-player-market-chart-isolated-dots]")?.setAttribute("d", chart.isolatedDots);
+  const dot = frame.querySelector("[data-player-market-chart-dot]");
+  dot?.setAttribute("r", chart.dot ? "4" : "0");
+  if (chart.dot) {
+    dot?.setAttribute("cx", String(chart.dot.x));
+    dot?.setAttribute("cy", String(chart.dot.y));
+  }
+
+  for (const button of mount.querySelectorAll('[data-player-local-action="chart-range"]')) {
+    const active = button.dataset.range === range;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  const coverage = mount.querySelector("[data-player-market-chart-coverage]");
+  if (coverage && coverage.textContent !== chart.coverage) coverage.textContent = chart.coverage;
+  const latest = mount.querySelector("[data-player-market-chart-latest]");
+  if (latest) {
+    const value = marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, frame.dataset.playerMarketChartCurrency);
+    if (latest.textContent !== value) latest.textContent = value;
+  }
+  const recorded = mount.querySelector("[data-player-market-chart-recorded]");
+  if (recorded) recorded.hidden = chart.count !== 1 && chart.latestPriceDecimal === undefined;
+  return true;
+}
+
+export function prepareMarketHistoryPublication(page, nextPage) {
+  const chartElements = (root) => ({
+    frame: root.querySelector("[data-player-market-chart-history]"),
+    toolbar: root.querySelector(".player-terminal-chart-toolbar"),
+    ranges: root.querySelector("[data-player-market-chart-ranges]"),
+    context: root.querySelector("[data-player-market-chart-context]"),
+    status: root.querySelector("[data-player-market-history-status]"),
+    recorded: root.querySelector("[data-player-market-chart-recorded]"),
+    refresh: root.querySelector("[data-player-market-history-refresh]"),
+    feedback: root.querySelector("[data-player-market-chart-feedback]"),
+  });
+  const current = chartElements(page);
+  const next = chartElements(nextPage);
+  if (!current.frame || !next.frame || !current.toolbar || !current.context || !next.context
+    || !current.status || !next.status || !current.recorded || !next.recorded
+    || !current.feedback || !next.feedback || Boolean(current.refresh) !== Boolean(next.refresh)) return null;
+
+  return () => {
+    if (current.refresh) {
+      const disabled = next.refresh.getAttribute("aria-disabled");
+      if (current.refresh.getAttribute("aria-disabled") !== disabled) {
+        if (disabled) current.refresh.setAttribute("aria-disabled", disabled);
+        else current.refresh.removeAttribute("aria-disabled");
+      }
+    }
+    if (current.feedback.textContent !== next.feedback.textContent) current.feedback.textContent = next.feedback.textContent;
+    current.feedback.hidden = next.feedback.hidden;
+    if (current.status.textContent !== next.status.textContent) current.status.textContent = next.status.textContent;
+    if (current.frame.dataset.playerMarketChartHistory === next.frame.dataset.playerMarketChartHistory) return;
+
+    const pressed = current.ranges?.querySelector('[aria-pressed="true"]')?.dataset.range;
+    if (current.ranges && !next.ranges) current.ranges.remove();
+    if (!current.ranges && next.ranges) current.toolbar.append(next.ranges);
+
+    const hasChart = !next.context.hidden;
+    if (current.context.hidden !== next.context.hidden) current.frame.replaceChildren(...next.frame.childNodes);
+    current.context.hidden = next.context.hidden;
+    current.recorded.hidden = next.recorded.hidden;
+    current.frame.dataset.playerMarketChartHistory = next.frame.dataset.playerMarketChartHistory;
+    if (hasChart) updateMarketChartRange(page, next.ranges && pressed === "recent" ? "recent" : "all");
+  };
+}

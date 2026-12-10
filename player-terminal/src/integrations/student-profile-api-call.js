@@ -308,6 +308,16 @@ export function createStudentProfileApiCall({ request } = {}) {
     if (context.endpointKey === "bankingFxOrders") {
       return normalizeBankingFxOrders(raw);
     }
+    if (context.endpointKey === "marketAsset" && context.params?.projection === "history") {
+      return {
+        asset: {
+          assetId: raw?.asset?.assetId,
+          ticker: raw?.asset?.ticker,
+          listingCurrencyCode: raw?.asset?.listingCurrencyCode,
+        },
+        history: raw?.history,
+      };
+    }
     if (READ_MODEL_KEYS.has(context.endpointKey)) {
       const readResponse = context.endpointKey === "store"
         ? normalizeApiResponse("store", raw, {
