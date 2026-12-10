@@ -1,6 +1,6 @@
 # FRD-014 Player resource ownership
 
-Main source `c4caaef8150196cf58f1c044bfff34b9c06e4b64`. This receipt also qualifies the separate existing B3 branch `fix/player-background-resource-freshness` at `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190`, with current main as its parent. It has no merged or hosted credit.
+Main source `c4caaef8150196cf58f1c044bfff34b9c06e4b64`. This receipt also qualifies the separate existing B3 branch `fix/player-background-resource-freshness` at `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190`, with current main as its parent. Published [draft #1122](https://github.com/kohnerbouchard-star/Student-Profile/pull/1122) at `0957ef624cc95cabb1dc232a6586d8b9301142ec` has the same ten Player file blobs. Local runs are attributed to the tested predecessor, with no merge or hosted credit.
 
 ## Read, write and refresh paths
 

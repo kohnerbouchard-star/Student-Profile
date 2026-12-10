@@ -25,18 +25,18 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | --- | --- |
 | Last reconciled | 10 December 2026, Asia/Seoul |
 | Main source | `c4caaef8150196cf58f1c044bfff34b9c06e4b64` (GitHub main and local checkout agree) |
-| Current task | FRD-003/004 references, design tokens and assets are implemented locally. FRD-014 resource qualification and FRD-010 component implementation are in progress. |
-| Next exact task | FRD-010 — migrate a bounded shared control/state consumer in both served applications. FRD-014 — coordinate the existing B3 candidate and address the canceled Admin Loans initial-read re-entry gap with its owner. |
+| Current task | FRD-010 served freshness state slice implemented and mounted in both tracks. Control catalogue and FRD-014 integration remain in progress. |
+| Next exact task | FRD-010 — expand the bounded control catalogue to existing empty/error feedback and keyboard-visible actions. FRD-014 — coordinate draft #1122 and reconcile the Admin Loans re-entry defect with the current read owner. |
 | Next eligible sequence | FRD-010 and independent FRD-014 work. FRD-011 follows FRD-010, then Player FRD-012 and Admin FRD-013 on shared foundations. |
-| Player state | Dashboard, Market and illustrated Story reference reviewed at desktop, mobile, narrow reflow and short height. Existing B3 candidate passed 18 mounted FX and Workforce tests. |
-| Admin state | Overview, roster/detail, Attendance and Contracts review reference reviewed separately. Local Banking refresh verified. Loans re-entry gap reproduced and recorded. |
+| Player state | 16 routes inventoried, Dashboard/Market/Story references reviewed, and served live-state text and narrow layout updated. The 18 B3 browser checks remain associated with its existing owner. |
+| Admin state | 18 routes inventoried, Overview/Players/Attendance/Contracts references reviewed, and the served freshness and keyboard Retry strip updated. Loans re-entry remains an owning follow-up. |
 | Cross-role state | FRD-300 still requires connected class operations and Player decisions with authoritative outcomes and durable history. Reference variants use synthetic records. |
-| Active implementation owner/branch | Redesign integration on local `docs/econovaria-frontend-redesign-20261210`. Capability owners remain on their existing branches. |
-| Relevant existing owners | [#1114](https://github.com/kohnerbouchard-star/Student-Profile/pull/1114), [#1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118), and [#1119](https://github.com/kohnerbouchard-star/Student-Profile/pull/1119) remain open drafts on main. See the FRD-000 receipt for exact heads and retained work. |
-| Known evidence limit | 35 Admin and 46 Player fixture cases passed. Nine pinned Chromium images matched on repeat. Native device, 200% enlargement and classroom browser support policy remain open. |
-| Production | The observed production ref is `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. The earlier release work remains under DEP-10. This redesign request authorizes no release dispatch. |
+| Active implementation owner/branch | Local `feat/econovaria-frontend-redesign-freshness-20261210` stacked on `docs/econovaria-frontend-redesign-20261210` at `9dc2c4c14dd0e6cf455d14dcb241e0eeea2a892e`. Capability drafts stay with their existing owners. |
+| Relevant existing owners | #1114 paid Crafting, #1118 pending loans, #1119 CI, #1120 release preflight, #1121 timed services, #1122 FX/workforce, #1123 worker outcomes, #1124 Campaign audiences. [Current exact PR receipts](../operations/evidence/frontend-redesign/frd-000/adoption.md#session-end-owner-refresh). |
+| Known evidence limit | Component source and synthetic Chromium evidence exists on both surfaces. Classroom fleet/version policy, native 200% enlargement, connected acceptance, staging and merge remain open. |
+| Production | `release/production` remains `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. #1120 records the separately authorized frozen December application candidate and its publication hold. The redesign is outside that candidate. |
 | Decisions awaiting implementation evidence | Production component adoption, actual classroom device/version policy, selected-asset history, transport admission and durable Chronicle |
-| Files currently claimed | Integration owner manages roadmap and FRD-010 source tranche. B3 and the Loans owner retain their capability scopes. FRD-003/004 and FRD-014 receipts are in repository evidence. |
+| Files currently claimed | FRD-010 initial slice claims `AdminFreshnessStatus.js`, Admin `components.css`, Player `player-interior.js`, `player-terminal-interior-v2.css` and `terminal-live-render.mjs`. Integration owns both roadmaps and corresponding evidence. |
 
 ### Contents
 
@@ -456,11 +456,11 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | IMPLEMENTED_NOT_MERGED | Token roles, contrast, shared SVG sources, asset provenance, original responsive Story media and tested fallback. [Manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). |
 | [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IMPLEMENTED_NOT_MERGED | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). |
 | [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | IMPLEMENTED_NOT_MERGED | Mapped all DEP records, exact owning sources, compatibility and closure proofs. [Contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md). |
-| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | IN_PROGRESS | Applying the reviewed shared direction to a bounded state/control consumer in both served surfaces. |
+| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | IN_PROGRESS | First served freshness slice locally implemented for both surfaces. [Source and mounted checks](../operations/evidence/frontend-redesign/frd-010/freshness.md). Continue the control/state catalogue. |
 | [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
 | [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
 | [FRD-013](#frd-013) | Admin | Strengthen Admin refresh, containment and class lifecycles | PLANNED | Unassigned; see dependencies. |
-| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | IN_PROGRESS | Both resource maps are recorded. Existing B3 passed 18 mounted tests on its own head. Admin refresh verified and Loans re-entry needs owning fix. [Player](../operations/evidence/frontend-redesign/frd-014/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-014/admin.md). |
+| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | IN_PROGRESS | Both resource maps are recorded. Existing #1122 has ten Player blobs matching the predecessor that passed 18 mounted tests. Admin refresh verified and Loans re-entry needs owning fix. [Player](../operations/evidence/frontend-redesign/frd-014/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-014/admin.md). |
 | [FRD-015](#frd-015) | Shared | Coordinate overlays, drafts, focus and attention | PLANNED | Unassigned; see dependencies. |
 | [FRD-016](#frd-016) | Shared | Unify precise values, time, language and data meaning | PLANNED | Unassigned; see dependencies. |
 | [FRD-017](#frd-017) | Shared | Create contextual inspectors and entity navigation | PLANNED | Unassigned; see dependencies. |
@@ -1868,16 +1868,16 @@ Frontend rollback restores a compatible prior UI; it does not reverse a committe
 
 | ID | Required issue / owner | Affected tasks | Initial disposition |
 | --- | --- | --- | --- |
-| DEP-01 | Paid canonical Store ingredient identity; existing #1114 | FRD-110/111/209/210/304 | Open draft #1114 at `a07c7b795f747919b723ae588ea9eb48fb6e0acb`. Coordinate its new-class fix; assess existing classes separately. |
+| DEP-01 | Paid canonical Store ingredient identity; existing #1114 | FRD-110/111/209/210/304 | Open draft #1114 at `807386bfe810fe13884a420386e5ec55f569fa52`. Coordinate its new-class fix; assess existing classes separately. |
 | DEP-02 | Actual pending-loan notices; existing #1118 | FRD-201/206/303 | Open draft #1118 at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`. Reuse its authoritative pending-loan queue, exact count and bounded list. |
-| DEP-03 | Generic FX/workforce freshness; existing queue B3 | FRD-014/106/109/208 | Existing local `fix/player-background-resource-freshness` at `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190`. Integrate that owner. |
+| DEP-03 | Generic FX/workforce freshness; existing queue B3 | FRD-014/106/109/208 | Existing draft #1122 at `0957ef624cc95cabb1dc232a6586d8b9301142ec`. Integrate that owner. |
 | DEP-04 | Exact Banking DTO decimals; existing queue C2 | FRD-016/106/205/303 | Merged #1084 covers quote/display precision. Main still projects numeric posted, held and available amounts; preserve exact values at serialization. |
 | DEP-05 | Skill benefit availability/consumers; existing queue B7 | FRD-116/216/304 | Prevent misleading spending; preserve earned history; do not invent benefits. |
-| DEP-06 | Campaign audience support; existing queue B6 | FRD-030/034/213/214/306 | Validate supported combinations before activation; targeted delivery must actually work. |
-| DEP-07 | Timed services/callers and outcome observability; queue B2/B4 | FRD-109/208/209/305/313 | UI states follow real worker outcomes; do not add duplicate timers. |
+| DEP-06 | Campaign audience support; existing queue B6 | FRD-030/034/213/214/306 | Draft #1124 owns supported audience checks through delivery. Qualify recipients, exclusions and supported effect kinds on that source. |
+| DEP-07 | Timed services/callers and outcome observability; queue B2/B4 | FRD-109/208/209/305/313 | Drafts #1121 and #1123 own fairness and durable observations. Bind UI state to confirmed worker outcomes. |
 | DEP-08 | Historical thread reply availability; queue C3 | FRD-114/215/307 | Preserve history, reflect current friendship/policy and retain server denial. |
 | DEP-09 | Canonical funded-dispute refund; queue B8 | FRD-112/211/305 | Reuse correction owner; no frontend inventory writer. |
-| DEP-10 | Existing production release, exact-source gates and recovery | FRD-400–403 | Separate existing candidate from future redesign; refresh live evidence. |
+| DEP-10 | Existing production release, exact-source gates and recovery | FRD-400–403 | Draft #1120 reconciles the frozen December candidate. Its recorded approval and publication hold apply to its own source. |
 | DEP-11 | Authorized update admission/public IDs/handover | FRD-021–023 | Qualify current publisher/session architecture; implement minimum missing contract. |
 | DEP-12 | Durable Chronicle/history/effect reads | FRD-033/034/306 | Reuse records; add scoped pagination/read support where absent. |
 | DEP-13 | Active Story delivery and presentation/choice metadata | FRD-030–035/306 | Explicit real delivery and owner mapping; no Campaign capability by implication. |
@@ -1905,6 +1905,7 @@ Queue labels identify the saved audit execution list, not necessarily existing r
 | DEC-11 | 2026-12-10 | Keep new Admin deep links on safe scoped references and preserve bounded legacy resolution. | FRD-006 found persistence identifiers in current adapters. Coordinate resource owners before broadening links. |
 | DEC-12 | 2026-12-10 | Put active class and immediate work ahead of secondary information on both surfaces. | Admin foregrounds scanner/review at higher density. Player puts the selected Market chart and current objective before secondary panels. Approved implementation work can use these reviewed fixture references. |
 | DEC-13 | 2026-12-10 | Keep the B3 owner and record Admin Loans re-entry at its current read owner. | A mounted cancellation probe produced no replacement read on re-entry. Keep that boundary separate from the notice projection and preserve class/epoch checks. |
+| DEC-14 | 2026-12-10 | Start shared implementation with the existing freshness components in both served apps. | The first slice improves visible state semantics and Admin keyboard Retry within the existing route and live presenters. A compact Player warning takes priority over long breadcrumb text while the full page title stays visible. |
 
 For later decisions record alternatives considered, evidence, affected task IDs and whether the decision changes required scope. Record genuine owner scope changes explicitly; do not convert a blocker into a silent deferral.
 

@@ -1223,6 +1223,7 @@ select.admin-field__control optgroup {
 }
 
 .admin-freshness {
+  --admin-freshness-action: #68ddcd;
   position: sticky;
   z-index: 2;
   inset-block-start: 0;
@@ -1232,29 +1233,52 @@ select.admin-field__control optgroup {
   align-items: center;
   gap: var(--admin-space-2);
   margin-inline-start: auto;
-  padding: var(--admin-space-1) var(--admin-space-2);
-  border: 1px solid var(--admin-color-line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--admin-color-surface-raised) 92%, transparent);
-  color: var(--admin-color-text-muted);
-  font-family: var(--admin-font-mono);
-  font-size: var(--admin-text-xs);
-  backdrop-filter: blur(8px);
+  min-block-size: var(--admin-control-size);
+  padding-inline: var(--admin-space-2);
+  border: 1px solid #344852;
+  border-radius: 0.5rem;
+  background: #18242d;
+  color: #a8bbc4;
+  font-family: var(--admin-font-sans);
+  font-size: var(--admin-text-sm);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-freshness__message {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: var(--admin-space-1);
+  overflow-wrap: anywhere;
+}
+
+.admin-freshness__message .admin-icon {
+  flex: none;
 }
 
 .admin-freshness[data-state="stale"] {
-  border-color: var(--admin-color-yellow);
-  color: var(--admin-color-yellow);
+  color: #f4c477;
+}
+
+.admin-freshness[data-state="unavailable"] {
+  color: #ff9f9d;
 }
 
 .admin-freshness__refresh {
-  padding: 0;
+  min-block-size: 2.5rem;
+  padding-inline: var(--admin-space-1);
   border: 0;
   background: transparent;
-  color: var(--admin-color-cyan);
+  color: var(--admin-freshness-action);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 0.18em;
+}
+
+.admin-freshness__refresh:focus-visible {
+  outline: 2px solid var(--admin-freshness-action);
+  outline-offset: 1px;
 }
 
 .admin-confirm-dialog__error {

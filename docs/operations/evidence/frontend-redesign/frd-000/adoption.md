@@ -36,3 +36,20 @@ GitHub's observed `release/production` ref was `196b88e6dec9fc951ae0e690fe96057d
 - Open owners verified using `gh pr list --state open`. Base ref, draft state and exact heads matched the three named branches.
 - `git diff --check` and a structured comparison verified the single parent addition, scope links, preserved beta text and matching stable task IDs.
 - Status is `IMPLEMENTED_NOT_MERGED`. FRD-001 is the successor on the same candidate. This tranche has no application routes, RPCs, migrations or release actions.
+
+## Session-end owner refresh
+
+The later 2026-12-10 check returned the same main `c4caaef8150196cf58f1c044bfff34b9c06e4b64` and production ref `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. The table above records opening state. Eight capability, CI and operations drafts were open on main at the later check.
+
+| Draft | Current head and scope |
+| --- | --- |
+| [#1114](https://github.com/kohnerbouchard-star/Student-Profile/pull/1114) | `807386bfe810fe13884a420386e5ec55f569fa52`, new-class Store identity migration `20261210011643`. |
+| [#1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118) | `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`, Admin pending-loan notices. |
+| [#1119](https://github.com/kohnerbouchard-star/Student-Profile/pull/1119) | `b1ba4376183f2a1c6808f13959d86ab00be0186a`, existing PR-only CI cancellation. |
+| [#1120](https://github.com/kohnerbouchard-star/Student-Profile/pull/1120) | `31cba3f050dfed3bf5bb9461629c82f428a67e5e`, `FOLLOWUP-20261210-00` production preflight and cutover. |
+| [#1121](https://github.com/kohnerbouchard-star/Student-Profile/pull/1121) | `e97dce81343e01f4287bf6537687e6cb02c70f06`, B2 timed-services isolation, migration `20261210011510`. |
+| [#1122](https://github.com/kohnerbouchard-star/Student-Profile/pull/1122) | `0957ef624cc95cabb1dc232a6586d8b9301142ec`, B3 FX/workforce. All ten tested Player files match the locally tested predecessor. |
+| [#1123](https://github.com/kohnerbouchard-star/Student-Profile/pull/1123) | `fd77c26e72580c22b2aeb45ccd8d6189117c2b6c`, B4 worker observation. |
+| [#1124](https://github.com/kohnerbouchard-star/Student-Profile/pull/1124) | `83d71e12f80b8b2c0afde900a465ed3db38ebc09`, B6 Campaign audience, migration `20261210011414`. |
+
+The #1120 handoff records authorization for the frozen December application SHA `c4caaef8150196cf58f1c044bfff34b9c06e4b64` and holds publication for exact staging, recovery, independent review, migration compatibility and maintenance gates. That recorded scope excludes the later redesign. The main beta header still records the historical production hold. [Exact draft cutover handoff](https://github.com/kohnerbouchard-star/Student-Profile/blob/31cba3f050dfed3bf5bb9461629c82f428a67e5e/docs/operations/december-2026-production-cutover.md)
