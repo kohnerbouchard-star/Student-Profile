@@ -202,6 +202,7 @@
 }
 
 .admin-marketplace-route__dialog-form { display: grid; gap: var(--admin-space-4); }
+.admin-marketplace-route__review-context { overflow-wrap: anywhere; }
 .admin-marketplace-route__dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--admin-space-3); }
 .admin-marketplace-route__feedback {
   margin: 0;

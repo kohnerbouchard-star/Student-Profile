@@ -187,6 +187,14 @@ export function MarketplaceRoute({
   });
   return {
     ...frame,
+    focusModerationTarget(id) {
+      const row = route.querySelector(`tr[data-row-key="${id}"]`);
+      const listingFilter = id.startsWith("lst_") ? route.querySelector(".admin-marketplace-route__filters select") : null;
+      const target = row || listingFilter || frame.element.querySelector("h1");
+      if (!target) return;
+      if (target !== listingFilter) target.tabIndex = -1;
+      target.focus();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

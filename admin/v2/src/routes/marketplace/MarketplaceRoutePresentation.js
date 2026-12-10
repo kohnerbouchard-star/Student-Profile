@@ -1,5 +1,5 @@
 import { AdminConfirmDialog, AdminDialog, AdminField, AdminIcon } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
+import { createElement, createId } from "../../components/dom.js";
 
 
 
@@ -96,27 +96,29 @@ function openModerationDialog({ kind, item, action, opener, onSubmit, onDispose 
   });
   reason.control.maxLength = 1_000;
   reason.control.rows = 5;
+  const formId = createId("marketplace-moderation");
   const feedback = createElement("p", { className: "admin-marketplace-route__feedback", attrs: { role: "alert" } });
   feedback.hidden = true;
   const cancel = button("Cancel", "close", () => dialog.close("cancelled"));
+  cancel.dataset.dialogAction = "cancel";
   const confirm = createElement("button", {
     className: "admin-button",
-    attrs: { type: "submit" },
-    dataset: { marketplaceAction: action, tone: ["reject", "refund"].includes(action) ? "danger" : "" },
+    attrs: { type: "submit", form: formId },
+    dataset: { marketplaceAction: action, dialogAction: "confirm", tone: ["reject", "refund"].includes(action) ? "danger" : "" },
     text: action === "resolve-seller" ? "Resolve for seller" : titleCase(action),
   });
   const form = createElement("form", {
     className: "admin-marketplace-route__dialog-form",
+    attrs: { id: formId },
     children: [
       createElement("p", {
-        className: "admin-u-muted",
+        className: "admin-u-muted admin-marketplace-route__review-context",
         text: kind === "listing"
           ? `${item.itemId} · ${item.seller.displayName} · ${titleCase(item.status)}`
           : `${item.id} · opened by ${item.openedBy.displayName} · ${titleCase(item.status)}`,
       }),
       reason.element,
       feedback,
-      createElement("div", { className: "admin-marketplace-route__dialog-actions", children: [cancel, confirm] }),
     ],
   });
   let dialog;
@@ -124,21 +126,29 @@ function openModerationDialog({ kind, item, action, opener, onSubmit, onDispose 
     event.preventDefault();
     const value = reason.getValue().trim();
     reason.setError(value ? "" : "Enter a reason for this moderation action.");
-    if (!value) return;
+    if (!value) {
+      reason.focus();
+      return;
+    }
     feedback.hidden = true;
     dialog.setBusy(true);
+    reason.control.disabled = true;
+    dialog.panel.focus({ preventScroll: true });
     const result = await onSubmit(value);
     if (result?.ok) dialog.close("committed");
     else {
       dialog.setBusy(false);
+      reason.control.disabled = false;
       feedback.textContent = result?.error?.userMessage || "The Marketplace action could not be completed.";
       feedback.hidden = false;
+      reason.focus();
     }
   });
   dialog = AdminDialog({
     title: kind === "listing" ? `${titleCase(action)} listing` : `${titleCase(action)} dispute`,
     description: "The decision is recorded in the Marketplace moderation history for this game.",
     content: form,
+    footer: createElement("div", { className: "admin-marketplace-route__dialog-actions", children: [cancel, confirm] }),
     initialFocus: reason.control,
     onClose() { queueMicrotask(() => onDispose(dialog)); },
   });
