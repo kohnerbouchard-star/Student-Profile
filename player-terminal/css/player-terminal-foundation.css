@@ -609,6 +609,7 @@
 
 @media (max-width: 860px) {
   .player-terminal-app-root {
+    --player-mobile-nav-size: max(72px, 4.5rem);
     max-width: none;
   }
 
@@ -646,7 +647,7 @@
   }
 
   .player-terminal-mobile-nav {
-    min-height: 4.5rem;
+    min-height: var(--player-mobile-nav-size);
     padding: var(--player-space-2) max(var(--player-space-2), env(safe-area-inset-right)) max(var(--player-space-2), env(safe-area-inset-bottom)) max(var(--player-space-2), env(safe-area-inset-left));
     border-top: 0.0625rem solid var(--player-color-line-strong);
     background: rgb(4 13 27 / 96%);

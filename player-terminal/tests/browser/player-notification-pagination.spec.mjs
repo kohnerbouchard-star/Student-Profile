@@ -152,10 +152,15 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
 }
 
 async function expectReachableDrawer(drawer) {
-  await expect.poll(() => drawer.evaluate((host) => ({
-    scrolls: host.scrollHeight > host.clientHeight && getComputedStyle(host).overflowY === "auto",
-    fitsViewport: host.getBoundingClientRect().bottom <= window.innerHeight + 1,
-  }))).toEqual({ scrolls: true, fitsViewport: true });
+  await expect.poll(() => drawer.evaluate((host) => {
+    const nav = host.closest(".player-terminal-app-root").querySelector(".player-terminal-mobile-nav");
+    const navBounds = nav.getBoundingClientRect();
+    const visibleBottom = navBounds.height > 0 ? navBounds.top : window.innerHeight;
+    return {
+      scrolls: host.scrollHeight > host.clientHeight && getComputedStyle(host).overflowY === "auto",
+      fitsAboveNavigation: host.getBoundingClientRect().bottom <= visibleBottom + 1,
+    };
+  })).toEqual({ scrolls: true, fitsAboveNavigation: true });
 }
 
 test.afterEach(async ({ page }) => {
@@ -213,6 +218,11 @@ test("Player alert pages survive a timed poll and shell paint; mark read sends a
   const boundedMark = drawer.getByRole("button", { name: "Mark first 50 loaded alerts read", exact: true });
   await page.evaluate(() => { window.notificationPagination.heldWrite = true; });
   await boundedMark.focus();
+  await expect.poll(() => boundedMark.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const center = rect.left + rect.width / 2;
+    return [rect.top + 3, rect.bottom - 3].every((y) => button.contains(document.elementFromPoint(center, y)));
+  })).toBe(true);
   await page.keyboard.press("Enter");
   const writes = () => page.evaluate(() => window.notificationPagination.writes);
   await expect.poll(async () => (await writes()).length).toBe(1);

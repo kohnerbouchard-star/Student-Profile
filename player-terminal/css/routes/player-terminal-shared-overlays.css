@@ -1,5 +1,4 @@
-/* Econovaria Player Terminal refresh — shared overlay ownership.
-   Owns transactional modals and notification-drawer containment; country intelligence remains Dashboard-owned. */
+/* Transaction dialogs and notification drawer layout. */
 
 .player-terminal-transaction-overlay-host {
   position: relative;
@@ -158,12 +157,18 @@
   font-weight: 700;
 }
 
-.player-terminal-app-root .player-terminal-notification-drawer {
-  overflow: hidden auto;
-  border: 0.0625rem solid var(--player-color-line-strong);
-  border-radius: var(--player-radius-lg);
-  background: linear-gradient(145deg, rgb(10 29 52 / 98%), rgb(2 8 16 / 99%));
-  box-shadow: var(--player-shadow-high);
+.player-terminal-app-root .player-terminal-bell-drawer {
+  position: absolute;
+  top: 52px;
+  right: 0;
+  z-index: 90;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 28px));
+  max-block-size: calc(100vh - var(--player-topbar-size) - var(--player-mobile-nav-size, 2rem));
+  max-block-size: calc(100dvh - var(--player-topbar-size) - var(--player-mobile-nav-size, 2rem));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px;
 }
 
 @media (max-width: 38.75rem) {

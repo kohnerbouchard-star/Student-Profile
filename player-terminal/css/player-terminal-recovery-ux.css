@@ -120,7 +120,6 @@ body { padding: 0; overflow-x: hidden; }
 .player-terminal-user-button { border-radius: 50%; }
 .player-terminal-avatar { font: 900 11px/1 var(--player-terminal-font-ui); }
 .player-terminal-user-button i { position: absolute; right: 1px; bottom: 1px; width: 9px; height: 9px; border: 2px solid #06162a; border-radius: 50%; background: var(--terminal-green); }
-.player-terminal-bell-drawer { top: 52px !important; right: 0 !important; width: min(380px, calc(100vw - 28px)) !important; z-index: 90 !important; }
 
 .player-terminal-context-nav {
   position: sticky; top: 66px; z-index: 60; display: flex; gap: 4px; overflow-x: auto;
@@ -468,12 +467,6 @@ body { padding: 0; overflow-x: hidden; }
   filter: grayscale(.4);
 }
 
-.player-terminal-notification-drawer {
-  max-height: min(620px, calc(100vh - 76px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 .player-terminal-search-no-results[hidden] { display: none !important; }
 .player-terminal-search-no-results { margin-top: 12px; }
 
@@ -598,13 +591,6 @@ body { padding: 0; overflow-x: hidden; }
 }
 
 @media (max-width: 420px) {
-  .player-terminal-notification-drawer {
-    left: 8px !important;
-    right: 8px !important;
-    width: auto !important;
-    max-height: calc(100vh - 76px);
-  }
-
   .player-terminal-holdings-table tbody { grid-template-columns: 1fr; }
 }
 
