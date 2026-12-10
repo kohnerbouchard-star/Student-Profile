@@ -17,6 +17,7 @@ import { ROUTE_TITLES, renderPlayerRoute } from "./core/route-renderer.js";
 import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
 import { createPlayerTerminalActions } from "./core/player-terminal-actions.js";
 import { createPlayerTerminalForms } from "./core/player-terminal-forms.js";
+import { publishMarketQuotes } from "./features/market/market-quote-publication.js";
 
 function readStoredBoolean(key, fallback = false) {
   try {
@@ -159,8 +160,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     });
   }
 
-  function render() {
-    const state = store.getState();
+  function render(previous, state = store.getState()) {
+    if (publishMarketQuotes(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
@@ -386,7 +387,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       shellRenderListeners.add(listener);
       return () => shellRenderListeners.delete(listener);
     },
-    requestRender: render,
+    requestRender: () => render(),
     openModal(modal, opener = null) {
       if (opener) rememberFocus(opener);
       store.setState((state) => ({

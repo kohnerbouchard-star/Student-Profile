@@ -1,0 +1,84 @@
+import { renderMarketPage } from "../../pages/market-page.js";
+import { updateMarketOrderEstimates } from "./market-order-flow.js";
+
+const QUOTE_FIELDS = new Set([
+  "price", "previousClose", "open", "dayHigh", "dayLow", "change", "volume", "marketCap",
+  "currentPriceDecimal", "previousCloseDecimal", "dayOpenDecimal", "dayHighDecimal", "dayLowDecimal", "marketCapDecimal",
+  "risk", "outlook", "historyStatus",
+]);
+const SNAPSHOT_KEYS = new Set(["data", "live"]);
+const MARKET_DATA_KEYS = new Set(["market", "resourceStatus"]);
+const MARKET_KEYS = new Set(["assets", "tickIndex"]);
+const MARKET_STATUS_KEYS = new Set(["market"]);
+
+const QUOTE_REGIONS = [
+  ".player-terminal-market-summary",
+  ".player-terminal-asset-row .player-terminal-asset-quote",
+  "[data-player-market-listing-label]",
+  ".player-terminal-selected-price > strong",
+  ".player-terminal-selected-price > .player-terminal-market-change",
+  ".player-terminal-asset-facts-expanded",
+  ".player-terminal-position-strip",
+  "[data-player-market-history-status]",
+];
+
+function sameFields(before, after, ignored, equal = Object.is) {
+  before ??= {};
+  after ??= {};
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].every((key) => ignored.has(key) || (Object.hasOwn(before, key) === Object.hasOwn(after, key)
+    && equal(before[key], after[key])));
+}
+
+function sameModelValue(before, after) {
+  return Object.is(before, after) || (before !== null && after !== null && typeof before === "object"
+    && typeof after === "object" && JSON.stringify(before) === JSON.stringify(after));
+}
+
+function canPublishQuotes(previous, state) {
+  if (previous?.status !== "ready" || state.route !== "market" || state.status !== "ready"
+    || state.routeLoading?.market || state.routeErrors?.market || !sameFields(previous, state, SNAPSHOT_KEYS)) return false;
+  const before = previous.data;
+  const after = state.data;
+  if (!before?.market?.assets?.length || !after?.market?.assets?.length || !sameFields(before, after, MARKET_DATA_KEYS)
+    || !sameFields(before.resourceStatus, after.resourceStatus, MARKET_STATUS_KEYS)) return false;
+  if (before.market === after.market && before.resourceStatus?.market === after.resourceStatus?.market) return false;
+  return sameFields(before.market, after.market, MARKET_KEYS, sameModelValue)
+    && before.market.assets.length === after.market.assets.length
+    && before.market.assets.every((asset, index) => sameFields(asset, after.market.assets[index], QUOTE_FIELDS, sameModelValue));
+}
+
+// Directory quote changes have no ownership of selection, chart geometry, search or order drafts.
+export function publishMarketQuotes(mount, previous, state, config) {
+  if (!canPublishQuotes(previous, state)) return false;
+  const page = mount.querySelector('[data-page="market"]');
+  if (!page) return false;
+
+  const template = page.ownerDocument.createElement("template");
+  try {
+    template.innerHTML = renderMarketPage(state.data, state.ui, config);
+  } catch {
+    return false;
+  }
+  const target = template.content.firstElementChild;
+  const warning = page.querySelector("[data-player-market-quote-status]");
+  const nextWarning = target?.querySelector("[data-player-market-quote-status]");
+  if (!warning || !nextWarning) return false;
+
+  const updates = [];
+  for (const selector of QUOTE_REGIONS) {
+    const active = page.querySelectorAll(selector);
+    const replacement = target.querySelectorAll(selector);
+    if (active.length !== replacement.length) return false;
+    active.forEach((node, index) => updates.push([node, replacement[index]]));
+  }
+
+  warning.hidden = nextWarning.hidden;
+  for (const [node, replacement] of updates) {
+    if (node.outerHTML === replacement.outerHTML) continue;
+    node.className = replacement.className;
+    node.replaceChildren(...replacement.childNodes);
+  }
+  updateMarketOrderEstimates(page, state.data, config);
+  return true;
+}

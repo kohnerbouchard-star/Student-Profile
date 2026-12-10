@@ -11,7 +11,7 @@ const {
   rememberCollapsedPreference, accountDrawerContent, gameDrawerContent,
 } = createAppPresentation(text);
 import {
-  AdminDrawer, AdminFreshnessStatus, AdminNavigation, AdminPermissionBoundary, AdminRouteBoundary,
+  AdminDrawer, AdminErrorState, AdminFreshnessStatus, AdminNavigation, AdminPermissionBoundary, AdminRouteBoundary,
   AdminShell, AdminToast, AdminTopbar,
 } from "./components/index.js";
 import { createElement } from "./components/dom.js";
@@ -213,8 +213,6 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   });
 
   mount.replaceChildren(shell.element);
-  shell.element.dataset.adminV2State = routeControllers[activeRouteId]?.controller.getState().status
-    || "route-boundary";
 
   function selectGame(gameId) {
     if (!gameId || gameId === selectedGameId || !settings.canDiscardChanges()) return;
@@ -248,7 +246,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     renderRoute();
   }
 
-  function renderRoute() {
+  function renderRoute({ focusRecovery = false } = {}) {
     if (destroyed) return;
     const boundary = resolveCurrentAdminRouteBoundary();
     if (renderedMigratedRouteId && renderedMigratedRouteId !== boundary.route.id) {
@@ -259,30 +257,49 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     navigation.setCurrent(activeRouteId);
     topbar.setTitle(boundary.route.label);
 
+    const allowed = routeAllowed(boundary.route, permissions);
     let content;
     let routeView = null;
-    if (boundary.kind === "migrated") {
-      const entry = routeControllers[boundary.moduleKey];
-      if (!entry) throw new Error("ADMIN_V2_ROUTE_CONTROLLER_UNAVAILABLE");
-      routeView = entry.render();
-      const controllerState = entry.controller.getState?.() || {};
-      const routeContent = createElement("div", {
-        className: "admin-route-stack",
-        children: [
-          AdminFreshnessStatus({
-            state: controllerState,
-            onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
-          }),
-          routeView.element,
-        ],
-      });
+    let controllerState;
+    let recoveryAction;
+    if (boundary.kind === "migrated" && allowed) {
+      renderedMigratedRouteId = boundary.route.id;
+      let routeContent;
+      try {
+        const entry = routeControllers[boundary.moduleKey];
+        routeView = entry.render();
+        controllerState = entry.controller.getState();
+        routeContent = createElement("div", {
+          className: "admin-route-stack",
+          children: [
+            AdminFreshnessStatus({
+              state: controllerState,
+              onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
+            }),
+            routeView.element,
+          ],
+        });
+        shell.element.dataset.adminV2State = controllerState.status;
+      } catch {
+        routeView = null;
+        routeContent = AdminErrorState({
+          title: `${boundary.route.label} could not be displayed`,
+          message: "Retry this view or choose another destination from the navigation.",
+          retry: {
+            label: "Retry",
+            onClick: () => {
+              if (activeRouteId === boundary.route.id) renderRoute({ focusRecovery: true });
+            },
+          },
+        });
+        recoveryAction = routeContent.querySelector("button");
+        shell.element.dataset.adminV2State = "route-error";
+      }
       content = AdminRouteBoundary({
         routeId: boundary.route.id,
         mode: "source",
         content: routeContent,
       }).element;
-      renderedMigratedRouteId = boundary.route.id;
-      shell.element.dataset.adminV2State = entry.controller.getState().status;
     } else if (boundary.kind === "legacy") {
       content = AdminRouteBoundary({
         routeId: boundary.route.id,
@@ -293,7 +310,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
         legacyMessage: "All Admin product destinations are now native Admin v2 routes, including Market and the separate Marketplace moderation surface. Continue to the existing Admin for this destination without importing its generated UI into the v2 shell.",
       }).element;
       shell.element.dataset.adminV2State = "legacy-boundary";
-    } else {
+    } else if (boundary.kind === "planned") {
       content = AdminRouteBoundary({
         routeId: boundary.route.id,
         mode: "planned",
@@ -304,7 +321,6 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       shell.element.dataset.adminV2State = "planned-boundary";
     }
 
-    const allowed = routeAllowed(boundary.route, permissions);
     const permission = AdminPermissionBoundary({
       allowed,
       content,
@@ -314,6 +330,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     });
     shell.setContent(permission.element);
     if (!allowed) shell.element.dataset.adminV2State = "permission-denied";
+    if (focusRecovery) (recoveryAction || shell.main).focus();
 
     if (allowed && routeView && pendingRouteIntent?.routeId === activeRouteId) {
       const intent = pendingRouteIntent.intent;
@@ -324,10 +341,8 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       })));
     }
 
-    const activeController = routeControllers[boundary.moduleKey]?.controller;
-    const activeState = activeController?.getState?.();
-    if (boundary.kind === "migrated" && allowed && !activeState?.hasResolved && activeState?.requestVersion === 0) {
-      void activeController.load();
+    if (routeView && !controllerState.hasResolved && controllerState.requestVersion === 0) {
+      void routeControllers[boundary.moduleKey].controller.load();
     }
   }
 

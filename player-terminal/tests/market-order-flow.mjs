@@ -203,7 +203,7 @@ assert.ok(source.includes("The Stock price changed. Review the refreshed price a
 assert.ok(source.includes('"stale_stock_tick", "stale_stock_price"'));
 assert.ok(source.includes('else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form)'));
 assert.ok(source.includes("asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode"));
-assert.ok(source.includes("const listingCurrencyCode = listingCurrencyForAsset(terminal, asset);"));
+assert.ok(source.includes("const listingCurrencyCode = listingCurrencyForAsset(state.data, asset);"));
 assert.ok(source.includes('terminal.refreshResources(["dashboard", "market", "portfolio", "banking", "bankingFx"])'));
 assert.ok(source.includes("normalizeWritePayload"));
 assert.ok(source.includes("marketPositionForAsset"));
@@ -258,7 +258,7 @@ const flow = installMarketOrderFlow({
 });
 const submit = (name, values) => {
   const common = { ticker: TICKER, quantity: "1", expectedPrice: "2.5", expectedTickIndex: "1", ...values };
-  const button = { disabled: true };
+  const button = { disabled: true, getAttribute: () => null };
   const form = {
     values: common,
     dataset: { playerMarketOrderForm: name },
@@ -288,6 +288,10 @@ try {
   marketState.market.status = "CLOSED";
   marketState.resourceStatus.dashboard.state = "ready";
   marketState.dashboard.reportedMarketStatus = "OPEN";
+  marketState.capabilities.endpointKeys.marketOrder = false;
+  handlers.get("input")(buy.event);
+  assert.equal(buy.button.disabled, true);
+  marketState.capabilities.endpointKeys.marketOrder = true;
   handlers.get("input")(buy.event);
   assert.equal(buy.button.disabled, false);
   const html = renderMarketPage(marketState, {}, config);

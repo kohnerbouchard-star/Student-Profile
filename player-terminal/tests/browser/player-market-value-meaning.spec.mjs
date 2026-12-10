@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const gameSession = { name: "Market test class", status: "active" };
@@ -34,7 +34,9 @@ async function expectSessionCookie(page, headers, url) {
   expect(headers.cookie).toContain(`${sessionCookie}=`);
 }
 
-async function mountMarket(page, baseURL, testInfo, { initialStocks = [], directory = assets, trade } = {}) {
+async function mountMarket(page, baseURL, testInfo, {
+  initialStocks = [], directory = { assets, tickIndex: 42 }, trade,
+} = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile")
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -85,9 +87,10 @@ async function mountMarket(page, baseURL, testInfo, { initialStocks = [], direct
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
       await expectSessionCookie(page, headers, request.url());
+      if (directory.unavailable) return route.fulfill({ status: 503, json: { ok: false, code: "SERVICE_UNAVAILABLE" } });
       return route.fulfill({ json: {
-        ok: true, availability: "available", tickIndex: 42, assets: directory, sectors: ["Research"],
-        pagination: { limit: 100, offset: 0, returned: directory.length, hasMore: false, nextOffset: null },
+        ok: true, availability: "available", tickIndex: directory.tickIndex, assets: directory.assets, sectors: ["Research"],
+        pagination: { limit: 100, offset: 0, returned: directory.assets.length, hasMore: false, nextOffset: null },
       } });
     }
     return trade ? trade.respond(route, path) : route.fulfill({ status: 404, json: {} });
@@ -128,6 +131,157 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(requests.some(({ path }) => path === "/players/me/stocks/assets")).toBe(true);
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
+});
+
+async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst = false } = {}) {
+  const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
+  const directory = { assets: [assets[1], shares], tickIndex: 42 };
+  const accountKey = `bac_${"a".repeat(32)}`;
+  const fxPath = "/players/me/banking/fx";
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    directory,
+    trade: {
+      endpoints: [
+        { key: "bankingFx", operations: [{ method: "GET", pathTemplate: fxPath }] },
+        { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
+      ],
+      respond(route, path) {
+        if (path !== fxPath) return route.fulfill({ status: 404, json: {} });
+        return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{
+          accountKey, accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00",
+          heldAmount: "0.00", availableAmount: "100.00",
+        }] } });
+      },
+    },
+  });
+  await page.goto("/?api=1#market");
+  const market = page.locator('[data-page="market"]');
+  const quote = market.locator(".player-terminal-selected-price > strong");
+  const arc = market.getByRole("button", { name: /Arc Materials/ });
+  const buy = market.locator('form[data-player-market-order-form="buy-quote"]');
+  const quantity = buy.getByRole("spinbutton", { name: "BUY QUANTITY" });
+  const allocation = buy.getByRole("spinbutton", { name: "TARGET AMOUNT 1" });
+  const checking = buy.getByRole("combobox", { name: "CHECKING ACCOUNT 1" });
+  const estimate = buy.locator("[data-player-market-estimated-total]");
+  const submit = buy.getByRole("button", { name: "Create exact quote" });
+  const warning = market.locator("[data-player-market-quote-status]");
+  const assertDraft = async () => {
+    await expect(arc).toHaveAttribute("aria-pressed", "true");
+    await expect(buy).toHaveAttribute("data-ticker", "ARC");
+    await expect(quantity).toHaveValue("7");
+    await expect(checking).toHaveValue(accountKey);
+    await expect(allocation).toHaveValue("0.0343");
+  };
+  await expect(quote).toHaveText("ELD 1.2345");
+  if (testInfo.project.use.hasTouch) await arc.tap();
+  else {
+    await arc.focus();
+    await page.keyboard.press("Enter");
+  }
+  await expect(quote).toHaveText("ECO 0.0049");
+  await expect(arc).toHaveAttribute("aria-pressed", "true");
+  await expect(quantity).toBeEditable();
+  await expect(checking.locator(`option[value="${accountKey}"]`)).toHaveCount(1);
+  await checking.selectOption(accountKey);
+  await quantity.fill("7");
+  await allocation.fill("0.0343");
+  await expect(estimate).toHaveText("ECO 0.0343");
+  await expect(submit).toBeEnabled();
+  await quantity.scrollIntoViewIfNeeded();
+  await quantity.focus();
+  await expect(quantity).toBeFocused();
+
+  const selectors = {
+    root: "#playerTerminal .player-terminal-app-root",
+    shell: "#playerTerminal .player-terminal-shell",
+    sidebar: "#playerTerminal .player-terminal-left-menu",
+    buy: 'form[data-player-market-order-form="buy-quote"]',
+    quantity: 'form[data-player-market-order-form="buy-quote"] [name="quantity"]',
+    submit: 'form[data-player-market-order-form="buy-quote"] button[type="submit"]',
+  };
+  const capture = (stage) => page.evaluate(({ selectors, stage }) => {
+    const nodes = Object.fromEntries(Object.entries(selectors).map(([name, selector]) => [name, document.querySelector(selector)]));
+    if (stage === "before") window.marketPublicationNodes = nodes;
+    const measure = (node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    return {
+      nodesPreserved: Object.fromEntries(Object.entries(nodes).map(([name, node]) => [
+        name, Boolean(node && node === window.marketPublicationNodes[name] && node.isConnected),
+      ])),
+      focusPreserved: document.activeElement === window.marketPublicationNodes.quantity,
+      viewport: [innerWidth, innerHeight],
+      document: document.documentElement.scrollWidth,
+      scroll: [scrollX, scrollY],
+      quantity: measure(nodes.quantity),
+      submit: measure(nodes.submit),
+    };
+  }, { selectors, stage });
+  const before = await capture("before");
+  await page.screenshot({ path: testInfo.outputPath("market-draft-before-publication.png"), scale: "css" });
+  const marketRead = { path: "/players/me/stocks/assets", method: "GET" };
+  const refreshMarket = () => page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["market"]));
+  const mountedNodes = { root: true, shell: true, sidebar: true, buy: true, quantity: true, submit: true };
+  directory.assets[1] = { ...shares, currentPrice: 0.0051, currentPriceDecimal: "0.0051" };
+  directory.tickIndex = 43;
+  let failed;
+  if (failFirst) {
+    const failingRead = requests.length;
+    directory.unavailable = true;
+    await refreshMarket();
+    const failureRequests = requests.slice(failingRead);
+    expect(failureRequests.length).toBeGreaterThan(0);
+    expect(failureRequests).toEqual(failureRequests.map(() => marketRead));
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText("Showing the last loaded quotes.");
+    await expect(quote).toHaveText("ECO 0.0049");
+    await expect(arc.locator(".player-terminal-asset-quote > strong")).toHaveText("ECO 0.0049");
+    await expect(estimate).toHaveText("ECO 0.0343");
+    await assertDraft();
+    failed = { ...await capture("failed"), requests: failureRequests };
+    expect(failed.nodesPreserved).toEqual(mountedNodes);
+    expect(failed.focusPreserved).toBe(true);
+    directory.unavailable = false;
+  }
+
+  const successfulRead = requests.length;
+  await refreshMarket();
+  await expect(quote).toHaveText("ECO 0.0051");
+  await expect(arc.locator(".player-terminal-asset-quote > strong")).toHaveText("ECO 0.0051");
+  if (failFirst) await expect(warning).toBeHidden();
+  const after = await capture("after");
+  await writeFile(testInfo.outputPath("market-publication-layout.json"), JSON.stringify({ before, failed, after }));
+  await page.screenshot({ path: testInfo.outputPath("market-draft-after-publication.png"), scale: "css" });
+
+  expect(requests.slice(successfulRead)).toEqual([marketRead]);
+  expect(after.nodesPreserved).toEqual(mountedNodes);
+  expect(after.focusPreserved).toBe(true);
+  expect(after.viewport).toEqual(testInfo.project.name.includes("mobile") ? [320, 568] : [1024, 540]);
+  expect(after.document).toBeLessThanOrEqual(after.viewport[0] + 1);
+  expect(after.scroll).toEqual(before.scroll);
+  expect(after.quantity.y).toBeCloseTo(before.quantity.y, 0);
+  for (const bounds of [after.quantity, after.submit]) {
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(after.viewport[0] + 1);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+  }
+  await assertDraft();
+  await expect(estimate).toHaveText("ECO 0.0357");
+  await expect(buy.locator("[data-player-market-funded-total]")).toHaveText("ECO 0.0343");
+  await expect(buy.locator("[data-player-market-remaining-total]")).toHaveText("ECO 0.0014");
+  await expect(submit).toBeDisabled();
+  await allocation.fill("0.0357");
+  await expect(submit).toBeEnabled();
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
+}
+
+test("installed Market quote publication preserves the compact frame and active order draft", async ({ page, baseURL }, testInfo) => {
+  await checkMarketQuotePublication({ page, baseURL }, testInfo);
+});
+
+test("installed Market retains its quote and active order draft across a failed read and recovery", async ({ page, baseURL }, testInfo) => {
+  await checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst: true });
 });
 
 test("installed Market reviews and receipts retain a sub-cent price through numeric trade commands", async ({ page, baseURL }, testInfo) => {
@@ -200,7 +354,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
       } } });
     },
   };
-  const requests = await mountMarket(page, baseURL, testInfo, { directory: [shares], trade });
+  const requests = await mountMarket(page, baseURL, testInfo, { directory: { assets: [shares], tickIndex: 42 }, trade });
   await page.goto("/?api=1#market");
   expect(await page.evaluate(() => document.cookie)).not.toContain(sessionCookie);
   const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
@@ -297,7 +451,9 @@ test("installed Dashboard and Market display full-range decimal readings from th
     ...assets[1], currentPrice: rounded, currentPriceDecimal: "99999999999999.9998",
     marketCap: null, marketCapDecimal: "0.0000", dayOpenDecimal: null,
   };
-  const requests = await mountMarket(page, baseURL, testInfo, { initialStocks: [snapshotStock], directory: [exactStock, exactZeroStock] });
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    initialStocks: [snapshotStock], directory: { assets: [exactStock, exactZeroStock], tickIndex: 42 },
+  });
   await page.goto("/?api=1#dashboard");
   const ticker = page.getByLabel("Market ticker").locator("span").filter({ hasText: "BOOT" }).first();
   await expect(ticker.locator("b")).toHaveText("ECO 99,999,999,999,999.9997");

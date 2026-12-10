@@ -101,15 +101,14 @@ function stateCheckingAccounts(terminal) {
   return (Array.isArray(balances) ? balances : []).filter((row) => row?.accountKind === "checking" && ACCOUNT_KEY.test(String(row.accountKey || "")));
 }
 
-function listingCurrencyForAsset(terminal, asset) {
-  const state = terminal.getState()?.data;
+function listingCurrencyForAsset(state, asset) {
   const country = state?.countries?.find((entry) => entry.id === asset?.countryId);
   return String(asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode || "ECO").toUpperCase();
 }
 
-function assetForForm(terminal, form) {
+function assetForForm(state, form) {
   const ticker = String(form.elements.namedItem("ticker")?.value || "").trim().toUpperCase();
-  return terminal.getState()?.data?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
+  return state?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
 }
 
 function rawFormPayload(form) {
@@ -160,10 +159,10 @@ function readBuyAllocations(form) {
   return allocations;
 }
 
-function updateBuySummary(terminal, form, config) {
-  const asset = assetForForm(terminal, form);
+function updateBuySummary(state, form, config) {
+  const asset = assetForForm(state, form);
   if (!asset) return;
-  const code = listingCurrencyForAsset(terminal, asset);
+  const code = listingCurrencyForAsset(state, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
   const estimate = roundStock(quantity * Number(asset.price || 0));
   const allocations = readBuyAllocations(form);
@@ -173,19 +172,33 @@ function updateBuySummary(terminal, form, config) {
   form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(funded, code)));
   form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(remaining, code)));
   const submit = form.querySelector('button[type="submit"]');
-  const state = terminal.getState()?.data;
   const fundingValid = allocations.length >= 1 && allocations.length <= 3
     && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
-  if (submit) submit.disabled = !(reportedMarketStatus(state, config) === "OPEN" && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
+  if (submit && submit.getAttribute("aria-busy") !== "true") {
+    submit.disabled = !(isEndpointEnabled(state?.capabilities, "marketOrder") && reportedMarketStatus(state, config) === "OPEN"
+      && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
+  }
 }
 
-function updateSellSummary(terminal, form) {
-  const asset = assetForForm(terminal, form);
+function updateSellSummary(state, form) {
+  const asset = assetForForm(state, form);
   if (!asset) return;
-  const code = listingCurrencyForAsset(terminal, asset);
+  const code = listingCurrencyForAsset(state, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
   const estimate = roundStock(quantity * Number(asset.price || 0));
   form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
+}
+
+export function updateMarketOrderEstimates(page, state, config) {
+  for (const form of page.querySelectorAll("[data-player-market-order-form]")) {
+    const submit = form.querySelector('button[type="submit"]');
+    const asset = assetForForm(state, form);
+    if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
+    setReviewValue(form, "expectedPrice", asset.price);
+    setReviewValue(form, "expectedTickIndex", state.market.tickIndex || 0);
+    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
+    else updateSellSummary(state, form);
+  }
 }
 
 export function installMarketOrderFlow({ mount, terminal, config }) {
@@ -278,7 +291,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
     if (!validateControls(form)) return;
-    const asset = assetForForm(terminal, form);
+    const asset = assetForForm(state.data, form);
     if (!asset) return;
     let payload;
     try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
@@ -333,14 +346,14 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
     if (!validateControls(form)) return;
-    const asset = assetForForm(terminal, form);
+    const asset = assetForForm(state.data, form);
     if (!asset) return;
     let payload;
     try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the sale details."), "red"); return; }
     const destinationAccount = stateCheckingAccounts(terminal).find((row) => String(row.accountKey).toLowerCase() === payload.destinationAccountKey);
     if (!destinationAccount) { terminal.showToast?.("Choose a current canonical Checking destination.", "red"); return; }
-    const listingCurrencyCode = listingCurrencyForAsset(terminal, asset);
+    const listingCurrencyCode = listingCurrencyForAsset(state.data, asset);
     if (String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode) {
       terminal.showToast?.(`Choose an active ${listingCurrencyCode} Checking account for proceeds.`, "red");
       return;
@@ -414,8 +427,9 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const form = event.target.closest?.("[data-player-market-order-form]");
     if (!form) return;
     clearFormError(form);
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(terminal, form, config);
-    else updateSellSummary(terminal, form);
+    const state = terminal.getState()?.data;
+    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
+    else updateSellSummary(state, form);
   }
 
   function handleClick(event) {

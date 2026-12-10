@@ -708,19 +708,32 @@ try {
     assert.equal(await pending.page.getByLabel("Present reward").isDisabled(), true);
     await pending.page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).click();
     assert.equal(pending.requests.filter(({ method }) => method === "GET").length, 1);
+    const savingNotice = pending.page.locator(".admin-toast").filter({ hasText: "Settings are still saving" });
+    await savingNotice.getByRole("button", { name: "Dismiss notification" }).click();
+    await savingNotice.waitFor({ state: "hidden" });
     await pending.page.locator('[data-route="overview"]').first().click();
     await pending.page.locator('[data-route="settings"]').first().click();
     await waitReady(pending.page);
     assert.equal(await pending.page.getByLabel("Present reward").inputValue(), "8");
     assert.equal(await pending.page.getByLabel("Present reward").isDisabled(), true);
     assert.equal(pending.requests.filter(({ method }) => method === "PATCH").length, 1);
+    await pending.page.getByRole("button", { name: /Select game,/ }).click();
+    const selector = pending.page.getByRole("dialog", { name: "Select game", exact: true });
+    await selector.getByRole("button", { name: /Second game/ }).click();
+    await savingNotice.waitFor({ state: "visible" });
+    assert.equal(new URL(pending.page.url()).searchParams.get("game"), ADMIN_V2_FIXTURE_GAME_ID);
+    assert.equal(await selector.isVisible(), true);
+    await pending.page.keyboard.press("Escape");
     pending.releasePatch();
     await waitForRequestCount(pending, "GET", 2);
     await waitReady(pending.page);
     assert.equal(await pending.page.getByLabel("Present reward").inputValue(), "8");
     assert.equal(await pending.page.getByRole("button", { name: "Review changes" }).isDisabled(), true);
     assert.equal(await pending.page.getByLabel("Present reward").isDisabled(), false);
-    pass("in-flight save survives navigation, blocks refresh and clears draft only after acknowledgement");
+    assert.deepEqual(pending.requests.map(({ method, headers }) => [method, headers["x-econovaria-game-id"]]), [
+      ["GET", ADMIN_V2_FIXTURE_GAME_ID], ["PATCH", ADMIN_V2_FIXTURE_GAME_ID], ["GET", ADMIN_V2_FIXTURE_GAME_ID],
+    ]);
+    pass("in-flight save survives navigation, blocks refresh and class switch, and clears draft after acknowledgement");
     assertClean(pending, "pending Settings save");
   } finally {
     pending.releasePatch();

@@ -35,7 +35,7 @@ function renderMarketHistory(asset) {
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
       </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart", unavailable: true })}
     </div>
-    ${chart ? `<p><span data-player-market-chart-coverage role="status">${escapeHtml(chart.coverage)}</span> · ${lastLoaded ? "Last loaded history" : "Loaded history only"} · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
+    ${chart ? `<p><span data-player-market-chart-coverage role="status">${escapeHtml(chart.coverage)}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
       ${chart.count === 1 || chart.latestPriceDecimal !== undefined ? `<p>Recorded price: <span data-player-market-chart-latest>${escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency))}</span></p>` : ""}` : ""}`;
 }
 
@@ -124,6 +124,8 @@ export function renderMarketPage(data, ui, config) {
       <div class="player-terminal-heading-actions">${renderPlayerButton({ label: "Portfolio", iconName: "portfolio", data: { route: "portfolio" } })}${statusPill}${renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}</div>
     </header>
 
+    <p class="player-terminal-inline-empty" data-player-market-quote-status role="status"${isResourceUnavailable(data, "market") ? "" : " hidden"}>Showing the last loaded quotes. Refresh market data to try again.</p>
+
     <div class="player-terminal-market-summary">
       <article><small>COMPOSITE INDEX</small><strong>${escapeHtml(compositePrice)}</strong><span class="${compositeChange === null ? "" : toneFromChange(compositeChange)}">${escapeHtml(compositeChange === null ? "Change unavailable" : formatPercent(compositeChange))}</span></article>
       <article><small>YOUR POSITIONS</small><strong>${escapeHtml(String(Array.isArray(data.portfolio?.holdings) ? data.portfolio.holdings.filter(h => h.quantity > 0).length : market.assets.filter(a => a.owned > 0).length))}</strong><span>Values by currency in Portfolio</span></article>
@@ -149,7 +151,7 @@ export function renderMarketPage(data, ui, config) {
       <section class="player-terminal-panel player-terminal-chart-panel">
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
-          <div><small>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
+          <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderMarketHistory(selected)}

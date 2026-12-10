@@ -1347,6 +1347,187 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
   }
 }
 
+async function verifySelectedWorkspaceRecovery(browser, fixture, viewport) {
+  const gameId = ADMIN_V2_FIXTURE_GAME_ID;
+  const otherGameId = "10000000-0000-4000-8000-000000000002";
+  const session = createAdminV2FixtureSession("ready");
+  const secondGame = {
+    ...session.activeGameSessions[0],
+    id: otherGameId, gameSessionId: otherGameId, name: "Regional Trade Lab", title: "Regional Trade Lab",
+    gameCode: "REGION2", joinCode: "REGION2",
+  };
+  const proxy = "/functions/v1/web-session-api/proxy";
+  const activeNoticeUrl = `${fixture.origin}${proxy}/games/${gameId}/notifications`;
+  const releaseFirst = Promise.withResolvers();
+  const releaseRetired = Promise.withResolvers();
+  const retiredReleased = Promise.withResolvers();
+  const noticeReads = [];
+  const bootstrapReads = [];
+  const writes = [];
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
+    hash: "settings",
+    async configureContext(context) {
+      await context.route(`${fixture.origin}${proxy}/**`, (route) => {
+        const request = route.request();
+        if (!["GET", "HEAD"].includes(request.method())) {
+          writes.push([request.method(), new URL(request.url()).pathname]);
+          return route.abort();
+        }
+        if (new URL(request.url()).pathname === `${proxy}/session/bootstrap`) {
+          bootstrapReads.push(request.headers()["x-econovaria-game-id"]);
+        }
+        return route.fallback();
+      });
+      await context.route(`${fixture.origin}/functions/v1/web-session-api/status`, async (route) => {
+        const response = await route.fetch();
+        const payload = await response.json();
+        return route.fulfill({ response, json: { ...payload, activeGameSessions: [...payload.activeGameSessions, secondGame] } });
+      });
+      // Exercise a synchronous presentation failure through the normal route entry.
+      await context.route(`${fixture.origin}/admin/v2/src/routes/logs/LogsController.js`, async (route) => {
+        const response = await route.fetch();
+        const source = await response.text();
+        const anchor = "  function render() {";
+        assert.ok(source.includes(anchor));
+        return route.fulfill({
+          response,
+          body: source.replace(anchor, `${anchor}
+    if (routeRenderFailures++ < 2) throw new Error("Synthetic private route diagnostic");`)
+            .concat("\nlet routeRenderFailures = 0;\n"),
+        });
+      });
+      await context.route(`${fixture.origin}${proxy}/games/${otherGameId}/settings`, async (route) => {
+        assert.equal(route.request().method(), "GET");
+        assert.equal(route.request().headers()["x-econovaria-game-id"], otherGameId);
+        return route.fulfill({ json: { data: {
+          difficultyBasePreset: "moderate", priceMultiplier: 1, incomeMultiplier: 1, shockFrequency: 1,
+          shockSeverity: 1, recoverySupport: 1, tradeMultiplier: 1,
+          attendanceWindow: { timezone: "Asia/Seoul", presentRewardAmount: 12, lateRewardAmount: 0, currencyMode: "player_country" },
+        } } });
+      });
+      await context.route(`${fixture.origin}${proxy}/games/*/notifications`, async (route) => {
+        const request = route.request();
+        const activeGame = new URL(request.url()).pathname.split("/").at(-2);
+        assert.equal(request.method(), "GET");
+        assert.equal(request.headers()["x-econovaria-game-id"], activeGame);
+        assert.equal(request.headers().authorization, undefined);
+        noticeReads.push(activeGame);
+        const retired = activeGame === gameId && noticeReads.length === 2;
+        const title = retired ? "Retired class loan review" : activeGame === gameId
+          ? "First class loan review" : "Current class loan review";
+        if (activeGame === gameId) {
+          await (retired ? releaseRetired.promise : releaseFirst.promise);
+        }
+        try {
+          await route.fulfill({ json: { data: {
+            notifications: [{ title, kind: "loan_application_review", applicationId: "lna_0123456789abcdef0123456789abcdef" }],
+            notificationCount: 1, implementationStatus: "available",
+          } } });
+        } catch (error) {
+          if (!retired || !/abort|cancel|interception|closed/i.test(error.message)) throw error;
+        } finally {
+          if (retired) retiredReleased.resolve();
+        }
+      });
+    },
+  });
+  const { page } = runtime;
+  try {
+    const settings = page.getByRole("form", { name: "Game settings" });
+    const reward = settings.getByLabel("Present reward", { exact: true });
+    await reward.waitFor({ state: "visible" });
+    await waitForSessionGateRelease(page);
+    const route = await page.locator('[data-route="settings"][data-mode="source"]').elementHandle();
+    const input = await reward.elementHandle();
+    const shell = await page.locator("[data-admin-v2-root]").elementHandle();
+    const bell = page.getByRole("button", { name: /open notifications/i });
+    const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+    const openNavigation = async () => {
+      const menu = page.getByRole("button", { name: "Open navigation" });
+      if (await menu.isVisible()) await menu.click();
+    };
+    const navigate = async (id) => {
+      await openNavigation();
+      await page.locator(`.admin-navigation__link[data-route="${id}"]`).click();
+      await page.waitForURL((url) => url.hash === `#${id}`);
+    };
+    const offset = fixture.requestsFor(runtime.runId).length;
+
+    await reward.fill("7.25");
+    await bell.click();
+    await drawer.getByText("Loading notifications…", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    await reward.focus();
+    releaseFirst.resolve();
+    await page.getByRole("button", { name: "Open notifications, 1 notification", exact: true }).waitFor();
+    assert.equal(await route.evaluate((node) => node.isConnected), true);
+    assert.equal(await input.evaluate((node) => node.isConnected && node === document.activeElement && node.value === "7.25"), true);
+    assert.deepEqual(fixture.requestsFor(runtime.runId).slice(offset), []);
+
+    await navigate("logs");
+    const failure = page.locator('[data-route="logs"][data-mode="source"]').getByRole("alert", { name: "Logs could not be displayed" });
+    const retry = failure.getByRole("button", { name: "Retry", exact: true });
+    await retry.waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await settings.count(), 0);
+    assert.equal(await shell.evaluate((node) => node.isConnected), true);
+    assert.doesNotMatch(await page.locator("main").innerText(), /Synthetic private route diagnostic/);
+    await retry.press("Enter");
+    assert.equal(await retry.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return node === document.activeElement && rect.top >= 0 && rect.bottom <= innerHeight
+        && rect.left >= 0 && rect.right <= innerWidth;
+    }), true);
+    const screenshot = await capture(page, `route-recovery-${viewport.width}x${viewport.height}.png`);
+    assert.deepEqual(fixture.requestsFor(runtime.runId).slice(offset), []);
+    await retry.press("Enter");
+    await waitForState(page, "empty");
+    assert.equal(await page.locator("main").evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(fixture.requestsFor(runtime.runId).slice(offset).map(({ pathname }) => pathname), [`/games/${gameId}/logs`]);
+
+    await navigate("settings");
+    assert.equal(await reward.inputValue(), "7.25");
+    assert.equal(await input.evaluate((node) => node.isConnected), true);
+    await Promise.all([page.waitForRequest(activeNoticeUrl, { timeout: 10_000 }), bell.click()]);
+    await drawer.getByText("First class loan review", { exact: true }).waitFor();
+    assert.equal(await drawer.getByRole("button", { name: "Review loan application", exact: true }).count(), 1);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    await openNavigation();
+    await page.getByRole("button", { name: /Select game,/ }).click();
+    const gameDrawer = page.getByRole("dialog", { name: "Select game", exact: true });
+    page.once("dialog", async (dialog) => {
+      assert.match(dialog.message(), /Discard unsaved Settings changes and switch games/);
+      await dialog.accept();
+    });
+    const [cancelledRequest] = await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (request) => request.url() === activeNoticeUrl, timeout: 10_000 }),
+      page.waitForURL((url) => url.searchParams.get("game") === otherGameId && url.hash === "#settings"),
+      gameDrawer.getByRole("button", { name: "Regional Trade Lab · active", exact: true }).click(),
+    ]);
+    await reward.waitFor({ state: "visible" });
+    assert.equal(await reward.inputValue(), "12");
+    const cancellation = cancelledRequest.failure()?.errorText;
+    assert.match(cancellation, /abort|cancel/i);
+    releaseRetired.resolve();
+    await retiredReleased.promise;
+    await bell.click();
+    await drawer.getByText("Current class loan review", { exact: true }).waitFor();
+    assert.doesNotMatch(await drawer.innerText(), /(?:First|Retired) class loan review/);
+    assert.deepEqual(bootstrapReads, [gameId, otherGameId]);
+    assert.deepEqual(noticeReads, [gameId, gameId, otherGameId]);
+    assert.deepEqual(writes, []);
+    const expectedAbort = `GET ${activeNoticeUrl} ${cancellation}`;
+    assert.equal(runtime.failedRequests.filter((entry) => entry === expectedAbort).length, 1);
+    await assertNoRuntimeErrors({ ...runtime, failedRequests: runtime.failedRequests.filter((entry) => entry !== expectedAbort) }, "selected workspace recovery");
+    return { screenshot, noticeReads: noticeReads.length, selectedClasses: bootstrapReads.length, cancellation, writes: writes.length };
+  } finally {
+    releaseFirst.resolve();
+    releaseRetired.resolve();
+    await runtime.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 let browser;
 const evidence = [];
@@ -1356,6 +1537,11 @@ try {
   browser = await chromium.launch({ headless: true });
 
   if (STATIC_ROOT === REPOSITORY_ROOT) {
+    for (const viewport of [{ width: 320, height: 568 }, SHORT_DESKTOP_VIEWPORT]) {
+      const { screenshot, ...measurement } = await verifySelectedWorkspaceRecovery(browser, fixture, viewport);
+      evidence.push(path.relative(REPOSITORY_ROOT, screenshot));
+      checks.push({ scenario: "selected-workspace-notice-and-route-recovery", viewport: `${viewport.width}x${viewport.height}`, status: "passed", ...measurement });
+    }
     await verifyInventoryReadOwnership(browser, fixture);
     checks.push({ scenario: "inventory-scoped-read-ownership", viewport: "1024x540", status: "passed" });
     await verifyMarketplaceReadOwnership(browser, fixture);
