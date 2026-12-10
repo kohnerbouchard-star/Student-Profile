@@ -1,3 +1,5 @@
+import { normalizeLoanRecordedInstant } from "../../../src/domains/business-banking/domain/loanRecordedInstant.ts";
+
 type ServiceClient = {
   from(table: string): any;
 };
@@ -23,7 +25,7 @@ export async function readLoanSupervision(
     ).eq("game_session_id", gameId).order("created_at", { ascending: false })
       .limit(2_000),
     service.from("loan_payments").select(
-      "id,public_key,player_id,loan_id,amount,principal_amount,interest_amount,status,created_at",
+      "id,public_key,player_id,loan_id,amount,principal_amount,interest_amount,status,created_at,applied_due_at",
     ).eq("game_session_id", gameId).order("created_at", { ascending: false })
       .limit(5_000),
     service.from("loan_applications").select(
@@ -110,17 +112,20 @@ export async function readLoanSupervision(
   });
   const safePayments = payments.map((row) => {
     const loanId = internalUuid(row.loan_id);
+    const createdAtExact = repaymentInstant(row.created_at);
     return {
       id: publicKey(row.public_key, "pay"),
       loanId: loanKeyById.get(loanId) ?? null,
       borrower: playerById.get(internalUuid(row.player_id)) ??
         unavailablePlayer(),
       currencyCode: loanCurrencyById.get(loanId) ?? "",
-      amount: positive(row.amount),
-      principalAmount: nonnegative(row.principal_amount),
-      interestAmount: nonnegative(row.interest_amount),
+      amount: receiptAmount(row.amount, positive),
+      principalAmount: receiptAmount(row.principal_amount, nonnegative),
+      interestAmount: receiptAmount(row.interest_amount, nonnegative),
       status: token(row.status, 40),
       createdAt: iso(row.created_at),
+      createdAtExact,
+      appliedDueAt: row.applied_due_at == null ? null : repaymentInstant(row.applied_due_at),
     };
   });
   const safeApplications = applications.map((row) => ({
@@ -323,6 +328,16 @@ function integerNumber(
 function round(value: number, digits = 2): number {
   const factor = 10 ** digits;
   return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
+function receiptAmount(value: unknown, validate: (value: unknown) => number): number | null {
+  return value == null || (typeof value === "string" && !value.trim()) ? null : validate(value);
+}
+
+function repaymentInstant(value: unknown): string {
+  const exact = normalizeLoanRecordedInstant(value);
+  if (exact === null) throw new Error("LOAN_SUPERVISION_TIMESTAMP_INVALID");
+  return exact;
 }
 
 function iso(value: unknown): string {

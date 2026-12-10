@@ -50,11 +50,12 @@ Deno.test("Admin Loans supervision projects authoritative data without internal 
       public_key: PAYMENT_KEY,
       player_id: PLAYER_ID,
       loan_id: LOAN_ID,
-      amount: 200,
-      principal_amount: 180,
-      interest_amount: 20,
+      amount: 999_999_999_999.99,
+      principal_amount: 999_999_999_999.99,
+      interest_amount: 0,
       status: "posted",
-      created_at: NOW,
+      created_at: "2026-11-01T01:30:00.123456-04:00",
+      applied_due_at: "2026-11-01T01:30:00.654321-05:00",
     }],
     loan_applications: [{
       id: APPLICATION_ID,
@@ -123,6 +124,11 @@ Deno.test("Admin Loans supervision projects authoritative data without internal 
   assertEquals(snapshot.loans[0].business.id, BUSINESS_KEY);
   assertEquals(snapshot.loans[0].product.id, PRODUCT_KEY);
   assertEquals(snapshot.payments[0].id, PAYMENT_KEY);
+  assertEquals(snapshot.payments[0].amount, 999_999_999_999.99);
+  assertEquals(snapshot.payments[0].interestAmount, 0);
+  assertEquals(snapshot.payments[0].createdAt, "2026-11-01T05:30:00.123Z");
+  assertEquals(snapshot.payments[0].createdAtExact, "2026-11-01T05:30:00.123456Z");
+  assertEquals(snapshot.payments[0].appliedDueAt, "2026-11-01T06:30:00.654321Z");
   const serialized = JSON.stringify(snapshot);
   for (
     const internalId of [
@@ -152,6 +158,43 @@ Deno.test("Admin Loans supervision projects authoritative data without internal 
       `Loans snapshot leaked internal field ${forbidden}`,
     );
   }
+});
+
+Deno.test("Admin repayment receipts preserve unavailable amount, currency and applied installment", async () => {
+  const mock = service({
+    player_loans: [],
+    loan_applications: [],
+    loan_products: [],
+    business_entities: [],
+    players: [],
+    loan_payments: [{
+      id: PAYMENT_ID,
+      public_key: PAYMENT_KEY,
+      player_id: PLAYER_ID,
+      loan_id: LOAN_ID,
+      amount: 5,
+      principal_amount: null,
+      interest_amount: 0,
+      status: "reversed",
+      created_at: NOW,
+      applied_due_at: null,
+    }],
+  });
+  const result = await handleBusinessBankingAdminOperation(mock, {
+    request: request("GET", `/games/${GAME_ID}/economy/loans`),
+    gameId: GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix: "/economy/loans",
+  });
+  assertEquals(result.status, 200);
+  const snapshot = (result.body as { data: Record<string, any> }).data;
+  const receipt = snapshot.payments[0];
+  assertEquals(receipt.currencyCode, "");
+  assertEquals(receipt.amount, 5);
+  assertEquals(receipt.principalAmount, null);
+  assertEquals(receipt.interestAmount, 0);
+  assertEquals(receipt.appliedDueAt, null);
+  assertEquals(receipt.status, "reversed");
 });
 
 Deno.test("Admin loan application read projects public evidence without internal UUIDs", async () => {

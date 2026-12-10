@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { loansFixture } from "../loans-lifecycle-fixture.mjs";
+test.use({ locale: "en-US", timezoneId: "America/Los_Angeles" });
 const styles = [...readFileSync(new URL("../../index.html", import.meta.url), "utf8").matchAll(/<link rel="stylesheet" href="\.([^\"]+)"\s*\/>/g)].map((match) => `<link rel="stylesheet" href="${match[1]}">`).join("");
 async function mount(page) {
   await page.route("**/loans-lifecycle-fixture", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">${styles}</head><body><div id="fixture"></div></body></html>` }));
@@ -111,6 +112,41 @@ test("facility receipts open by keyboard, retain reversals, and clear after unav
   await expect(page.getByText('Loan history unavailable', { exact: true })).toBeVisible();
   await page.evaluate(async (loans) => { loansTest.models.loans = loans; await loansTest.terminal.refreshResources(['loans']); }, loansFixture());
   await expect(receipts).toHaveCount(1);
+  expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
+});
+
+test("repayment receipts label UTC instants and keep exact recorded and applied times", async ({ page, isMobile }, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const recorded = "2026-11-01T05:30:00.123456Z";
+  const applied = "2026-11-01T06:30:00.654321Z";
+  await page.evaluate(async ({ recorded, applied }) => {
+    const [posted, reversed] = loansTest.models.loans.lifecycle.payments.items;
+    Object.assign(posted, { createdAt: recorded, appliedDueAt: applied, amount: "999999999999.99",
+      principalAmount: "999999999999.99", interestAmount: "0.00" });
+    Object.assign(reversed, { appliedDueAt: null, currencyCode: null });
+    await loansTest.terminal.refreshResources(["loans"]);
+  }, { recorded, applied });
+  const receipts = page.locator('[data-player-loan-payment-history]');
+  await receipts.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(receipts).toHaveAttribute("open", "");
+  const posted = receipts.locator("article").first();
+  const reversed = receipts.locator("article").last();
+  await expect(posted.locator("time")).toHaveCount(2);
+  for (const [index, datetime] of [recorded, applied].entries()) {
+    const time = posted.locator("time").nth(index);
+    await expect(time).toHaveAttribute("datetime", datetime);
+    await expect(time).toHaveAttribute("title", datetime);
+    await expect(time).toHaveText(new RegExp(`0${5 + index}:30:00.*UTC$`, "u"));
+  }
+  await expect(posted).toContainText("NRC 999,999,999,999.99");
+  await expect(posted).toContainText("Interest NRC 0.00");
+  await expect(reversed).toContainText("Currency unavailable");
+  await expect(reversed).toContainText("Applied installment Not recorded");
+  await expect(reversed.locator("time")).toHaveCount(1);
+  await posted.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("loan-repayment-exact-time.png") });
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
 });
 

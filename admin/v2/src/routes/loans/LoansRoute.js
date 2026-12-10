@@ -13,7 +13,7 @@ import {
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { fromAdminDateTimeLocalValue, toAdminDateTimeLocalValue } from "../../core/date-time.js";
+import { formatAdminDateTime, fromAdminDateTimeLocalValue, toAdminDateTimeLocalValue } from "../../core/date-time.js";
 
 function titleCase(value, fallback = "Not available") {
   const text = String(value || "").trim();
@@ -29,6 +29,19 @@ function displayDate(value) {
   const timestamp = Date.parse(String(value || ""));
   if (!Number.isFinite(timestamp)) return "Not available";
   return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(timestamp));
+}
+function repaymentAmount(value, currencyCode) {
+  const code = typeof currencyCode === "string" ? currencyCode.trim().toUpperCase() : "";
+  if (!/^[A-Z][A-Z0-9]{2,15}$/u.test(code)) return "Currency unavailable";
+  if ((typeof value !== "number" && (typeof value !== "string" || !value.trim()))
+    || !Number.isFinite(Number(value)) || Number(value) < 0) return "Amount unavailable";
+  return displayAmount(value, code);
+}
+function repaymentDate(value) {
+  if (typeof value !== "string" || !/T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)
+    || !Number.isFinite(Date.parse(value))) return "Not recorded";
+  return createElement("time", { attrs: { datetime: value, title: value },
+    text: formatAdminDateTime(value, { timeZone: "UTC", seconds: true }) });
 }
 function actionButton({ label, icon, quiet = false, disabled = false, disabledReason = "", onClick, action, tone = "" }) {
   const button = createElement("button", {
@@ -281,10 +294,12 @@ function productsTable(model, onOpenProduct) {
   ], emptyState: AdminEmptyState({ title: "No loan products", message: "Create a loan product to make lending available.", compact: true }) }).element;
 }
 function paymentsTable(model) {
-  return AdminDataTable({ caption: "Loan repayment history", rowKey: (payment) => payment.id, rows: model.payments, columns: [
-    { key: "createdAt", label: "Posted", sortValue: (value) => Date.parse(value || "") || 0, render: displayDate }, { key: "borrower", label: "Borrower", rowHeader: true, render: borrowerCopy },
-    { key: "loanId", label: "Loan", render: (value) => value || "Unavailable" }, { key: "amount", label: "Amount", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
-    { key: "principalAmount", label: "Principal", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) }, { key: "interestAmount", label: "Interest", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) }, { key: "status", label: "Status", render: statusPill },
+  return AdminDataTable({ caption: "Loan repayment history", reflow: true, rowKey: (payment) => payment.id, rows: model.payments, columns: [
+    { key: "createdAt", label: "Recorded", sortValue: (value, row) => row.createdAtExact ?? value ?? "", render: (value, row) => repaymentDate(row.createdAtExact ?? value) },
+    { key: "appliedDueAt", label: "Applied installment", render: repaymentDate },
+    { key: "borrower", label: "Borrower", rowHeader: true, render: borrowerCopy },
+    { key: "loanId", label: "Loan", render: (value) => value || "Unavailable" }, { key: "amount", label: "Amount", align: "end", render: (value, row) => repaymentAmount(value, row.currencyCode) },
+    { key: "principalAmount", label: "Principal", align: "end", render: (value, row) => repaymentAmount(value, row.currencyCode) }, { key: "interestAmount", label: "Interest", align: "end", render: (value, row) => repaymentAmount(value, row.currencyCode) }, { key: "status", label: "Status", render: statusPill },
   ], emptyState: AdminEmptyState({ title: "No repayments", message: "No loan payments have been posted yet.", compact: true }) }).element;
 }
 function resolvedContent(model, handlers) {
@@ -297,7 +312,7 @@ function resolvedContent(model, handlers) {
     applications,
     section("Loan portfolio", "Current balances, due dates, delinquency, and default states.", loansTable(model, handlers.onOpenRestructure)),
     section("Loan products", "Configure the lending catalog.", productsTable(model, handlers.onOpenProduct)),
-    section("Repayment history", "Posted repayments; repayment itself remains a player-owned action.", paymentsTable(model)),
+    section("Repayment history", "Recorded repayment receipts and their applied installments.", paymentsTable(model)),
   ] });
 }
 

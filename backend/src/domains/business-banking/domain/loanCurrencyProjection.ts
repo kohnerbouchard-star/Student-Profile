@@ -5,6 +5,7 @@ import {
   type LoanLifecycleDto,
   type LoanRecordWindowDto,
 } from "../contracts/playerBusinessBankingContracts.ts";
+import { normalizeLoanRecordedInstant } from "./loanRecordedInstant.ts";
 
 type Row = Readonly<Record<string, unknown>>;
 export type LoanCurrencyScheduleInput = {
@@ -19,21 +20,6 @@ const format = (value: Amount): string | null => {
   if (value === null) return null;
   const digits = value.toString().padStart(3, "0");
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
-};
-
-// Normalize whole seconds with Date; preserve PostgreSQL's microseconds outside Date.
-const instant = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-  const match =
-    /^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/u
-      .exec(value);
-  if (!match) return null;
-  const time = Date.parse(`${match[1]}${match[3]}`);
-  if (!Number.isFinite(time)) return null;
-  return new Date(time).toISOString().replace(
-    "000Z",
-    `${(match[2] ?? "").padEnd(6, "0")}Z`,
-  );
 };
 
 // The loan columns are numeric(14,2); accept their text casts, never rounded JS numbers.
@@ -104,7 +90,7 @@ export function projectLoanCurrencies(
       ),
     );
     const payment = amount(row.scheduled_payment_exact);
-    const due = instant(row.next_due_at);
+    const due = normalizeLoanRecordedInstant(row.next_due_at);
     if (due === null) {
       complete = false;
       target.invalidDue = true;
@@ -178,7 +164,7 @@ export function projectLoanLifecycle(input: {
   };
   const date = (value: unknown, invalid: Invalid, optional = false) => {
     if (optional && value == null) return null;
-    const result = instant(value);
+    const result = normalizeLoanRecordedInstant(value);
     if (result === null) invalid();
     return result;
   };

@@ -23,6 +23,10 @@ const OTHER_BORROWER = "Second borrower";
 const REASON = "Reviewed the class loan terms · 한국어 심사 기록";
 const NOW = "2026-08-07T02:30:00.000Z";
 const PORTFOLIO_DUE = "2026-08-14T02:30:00.000Z";
+const PAYMENT = "pay_0123456789abcdef0123456789abcdef";
+const REVERSED_PAYMENT = "pay_1123456789abcdef0123456789abcdef";
+const PAYMENT_RECORDED = "2026-11-01T05:30:00.123456Z";
+const APPLIED_INSTALLMENT = "2026-11-01T06:30:00.654321Z";
 const CASES = [
   { viewport: { width: 320, height: 568 }, decision: "decline" },
   { viewport: { width: 1024, height: 540 }, decision: "approve" },
@@ -51,10 +55,16 @@ function portfolio(decision) {
     summary: {
       loanCount: decision === "approve" ? 1 : 0, openLoanCount: decision === "approve" ? 1 : 0,
       pendingApplicationCount: decision ? 1 : 2,
-      delinquentCount: 0, defaultedCount: 0, paidCount: 0, paymentCount: 0,
+      delinquentCount: 0, defaultedCount: 0, paidCount: 0, paymentCount: 1,
     },
     loans: decision === "approve" ? [approvedLoan] : [],
-    payments: [], applications: [application, other], products: [], currencyTotals: [],
+    payments: [
+      { id: PAYMENT, borrower, loanId: LOAN, currencyCode: "CRD", status: "posted", amount: 999_999_999_999.99,
+        principalAmount: 999_999_999_999.99, interestAmount: 0, createdAt: "2026-11-01T05:30:00.123Z",
+        createdAtExact: PAYMENT_RECORDED, appliedDueAt: APPLIED_INSTALLMENT },
+      { id: REVERSED_PAYMENT, borrower, loanId: null, currencyCode: "", status: "reversed",
+        amount: 5, principalAmount: null, interestAmount: 0, createdAt: NOW, appliedDueAt: null },
+    ], applications: [application, other], products: [], currencyTotals: [],
   };
 }
 
@@ -83,6 +93,7 @@ async function measureDialog(dialog) {
 async function runCase(browser, fixture, { viewport, decision }) {
   const context = await browser.newContext({
     viewport, colorScheme: "dark", reducedMotion: "reduce", hasTouch: viewport.width === 320,
+    locale: "en-US", timezoneId: "America/Los_Angeles",
   });
   let decisionState = null;
   let releaseDecision;
@@ -125,6 +136,53 @@ async function runCase(browser, fixture, { viewport, decision }) {
     await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#loans`, { waitUntil: "domcontentloaded" });
     const shell = page.locator('[data-admin-v2-state="ready"]');
     await shell.waitFor();
+    const receipts = shell.getByRole("table", { name: "Loan repayment history" });
+    const posted = receipts.locator(`tr[data-row-key="${PAYMENT}"]`);
+    const reversed = receipts.locator(`tr[data-row-key="${REVERSED_PAYMENT}"]`);
+    assert.equal(await posted.locator("time").count(), 2);
+    for (const [index, datetime] of [PAYMENT_RECORDED, APPLIED_INSTALLMENT].entries()) {
+      const clock = posted.locator("time").nth(index);
+      assert.equal(await clock.getAttribute("datetime"), datetime);
+      assert.equal(await clock.getAttribute("title"), datetime);
+      assert.match(await clock.textContent(), new RegExp(`0${5 + index}:30:00.*UTC$`, "u"));
+    }
+    assert.equal(await posted.getByRole("cell", { name: "999,999,999,999.99 CRD", exact: true }).count(), 2);
+    assert.equal(await posted.getByRole("cell", { name: "0 CRD", exact: true }).count(), 1);
+    assert.equal(await reversed.getByRole("cell", { name: "Currency unavailable", exact: true }).count(), 3);
+    await reversed.getByRole("cell", { name: "Not recorded", exact: true }).waitFor({ state: "attached" });
+    assert.equal(await reversed.locator("time").count(), 1);
+    const receiptLayout = await posted.evaluate((record) => {
+      const dimensions = (element) => ({
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      });
+      return {
+        wrapper: dimensions(record.closest(".admin-data-table__scroll")),
+        row: dimensions(record),
+        fields: Object.fromEntries(
+          ["createdAt", "appliedDueAt", "amount", "principalAmount", "interestAmount"].map((key) => [
+            key, dimensions(record.querySelector(`[data-column="${key}"]`)),
+          ]),
+        ),
+      };
+    });
+    for (const box of [receiptLayout.wrapper, receiptLayout.row, ...Object.values(receiptLayout.fields)]) {
+      assert.ok(box.left >= 0 && box.right <= viewport.width, `${label}: clipped repayment field ${JSON.stringify(box)}`);
+      assert.ok(box.scrollWidth <= box.clientWidth + 1, `${label}: repayment content overflow ${JSON.stringify(box)}`);
+    }
+    const receiptSort = receipts.getByRole("button", { name: "Sort by Recorded, ascending" });
+    await receiptSort.press("Enter");
+    assert.equal(await receipts.locator("tbody tr").first().getAttribute("data-row-key"), REVERSED_PAYMENT);
+    const reversedSort = receipts.getByRole("button", { name: "Sort by Recorded, descending" });
+    assert.equal(await reversedSort.evaluate((button) => button === document.activeElement), true);
+    await reversedSort.press("Enter");
+    assert.equal(await receipts.locator("tbody tr").first().getAttribute("data-row-key"), PAYMENT);
+    await posted.locator('[data-column="appliedDueAt"]').evaluate((cell) => cell.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: join(ARTIFACT_DIRECTORY, `${label}-repayment-dates.png`) });
+    await posted.locator('[data-column="amount"]').evaluate((cell) => cell.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: join(ARTIFACT_DIRECTORY, `${label}-repayment-amounts.png`) });
     const queue = shell.getByRole("table", { name: "Loan applications" });
     const row = queue.locator(`tr[data-row-key="${APPLICATION}"]`);
     const otherRow = queue.locator(`tr[data-row-key="${OTHER_APPLICATION}"]`);
@@ -211,7 +269,7 @@ async function runCase(browser, fixture, { viewport, decision }) {
       { method: "GET", status: "pending_review" }, { method: "POST", status: decision }, { method: "GET", status: decision },
     ]);
     assert.deepEqual(browserErrors, []);
-    return { label, queueLayout, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests };
+    return { label, receiptLayout, queueLayout, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests };
   } finally {
     releaseDecision();
     await context.close();

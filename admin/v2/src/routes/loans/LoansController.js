@@ -67,6 +67,20 @@ function requiredDate(value) {
   return date;
 }
 
+function optionalRepaymentDate(value) {
+  if (value == null) return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/u.test(value)
+    || !Number.isFinite(Date.parse(value))) {
+    throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+  }
+  return value;
+}
+
+function optionalRepaymentAmount(value, minimum = 0) {
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
+  return finite(value, { minimum });
+}
+
 function currency(value) {
   const code = String(value || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{3,16}$/.test(code)) throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
@@ -145,11 +159,13 @@ function normalizePayment(row) {
     loanId: row.loanId ? publicKey(row.loanId, "loan", true) : null,
     borrower: borrower(row.borrower),
     currencyCode: row.currencyCode ? currency(row.currencyCode) : "",
-    amount: finite(row.amount, { minimum: 0.01 }),
-    principalAmount: finite(row.principalAmount, { minimum: 0 }),
-    interestAmount: finite(row.interestAmount, { minimum: 0 }),
+    amount: optionalRepaymentAmount(row.amount, 0.01),
+    principalAmount: optionalRepaymentAmount(row.principalAmount),
+    interestAmount: optionalRepaymentAmount(row.interestAmount),
     status: safeText(row.status, 40, "unknown").toLowerCase(),
     createdAt: requiredDate(row.createdAt),
+    createdAtExact: optionalRepaymentDate(row.createdAtExact),
+    appliedDueAt: optionalRepaymentDate(row.appliedDueAt),
   });
 }
 

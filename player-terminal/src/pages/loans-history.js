@@ -1,6 +1,7 @@
 import { escapeHtml, formatCurrency } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
+import { formatPlayerUtcDateTime } from "../core/date-time.js";
 
 export function loanMoney(value, code) {
   if (typeof code !== "string" || !code.trim()) return "Currency unavailable";
@@ -13,6 +14,11 @@ export function loanMoney(value, code) {
 }
 const label = (value) => String(value || "Unavailable").replaceAll("_", " ");
 const when = (value) => value ? escapeHtml(value) : "Not recorded";
+function repaymentTime(value) {
+  const label = formatPlayerUtcDateTime(value, { seconds: true });
+  if (!label) return "Not recorded";
+  return `<time datetime="${escapeHtml(value)}" title="${escapeHtml(value)}">${escapeHtml(label)}</time>`;
+}
 const money = (value, code) => escapeHtml(loanMoney(value, code));
 const status = (value) => renderStatusPill(label(value), ["defaulted", "delinquent", "declined", "reversed"].includes(value) ? "red" : value === "pending_review" ? "amber" : "green");
 function coverage(window) {
@@ -39,7 +45,7 @@ export function renderLoanHistory(lifecycle) {
   }
   const payments = section("PAYMENT HISTORY", lifecycle.payments, [...paymentsByFacility].map(([loanId, receipts]) => {
     const facility = facilitiesById.get(loanId);
-    return `<details class="player-terminal-disclosure" data-player-loan-payment-history="${escapeHtml(loanId)}"><summary><span>${icon("document")}</span><div><strong>Payments for ${escapeHtml(facility?.currentProduct?.name || "credit facility")}</strong><small>${escapeHtml(loanId)} · ${receipts.length} recorded ${receipts.length === 1 ? "receipt" : "receipts"}</small></div>${icon("chevronRight")}</summary>${facility ? `<p>Facility status: ${status(facility.status)} · Recorded outstanding: ${money(facility.recordedOutstanding, facility.currencyCode)}</p><p>Current product name is reference information, not a snapshot of the original loan terms.</p>` : "<p>Facility details are outside the available history or could not be verified. These payment receipts remain recorded.</p>"}<p>${coverage(lifecycle.payments)} Amounts below are individual receipts, not a payoff quote or a total of all payments.</p>${receipts.map((row) => `<article><div><strong>${money(row.amount, row.currencyCode)}</strong> ${status(row.status)}</div><small>${escapeHtml(row.id)}</small><p>Principal ${money(row.principalAmount, row.currencyCode)} · Interest ${money(row.interestAmount, row.currencyCode)}</p><p>Recorded ${when(row.createdAt)} · Applied installment ${when(row.appliedDueAt)}</p>${row.status === "reversed" ? "<p>Reversed payment; not counted toward installment payments.</p>" : ""}</article>`).join("")}</details>`;
+    return `<details class="player-terminal-disclosure" data-player-loan-payment-history="${escapeHtml(loanId)}"><summary><span>${icon("document")}</span><div><strong>Payments for ${escapeHtml(facility?.currentProduct?.name || "credit facility")}</strong><small>${escapeHtml(loanId)} · ${receipts.length} recorded ${receipts.length === 1 ? "receipt" : "receipts"}</small></div>${icon("chevronRight")}</summary>${facility ? `<p>Facility status: ${status(facility.status)} · Recorded outstanding: ${money(facility.recordedOutstanding, facility.currencyCode)}</p><p>Current product name is reference information, not a snapshot of the original loan terms.</p>` : "<p>Facility details are outside the available history or could not be verified. These payment receipts remain recorded.</p>"}<p>${coverage(lifecycle.payments)} Amounts below are individual receipts, not a payoff quote or a total of all payments.</p>${receipts.map((row) => `<article><div><strong>${money(row.amount, row.currencyCode)}</strong> ${status(row.status)}</div><small>${escapeHtml(row.id)}</small><p>Principal ${money(row.principalAmount, row.currencyCode)} · Interest ${money(row.interestAmount, row.currencyCode)}</p><p>Recorded ${repaymentTime(row.createdAt)} · Applied installment ${repaymentTime(row.appliedDueAt)}</p>${row.status === "reversed" ? "<p>Reversed payment; not counted toward installment payments.</p>" : ""}</article>`).join("")}</details>`;
   }).join(""));
   return totals + applications + facilities + payments;
 }
