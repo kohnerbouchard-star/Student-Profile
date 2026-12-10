@@ -14,9 +14,9 @@ export function parsePlayerInstant(value) {
   return Date.parse(value);
 }
 
-export function formatPlayerUtcDateTime(value, { fallback = "", seconds = false } = {}) {
+export function formatPlayerUtcDateTime(value, { seconds = false } = {}) {
   const timestamp = parsePlayerInstant(value);
-  if (!Number.isFinite(timestamp)) return fallback;
+  if (!Number.isFinite(timestamp)) return "";
   const formatter = seconds ? utcSecondFormatter : utcMinuteFormatter;
   return `${formatter.format(timestamp)} UTC`;
 }

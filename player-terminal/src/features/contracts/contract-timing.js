@@ -2,7 +2,7 @@ import { formatPlayerUtcDateTime } from "../../core/date-time.js";
 export { parsePlayerInstant as contractInstant } from "../../core/date-time.js";
 
 export function formatContractInstant(value, fallback = "") {
-  return formatPlayerUtcDateTime(value, { fallback });
+  return formatPlayerUtcDateTime(value) || fallback;
 }
 
 export function readContractTiming(contract, progress) {
