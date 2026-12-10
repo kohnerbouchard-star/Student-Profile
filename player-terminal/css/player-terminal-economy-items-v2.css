@@ -380,6 +380,12 @@
   .player-terminal-inventory-meta > span { text-align: left; }
 }
 
+@media (max-width: 860px) {
+  .player-terminal-store-toolbar .player-terminal-search-field {
+    flex-basis: auto;
+  }
+}
+
 @media (max-width: 760px) {
   .player-terminal-store-page .player-terminal-catalog-grid { grid-template-columns: 1fr; }
   .player-terminal-store-offer { grid-template-columns: 1fr; }
@@ -404,6 +410,15 @@
 }
 
 @media (max-width: 38.75rem) {
+  .player-terminal-crafting-page .player-terminal-recipe-row {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+
+  .player-terminal-crafting-page .player-terminal-recipe-row > .player-terminal-status-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+
   .player-terminal-modal-backdrop.player-terminal-store-purchase-backdrop {
     padding: var(--player-space-2);
   }

@@ -172,6 +172,64 @@ test("representative mobile routes retain readable cards and page-level containm
   }
 });
 
+test("compact Store search stays in its toolbar when reached by Tab", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The exact compact widths run once in Chromium.");
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await openRoute(page, "store");
+    const store = page.locator(".player-terminal-store-page");
+    const search = store.getByPlaceholder("Search store");
+    await store.locator("[data-player-store-category]").last().focus();
+    const before = await store.evaluate((node) => node.getBoundingClientRect().left);
+    await page.keyboard.press("Tab");
+    await expect(search).toBeFocused();
+
+    const layout = await search.evaluate((input) => {
+      const field = input.getBoundingClientRect();
+      const toolbar = input.closest(".player-terminal-store-toolbar").getBoundingClientRect();
+      const x = field.left + field.width / 2;
+      const y = field.top + field.height / 2;
+      return {
+        contained: field.left >= toolbar.left && field.right <= toolbar.right + 1,
+        hit: document.elementFromPoint(x, y) === input,
+        left: input.closest(".player-terminal-store-page").getBoundingClientRect().left,
+      };
+    });
+    expect(layout).toEqual({ contained: true, hit: true, left: before });
+    await search.click();
+    await expect(search).toBeFocused();
+  }
+});
+
+test("compact Crafting recipe keeps its name readable and its existing selection action", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The exact compact width runs once in Chromium.");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openRoute(page, "crafting");
+  const recipe = page.locator(".player-terminal-recipe-row").filter({ hasText: "Priority Processing Token" });
+  const otherRecipe = page.locator(".player-terminal-recipe-row").filter({ hasText: "Emergency Repair Kit" });
+  const selected = page.locator(".player-terminal-recipe-detail .player-terminal-panel-header strong");
+
+  await otherRecipe.click();
+  await expect(selected).toHaveText("Emergency Repair Kit");
+  await recipe.focus();
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveText("Priority Processing Token");
+
+  const layout = await recipe.evaluate((button) => {
+    const title = button.querySelector("strong");
+    const status = button.querySelector(".player-terminal-status-pill");
+    const firstWord = document.createRange();
+    firstWord.setStart(title.firstChild, 0);
+    firstWord.setEnd(title.firstChild, title.textContent.indexOf(" "));
+    return {
+      wordFragments: firstWord.getClientRects().length,
+      statusBelowCopy: status.getBoundingClientRect().top >= title.parentElement.getBoundingClientRect().bottom,
+    };
+  });
+  expect(layout).toEqual({ wordFragments: 1, statusBelowCopy: true });
+});
+
 test("shared transactional modal uses the refreshed, contained presentation", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes("mobile"), "Modal geometry is verified once in desktop Chromium.");
   await openRoute(page, "store");
