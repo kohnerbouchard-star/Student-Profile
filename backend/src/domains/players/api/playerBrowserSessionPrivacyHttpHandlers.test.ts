@@ -9,6 +9,7 @@ import { normalizePlayerIdentifier as canonicalPlayerIdentifier } from "../domai
 import { normalizeStudentCode as canonicalStudentCode } from "../domain/playerAccessCodes.ts";
 import { handlePlayerLoginRequest } from "./playerLoginHttpHandler.ts";
 import { handlePlayerSessionBootstrapRequest } from "./playerSessionBootstrapHttpHandler.ts";
+import "./playerSessionBootstrapAttendance.test.ts";
 
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
