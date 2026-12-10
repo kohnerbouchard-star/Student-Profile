@@ -8,12 +8,15 @@ const ATTENDANCE_LABELS = Object.freeze({ present: "Present", late: "Late", excu
 function renderAttendance(today) {
   if (!today) return "";
   if (today.state === "unavailable") return "<div><dt>Attendance</dt><dd>Attendance unavailable</dd></div>";
-  const status = today.state === "recorded" ? ATTENDANCE_LABELS[today.status] : "No attendance recorded";
+  const status = today.state === "recorded" ? ATTENDANCE_LABELS[today.status] : "No attendance recorded for this class day";
   const instant = formatPlayerZonedDateTime(today.clockedInAt, today.timezone);
   let time = "";
   if (instant) time = `<br>Recorded scan <time datetime="${escapeHtml(today.clockedInAt)}">${escapeHtml(instant)}</time>`;
   else if (today.status === "present" || today.status === "late") time = "<br>Check-in time unavailable";
-  return `<div><dt>Attendance · ${escapeHtml(today.attendanceDate)}</dt><dd>${escapeHtml(status)}${time}</dd></div>`;
+  const checkIn = today.recentCheckIn;
+  const checkInTime = formatPlayerZonedDateTime(checkIn?.clockedInAt, today.timezone);
+  const recentCheckIn = checkInTime ? `<div><dt>Recent recorded check-in</dt><dd>Attendance date ${escapeHtml(checkIn.attendanceDate)}<br><time datetime="${escapeHtml(checkIn.clockedInAt)}">${escapeHtml(checkInTime)}</time></dd></div>` : "";
+  return `<div><dt>Attendance · ${escapeHtml(today.attendanceDate)}</dt><dd>${escapeHtml(status)}${time}</dd></div>${recentCheckIn}`;
 }
 
 export function renderProfilePage(data, config) {

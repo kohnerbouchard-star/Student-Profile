@@ -83,10 +83,23 @@ test("Profile presents the scoped class-day attendance and its stored scan time"
   })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("profile-attendance.png") });
 
+  mode.today = { state: "not_recorded", ...classDay, recentCheckIn: {
+    attendanceDate: "2026-07-18", clockedInAt: instant,
+  } };
+  await profile.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(profile).toContainText("No attendance recorded for this class day");
+  const checkIn = profile.getByText("Recent recorded check-in", { exact: true }).locator("..");
+  await expect(checkIn).toContainText("Attendance date 2026-07-18");
+  await expect(checkIn.locator("time")).toHaveAttribute("datetime", instant);
+  await expect(checkIn.locator("time")).toContainText(/오전 01:03:04.*Asia\/Seoul/);
+  await checkIn.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("profile-attendance-cross-date.png") });
+
   mode.today = { state: "not_recorded", ...classDay };
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(profile).toContainText("No attendance recorded");
   await expect(timestamp).toHaveCount(0);
+  await expect(checkIn).toHaveCount(0);
   mode.today = { state: "unavailable" };
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(profile).toContainText("Attendance unavailable");
@@ -95,7 +108,7 @@ test("Profile presents the scoped class-day attendance and its stored scan time"
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(profile.getByText("Attendance", { exact: true })).toHaveCount(0);
   await expect(profile.getByRole("heading", { name: "Profile & Session" })).toBeVisible();
-  expect(sessionReads.length).toBeGreaterThanOrEqual(4);
+  expect(sessionReads.length).toBeGreaterThanOrEqual(5);
   expect(methods.every((method) => method === "GET")).toBe(true);
   expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");
 });

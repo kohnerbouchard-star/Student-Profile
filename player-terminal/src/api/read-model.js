@@ -156,7 +156,16 @@ function normalizeAttendanceToday(rawAttendance) {
     typeof today.attendanceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(today.attendanceDate) ||
     typeof today.timezone !== "string" || !today.timezone || today.timezone.length > 80) return { state: "unavailable" };
   const { state, attendanceDate, timezone } = today;
-  if (state === "not_recorded") return { state, attendanceDate, timezone };
+  if (state === "not_recorded") {
+    const recorded = today.recentCheckIn;
+    const validCheckIn = typeof recorded?.attendanceDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(recorded.attendanceDate) && recorded.attendanceDate !== attendanceDate &&
+      Number.isFinite(parsePlayerInstant(recorded.clockedInAt));
+    return {
+      state, attendanceDate, timezone,
+      ...(validCheckIn ? { recentCheckIn: { attendanceDate: recorded.attendanceDate, clockedInAt: recorded.clockedInAt } } : {}),
+    };
+  }
   if (!["present", "late", "excused", "absent"].includes(today.status)) return { state: "unavailable" };
   return {
     state, attendanceDate, timezone, status: today.status,

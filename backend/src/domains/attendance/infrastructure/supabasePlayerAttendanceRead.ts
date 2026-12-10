@@ -4,6 +4,15 @@ import { readPlayerAttendanceWindowConfig } from "../api/attendanceHttpHelpers.t
 import { SupabaseStaffAttendanceDailyReadRepository } from "./supabaseStaffAttendanceDailyReadRepository.ts";
 
 type AttendanceMark = "present" | "late" | "excused" | "absent";
+type PlayerAttendanceScope = {
+  gameSessionId: string;
+  playerId: string;
+  now: Date;
+};
+type RecordedCheckIn = {
+  readonly attendanceDate: string;
+  readonly clockedInAt: string;
+};
 
 export type PlayerAttendanceToday =
   | { readonly state: "unavailable" }
@@ -11,6 +20,7 @@ export type PlayerAttendanceToday =
     readonly state: "not_recorded";
     readonly attendanceDate: string;
     readonly timezone: string;
+    readonly recentCheckIn?: RecordedCheckIn;
   }
   | {
     readonly state: "recorded";
@@ -32,10 +42,51 @@ function readAttendanceMark(value: unknown): AttendanceMark | null {
   }
 }
 
+function readAttendanceInstant(value: unknown): string | null {
+  return typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i
+        .test(value) && Number.isFinite(Date.parse(value))
+    ? value
+    : null;
+}
+
+async function readRecentCheckIn(
+  serviceClient: EdgeSupabaseClient,
+  scope: PlayerAttendanceScope,
+  attendanceDate: string,
+  timezone: string,
+): Promise<RecordedCheckIn | null> {
+  try {
+    const { data, error } = await serviceClient.from("player_attendance_records")
+      .select("attendance_date,clocked_in_at")
+      .eq("game_session_id", scope.gameSessionId)
+      .eq("player_id", scope.playerId)
+      .lte("clocked_in_at", scope.now.toISOString())
+      .order("clocked_in_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const storedDate = data?.attendance_date;
+    const clockedInAt = readAttendanceInstant(data?.clocked_in_at);
+    if (error || !storedDate || storedDate === attendanceDate || !clockedInAt) {
+      return null;
+    }
+    const instant = new Date(clockedInAt);
+    if (
+      instant > scope.now ||
+      readLocalDateForTimeZone(timezone, instant) !== attendanceDate
+    ) {
+      return null;
+    }
+    return { attendanceDate: storedDate, clockedInAt };
+  } catch {
+    return null;
+  }
+}
+
 /** Reads one class day after the caller has verified the Player session and its class. */
 export async function readPlayerAttendanceToday(
   serviceClient: EdgeSupabaseClient,
-  scope: { gameSessionId: string; playerId: string; now: Date },
+  scope: PlayerAttendanceScope,
 ): Promise<PlayerAttendanceToday> {
   try {
     const { gameSessionId, playerId, now } = scope;
@@ -57,18 +108,23 @@ export async function readPlayerAttendanceToday(
       .maybeSingle();
     if (error) return { state: "unavailable" };
     if (data === null) {
-      return { state: "not_recorded", attendanceDate, timezone };
+      const recentCheckIn = await readRecentCheckIn(
+        serviceClient,
+        scope,
+        attendanceDate,
+        timezone,
+      );
+      return {
+        state: "not_recorded",
+        attendanceDate,
+        timezone,
+        ...(recentCheckIn ? { recentCheckIn } : {}),
+      };
     }
 
     const status = readAttendanceMark(data?.status);
     if (!status) return { state: "unavailable" };
-    const value = data.clocked_in_at;
-    const clockedInAt = typeof value === "string" &&
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i
-          .test(value) &&
-        Number.isFinite(Date.parse(value))
-      ? value
-      : null;
+    const clockedInAt = readAttendanceInstant(data.clocked_in_at);
     return { state: "recorded", attendanceDate, timezone, status, clockedInAt };
   } catch {
     return { state: "unavailable" };

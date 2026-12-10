@@ -9,6 +9,7 @@ const EXPIRES_AT = "2026-07-18T21:00:00.000Z";
 
 const ATTENDANCE_DATE = "2026-07-19";
 const ATTENDANCE_INSTANT = "2026-07-18T16:03:04.123456+00:00";
+const ATTENDANCE_READ_TIME = "2026-07-18T16:30:00.000Z";
 
 function attendanceBootstrapFixture(
   sessionOverrides: Record<string, unknown> = {},
@@ -44,7 +45,7 @@ function attendanceBootstrapRequest(client: EdgeSupabaseClient) {
     ),
     {
       ...bootstrapDependencies(client),
-      now: () => Date.parse("2026-07-18T16:30:00Z"),
+      now: () => Date.parse(ATTENDANCE_READ_TIME),
     },
   );
 }
@@ -75,7 +76,7 @@ for (
   Deno.test(`player bootstrap scopes attendance to the authenticated class day: ${title}`, async () => {
     const fake = fakeClient({
       ...attendanceBootstrapFixture(),
-      player_attendance_records: [stored],
+      player_attendance_records: [stored, row(null)],
     });
     const response = await attendanceBootstrapRequest(fake.client);
     assertEquals(response.status, 200);
@@ -98,6 +99,7 @@ for (
         ["player_attendance_records", "game_session_id", GAME],
         ["player_attendance_records", "player_id", PLAYER],
         ["player_attendance_records", "attendance_date", ATTENDANCE_DATE],
+        ...(state === "not_recorded" ? recentCheckInFilters() : []),
       ],
     );
     const serialized = JSON.stringify(body);
@@ -107,6 +109,74 @@ for (
     );
     assertEquals(serialized.includes("PRIVATE"), false);
   });
+}
+
+const recentCheckIn = {
+  attendance_date: "2026-07-18",
+  clocked_in_at: ATTENDANCE_INSTANT,
+  id: CREDENTIAL,
+  note: "PRIVATE",
+};
+
+for (
+  const [title, supplemental, expected] of [
+    ["an instant within the current class day", row(recentCheckIn), {
+      recentCheckIn: {
+        attendanceDate: "2026-07-18",
+        clockedInAt: ATTENDANCE_INSTANT,
+      },
+    }],
+    ["older class-day instant", row({
+      ...recentCheckIn,
+      clocked_in_at: "2026-07-18T14:59:59.999999+00:00",
+    }), {}],
+    ["future instant", row({
+      ...recentCheckIn,
+      clocked_in_at: "2026-07-18T16:30:00.001001+00:00",
+    }), {}],
+    ["missing instant", row({ ...recentCheckIn, clocked_in_at: null }), {}],
+    ["offsetless instant", row({
+      ...recentCheckIn,
+      clocked_in_at: "2026-07-18T16:03:04.123456",
+    }), {}],
+    ["new row for the requested class day", row({
+      ...recentCheckIn,
+      attendance_date: ATTENDANCE_DATE,
+    }), {}],
+    ["supplemental read failure", { data: null, error: { message: "PRIVATE" } }, {}],
+  ] as const
+) {
+  Deno.test(`player bootstrap keeps the class-day status while checking ${title}`, async () => {
+    const fake = fakeClient({
+      ...attendanceBootstrapFixture(),
+      player_attendance_records: [row(null), supplemental],
+    });
+    const response = await attendanceBootstrapRequest(fake.client);
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(body.attendance.today, {
+      state: "not_recorded",
+      attendanceDate: ATTENDANCE_DATE,
+      timezone: "Asia/Seoul",
+      ...expected,
+    });
+    assertEquals(
+      fake.filters.map((filter) => JSON.parse(filter)).slice(-5),
+      recentCheckInFilters(),
+    );
+    assertEquals(JSON.stringify(body).includes("PRIVATE"), false);
+    assertEquals(JSON.stringify(body).includes(CREDENTIAL), false);
+  });
+}
+
+function recentCheckInFilters() {
+  return [
+    ["player_attendance_records", "game_session_id", GAME],
+    ["player_attendance_records", "player_id", PLAYER],
+    ["player_attendance_records", "lte", "clocked_in_at", ATTENDANCE_READ_TIME],
+    ["player_attendance_records", "order", "clocked_in_at", false],
+    ["player_attendance_records", "limit", 1],
+  ];
 }
 
 for (
@@ -168,11 +238,23 @@ function fakeClient(responses: Record<string, FixtureRead[]>) {
           filters.push(JSON.stringify([table, column, value]));
           return query;
         },
+        lte(column: string, value: string) {
+          filters.push(JSON.stringify([table, "lte", column, value]));
+          return query;
+        },
+        limit(value: number) {
+          filters.push(JSON.stringify([table, "limit", value]));
+          return query;
+        },
         maybeSingle() {
           return Promise.resolve(response);
         },
-        order() {
-          return Promise.resolve(response);
+        order(column: string, options: { ascending: boolean }) {
+          filters.push(JSON.stringify([table, "order", column, options.ascending]));
+          return query;
+        },
+        then(resolve: (result: FixtureRead) => void) {
+          return Promise.resolve(response).then(resolve);
         },
       };
       return query;
