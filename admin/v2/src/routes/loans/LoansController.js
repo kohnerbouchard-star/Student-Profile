@@ -398,23 +398,29 @@ export function createLoansController({
   function render() {
     if (destroyed) throw new Error("Loans controller has been destroyed.");
     currentView?.destroy?.();
-    currentView = LoansRoute({
+    const view = LoansRoute({
       state,
       onRefresh: load,
-      onReviewApplication: reviewApplication,
+      onReviewApplication: async (application, decision, reason) => {
+        const result = await reviewApplication(application, decision, reason);
+        if (result.ok && currentView === view && view.element.isConnected && !applicationToFocus) {
+          applicationToFocus = application.id;
+        }
+        return result;
+      },
       onRestructureLoan: restructureLoan,
       onUpsertProduct: upsertProduct,
       onServiceLoans: serviceLoans,
     });
+    currentView = view;
     if (applicationToFocus && ![ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) {
-      const view = currentView;
       queueMicrotask(() => {
         if (view !== currentView || !view.element.isConnected || !applicationToFocus) return;
         view.focusApplication(applicationToFocus);
         applicationToFocus = null;
       });
     }
-    return currentView;
+    return view;
   }
 
   return Object.freeze({

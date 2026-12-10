@@ -1,3 +1,7 @@
+.admin-loans-review-dialog .admin-dialog__description {
+  overflow-wrap: anywhere;
+}
+
 .admin-loans-product-group {
   display: grid;
   gap: var(--admin-space-3);

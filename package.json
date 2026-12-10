@@ -48,6 +48,7 @@
     "test:admin-v2:local-launcher-browser": "node scripts/admin-v2-local-launcher-browser.mjs",
     "test:admin-v2:store-browser": "node scripts/admin-v2-store-browser-smoke.mjs",
     "test:admin-v2:market-browser": "node scripts/admin-v2-market-browser-smoke.mjs",
+    "test:admin-v2:loans-browser": "node scripts/admin-v2-loans-browser-smoke.mjs",
     "test:admin-v2:crafting-browser": "node scripts/admin-v2-crafting-browser-smoke.mjs",
     "test:admin-v2:logs-browser": "node scripts/admin-v2-logs-browser-smoke.mjs",
     "test:admin-messaging": "node scripts/admin-messaging-moderation-contract.mjs",

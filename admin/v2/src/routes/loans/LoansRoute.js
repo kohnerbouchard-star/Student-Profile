@@ -72,11 +72,14 @@ function currencyTable(model) {
     ], emptyState: AdminEmptyState({ title: "No outstanding exposure", message: "There are no active, delinquent, or restructured loan balances.", compact: true }),
   }).element;
 }
-function dialogFooter({ onCancel, onSubmit, submitLabel }) {
-  return createElement("div", { className: "admin-u-actions", children: [
-    actionButton({ label: "Cancel", quiet: true, action: "cancel-dialog", onClick: onCancel }),
-    actionButton({ label: submitLabel, action: "submit-dialog", onClick: onSubmit }),
-  ] });
+function dialogFooter({ onCancel, onSubmit, submitLabel, lockWhileBusy = false }) {
+  const cancel = actionButton({ label: "Cancel", quiet: true, action: "cancel-dialog", onClick: onCancel });
+  const submit = actionButton({ label: submitLabel, action: "submit-dialog", onClick: onSubmit });
+  if (lockWhileBusy) {
+    cancel.dataset.dialogAction = "cancel";
+    submit.dataset.dialogAction = "submit";
+  }
+  return createElement("div", { className: "admin-u-actions", children: [cancel, submit] });
 }
 function createReviewDialog({ application, decision, onReview, opener, onDestroy }) {
   const reason = AdminField({ name: "loan-review-reason", label: "Review reason", type: "textarea", rows: 4, required: true, minLength: 2, maxLength: 1000, placeholder: decision === "approve" ? "Why is this application approved?" : "Why is this application declined?" });
@@ -84,15 +87,33 @@ function createReviewDialog({ application, decision, onReview, opener, onDestroy
   async function submit() {
     const value = reason.getValue().trim();
     reason.setError(value.length >= 2 ? "" : "Enter at least 2 characters.");
-    if (value.length < 2) return;
+    if (value.length < 2) {
+      reason.focus();
+      return;
+    }
     dialog.setBusy(true);
+    reason.control.disabled = true;
+    dialog.panel.focus({ preventScroll: true });
     const result = await onReview(application, decision, value);
-    if (result?.ok) dialog.close("submitted"); else dialog.setBusy(false);
+    if (result?.ok) {
+      dialog.close("submitted");
+    } else {
+      dialog.setBusy(false);
+      reason.control.disabled = false;
+      reason.focus();
+    }
   }
   dialog = AdminDialog({
     title: decision === "approve" ? "Approve loan application" : "Decline loan application",
     description: `${application.borrower.displayName} · ${displayAmount(application.amount, application.product.currencyCode)}`,
-    content: reason.element, footer: dialogFooter({ onCancel: () => dialog.close("cancelled"), onSubmit: submit, submitLabel: decision === "approve" ? "Approve" : "Decline" }),
+    className: "admin-loans-review-dialog",
+    content: reason.element,
+    footer: dialogFooter({
+      onCancel: () => dialog.close("cancelled"),
+      onSubmit: submit,
+      submitLabel: decision === "approve" ? "Approve" : "Decline",
+      lockWhileBusy: true,
+    }),
     initialFocus: reason.control, onClose: () => onDestroy(dialog),
   });
   dialog.open(opener); return dialog;
