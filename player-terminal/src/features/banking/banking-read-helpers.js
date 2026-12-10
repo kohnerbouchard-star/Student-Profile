@@ -30,6 +30,16 @@ export function mergeBankingPages(currentBanking, incomingBanking) {
   };
 }
 
+// A background overview read does not replace an active quote or the fixing history selected in Banking.
+export function mergeBankingFxOverview(previous, overview) {
+  const { currentQuote, history } = previous;
+  return {
+    ...overview,
+    history: history ?? overview.history,
+    currentQuote: Date.parse(currentQuote?.expiresAt) > Date.now() ? currentQuote : null,
+  };
+}
+
 export function mergeBankingFxOrderPage(currentFx, orderPage) {
   const current = object(currentFx);
   const incoming = list(orderPage?.orders);

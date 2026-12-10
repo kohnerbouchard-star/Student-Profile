@@ -25,6 +25,9 @@ const DEVICE_ID = "11111111-1111-4111-8111-111111111111";
 
 assert.equal(resourceFreshnessMs("market"), 5000);
 assert.equal(resourceFreshnessMs("countries"), 300000);
+assert.equal(resourceFreshnessMs("bankingFx"), 10000);
+assert.equal(resourceFreshnessMs("businessWorkforce"), 10000);
+assert.deepEqual(validInvalidationResources(["bankingFx", "businessWorkforce"]), ["bankingFx", "businessWorkforce"]);
 assert.equal(resourceFreshnessMs("news", { news: 7 }), 7);
 assert.deepEqual(validInvalidationResources(["market", "unknown", "market", "banking"]), ["market", "banking"]);
 assert.deepEqual(normalizePlayerInvalidationEvent({ resources: ["contracts", "banking"], gameSessionId: "game-1" }, "game-1"), ["contracts", "banking"]);
