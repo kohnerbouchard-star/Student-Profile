@@ -27,6 +27,7 @@ const DEVICE_STORAGE_KEY = "econovaria.device.v1";
 const DEVICE_ID = "a0000000-0000-4000-8000-00000000000a";
 const DUE_CHECKPOINT = "2026-08-08T03:00:00.000Z";
 const FAILED_EFFECT_ID = "cec_0123456789abcdef0123456789abcdef";
+const LONG_FAILED_DEFINITION = "news.".padEnd(128, "crossregioneconomicsrecoveryreview");
 const PRIVATE_UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const VIEWPORTS = Object.freeze([
   Object.freeze({ width: 1440, height: 900 }),
@@ -35,6 +36,7 @@ const VIEWPORTS = Object.freeze([
   Object.freeze({ width: 320, height: 568 }),
 ]);
 const DEFAULT_VIEWPORT = Object.freeze({ width: 1280, height: 720 });
+const RECOVERY_VIEWPORTS = [VIEWPORTS.at(-1), { width: 1024, height: 540 }];
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
@@ -110,7 +112,11 @@ function dataForScenario(scenario) {
     newsEffect("pending", "cec_33333333333333333333333333333333", 0),
     newsEffect("processing", "cec_44444444444444444444444444444444", 1),
     newsEffect("completed", "cec_11111111111111111111111111111111", 2),
-    newsEffect("failed", FAILED_EFFECT_ID, 3),
+    scenario === "compact-recovery"
+      ? newsEffect("failed", FAILED_EFFECT_ID, 3, {
+        payload: { newsDefinitionId: LONG_FAILED_DEFINITION, audience: "affected_locations" },
+      })
+      : newsEffect("failed", FAILED_EFFECT_ID, 3),
     {
       public_id: "cec_22222222222222222222222222222222",
       effect_kind: "apply_market_shock",
@@ -180,9 +186,15 @@ async function installWorldContract(page, scenario, mutationCalls) {
     if (pathname === `${prefix}/effects`) {
       assert.equal(url.searchParams.get("status"), "all");
       assert.equal(url.searchParams.get("limit"), "250");
+      const recovered = mutationCalls.length > 0;
+      const effects = recovered ? data.effects.map((effect) => (
+        effect.public_id === FAILED_EFFECT_ID
+          ? { ...effect, status: "pending", last_error_code: null }
+          : effect
+      )) : data.effects;
       return jsonRoute(route, 200, envelope({
-        effects: data.effects,
-        summary: { pending: 1, processing: 1, completed: 1, failed: 1 },
+        effects,
+        summary: { pending: recovered ? 2 : 1, processing: 1, completed: 1, failed: recovered ? 0 : 1 },
       }));
     }
     return route.abort("failed");
@@ -191,7 +203,12 @@ async function installWorldContract(page, scenario, mutationCalls) {
 
 async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT) {
   const runId = randomUUID();
-  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
+  const context = await browser.newContext({
+    viewport,
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+    hasTouch: scenario === "compact-recovery" && viewport.width === 320,
+  });
   await context.addCookies([
     { name: "admin-v2-scenario", value: "ready", url: fixture.origin, sameSite: "Lax" },
     { name: "admin-v2-run", value: runId, url: fixture.origin, sameSite: "Lax" },
@@ -303,6 +320,77 @@ async function filtersAndRecoveryScenario(browser, fixture) {
   }
 }
 
+async function compactRecoveryScenario(browser, fixture, viewport) {
+  for (const lifecycle of ["all", "failed"]) {
+    const { page, context, mutationCalls, browserErrors } = await createRuntime(browser, fixture, "compact-recovery", viewport);
+    const label = `${viewport.width}x${viewport.height} ${lifecycle}`;
+    try {
+      await waitForState(page, "ready");
+      const status = page.getByLabel("Lifecycle", { exact: true });
+      await status.selectOption(lifecycle);
+      const failedRow = page.getByRole("row").filter({ hasText: LONG_FAILED_DEFINITION });
+      const opener = failedRow.getByRole("button", { name: "View details" });
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      const drawer = page.getByRole("dialog", { name: "News publication detail" });
+      const close = drawer.getByRole("button", { name: "Close dialog" });
+      await drawer.waitFor();
+      const layout = await drawer.evaluate(async (panel) => {
+        await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+        const body = panel.querySelector(".admin-dialog__body");
+        const closeButton = panel.querySelector(".admin-dialog__close");
+        const { left, right, top, bottom } = closeButton.getBoundingClientRect();
+        return {
+          panelContained: panel.scrollWidth <= panel.clientWidth + 1,
+          bodyContained: body.scrollWidth <= body.clientWidth + 1,
+          closeReachable: left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+            && closeButton.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)),
+        };
+      });
+      assert.deepEqual(layout, { panelContained: true, bodyContained: true, closeReachable: true }, label);
+      assert.equal(await close.evaluate((button) => button === document.activeElement), true, label);
+      if (viewport.width === 320 && lifecycle === "all") await close.tap();
+      else await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "detached" });
+      assert.equal(await opener.evaluate((button) => button === document.activeElement), true, label);
+      assert.equal(mutationCalls.length, 0);
+
+      await page.keyboard.press("Enter");
+      const reason = drawer.getByLabel("Recovery reason");
+      const recover = drawer.getByRole("button", { name: "Recover failed publication" });
+      await reason.fill("too short");
+      await recover.press("Enter");
+      await drawer.getByText("Enter at least 12 characters explaining the recovery.").waitFor();
+      assert.equal(await reason.evaluate((textarea) => textarea === document.activeElement), true, label);
+      assert.equal(mutationCalls.length, 0);
+
+      const reviewedReason = "Reviewed the delivery history · 한국어를 포함한 교실용 복구 설명";
+      await reason.fill(reviewedReason);
+      await recover.scrollIntoViewIfNeeded();
+      const action = await recover.boundingBox();
+      assert.ok(action && action.x >= 0 && action.x + action.width <= viewport.width
+        && action.y >= 0 && action.y + action.height <= viewport.height, label);
+      await recover.press("Enter");
+      await page.getByText("Recovery queued", { exact: true }).waitFor();
+      await drawer.waitFor({ state: "detached" });
+      await waitForState(page, "ready");
+      assert.equal(await status.inputValue(), lifecycle, label);
+      assert.equal(await status.evaluate((field) => field === document.activeElement), true, label);
+      assert.equal(mutationCalls.length, 1, label);
+      assert.equal(mutationCalls[0].effectId, FAILED_EFFECT_ID);
+      assert.equal(mutationCalls[0].body.reason, reviewedReason);
+      assert.equal(mutationCalls[0].headers.authorization, undefined);
+      if (lifecycle === "all") assert.match(await failedRow.innerText(), /upcoming/i, label);
+      else assert.equal(await failedRow.count(), 0, label);
+      await assertNoHorizontalOverflow(page, label);
+      await assertNoPrivateIds(page, label);
+      assert.deepEqual(browserErrors, [], label);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function emptyScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "empty");
   try {
@@ -374,6 +462,10 @@ try {
   }
   await filtersAndRecoveryScenario(browser, fixture);
   checks.push("filters-detail-recovery");
+  for (const viewport of RECOVERY_VIEWPORTS) {
+    await compactRecoveryScenario(browser, fixture, viewport);
+    checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
+  }
   await emptyScenario(browser, fixture);
   checks.push("empty");
   await dueCheckpointScenario(browser, fixture);
@@ -391,6 +483,7 @@ const result = {
   generatedAt: new Date().toISOString(),
   route: "#news-events",
   viewports: VIEWPORTS,
+  recoveryViewports: RECOVERY_VIEWPORTS,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,

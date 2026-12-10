@@ -74,8 +74,14 @@ export function openDetail(row, onRecover, trigger) {
       reason.setError("");
       recover.disabled = true;
       const succeeded = await onRecover(row.rowKey, value);
-      if (!succeeded) recover.disabled = false;
-      else drawer.close();
+      if (!succeeded) {
+        recover.disabled = false;
+        return;
+      }
+      // The refreshed timeline can replace the opener or filter the recovered row out.
+      if (drawer.close() && !trigger.isConnected) {
+        trigger.ownerDocument.querySelector('.admin-news-events [name="news-events-status"]')?.focus();
+      }
     });
     content.append(createElement("section", {
       className: "admin-news-events__recovery",
@@ -92,6 +98,7 @@ export function openDetail(row, onRecover, trigger) {
   const drawer = AdminDrawer({
     title: isNews ? "News publication detail" : "World event detail",
     description: safeText(row.title, isNews ? "News publication" : "World event", 320),
+    className: "admin-news-events__drawer",
     content,
   });
   drawer.element.addEventListener("admin-dialog-close", () => drawer.destroy(), { once: true });

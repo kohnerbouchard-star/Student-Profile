@@ -18,7 +18,7 @@ test("News & Events public module retains only the original route export", async
 });
 
 test("News & Events retained function digests and UUID text guard", () => {
-  // Original extraction digests are retained except for the intentional checkpoint visibility change.
+  // Record deliberate changes to checkpoint visibility and compact detail recovery.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-news-events-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/news-events", actual = {}; let combined = "";
   for (const file of readdirSync(directory).filter((name) => /^NewsEvents(?:Route|Timeline|Detail|Panels|ViewHelpers)\.js$/.test(name))) {
