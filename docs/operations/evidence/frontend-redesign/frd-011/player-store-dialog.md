@@ -7,3 +7,5 @@ The existing Store purchase dialog placed keyboard focus on Quantity without scr
 At 1024×540, Quantity is now inside the body at y384–432 with the body ending at y436. At 320×568 it fits x24–296 inside x8–312. The pinned browser checked 1440×900, 1024×540, 720×406, 390×844, 390×360, 320×568 and 320×320. Initial focus was visible and passed hit testing at all sizes. Escape returned focus to the opener and restored the original document scroll position. Quote Review, Confirm and the Dashboard country dialog remained reachable.
 
 The [native Chrome page-zoom method](../frd-010/native-zoom.md) also passed on Store. At 200%, the 1440×900 window stayed fixed, with a 720×406 CSS viewport and DPR 2. Quantity was visible, focused and hit-testable. Only the local body scrolled, to y235. Escape restored the opener and document y1035. Wider route/dialog coverage and classroom device qualification remain open.
+
+The final Store browser command passed 13 cases, with three expected extra mobile matrix skips. Player's `store-flow`, `store-connected`, `store-negative`, `route-refresh` and syntax checks passed. The integrated Player `npm run verify` also passed.
