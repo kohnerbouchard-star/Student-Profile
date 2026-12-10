@@ -262,7 +262,78 @@
   font-size: .75rem;
   font-weight: 850;
 }
-.player-terminal-inventory-copy { min-width: 0; }
+.player-terminal-inventory-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-inventory-redemption-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  inline-size: min(32rem, calc(100% - 1.5rem));
+  max-block-size: calc(100dvh - 1.5rem);
+  padding: 0;
+  color: var(--player-color-text);
+  background: var(--player-color-surface-3);
+  border: 1px solid var(--player-color-line-strong);
+  border-radius: var(--player-radius-md);
+  box-shadow: var(--player-shadow-low);
+  overflow-wrap: anywhere;
+}
+.player-terminal-inventory-redemption-dialog::backdrop {
+  background: rgba(2, 8, 16, .76);
+}
+.player-terminal-inventory-redemption-dialog header,
+.player-terminal-inventory-redemption-dialog footer {
+  padding: var(--player-space-4);
+}
+.player-terminal-inventory-redemption-dialog h3 {
+  margin: 0;
+}
+.player-terminal-inventory-redemption-layout {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.player-terminal-inventory-redemption-body {
+  display: grid;
+  align-content: start;
+  gap: var(--player-space-3);
+  min-block-size: 0;
+  overflow: auto;
+  padding: var(--player-space-4);
+  overscroll-behavior: contain;
+}
+.player-terminal-inventory-redemption-body :is(p, dl, dd) {
+  margin: 0;
+}
+.player-terminal-inventory-redemption-body :is(label, input, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.player-terminal-inventory-redemption-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--player-space-2);
+  border-block-start: 1px solid var(--player-color-line);
+}
+.player-terminal-inventory-redemption-dialog footer button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.player-terminal-inventory-redemption-message:empty {
+  display: none;
+}
+.player-terminal-inventory-redemption-receipt {
+  display: grid;
+  gap: var(--player-space-2);
+}
+.player-terminal-inventory-redemption-receipt dt {
+  color: var(--player-color-text-muted);
+}
 .player-terminal-inventory-copy small {
   display: block;
   color: var(--player-color-amber);

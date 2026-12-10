@@ -105,6 +105,7 @@ const ENDPOINT_MANIFEST_KEYS = Object.freeze({
   craftCancel: "craftingJobCancel",
   craftClaim: "craftingJobClaim",
   itemSalvage: "equipmentSalvage",
+  inventoryUse: "inventoryRedemptions",
   marketplaceSettlement: "marketplacePurchase"
 });
 

@@ -458,13 +458,16 @@ for (const group of ["actions", "settlement"]) test(`default composition ${group
       const config = {
         usePreviewData: false, authenticated: true, csrfToken: "C".repeat(43), gameSessionId: "fixture-game",
         deviceId: "11111111-1111-4111-8111-111111111111", publishableKey: "sb_publishable_fixture",
-        requestTimeoutMs: 5000, writeCooldownMs: 0, allowedImageHosts: [], capabilities: { routes: { inventory: true }, actions: { notificationsRead: true, logout: true } },
+        requestTimeoutMs: 5000, writeCooldownMs: 0, allowedImageHosts: [], capabilities: { routes: { inventory: true }, actions: { inventoryUse: true, notificationsRead: true, logout: true } },
         sessionReadyEvent: "fixture:ready", sessionRequiredEvent: "fixture:required", sessionInvalidEvent: "fixture:invalid",
         apiCall: async (context) => {
           requests.push(`${context.method}:${context.endpointKey}`);
           if (context.method === "POST") { await write.promise; if (outcome !== "replayed") marker++; return { ok: true, outcome }; }
           const value = structuredClone(previewData[context.endpointKey]);
-          if (context.endpointKey === "inventory") value.marker = marker;
+          if (context.endpointKey === "inventory") {
+            value.marker = marker;
+            value.items.push({ id: "fixture-item", name: "Classroom pass", quantityAvailable: 1, availableActions: ["inventory.redeem"] });
+          }
           const held = holds.get(context.endpointKey);
           if (held) { holds.delete(context.endpointKey); held.started = true; await held.promise; }
           return value;
@@ -494,13 +497,20 @@ for (const group of ["actions", "settlement"]) test(`default composition ${group
         click(kind = "use") {
           const button = document.createElement("button"); button.textContent = "Original";
           button.dataset[kind === "redeem" ? "playerInventoryRedeem" : "playerInventoryEffectUse"] = "fixture-item";
-          mount.append(button); button.click(); button.click(); return button;
+          mount.append(button); button.click(); button.click();
+          if (kind === "redeem") {
+            const form = document.querySelector("dialog.player-terminal-inventory-redemption-dialog[open] form");
+            const submit = form.querySelector('button[type="submit"]');
+            form.requestSubmit();
+            form.requestSubmit();
+            return submit;
+          }
+          return button;
         },
         close() { controller.destroy(); flow.destroy(); terminal.destroy(); mount.remove(); }
       };
     }
     if (group === "actions") {
-      const prompt = globalThis.prompt; globalThis.prompt = () => "1";
       for (const mode of ["use", "redeem", "replay", "failed", "rejected", "race", "race401"]) {
         const f = await fixture(), other = await fixture(), otherTicket = other.terminal.freshness.capture(["inventory"]);
         const receipt = f.begin(mode === "replay"); let old;
@@ -529,10 +539,9 @@ for (const group of ["actions", "settlement"]) test(`default composition ${group
           assert(f.terminal.getState().data.inventory.marker === 1 && f.terminal.freshness.isPending("inventory"), "late realtime regressed or settled newer work");
         }
         assert(other.terminal.freshness.isCurrent(otherTicket) && other.terminal.getState().data.inventory.marker === 0, "independent terminal changed");
-        assert(button.textContent === "Original", "processing label not restored");
+        assert(button.textContent === (mode === "redeem" ? "Send request" : "Original"), "processing label not restored");
         f.close(); other.close();
       }
-      globalThis.prompt = prompt;
       for (const retirement of ["session", "abort", "destroy", "logout"]) {
         const f = await fixture(), receipt = f.begin(), button = f.click();
         await wait(() => f.requests.length && button.disabled);

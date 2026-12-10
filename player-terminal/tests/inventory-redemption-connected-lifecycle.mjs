@@ -140,6 +140,7 @@ class Element extends EventTarget {
   append(node) { this.childNodes.push(node); }
   replaceChildren(...nodes) { this.childNodes = nodes; }
   remove() {}
+  focus() {}
   matches() { return false; }
   closest(selector) {
     if (selector === "[data-player-inventory-effect-use]" && this.dataset.playerInventoryEffectUse) return this;
@@ -147,10 +148,25 @@ class Element extends EventTarget {
     return null;
   }
 }
+class DialogElement extends Element {
+  fields = new Map();
+  querySelector(selector) {
+    if (!this.fields.has(selector)) {
+      const field = new Element();
+      field.value = selector.includes("quantity") ? "1" : "";
+      field.replaceChildren({ textContent: "Original" });
+      this.fields.set(selector, field);
+    }
+    return this.fields.get(selector);
+  }
+  showModal() {}
+  close() {}
+}
 globalThis.HTMLElement = Element;
 globalThis.HTMLButtonElement = Element;
 globalThis.document = Object.assign(new EventTarget(), {
-  createElement: () => new Element(), visibilityState: "visible", activeElement: null
+  createElement: (tag) => tag === "dialog" ? new DialogElement() : new Element(),
+  body: new Element(), visibilityState: "visible", activeElement: null
 });
 globalThis.location = { hash: "#inventory" };
 const events = new EventTarget();
@@ -162,7 +178,6 @@ globalThis.cancelAnimationFrame = () => {};
 globalThis.CustomEvent = class extends Event {
   constructor(type, options = {}) { super(type); this.detail = options.detail; }
 };
-globalThis.prompt = () => "1";
 
 async function waitFor(predicate) {
   for (let index = 0; index < 100; index++) {
@@ -182,6 +197,7 @@ async function fixture() {
   let mutation, readHold, readError, holdNextInventory = false, version = 0, outcome = "created";
   const config = {
     usePreviewData: false, authenticated: true, csrfToken: "C".repeat(43), gameSessionId: "game-1",
+    capabilities: { routes: { inventory: true }, actions: { inventoryUse: true } },
     deviceId: "11111111-1111-4111-8111-111111111111", publishableKey: "sb_publishable_ref042_fixture",
     requestTimeoutMs: 5000, writeCooldownMs: 0, allowedImageHosts: [],
     resourceFreshnessMs: { inventory: 60000 },
@@ -191,10 +207,14 @@ async function fixture() {
       if (context.method === "POST") {
         await mutation.promise;
         if (outcome !== "replayed") version++;
-        return { ok: true, outcome };
+        const redemption = context.endpointKey === "inventoryUse"
+          ? { id: `red_${"a".repeat(32)}`, itemId: "fixture-item", quantity: 1, status: "pending" }
+          : undefined;
+        return { ok: true, outcome, ...(redemption ? { redemption } : {}) };
       }
       const data = structuredClone(previewData[context.endpointKey]);
       if (context.endpointKey === "inventory") {
+        data.items.push({ id: "fixture-item", name: "Classroom pass", quantityAvailable: 1, availableActions: ["inventory.redeem"] });
         // Capture the authoritative value when the request starts, not resolves.
         data.marker = version;
         if (holdNextInventory) {
@@ -224,6 +244,13 @@ async function fixture() {
     button.dataset[kind === "use" ? "playerInventoryEffectUse" : "playerInventoryRedeem"] = "fixture-item";
     button.replaceChildren({ textContent: "Original" });
     dispatch(button);
+    if (kind === "redeem") {
+      const dialog = document.body.childNodes.at(-1);
+      const submit = () => dialog.dispatchEvent(new Event("submit", { cancelable: true }));
+      submit();
+      submit();
+      return dialog.querySelector('button[type="submit"]');
+    }
     return button;
   }
   return {
@@ -262,8 +289,13 @@ for (const kind of ["use", "redeem", "replay", "failedRefresh"]) {
     (kind === "redeem" ? ["POST:inventoryUse", "GET:dashboard", "GET:inventory"] :
       ["POST:itemEffectUse", "GET:dashboard", "GET:crafting", "GET:inventory"]).sort());
   assert.equal(button.childNodes[0].textContent, "Original");
-  assert.equal(f.toasts.length, 1);
-  assert.equal(f.toasts[0][1], "success", "Committed writes survive refresh errors");
+  if (kind === "redeem") {
+    assert.match(document.body.childNodes.at(-1).innerHTML, /Pending teacher review/);
+    assert.equal(f.toasts.length, 0);
+  } else {
+    assert.equal(f.toasts.length, 1);
+    assert.equal(f.toasts[0][1], "success", "Committed writes survive refresh errors");
+  }
   assert.equal(f.terminal.getState().data.inventory.marker, kind === "failedRefresh" ? 0 : 1);
   if (kind === "failedRefresh") assert.equal(f.freshness.isPending("inventory"), true);
   f.close();
