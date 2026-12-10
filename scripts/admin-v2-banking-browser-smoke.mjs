@@ -42,9 +42,10 @@ async function correction(page) {
 }
 async function review(page, amount = "-10.5") {
   const dialog = page.getByRole("dialog", { name: "Correct 가상 학생's balance", exact: true });
-  await dialog.locator('[name="banking-adjustment-amount"]').fill(amount);
+  const amountField = dialog.locator('[name="banking-adjustment-amount"]');
+  await amountField.fill(amount);
   await dialog.locator('[name="banking-adjustment-reason"]').fill("Synthetic browser correction");
-  await dialog.locator('[data-banking-action="submit-adjustment"]').click();
+  await amountField.press("Enter");
   const confirm = page.getByRole("alertdialog", { name: "Confirm balance correction", exact: true });
   await confirm.waitFor(); return confirm;
 }
@@ -65,6 +66,130 @@ async function assertPresentation(page, fixture) {
   assert.doesNotMatch(exposure.text, /service_role|SELECT \* FROM|backend\/supabase|\[object Object\]|\bNaN\b|\bInfinity\b/);
   assert.ok(exposure.document <= exposure.viewport + 1, "Document must not overflow horizontally");
   assert.ok(exposure.body <= exposure.viewport + 1, "Body must not overflow horizontally");
+}
+
+const denseName = `가상 학생 · 국제 경제 및 금융 수업 실습 참가자 ${"InternationalClassroomStudent".repeat(3)}`;
+const denseRoster = [
+  { ...players[0], displayName: denseName },
+  ...Array.from({ length: 5 }, (_, index) => ({
+    ...players[1],
+    id: `bf000000-0000-4000-8000-${String(index + 2).padStart(12, "0")}`,
+    displayName: `Classroom Participant ${index + 2}`,
+  })),
+];
+const recentActivity = "교실은행활동보고서검토완료";
+const denseLedger = [
+  { account_type: "checking", amount: 12345678901234.12, currency_code: "LUM", entry_type: "credit",
+    source_domain: "classroom", source_action: `${recentActivity}${"InternationalClassroomLedger".repeat(4)}`, created_at: "2026-11-11T02:00:00Z" },
+  { ...ledgerEntries[0], amount: -25.25 },
+];
+
+async function assertFocusedAndVisible(control) {
+  assert.equal(await control.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const dialog = element.closest(".admin-dialog__panel")?.getBoundingClientRect();
+    return element === document.activeElement && rect.width > 0 && rect.height > 0
+      && rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight + 1
+      && (!dialog || (rect.left >= dialog.left - 1 && rect.right <= dialog.right + 1))
+      && element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  }), true);
+}
+
+async function verifyActivityLayout(browser, fixture, viewport) {
+  const context = await browser.newContext({
+    viewport, locale: "en-US", hasTouch: viewport.width === 320,
+    colorScheme: "dark", reducedMotion: "reduce",
+  });
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript(({ session, device }) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", device);
+    }, { session: createAdminV2FixtureSession("ready"), device: DEVICE });
+    const page = await context.newPage();
+    const reads = [];
+    await page.route(`${fixture.origin}${BASE}**`, (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      assert.equal(request.method(), "GET");
+      reads.push(pathname);
+      if (pathname === BASE) return route.fulfill({ json: { data: { players: denseRoster } } });
+      assert.equal(pathname, `${BASE}/${PLAYER}/history-audit`);
+      return route.fulfill({ json: { data: { ledgerEntries: denseLedger } } });
+    });
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#banking`);
+    await state(page, "ready");
+    const activity = page.getByRole("button", { name: "Activity", exact: true }).first();
+    if (viewport.width === 320) await activity.tap();
+    else await activity.press("Enter");
+    const panel = page.locator(".admin-banking-route__activity-panel");
+    const title = panel.getByRole("heading", { name: denseName, exact: true });
+    const table = panel.getByRole("table", { name: "Checking and Savings activity", exact: true });
+    await table.waitFor();
+    await assertFocusedAndVisible(title);
+    await page.screenshot({ path: path.join(output, `banking-activity-open-${viewport.width}.png`) });
+
+    const layout = await table.evaluate((element) => {
+      const scroll = element.closest(".admin-data-table__scroll");
+      const amount = element.querySelector(".admin-banking-route__ledger-amount");
+      const text = document.createRange();
+      text.selectNodeContents(amount);
+      const bounds = amount.closest("td").getBoundingClientRect();
+      return {
+        tableWidth: scroll.clientWidth, tableScrollWidth: scroll.scrollWidth,
+        rowDisplay: getComputedStyle(element.querySelector("tbody tr")).display,
+        allAmountTextFits: [...text.getClientRects()].every((rect) => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1),
+      };
+    });
+    assert.equal(layout.tableWidth, layout.tableScrollWidth);
+    assert.equal(layout.rowDisplay, viewport.width === 1440 ? "table-row" : "grid");
+    assert.equal(layout.allAmountTextFits, true);
+    await table.getByText("+12,345,678,901,234.12 LUM", { exact: true }).waitFor();
+    await page.getByText(exactPostedLabel, { exact: true }).waitFor();
+    await assertPresentation(page, fixture);
+
+    for (const label of ["Refresh activity", "Close"]) {
+      await page.keyboard.press("Tab");
+      await assertFocusedAndVisible(panel.getByRole("button", { name: label, exact: true }));
+    }
+    await page.keyboard.press("Tab");
+    const ascending = table.getByRole("button", { name: "Sort by Date, ascending", exact: true });
+    await assertFocusedAndVisible(ascending);
+    assert.match(await table.locator("tbody tr").first().innerText(), new RegExp(recentActivity));
+    await page.keyboard.press("Enter");
+    await assertFocusedAndVisible(table.getByRole("button", { name: "Sort by Date, descending", exact: true }));
+    assert.match(await table.locator("tbody tr").first().innerText(), /Account transfer/);
+    await page.screenshot({ path: path.join(output, `banking-activity-sort-${viewport.width}.png`) });
+
+    await panel.getByRole("button", { name: "Close", exact: true }).press("Enter");
+    await panel.waitFor({ state: "detached" });
+    await assertFocusedAndVisible(activity);
+    const correctBalance = page.getByRole("button", { name: "Correct balance", exact: true }).first();
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(correctBalance);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: `Correct ${denseName}'s balance`, exact: true });
+    await dialog.waitFor();
+    await until(() => dialog.locator('[name="banking-account"]').evaluate((element) => element === document.activeElement), "Account field has initial focus");
+    await assertFocusedAndVisible(dialog.locator('[name="banking-account"]'));
+    for (const control of [
+      dialog.locator('[name="banking-adjustment-amount"]'),
+      dialog.locator('[name="banking-adjustment-reason"]'),
+      dialog.getByRole("button", { name: "Cancel", exact: true }),
+      dialog.getByRole("button", { name: "Review correction", exact: true }),
+    ]) {
+      await page.keyboard.press("Tab");
+      await assertFocusedAndVisible(control);
+    }
+    await page.screenshot({ path: path.join(output, `banking-correction-focus-${viewport.width}.png`) });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await assertFocusedAndVisible(correctBalance);
+    assert.deepEqual(reads, [BASE, `${BASE}/${PLAYER}/history-audit`]);
+    return { viewport, ...layout, accountActivityFocus: true, correctionFocus: true, reads };
+  } finally {
+    await context.close();
+  }
 }
 
 const fixture = await startAdminV2FixtureServer();
@@ -156,15 +281,15 @@ try {
       };
       if (viewport.width < 900) {
         postedBalances.cardLabels = await catalog.evaluate((table) => ["checking", "savings"].map((key) =>
-          JSON.parse(getComputedStyle(table.querySelector(`[data-column="${key}"]`), "::before").content)));
+          table.querySelector(`tbody [data-column="${key}"] .admin-data-table__reflow-label`).textContent));
         assert.deepEqual(postedBalances.cardLabels, ["Checking posted balance", "Savings posted balance"]);
       }
       const catalogScroll = page.getByRole("region", {
-        name: "Student Checking and Savings accounts, horizontally scrollable",
+        name: "Student Checking and Savings accounts",
         exact: true,
       });
       await catalogScroll.evaluate((region) => {
-        const checking = region.querySelector('[data-column="checking"]');
+        const checking = region.querySelector('tbody [data-column="checking"]');
         region.scrollLeft = checking.getBoundingClientRect().left - region.getBoundingClientRect().left;
       });
       await catalogScroll.screenshot({ path: path.join(output, `banking-posted-balances-${viewport.width}.png`) });
@@ -260,6 +385,11 @@ try {
       results.push({ viewport, status: "passed", postedBalances, bankingRequests: requests.length, simulatedAdjustments: posts().length });
     } finally { mode.holdRead?.resolve(); mode.holdMutation?.resolve(); await context.close(); }
   }
-  writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify({ passed: true, browser: browser.version(), results }, null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify({ passed: true, browser: browser.version(), results })}\n`);
+  const activityLayouts = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 540 }, { width: 320, height: 568 }]) {
+    activityLayouts.push(await verifyActivityLayout(browser, fixture, viewport));
+  }
+  const receipt = { passed: true, browser: browser.version(), results, activityLayouts };
+  writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify(receipt, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(receipt)}\n`);
 } finally { await browser?.close(); await fixture.close(); }

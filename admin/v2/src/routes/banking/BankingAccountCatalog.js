@@ -96,6 +96,7 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
 
   const table = AdminDataTable({
     caption: "Student Checking and Savings accounts",
+    reflow: true,
     rowKey: (player) => player.rowKey,
     columns: [
       { key: "displayName", label: "Student", rowHeader: true, render: (_value, player) => playerCopy(player) },

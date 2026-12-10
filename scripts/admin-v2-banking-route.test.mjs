@@ -28,6 +28,7 @@ test("Banking public module links with its sole route export", async () => {
 
 test("Banking presentation retains pinned functions including nested correction ownership", () => {
   // Recorded on main b77c9610 before runtime extraction. FRD-016 updates the posted balance presentation and correction review.
+  // FRD-011 adopts table reflow, exposes the activity focus target and keeps the duplicate submit out of the tab order.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-banking-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/banking";
   const actual = {};
@@ -84,6 +85,7 @@ test("Banking table, metrics, account formatting and public row keys remain inta
   assert.equal(panels[3].attrs["aria-label"], "Student bank accounts");
   const table = h.tables[0];
   assert.equal(table.options.caption, "Student Checking and Savings accounts");
+  assert.equal(table.options.reflow, true);
   assert.deepEqual(table.options.columns.map((c) => c.key), ["displayName", "countryName", "status", "checking", "savings", "actions"]);
   assert.equal(table.options.columns[0].rowHeader, true);
   assert.equal(table.options.columns[3].label, "Checking posted balance");
@@ -132,6 +134,7 @@ for (const status of ["initial-loading", "failed", "empty", "ready", "refreshing
     const h = ready({ model, selectedPlayer: model.players[0], historyState: { status, data: bankingHistory(), error: { userMessage: "Try later", retryAfterSeconds: 8 } }, onRefreshHistory: () => { refreshed += 1; }, onClosePlayer: () => { closed += 1; } });
     const panel = h.frames[0].options.content.children.at(-1), body = panel.children[1];
     assert.equal(panel.attrs["aria-label"], "가상 학생 banking activity");
+    assert.equal(panel.children[0].children[0].children[1].attrs.tabindex, "-1");
     assert.equal(h.button("refresh-activity").attrs.disabled, status === "refreshing");
     await h.button("refresh-activity").dispatch("click"); await h.button("close-activity").dispatch("click");
     assert.equal(refreshed, 1); assert.equal(closed, 1);
@@ -141,6 +144,7 @@ for (const status of ["initial-loading", "failed", "empty", "ready", "refreshing
     if (["ready", "refreshing", "stale"].includes(status)) {
       const table = h.tables[1];
       assert.equal(table.options.caption, "Checking and Savings activity");
+      assert.equal(table.options.reflow, true);
       assert.deepEqual(table.options.columns.map((c) => c.key), ["createdAt", "description", "accountType", "amount", "entryType"]);
       assert.equal(table.cells[0][3].textContent, "−25 LOC"); assert.equal(table.cells[1][3].textContent, "+25 LOC");
       assert.equal(table.cells[0][3].dataset.direction, "debit"); assert.equal(table.cells[1][3].dataset.direction, "credit");
@@ -157,6 +161,9 @@ test("Banking correction dialog preserves form constraints, opener, initial focu
   assert.strictEqual(dialog.options.initialFocus(), h.fields.get("banking-account").control);
   assert.equal(h.fields.get("banking-adjustment-amount").control.attrs.step, "0.01");
   assert.equal(h.fields.get("banking-adjustment-reason").control.attrs.maxlength, "300");
+  const implicitSubmit = h.nodes.find((node) => node.attrs.type === "submit");
+  assert.equal(implicitSubmit.attrs.tabindex, "-1");
+  assert.equal(implicitSubmit.attrs["aria-hidden"], "true");
   await review(h); assert.equal(writes, 0); assert.equal(h.confirmations.length, 1);
   assert.strictEqual(h.confirmations[0].opens[0], h.button("submit-adjustment"));
 });

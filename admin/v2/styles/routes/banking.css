@@ -92,10 +92,6 @@
   gap: var(--admin-space-1);
 }
 
-.admin-banking-route__player-copy {
-  inline-size: min(22rem, 30vw);
-}
-
 .admin-banking-route__player-copy strong,
 .admin-banking-route__player-copy small,
 .admin-banking-route__activity-copy strong,
@@ -112,7 +108,6 @@
 }
 
 .admin-banking-route__account-balance {
-  min-inline-size: 8.5rem;
   padding-block: var(--admin-space-1);
 }
 
@@ -122,12 +117,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.admin-banking-route__account-balance strong {
-  overflow-wrap: anywhere;
-}
-
+.admin-banking-route__account-balance strong,
 .admin-banking-route__ledger-amount {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .admin-banking-route__not-provisioned {
@@ -137,6 +129,7 @@
 .admin-banking-route__status {
   display: inline-flex;
   inline-size: fit-content;
+  max-inline-size: 100%;
   align-items: center;
   padding: var(--admin-space-1) var(--admin-space-2);
   border: 1px solid var(--admin-color-line-strong);
@@ -144,7 +137,7 @@
   background: var(--admin-color-surface-2);
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .admin-banking-route__status[data-status="active"] {
@@ -166,8 +159,21 @@
   justify-content: flex-end;
 }
 
-.admin-banking-route__row-actions {
-  min-inline-size: max-content;
+:where(.admin-banking-route__catalog) .admin-data-table__heading[data-column="displayName"] {
+  --admin-table-column-size: 23%;
+}
+
+:where(.admin-banking-route__activity-body) .admin-data-table__heading[data-column="description"] {
+  --admin-table-column-size: 31%;
+}
+
+:where(.admin-banking-route__activity-body) .admin-data-table__heading[data-column="amount"] {
+  --admin-table-column-size: 23%;
+}
+
+.admin-banking-route__catalog .admin-data-table__cell[data-column="displayName"],
+.admin-banking-route__activity-body .admin-data-table__cell[data-column="description"] {
+  text-align: start;
 }
 
 .admin-banking-route__row-actions .admin-button {
@@ -192,7 +198,9 @@
 
 .admin-banking-route__activity-header > div:first-child {
   display: grid;
+  min-inline-size: 0;
   gap: var(--admin-space-1);
+  overflow-wrap: anywhere;
 }
 
 .admin-banking-route__activity-header span {
@@ -208,6 +216,10 @@
   margin: 0;
 }
 
+.admin-banking-route__activity-heading {
+  scroll-margin-block-start: 5rem;
+}
+
 .admin-banking-route__activity-header p {
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-sm);
@@ -220,8 +232,17 @@
 .admin-banking-route__ledger-amount[data-direction="credit"] { color: var(--admin-color-green); }
 .admin-banking-route__ledger-amount[data-direction="debit"] { color: var(--admin-color-orange); }
 
+.admin-banking-adjustment-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-banking-adjustment-panel .admin-dialog__title {
+  overflow-wrap: anywhere;
+}
+
 .admin-banking-adjustment-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--admin-space-4);
 }
 
@@ -234,91 +255,12 @@
 @media (max-width: 900px) {
   .admin-banking-route__activity-header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .admin-banking-route__catalog .admin-data-table__scroll,
-  .admin-banking-route__activity-body .admin-data-table__scroll {
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__table,
-  .admin-banking-route__catalog .admin-data-table__table tbody,
-  .admin-banking-route__activity-body .admin-data-table__table,
-  .admin-banking-route__activity-body .admin-data-table__table tbody {
-    display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__table thead,
-  .admin-banking-route__activity-body .admin-data-table__table thead {
-    position: absolute;
-    overflow: hidden;
-    inline-size: 1px;
-    block-size: 1px;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__row,
-  .admin-banking-route__activity-body .admin-data-table__row {
-    display: grid;
-    gap: 0 var(--admin-space-4);
-    margin-block-end: var(--admin-space-4);
-    padding: var(--admin-space-4);
-    border: 1px solid var(--admin-color-line);
-    border-block-start: 2px solid var(--admin-color-cyan);
-    background: var(--admin-color-surface-2);
-  }
-
-  .admin-banking-route__catalog .admin-data-table__cell,
-  .admin-banking-route__activity-body .admin-data-table__cell {
-    display: grid;
-    grid-template-columns: minmax(7rem, 0.55fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--admin-space-3);
-    max-inline-size: none;
-    padding: var(--admin-space-3) 0;
-    border-block-end: 1px solid var(--admin-color-line);
-    text-align: start;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__cell::before,
-  .admin-banking-route__activity-body .admin-data-table__cell::before {
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
-    font-size: var(--admin-text-xs);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="displayName"]::before { content: "Player"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="countryName"]::before { content: "Country"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="status"]::before { content: "Status"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="checking"]::before { content: "Checking posted balance"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="savings"]::before { content: "Savings posted balance"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
-
-  .admin-banking-route__activity-body .admin-data-table__cell[data-column="createdAt"]::before { content: "Date"; }
-  .admin-banking-route__activity-body .admin-data-table__cell[data-column="description"]::before { content: "Activity"; }
-  .admin-banking-route__activity-body .admin-data-table__cell[data-column="accountType"]::before { content: "Account"; }
-  .admin-banking-route__activity-body .admin-data-table__cell[data-column="amount"]::before { content: "Amount"; }
-  .admin-banking-route__activity-body .admin-data-table__cell[data-column="entryType"]::before { content: "Entry"; }
-
-  .admin-banking-route__catalog .admin-data-table__cell:last-child,
-  .admin-banking-route__activity-body .admin-data-table__cell:last-child {
-    border-block-end: 0;
-  }
-
-  .admin-banking-route__player-copy {
-    inline-size: 100%;
-  }
-
+@container admin-data-table-reflow (max-width: 48rem) {
   .admin-banking-route__row-actions {
-    min-inline-size: 0;
     justify-content: flex-start;
   }
 }
@@ -337,10 +279,5 @@
   .admin-banking-route__activity-actions .admin-button,
   .admin-banking-adjustment-form__actions .admin-button {
     flex: 1 1 9rem;
-  }
-
-  .admin-banking-route__catalog .admin-data-table__cell,
-  .admin-banking-route__activity-body .admin-data-table__cell {
-    grid-template-columns: minmax(6rem, 0.65fr) minmax(0, 1fr);
   }
 }

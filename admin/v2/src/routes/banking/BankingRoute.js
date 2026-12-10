@@ -84,7 +84,7 @@ export function BankingRoute({
     });
     const submit = createElement("button", {
       className: "admin-button",
-      attrs: { type: "submit", form: "", "data-dialog-action": "submit" },
+      attrs: { type: "submit", form: "", tabindex: "-1", "aria-hidden": "true", "data-dialog-action": "submit" },
       children: [AdminIcon({ name: "banking", size: 17 }), "Review correction"],
     });
     const footer = createElement("div", {
@@ -97,6 +97,7 @@ export function BankingRoute({
       content: form,
       footer,
       size: "medium",
+      panelClassName: "admin-banking-adjustment-panel",
       initialFocus: () => account.control,
       onClose() {
         queueMicrotask(() => {
