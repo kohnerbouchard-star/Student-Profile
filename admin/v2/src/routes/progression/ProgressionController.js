@@ -187,7 +187,6 @@ export function createProgressionController({
       requestController = null;
     }
     if (!state.hasResolved) {
-      requestVersion = 0;
       state = createAdminDataState();
     } else if (state.status === ADMIN_DATA_STATES.REFRESHING) {
       state = createAdminDataState({

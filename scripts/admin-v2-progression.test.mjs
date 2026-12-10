@@ -247,6 +247,35 @@ test("Progression client preserves paused, ended, and unavailable lifecycle rest
   }
 });
 
+test("Returning to Progression keeps the confirmed players and corrections after the retired pair settles", async () => {
+  const retiredPlayers = Promise.withResolvers();
+  const retiredCorrections = Promise.withResolvers();
+  const requests = [];
+  const api = createProgressionApiClient({ fetchImpl(url, { signal }) {
+    const isCorrections = url.includes("/corrections?");
+    requests.push({ signal, isCorrections });
+    if (requests.length <= 2) return isCorrections ? retiredCorrections.promise : retiredPlayers.promise;
+    return isCorrections
+      ? jsonResponse({ data: { corrections: [correction()] } })
+      : jsonResponse({ data: { players: [player()] } });
+  } });
+  const controller = createProgressionController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "progression.review",
+  });
+
+  const firstRead = controller.load();
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const confirmed = await controller.load();
+  assert.equal(confirmed.status, "ready");
+  retiredPlayers.resolve(jsonResponse({ data: { players: [] } }));
+  retiredCorrections.resolve(jsonResponse({}, { status: 503 }));
+  await firstRead;
+  assert.deepEqual(requests.map(({ signal }) => signal.aborted), [true, true, false, false]);
+  assert.ok(controller.getState() === confirmed, "A retired panel changed the confirmed Progression snapshot");
+  controller.destroy();
+});
+
 test("Progression controller gates reads and mutations on progression.review", async () => {
   let reads = 0;
   let writes = 0;

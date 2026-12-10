@@ -246,3 +246,26 @@ test("Players controller reaches empty, ready, refreshing, stale, and safe faile
   assert.doesNotMatch(controller.getState().error.userMessage, /SELECT \* FROM/i);
   controller.destroy();
 });
+
+test("Returning to Players cannot replace the confirmed roster with a retired response", async () => {
+  const retired = Promise.withResolvers();
+  const signals = [];
+  const api = createAdminApiClient({ fetchImpl(_url, { signal }) {
+    signals.push(signal);
+    return signals.length === 1 ? retired.promise : jsonResponse(roster([playerRow()]));
+  } });
+  const controller = createPlayersController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "players.manage",
+  });
+
+  const firstRead = controller.load();
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const confirmed = await controller.load();
+  assert.equal(confirmed.status, "ready");
+  retired.resolve(jsonResponse(roster([])));
+  await firstRead;
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true, false]);
+  assert.ok(controller.getState() === confirmed, "The retired response changed the confirmed Players snapshot");
+  controller.destroy();
+});

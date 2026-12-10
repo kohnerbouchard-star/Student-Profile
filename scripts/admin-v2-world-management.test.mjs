@@ -439,6 +439,34 @@ function controllerApi(readImpl) {
   };
 }
 
+test("The World adapter and controller ignore a retired batch when the route is reopened", async () => {
+  const retired = Promise.withResolvers();
+  const signals = [];
+  const api = createWorldManagementApi({ selectedGameId: GAME_ID, async fetchImpl(url, { signal }) {
+    signals.push(signal);
+    if (signals.length <= WORLD_MANAGEMENT_RESOURCE_KEYS.length) {
+      await retired.promise;
+      return jsonResponse({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 });
+    }
+    return jsonResponse(apiPayloadFor(url));
+  } });
+  const controller = createWorldManagementController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "world.manage",
+  });
+
+  const firstRead = controller.load();
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const confirmed = await controller.load();
+  assert.equal(confirmed.status, "empty");
+  retired.resolve();
+  await firstRead;
+  assert.equal(signals.filter((signal) => signal.aborted).length, WORLD_MANAGEMENT_RESOURCE_KEYS.length);
+  assert.equal(signals.length, 2 * WORLD_MANAGEMENT_RESOURCE_KEYS.length);
+  assert.ok(controller.getState() === confirmed, "The retired World batch changed the confirmed snapshot");
+  controller.destroy();
+});
+
 test("World controller enforces world.manage before any read", async () => {
   const fixture = controllerApi(async () => populatedWorldBatch());
   const controller = createWorldManagementController({

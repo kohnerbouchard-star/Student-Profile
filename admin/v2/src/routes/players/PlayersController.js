@@ -368,7 +368,6 @@ export function createPlayersController({
     if (api.cancelPlayersRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
       state = createAdminDataState();
       return;
     }

@@ -192,6 +192,34 @@ test("Messages model handles zero threads and high-volume authoritative pages", 
   assert.equal(highVolume.pagination.hasMore, true);
 });
 
+test("Returning to Messages retains the moderation query and ignores the canceled read's failure", async () => {
+  const retired = Promise.withResolvers();
+  const replacement = Promise.withResolvers();
+  const reads = [];
+  const api = createMessagesAdminClient({ fetchImpl(url, { signal }) {
+    reads.push({ url, signal });
+    return reads.length === 1 ? retired.promise : replacement.promise;
+  } });
+  const controller = createMessagesController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "messaging.moderate",
+  });
+
+  const firstRead = controller.load({ query: "김민준" });
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const secondRead = controller.load();
+  retired.resolve(jsonResponse({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 }));
+  await firstRead;
+  const pending = controller.getState();
+  replacement.resolve(jsonResponse(readPayload()));
+  const confirmed = await secondRead;
+  assert.deepEqual(reads.map(({ url }) => new URL(url, "https://fixture.invalid").searchParams.get("q")), ["김민준", "김민준"]);
+  assert.deepEqual(reads.map(({ signal }) => signal.aborted), [true, false]);
+  assert.equal(pending.status, "initial-loading");
+  assert.equal(confirmed.status, "ready");
+  controller.destroy();
+});
+
 test("Messages controller fails closed on permission and owns ready, empty, stale, and mutation validation", async () => {
   let allowed = false;
   let reads = 0;
