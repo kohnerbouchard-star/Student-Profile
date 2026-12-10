@@ -44,6 +44,15 @@ export function createInventoryRedemptionDialog({ item, maximum, cancel, submit 
   dialog.addEventListener("click", (event) => {
     if (event.target.closest("[data-inventory-redemption-close]")) cancel();
   });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const controls = [...dialog.querySelectorAll("input:enabled, textarea:enabled, button:enabled")];
+    const index = controls.indexOf(document.activeElement);
+    const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1)
+      : (index + 1) % controls.length;
+    event.preventDefault();
+    controls[next]?.focus();
+  });
   dialog.addEventListener("submit", (event) => {
     event.preventDefault();
     submit({ quantity: Number(quantity.value), note: note.value.trim() });

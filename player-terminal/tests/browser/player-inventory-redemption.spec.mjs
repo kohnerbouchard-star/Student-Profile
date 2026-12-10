@@ -86,7 +86,7 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
 
 test.use({ locale: "en-US" });
 
-test("installed Inventory opens a contained redemption review, cancels safely and shows the recorded receipt", async ({ page, baseURL }, testInfo) => {
+test("installed Inventory opens a contained redemption review, cancels safely and shows the recorded receipt", async ({ page, baseURL, browserName }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
   await page.setViewportSize(compactViewport(testInfo));
   const fixture = await installInventory(page, baseURL);
@@ -101,6 +101,10 @@ test("installed Inventory opens a contained redemption review, cancels safely an
   const note = review.getByLabel("Optional note for the teacher");
   await expect(quantity).toBeFocused();
   await expect(quantity).toHaveAttribute("max", "3");
+  await page.keyboard.press("Shift+Tab");
+  await expect(review.getByRole("button", { name: "Send request" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(quantity).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(note).toBeFocused();
   await page.keyboard.press("Tab");
@@ -168,7 +172,12 @@ test("installed Inventory opens a contained redemption review, cancels safely an
   expect(headers["x-econovaria-csrf-token"]).toBe(csrf);
   expect(headers.authorization).toBeUndefined();
   expect(headers["x-player-session-token"]).toBeUndefined();
-  expect(headers.cookie).toContain("econovaria_player_session=");
+  const cookie = (await page.context().cookies(new URL(requestPath, baseURL).href))
+    .find(({ name }) => name === "econovaria_player_session");
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict" });
+  expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");
+  // WebKit can attach HttpOnly cookies after the route interception callback.
+  if (browserName === "chromium") expect(headers.cookie).toContain("econovaria_player_session=");
   await receipt.getByRole("button", { name: "Close receipt" }).click();
   await expect(opener).toBeFocused();
   await expect(page.locator(".player-terminal-inventory-meta")).toContainText("AVAILABLE1");
