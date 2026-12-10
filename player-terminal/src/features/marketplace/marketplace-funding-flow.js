@@ -317,8 +317,15 @@ export function installMarketplaceFundingFlow({ mount, terminal, config }) {
       terminal.showToast?.("Exact Marketplace funding quote ready for review.", "cyan");
       requestAnimationFrame(() => {
         if (!request.current(false) || currentMarketplace(terminal).currentFundingQuote !== quote) return;
-        mount.querySelector('[data-player-marketplace-funding-form="settlement"] button[type="submit"]')
-          ?.focus?.({ preventScroll: true });
+        const confirm = mount.querySelector('[data-player-marketplace-funding-form="settlement"] button[type="submit"]');
+        if (!confirm) return;
+        confirm.focus({ preventScroll: true });
+        const bounds = confirm.getBoundingClientRect();
+        const navigation = mount.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+        const visibleBottom = navigation?.height ? navigation.top : globalThis.innerHeight;
+        if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+          confirm.scrollIntoView({ block: "center", inline: "nearest" });
+        }
       });
     } catch (error) {
       if (!destroyed && originalSession !== null && sessionIdentity() !== originalSession) invalidateSession();

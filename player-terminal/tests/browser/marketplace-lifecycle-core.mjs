@@ -550,6 +550,51 @@ test("Marketplace purchase reviews exact funding before atomic settlement", asyn
   );
 });
 
+test("Marketplace keeps quote confirmation visible when keyboard focus reaches it", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The explicit viewport matrix runs once in Chromium.");
+  const origin = new URL(baseURL).origin;
+  await page.route("**/*", route => {
+    const request = route.request();
+    if (new URL(request.url()).origin !== origin || !["GET", "HEAD"].includes(request.method())) {
+      return route.abort("blockedbyclient");
+    }
+    return route.continue();
+  });
+  await installSession(page);
+  const harness = await installRoutes(page);
+  let quotes = 0;
+
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 1024, height: 540 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/?api=1&layout=${viewport.width}#marketplace`);
+    const opener = page.getByRole("button", { name: "Review exact funding quote", exact: true });
+    await expect(opener).toBeEnabled();
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(harness.quotePosts).toBe(++quotes);
+    const quote = page.locator("[data-player-marketplace-funding-quote]");
+    const confirm = quote.getByRole("button", { name: "Confirm quoted purchase", exact: true });
+    await expect(quote).toContainText("LUM 15.53 total");
+    await expect(confirm).toBeFocused();
+    await expect.poll(() => confirm.evaluate((button) => {
+      const bounds = button.getBoundingClientRect();
+      const navigation = document.querySelector(".player-terminal-mobile-nav").getBoundingClientRect();
+      const visibleBottom = navigation.height ? navigation.top : innerHeight;
+      const center = bounds.left + bounds.width / 2;
+      return button.matches(":focus-visible") && scrollX === 0 &&
+        bounds.top >= 0 && bounds.bottom <= visibleBottom &&
+        [bounds.top + 3, bounds.bottom - 3].every(y => button.contains(document.elementFromPoint(center, y)));
+    })).toBe(true);
+  }
+
+  expect(harness.settlementPosts()).toBe(0);
+});
+
 test("Marketplace preserves existing listings and requires verified available stock for a draft", async ({ page }) => {
   let stock = "unavailable";
   await installSession(page);
@@ -589,6 +634,15 @@ test("Marketplace preserves existing listings and requires verified available st
   await openDraft();
   await expect(form.locator('[name="itemKey"]')).toContainText("Data Chip · 2 available");
   await expect(submit).toBeEnabled();
+  const layout = await form.evaluate((draft) => {
+    const actionWidth = draft.querySelector('button[type="submit"]').getBoundingClientRect().width;
+    return {
+      overflow: draft.scrollWidth - draft.clientWidth,
+      choicesSpanDraft: ["itemKey", "durationHours"].every(name =>
+        Math.abs(draft.elements.namedItem(name).getBoundingClientRect().width - actionWidth) <= 1),
+    };
+  });
+  expect(layout).toEqual({ overflow: 0, choicesSpanDraft: true });
   await form.locator('[name="quantity"]').fill("3");
   await form.locator('[name="unitPrice"]').fill("5");
   await submit.click();

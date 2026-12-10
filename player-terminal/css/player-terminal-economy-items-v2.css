@@ -380,7 +380,19 @@
   .player-terminal-inventory-meta > span { text-align: left; }
 }
 
+.player-terminal-marketplace-create form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.player-terminal-marketplace-create form > :is(label:first-child, label:last-of-type, button) {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 860px) {
+  .player-terminal-marketplace-create form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .player-terminal-store-toolbar .player-terminal-search-field {
     flex-basis: auto;
   }

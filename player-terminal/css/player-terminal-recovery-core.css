@@ -1483,7 +1483,7 @@ body {
 .player-terminal-marketplace-detail form { display:grid; grid-template-columns:120px minmax(0,1fr) auto; gap:10px; align-items:end; }
 .player-terminal-marketplace-total { display:grid; gap:3px; }
 .player-terminal-marketplace-total strong { font-size:18px; }
-.player-terminal-marketplace-create form { display:grid; grid-template-columns:minmax(0,1.2fr) 100px 130px 120px auto; gap:8px; align-items:end; margin-top:12px; }
+.player-terminal-marketplace-create form { display:grid; gap:8px; align-items:end; margin-top:12px; }
 .player-terminal-marketplace-mine > div:last-child { display:grid; gap:7px; margin-top:12px; }
 .player-terminal-marketplace-mine article { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:10px; background:rgba(2,8,16,.38); border:1px solid rgba(0,212,255,.1); }
 .player-terminal-marketplace-mine article div { display:grid; gap:4px; }
@@ -1686,8 +1686,6 @@ body {
 @media (max-width:1520px) {
   .player-terminal-business-product { grid-template-columns:42px minmax(0,1fr) minmax(230px,.7fr); }
   .player-terminal-business-product form { grid-column:2/-1; }
-  .player-terminal-marketplace-create form { grid-template-columns:1fr 90px 120px 110px; }
-  .player-terminal-marketplace-create form button { grid-column:1/-1; }
 }
 
 @media (max-width:1180px) {
@@ -1702,8 +1700,6 @@ body {
   .player-terminal-business-suppliers,
   .player-terminal-crafting-queue { grid-column:auto; }
   .player-terminal-business-suppliers > div:last-child { grid-template-columns:1fr; }
-  .player-terminal-marketplace-create form { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .player-terminal-marketplace-create form button { grid-column:1/-1; }
   .player-terminal-messages-layout { grid-template-columns:280px minmax(0,1fr); }
   .player-terminal-progression-hero { grid-template-columns:80px minmax(0,1fr); }
   .player-terminal-level-orb { width:80px; height:80px; }
@@ -1730,13 +1726,11 @@ body {
   .player-terminal-marketplace-card { grid-template-columns:52px minmax(0,1fr); }
   .player-terminal-marketplace-card > div:last-child { grid-column:2; justify-items:start; }
   .player-terminal-marketplace-detail form,
-  .player-terminal-marketplace-create form,
   .player-terminal-loan-application form,
   .player-terminal-active-loans form,
   .player-terminal-recipe-detail > form { grid-template-columns:1fr; }
   .player-terminal-loan-application form label:last-of-type,
-  .player-terminal-loan-application form button,
-  .player-terminal-marketplace-create form button { grid-column:auto; }
+  .player-terminal-loan-application form button { grid-column:auto; }
   .player-terminal-marketplace-mine article { grid-template-columns:minmax(0,1fr) auto; }
   .player-terminal-marketplace-mine article button { grid-column:1/-1; }
   .player-terminal-messages-layout { grid-template-columns:1fr; min-height:0; }
