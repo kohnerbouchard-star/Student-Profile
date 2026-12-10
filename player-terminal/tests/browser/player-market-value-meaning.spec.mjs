@@ -5,6 +5,7 @@ const gameSession = { name: "Market test class", status: "active" };
 const player = { playerIdentifier: "CARD-42", displayName: "Market test student", currencyCode: "ECO", status: "active" };
 const expiresAt = "2099-08-28T03:00:00.000Z";
 const csrf = "M".repeat(43);
+const sessionCookie = "econovaria_player_session";
 const stock = { sector: "Research", countryCode: "NORTHREACH", currentVolatility: 0.2, longRunVolatility: 0.4, changePct: 0, volume: 0 };
 const assets = [
   {
@@ -21,12 +22,24 @@ const assets = [
 
 test.use({ locale: "en-US" });
 
+async function expectSessionCookie(page, headers, url) {
+  const engine = page.context().browser()?.browserType().name();
+  // WebKit can omit cookies from intercepted request metadata.
+  if (engine === "webkit" && headers.cookie === undefined) {
+    expect(await page.context().cookies(url)).toContainEqual(expect.objectContaining({
+      name: sessionCookie, httpOnly: true, sameSite: "Strict",
+    }));
+    return;
+  }
+  expect(headers.cookie).toContain(`${sessionCookie}=`);
+}
+
 async function mountMarket(page, baseURL, testInfo, { initialStocks = [], directory = assets, trade } = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile")
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
-    name: "econovaria_player_session", value: "v1.market-value-fixture.http-only-envelope",
+    name: sessionCookie, value: "v1.market-value-fixture.http-only-envelope",
     url: baseURL, httpOnly: true, sameSite: "Strict",
   }]);
   await page.addInitScript((session) => {
@@ -71,7 +84,7 @@ async function mountMarket(page, baseURL, testInfo, { initialStocks = [], direct
       const headers = await request.allHeaders();
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
-      expect(headers.cookie).toContain("econovaria_player_session=");
+      await expectSessionCookie(page, headers, request.url());
       return route.fulfill({ json: {
         ok: true, availability: "available", tickIndex: 42, assets: directory, sectors: ["Research"],
         pagination: { limit: 100, offset: 0, returned: directory.length, hasMore: false, nextOffset: null },
@@ -169,7 +182,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
       if (path !== ordersPath || request.method() !== "POST") return route.fulfill({ status: 404, json: {} });
       const headers = await request.allHeaders();
       const body = request.postDataJSON();
-      posts.push({ body, headers });
+      posts.push({ body, headers, url: request.url() });
       const { action } = body;
       if (action === "create_buy_quote") {
         return route.fulfill({ status: 201, json: {
@@ -189,10 +202,12 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   };
   const requests = await mountMarket(page, baseURL, testInfo, { directory: [shares], trade });
   await page.goto("/?api=1#market");
+  expect(await page.evaluate(() => document.cookie)).not.toContain(sessionCookie);
   const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
   const sell = page.locator('form[data-player-market-order-form="sell-review"]');
   const dialog = page.locator("[data-player-market-order-dialog]");
   const detail = (label) => dialog.getByText(label, { exact: true }).locator("..").locator("dd");
+  const activate = (control) => testInfo.project.use.hasTouch ? control.tap() : control.click();
   const assertContained = async () => {
     const layout = await dialog.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
@@ -210,7 +225,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await buy.locator('[name="quantity"]').fill(String(quantity));
   await buy.locator('[name="sourceAccountKey1"]').selectOption(accountKey);
   await buy.locator('[name="targetAmount1"]').fill(String(gross));
-  await buy.getByRole("button", { name: "Create exact quote" }).click();
+  await activate(buy.getByRole("button", { name: "Create exact quote" }));
   await expect(dialog.getByText("IMMUTABLE BUY QUOTE", { exact: true })).toBeVisible();
   await expect.soft(detail("LOCKED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("GROSS VALUE")).toHaveText("NRC 0.49");
@@ -221,24 +236,26 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   expect(posts).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-quote.png") });
 
-  await dialog.getByRole("button", { name: "Confirm settlement" }).click();
+  await activate(dialog.getByRole("button", { name: "Confirm settlement" }));
   await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
   await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("RESULTING HOLDING")).toHaveText("100 shares");
   await assertContained();
   await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-receipt.png") });
-  await dialog.getByRole("button", { name: "Close receipt" }).click();
+  await activate(dialog.getByRole("button", { name: "Close receipt" }));
+  await expect(dialog).toHaveCount(0);
 
   await sell.locator('[name="quantity"]').fill(String(quantity));
-  await sell.getByRole("button", { name: "Review sale" }).click();
+  await activate(sell.getByRole("button", { name: "Review sale" }));
+  await expect.poll(() => requests.filter(({ path }) => path === detailPath).length).toBe(2);
   await expect(dialog.getByText("IMMEDIATE SELL REVIEW", { exact: true })).toBeVisible();
   await expect.soft(detail("EXPECTED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
   await expect(detail("DESTINATION")).toHaveText(accountKey);
   await assertContained();
   expect(posts).toHaveLength(2);
-  await dialog.getByRole("button", { name: "Confirm immediate sale" }).click();
+  await activate(dialog.getByRole("button", { name: "Confirm immediate sale" }));
   await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
   await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
@@ -257,12 +274,12 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
     { action: "settle_sell", ...reviewed, destinationAccountKey: accountKey, idempotencyKey: expect.any(String) },
   ]);
   expect(new Set(posts.map(({ body }) => body.idempotencyKey)).size).toBe(3);
-  for (const { body, headers } of posts) {
+  for (const { body, headers, url } of posts) {
     expect(headers["idempotency-key"]).toBe(body.idempotencyKey);
     expect(headers["x-econovaria-csrf-token"]).toBe(csrf);
     expect(headers.authorization).toBeUndefined();
     expect(headers["x-player-session-token"]).toBeUndefined();
-    expect(headers.cookie).toContain("econovaria_player_session=");
+    await expectSessionCookie(page, headers, url);
   }
 });
 
