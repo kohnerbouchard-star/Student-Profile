@@ -1,4 +1,3 @@
-import { deepStrictEqual } from "node:assert/strict";
 import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import { EdgeActivationError } from "../../../platform/supabase/edgeResponse.ts";
 import { normalizeJoinCode } from "../../game-sessions/index.ts";
@@ -323,86 +322,6 @@ Deno.test("player bootstrap rejects UUID-shaped public identifier without intern
   assertEquals(serialized.includes("ps_authenticated"), false);
 });
 
-const ATTENDANCE_DATE = "2026-07-19";
-const ATTENDANCE_INSTANT = "2026-07-18T16:03:04.123456+00:00";
-
-function attendanceBootstrapFixture(sessionOverrides: Record<string, unknown> = {}) {
-  return {
-    player_sessions: [row({
-      id: SESSION,
-      game_session_id: GAME,
-      player_id: PLAYER,
-      status: "active",
-      expires_at: EXPIRES_AT,
-      revoked_at: null,
-      ...sessionOverrides,
-    })],
-    game_sessions: [row({ id: GAME, name: "Period 2", status: "active" })],
-    players: [row({ id: PLAYER, player_identifier: "CARD-200", status: "active" })],
-    account_balances: [rowList([{ account_type: "checking", balance: 5, currency_code: "ECO" }])],
-    game_settings: [row({ attendance_window: { timezone: "Asia/Seoul" } })],
-  };
-}
-
-function attendanceBootstrapRequest(client: EdgeSupabaseClient) {
-  return handlePlayerSessionBootstrapRequest(
-    new Request("https://example.test/players/me?gameId=other-class&playerId=other-player&date=2026-07-18", {
-      headers: { "x-player-session-token": "ps_authenticated" },
-    }),
-    { ...bootstrapDependencies(client), now: () => Date.parse("2026-07-18T16:30:00Z") },
-  );
-}
-
-for (const [title, stored, expected] of [
-  ["exact stored instant", row({ status: "late", clocked_in_at: ATTENDANCE_INSTANT, id: CREDENTIAL, note: "PRIVATE" }),
-    { state: "recorded", status: "late", clockedInAt: ATTENDANCE_INSTANT }],
-  ["excused without scan", row({ status: "excused", clocked_in_at: null }),
-    { state: "recorded", status: "excused", clockedInAt: null }],
-  ["no row for the class day", row(null), { state: "not_recorded" }],
-  ["storage failure", { data: null, error: { message: "PRIVATE" } }, { state: "unavailable" }],
-] as const) {
-  Deno.test(`player bootstrap scopes attendance to the authenticated class day: ${title}`, async () => {
-    const fake = fakeClient({ ...attendanceBootstrapFixture(), player_attendance_records: [stored] });
-    const response = await attendanceBootstrapRequest(fake.client);
-    assertEquals(response.status, 200);
-    const body = await response.json();
-    deepStrictEqual(body.attendance, {
-      status: "not_configured",
-      today: expected.state === "unavailable" ? expected : {
-        attendanceDate: ATTENDANCE_DATE,
-        timezone: "Asia/Seoul",
-        ...expected,
-      },
-    });
-    assertEquals(fake.filters.map((filter) => JSON.parse(filter)).filter(([table]) => table === "player_attendance_records"), [
-      ["player_attendance_records", "game_session_id", GAME],
-      ["player_attendance_records", "player_id", PLAYER],
-      ["player_attendance_records", "attendance_date", ATTENDANCE_DATE],
-    ]);
-    assertEquals(fake.rpcs, []);
-    const serialized = JSON.stringify(body);
-    assertNoUuid(serialized);
-    assertEquals(serialized.includes("PRIVATE"), false);
-  });
-}
-
-for (const [title, fields, unavailable] of [
-  ["expired session", { expires_at: "2026-07-18T16:00:00Z" }, null],
-  ["invalid session expiry", { expires_at: "invalid" }, null],
-  ["revoked session", { revoked_at: "2026-07-18T15:00:00Z" }, null],
-  ["wrong class", {}, "game_sessions"],
-  ["wrong player", {}, "players"],
-] as const) {
-  Deno.test(`player bootstrap never reads attendance for ${title}`, async () => {
-    const tables = attendanceBootstrapFixture(fields);
-    if (unavailable) tables[unavailable] = [row(null)];
-    const fake = fakeClient(tables);
-    assertEquals((await attendanceBootstrapRequest(fake.client)).status, 401);
-    assertEquals(tables.game_settings.length, 1);
-    assertEquals(fake.filters.some((filter) => filter.includes("player_attendance_records")), false);
-  });
-}
-
 function loginRequest(): Request {
   return new Request("https://example.test/player-login", {
     method: "POST",
@@ -473,10 +392,8 @@ function rowList(data: readonly unknown[]) {
   return { data, error: null };
 }
 
-type FixtureRead = { data: unknown; error: { message: string } | null };
-
 function fakeClient(
-  responses: Record<string, FixtureRead[]>,
+  responses: Record<string, Array<{ data: unknown; error: null }>>,
   rpcResponses: Record<string, { data: unknown; error: null }> = {},
 ) {
   const rpcs: Array<{ functionName: string; args: unknown }> = [];
@@ -497,9 +414,9 @@ function fakeClient(
   return { client, rpcs, filters };
 }
 
-class FakeQuery implements PromiseLike<FixtureRead> {
+class FakeQuery implements PromiseLike<{ data: unknown; error: null }> {
   constructor(
-    private readonly response: FixtureRead,
+    private readonly response: { data: unknown; error: null },
     private readonly table: string,
     private readonly filters: string[],
   ) {}
@@ -517,17 +434,17 @@ class FakeQuery implements PromiseLike<FixtureRead> {
     return this;
   }
 
-  maybeSingle(): Promise<FixtureRead> {
+  maybeSingle(): Promise<{ data: unknown; error: null }> {
     return Promise.resolve(this.response);
   }
 
-  single(): Promise<FixtureRead> {
+  single(): Promise<{ data: unknown; error: null }> {
     return Promise.resolve(this.response);
   }
 
-  then<TResult1 = FixtureRead, TResult2 = never>(
+  then<TResult1 = { data: unknown; error: null }, TResult2 = never>(
     onfulfilled?:
-      | ((value: FixtureRead) => TResult1 | PromiseLike<TResult1>)
+      | ((value: { data: unknown; error: null }) => TResult1 | PromiseLike<TResult1>)
       | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {

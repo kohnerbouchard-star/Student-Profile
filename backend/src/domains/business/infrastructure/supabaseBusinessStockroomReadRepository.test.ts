@@ -12,7 +12,7 @@ const GAME_ID = "00000000-0000-4000-8000-000000000001";
 const PLAYER_ID = "00000000-0000-4000-8000-000000000002";
 const BUSINESS_KEY = `biz_${"a".repeat(32)}`;
 const EXACT_STOCKROOM_RPC = "read_owned_business_stockroom_snapshot_exact_v2";
-const LEGACY_STOCKROOM_RPC = "read_owned_business_stockroom_snapshot_v2";
+const ORIGINAL_STOCKROOM_RPC = "read_owned_business_stockroom_snapshot_v2";
 const ACCOUNT_KEYS = {
   warehouse: `iac_${"1".repeat(32)}`,
   work_in_progress: `iac_${"2".repeat(32)}`,
@@ -75,7 +75,7 @@ Deno.test("Business Stockroom preserves maximum-scale text, confirmed zero and u
   assertEquals(snapshot.items[0].averageUnitCost, 100000000000000);
 });
 
-Deno.test("Business Stockroom uses the same scoped legacy RPC only while the new RPC is missing", async () => {
+Deno.test("Business Stockroom uses the original scoped RPC only while the exact read is missing", async () => {
   const calls: Array<{ name: string; args: unknown }> = [];
   const client = {
     rpc(name: string, args: unknown) {
@@ -86,7 +86,7 @@ Deno.test("Business Stockroom uses the same scoped legacy RPC only while the new
     },
   };
   const snapshot = await readBusinessStockroom(client as never, { gameSessionId: GAME_ID, playerId: PLAYER_ID });
-  assertEquals(calls.map(({ name }) => name), [EXACT_STOCKROOM_RPC, LEGACY_STOCKROOM_RPC]);
+  assertEquals(calls.map(({ name }) => name), [EXACT_STOCKROOM_RPC, ORIGINAL_STOCKROOM_RPC]);
   assertEquals(calls[0].args, calls[1].args);
   assertEquals(Object.hasOwn(snapshot.items[0], "averageUnitCostDecimal"), false);
 });

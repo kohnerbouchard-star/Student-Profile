@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1682,
+    "sourceFiles": 1685,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 85,
@@ -54,8 +54,10 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 22,
-      "publicBoundaryFiles": []
+      "sourceFiles": 24,
+      "publicBoundaryFiles": [
+        "backend/src/domains/attendance/index.ts"
+      ]
     },
     {
       "name": "audit",
@@ -332,7 +334,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 51,
+      "sourceFiles": 52,
       "publicBoundaryFiles": [
         "backend/src/domains/players/index.ts"
       ]
