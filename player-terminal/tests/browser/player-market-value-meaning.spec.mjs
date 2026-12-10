@@ -653,7 +653,7 @@ test("installed Market retires a late selected-asset history and refreshes only 
     page.waitForEvent("requestfailed", (request) => new URL(request.url()).pathname.endsWith(grovePath)),
     page.evaluate(() => window.Econovaria.playerTerminal.navigate("dashboard")),
   ]);
-  expect(aborted.failure()?.errorText).toMatch(/abort/i);
+  expect(aborted.failure()?.errorText).toMatch(/^(?:net::ERR_ABORTED|cancelled)$/iu);
   await expect(page).toHaveURL(/#dashboard$/);
   await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
   const dashboardState = (capture) => page.evaluate(async (capture) => {
