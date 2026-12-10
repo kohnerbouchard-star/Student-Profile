@@ -108,6 +108,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-05-admin-notifications']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-api-metadata']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
+ expected.git.deploymentEnabled['fix/paid-crafting-store-identity-20261208']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
@@ -144,7 +145,8 @@ test('frozen staging inputs exclude independently reviewed follow-ons and reject
   ':(exclude,literal)backend/supabase/migrations/20261208220400_gate_direct_messaging_on_player_friendship.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208220500_qualify_friendship_game_cleanup.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql',
-  ':(exclude,literal)backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql']);
+  ':(exclude,literal)backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql',
+  ':(exclude,literal)backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql']);
  assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));
  assert.throws(()=>verifyMigrationSource((cmd,args)=>args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:args[0]==='status'?'?? unexpected.sql':''));
 });
