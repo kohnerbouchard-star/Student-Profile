@@ -1,6 +1,8 @@
 import {
+  ADMIN_DATA_STATES,
   beginAdminDataLoad,
   createAdminDataState,
+  markAdminDataStale,
   rejectAdminDataLoad,
   resolveAdminDataLoad,
 } from "../../core/data-state.js";
@@ -348,7 +350,14 @@ export function createNewsEventsController({
       });
     },
     deactivate() {
+      requestVersion += 1;
       api.cancelNewsEventsRequest?.();
+      if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
+        // Re-arm the shell's first-load gate without reusing a request generation.
+        state = createAdminDataState();
+      } else if (state.status === ADMIN_DATA_STATES.REFRESHING) {
+        state = markAdminDataStale(state, { requestVersion });
+      }
     },
     destroy() {
       destroyed = true;

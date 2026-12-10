@@ -243,6 +243,89 @@ test("News & Events controller fails closed before protected reads", async () =>
   controller.destroy();
 });
 
+test("News & Events re-arms its first load after aborting the campaign reads", async (t) => {
+  const requests = [];
+  const publications = [];
+  const api = createNewsEventsApi({
+    fetchImpl: (url, { signal }) => {
+      const request = Promise.withResolvers();
+      requests.push({ url, signal, ...request });
+      return request.promise;
+    },
+  });
+  const controller = createNewsEventsController({
+    api,
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "world.manage",
+    onChange: (state) => publications.push(state),
+  });
+  t.after(() => {
+    controller.destroy();
+    requests.forEach(({ reject, signal }) => reject(signal.reason));
+  });
+  controller.setFilters({ query: "logistics" });
+
+  const firstLoad = controller.load();
+  const firstReads = requests.slice();
+  const firstVersion = controller.getState().requestVersion;
+  assert.equal(firstReads.length, 3);
+  controller.deactivate();
+  assert.ok(firstReads.every(({ signal }) => signal.aborted));
+  assert.equal(controller.getState().status, "initial-loading");
+  assert.equal(controller.getState().requestVersion, 0);
+  assert.equal(controller.getFilters().query, "logistics");
+
+  const replacementLoad = controller.load();
+  assert.ok(controller.getState().requestVersion > firstVersion);
+  const replacementReads = requests.slice(3);
+  assert.deepEqual(replacementReads.map(({ url }) => url), firstReads.map(({ url }) => url));
+  replacementReads[0].resolve(jsonResponse({ data: { campaigns: [campaign()], scheduler: {} } }));
+  replacementReads[1].resolve(jsonResponse({ data: { history: [historyEvent()] } }));
+  replacementReads[2].resolve(jsonResponse({ data: { effects: [], summary: {} } }));
+  const replacementState = await replacementLoad;
+  assert.equal(replacementState.status, "ready");
+  assert.equal(replacementState.data.events.length, 1);
+  const publicationCount = publications.length;
+
+  firstReads.forEach(({ reject, signal }) => reject(signal.reason));
+  await firstLoad;
+  assert.equal(controller.getState(), replacementState);
+  assert.equal(publications.length, publicationCount);
+});
+
+test("News & Events retains its resolved feed and filters when a refresh is cancelled", async (t) => {
+  const refresh = Promise.withResolvers();
+  const publications = [];
+  let reads = 0;
+  const controller = createNewsEventsController({
+    api: {
+      async readNewsEvents() { return ++reads === 1 ? batch() : refresh.promise; },
+      async recoverNewsPublication() { throw new Error("should not run"); },
+    },
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "world.manage",
+    onChange: (state) => publications.push(state),
+  });
+  t.after(() => controller.destroy());
+  controller.setFilters({ query: "logistics" });
+
+  const ready = await controller.load();
+  const pendingRefresh = controller.load();
+  assert.equal(controller.getState().status, "refreshing");
+  const publicationCount = publications.length;
+  controller.deactivate();
+  const retained = controller.getState();
+  assert.equal(retained.status, "stale");
+  assert.equal(retained.data, ready.data);
+  assert.equal(retained.updatedAt, ready.updatedAt);
+  assert.equal(controller.getFilters().query, "logistics");
+
+  refresh.resolve(batch({ history: [] }));
+  await pendingRefresh;
+  assert.equal(controller.getState(), retained);
+  assert.equal(publications.length, publicationCount);
+});
+
 test("News & Events recovery is limited to failed publish_news effects and sends the exact reviewed mutation", async () => {
   const calls = [];
   let readCount = 0;

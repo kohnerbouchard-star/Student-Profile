@@ -734,6 +734,50 @@ test("Contracts controller requests settings only with its grant and discards a 
   assert.equal(changes.length, 1);
 });
 
+for (const settlement of ["success", "failure"]) {
+  test(`Contracts ignores the retired first read's late ${settlement} after route re-entry`, async (t) => {
+    const reads = [];
+    const publications = [];
+    const api = createContractsApiClient({
+      fetchImpl(url, { signal }) {
+        const pending = Promise.withResolvers();
+        reads.push({ url, signal, ...pending });
+        return pending.promise;
+      },
+    });
+    const controller = createContractsController({
+      api,
+      selectedGameId: GAME_ID,
+      hasPermission: (permission) => permission === "contracts.manage",
+      onChange: (state) => publications.push(state),
+    });
+    t.after(() => controller.destroy());
+
+    const first = controller.load();
+    controller.deactivate();
+    assert.equal(reads[0].signal.aborted, true);
+    assert.equal(controller.getState().status, ADMIN_DATA_STATES.INITIAL_LOADING);
+    assert.equal(controller.getState().requestVersion, 0, "route re-entry remains eligible to start its first read");
+
+    const second = controller.load();
+    assert.deepEqual(reads.map(({ url }) => url), Array(2).fill(`/api/admin/games/${GAME_ID}/contracts`));
+    reads[1].resolve(response({ data: { contracts: [contract({ title: "Replacement snapshot" })] } }));
+    const current = await second;
+    assert.equal(current.status, ADMIN_DATA_STATES.READY);
+    assert.equal(current.data.contracts[0].title, "Replacement snapshot");
+
+    const publicationCount = publications.length;
+    if (settlement === "success") {
+      reads[0].resolve(response({ data: { contracts: [contract({ title: "Retired snapshot" })] } }));
+    } else {
+      reads[0].reject(new DOMException("Request aborted", "AbortError"));
+    }
+    await first;
+    assert.equal(controller.getState(), current);
+    assert.equal(publications.length, publicationCount);
+  });
+}
+
 test("Contract create/edit conversion and prefilling use UTC, Seoul, New York, Los Angeles and London", (t) => {
   for (const [timeZone, expected] of [['UTC', '2026-11-16T09:00:00.000Z'], ['Asia/Seoul', '2026-11-16T00:00:00.000Z'], ['America/New_York', '2026-11-16T14:00:00.000Z'], ['America/Los_Angeles', '2026-11-16T17:00:00.000Z'], ['Europe/London', '2026-11-16T09:00:00.000Z']]) {
     for (const mode of ['create', 'edit']) {

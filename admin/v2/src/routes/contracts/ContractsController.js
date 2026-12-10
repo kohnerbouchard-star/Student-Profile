@@ -308,7 +308,7 @@ export function createContractsController({
     api.cancelContractDetailRequest?.();
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
+      // Allow a fresh route-entry load while keeping earlier request versions retired.
       state = createAdminDataState();
       return;
     }
