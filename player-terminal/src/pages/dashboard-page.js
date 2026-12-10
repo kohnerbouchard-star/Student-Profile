@@ -2,6 +2,7 @@ import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js
 import { contractScheduleLabel } from "../features/contracts/contract-timing.js";
 import { marketValueLabel } from "../features/market/market-values.js";
 import { bankAvailability, sumBankingBalances } from "../api/banking-balance-values.js";
+import { isRouteEnabled } from "../api/capabilities.js";
 import { escapeHtml, formatCurrency, formatPercent, toneFromChange } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderMetric, renderStatusPill } from "../components/ui.js";
@@ -33,8 +34,9 @@ function renderCountryOverlay(countries, playerCountryId) {
   }).join("")}</svg>`;
 }
 
-function actionCard({ step, eyebrow, title, detail, route, iconName, tone = "cyan" }) {
-  return `<button class="player-terminal-next-action is-${tone}" type="button" data-route="${route}"><span class="player-terminal-action-step">${escapeHtml(step)}</span><span class="player-terminal-action-icon">${icon(iconName)}</span><span><small>${escapeHtml(eyebrow)}</small><strong>${escapeHtml(title)}</strong><p>${escapeHtml(detail)}</p></span>${icon("chevronRight")}</button>`;
+function actionCard({ step, eyebrow, title, detail, route, newsId, iconName, tone = "cyan" }) {
+  const destination = newsId ? `data-player-news-link="${escapeHtml(newsId)}"` : `data-route="${route}"`;
+  return `<button class="player-terminal-next-action is-${tone}" type="button" ${destination}><span class="player-terminal-action-step" aria-hidden="true">${escapeHtml(step)}</span><span class="player-terminal-action-icon">${icon(iconName)}</span><span class="player-terminal-action-copy"><small>${escapeHtml(eyebrow)}</small><strong>${escapeHtml(title)}</strong><span class="player-terminal-action-detail">${escapeHtml(detail)}</span></span>${icon("chevronRight")}</button>`;
 }
 
 function worldEvent(event) {
@@ -84,6 +86,23 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
   const messageAction = messagesUnavailable
     ? { eyebrow: label("messages"), detail: "Communications could not be loaded. Retry from the Messages section." }
     : { eyebrow: `${messages?.unread || 0} unread`, detail: messages?.threads?.find((thread) => thread.unread)?.preview || "No urgent messages. Review official announcements when ready." };
+  const newsStatus = label("news");
+  const newsSupported = isRouteEnabled(data.capabilities, "news");
+  const nextSignal = newsSupported && !newsStatus ? data.news?.items?.[0] : null;
+  const newsAction = nextSignal
+    ? {
+        eyebrow: nextSignal.countryIds?.[0]?.toUpperCase() || "World",
+        title: nextSignal.title,
+        detail: nextSignal.summary || "Open News to review this story.",
+        newsId: nextSignal.id,
+      }
+    : {
+        eyebrow: newsStatus || "World",
+        title: "Review world intelligence",
+        detail: !newsSupported ? "News is not available in this game."
+          : newsStatus ? "World signals have not been confirmed. Open News to check."
+            : "Open News to review current stories.",
+      };
 
   const attentionItems = [
     arrival ? { badge: arrival.eyebrow, title: arrival.title, detail: arrival.detail, iconName: arrival.iconName, tone: arrival.tone, action: 'data-route="world"' } : null,
@@ -106,10 +125,10 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
     ${renderAttentionStrip(attentionItems)}
     <div class="player-terminal-command-metrics" aria-label="Player financial and activity summary">${renderMetric({ label: "Available checking", value: availableChecking, meta: checkingUnavailable ? "Balance not confirmed" : "Checking balance", tone: checkingUnavailable ? "amber" : "green", iconName: "wallet" })}${renderMetric({ label: "Net worth", value: netWorth, meta: dailyChange, tone: "cyan", iconName: "portfolio" })}${renderMetric({ label: "Active contracts", value: activeCount, meta: dueSoon, tone: "amber", iconName: "contracts" })}${renderMetric({ label: "Unread messages", value: unreadMessages, meta: messagesUnavailable ? "Communications unavailable" : "Player and official channels", tone: "purple", iconName: "messages" })}</div>
     <div class="player-terminal-command-layout">
-      <section class="player-terminal-panel player-terminal-priority-panel"><header class="player-terminal-panel-header"><div><span>NEXT ACTIONS</span><strong>Your core game loop</strong></div><small>Ordered by urgency</small></header><div class="player-terminal-next-actions">${[
+      <section class="player-terminal-panel player-terminal-priority-panel"><header class="player-terminal-panel-header"><div><span>NEXT ACTIONS</span><strong>Your core game loop</strong></div></header><div class="player-terminal-next-actions">${[
         ...(arrival?.priority ? [arrival] : []),
         { ...contractAction, route: "contracts", iconName: "contracts", tone: "amber" },
-        { eyebrow: label("news") || worldEvents[0]?.region || "World", title: worldEvents[0]?.title || "Review world intelligence", detail: label("news") ? "World signals have not been confirmed. Open News to check." : worldEvents[0]?.impact || "Check the events currently moving markets.", route: "news", iconName: "news", tone: "cyan" },
+        { ...newsAction, route: "news", iconName: "news", tone: "cyan" },
         { ...messageAction, title: "Check communications", route: "messages", iconName: "messages", tone: "purple" }
       ].map((action, index) => actionCard({ ...action, step: String(index + 1).padStart(2, "0") })).join("")}</div></section>
       <section class="player-terminal-panel player-terminal-command-map-panel"><header class="player-terminal-panel-header"><div><span>WORLD POSITION</span><strong>${escapeHtml(playerCountry.name)} · ${escapeHtml(playerCountry.condition)}</strong></div><button class="player-terminal-text-button" type="button" data-player-country="${escapeHtml(playerCountry.id)}">Country intelligence ${icon("chevronRight")}</button></header><div class="player-terminal-command-map"><img class="player-terminal-world-map" src="./assets/images/econovaria-world-map.png" alt="Map of the nations of Econovaria" /><div class="player-terminal-world-vignette" aria-hidden="true"></div>${renderCountryOverlay(countries, session.countryId)}${renderMapHud()}</div>${renderHomeMarketSummary(playerCountry)}</section>

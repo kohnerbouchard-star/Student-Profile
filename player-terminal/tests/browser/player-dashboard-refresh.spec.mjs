@@ -92,7 +92,7 @@ test("Dashboard Arrival guidance opens World without forcing navigation or block
   await expect(nextActions.locator("button").first()).toHaveAttribute("data-route", "world");
   await expect(nextActions).toContainText("Complete Arrival Class");
   await expect(nextActions.locator('[data-route="contracts"]')).toBeEnabled();
-  await expect(nextActions.locator('[data-route="news"]')).toBeEnabled();
+  await expect(nextActions.locator('[data-player-news-link], [data-route="news"]')).toBeEnabled();
   await expect(page).toHaveURL(/#dashboard$/);
   await nextActions.locator("button").first().click();
   await expect(page.locator("#world-arrival-title")).toHaveText("Choose how you begin");
