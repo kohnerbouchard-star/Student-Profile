@@ -1,0 +1,9 @@
+# FRD-011 Player notification drawer positioning
+
+Implementation commit `b28eb497c2f84a25bdb87248e39d5d64d2521f91`. [Overlay positioning and local scroll](../../../../../player-terminal/css/routes/player-terminal-shared-overlays.css) · [Communications theme](../../../../../player-terminal/css/player-terminal-communications-v2.css) · [Connected inbox checks](../../../../../player-terminal/tests/browser/player-notification-pagination.spec.mjs)
+
+The served notice drawer now uses the shared overlay owner for anchoring, width, height, stacking and scrolling. On compact layouts the height reserves space for the existing mobile navigation. Before the change the top and center of the final focused Mark read action were reachable, while its lower edge could sit under the bottom navigation. Archived recovery selectors for this layout were removed. Notice content, read actions, dismissal and bell focus return are covered by the existing presenter and connected fixture.
+
+Mounted before/after geometry was compared at nine viewport sizes. The 1920×1080, 1440×900 and 1024×540 desktop pairs had identical geometry and six byte-identical captures. All six compact cases reduced the drawer bottom by 40px and made both edges of the final action hit-testable. At 320×320 its bottom moved from y262.05 to y222.05 while navigation began at y248.
+
+Native Chromium 200% held the 1440×900 window constant and measured 720×406 CSS px at DPR 2. The drawer ended at y324 and navigation began at y334.5. Both action edges were reachable with visible keyboard focus, all 19 fixture notices remained available through local scrolling, Escape returned focus to the bell and document scroll stayed 0. CSS foundation and route refresh audits passed, along with 12 source inbox tests and all eight connected inbox browser cases. Other browser engines and actual hardware remain separate acceptance.
