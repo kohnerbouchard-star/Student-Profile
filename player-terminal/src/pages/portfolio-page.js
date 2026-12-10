@@ -17,8 +17,8 @@ function chartPath(values, width = 760, height = 250, padding = 18) {
   }).join(" ");
 }
 
-export function renderPortfolioPage(data) {
-  if (Array.isArray(data.portfolio?.holdings)) return renderPortfolioPositions(data);
+export function renderPortfolioPage(data, _ui, config) {
+  if (config?.usePreviewData !== true || Array.isArray(data.portfolio?.holdings)) return renderPortfolioPositions(data);
   const currencyCode = data.session.currencyCode;
   const portfolio = data.portfolio;
   const holdings = data.market.assets.filter((asset) => asset.owned > 0).map((asset) => {

@@ -8,6 +8,30 @@
 .player-terminal-loan-offer{border-color:rgba(148,182,197,.16);transition:160ms ease}.player-terminal-loan-offer:hover,.player-terminal-loan-offer.active{border-color:var(--player-color-line-strong);background:rgba(0,212,255,.04)}.player-terminal-loan-review{border:1px solid rgba(255,165,0,.2);border-radius:var(--player-radius-sm);background:rgba(255,165,0,.035)}
 @media(max-width:760px){.player-terminal-position-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.player-terminal-market-summary,.player-terminal-portfolio-metrics,.player-terminal-loan-metrics{grid-template-columns:1fr 1fr}}
 
+.player-terminal-portfolio-positions .player-terminal-portfolio-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.player-terminal-portfolio-positions .player-terminal-portfolio-metrics :is(strong, em),
+.player-terminal-portfolio-positions .player-terminal-holdings-table > button > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-portfolio-positions .player-terminal-portfolio-cash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--player-space-2);
+}
+
+@media (max-width: 860px) {
+  .player-terminal-portfolio-positions .player-terminal-holdings-table > button > [data-label] > small {
+    grid-column: 2;
+  }
+}
+
 .player-terminal-loans-page .player-terminal-loans-layout {
   overflow-wrap: anywhere;
 }
