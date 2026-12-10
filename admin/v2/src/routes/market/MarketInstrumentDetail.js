@@ -7,6 +7,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketChart } from "./MarketChart.js";
+import { displayNumber, finiteNumber } from "./MarketViewHelpers.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const LISTING_STATES = new Set(["active", "inactive", "recent", "unknown"]);
@@ -26,21 +27,6 @@ function safeText(value, fallback = "Not available", maximum = 500) {
   const text = String(value ?? "").trim();
   if (!text || UUID_IN_TEXT_PATTERN.test(text)) return fallback;
   return text.slice(0, maximum);
-}
-
-function finiteNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function formatNumber(value, { sign = false } = {}) {
-  const number = finiteNumber(value);
-  if (number === null) return "Not available";
-  const absolute = Math.abs(number);
-  const maximumFractionDigits = absolute > 0 && absolute < 1 ? 8 : 2;
-  const formatted = number.toLocaleString("en-US", { maximumFractionDigits });
-  return sign && number > 0 ? `+${formatted}` : formatted;
 }
 
 function formatPercent(value) {
@@ -71,7 +57,7 @@ function movement(instrument) {
   const direction = (percentage ?? change) > 0 ? "up" : (percentage ?? change) < 0 ? "down" : "flat";
   const directionLabel = direction === "up" ? "Up" : direction === "down" ? "Down" : "Flat";
   const parts = [directionLabel];
-  if (change !== null) parts.push(formatNumber(change, { sign: true }));
+  if (change !== null) parts.push(displayNumber(change, { sign: true }));
   if (percentage !== null) parts.push(`(${formatPercent(percentage)})`);
   return Object.freeze({ tone: direction, label: parts.join(" ") });
 }
@@ -123,15 +109,15 @@ function priceMetrics(instrument) {
     className: "admin-market-detail__metrics",
     attrs: { "aria-label": "Instrument price and market metrics" },
     children: [
-      metric("Current price", formatNumber(instrument?.currentPrice), "Currency not exposed"),
+      metric("Current price", displayNumber(instrument?.currentPrice), "Currency not exposed"),
       metric("Daily movement", dailyMovement.label),
-      metric("Previous close", formatNumber(instrument?.previousClose), "Currency not exposed"),
-      metric("Open", formatNumber(instrument?.open), "Currency not exposed"),
-      metric("Day high", formatNumber(instrument?.high), "Currency not exposed"),
-      metric("Day low", formatNumber(instrument?.low), "Currency not exposed"),
-      metric("Market cap", formatNumber(instrument?.marketCap), "Currency not exposed"),
-      metric("Beta", formatNumber(instrument?.beta)),
-      metric("Volatility", formatNumber(instrument?.volatility)),
+      metric("Previous close", displayNumber(instrument?.previousClose), "Currency not exposed"),
+      metric("Open", displayNumber(instrument?.open), "Currency not exposed"),
+      metric("Day high", displayNumber(instrument?.high), "Currency not exposed"),
+      metric("Day low", displayNumber(instrument?.low), "Currency not exposed"),
+      metric("Market cap", displayNumber(instrument?.marketCap), "Currency not exposed"),
+      metric("Beta", displayNumber(instrument?.beta)),
+      metric("Volatility", displayNumber(instrument?.volatility)),
     ],
   });
 }
@@ -178,7 +164,7 @@ function fundamentalsPanel(values = {}, panel, onRetry) {
       hasValue
         ? createElement("dl", {
           className: "admin-market-detail__fundamentals",
-          children: FUNDAMENTALS.map(({ key, label }) => metric(label, formatNumber(values?.[key]))),
+          children: FUNDAMENTALS.map(({ key, label }) => metric(label, displayNumber(values?.[key]))),
         })
         : AdminEmptyState({
           title: "Optional financial signals unavailable",

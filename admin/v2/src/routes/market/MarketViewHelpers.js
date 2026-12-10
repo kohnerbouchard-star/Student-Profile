@@ -20,7 +20,7 @@ export function displayNumber(value, { sign = false, integer = false } = {}) {
   const number = finiteNumber(value);
   if (number === null) return "Not available";
   const absolute = Math.abs(number);
-  const maximumFractionDigits = integer ? 0 : absolute > 0 && absolute < 1 ? 8 : 2;
+  const maximumFractionDigits = integer ? 0 : absolute > 0 && absolute < 1 ? 8 : 4;
   const formatted = number.toLocaleString("en-US", { maximumFractionDigits });
   return sign && number > 0 ? `+${formatted}` : formatted;
 }

@@ -1,5 +1,6 @@
 import { AdminEmptyState } from "../../components/index.js";
 import { createElement, createId } from "../../components/dom.js";
+import { displayNumber } from "./MarketViewHelpers.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -21,15 +22,8 @@ function currencyCode(value) {
   return /^[A-Z][A-Z0-9]{2,7}$/.test(code) ? code : "";
 }
 
-function formatNumber(value) {
-  if (!Number.isFinite(value)) return "Not available";
-  const absolute = Math.abs(value);
-  const maximumFractionDigits = absolute > 0 && absolute < 1 ? 8 : 2;
-  return value.toLocaleString("en-US", { maximumFractionDigits });
-}
-
 function formatAmount(value, code) {
-  const amount = formatNumber(value);
+  const amount = displayNumber(value);
   if (amount === "Not available") return amount;
   const currency = currencyCode(code);
   return currency ? `${amount} ${currency}` : `${amount} · currency unavailable`;
@@ -132,7 +126,7 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     + "Low " + formatAmount(low, currencyIdentity) + ". High "
     + formatAmount(high, currencyIdentity) + ". Latest "
     + formatAmount(latest, currencyIdentity) + ". Latest tick volume "
-    + (latestVolume === null ? "unavailable" : formatNumber(latestVolume)) + ".";
+    + (latestVolume === null ? "unavailable" : displayNumber(latestVolume)) + ".";
 
   const svg = svgElement("svg", {
     class: "admin-market-chart__plot",
@@ -194,7 +188,7 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
       summaryMetric("Latest", formatAmount(latest, currencyIdentity)),
       summaryMetric(
         "Latest tick volume",
-        latestVolume === null ? "Not available" : formatNumber(latestVolume),
+        latestVolume === null ? "Not available" : displayNumber(latestVolume),
       ),
     ],
   });

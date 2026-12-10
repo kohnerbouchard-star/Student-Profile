@@ -35,7 +35,7 @@ function renderMarketHistory(asset) {
       </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart", unavailable: true })}
     </div>
     ${chart ? `<p><span data-player-market-chart-coverage role="status">${escapeHtml(chart.coverage)}</span> · ${lastLoaded ? "Last loaded history" : "Loaded history only"} · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
-      ${chart.count === 1 ? `<p>Recorded price: ${escapeHtml(listingCurrency ? formatCurrency(chart.latestPrice, listingCurrency) : formatNumber(chart.latestPrice, 4))}</p>` : ""}` : ""}`;
+      ${chart.count === 1 ? `<p>Recorded price: ${escapeHtml(listingCurrency ? formatBankingCurrency(chart.latestPrice, listingCurrency) : formatNumber(chart.latestPrice, 4))}</p>` : ""}` : ""}`;
 }
 
 function listingCurrencyForAsset(asset, countries, defaultCurrency) {
@@ -53,7 +53,7 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
       <small>${escapeHtml(asset.symbol)} · ${escapeHtml(asset.type)} · ${escapeHtml(asset.sector)}</small>
     </span>
     <span class="player-terminal-asset-quote">
-      <strong>${escapeHtml(formatCurrency(asset.price, listingCurrency))}</strong>
+      <strong>${escapeHtml(formatBankingCurrency(asset.price, listingCurrency))}</strong>
       ${renderChange(asset.change)}
       ${selected ? '<small class="player-terminal-asset-selection">Selected</small>' : ""}
     </span>
@@ -144,15 +144,15 @@ export function renderMarketPage(data, ui, config) {
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
           <div><small>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · LISTED IN ${escapeHtml(listingCurrencyCode)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
-          <div class="player-terminal-selected-price"><strong>${escapeHtml(formatCurrency(selected.price, listingCurrencyCode))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
+          <div class="player-terminal-selected-price"><strong>${escapeHtml(formatBankingCurrency(selected.price, listingCurrencyCode))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderMarketHistory(selected)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
-          <span><small>OPEN</small><strong>${escapeHtml(formatCurrency(selected.open, listingCurrencyCode))}</strong></span>
-          <span><small>DAY HIGH</small><strong>${escapeHtml(formatCurrency(selected.dayHigh, listingCurrencyCode))}</strong></span>
-          <span><small>DAY LOW</small><strong>${escapeHtml(formatCurrency(selected.dayLow, listingCurrencyCode))}</strong></span>
+          <span><small>OPEN</small><strong>${escapeHtml(formatBankingCurrency(selected.open, listingCurrencyCode))}</strong></span>
+          <span><small>DAY HIGH</small><strong>${escapeHtml(formatBankingCurrency(selected.dayHigh, listingCurrencyCode))}</strong></span>
+          <span><small>DAY LOW</small><strong>${escapeHtml(formatBankingCurrency(selected.dayLow, listingCurrencyCode))}</strong></span>
           <span><small>VOLUME</small><strong>${escapeHtml(formatCompact(selected.volume))}</strong></span>
-          <span><small>MARKET CAP</small><strong>${selected.marketCap ? escapeHtml(formatCompact(selected.marketCap)) : "—"}</strong></span>
+          <span class="player-terminal-market-capitalization"><small>MARKET CAP</small><strong>${escapeHtml(formatBankingCurrency(selected.marketCap, listingCurrencyCode))}</strong></span>
           <span><small>P/E RATIO</small><strong>${selected.pe ? escapeHtml(selected.pe.toFixed(1)) : "—"}</strong></span>
           <span><small>DIVIDEND</small><strong>${selected.yield ? `${escapeHtml(selected.yield.toFixed(1))}%` : "—"}</strong></span>
           <span><small>RISK / OUTLOOK</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>
@@ -189,9 +189,9 @@ export function renderMarketPage(data, ui, config) {
             <label>TARGET AMOUNT 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
           </fieldset>
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED GROSS</small><strong data-player-market-estimated-total>${escapeHtml(formatCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(formatCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(formatCurrency(0, listingCurrencyCode))}</strong></span>
+            <span><small>ESTIMATED GROSS</small><strong data-player-market-estimated-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(formatBankingCurrency(0, listingCurrencyCode))}</strong></span>
           </div>
           <div class="player-terminal-order-estimate"><span>Quote before settlement</span><small>Review the locked price, funding split, FX rates, and expiry before confirming.</small></div>
           ${renderPlayerButton({ label: "Create exact quote", variant: "primary", iconName: "send", submit: true, disabled: buyDisabled })}
@@ -205,7 +205,7 @@ export function renderMarketPage(data, ui, config) {
           <label>SELL QUANTITY<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" max="${escapeHtml(String(position.owned || 0))}" value="${position.owned > 0 ? "1" : "0"}" required /></label>
           <label>PROCEEDS DESTINATION · ${escapeHtml(listingCurrencyCode)}<select class="player-terminal-control-field" name="destinationAccountKey" required><option value="">Select ${escapeHtml(listingCurrencyCode)} Checking account</option>${sellAccountOptions}</select></label>
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${escapeHtml(formatCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
             <span><small>OWNED</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></span>
             <span><small>SETTLEMENT CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)} · no sell-side FX</strong></span>
           </div>

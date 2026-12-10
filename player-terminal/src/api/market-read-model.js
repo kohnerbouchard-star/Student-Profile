@@ -1,6 +1,6 @@
 import { businessShareListing } from "../features/market/business-share-view.js";
 import { normalizeMarketObservations } from "../features/market/price-history.js";
-import { list, object, text, number } from "./read-model-values.js";
+import { list, object, text, number, optionalNumber } from "./read-model-values.js";
 
 function marketHistory(points, existing, listingCurrencyCode) {
   const incoming = normalizeMarketObservations(points);
@@ -37,7 +37,7 @@ function normalizeMarketAsset(stock, options = {}) {
     dayLow: number(stock.dayLow, currentPrice),
     change,
     volume: number(stock.volume),
-    marketCap: number(stock.marketCap),
+    marketCap: optionalNumber(stock.marketCap),
     pe: stock.commonEquity ? 0 : number(existing.pe),
     yield: stock.commonEquity ? 0 : number(existing.yield),
     risk: currentVolatility > longRunVolatility ? "High" : "Medium",

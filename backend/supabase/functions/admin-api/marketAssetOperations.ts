@@ -1,4 +1,4 @@
-import { number } from "./common.ts";
+import { nullableNumber, number } from "./common.ts";
 
 interface MarketService {
   from(table: string): any;
@@ -168,7 +168,7 @@ function toAssetDto(row: any) {
     low: number(row.day_low),
     change,
     changePct: previousClose ? (change / previousClose) * 100 : 0,
-    marketCap: number(row.market_cap),
+    marketCap: nullableNumber(row.market_cap),
     beta: number(row.beta),
     volatility: number(row.current_volatility),
     chartHistory: [],

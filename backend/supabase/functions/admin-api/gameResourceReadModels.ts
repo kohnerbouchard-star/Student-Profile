@@ -1,4 +1,4 @@
-import { number, object, text, todayIsoDate } from "./common.ts";
+import { nullableNumber, number, object, text, todayIsoDate } from "./common.ts";
 import type { GameSessionsStaffApplicationContext } from "../../../src/domains/game-sessions/contracts/gameSessionsStaffApplicationContext.ts";
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
 import {
@@ -188,7 +188,7 @@ export async function loadMarket(
       low: number(row.day_low),
       change,
       changePct: previousClose ? (change / previousClose) * 100 : 0,
-      marketCap: number(row.market_cap),
+      marketCap: nullableNumber(row.market_cap),
       beta: number(row.beta),
       volatility: number(row.current_volatility),
       chartHistory: Array.isArray(row.chart_history) ? row.chart_history : [],

@@ -8,6 +8,7 @@ import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
+import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 import { escapeHtml, formatCurrency, formatNumber } from "../../core/format.js";
 import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
@@ -168,9 +169,9 @@ function updateBuySummary(terminal, form, config) {
   const allocations = readBuyAllocations(form);
   const funded = roundStock(allocations.reduce((sum, row) => sum + (Number.isFinite(row.targetAmount) ? row.targetAmount : 0), 0));
   const remaining = roundStock(Math.max(estimate - funded, 0));
-  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatCurrency(estimate, code)));
-  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatCurrency(funded, code)));
-  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatCurrency(remaining, code)));
+  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
+  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(funded, code)));
+  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(remaining, code)));
   const submit = form.querySelector('button[type="submit"]');
   const state = terminal.getState()?.data;
   const fundingValid = allocations.length >= 1 && allocations.length <= 3
@@ -183,7 +184,8 @@ function updateSellSummary(terminal, form) {
   if (!asset) return;
   const code = listingCurrencyForAsset(terminal, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatCurrency(roundStock(quantity * Number(asset.price || 0)), code)));
+  const estimate = roundStock(quantity * Number(asset.price || 0));
+  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
 }
 
 export function installMarketOrderFlow({ mount, terminal, config }) {

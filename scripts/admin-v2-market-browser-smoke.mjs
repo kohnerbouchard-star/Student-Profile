@@ -134,6 +134,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
   seedSession = true,
   includeGame = true,
   hash = "market",
+  configureContext,
 } = {}) {
   const runId = randomUUID();
   const context = await browser.newContext({
@@ -163,6 +164,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
 
   const page = await context.newPage();
   const recorded = runtimeRecorder(page);
+  await configureContext?.(context);
   const query = includeGame ? `?game=${encodeURIComponent(ADMIN_V2_FIXTURE_GAME_ID)}` : "";
   const fragment = hash ? `#${hash}` : "";
   await page.goto(`${fixture.origin}/admin/v2.html${query}${fragment}`, {
@@ -1009,20 +1011,46 @@ try {
   });
 
   await runCheck("malformed-optional-metadata", async () => {
-    const runtime = await createRuntime(browser, fixture, "ready");
+    const assetPath = `${MARKET_ASSETS_PATH}/a3000000-0000-4000-8000-000000000003`;
+    const viewport = { width: 320, height: 568 };
+    const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+      async configureContext(context) {
+        await context.route(`**/proxy${assetPath}/profile`, async (route) => {
+          const response = await route.fetch();
+          const payload = await response.json();
+          const price = 9_876_543_210.1234;
+          const asset = {
+            ...payload.data.asset, price, currentPrice: price, previousClose: price,
+            open: price, high: price, low: price, marketCap: null,
+          };
+          await route.fulfill({ response, json: { ...payload, data: { ...payload.data, asset } } });
+        });
+      },
+    });
     try {
       await waitForReady(runtime.page);
       const { opener, dialog } = await openInstrumentDetail(runtime.page, "FLAT");
       await waitUntil(
-        () => marketRequests(fixture, runtime.runId).filter(({ pathname }) => pathname.includes("/a3000000-0000-4000-8000-000000000003/")).length === 3,
+        () => marketRequests(fixture, runtime.runId).filter(({ pathname }) => pathname.startsWith(`${assetPath}/`)).length === 3,
         "FLAT malformed optional-field detail reads",
       );
       assert.match(await dialog.innerText(), /FLAT/);
+      const prices = dialog.locator('.admin-market-detail__resolved [aria-label="Instrument price and market metrics"]');
+      await prices.waitFor({ state: "visible" });
+      const observed = (label) => prices.getByText(label, { exact: true }).locator("..").locator("dd");
+      assert.equal(await observed("Current price").textContent(), "9,876,543,210.1234");
+      assert.equal(await observed("Daily movement").textContent(), "Flat 0 (0%)");
+      assert.equal(await observed("Market cap").textContent(), "Not available");
+      assert.equal(await observed("Beta").textContent(), "Not available");
+      assert.match(await prices.innerText(), /Currency not exposed/);
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Malformed Market metadata");
       await assertNoHorizontalOverflow(runtime.page, "Malformed Market metadata");
+      await observed("Market cap").scrollIntoViewIfNeeded();
+      await capture(runtime.page, "instrument-value-meaning", viewport);
       await closeAndAssertFocus(runtime.page, opener, dialog, "Malformed Market detail");
       await assertCleanRuntime(runtime, "Malformed Market metadata");
-      return { scenario: "malformed-optionals", safeNormalization: true };
+      assert.ok(marketRequests(fixture, runtime.runId).every(({ method }) => method === "GET"));
+      return { scenario: "malformed-optionals", safeNormalization: true, confirmedZero: true, reportedPricePrecision: 4 };
     } finally {
       await runtime.close();
     }

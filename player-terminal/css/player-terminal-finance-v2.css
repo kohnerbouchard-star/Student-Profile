@@ -362,6 +362,16 @@
   overflow-wrap: anywhere;
 }
 
+.player-terminal-market-capitalization > strong {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .player-terminal-market-capitalization {
+    grid-column: 1 / -1;
+  }
+}
+
 .player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-selection {
   color: var(--player-control-accent);
   text-transform: none;
