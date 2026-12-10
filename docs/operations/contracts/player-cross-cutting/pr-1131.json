@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.task9-disposable-mixed-qualification-pr-1131.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1131,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/task9-disposable-mixed-qualification.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1131.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/task9-native-mixed-load.py",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/task9-disposable-mixed-qualification.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1131.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/task9-native-mixed-load.py",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Qualify frozen Task 9 mixed load and manufacturing restart",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "criticalJobChecks": [
+    "Qualify frozen Task 9 mixed load and manufacturing restart",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "authorizationNote": "Task 9 runs the immutable frozen release against a synthetic runner-local database and uploads aggregate verification evidence. This draft grants source verification only."
+}
