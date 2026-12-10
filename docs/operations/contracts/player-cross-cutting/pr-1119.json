@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.pr-run-cancellation-pr-1119.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1119,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/admin-shell-smoke.yml",
+    ".github/workflows/backend-typecheck.yml",
+    ".github/workflows/runtime-interaction-wiring.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1119.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/admin-shell-smoke.yml",
+    ".github/workflows/backend-typecheck.yml",
+    ".github/workflows/runtime-interaction-wiring.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1119.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "admin-shell-smoke",
+    "backend-typecheck",
+    "trace-runtime-controls",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "criticalJobChecks": [
+    "admin-shell-smoke",
+    "backend-typecheck",
+    "trace-runtime-controls",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "authorizationNote": "CI-PR-RUN-CANCELLATION-001 registers the exact draft scope for bounded pull-request cancellation and its existing verification jobs. This scope grants source verification only."
+}
