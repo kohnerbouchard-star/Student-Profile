@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
@@ -201,7 +202,7 @@ async function installWorldContract(page, scenario, mutationCalls) {
   });
 }
 
-async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT) {
+async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT, configurePage) {
   const runId = randomUUID();
   const context = await browser.newContext({
     viewport,
@@ -233,6 +234,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
   });
   const mutationCalls = [];
   await installWorldContract(page, scenario, mutationCalls);
+  await configurePage?.(page, session);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${encodeURIComponent(ADMIN_V2_FIXTURE_GAME_ID)}#news-events`, {
     waitUntil: "domcontentloaded",
     timeout: 15_000,
@@ -391,6 +393,125 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
   }
 }
 
+async function selectedClassSwitchScenario(browser, fixture, viewport) {
+  const otherGameId = "10000000-0000-4000-8000-000000000002";
+  const initialEvent = "Class one current fixture event";
+  const retiredEvent = "Class one retired fixture event";
+  const currentEvent = "Class two current fixture event";
+  const suffixes = ["/world/campaign", "/world/campaign/history", "/world/campaign/effects"];
+  const scopedPath = (gameId, suffix) => `/functions/v1/web-session-api/proxy/games/${gameId}${suffix}`;
+  const classReads = [];
+  const bootstraps = [];
+  const refreshReads = [];
+  const failedReads = [];
+  const writes = [];
+  const release = Promise.withResolvers();
+  const refreshStarted = Promise.withResolvers();
+  let refreshing = false;
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page, session) => {
+    const otherGame = {
+      ...session.activeGameSessions[0],
+      id: otherGameId,
+      gameSessionId: otherGameId,
+      name: "Regional Trade Lab",
+      title: "Regional Trade Lab",
+      gameCode: "REGION2",
+    };
+    await page.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, otherGame] } });
+    });
+    await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", async (route) => {
+      const gameId = route.request().headers()["x-econovaria-game-id"];
+      assert.ok([ADMIN_V2_FIXTURE_GAME_ID, otherGameId].includes(gameId));
+      bootstraps.push(gameId);
+      return route.fallback();
+    });
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/functions/v1/web-session-api/proxy/games/")
+        && !["GET", "HEAD"].includes(request.method())) writes.push(request.method());
+    });
+    page.on("requestfailed", (request) => {
+      const resource = new URL(request.url()).pathname;
+      if (refreshReads.includes(resource)) failedReads.push(resource);
+    });
+    await page.route((url) => [ADMIN_V2_FIXTURE_GAME_ID, otherGameId].some((gameId) =>
+      suffixes.some((suffix) => url.pathname === scopedPath(gameId, suffix))), async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const pathParts = url.pathname.match(/\/games\/([^/]+)(\/world\/campaign.*)$/);
+      const [, scopedGame, suffix] = pathParts;
+      const headers = await request.allHeaders();
+      assert.equal(headers["x-econovaria-game-id"], scopedGame);
+      assert.equal(request.method(), "GET");
+      classReads.push({ game: scopedGame, suffix });
+      const isRetiredRead = scopedGame === ADMIN_V2_FIXTURE_GAME_ID && refreshing;
+      const reason = scopedGame === otherGameId ? currentEvent : isRetiredRead ? retiredEvent : initialEvent;
+      if (isRetiredRead) {
+        refreshReads.push(url.pathname);
+        if (refreshReads.length === suffixes.length) refreshStarted.resolve();
+        await release.promise;
+      }
+      const data = suffix.endsWith("/history")
+        ? { history: [historyEvent(0, { reason })] }
+        : suffix.endsWith("/effects") ? { effects: [] } : { campaigns: [], scheduler: { due: 0 } };
+      await jsonRoute(route, 200, envelope(data));
+    });
+  });
+  const { context, page } = runtime;
+  try {
+    await waitForState(page, "ready");
+    await page.getByRole("row").filter({ hasText: initialEvent }).waitFor();
+    await page.getByLabel("Lifecycle", { exact: true }).selectOption("past");
+    assert.deepEqual(classReads.map(({ game }) => game), Array(3).fill(ADMIN_V2_FIXTURE_GAME_ID));
+
+    refreshing = true;
+    const heldRequests = suffixes.map((suffix) => page.waitForRequest((request) =>
+      new URL(request.url()).pathname === scopedPath(ADMIN_V2_FIXTURE_GAME_ID, suffix)));
+    await page.getByRole("button", { name: "Refresh", exact: true }).first().click();
+    await Promise.all(heldRequests);
+    const timeout = new AbortController();
+    try {
+      await Promise.race([
+        refreshStarted.promise,
+        wait(10_000, undefined, { signal: timeout.signal }).then(() => {
+          throw new Error("The three outgoing News reads did not reach their fixture gates.");
+        }),
+      ]);
+    } finally {
+      timeout.abort();
+    }
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name: /Select game,/ }).click();
+    const selector = page.getByRole("dialog", { name: "Select game" });
+    await selector.getByRole("button", { name: "Regional Trade Lab · active" }).click();
+    await page.waitForURL((url) => url.searchParams.get("game") === otherGameId && url.hash === "#news-events");
+    await waitForState(page, "ready");
+    await page.getByRole("row").filter({ hasText: currentEvent }).waitFor();
+    release.resolve();
+
+    assert.equal(await page.getByLabel("Lifecycle", { exact: true }).inputValue(), "all");
+    const route = page.locator(".admin-news-events");
+    assert.doesNotMatch(await route.innerText(), /Class one (?:current|retired) fixture event/);
+    assert.deepEqual(bootstraps, [ADMIN_V2_FIXTURE_GAME_ID, otherGameId]);
+    assert.deepEqual(classReads.map(({ game }) => game),
+      [...Array(6).fill(ADMIN_V2_FIXTURE_GAME_ID), ...Array(3).fill(otherGameId)]);
+    assert.deepEqual(failedReads.sort(), refreshReads.sort());
+    assert.equal(failedReads.length, 3);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(runtime.browserErrors, []);
+    await assertNoPrivateIds(page, "News class switch");
+    await assertNoHorizontalOverflow(page, "News class switch");
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, `news-selected-class-${viewport.width}x${viewport.height}.png`) });
+    return { viewport, initialReads: 3, retiredReads: failedReads.length, selectedReads: 3 };
+  } finally {
+    release.resolve();
+    await context.close();
+  }
+}
+
 async function emptyScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "empty");
   try {
@@ -455,6 +576,7 @@ async function failedScenario(browser, fixture) {
 const fixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 const checks = [];
+const classSwitches = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -465,6 +587,10 @@ try {
   for (const viewport of RECOVERY_VIEWPORTS) {
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
+  }
+  for (const viewport of RECOVERY_VIEWPORTS) {
+    classSwitches.push(await selectedClassSwitchScenario(browser, fixture, viewport));
+    checks.push(`class-switch-${viewport.width}x${viewport.height}`);
   }
   await emptyScenario(browser, fixture);
   checks.push("empty");
@@ -484,6 +610,7 @@ const result = {
   route: "#news-events",
   viewports: VIEWPORTS,
   recoveryViewports: RECOVERY_VIEWPORTS,
+  classSwitches,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,
