@@ -25,8 +25,8 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | --- | --- |
 | Last reconciled | 10 December 2026, Asia/Seoul |
 | Main source | `c4caaef8150196cf58f1c044bfff34b9c06e4b64` (GitHub main and local checkout agree) |
-| Current task | FRD-002 installed-action inventory and FRD-005 comparison baseline implemented locally. FRD-003 and FRD-006 are in progress. |
-| Next exact task | FRD-003 — render and review separate Admin and Player reference compositions. FRD-006 — reconcile public contracts and dependency ownership in parallel. |
+| Current task | FRD-002 installed-action inventory and FRD-005 comparison baseline implemented locally. FRD-006 compatibility map implemented locally. FRD-003 references are in progress. |
+| Next exact task | FRD-003 — finish and review separate Admin and Player reference compositions. FRD-004 follows on the reviewed composition candidate. |
 | Next eligible sequence | FRD-001 → FRD-002/005 in parallel; then FRD-003/006, FRD-004 and shared foundations by dependencies |
 | Player state | 16 routes and global controls inventoried. Dashboard and Market fixture visual baselines captured. FRD-003 Player references underway. |
 | Admin state | 18 routes and global controls inventoried. Overview fixture visual baseline captured. FRD-003 Admin references underway. |
@@ -36,7 +36,7 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | Known evidence limit | 35 Admin and 46 Player fixture cases passed. Nine pinned Chromium images matched on repeat. Native device, 200% enlargement and classroom browser support policy remain open. |
 | Production | The observed production ref is `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. The earlier release work remains under DEP-10. This redesign request authorizes no release dispatch. |
 | Decisions awaiting implementation evidence | Rendered references, actual classroom device/version policy, transport admission and durable Chronicle contract |
-| Files currently claimed | Integration owner claims both roadmaps and FRD-006 evidence. FRD-003 Admin and Player owners claim separate reference directories under `docs/operations/evidence/frontend-redesign/frd-003/`. |
+| Files currently claimed | Integration owner claims both roadmaps and shared evidence. FRD-003 Admin and Player owners claim separate reference directories under `docs/operations/evidence/frontend-redesign/frd-003/`. |
 
 ### Contents
 
@@ -455,7 +455,7 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | IN_PROGRESS | Paired reference compositions claimed as disjoint Admin and Player work. Current baseline findings inform each surface. |
 | [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | PLANNED | Unassigned; see dependencies. |
 | [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IMPLEMENTED_NOT_MERGED | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). |
-| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | IN_PROGRESS | Reconcile action-level gaps, known capability owners, and compatible public-reference boundaries. |
+| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | IMPLEMENTED_NOT_MERGED | Mapped all DEP records, exact owning sources, compatibility and closure proofs. [Contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md). |
 | [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | PLANNED | Unassigned; see dependencies. |
 | [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
 | [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
@@ -1868,10 +1868,10 @@ Frontend rollback restores a compatible prior UI; it does not reverse a committe
 
 | ID | Required issue / owner | Affected tasks | Initial disposition |
 | --- | --- | --- | --- |
-| DEP-01 | Paid canonical Store ingredient identity; existing #1114 | FRD-110/111/209/210/304 | Coordinate existing new-class fix; assess existing classes separately. |
-| DEP-02 | Actual pending-loan notices; existing #1118 | FRD-201/206/303 | Reuse authoritative queue, exact count and bounded list; not a generic inbox. |
-| DEP-03 | Generic FX/workforce freshness; existing queue B3 | FRD-014/106/109/208 | One owner; reconcile and reuse any merged correction. |
-| DEP-04 | Exact Banking DTO decimals; existing queue C2 | FRD-016/106/205/303 | Formatting alone cannot repair already-lost precision. |
+| DEP-01 | Paid canonical Store ingredient identity; existing #1114 | FRD-110/111/209/210/304 | Open draft #1114 at `a07c7b795f747919b723ae588ea9eb48fb6e0acb`. Coordinate its new-class fix; assess existing classes separately. |
+| DEP-02 | Actual pending-loan notices; existing #1118 | FRD-201/206/303 | Open draft #1118 at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`. Reuse its authoritative pending-loan queue, exact count and bounded list. |
+| DEP-03 | Generic FX/workforce freshness; existing queue B3 | FRD-014/106/109/208 | Existing local `fix/player-background-resource-freshness` at `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190`. Integrate that owner. |
+| DEP-04 | Exact Banking DTO decimals; existing queue C2 | FRD-016/106/205/303 | Merged #1084 covers quote/display precision. Main still projects numeric posted, held and available amounts; preserve exact values at serialization. |
 | DEP-05 | Skill benefit availability/consumers; existing queue B7 | FRD-116/216/304 | Prevent misleading spending; preserve earned history; do not invent benefits. |
 | DEP-06 | Campaign audience support; existing queue B6 | FRD-030/034/213/214/306 | Validate supported combinations before activation; targeted delivery must actually work. |
 | DEP-07 | Timed services/callers and outcome observability; queue B2/B4 | FRD-109/208/209/305/313 | UI states follow real worker outcomes; do not add duplicate timers. |
@@ -1882,8 +1882,11 @@ Frontend rollback restores a compatible prior UI; it does not reverse a committe
 | DEP-12 | Durable Chronicle/history/effect reads | FRD-033/034/306 | Reuse records; add scoped pagination/read support where absent. |
 | DEP-13 | Active Story delivery and presentation/choice metadata | FRD-030–035/306 | Explicit real delivery and owner mapping; no Campaign capability by implication. |
 | DEP-14 | Usable browser/visual execution environment | FRD-005/300/310/311/401 | Pinned local Chromium fixtures and screenshot comparison usable. Classroom device/browser policy, native enlargement and device coverage await qualification. [FRD-005 evidence](../operations/evidence/frontend-redesign/frd-005/README.md). |
+| DEP-15 | Legacy Admin persistence IDs in installed class, roster, Market, Store and Contracts adapters | FRD-013/016/200/202/204/207/209/210/219/300/301/304/306 where affected | Introduce compatible public references through the scoped source owners before expanding deep links. [Admin compatibility review](../operations/evidence/frontend-redesign/frd-006/admin-compatibility.md#existing-browser-reference-boundaries). |
 
 Queue labels identify the saved audit execution list, not necessarily existing repository task IDs. FRD-000/006 must map them to current ledger IDs and active owners. A dependency is closed only by linked evidence, not by copying its label into this document.
+
+[FRD-006 contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md) records exact current boundaries, compatibility and consumer tests.
 
 ### 12.2 Decision log — append, do not erase history
 
@@ -1898,6 +1901,8 @@ Queue labels identify the saved audit execution list, not necessarily existing r
 | DEC-07 | 2026-12-10 | Keep one master status ledger and link the global roadmap. | Prevent competing progress records across sessions. |
 | DEC-08 | 2026-12-10 | Paired reference proves Player gameplay and Admin operations before broad visual propagation. | Equal role coverage and early design verification. |
 | DEC-09 | 2026-12-10 | Continue baseline work on the local adoption candidate. | GitHub main and the planning anchor agree. The beta ledger links the adopted master and all six December corrective closures are preserved. FRD-000 remains unmerged. |
+| DEC-10 | 2026-12-10 | Use pinned Chromium fixtures for visual comparison while separately qualifying actual browser/device support. | Two clean runs and a failing negative control establish the local baseline. Actual classroom fleet and platform version policy remain unknown. |
+| DEC-11 | 2026-12-10 | Keep new Admin deep links on safe scoped references and preserve bounded legacy resolution. | FRD-006 found persistence identifiers in current adapters. Coordinate resource owners before broadening links. |
 
 For later decisions record alternatives considered, evidence, affected task IDs and whether the decision changes required scope. Record genuine owner scope changes explicitly; do not convert a blocker into a silent deferral.
 
