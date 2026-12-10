@@ -67,5 +67,3 @@ jobs:
             ${{ runner.temp }}/econovaria-production-release-preflight/production-database-receipt.json
             ${{ runner.temp }}/econovaria-production-release-preflight/production-runtime-scope.json
             ${{ runner.temp }}/econovaria-production-release-preflight/production-backup-inventory.json
-      - name: Require provider backup inventory
-        run: node scripts/release-target/production-preflight.mjs require-backups

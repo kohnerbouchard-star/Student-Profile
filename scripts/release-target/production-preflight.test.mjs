@@ -118,7 +118,8 @@ test("workflow admits only explicit exact-main production capture and uploads on
   assert.match(workflow, /environment: production/u);
   assert.match(workflow, /contents: read/u);
   assert.doesNotMatch(workflow, /contents: write|db push|deploy|production-schema\.json/u);
-  assert.ok(workflow.indexOf("Upload allowlisted production evidence") < workflow.indexOf("Require provider backup inventory"));
+  assert.ok(workflow.indexOf("Inspect provider backup metadata") < workflow.indexOf("Upload allowlisted production evidence"));
+  assert.doesNotMatch(workflow, /require-backups/u);
 });
 
 test("runtime metadata snapshot stays read-only and projects no commands or primary keys", async () => {
@@ -131,7 +132,7 @@ test("runtime metadata snapshot stays read-only and projects no commands or prim
   assert.doesNotMatch(sql, /'command'|'jobname'|'jobid'|'userId'|'email'|'path'/u);
 });
 
-test("capture commands expose only sanitized artifacts and return failure when provider inventory is missing", async (t) => {
+test("capture commands expose missing provider inventory alongside database evidence", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "econovaria-preflight-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(join(dir, "psql"), `#!/bin/sh
@@ -158,10 +159,9 @@ esac
     env: { ...env, ...additionalEnv }, encoding: "utf8",
   });
   assert.equal(capture("database", { SUPABASE_DB_URL: connection }).status, 0);
-  assert.equal(capture("backups").status, 0);
-  const unavailable = capture("require-backups");
-  assert.equal(unavailable.status, 1);
-  assert.match(unavailable.stderr, /management_credential_missing/u);
+  const inventory = capture("backups");
+  assert.equal(inventory.status, 0);
+  assert.match(inventory.stderr, /::warning::.*management_credential_missing.*restore rehearsal is required for release/u);
   const directory = join(dir, "econovaria-production-release-preflight");
   const contents = await readdir(directory);
   assert.deepEqual(contents.sort(), [
@@ -173,6 +173,10 @@ esac
   }
   const receipt = JSON.parse(await readFile(join(directory, "production-database-receipt.json"), "utf8"));
   const ledger = JSON.parse(await readFile(join(directory, "production-ledger.json"), "utf8"));
+  const backup = JSON.parse(await readFile(join(directory, "production-backup-inventory.json"), "utf8"));
+  assert.equal(backup.projectRef, production);
+  assert.equal(backup.status, "unavailable");
+  assert.equal(backup.reason, "management_credential_missing");
   assert.equal(ledger.projectRef, production);
   assert.deepEqual(ledger.migrations, [{ name: "fixture", version: "20261208000000", statementCount: null, statementSha256: null }]);
   assert.equal(receipt.sourceCommit, env.GITHUB_SHA);

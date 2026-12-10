@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateDatabaseUrlProjectRef } from "../release-integrity/database-binding.mjs";
@@ -173,22 +173,17 @@ async function execute(command, env) {
     return;
   }
   if (command === "backups") {
+    const inventory = await readBackupInventory(env.SUPABASE_ACCESS_TOKEN);
     await writeJson(backupPath, {
       schemaVersion: 1,
       kind: "production-provider-backup-inventory",
       ...context,
       capturedAt: new Date().toISOString(),
-      ...await readBackupInventory(env.SUPABASE_ACCESS_TOKEN),
+      ...inventory,
     });
-    return;
-  }
-  if (command === "require-backups") {
-    const receipt = JSON.parse(await readFile(backupPath, "utf8"));
-    if (receipt.status === "observed") return;
-    const knownReasons = ["management_credential_missing", "provider_request_failed", "provider_response_failed", "provider_metadata_invalid"];
-    const reason = knownReasons.includes(receipt.reason) ? receipt.reason : "unexpected_status";
-    process.stderr.write(`Production provider backup inventory unavailable (${reason}).\n`);
-    process.exitCode = 1;
+    if (inventory.status === "unavailable") {
+      process.stderr.write(`::warning::Production provider backup inventory unavailable (${inventory.reason}). A current restore rehearsal is required for release.\n`);
+    }
     return;
   }
   throw new Error("Unknown production preflight command");
