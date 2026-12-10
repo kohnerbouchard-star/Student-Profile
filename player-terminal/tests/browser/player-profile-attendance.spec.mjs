@@ -1,0 +1,98 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+const instant = "2026-07-18T16:03:04.123456+00:00";
+const classDay = { attendanceDate: "2026-07-19", timezone: "Asia/Seoul" };
+const gameSession = { name: "Fixture class", status: "active" };
+const player = { playerIdentifier: "CARD-200", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
+const expiresAt = "2099-08-28T03:00:00.000Z";
+
+test.use({ locale: "ko-KR", timezoneId: "America/Los_Angeles" });
+
+test("Profile presents the scoped class-day attendance and its stored scan time", async ({ page, baseURL }, testInfo) => {
+  if (testInfo.project.name.includes("mobile")) await page.setViewportSize({ width: 320, height: 568 });
+  await page.context().addCookies([{
+    name: "econovaria_player_session", value: "v1.attendance-fixture.http-only-envelope",
+    url: baseURL, httpOnly: true, sameSite: "Strict",
+  }]);
+  await page.addInitScript((session) => {
+    sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
+  }, { authenticated: true, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt,
+    csrfToken: "C".repeat(43), gameSession, player, storedAt: new Date().toISOString() });
+  const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+  await page.route("**/frontend/src/core/runtime-config.js", (route) => route.fulfill({
+    contentType: "application/javascript", body: runtimeConfig,
+  }));
+  await page.route("**/runtime-config.env.js", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
+      environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL,
+      supabasePublishableKey: "sb_publishable_player_attendance_fixture",
+    })};`,
+  }));
+  const mode = { today: { state: "recorded", ...classDay, status: "late", clockedInAt: instant } };
+  const methods = [];
+  const sessionReads = [];
+  await page.route("**/functions/v1/player-web-session-api/proxy/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.split("/proxy")[1];
+    methods.push(request.method());
+    if (path === "/players/me") {
+      const headers = await request.allHeaders();
+      expect(headers.authorization).toBeUndefined();
+      expect(headers["x-player-session-token"]).toBeUndefined();
+      expect(headers.cookie).toContain("econovaria_player_session=");
+      sessionReads.push(path);
+      return route.fulfill({ json: {
+        ok: true, player, gameSession, session: { status: "active", expiresAt },
+        balances: [{ accountType: "checking", currencyCode: "ECO", balance: 1 }],
+        attendance: { status: "not_configured", ...mode }, availableActions: ["dashboard.view"],
+      } });
+    }
+    if (path === "/players/me/capabilities") {
+      return route.fulfill({ json: {
+        ok: true, schemaVersion: 1, manifestVersion: "attendance-fixture",
+        service: "classroom-api", servingService: "player-api",
+        capabilities: { routes: { dashboard: true, profile: true }, actions: {} }, endpoints: [
+          { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
+          { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
+        ],
+      } });
+    }
+    if (path === "/players/me/game/dashboard") {
+      return route.fulfill({ json: { gameSession, me: { ...player, countryCode: "ECO" }, public: {} } });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+
+  await page.goto("/?api=1#profile");
+  const profile = page.locator('[data-page="profile"]');
+  const timestamp = profile.locator("time");
+  await expect(timestamp).toHaveAttribute("datetime", instant);
+  await expect(timestamp).toContainText(/오전 01:03:04.*Asia\/Seoul/);
+  await expect(profile).toContainText("Attendance · 2026-07-19");
+  await expect(profile).toContainText("Late");
+  const fitted = await timestamp.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return [...range.getClientRects()].every((rect) => rect.left >= 0 && rect.right <= document.documentElement.clientWidth);
+  });
+  expect(fitted).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("profile-attendance.png") });
+
+  mode.today = { state: "not_recorded", ...classDay };
+  await profile.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(profile).toContainText("No attendance recorded");
+  await expect(timestamp).toHaveCount(0);
+  mode.today = { state: "unavailable" };
+  await profile.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(profile).toContainText("Attendance unavailable");
+  await expect(timestamp).toHaveCount(0);
+  delete mode.today;
+  await profile.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(profile.getByText("Attendance", { exact: true })).toHaveCount(0);
+  await expect(profile.getByRole("heading", { name: "Profile & Session" })).toBeVisible();
+  expect(sessionReads.length).toBeGreaterThanOrEqual(4);
+  expect(methods.every((method) => method === "GET")).toBe(true);
+  expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");
+});

@@ -1,6 +1,20 @@
 import { escapeHtml } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderStatusPill } from "../components/ui.js";
+import { formatPlayerZonedDateTime } from "../core/date-time.js";
+
+const ATTENDANCE_LABELS = Object.freeze({ present: "Present", late: "Late", excused: "Excused", absent: "Absent" });
+
+function renderAttendance(today) {
+  if (!today) return "";
+  if (today.state === "unavailable") return "<div><dt>Attendance</dt><dd>Attendance unavailable</dd></div>";
+  const status = today.state === "recorded" ? ATTENDANCE_LABELS[today.status] : "No attendance recorded";
+  const instant = formatPlayerZonedDateTime(today.clockedInAt, today.timezone);
+  let time = "";
+  if (instant) time = `<br>Recorded scan <time datetime="${escapeHtml(today.clockedInAt)}">${escapeHtml(instant)}</time>`;
+  else if (today.status === "present" || today.status === "late") time = "<br>Check-in time unavailable";
+  return `<div><dt>Attendance · ${escapeHtml(today.attendanceDate)}</dt><dd>${escapeHtml(status)}${time}</dd></div>`;
+}
 
 export function renderProfilePage(data, config) {
   const { session } = data;
@@ -10,7 +24,7 @@ export function renderProfilePage(data, config) {
     <div class="player-terminal-profile-layout">
       <section class="player-terminal-panel player-terminal-profile-identity">
         <span class="player-terminal-profile-avatar">${escapeHtml(session.initials)}</span><div><small>${escapeHtml(session.playerId)}</small><h3>${escapeHtml(session.displayName)}</h3><p>${escapeHtml(session.countryName)} · ${escapeHtml(session.capital)}</p></div>
-        <dl><div><dt>GAME</dt><dd>${escapeHtml(session.gameName)}</dd></div><div><dt>GAME CODE</dt><dd>${escapeHtml(session.gameCode)}</dd></div><div><dt>COUNTRY</dt><dd>${escapeHtml(session.countryName)}</dd></div><div><dt>CURRENCY</dt><dd>${escapeHtml(session.currencyName)} · ${escapeHtml(session.currencyCode)}</dd></div></dl>
+        <dl><div><dt>GAME</dt><dd>${escapeHtml(session.gameName)}</dd></div><div><dt>GAME CODE</dt><dd>${escapeHtml(session.gameCode)}</dd></div><div><dt>COUNTRY</dt><dd>${escapeHtml(session.countryName)}</dd></div><div><dt>CURRENCY</dt><dd>${escapeHtml(session.currencyName)} · ${escapeHtml(session.currencyCode)}</dd></div>${renderAttendance(session.attendanceToday)}</dl>
       </section>
       ${diagnostics ? `<section class="player-terminal-panel player-terminal-api-status">
         <header class="player-terminal-panel-header"><div><span>API ADAPTER</span><strong>Connection configuration</strong></div></header>

@@ -5,6 +5,7 @@ import { normalizeStore, normalizeInventory, normalizeInventoryRead } from "./st
 import { normalizeContracts } from "./contracts-read-model.js";
 import { normalizePortfolio } from "./portfolio-read-model.js";
 import { list, object, text, number, optionalNumber } from "./read-model-values.js";
+import { parsePlayerInstant } from "../core/date-time.js";
 import {
   normalizeMarketNews,
   normalizeCountriesRead,
@@ -148,13 +149,30 @@ function emptyTerminalData() {
   };
 }
 
+function normalizeAttendanceToday(rawAttendance) {
+  const today = rawAttendance?.today;
+  if (!today) return null;
+  if (!["not_recorded", "recorded"].includes(today.state) ||
+    typeof today.attendanceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(today.attendanceDate) ||
+    typeof today.timezone !== "string" || !today.timezone || today.timezone.length > 80) return { state: "unavailable" };
+  const { state, attendanceDate, timezone } = today;
+  if (state === "not_recorded") return { state, attendanceDate, timezone };
+  if (!["present", "late", "excused", "absent"].includes(today.status)) return { state: "unavailable" };
+  return {
+    state, attendanceDate, timezone, status: today.status,
+    clockedInAt: Number.isFinite(parsePlayerInstant(today.clockedInAt)) ? today.clockedInAt : null,
+  };
+}
+
 function normalizeSession(rawSession, rawDashboard, base) {
   const direct = object(rawSession);
+  const attendanceToday = normalizeAttendanceToday(direct.attendance);
   if (direct.playerId || direct.gameSessionId) {
     const displayName = text(direct.displayName, base.displayName);
     return {
       ...base,
       ...direct,
+      attendanceToday,
       displayName,
       initials: text(direct.initials, initials(displayName)),
       playerSessionId: text(direct.playerSessionId, base.playerSessionId)
@@ -175,6 +193,7 @@ function normalizeSession(rawSession, rawDashboard, base) {
 
   return {
     ...base,
+    attendanceToday,
     playerId: playerFacingId(player.playerIdentifier, player.playerId, me.playerIdentifier),
     displayName,
     initials: initials(displayName),

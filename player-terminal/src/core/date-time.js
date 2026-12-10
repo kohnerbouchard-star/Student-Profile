@@ -20,3 +20,14 @@ export function formatPlayerUtcDateTime(value, { seconds = false } = {}) {
   const formatter = seconds ? utcSecondFormatter : utcMinuteFormatter;
   return `${formatter.format(timestamp)} UTC`;
 }
+
+export function formatPlayerZonedDateTime(value, timeZone) {
+  const timestamp = parsePlayerInstant(value);
+  if (!Number.isFinite(timestamp)) return "";
+  try {
+    const formatter = new Intl.DateTimeFormat(undefined, { ...utcOptions, timeZone, second: "2-digit" });
+    return `${formatter.format(timestamp)} · ${formatter.resolvedOptions().timeZone}`;
+  } catch {
+    return formatPlayerUtcDateTime(value, { seconds: true });
+  }
+}
