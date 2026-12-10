@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 88,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 211,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -2463,12 +2463,6 @@
         "file": "backend/supabase/functions/admin-api/gameProvisioningOperations.test.ts",
         "markers": [
           "legacy"
-        ]
-      },
-      {
-        "file": "backend/supabase/functions/admin-api/gameResourceReadModels.ts",
-        "markers": [
-          "legacystorerevenue"
         ]
       },
       {

@@ -80,7 +80,7 @@ function formatStoreReceiptCents(cents: bigint): string {
   return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
-function legacyStoreRevenue(cents: bigint | null | undefined): number | null {
+function revenueAsNumber(cents: bigint | null | undefined): number | null {
   if (cents == null || cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const number = Number(cents) / 100;
   return number.toFixed(2) === formatStoreReceiptCents(cents) ? number : null;
@@ -171,7 +171,7 @@ export async function loadStore(
       purchaseStats: {
         purchaseCount: complete ? usage?.purchaseCount ?? 0 : null,
         unitsSold: complete ? usage?.unitsSold ?? 0 : null,
-        revenue: complete && !usage ? 0 : legacyStoreRevenue(singleCurrency),
+        revenue: complete && !usage ? 0 : revenueAsNumber(singleCurrency),
         completedSystemUsage: {
           complete,
           currencyTotals,
