@@ -29,6 +29,7 @@ import {
   parseSeededQuote,
   parseSeededReceipt,
   publicRecord,
+  storeReceiptCompletionEvidence,
 } from "./playerStoreFundingPublicResponse.ts";
 
 const UUID_EXACT =
@@ -200,6 +201,7 @@ export class SupabasePlayerStoreFundingPublicRepository
     );
     return Object.freeze({
       ...projectPlayerStoreOfferReceipt(receipt, identity),
+      ...storeReceiptCompletionEvidence(row.completedAt, receipt.completedAt),
       contextDigest,
       fundingReceipt,
     });

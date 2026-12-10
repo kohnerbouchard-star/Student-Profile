@@ -1,5 +1,6 @@
 import { PlayerStorePublicError } from "../contracts/playerStorePublicContracts.ts";
 import { handlePlayerStorePublicRequest } from "./playerStorePublicHttpHandler.ts";
+import { EXACT_STORE_RECEIPT_ACCEPT } from "./playerStoreReceiptMedia.ts";
 import {
   ACCOUNT_KEY,
   assertEquals,
@@ -70,7 +71,7 @@ Deno.test("Player Store Business purchase and receipt read remain Buyer scoped",
     createPlayerStoreRequest("POST", "/players/me/store/offer-purchases", {
       quoteKey: QUOTE_KEY,
       idempotencyKey: "store.offer.purchase.12345678",
-    }),
+    }, { accept: EXACT_STORE_RECEIPT_ACCEPT }),
     { kind: "offerPurchases" },
     createPlayerStoreHandlerDependencies(
       repository,
@@ -83,6 +84,8 @@ Deno.test("Player Store Business purchase and receipt read remain Buyer scoped",
   assertEquals(purchaseResponse.status, 200);
   assertEquals(purchaseBody.receipt.receiptKey, OFFER_RECEIPT_KEY);
   assertEquals(purchaseBody.receipt.offerKey, OFFER_KEY);
+  assertEquals(purchaseBody.receipt.completedAt, "2026-07-19T02:01:01.000Z");
+  assertEquals(purchaseBody.receipt.completedAtExact, "2026-07-19T02:01:01.000456Z");
   assertEquals(purchaseBody.refreshRequired, true);
   assertEquals(fundingRepository.offerPurchaseInputs, [{
     gameSessionId: GAME_ID,
@@ -98,6 +101,8 @@ Deno.test("Player Store Business purchase and receipt read remain Buyer scoped",
     createPlayerStoreRequest(
       "GET",
       `/players/me/store/receipts/${OFFER_RECEIPT_KEY}`,
+      undefined,
+      { accept: EXACT_STORE_RECEIPT_ACCEPT },
     ),
     { kind: "offerReceipt", receiptKey: OFFER_RECEIPT_KEY },
     createPlayerStoreHandlerDependencies(
@@ -110,6 +115,8 @@ Deno.test("Player Store Business purchase and receipt read remain Buyer scoped",
 
   assertEquals(receiptResponse.status, 200);
   assertEquals(receiptBody.receipt.receiptKey, OFFER_RECEIPT_KEY);
+  assertEquals(receiptBody.receipt.completedAt, purchaseBody.receipt.completedAt);
+  assertEquals(receiptBody.receipt.completedAtExact, purchaseBody.receipt.completedAtExact);
   assertEquals(fundingRepository.receiptInputs, [{
     gameSessionId: GAME_ID,
     playerId: PLAYER_ID,
@@ -117,7 +124,7 @@ Deno.test("Player Store Business purchase and receipt read remain Buyer scoped",
   }]);
   assertNoUuid(receiptBody);
   assertNoInternalFields(receiptBody);
-  assertPrivateNoStore(receiptResponse);
+  assertPrivateNoStore(receiptResponse, { variesByAccept: true });
 });
 
 Deno.test("Player Store Business routes reject mixed authorities and malformed intent", async () => {

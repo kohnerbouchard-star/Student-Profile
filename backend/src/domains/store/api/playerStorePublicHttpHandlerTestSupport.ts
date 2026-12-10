@@ -250,6 +250,7 @@ export class CapturingFundingRepository
       sellerProceeds: 100,
       inventoryTransactionKey: INVENTORY_TRANSACTION_KEY,
       completedAt: "2026-07-19T02:01:01.000Z",
+      completedAtExact: "2026-07-19T02:01:01.000123Z",
       alreadyCompleted: false,
       contextDigest: CONTEXT_DIGEST,
       fundingReceipt: fundingReceipt("store.system-offer", QUOTE_KEY, "100.00"),
@@ -326,6 +327,7 @@ export class CapturingFundingRepository
       offerVersionAfter: 8,
       remainingListedQuantity: 2,
       completedAt: "2026-07-19T02:01:01.000Z",
+      completedAtExact: "2026-07-19T02:01:01.000456Z",
       alreadyCompleted,
       contextDigest: CONTEXT_DIGEST,
       fundingReceipt: fundingReceipt(
@@ -457,11 +459,13 @@ export function assertNoInternalFields(value: unknown): void {
   }
 }
 
-export function assertPrivateNoStore(response: Response): void {
+export function assertPrivateNoStore(response: Response, { variesByAccept = false } = {}): void {
   assertEquals(response.headers.get("cache-control"), "private, no-store");
   assertEquals(
     response.headers.get("vary"),
-    "authorization, x-player-session-token",
+    variesByAccept
+      ? "authorization, x-player-session-token, Accept"
+      : "authorization, x-player-session-token",
   );
 }
 

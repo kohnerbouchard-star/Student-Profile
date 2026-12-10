@@ -55,6 +55,7 @@ const SYSTEM_OFFER_RECEIPT_FIELDS = Object.freeze([
   "offerVersionAfter", "remainingSellerQuantity", "sellerProceeds",
   "completedAt", "alreadyCompleted", "contextDigest", "fundingReceipt",
 ]);
+const OPTIONAL_RECEIPT_FIELDS = Object.freeze(["completedAtExact"]);
 const RESET_QUOTE_CODES = new Set([
   "STORE_INSUFFICIENT_STOCK",
   "STORE_ITEM_NOT_AVAILABLE",
@@ -122,12 +123,23 @@ function record(value) {
   return value;
 }
 
-function exactPublicFields(value, fields) {
-  const keys = Object.keys(value).sort();
-  const expected = [...fields].sort();
-  if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) {
+function exactPublicFields(value, required, optional = []) {
+  const keys = Object.keys(value);
+  if (required.some((key) => !keys.includes(key)) ||
+    keys.some((key) => !required.includes(key) && !optional.includes(key))) {
     throw invalidStoreResponse();
   }
+}
+
+function validReceiptCompletion(receipt) {
+  const { completedAt, completedAtExact } = receipt;
+  if (typeof completedAt !== "string" || !Number.isFinite(Date.parse(completedAt)) ||
+    new Date(completedAt).toISOString() !== completedAt) return false;
+  return !Object.hasOwn(receipt, "completedAtExact") || (
+    typeof completedAtExact === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(completedAtExact) &&
+    `${completedAtExact.slice(0, -4)}Z` === completedAt
+  );
 }
 
 function exactMoney(value) {
@@ -203,7 +215,7 @@ export function validateBusinessOfferQuote(result, { item, offer, quantity, allo
 
 export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
   const receipt = record(storeReceiptFromOperation(result));
-  exactPublicFields(receipt, BUSINESS_RECEIPT_FIELDS);
+  exactPublicFields(receipt, BUSINESS_RECEIPT_FIELDS, OPTIONAL_RECEIPT_FIELDS);
   textMatches(receipt.receiptKey, "", PUBLIC.receipt);
   textMatches(receipt.quoteKey, quote.quoteKey, PUBLIC.quote);
   textMatches(receipt.offerKey, quote.offerKey, PUBLIC.offer);
@@ -225,9 +237,7 @@ export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
     receipt.offerVersionBefore !== quote.offerVersion ||
     receipt.offerVersionAfter !== receipt.offerVersionBefore + 1 ||
     !Number.isSafeInteger(receipt.remainingListedQuantity) || receipt.remainingListedQuantity < 0 ||
-    typeof receipt.completedAt !== "string" ||
-    !Number.isFinite(Date.parse(receipt.completedAt)) ||
-    new Date(receipt.completedAt).toISOString() !== receipt.completedAt ||
+    !validReceiptCompletion(receipt) ||
     typeof receipt.alreadyCompleted !== "boolean" ||
     offer.offerKey !== receipt.offerKey
   ) throw invalidStoreResponse();
@@ -240,7 +250,7 @@ export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
 
 export function validateImmutableBusinessOfferReceipt(result, { item, offer, quote, committedReceipt }) {
   const committed = record(committedReceipt);
-  exactPublicFields(committed, BUSINESS_RECEIPT_FIELDS);
+  exactPublicFields(committed, BUSINESS_RECEIPT_FIELDS, OPTIONAL_RECEIPT_FIELDS);
   const immutable = validateBusinessOfferReceipt(result, { item, offer, quote });
   for (const field of BUSINESS_RECEIPT_FIELDS) {
     if (field === "alreadyCompleted") continue;
@@ -251,8 +261,9 @@ export function validateImmutableBusinessOfferReceipt(result, { item, offer, quo
     if (immutable[field] !== committed[field]) throw invalidStoreResponse();
   }
   if (
-    immutable.alreadyCompleted !== committed.alreadyCompleted &&
-    !(committed.alreadyCompleted === false && immutable.alreadyCompleted === true)
+    (Object.hasOwn(committed, "completedAtExact") && immutable.completedAtExact !== committed.completedAtExact) ||
+    (immutable.alreadyCompleted !== committed.alreadyCompleted &&
+      !(committed.alreadyCompleted === false && immutable.alreadyCompleted === true))
   ) throw invalidStoreResponse();
   return immutable;
 }
@@ -301,7 +312,7 @@ export function validateSystemOfferQuote(result, { item, offer, quantity, alloca
 
 export function validateSystemOfferReceipt(result, { item, offer, quote }) {
   const receipt = record(storeReceiptFromOperation(result));
-  exactPublicFields(receipt, SYSTEM_OFFER_RECEIPT_FIELDS);
+  exactPublicFields(receipt, SYSTEM_OFFER_RECEIPT_FIELDS, OPTIONAL_RECEIPT_FIELDS);
   textMatches(receipt.quoteKey, quote.quoteKey, PUBLIC.quote);
   textMatches(receipt.offerKey, quote.offerKey, PUBLIC.offer);
   textMatches(receipt.sellerPartyKey, quote.sellerPartyKey, PUBLIC.party);
@@ -323,8 +334,7 @@ export function validateSystemOfferReceipt(result, { item, offer, quote }) {
     exactMoney(receipt.sellerProceeds) !== quote.finalTotalPrice ||
     !Number.isSafeInteger(receipt.inventoryQuantityOwned) || receipt.inventoryQuantityOwned < receipt.quantity ||
     receipt.currencyCode !== quote.currencyCode ||
-    typeof receipt.completedAt !== "string" || !Number.isFinite(Date.parse(receipt.completedAt)) ||
-    new Date(Date.parse(receipt.completedAt)).toISOString() !== receipt.completedAt ||
+    !validReceiptCompletion(receipt) ||
     typeof receipt.alreadyCompleted !== "boolean"
   ) throw invalidStoreResponse();
   const fundingReceipt = validateStoreFundingReceiptEvidence(receipt.fundingReceipt, {

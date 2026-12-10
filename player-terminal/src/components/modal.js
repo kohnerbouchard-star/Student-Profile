@@ -117,7 +117,7 @@ function renderStorePurchaseModal(modal) {
             <div><dt>QUANTITY</dt><dd>${escapeHtml(receipt.quantity ?? "Unavailable")}</dd></div>
             <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(unitPrice, receipt.currencyCode))}</dd></div>
             <div><dt>TOTAL PAID</dt><dd>${escapeHtml(formatStoreMoney(total, receipt.currencyCode))}</dd></div>
-            <div><dt>COMPLETED</dt><dd>${storeCompletion(receipt.completedAt)}</dd></div>
+            <div><dt>COMPLETED</dt><dd>${storeCompletion(receipt.completedAtExact ?? receipt.completedAt)}</dd></div>
             <div><dt>RECEIPT KEY</dt><dd><code>${escapeHtml(receipt.receiptKey || "Recorded")}</code></dd></div>
             <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(receipt.quoteKey || quote.quoteKey || "—")}</code></dd></div>
             ${receipt.offerKey ? `<div><dt>OFFER KEY</dt><dd><code>${escapeHtml(receipt.offerKey)}</code></dd></div>` : ""}

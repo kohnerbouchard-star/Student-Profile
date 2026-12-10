@@ -6,6 +6,7 @@ const BUSINESS_RECEIPT_KEY = "spr_22222222222222222222222222222222";
 const BUSINESS_NAME = "Crescent Dynamics";
 const NPC_OFFER_KEY = "sof_33333333333333333333333333333333";
 const RECEIPT_COMPLETED_AT = "2026-11-01T05:30:00.123Z";
+const RECEIPT_COMPLETED_AT_EXACT = "2026-11-01T05:30:00.123456Z";
 
 test.use({ locale: "en-US", timezoneId: "America/Los_Angeles" });
 
@@ -288,6 +289,17 @@ test.beforeEach(async ({ page }) => {
 
 test("explicit Business offer completes once with keyboard-only modal operation", async ({ page }) => {
   await openStore(page);
+  await page.evaluate(async () => {
+    const { PreviewTransport } = await import("/src/api/preview-transport.js");
+    const request = PreviewTransport.prototype.request;
+    const settlementGate = new Promise((release) => {
+      globalThis.releaseStoreKeyboardSettlement = release;
+    });
+    PreviewTransport.prototype.request = async function controlledSettlement(context) {
+      if (context.endpointKey === "storeOfferPurchase") await settlementGate;
+      return request.call(this, context);
+    };
+  });
 
   const product = page.locator(".player-terminal-store-card", { hasText: "Market Lens" });
   await expect(product).toHaveCount(1);
@@ -398,12 +410,14 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await page.keyboard.press("Shift+Tab");
   await expectFocused(dialog);
 
+  await page.evaluate(() => globalThis.releaseStoreKeyboardSettlement());
   dialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(dialog).toContainText("PURCHASE RECEIPT");
   await expect(dialog).toContainText("COMPLETED");
   await expect(dialog).toContainText(BUSINESS_NAME);
   await expect(dialog).toContainText("QUANTITY2");
   await expect(dialog).toContainText("TOTAL PAIDELD 4,560");
+  await expect(dialog.locator("time")).toHaveAttribute("datetime", /\.\d{3}Z$/u);
   await expect(dialog).toContainText(BUSINESS_RECEIPT_KEY);
   await expect(dialog).toContainText(BUSINESS_QUOTE_KEY);
   await expect(dialog).toContainText(BUSINESS_OFFER_KEY);
@@ -460,7 +474,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
 
 test("NPC seller uses the same offer-bound funded Store checkout", async ({ page }) => {
   await openStore(page);
-  await page.evaluate(async () => {
+  await page.evaluate(async ({ completedAt, completedAtExact }) => {
     const { PreviewTransport } = await import("/src/api/preview-transport.js");
     const request = PreviewTransport.prototype.request;
     globalThis.__npcStoreFundingAudit = [];
@@ -471,9 +485,11 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
           payload: structuredClone(context.payload),
         });
       }
-      return request.call(this, context);
+      const result = await request.call(this, context);
+      if (context.endpointKey === "storePurchase") Object.assign(result.receipt, { completedAt, completedAtExact });
+      return result;
     };
-  });
+  }, { completedAt: RECEIPT_COMPLETED_AT, completedAtExact: RECEIPT_COMPLETED_AT_EXACT });
 
   const product = page.locator(".player-terminal-store-card", { hasText: "Market Lens" });
   const npcRow = product.locator(`[data-player-store-offer-row="${NPC_OFFER_KEY}"]`);
@@ -510,6 +526,8 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
   await expect(dialog).toContainText("PURCHASE RECEIPT");
   await expect(dialog).toContainText("Crescent Exchange");
   await expect(dialog).toContainText("UNIT PRICEELD 2,200");
+  await expect(dialog.locator("time")).toHaveAttribute("datetime", RECEIPT_COMPLETED_AT_EXACT);
+  await expect(dialog.locator("time")).toHaveAttribute("title", RECEIPT_COMPLETED_AT_EXACT);
   await expect(dialog).toContainText("SELLER STOCK LEFT1");
   await expect(dialog).toContainText(NPC_OFFER_KEY);
   await expect(dialog).toContainText(`itx_${"1".repeat(32)}`);
@@ -522,11 +540,11 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
   await expect(npcRow).toContainText("1 available");
 });
 
-test("Store preserves the quoted fractional unit, settled currency and received completion time", async ({ page, isMobile }, testInfo) => {
+test("Store preserves the quoted fractional unit, settled currency and exact completion time", async ({ page, isMobile }, testInfo) => {
   const viewport = isMobile ? { width: 320, height: 568 } : { width: 1024, height: 540 };
   await page.setViewportSize(viewport);
   await openStore(page);
-  await page.evaluate(async ({ offerKey, completedAt }) => {
+  await page.evaluate(async ({ offerKey, completedAt, completedAtExact }) => {
     const { PreviewTransport } = await import("/src/api/preview-transport.js");
     const request = PreviewTransport.prototype.request;
     let fixtureApplied = false;
@@ -544,12 +562,12 @@ test("Store preserves the quoted fractional unit, settled currency and received 
         globalThis.storeReceiptCalls.push({ endpoint: context.endpointKey, payload: context.payload });
       }
       if (context.endpointKey === "storeOfferPurchase" || context.endpointKey === "storeOfferReceipt") {
-        result.receipt.completedAt = completedAt;
+        Object.assign(result.receipt, { completedAt, completedAtExact });
       }
       return result;
     };
     await globalThis.Econovaria.playerTerminal.refreshResources(["store"]);
-  }, { offerKey: BUSINESS_OFFER_KEY, completedAt: RECEIPT_COMPLETED_AT });
+  }, { offerKey: BUSINESS_OFFER_KEY, completedAt: RECEIPT_COMPLETED_AT, completedAtExact: RECEIPT_COMPLETED_AT_EXACT });
 
   const offer = page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`);
   await expect(offer).toHaveAccessibleName(/ELD 0\.0025 per unit/u);
@@ -568,8 +586,8 @@ test("Store preserves the quoted fractional unit, settled currency and received 
   await expect(receipt).toContainText("UNIT PRICEELD 0.0025");
   await expect(receipt).toContainText("TOTAL PAIDELD 0.01");
   await expect(completed).toHaveText(/05:30:00.*UTC$/u);
-  await expect(completed).toHaveAttribute("datetime", RECEIPT_COMPLETED_AT);
-  await expect(completed).toHaveAttribute("title", RECEIPT_COMPLETED_AT);
+  await expect(completed).toHaveAttribute("datetime", RECEIPT_COMPLETED_AT_EXACT);
+  await expect(completed).toHaveAttribute("title", RECEIPT_COMPLETED_AT_EXACT);
   await expect(receipt).toHaveAttribute("aria-busy", "false");
   await expect(receipt.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
   await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });

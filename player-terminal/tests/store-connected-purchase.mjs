@@ -15,6 +15,8 @@ const SOURCE_ACCOUNT_KEY = `bac_${"a".repeat(32)}`;
 const TARGET_ACCOUNT_KEY = `bac_${"b".repeat(32)}`;
 const SEEDED_CONTEXT_DIGEST = "1".repeat(64);
 const BUSINESS_CONTEXT_DIGEST = "3".repeat(64);
+const EXACT_RECEIPT_ACCEPT = "application/vnd.econovaria.store-receipt-exact-time+json, application/json";
+const EXACT_COMPLETED_AT = "2026-08-25T01:00:30.000123Z";
 const ALLOCATIONS = Object.freeze([{ sourceAccountKey: SOURCE_ACCOUNT_KEY, targetAmount: null }]);
 let purchased = false;
 const calls = [];
@@ -325,6 +327,7 @@ const purchase = await api.execute("storePurchase", {
   quoteKey,
 });
 assert.equal(purchase.result.receipt.receiptKey, receiptKey);
+assert.equal(Object.hasOwn(purchase.result.receipt, "completedAtExact"), false, "The current browser accepts an older API's receipt.");
 assert.deepEqual(purchase.invalidatedResources, ["dashboard", "store", "inventory", "banking", "bankingFx"]);
 
 const refreshed = await api.refreshResources(["store", "inventory"]);
@@ -344,11 +347,13 @@ assert.deepEqual(quoteRequest.payload, {
   idempotencyKey: quoteRequest.payload.idempotencyKey,
 });
 assert.equal(quoteRequest.headers["x-econovaria-csrf-token"], CSRF_TOKEN);
+assert.equal(quoteRequest.headers.accept, undefined);
 
 const purchaseRequest = calls.find((request) => request.endpointKey === "storePurchase");
 assert.equal(purchaseRequest.path, "/players/me/store/purchases");
 assert.equal(purchaseRequest.payload.quoteKey, quoteKey);
 assert.equal(purchaseRequest.headers.apikey, PUBLISHABLE_KEY);
+assert.equal(purchaseRequest.headers.accept, EXACT_RECEIPT_ACCEPT);
 assert.equal(purchaseRequest.headers["x-econovaria-device-id"], DEVICE_ID);
 assert.equal(purchaseRequest.headers["x-econovaria-csrf-token"], CSRF_TOKEN);
 assert.equal(purchaseRequest.headers["x-player-session-token"], undefined);
@@ -431,6 +436,7 @@ const businessApiCall = createStudentProfileApiCall({
         idempotencyKey: request.payload.idempotencyKey
       });
       assert.match(request.payload.idempotencyKey, /^ptr_storeOfferPurchase_/);
+      assert.equal(request.headers.accept, EXACT_RECEIPT_ACCEPT);
       return { ok: true, receipt: {
         receiptKey: OFFER_RECEIPT_KEY, quoteKey: OFFER_QUOTE_KEY, offerKey: OFFER_KEY,
         businessKey: BUSINESS_KEY, businessName: "Northstar Optics", sellerPartyKey: SELLER_PARTY_KEY,
@@ -439,11 +445,13 @@ const businessApiCall = createStudentProfileApiCall({
         quantity: 2, unitPrice: 48, totalPrice: 96, sellerProceeds: 96,
         currencyCode: "NRC", offerVersionBefore: 3, offerVersionAfter: 4,
         remainingListedQuantity: 1, completedAt: "2026-08-25T01:00:30.000Z",
+        completedAtExact: EXACT_COMPLETED_AT,
         alreadyCompleted: false, contextDigest: BUSINESS_CONTEXT_DIGEST,
         fundingReceipt: businessFundingReceipt,
       }, refreshRequired: true };
     }
     if (request.path === `/players/me/store/receipts/${OFFER_RECEIPT_KEY}`) {
+      assert.equal(request.headers.accept, EXACT_RECEIPT_ACCEPT);
       return { ok: true, receipt: {
         receiptKey: OFFER_RECEIPT_KEY, quoteKey: OFFER_QUOTE_KEY, offerKey: OFFER_KEY,
         businessKey: BUSINESS_KEY, businessName: "Northstar Optics", sellerPartyKey: SELLER_PARTY_KEY,
@@ -452,6 +460,7 @@ const businessApiCall = createStudentProfileApiCall({
         quantity: 2, unitPrice: 48, totalPrice: 96, sellerProceeds: 96,
         currencyCode: "NRC", offerVersionBefore: 3, offerVersionAfter: 4,
         remainingListedQuantity: 1, completedAt: "2026-08-25T01:00:30.000Z",
+        completedAtExact: EXACT_COMPLETED_AT,
         alreadyCompleted: true, contextDigest: BUSINESS_CONTEXT_DIGEST,
         fundingReceipt: businessFundingReceipt,
       } };
@@ -499,6 +508,7 @@ const offerPurchase = await businessApi.execute("storeOfferPurchase", {
   totalPrice: 1
 });
 assert.equal(offerPurchase.result.receipt.receiptKey, OFFER_RECEIPT_KEY);
+assert.equal(offerPurchase.result.receipt.completedAtExact, EXACT_COMPLETED_AT);
 assert.deepEqual(offerPurchase.invalidatedResources, ["dashboard", "store", "inventory", "banking", "bankingFx"]);
 assert.equal(offerPurchase.idempotencyKey.startsWith("ptr_storeOfferPurchase_"), true);
 
@@ -508,6 +518,7 @@ const immutableReceipt = await businessApi.request("storeOfferReceipt", {
 });
 assert.equal(immutableReceipt.receipt.receiptKey, OFFER_RECEIPT_KEY);
 assert.equal(immutableReceipt.receipt.alreadyCompleted, true);
+assert.equal(immutableReceipt.receipt.completedAtExact, EXACT_COMPLETED_AT);
 
 for (const endpointKey of ["storeOfferQuote", "storeOfferPurchase"]) {
   const request = businessCalls.find((call) => call.endpointKey === endpointKey);

@@ -1,4 +1,5 @@
 import { handlePlayerStorePublicRequest } from "./playerStorePublicHttpHandler.ts";
+import { EXACT_STORE_RECEIPT_ACCEPT } from "./playerStoreReceiptMedia.ts";
 import {
   playerStoreRouteRateLimitKey,
   readPlayerStorePublicRoutePath,
@@ -159,7 +160,7 @@ Deno.test("Player Store purchase uses session scope and returns public receipt",
     createPlayerStoreRequest("POST", "/players/me/store/purchases", {
       quoteKey: QUOTE_KEY,
       idempotencyKey: "store.test.12345678",
-    }),
+    }, { accept: EXACT_STORE_RECEIPT_ACCEPT }),
     { kind: "purchases" },
     createPlayerStoreHandlerDependencies(
       repository,
@@ -172,6 +173,8 @@ Deno.test("Player Store purchase uses session scope and returns public receipt",
   assertEquals(response.status, 200);
   assertEquals(body.receipt.receiptKey, RECEIPT_KEY);
   assertEquals(body.receipt.itemKey, "field_permit");
+  assertEquals(body.receipt.completedAt, "2026-07-19T02:01:01.000Z");
+  assertEquals(body.receipt.completedAtExact, "2026-07-19T02:01:01.000123Z");
   assertEquals(body.refreshRequired, true);
   assertEquals(fundingRepository.seededPurchaseInputs[0], {
     gameSessionId: GAME_ID,

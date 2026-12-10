@@ -97,6 +97,7 @@ export type PlayerStoreSeededFundingQuoteDto = PlayerStorePublicQuoteDto & {
 };
 
 export type PlayerStoreSeededFundingReceiptDto = PlayerStorePublicReceiptDto & {
+  readonly completedAtExact?: string;
   readonly offerKey: string;
   readonly sellerKind: "seeded" | "npc";
   readonly sellerPartyKey: string;
@@ -120,6 +121,7 @@ export type PlayerStoreBusinessFundingQuoteDto =
 export type PlayerStoreBusinessFundingReceiptDto =
   & PlayerStoreOfferPublicReceiptDto
   & {
+    readonly completedAtExact?: string;
     readonly contextDigest: string;
     readonly fundingReceipt: PlayerStoreFundingReceiptDto;
   };

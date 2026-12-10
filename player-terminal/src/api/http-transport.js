@@ -1,5 +1,6 @@
 import { ApiRequestError, normalizeApiError, playerSafeErrorMessage } from "./errors.js";
 import { parseRetryAfter } from "./request-context.js";
+import { storeReceiptAccept } from "../features/store/store-receipt-media.js";
 
 const DEVICE_STORAGE_KEY = "econovaria.device.v1";
 const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -61,7 +62,7 @@ export class HttpTransport {
 
     const normalizedMethod = String(method || "GET").toUpperCase();
     const headers = {
-      Accept: "application/json",
+      Accept: storeReceiptAccept(endpointKey, normalizedMethod) ?? "application/json",
       "x-request-id": requestId,
       "x-econovaria-device-id": deviceId(this.config)
     };

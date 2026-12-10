@@ -103,6 +103,7 @@ export function parseSeededReceipt(
   );
   const offerVersionBefore = boundedInteger(row.offerVersionBefore, 1);
   const offerVersionAfter = boundedInteger(row.offerVersionAfter, 1);
+  const completedAt = isoTimestamp(row.completedAt);
   if (
     (sellerKind === "seeded" && offerVersionAfter !== offerVersionBefore) ||
     (sellerKind === "npc" && offerVersionAfter !== offerVersionBefore + 1)
@@ -129,7 +130,8 @@ export function parseSeededReceipt(
       row.inventoryTransactionKey,
       INVENTORY_TRANSACTION_KEY,
     ),
-    completedAt: isoTimestamp(row.completedAt),
+    completedAt,
+    ...storeReceiptCompletionEvidence(row.completedAt, completedAt),
     alreadyCompleted: booleanValue(row.alreadyCompleted),
     contextDigest: publicKey(row.contextDigest, SHA256_DIGEST),
     fundingReceipt,
@@ -443,6 +445,20 @@ function boundedInteger(
 function booleanValue(value: unknown): boolean {
   if (typeof value !== "boolean") throw invalidPublicResponse();
   return value;
+}
+
+// PostgreSQL emits a zoned timestamp with up to six fractional digits. Date
+// supplies the UTC conversion and millisecond field. Retain the remaining digits.
+export function storeReceiptCompletionEvidence(
+  value: unknown,
+  completedAt: string,
+): { readonly completedAtExact?: string } {
+  const match = typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,3}(\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u
+      .exec(value);
+  return match
+    ? { completedAtExact: `${completedAt.slice(0, -1)}${(match[1] ?? "").padEnd(3, "0")}Z` }
+    : {};
 }
 
 function isoTimestamp(value: unknown): string {

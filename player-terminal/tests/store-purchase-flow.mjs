@@ -289,10 +289,18 @@ assert.equal(
   ).inventoryTransactionKey,
   npcReceiptPayload.inventoryTransactionKey,
 );
+const exactCompletion = "2026-08-25T01:00:30.000123Z";
+assert.equal(validateSystemOfferReceipt(
+  { receipt: { ...npcReceiptPayload, completedAtExact: exactCompletion, alreadyCompleted: true } },
+  { item: canonicalItem, offer: npcOffer, quote: npcQuote },
+).completedAtExact, exactCompletion);
 for (const invalidSystemEvidence of [
   { ...npcReceiptPayload, contextDigest: "5".repeat(64) },
   { ...npcReceiptPayload, inventoryTransactionKey: "itx_invalid" },
   { ...npcReceiptPayload, offerVersionAfter: npcQuote.offerVersion },
+  { ...npcReceiptPayload, completedAtExact: null },
+  { ...npcReceiptPayload, completedAtExact: "2026-08-25T01:00:30.001123Z" },
+  { ...npcReceiptPayload, completedAtExact: "2026-08-25T01:00:30.000123+00:00" },
 ]) {
   assert.throws(
     () => validateSystemOfferReceipt(
@@ -430,6 +438,29 @@ const rereadBusinessReceipt = validateImmutableBusinessOfferReceipt(
 );
 assert.equal(rereadBusinessReceipt.receiptKey, committedBusinessReceipt.receiptKey);
 assert.equal(rereadBusinessReceipt.alreadyCompleted, true, "An immutable receipt reread may report the committed operation as already completed.");
+const exactBusinessReceipt = { ...committedBusinessReceipt, completedAtExact: exactCompletion };
+const receiptContext = { item: canonicalItem, offer: businessOffer, quote: businessQuote };
+assert.equal(validateImmutableBusinessOfferReceipt(
+  { receipt: { ...exactBusinessReceipt, alreadyCompleted: true } },
+  { ...receiptContext, committedReceipt: exactBusinessReceipt },
+).completedAtExact, exactCompletion);
+assert.equal(validateImmutableBusinessOfferReceipt(
+  { receipt: { ...exactBusinessReceipt, alreadyCompleted: true } },
+  { ...receiptContext, committedReceipt: committedBusinessReceipt },
+).completedAtExact, exactCompletion);
+for (const invalidReread of [
+  committedBusinessReceipt,
+  { ...exactBusinessReceipt, completedAtExact: "2026-08-25T01:00:30.000124Z" },
+]) {
+  assert.throws(
+    () => validateImmutableBusinessOfferReceipt(
+      { receipt: { ...invalidReread, alreadyCompleted: true } },
+      { ...receiptContext, committedReceipt: exactBusinessReceipt },
+    ),
+    (error) => error.code === "INVALID_RESPONSE",
+    "A receipt reread must retain a known committed instant even within the same millisecond.",
+  );
+}
 for (const invalidReceipt of [
   { ...committedBusinessReceipt, unitPrice: "50" },
   { ...committedBusinessReceipt, totalPrice: 100.00001 },

@@ -9,6 +9,7 @@ import { createEmptyReadModels } from "../data/empty-read-models.js";
 import { normalizePlayerContracts } from "../features/contracts/contract-read-model.js";
 import { normalizePlayerInventory } from "../features/inventory/inventory-read-model.js";
 import { normalizePlayerMarketplace } from "../features/marketplace/marketplace-read-model.js";
+import { storeReceiptAccept } from "../features/store/store-receipt-media.js";
 import {
   normalizeBankingFxHistory,
   normalizeBankingFxOrders,
@@ -95,8 +96,11 @@ export function headersFor(context) {
     "x-econovaria-device-id": deviceId(context.config),
     "x-request-id": String(context.requestId || "")
   };
+  const method = String(context.method || "GET").toUpperCase();
+  const accept = storeReceiptAccept(context.endpointKey, method);
+  if (accept) headers.accept = accept;
   if (publishableKey) headers.apikey = publishableKey;
-  if (!["GET", "HEAD"].includes(String(context.method || "GET").toUpperCase())) {
+  if (!["GET", "HEAD"].includes(method)) {
     const csrfToken = String(context.session?.csrfToken || context.config?.csrfToken || "");
     if (!CSRF_PATTERN.test(csrfToken)) {
       throw new ApiRequestError("Your Player session has expired. Reconnect through the Econovaria sign-in screen.", {

@@ -302,6 +302,44 @@ export function settlementResult(replayed: boolean) {
   };
 }
 
+export function fundingReceiptPayload(
+  seller: "system" | "business",
+  code: string,
+  amount: string,
+  quoteKey: string,
+) {
+  return {
+    receipt_key: `pfr_${"1".repeat(32)}`,
+    quote_key: `pfq_${"1".repeat(32)}`,
+    bank_transaction_key: `btx_${"1".repeat(32)}`,
+    target_account_key: `bac_${"2".repeat(32)}`,
+    funding_context_kind: `store.${seller}-offer`,
+    funding_context_key: quoteKey,
+    target_currency_code: code,
+    target_minor_unit: 2,
+    target_amount: amount,
+    target_reserve_draw_amount: "0.00",
+    source_domain: "store",
+    source_action: `${seller}_offer_purchase_funding`,
+    created_at: "2026-11-01T05:30:01.654321+00:00",
+    lines: [{
+      line_number: 1,
+      source_account_key: `bac_${"1".repeat(32)}`,
+      source_currency_code: code,
+      source_minor_unit: 2,
+      target_currency_code: code,
+      target_minor_unit: 2,
+      target_contribution: amount,
+      source_debit: amount,
+      reference_rate: "1",
+      customer_rate: "1",
+      effective_rate: "1",
+      spread_rate: "0",
+      requires_fx: false,
+    }],
+  };
+}
+
 export function receiptRow() {
   return {
     public_key: RECEIPT_KEY,

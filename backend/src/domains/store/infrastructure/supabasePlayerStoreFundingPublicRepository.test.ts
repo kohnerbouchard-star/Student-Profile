@@ -6,7 +6,9 @@ import {
   businessIdentity,
   captureError,
   FakeClient,
+  fundingReceiptPayload,
   quoteResult,
+  settlementResult,
 } from "./supabasePlayerStoreOfferPublicRepositoryTestFixtures.ts";
 import { PlayerStorePublicError } from "../contracts/playerStorePublicContracts.ts";
 import { SupabasePlayerStoreFundingPublicRepository } from "./supabasePlayerStoreFundingPublicRepository.ts";
@@ -20,6 +22,9 @@ const PLAYER_ID = "22222222-2222-4222-8222-222222222222";
 const ACCOUNT_KEY = "bac_11111111111111111111111111111111";
 const QUOTE_KEY = "quote_11111111111111111111111111111111";
 const OFFER_KEY = "sof_11111111111111111111111111111111";
+const COMPLETED_AT = "2026-11-01T01:30:00.123456-04:00";
+const COMPLETED_AT_EXACT = "2026-11-01T05:30:00.123456Z";
+const COMPLETED_AT_MILLISECONDS = "2026-11-01T05:30:00.123Z";
 
 Deno.test("funded Store repository preserves ordered final-null intent and omits caller pricing time", async () => {
   const client = new CapturingRpcClient(seededQuotePayload());
@@ -146,6 +151,87 @@ Deno.test("funded Store settlement RPCs accept quote and idempotency intent only
       p_receipt_key: "spr_11111111111111111111111111111111",
     },
   }]);
+});
+
+Deno.test("System Store fresh and replay preserve the persisted completion alongside the millisecond field", async () => {
+  const base = seededQuotePayload();
+  for (const alreadyCompleted of [false, true]) {
+    const payload = {
+      receiptKey: `receipt_${"1".repeat(32)}`,
+      quoteKey: base.quoteKey,
+      itemKey: base.itemKey,
+      itemName: base.itemName,
+      quantity: base.quantity,
+      finalUnitPrice: base.finalUnitPrice,
+      finalTotalPrice: base.finalTotalPrice,
+      currencyCode: base.currencyCode,
+      inventoryQuantityOwned: base.quantity,
+      offerKey: base.offerKey,
+      sellerKind: base.sellerKind,
+      sellerPartyKey: base.sellerPartyKey,
+      sellerName: base.sellerName,
+      offerVersionBefore: base.offerVersion,
+      offerVersionAfter: base.offerVersion,
+      remainingSellerQuantity: 8,
+      sellerProceeds: base.finalTotalPrice,
+      inventoryTransactionKey: `itx_${"1".repeat(32)}`,
+      completedAt: COMPLETED_AT,
+      alreadyCompleted,
+      contextDigest: base.contextDigest,
+      fundingReceipt: fundingReceiptPayload("system", base.currencyCode, "100.00", base.quoteKey),
+    };
+    const repository = new SupabasePlayerStoreFundingPublicRepository(
+      new CapturingRpcClient(payload) as never,
+    );
+    const receipt = await repository.settleSystemOfferPurchase({
+      gameSessionId: GAME_ID,
+      playerId: PLAYER_ID,
+      quoteKey: QUOTE_KEY,
+      idempotencyKey: "store.seeded.exact.12345678",
+    });
+    assertEquals(receipt.completedAt, COMPLETED_AT_MILLISECONDS);
+    assertEquals(receipt.completedAtExact, COMPLETED_AT_EXACT);
+    assertEquals(receipt.alreadyCompleted, alreadyCompleted);
+    assertEquals(receipt.fundingReceipt.createdAt, "2026-11-01T05:30:01.654Z");
+    assertPrivateFieldsAbsent(receipt);
+  }
+});
+
+Deno.test("Business Store fresh, command replay, and Buyer receipt read preserve one persisted instant", async () => {
+  const fresh = {
+    ...settlementResult(false),
+    completedAt: COMPLETED_AT,
+    contextDigest: "c".repeat(64),
+    fundingReceipt: fundingReceiptPayload("business", "ECO", "10.00", QUOTE_KEY),
+  };
+  const replay = { ...fresh, replayed: true };
+  const command = {
+    gameSessionId: GAME_ID,
+    playerId: PLAYER_ID,
+    quoteKey: fresh.quoteKey,
+    idempotencyKey: "store.offer.exact.12345678",
+  };
+  for (const raw of [fresh, replay]) {
+    const client = new FakeClient({
+      rpc: {
+        settle_business_store_offer_funding_v2: raw,
+        read_business_store_offer_funding_receipt_v1: replay,
+      },
+      identities: [businessIdentity()],
+    });
+    const repository = new SupabasePlayerStoreFundingPublicRepository(client as never);
+    const result = await repository.settleBusinessOfferPurchase(command);
+    const reread = await repository.readBusinessOfferReceipt({
+      gameSessionId: GAME_ID,
+      playerId: PLAYER_ID,
+      receiptKey: raw.receiptKey,
+    });
+    assertEquals(result.completedAt, COMPLETED_AT_MILLISECONDS);
+    assertEquals(result.completedAtExact, COMPLETED_AT_EXACT);
+    assertEquals(result.alreadyCompleted, raw.replayed);
+    assertEquals(reread, { ...result, alreadyCompleted: true });
+    assertPrivateFieldsAbsent(reread);
+  }
 });
 
 // SQL caps funded Business quotes at the next FX fixing, rather than requiring

@@ -73,6 +73,7 @@ export function projectPlayerStoreSeededFundingQuote(
 
 export function projectPlayerStoreSeededFundingReceipt(
   receipt: PlayerStoreSeededFundingReceiptDto,
+  includeExactCompletion: boolean,
 ): PlayerStoreSeededFundingReceiptDto {
   return {
     receiptKey: receipt.receiptKey,
@@ -94,6 +95,9 @@ export function projectPlayerStoreSeededFundingReceipt(
     sellerProceeds: receipt.sellerProceeds,
     inventoryTransactionKey: receipt.inventoryTransactionKey,
     completedAt: receipt.completedAt,
+    ...(includeExactCompletion && receipt.completedAtExact !== undefined
+      ? { completedAtExact: receipt.completedAtExact }
+      : {}),
     alreadyCompleted: receipt.alreadyCompleted,
     contextDigest: receipt.contextDigest,
     fundingReceipt: projectFundingReceipt(receipt.fundingReceipt),
@@ -112,9 +116,13 @@ export function projectPlayerStoreBusinessFundingQuote(
 
 export function projectPlayerStoreBusinessFundingReceipt(
   receipt: PlayerStoreBusinessFundingReceiptDto,
+  includeExactCompletion: boolean,
 ): PlayerStoreBusinessFundingReceiptDto {
   return {
     ...projectPlayerStorePublicOfferReceipt(receipt),
+    ...(includeExactCompletion && receipt.completedAtExact !== undefined
+      ? { completedAtExact: receipt.completedAtExact }
+      : {}),
     contextDigest: receipt.contextDigest,
     fundingReceipt: projectFundingReceipt(receipt.fundingReceipt),
   };
@@ -177,10 +185,12 @@ export function projectPlayerStorePublicOfferReceipt(
 export function playerStorePrivateJsonResponse<T>(
   status: number,
   body: T,
+  { variesByAccept = false } = {},
 ): Response {
   const response = jsonResponse<T>(status, body);
   response.headers.set("cache-control", "private, no-store");
   response.headers.set("vary", "authorization, x-player-session-token");
+  if (variesByAccept) response.headers.append("vary", "Accept");
   return response;
 }
 

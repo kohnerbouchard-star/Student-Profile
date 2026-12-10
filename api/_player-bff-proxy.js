@@ -9,6 +9,9 @@ const MAX_RETRY_MARKER_BYTES = 8_192;
 const SAFE_VALUE_PATTERN = /^[^\r\n\u0000]{0,8192}$/u;
 const COOKIE_ENVELOPE_PATTERN = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{24,3000}$/u;
 const IMF_FIXDATE_PATTERN = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/u;
+const EXACT_RECEIPT_MEDIA_TYPE = "application/vnd.econovaria.store-receipt-exact-time+json";
+const EXACT_STORE_RECEIPT_ACCEPT = `${EXACT_RECEIPT_MEDIA_TYPE}, application/json`;
+const STORE_RECEIPT_PATH = /^\/players\/me\/store\/receipts\/spr_[0-9a-f]{32}$/u;
 const TRANSIENT_WORKER_PATTERNS = Object.freeze([
   /WorkerAlreadyRetired/iu,
   /worker has already retired/iu,
@@ -34,6 +37,11 @@ async function proxyPlayerBff(request, response, options) {
       "invalid_proxy_path",
       "Player proxy path is invalid."
     ));
+    const method = String(request.method || "GET").toUpperCase();
+    const negotiatesReceipt = options.proxyPlayer && (
+      (method === "POST" && (path === "/players/me/store/purchases" || path === "/players/me/store/offer-purchases")) ||
+      (method === "GET" && STORE_RECEIPT_PATH.test(path))
+    );
 
     const body = readBody(request);
     if (!body.ok) return sendJson(response, 413, errorBody(
@@ -58,13 +66,17 @@ async function proxyPlayerBff(request, response, options) {
       const value = safeHeaderValue(request.headers?.[source]);
       if (value) headers.set(target, value);
     }
+    const accept = safeHeaderValue(request.headers?.accept).trim().toLowerCase();
+    if (negotiatesReceipt && (accept === EXACT_RECEIPT_MEDIA_TYPE || accept === EXACT_STORE_RECEIPT_ACCEPT)) {
+      headers.set("Accept", EXACT_STORE_RECEIPT_ACCEPT);
+    }
 
     const targetPath = options.proxyPlayer
       ? `/functions/v1/player-web-session-api/proxy${path}`
       : `/functions/v1/player-web-session-api${path}`;
     const search = filteredSearch(request.url);
     const upstream = await fetch(`${config.supabaseUrl}${targetPath}${search}`, {
-      method: String(request.method || "GET").toUpperCase(),
+      method,
       headers,
       body: body.value,
       cache: "no-store",
@@ -80,6 +92,7 @@ async function proxyPlayerBff(request, response, options) {
 
     response.statusCode = upstream.status;
     securityHeaders(response);
+    if (negotiatesReceipt) response.setHeader("Vary", "Accept");
     response.setHeader(
       "Content-Type",
       normalizedContentType(upstream.headers.get("content-type"))

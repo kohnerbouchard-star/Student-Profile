@@ -1,4 +1,10 @@
 import { recoverRetiredPlayerRead } from "./retiredWorkerReadRecovery.ts";
+import { readPlayerStorePublicRoutePath } from "../../../src/domains/store/api/playerStorePublicRoutePaths.ts";
+import {
+  acceptsExactStoreReceipt,
+  EXACT_STORE_RECEIPT_ACCEPT,
+  isStoreReceiptResponse,
+} from "../../../src/domains/store/api/playerStoreReceiptMedia.ts";
 import {
   constantTimePlayerTextEqual,
   createWebPlayerSessionPayload,
@@ -292,6 +298,10 @@ export async function handleProxy(
     Boolean(bodyResult.body),
     resolved.payload.sessionToken,
   );
+  const negotiatesReceipt = isStoreReceiptResponse(readPlayerStorePublicRoutePath(suffix), request.method);
+  if (negotiatesReceipt && acceptsExactStoreReceipt(request)) {
+    headers.set("Accept", EXACT_STORE_RECEIPT_ACCEPT);
+  }
   const recovered = await recoverRetiredPlayerRead(request.method, async () => {
     const upstream = await fetch(
       `${supabaseUrl}/functions/v1/player-api${suffix}${new URL(request.url).search}`,
@@ -332,5 +342,7 @@ export async function handleProxy(
       ),
     );
   }
-  return forwardResponse(request, upstream, responseBody.body);
+  const response = forwardResponse(request, upstream, responseBody.body);
+  if (negotiatesReceipt) response.headers.append("vary", "Accept");
+  return response;
 }

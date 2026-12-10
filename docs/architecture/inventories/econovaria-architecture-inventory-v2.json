@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1698,
+    "sourceFiles": 1701,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 88,
@@ -378,7 +378,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 56,
+      "sourceFiles": 57,
       "publicBoundaryFiles": [
         "backend/src/domains/store/index.ts"
       ]
