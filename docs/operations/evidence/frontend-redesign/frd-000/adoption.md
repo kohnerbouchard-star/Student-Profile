@@ -63,3 +63,7 @@ The redesign carries #1122's original implementation `d0bfd8221dd6a9f9d430933f7c
 The redesign also carries the #1118 Admin frontend and backend owners as `e3f1ba81b34c3ccf383d73a9a8ce7181fae35853` and `d481856e336983ca575cc4ad3d79dbf9a220946e`, with their scoped fixture/test adjustments. [Admin integration receipt](../frd-014/admin.md#existing-loan-notice-owner-integrated).
 
 The final ref check confirmed the same main, production and #1118 heads. #1122 advanced to `48e4db551067dc451dedc1995f3e9e56a81662e0` and #1124 to `69507c3b26cfb0ab2538b4f7fe702ffa3badf2ca`. The fetches changed only the per-draft qualification contracts and Roster source manifest. `git diff --exit-code d0bfd8221 origin/review/1122 -- player-terminal` and the #1124 comparison of `backend/` against the previous draft both passed. The existing local runtime evidence remains tied to the exact installed source.
+
+## Integrated local verification
+
+Runtime and test source is pinned by local commit `f79e6024455c54c59562d58150243e75bb09bc0e` on GitHub main `c4caaef8150196cf58f1c044bfff34b9c06e4b64`. Node 22.23.1 passed `npm test`, `npm run test:admin-v2` (399 cases), the Admin build fixture (nine cases), `npm --prefix player-terminal run verify`, `npm --prefix backend run typecheck:all` (28 Edge roots), and `npm --prefix backend run smoke`. The receipts above identify exact mounted slices, known skips and synthetic data limits. The existing owners retain merge and release qualification. Connected staging and production acceptance remain open.

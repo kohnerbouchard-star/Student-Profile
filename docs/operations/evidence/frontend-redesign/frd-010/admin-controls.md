@@ -16,3 +16,7 @@ Implementation commit `929cd69e00f08371ecf0d763dac2427cb41a4cd4`, based on the i
 - The standalone executable catalogue passed at 1366×768 with keyboard and 390×844 with emulated touch, including named icons, validation, density, tabs, pagination, disabled reasons, pending action and final success. Screenshots capture the catalogue and separate pending/success states.
 - The served Admin shell smoke passed 35 checks with eight expected legacy-contract exceptions, zero failures and 12 screenshots. A separate mounted sweep checked Attendance, Inventory and Logs at 1440×900, 1024×540, 390×844 and 320×568. All 12 passed, including single scanner submit, retained data during pagination and scoped Retry. The engine was Chromium 159.0.8154.6 with root Playwright 1.65.1 and Node 22.23.1.
 - [Actual 200% Chromium page zoom](native-zoom.md) covered Overview Refresh. The device fleet and connected class acceptance remain separate.
+
+## Integrated source regression
+
+The full Admin source suite exposed that the Attendance fixture still used the scanner's previous button dependency. Commit `f79e6024455c54c59562d58150243e75bb09bc0e` runs the actual shared button in the scoped harness, verifies that the pending label and disabled state recover, and updates the changed scanner function's exact pin. Unchanged functions remain under the same strict check. All 399 Admin source cases and nine built-artifact cases passed. [Attendance regression](../../../../../scripts/admin-v2-attendance-route.test.mjs)
