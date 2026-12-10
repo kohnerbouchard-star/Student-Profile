@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 test('reviewed response remains readable without write controls at narrow widths', async ({ page }) => {
   await page.route('**/contract-history-fixture', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/player-terminal-interior-v2.css"><main id="fixture"></main>' }));
@@ -90,5 +91,113 @@ for (const timezoneId of ['Asia/Seoul', 'America/Los_Angeles']) {
       await expect(completed.locator('.player-terminal-contract-detail > header')).toContainText('Due Aug 17, 2026, 02:00 AM UTC · Expires Aug 18, 2026, 03:00 AM UTC');
       await expect(completed.locator('[data-player-form="contract-submit"], [data-player-contract-accept]')).toHaveCount(0);
     });
+  });
+}
+
+const storyKey = "contract.meridian.compare-financing-governance.v1";
+const bilingualCopy = "공동 의사 결정과 검토 자료 GovernanceEvidenceReferenceForMultilateralClassroomDecisions".repeat(6);
+const rationale = "공동 의사 결정이 적합합니다. Shared oversight gives the classroom a documented correction path.";
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }, { width: 1440, height: 900 }]) {
+  test(`mounted Contracts keeps the Story response readable and returns focus at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    const mobile = testInfo.project.name.includes("mobile");
+    test.skip(mobile !== (viewport.width === 320), "Use touch at 320px and keyboard on desktop");
+    await page.setViewportSize(viewport);
+    const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
+    const gameSession = { name: "Contract fixture", status: "active" };
+    const expiresAt = "2099-08-28T03:00:00.000Z";
+    const csrfToken = "C".repeat(43);
+    const evidencePayload = { storyDecision: { optionKey: "multilateral", rationale } };
+    let committed = false;
+    const writes = [];
+    await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+    await page.context().addCookies([{
+      name: "econovaria_player_session", value: "v1.contracts-fixture.http-only-envelope", url: baseURL, httpOnly: true, sameSite: "Strict",
+    }]);
+    await page.addInitScript(session => {
+      sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
+    }, { authenticated: true, csrfToken, player, gameSession, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt });
+    const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+    await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
+    await page.route("**/runtime-config.env.js", route => route.fulfill({
+      contentType: "application/javascript",
+      body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
+        environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL,
+        supabasePublishableKey: "sb_publishable_player_contracts_fixture",
+      })};`,
+    }));
+    await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.split("/proxy")[1];
+      const respond = json => route.fulfill({ json });
+      if (path === "/players/me") return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [] });
+      if (path === "/players/me/capabilities") return respond({
+        ok: true, schemaVersion: 1, manifestVersion: "contract-review-fixture", service: "classroom-api",
+        capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractSubmit: true } },
+        endpoints: [
+          { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
+          { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
+          { key: "contracts", operations: [{ method: "GET", pathTemplate: "/players/me/contracts" }] },
+          { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: "/players/me/contracts/:contractKey/submit" }] },
+        ],
+      });
+      if (path === "/players/me/game/dashboard") return respond({ gameSession, me: player, public: {} });
+      if (path === "/players/me/contracts" && request.method() === "GET") return respond({
+        ok: true,
+        contracts: [{ contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
+          status: "active", requirementsPayload: { items: [{ label: bilingualCopy }] } }],
+        progress: [{ contractKey: storyKey, status: committed ? "submitted" : "accepted",
+          submittedAt: committed ? "2026-12-10T00:00:00.000Z" : null, evidencePayload: committed ? evidencePayload : {} }],
+      });
+      if (path === `/players/me/contracts/${storyKey}/submit` && request.method() === "POST") {
+        expect((await request.allHeaders())["x-econovaria-csrf-token"]).toBe(csrfToken);
+        writes.push(request.postDataJSON());
+        committed = true;
+        return respond({ ok: true, storyRoleplay: { characterName: "Mera Dalen · 메라 달렌", dialogue: bilingualCopy } });
+      }
+      return route.fulfill({ status: 404, json: {} });
+    });
+
+    await page.goto("/?api=1#contracts");
+    const detail = page.locator(".player-terminal-contract-detail");
+    const option = detail.getByRole("radio", { name: /Multilateral governance/ });
+    await expect(option).toBeVisible();
+    await page.locator('[data-player-contract-tab="Active"]').click();
+    expect(await detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    if (mobile) await option.locator("..").tap();
+    else {
+      await option.focus();
+      await page.keyboard.press("Space");
+    }
+    await detail.getByRole("textbox", { name: "Your explanation" }).fill(rationale);
+    const action = detail.getByRole("button", { name: "Commit decision" });
+    if (mobile) await action.tap();
+    else {
+      await action.focus();
+      await page.keyboard.press("Enter");
+    }
+
+    const dialog = page.getByRole("dialog", { name: "Story conversation" });
+    const response = dialog.getByRole("region", { name: "Story response" });
+    const close = dialog.getByRole("button", { name: "Close" });
+    const continueButton = dialog.getByRole("button", { name: "Continue" });
+    await expect(close).toBeFocused();
+    await expect(response).toContainText(bilingualCopy);
+    expect(await response.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Tab");
+    await expect(response).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(continueButton).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    if (mobile) await continueButton.tap();
+    else await page.keyboard.press("Escape");
+
+    await expect(dialog).toHaveCount(0);
+    const submitted = page.locator('[data-player-contract-tab="Submitted"]');
+    await expect(submitted).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(detail).toContainText("Decision committed");
+    expect(writes).toEqual([{ evidencePayload }]);
   });
 }

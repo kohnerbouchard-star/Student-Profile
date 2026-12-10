@@ -35,9 +35,9 @@ function renderRoleplayDialog(result) {
   const dialogue = String(result?.dialogue || "Your decision has been recorded. Your contact will remember where you stood.").trim();
   return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-terminal-connector-modal player-terminal-story-roleplay-dialog" data-player-story-decision-dialog role="dialog" aria-modal="true" aria-labelledby="storyDecisionReplyTitle">
-      <header class="player-terminal-modal-head"><div><small>STORY CONVERSATION</small><h3 id="storyDecisionReplyTitle">${escapeHtml(characterName)}</h3></div><button class="player-terminal-icon-button" type="button" data-player-story-decision-close aria-label="Close">${icon("close")}</button></header>
-      <div class="player-terminal-modal-body">
-        <div class="player-terminal-story-roleplay-reply"><span>${icon("messages")}</span><div><small>RESPONSE</small><p>${escapeHtml(dialogue)}</p></div></div>
+      <header class="player-terminal-modal-head"><div><h3 id="storyDecisionReplyTitle">Story conversation</h3></div><button class="player-terminal-icon-button" type="button" data-player-story-decision-close aria-label="Close">${icon("close")}</button></header>
+      <div class="player-terminal-modal-body" role="region" aria-label="Story response" tabindex="0">
+        <div class="player-terminal-story-roleplay-reply"><span>${icon("messages")}</span><div><h4>${escapeHtml(characterName)}</h4><p>${escapeHtml(dialogue)}</p></div></div>
         <p class="player-terminal-story-roleplay-note">Your selected option is the authoritative Story decision. This conversation response adds character context only and cannot change money, inventory, markets, contracts, residency, trust, or other game state.</p>
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-story-decision-close>Continue</button></footer>
@@ -47,7 +47,7 @@ function renderRoleplayDialog(result) {
 
 export function installStoryDecisionFlow({ mount, terminal, config }) {
   if (!(mount instanceof HTMLElement)) return { destroy() {} };
-  if (!terminal || typeof terminal.refresh !== "function") {
+  if (!terminal || typeof terminal.refreshResources !== "function") {
     throw new TypeError("The Story decision flow requires an active player terminal.");
   }
 
@@ -66,7 +66,17 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
   function closeRoleplay({ restoreFocus = true } = {}) {
     roleplayModalElement(mount)?.remove();
     restoreApplication();
-    if (restoreFocus) opener?.focus?.({ preventScroll: true });
+    if (restoreFocus && opener) {
+      if (opener.button?.isConnected) {
+        opener.button.focus();
+      } else {
+        const status = terminal.getState().data?.contracts?.items.find(({ id }) => id === opener.contractId)?.status;
+        const target = mount.querySelector(`[data-player-contract-select="${CSS.escape(opener.contractId)}"]`)
+          || (status && mount.querySelector(`[data-player-contract-tab="${CSS.escape(status)}"]`))
+          || mount.querySelector("#player-main-content");
+        target?.focus();
+      }
+    }
     opener = null;
   }
 
@@ -110,7 +120,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const raw = Object.fromEntries(new FormData(form).entries());
     const contractId = String(form.dataset.contractId || raw.contractId || "").trim();
     const submitButton = form.querySelector('button[type="submit"]');
-    opener = submitButton;
+    opener = { button: submitButton, contractId };
     const restoreButton = setButtonProcessing(submitButton, "Committing decision");
 
     try {
@@ -120,7 +130,8 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       restoreButton("Decision committed");
       let refreshWarning = false;
       try {
-        await terminal.refresh();
+        const refresh = await terminal.refreshResources(operation.invalidatedResources);
+        refreshWarning = !refresh || Object.keys(refresh.errors || {}).length > 0;
       } catch {
         refreshWarning = true;
       }
@@ -158,10 +169,18 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
 
   function handleKeyDown(event) {
     const modal = roleplayModalElement(mount);
-    if (!modal || event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    closeRoleplay();
+    if (!modal) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeRoleplay();
+    } else if (event.key === "Tab") {
+      const [close, continueButton] = modal.querySelectorAll("[data-player-story-decision-close]");
+      const boundary = event.shiftKey ? close : continueButton;
+      if (document.activeElement !== boundary) return;
+      event.preventDefault();
+      (event.shiftKey ? continueButton : close).focus();
+    }
   }
 
   mount.addEventListener("change", handleChange, true);

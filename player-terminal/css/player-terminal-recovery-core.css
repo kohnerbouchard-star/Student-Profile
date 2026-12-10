@@ -1270,7 +1270,6 @@ body {
 .player-terminal-contract-lifecycle span.is-complete i { color: var(--terminal-green); border-color: rgba(74,222,128,.42); }
 .player-terminal-contract-lifecycle span.is-current { color: var(--terminal-amber); }
 .player-terminal-contract-lifecycle span.is-current i { color: var(--terminal-amber); border-color: rgba(255,165,0,.5); box-shadow: 0 0 16px rgba(255,165,0,.12); }
-.player-terminal-contract-detail-grid { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(230px,.8fr); gap: 12px; }
 .player-terminal-contract-timeline { display: grid; align-content: start; gap: 9px; padding: 12px; background: rgba(2,8,16,.35); border: 1px solid rgba(0,212,255,.1); }
 .player-terminal-contract-timeline > small { color: var(--terminal-amber); font-family: var(--player-terminal-font-ui); font-size: 7px; font-weight: 900; }
 .player-terminal-contract-timeline > div { display: grid; gap: 0; }
@@ -1349,7 +1348,6 @@ body {
   .player-terminal-selected-price { grid-column: 1 / -1; justify-items: start; }
   .player-terminal-market-news-strip > div { grid-template-columns: 1fr; }
   .player-terminal-order-review { grid-template-columns: 1fr; }
-  .player-terminal-contract-detail-grid { grid-template-columns: 1fr; }
   .player-terminal-contract-lifecycle strong { font-size: 6px; }
   .player-terminal-contract-action-panel,
   .player-terminal-review-banner { align-items: flex-start; flex-direction: column; }
