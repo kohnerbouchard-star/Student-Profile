@@ -43,7 +43,8 @@ async function mount(page) {
           models.businessEquipment.equipment = [{ equipmentKey: keys.equipment, installationKey: `bei_${"1".repeat(32)}`, itemName: "Fixture Press", capabilityKeys: ["press"], installationStatus: "installed", capacityMinutes: 480, availableMinutes: 480, reservedMinutes: 0 }];
           Object.assign(business.productionReadiness[0], { nextRunReady: true, maxRunnableUnits: 6, bottlenecks: [] });
         } else if (context.endpointKey === "businessManufacturingStart") {
-          finished(Number(context.payload.quantity));
+          if (businessLoop.recordManufacturingStart) businessLoop.recordManufacturingStart(context.payload);
+          else finished(Number(context.payload.quantity));
         } else if (context.endpointKey === "businessStoreOfferCreate") {
           business.salesOffers = [{ offerKey: keys.offer, itemKey: keys.item, canonicalKey: "fixture-widget", itemName: "Fixture Widget", unitPrice: Number(context.payload.unitPrice), currencyCode: "ECO", status: "draft", version: 1, quantityAvailable: 0, quantityOwned: 0, quantityReserved: 0, purchaseAllowed: false }];
         } else if (context.endpointKey === "businessStoreOfferStock") {
@@ -64,6 +65,120 @@ async function mount(page) {
 
 test.beforeEach(async ({ page }) => { page.loopErrors = []; page.on("pageerror", (error) => page.loopErrors.push(error.message)); await mount(page); });
 test.afterEach(async ({ page }) => { await page.evaluate(() => businessLoop.terminal.destroy()); expect(page.loopErrors).toEqual([]); });
+
+for (const { width, height, hasTouch } of [
+  { width: 320, height: 568, hasTouch: true },
+  { width: 1024, height: 540, hasTouch: false },
+]) {
+  test.describe(`compact production ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch, isMobile: false, deviceScaleFactor: 1 });
+
+    test("keeps the full production form reachable through the recorded queue", async ({ page }) => {
+      const productName = "Precision-machined environmental monitoring enclosure · 정밀 가공 환경 모니터링 장비 외함 및 장기 교체 부품 제조 작업";
+      const queuedAt = "2026-12-10T04:45:12.000Z";
+      await page.evaluate(async ({ productName, queuedAt }) => {
+        const { models, keys, terminal } = businessLoop;
+        const { business } = models;
+        business.products[0].name = productName;
+        Object.assign(business.productionReadiness[0], {
+          productName, recipeKey: "precision-machined-environmental-monitoring-enclosure-replacement-components",
+          nextRunReady: true, plannedQuantity: 4, maxRunnableUnits: 6, bottlenecks: [],
+          materialRequired: 10, materialAvailable: 15, laborRequiredMinutes: 20, laborAvailableMinutes: 60,
+          equipmentRequiredMinutes: 5, equipmentAvailableMinutes: 60,
+        });
+        businessLoop.recordManufacturingStart = ({ quantity, priority }) => {
+          business.manufacturingJobs = [{
+            jobKey: `mfg_${"7".repeat(32)}`, businessKey: keys.business, productKey: keys.product,
+            productName, status: "queued", resourceState: "reserved", quantity, priority, queuedAt,
+            completedOutputQuantity: 0, startedAt: null, completesAt: null, completedAt: null,
+            cancelledAt: null, failedAt: null, failureCode: null, canCancel: false,
+          }];
+        };
+        await terminal.refreshResources(["business"]);
+      }, { productName, queuedAt });
+      await page.getByRole("navigation", { name: "Business workspace", exact: true })
+        .getByRole("link", { name: "Production", exact: true }).click();
+      const section = page.locator('[data-business-workspace-section="production"]');
+      const form = section.locator('[data-player-form="business-manufacturing-start"]');
+      const quantity = form.getByRole("spinbutton", { name: "RUN SIZE" });
+      const priority = form.getByRole("combobox", { name: "PRIORITY" });
+      const start = form.getByRole("button");
+      await expect(start).toHaveAccessibleName(`Start ${productName}`);
+      await expect(quantity).toHaveAttribute("max", "6");
+      await quantity.fill("7");
+      await quantity.press("Enter");
+      await expect(quantity).toBeFocused();
+      expect(await quantity.evaluate((element) => element.validity.rangeOverflow)).toBe(true);
+      expect(await page.evaluate(() => businessLoop.calls)).toEqual([]);
+      await quantity.fill("4");
+      await priority.selectOption("expedite");
+
+      const dimensions = await form.evaluate((element) => {
+        const card = element.parentElement;
+        const readiness = card.closest("section").querySelector("[data-business-production-readiness]");
+        const button = element.querySelector("button");
+        const { left, right } = button.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(button.querySelector("span"));
+        return {
+          viewport: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          localOverflow: [readiness, card, element, button].map((node) => node.scrollWidth - node.clientWidth),
+          cardWidth: card.clientWidth,
+          titleWidth: card.querySelector("strong").getBoundingClientRect().width,
+          actionTextFits: Array.from(text.getClientRects()).every((rect) => rect.left >= left && rect.right <= right),
+          controlHeights: Array.from(element.querySelectorAll("input[type=number], select, button"))
+            .map((node) => node.getBoundingClientRect().height),
+        };
+      });
+      expect(dimensions.documentWidth).toBe(dimensions.viewport);
+      expect(Math.max(...dimensions.localOverflow)).toBeLessThanOrEqual(1);
+      expect(dimensions.titleWidth).toBeGreaterThan(dimensions.cardWidth / 2);
+      expect(dimensions.actionTextFits).toBe(true);
+      expect(Math.min(...dimensions.controlHeights)).toBeGreaterThanOrEqual(44);
+
+      await page.evaluate(() => { businessLoop.hold = true; });
+      if (hasTouch) await start.tap();
+      else {
+        await priority.focus();
+        await page.keyboard.press("Tab");
+        await expect(start).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
+      await expect(start).toHaveAttribute("aria-busy", "true");
+      await expect(start).toBeDisabled();
+      await expect(start).toHaveAccessibleName("Processing");
+      if (hasTouch) {
+        await start.scrollIntoViewIfNeeded();
+        const bounds = await start.boundingBox();
+        await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await expect(priority).toBeInViewport();
+      } else {
+        await quantity.focus();
+        await quantity.press("Enter");
+        await page.keyboard.press("Tab");
+        await expect(priority).toBeFocused();
+      }
+      const { calls, keys } = await page.evaluate(() => ({ calls: businessLoop.calls, keys: businessLoop.keys }));
+      expect(calls).toEqual([{
+        endpointKey: "businessManufacturingStart",
+        path: `/players/me/businesses/${keys.business}/manufacturing/jobs`,
+        payload: { productKey: keys.product, quantity: 4, priority: "expedite", idempotencyKey: expect.any(String) },
+      }]);
+      expect(calls[0].payload.idempotencyKey).not.toBe("");
+      await page.evaluate(() => businessLoop.release());
+      const job = section.locator("[data-business-manufacturing-job]");
+      const queued = job.locator('[data-business-job-progress="queued"]');
+      await expect(job).toContainText(productName);
+      await expect(job).toContainText("4 units");
+      await expect(queued).toContainText("Waiting to start");
+      await expect(queued.locator("time")).toHaveAttribute("datetime", queuedAt);
+      await expect(queued).not.toContainText("Recorded completed output");
+      expect(await job.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => businessLoop.calls.length)).toBe(1);
+    });
+  });
+}
 
 test("equipment, manufacturing, draft, stock and publication use real Player controls", async ({ page }) => {
   const guidance = page.locator("[data-business-next-actions]");

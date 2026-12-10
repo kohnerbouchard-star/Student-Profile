@@ -127,6 +127,15 @@ export function renderBusinessProductionIntents(data) {
   return `<details class="player-terminal-disclosure" open data-business-production-intent="ready"><summary><span>${icon("factory")}</span><div><strong>Start manufacturing</strong><small>Each product is bounded by its current server-derived runnable maximum</small></div>${icon("chevronRight")}</summary><div class="player-terminal-business-production-intents" data-business-manufacturing-ready-products>${runnable.map(({ product, row, maxRunnableUnits }) => {
     const initialQuantity = Math.min(10, maxRunnableUnits);
     const productName = String(product.name || row.productName || "Product");
-    return `<article class="player-terminal-business-product" data-business-production-product="${escapeHtml(product.id)}"><div><small>READY TO RUN · MAX ${formatNumber(maxRunnableUnits)}</small><strong>${escapeHtml(productName)}</strong><p>${escapeHtml(String(row.recipeKey || "Canonical recipe"))}</p></div>${renderStatusPill("READY", "green")}<form data-player-form="business-manufacturing-start" data-endpoint="businessManufacturingStart" data-business-id="${escapeHtml(business.company.id)}"><input name="productKey" type="hidden" value="${escapeHtml(product.id)}"/><label>RUN SIZE<input name="quantity" type="number" min="1" max="${escapeHtml(maxRunnableUnits)}" value="${escapeHtml(initialQuantity)}" required/></label><label>PRIORITY<select name="priority"><option value="standard">Standard</option><option value="expedite">Expedite</option></select></label><button class="player-terminal-primary-button" type="submit" ${endpointReady ? "" : "disabled"}>${icon("factory")} Start ${escapeHtml(productName)}</button></form></article>`;
+    return `<article class="player-terminal-business-product player-terminal-business-production-card" data-business-production-product="${escapeHtml(product.id)}">
+      <div><small>READY TO RUN · MAX ${formatNumber(maxRunnableUnits)}</small><strong>${escapeHtml(productName)}</strong><p>${escapeHtml(String(row.recipeKey || "Canonical recipe"))}</p></div>
+      ${renderStatusPill("READY", "green")}
+      <form class="player-terminal-business-production-form" data-player-form="business-manufacturing-start" data-endpoint="businessManufacturingStart" data-business-id="${escapeHtml(business.company.id)}">
+        <input name="productKey" type="hidden" value="${escapeHtml(product.id)}"/>
+        <label>RUN SIZE<input name="quantity" type="number" min="1" max="${escapeHtml(maxRunnableUnits)}" value="${escapeHtml(initialQuantity)}" required/></label>
+        <label>PRIORITY<select name="priority"><option value="standard">Standard</option><option value="expedite">Expedite</option></select></label>
+        <button class="player-terminal-primary-button" type="submit" ${endpointReady ? "" : "disabled"}>${icon("factory")}<span>Start ${escapeHtml(productName)}</span></button>
+      </form>
+    </article>`;
   }).join("")}</div></details>`;
 }
