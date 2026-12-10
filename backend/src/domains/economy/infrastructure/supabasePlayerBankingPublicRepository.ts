@@ -1,3 +1,4 @@
+import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import { readBalanceNumber } from "../../../platform/supabase/edgeParsing.ts";
 import {
   type PlayerBankingPublicBalanceDto,
@@ -6,21 +7,8 @@ import {
   type PlayerBankingPublicRepository,
 } from "../contracts/playerBankingPublicContracts.ts";
 
-interface QueryError {
-  readonly message?: string;
-}
-
-interface QueryResponse<T> {
-  readonly data: T | null;
-  readonly error: QueryError | null;
-}
-
-interface PublicBankingClient {
-  rpc<T = unknown>(
-    functionName: string,
-    args?: Readonly<Record<string, unknown>>,
-  ): PromiseLike<QueryResponse<T>>;
-}
+type PublicBankingClient = Pick<EdgeSupabaseClient, "rpc">;
+type AccountsQuery = ReturnType<PublicBankingClient["rpc"]>;
 
 interface BalanceRow {
   readonly [key: string]: unknown;
@@ -36,6 +24,21 @@ interface LedgerRow {
   readonly created_at: string;
 }
 
+const BALANCE_SCALE = 10n ** 18n;
+
+export function queryPlayerBankAccounts(
+  client: PublicBankingClient,
+  args: Readonly<Record<string, string>>,
+): AccountsQuery {
+  // Cast in PostgreSQL so the SDK's JSON parser never sees a NUMERIC token.
+  const query = client.rpc("list_player_bank_accounts_v1", args) as AccountsQuery & {
+    select(columns: string): AccountsQuery;
+  };
+  return query.select(
+    "account_key,account_kind,currency_code,posted_amount::text,held_amount::text,available_amount::text",
+  );
+}
+
 export class SupabasePlayerBankingPublicRepository
   implements PlayerBankingPublicRepository {
   constructor(private readonly client: PublicBankingClient) {}
@@ -46,13 +49,10 @@ export class SupabasePlayerBankingPublicRepository
     readonly limit: number;
     readonly offset: number;
   }): Promise<PlayerBankingPublicPage> {
-    const balancesResponse = await this.client.rpc<unknown>(
-      "list_player_bank_accounts_v1",
-      {
-        p_game_session_id: input.gameSessionId,
-        p_player_id: input.playerId,
-      },
-    );
+    const balancesResponse = await queryPlayerBankAccounts(this.client, {
+      p_game_session_id: input.gameSessionId,
+      p_player_id: input.playerId,
+    });
 
     if (balancesResponse.error) {
       throw unavailable("Player Banking balances could not be loaded.");
@@ -121,7 +121,7 @@ export function parsePlayerBankAccounts(
     if (!/^[A-Z]{3}$/u.test(currencyCode)) {
       throw unavailable("Player Banking returned an invalid currency code.");
     }
-    const postedAmount = money(
+    const postedUnits = balanceUnits(
       first(
         row,
         "posted_amount",
@@ -139,10 +139,9 @@ export function parsePlayerBankAccounts(
       "active_holds",
       "activeHolds",
     );
-    // Both public read DTOs require a numeric hold. Missing evidence is not
-    // the canonical RPC's explicit zero; reject the read instead of filling it.
-    const heldAmount = money(heldValue, "held amount");
-    if (heldAmount < 0) {
+    // The canonical RPC reports zero explicitly when an account has no holds.
+    const heldUnits = balanceUnits(heldValue, "held amount");
+    if (heldUnits < 0n) {
       throw unavailable("Player Banking held amount is invalid.");
     }
     const availableValue = first(
@@ -152,9 +151,14 @@ export function parsePlayerBankAccounts(
       "available_balance",
       "availableBalance",
     );
-    const availableAmount = availableValue === undefined
-      ? roundMoney(postedAmount - heldAmount)
-      : money(availableValue, "available amount");
+    const expectedAvailable = postedUnits - heldUnits;
+    if (
+      availableValue !== undefined &&
+      balanceUnits(availableValue, "available amount") !== expectedAvailable
+    ) throw unavailable("Player Banking available amount does not reconcile.");
+    const postedAmount = publicAmount(postedUnits);
+    const heldAmount = publicAmount(heldUnits);
+    const availableAmount = publicAmount(expectedAvailable);
     return {
       accountKey,
       accountKind,
@@ -177,10 +181,6 @@ function publicAccountType(value: string): string {
   const normalized = String(value).trim().toLowerCase();
   if (normalized === "checking") return "checking";
   return normalized;
-}
-
-function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100_000_000) / 100_000_000;
 }
 
 function accountRows(value: unknown): BalanceRow[] {
@@ -220,21 +220,24 @@ function requiredText(value: unknown, label: string): string {
   return normalized;
 }
 
-function money(value: unknown, label: string): number {
+function balanceUnits(value: unknown, label: string): bigint {
   const literal = typeof value === "string" ? value.trim() : "";
-  const decimal = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/u;
-  const amount = typeof value === "number"
-    ? value
-    : decimal.test(literal)
-    ? Number(literal)
-    : Number.NaN;
-  if (
-    !Number.isFinite(amount) || Math.abs(amount) > 1_000_000_000_000_000 ||
-    (amount === 0 && /[1-9]/u.test(literal))
-  ) {
-    throw unavailable(`Player Banking ${label} is invalid.`);
-  }
-  return amount;
+  const match = /^(-?)(0|[1-9]\d{0,19})(?:\.(\d{1,18}))?$/u.exec(literal);
+  if (!match) throw unavailable(`Player Banking ${label} is invalid.`);
+  const [, sign, whole, fraction = ""] = match;
+  const units = BigInt(whole) * BALANCE_SCALE + BigInt(fraction.padEnd(18, "0"));
+  return sign ? -units : units;
+}
+
+function publicAmount(units: bigint): number | string {
+  const magnitude = units < 0n ? -units : units;
+  const whole = magnitude / BALANCE_SCALE;
+  const fraction = String(magnitude % BALANCE_SCALE).padStart(18, "0").replace(/0+$/u, "");
+  const decimal = `${units < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
+  const numeric = Number(decimal);
+  return Math.abs(numeric) <= Number.MAX_SAFE_INTEGER && String(numeric) === decimal
+    ? numeric
+    : decimal;
 }
 
 function unavailable(message: string): PlayerBankingPublicError {
