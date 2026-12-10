@@ -73,7 +73,7 @@ const renderedPages = {
   dashboard: renderDashboardPage(previewData),
   news: renderNewsPage(previewData, ui),
   market: renderMarketPage(previewData, ui),
-  portfolio: renderPortfolioPage(previewData),
+  portfolio: renderPortfolioPage(previewData, ui, { usePreviewData: true }),
   business: renderBusinessPage(previewData, ui),
   contracts: renderContractsPage(previewData, ui),
   store: renderStorePage(previewData, ui),
@@ -126,7 +126,10 @@ const emptyCases = [];
   data.portfolio.allocation = [];
   data.portfolio.countryExposure = [];
   data.market.assets = data.market.assets.map((asset) => ({ ...asset, owned: 0 }));
-  emptyCases.push(["portfolio", renderPortfolioPage(data), "No active positions"]);
+  emptyCases.push(["portfolio", renderPortfolioPage(data, ui, { usePreviewData: true }), "No active positions"]);
+  const connectedWithoutHoldings = renderPortfolioPage(data, ui, { usePreviewData: false });
+  assert.match(connectedWithoutHoldings, /Positions unavailable/);
+  assert.doesNotMatch(connectedWithoutHoldings, /No active positions|LIQUID FUNDS/);
 }
 {
   const data = clone(previewData);
