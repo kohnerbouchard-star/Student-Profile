@@ -160,6 +160,7 @@ function catalog({ model, filters, onFiltersChange, onOpenDetail, onEdit, onPubl
 export function ContractsRoute({
   state,
   timeZone = null,
+  displayTimeZone = timeZone,
   filters = { query: "", status: "all", category: "all" },
   onFiltersChange = () => {},
   onRefresh = async () => {},
@@ -172,7 +173,7 @@ export function ContractsRoute({
   onReview = async () => ({ ok: false }),
   onIssueRewards = async () => ({ ok: false }),
 } = {}) {
-  const displayDate = (value) => formatContractDateTime(value, timeZone);
+  const displayDate = (value) => formatContractDateTime(value, displayTimeZone);
   let destroyed = false;
   let formDialog = null;
   let detailDrawer = null;

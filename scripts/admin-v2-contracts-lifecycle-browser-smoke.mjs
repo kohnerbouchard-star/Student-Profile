@@ -276,6 +276,44 @@ async function runRewards(browser, fixture) {
   }
 }
 
+async function runRetainedTimeZone(browser, fixture) {
+  const { context, page, mutations, browserErrors } = await createRuntime(browser, fixture);
+  const reload = Promise.withResolvers();
+  try {
+    const route = page.locator(".admin-contracts-route");
+    await route.and(page.locator('[data-admin-v2-state="ready"]')).waitFor();
+    const dates = route.locator(".admin-contracts-route__dates").first();
+    const readyDates = await dates.innerText();
+    assert.match(readyDates, /Asia\/Seoul/);
+    await page.route(`**/games/${ADMIN_V2_FIXTURE_GAME_ID}/contracts`, async (request) => {
+      await reload.promise;
+      await request.fulfill({
+        status: 503,
+        json: { code: "UPSTREAM_UNAVAILABLE", retryable: true },
+      });
+    });
+
+    await page.locator(".admin-contracts-route__page-actions").getByRole("button", { name: "Refresh", exact: true }).click();
+    await route.and(page.locator('[data-admin-v2-state="refreshing"]')).waitFor();
+    assert.equal(await dates.innerText(), readyDates, "Retained dates keep the class zone during refresh");
+    reload.resolve();
+    await route.and(page.locator('[data-admin-v2-state="stale"]')).waitFor();
+    assert.equal(await dates.innerText(), readyDates, "Retained dates keep the class zone after a failed refresh");
+
+    await page.getByRole("button", { name: "Create Contract", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Create Contract" });
+    await form.waitFor();
+    for (const label of ["Due time", "Expiration time"]) {
+      assert.equal(await form.getByLabel(label).isDisabled(), true);
+    }
+    assert.deepEqual(mutations, []);
+    assert.deepEqual(browserErrors.filter((error) => !error.startsWith("console: Failed to load resource: the server responded with a status of 503")), []);
+  } finally {
+    reload.resolve();
+    await context.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 try {
@@ -283,7 +321,8 @@ try {
   await runArchive(browser, fixture);
   await runDuplicate(browser, fixture);
   await runRewards(browser, fixture);
-  process.stdout.write("Admin V2 Contracts lifecycle browser mutation smoke passed.\n");
+  await runRetainedTimeZone(browser, fixture);
+  process.stdout.write("Admin V2 Contracts lifecycle mutations and retained schedule time zone passed.\n");
 } finally {
   await browser.close();
   await fixture.close();

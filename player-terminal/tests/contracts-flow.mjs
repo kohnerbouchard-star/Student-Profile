@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizeWritePayload } from "../src/api/payload-normalizer.js";
+import { normalizeContracts } from "../src/api/contracts-read-model.js";
 import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
 import { renderContractsPage } from "../src/pages/contracts-page.js";
+import { renderDashboardPage } from "../src/pages/dashboard-page.js";
 import { previewData } from "../src/data/preview-data.js";
 
 const now = Date.parse("2026-07-18T12:00:00.000Z");
@@ -92,6 +94,60 @@ for (const privateValue of [GAME_SESSION_ID, PLAYER_ID, ...Object.values(idByKey
   assert.ok(!JSON.stringify(model).includes(privateValue), `The UI Contract model must not expose ${privateValue}.`);
 }
 assert.ok(!JSON.stringify(model).includes("[object Object]"));
+
+const timingNow = Date.parse("2026-08-17T04:00:00.000Z");
+const dueInstant = "2026-08-17T02:00:00.000Z";
+const expiryInstant = "2026-08-18T03:00:00.000Z";
+const submittedInstant = "2026-08-15T01:00:00.000Z";
+const completedInstant = "2026-08-16T01:00:00.000Z";
+const timingContracts = [
+  contract("deadline-only", 201, { deadlineAt: dueInstant, expiresAt: null }),
+  contract("expiry-only", 202, { deadlineAt: null, expiresAt: expiryInstant }),
+  contract("submitted-dates", 203, { deadlineAt: dueInstant, expiresAt: expiryInstant }),
+  contract("completed-dates", 204, { deadlineAt: dueInstant, expiresAt: expiryInstant }),
+  contract("missing-submission-time", 205, { deadlineAt: dueInstant, expiresAt: expiryInstant }),
+  contract("missing-completion-time", 206, { deadlineAt: dueInstant, expiresAt: expiryInstant }),
+  contract("invalid-instants", 207, { deadlineAt: "2026-08-17T02:00:00", expiresAt: "unavailable" }),
+  contract("expired-term", 208, { deadlineAt: "2026-08-16T02:00:00.000Z", expiresAt: dueInstant }),
+];
+const timingProgress = [
+  progress(timingContracts[1].contractId, "accepted", { submittedAt: null }),
+  progress(timingContracts[2].contractId, "submitted", { submittedAt: submittedInstant }),
+  progress(timingContracts[3].contractId, "completed", { submittedAt: submittedInstant, completedAt: completedInstant }),
+  progress(timingContracts[4].contractId, "submitted", { submittedAt: null }),
+  progress(timingContracts[5].contractId, "completed", { completedAt: null }),
+];
+const utcDate = new Intl.DateTimeFormat(undefined, {
+  timeZone: "UTC", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+});
+const utcLabel = (value) => `${utcDate.format(Date.parse(value))} UTC`;
+for (const [models, identify] of [
+  [normalizePlayerContracts({ contracts: timingContracts, progress: timingProgress }, { now: timingNow }), (index) => timingContracts[index].contractKey],
+  [normalizeContracts({ me: { contracts: { available: timingContracts, progress: timingProgress } } }, { now: timingNow }), (index) => timingContracts[index].contractId],
+]) {
+  const timingData = { ...previewData, contracts: models, resourceStatus: { contracts: { state: "ready" } } };
+  const itemAt = (index) => models.items.find(({ id }) => id === identify(index));
+  const viewAt = (index) => renderContractsPage(timingData, { contractTab: itemAt(index).status, contractId: identify(index) });
+  const selectedRow = (index) => viewAt(index).split(`data-player-contract-select="${identify(index)}">`)[1].split("</button>")[0];
+  const assertRowTiming = (index, label, value) => assert.ok(selectedRow(index).includes(`<small>${label}</small><strong>${value}</strong>`));
+  assert.equal(itemAt(0).status, "Available");
+  assertRowTiming(0, "DUE", utcLabel(dueInstant));
+  assert.equal(itemAt(1).urgency, "low");
+  assertRowTiming(1, "EXPIRES", utcLabel(expiryInstant));
+  assertRowTiming(2, "SUBMITTED", utcLabel(submittedInstant));
+  assert.ok(viewAt(2).includes(`Due ${utcLabel(dueInstant)} · Expires ${utcLabel(expiryInstant)}`));
+  assertRowTiming(3, "COMPLETED", utcLabel(completedInstant));
+  assert.ok(viewAt(3).includes(`Completed ${utcLabel(completedInstant)}`));
+  assertRowTiming(4, "SUBMITTED", "Time not recorded");
+  assert.ok(viewAt(4).includes("Submission time not recorded"));
+  assertRowTiming(5, "COMPLETED", "Time not recorded");
+  assertRowTiming(6, "DUE", "No deadline");
+  assertRowTiming(7, "EXPIRED", utcLabel(dueInstant));
+  const dashboard = renderDashboardPage(timingData);
+  assert.ok(dashboard.includes(`Expires ${utcLabel(expiryInstant)}`));
+  assert.ok(dashboard.includes("0 due soon"));
+  assert.ok(!dashboard.includes("DUE SOON"));
+}
 
 const data = structuredClone(previewData);
 data.contracts = model;

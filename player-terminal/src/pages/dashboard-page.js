@@ -1,4 +1,5 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
+import { contractScheduleLabel } from "../features/contracts/contract-timing.js";
 import { bankAvailability, sumBankingBalances } from "../api/banking-balance-values.js";
 import { escapeHtml, formatCurrency, formatPercent, toneFromChange } from "../core/format.js";
 import { icon } from "../components/icons.js";
@@ -63,7 +64,7 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
   const netWorth = money(dashboard.netWorth);
   const dailyChange = label("dashboard") || (Number.isFinite(dashboard.dailyChange) ? `${formatPercent(dashboard.dailyChange)} today` : "Daily change unavailable");
   const activeCount = label("contracts") || String(contracts.items.filter((item) => item.status === "Active").length);
-  const dueSoon = contractsUnavailable ? "Contract count unavailable" : `${contracts.items.filter((item) => item.status === "Active" && item.urgency === "high").length} due soon`;
+  const dueSoon = contractsUnavailable ? "Contract count unavailable" : `${contracts.items.filter((item) => item.status === "Active" && item.due && item.urgency === "high").length} due soon`;
   const worldEvents = label("news") ? [] : (dashboard.worldEvents || []);
   const arrival = dashboardArrivalGuidance(data);
   const unreadMessages = messagesUnavailable ? label("messages") : String(messages?.unread || 0);
@@ -71,7 +72,7 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
   const contractAction = contractsUnavailable
     ? { eyebrow: label("contracts"), title: "Contract details unavailable", detail: "The contracts service could not be reached. Open Contracts to retry." }
     : activeContract
-      ? { eyebrow: activeContract.due, title: activeContract.title, detail: `${activeContract.progress}% complete · ${activeContract.objective}` }
+      ? { eyebrow: contractScheduleLabel(activeContract), title: activeContract.title, detail: `${activeContract.progress}% complete · ${activeContract.objective}` }
       : { eyebrow: "No deadline", title: "Review available contracts", detail: "Select a contract to begin earning capital and XP." };
   const messageAction = messagesUnavailable
     ? { eyebrow: label("messages"), detail: "Communications could not be loaded. Retry from the Messages section." }
@@ -79,7 +80,7 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
 
   const attentionItems = [
     arrival ? { badge: arrival.eyebrow, title: arrival.title, detail: arrival.detail, iconName: arrival.iconName, tone: arrival.tone, action: 'data-route="world"' } : null,
-    activeContract ? { badge: activeContract.urgency === "high" ? "DUE SOON" : "ACTIVE CONTRACT", title: activeContract.title, detail: `${activeContract.progress}% complete · ${activeContract.due}`, iconName: "contracts", tone: activeContract.urgency === "high" ? "red" : "amber", action: 'data-route="contracts"' } : null,
+    activeContract ? { badge: activeContract.due && activeContract.urgency === "high" ? "DUE SOON" : "ACTIVE CONTRACT", title: activeContract.title, detail: `${activeContract.progress}% complete · ${contractScheduleLabel(activeContract)}`, iconName: "contracts", tone: activeContract.urgency === "high" ? "red" : "amber", action: 'data-route="contracts"' } : null,
     !messagesUnavailable && Number(messages?.unread || 0) > 0 ? { badge: `${messages.unread} UNREAD`, title: "New communications", detail: messages?.threads?.find((thread) => thread.unread)?.preview || "Open Messages to review new activity.", iconName: "messages", tone: "purple", action: 'data-route="messages"' } : null,
     worldEvents[0] ? { badge: "WORLD SIGNAL", title: worldEvents[0].title, detail: `${worldEvents[0].region} · ${worldEvents[0].impact}`, iconName: "news", tone: worldEvents[0].tone || "cyan", action: `data-player-news-link="${escapeHtml(worldEvents[0].id)}"` } : null
   ].filter(Boolean);

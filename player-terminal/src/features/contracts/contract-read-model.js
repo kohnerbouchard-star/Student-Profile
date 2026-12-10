@@ -1,5 +1,6 @@
 import { contractRewardTimeline, readContractRewardState } from "./contract-reward-state.js";
 import { publicSubmittedAnswers, publicSubmittedStoryDecision, resolveContractInteraction } from "./contract-interaction-v2.js";
+import { contractInstant, formatContractInstant, readContractTiming } from "./contract-timing.js";
 
 const PUBLIC_CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -54,26 +55,14 @@ function statusFrom(contract, progress, now) {
   if (["submitted", "under_review", "pending_review"].includes(status)) return "Submitted";
   if (["active", "accepted", "in_progress"].includes(status)) return "Active";
 
-  const expiry = Date.parse(text(contract.expiresAt || contract.deadlineAt));
-  if (Number.isFinite(expiry) && expiry <= now) return "Expired";
+  if (contractInstant(contract.expiresAt) <= now) return "Expired";
   if (text(contract.status).toLowerCase() === "scheduled") return "Scheduled";
   return "Available";
 }
 
-function shortDate(value, fallback = "No deadline") {
-  const timestamp = Date.parse(String(value || ""));
-  if (!Number.isFinite(timestamp)) return fallback;
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(timestamp));
-}
-
 function urgency(contract, now) {
-  const deadline = Date.parse(text(contract.deadlineAt || contract.expiresAt));
-  if (!Number.isFinite(deadline)) return "low";
+  const deadline = contractInstant(contract.deadlineAt);
+  if (!Number.isFinite(deadline) || deadline <= now) return "low";
   const remaining = deadline - now;
   if (remaining <= 24 * 60 * 60 * 1000) return "high";
   if (remaining <= 72 * 60 * 60 * 1000) return "medium";
@@ -127,10 +116,10 @@ function timeline(contract, progress, status, rewardState) {
   const submitted = ["Submitted", "Revision Required", "Approved", "Rejected", "Completed"].includes(status);
   const reviewed = ["Revision Required", "Approved", "Rejected", "Completed"].includes(status);
   return [
-    { label: "Available", time: contract.publishedAt ? shortDate(contract.publishedAt) : "Available", complete: true },
-    { label: "Accepted", time: accepted ? shortDate(progress.createdAt, "Recorded") : "Pending", complete: accepted },
-    { label: "Submitted for review", time: progress.submittedAt ? shortDate(progress.submittedAt) : "Pending", complete: submitted },
-    { label: "Reviewed", time: reviewed ? shortDate(progress.updatedAt, "Reviewed") : "Pending", complete: reviewed },
+    { label: "Available", time: formatContractInstant(contract.publishedAt, "Available"), complete: true },
+    { label: "Accepted", time: accepted ? formatContractInstant(progress.createdAt, "Recorded") : "Pending", complete: accepted },
+    { label: "Submitted for review", time: formatContractInstant(progress.submittedAt, submitted ? "Time not recorded" : "Pending"), complete: submitted },
+    { label: "Reviewed", time: reviewed ? "Reviewed" : "Pending", complete: reviewed },
     contractRewardTimeline(rewardState)
   ];
 }
@@ -148,7 +137,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const progress = progressByContract.get(id) || progressByContract.get(internalContractId(contract)) || {};
     const status = statusFrom(contract, progress, now);
     const reward = rewardFields(contract.rewardPayload);
-    const rewardState = readContractRewardState(contract.rewardPayload, progress, shortDate);
+    const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
     const metadata = object(contract.metadata);
     const evidence = object(progress.evidencePayload);
     return [{
@@ -162,7 +151,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       category: text(contract.category, "General"),
       location: locationLabel(contract.targetingPayload),
       eligible: true,
-      due: shortDate(contract.deadlineAt || contract.expiresAt),
+      ...readContractTiming(contract, progress),
       deadlineAt: text(contract.deadlineAt),
       expiresAt: text(contract.expiresAt),
       urgency: urgency(contract, now),
@@ -177,7 +166,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       interaction: resolveContractInteraction(contract),
       reviewFeedback: reviewFeedback(progress),
       submission: progress.submittedAt || Object.keys(evidence).length ? {
-        time: shortDate(progress.submittedAt, "Submitted"),
+        time: formatContractInstant(progress.submittedAt),
         url: text(evidence.submissionUrl || evidence.url),
         note: text(evidence.note || evidence.response || evidence.text),
         answers: publicSubmittedAnswers(evidence),

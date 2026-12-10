@@ -287,6 +287,7 @@ export function createContractsController({
     currentView?.destroy?.();
     currentView = ContractsRoute({
       state,
+      displayTimeZone: state.data?.timeZone,
       timeZone: [ADMIN_DATA_STATES.READY, ADMIN_DATA_STATES.EMPTY].includes(state.status) ? state.data?.timeZone : null,
       filters,
       onFiltersChange: updateFilters,
