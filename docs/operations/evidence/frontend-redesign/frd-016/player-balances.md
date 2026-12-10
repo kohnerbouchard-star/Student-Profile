@@ -10,4 +10,4 @@ Verification on the integrated source:
 - Focused backend and Player runs passed 50 and 96 tests respectively. Full Player `npm run verify` and backend `typecheck:all` passed.
 - Ten mounted Chromium precision tests passed, with a final two-case real-shell follow-up at 1440 and 390 CSS px. They checked distinct very large posted and held values differing at the eighteenth fractional place, tiny positive availability, confirmed zero, and unavailable hold/availability. Browser text ranges fit each balance heading or term. [Mounted spec](../../../../../player-terminal/tests/browser/player-banking-fx-precision.spec.mjs)
 
-Admin's existing authorized Banking projection exposes posted balances only. Its exact posted value remains a paired follow-up under FRD-016. Clock, language and broader route formatting also remain open.
+The paired Admin projection now reports exact posted balances through its existing authorized roster. Clock, language, broader route formatting and connected acceptance remain open. [Admin receipt](admin-banking.md#paired-exact-posted-read).
