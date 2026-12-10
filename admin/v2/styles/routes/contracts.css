@@ -13,6 +13,10 @@
   gap: var(--admin-space-5);
 }
 
+.admin-contracts-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .admin-contracts-route__summary,
 .admin-contracts-detail__progress-summary {
   display: grid;

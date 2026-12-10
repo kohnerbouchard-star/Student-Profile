@@ -17,12 +17,9 @@ import {
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(SCRIPT_DIRECTORY, "..");
-const EVIDENCE_DIRECTORY = path.join(
+const EVIDENCE_DIRECTORY = path.resolve(
   REPOSITORY_ROOT,
-  "docs",
-  "operations",
-  "evidence",
-  "admin-ui-v2-contracts",
+  process.env.ADMIN_V2_CONTRACTS_EVIDENCE_DIR || "docs/operations/evidence/admin-ui-v2-contracts",
 );
 const RESULT_PATH = path.join(EVIDENCE_DIRECTORY, "admin-v2-contracts-browser-results.json");
 const DEVICE_ID = "a0000000-0000-4000-8000-00000000000a";
@@ -300,6 +297,7 @@ async function createRuntime(browser, fixture, {
   failReview = false,
   timeZone = "Asia/Seoul",
   browserTimeZone = null,
+  setupPage = null,
 } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce", ...(browserTimeZone ? { timezoneId: browserTimeZone } : {}) });
   const session = createAdminV2FixtureSession("ready");
@@ -312,6 +310,7 @@ async function createRuntime(browser, fixture, {
   }, { sessionKey: SESSION_STORAGE_KEY, deviceKey: DEVICE_STORAGE_KEY, seededSession: session, deviceId: DEVICE_ID });
   const page = await context.newPage();
   await installContractRoutes(page, { mode, failReads, permissionDenied, settingsDenied, detailMode, failReview, timeZone });
+  await setupPage?.(page, session);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#contracts`, { waitUntil: "domcontentloaded", timeout: 15_000 });
   return { context, page, async close() { await context.close(); } };
 }
@@ -372,11 +371,138 @@ async function runCheck(name, callback) {
   }
 }
 
+async function verifySubmissionClassSwitch(browser, fixture, viewport) {
+  const firstGame = ADMIN_V2_FIXTURE_GAME_ID;
+  const secondGame = "10000000-0000-4000-8000-000000000002";
+  const proxy = "/functions/v1/web-session-api/proxy/";
+  const base = (id) => `${proxy}games/${id}/contracts`;
+  const submissionPath = (id) => `${base(id)}/${CONTRACT_ID}/submissions`;
+  const firstSubmissionPath = submissionPath(firstGame);
+  const className = "Regional Contracts Lab";
+  const currentParticipant = "지역 학생 — Regional price briefing";
+  const reads = [];
+  const selections = [];
+  const writes = [];
+  let releaseSubmission;
+  let submissionReleased;
+  const readGate = new Promise((resolve) => { releaseSubmission = resolve; });
+  const released = new Promise((resolve) => { submissionReleased = resolve; });
+
+  const { page, close } = await createRuntime(browser, fixture, {
+    mode: "one",
+    viewport,
+    async setupPage(page, session) {
+      const secondClass = { ...session.activeGameSessions[0], id: secondGame, gameSessionId: secondGame,
+        name: className, title: className, gameCode: "CONTR2" };
+      await page.route(`**${proxy}session/bootstrap`, (route) => {
+        selections.push(route.request().headers()["x-econovaria-game-id"]);
+        return route.fallback();
+      });
+      await page.route("**/functions/v1/web-session-api/status", async (route) => {
+        const response = await route.fetch();
+        const status = await response.json();
+        return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, secondClass] } });
+      });
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.origin === fixture.origin && url.pathname.startsWith(proxy) && !["GET", "HEAD"].includes(request.method())) {
+          writes.push(request.method());
+        }
+      });
+      await page.route((url) => url.origin === fixture.origin && [firstGame, secondGame].some((id) => url.pathname.startsWith(base(id))), async (route) => {
+        const request = route.request();
+        const { pathname } = new URL(request.url());
+        const gameId = pathname.startsWith(base(secondGame)) ? secondGame : firstGame;
+        assert.equal(request.method(), "GET");
+        assert.equal(request.headers()["x-econovaria-game-id"], gameId);
+        assert.equal(request.headers().authorization, undefined);
+        reads.push(pathname);
+        if (pathname === firstSubmissionPath) {
+          await readGate;
+          try {
+            return await route.fulfill({ json: submissionsResponse() });
+          } catch (error) {
+            if (!/abort|cancel|interception|closed/i.test(error.message)) throw error;
+            return;
+          } finally {
+            submissionReleased();
+          }
+        }
+        if (gameId === firstGame) return route.fallback();
+        if (pathname === base(secondGame)) {
+          return route.fulfill({ json: { data: { contracts: [contractRecord({ title: "Regional price briefing" })] } } });
+        }
+        if (pathname === submissionPath(secondGame)) {
+          const submissions = submissionsResponse();
+          submissions.data.submissions[0].displayName = currentParticipant;
+          return route.fulfill({ json: submissions });
+        }
+        assert.equal(pathname, `${base(secondGame)}/${CONTRACT_ID}/progress`);
+        return route.fulfill({ json: progressResponse() });
+      });
+    },
+  });
+  try {
+    await waitForState(page, "ready");
+    const opener = page.locator('[data-contracts-action="details"]').first();
+    await Promise.all([
+      page.waitForRequest((request) => new URL(request.url()).pathname === firstSubmissionPath, { timeout: 10_000 }),
+      opener.press("Enter"),
+    ]);
+    const drawer = page.locator(".admin-contracts-detail-drawer");
+    await drawer.waitFor({ state: "visible" });
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name: /Select game,/ }).click();
+    const [retired] = await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname === firstSubmissionPath, timeout: 10_000 }),
+      page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: `${className} · active` }).click(),
+    ]);
+    await page.waitForURL((url) => url.searchParams.get("game") === secondGame && url.hash === "#contracts");
+    await waitForState(page, "ready");
+    await page.getByText("Regional price briefing", { exact: true }).waitFor();
+    await opener.press("Enter");
+    const participant = drawer.getByText(currentParticipant, { exact: true });
+    await participant.waitFor();
+    const cancelled = retired.failure()?.errorText;
+    releaseSubmission();
+    await released;
+    assert.match(cancelled, /abort|cancel/i);
+    assert.doesNotMatch(await drawer.innerText(), /김서연|International Markets Research Fellowship/);
+    assert.deepEqual(selections, [firstGame, secondGame]);
+    assert.deepEqual(reads.sort(), [firstGame, secondGame].flatMap((id) => [base(id), `${base(id)}/${CONTRACT_ID}/progress`, submissionPath(id)]).sort());
+    assert.deepEqual(writes, []);
+    await noUuidLeak(page, "selected-class submissions");
+    await noOverflow(page, "selected-class submissions");
+    const drawerWidth = await drawer.locator(".admin-dialog__body").evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+    assert.ok(drawerWidth.scroll <= drawerWidth.client + 1, `Submission drawer overflow ${JSON.stringify(drawerWidth)}`);
+    await participant.scrollIntoViewIfNeeded();
+    await capture(page, "selected-class-submissions", viewport);
+    const review = drawer.getByRole("button", { name: "Revision", exact: true });
+    await review.focus();
+    await assertVisibleReviewFocus(review);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    assert.ok(await opener.evaluate((node) => node === document.activeElement));
+    return { selectedClasses: selections.length, scopedReads: reads.length, retiredSubmission: cancelled,
+      lateResponseAttempted: true, writes: writes.length, drawerWidth };
+  } finally {
+    releaseSubmission();
+    await close();
+  }
+}
+
 const staticRoot = path.resolve(REPOSITORY_ROOT, process.env.ADMIN_V2_CONTRACTS_STATIC_ROOT || ".");
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: staticRoot });
 let browser;
 try {
   browser = await chromium.launch({ headless: true });
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`submission-class-switch-${viewport.width}x${viewport.height}`, () => verifySubmissionClassSwitch(browser, fixture, viewport));
+  }
 
   for (const viewport of VIEWPORTS) {
     await runCheck(`ready-many-${viewport.width}x${viewport.height}`, async () => {
