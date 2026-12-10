@@ -52,7 +52,8 @@
       "fix/audit-20261208-05-api-metadata": false,
       "fix/audit-20261209-clean-staging-admin-identity": false,
       "refactor/audit-20261208-06c-player-economy-dispatch": false,
-      "docs/econovaria-audit-reconciliation-20261208": false
+      "docs/econovaria-audit-reconciliation-20261208": false,
+      "fix/player-message-reply-eligibility-20261210": false
     }
   },
   "functions": {

@@ -1,6 +1,6 @@
 // Keep the lookup and its response local to the Messages panel. Nothing is
 // persisted in browser storage or broadcast through generic action events.
-export function createMessageFriendControls({ mount, api, capture = () => null, current = () => true }) {
+export function createMessageFriendControls({ mount, api, capture = () => null, current = () => true, onPolicyChanged = () => {} }) {
   let controller = null;
   let retained = null;
   let recipients = null;
@@ -114,6 +114,9 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
         scope.querySelector("[data-player-friend-list]").replaceChildren();
         status.textContent = "Friendship updated. Refresh friends to see the latest list.";
       } else throw new Error("Friendship response unavailable.");
+      if (response.result?.updated === true && ["accept", "remove"].includes(payload.operation)) {
+        onPolicyChanged(payload.operation);
+      }
     } catch (error) {
       if (!active()) return;
       status.textContent = error?.status === 409
