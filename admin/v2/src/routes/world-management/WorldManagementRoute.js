@@ -29,6 +29,7 @@ function resolvedContent(model, handlers, mutationsDisabled) {
       return true;
     },
   });
+  confirm.element.classList.add("admin-world-confirm-dialog");
 
   function onReviewedAction({ opener, title, message, detail, action }) {
     pendingAction = action;

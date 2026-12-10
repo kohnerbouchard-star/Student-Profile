@@ -26,6 +26,10 @@
 
 .admin-world-route__section { scroll-margin-block-start: 5.5rem; }
 
+.admin-world-confirm-dialog .admin-dialog__body {
+  overflow-wrap: anywhere;
+}
+
 .admin-world-route,
 .admin-world-route__resolved,
 .admin-world-route__loading-layout,

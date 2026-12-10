@@ -814,6 +814,67 @@ async function verifyWorldMigratedBoundary(page, fixture, runId) {
   );
 }
 
+async function verifyCompactWorldEffectRecovery(browser, fixture, viewport) {
+  const longEffect = "NorthreachRecoveryQueueDispatchAcknowledgementValidationPendingAfterRetry재시도";
+  const reason = "현재 교실 캠페인에서 계약 효과를 복구할 수 없습니다. Northreach needs an administrator to review the previous event and its affected class.";
+  const path = `/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects?status=all&limit=100`;
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
+    hash: "world-management",
+    async configureContext(context) {
+      await context.route(`${fixture.origin}/functions/v1/web-session-api/proxy${path}`, async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        const [blocked, recoverable] = json.data.effects;
+        blocked.recovery_unavailable_reason = reason;
+        json.data.effects.push({ ...recoverable, public_id: "cec_00000000000000000000000000000007", effect_kind: longEffect });
+        json.data.summary.failed += 1;
+        await route.fulfill({ response, json });
+      });
+    },
+  });
+  const { page } = runtime;
+  try {
+    const effects = page.locator("#world-effects");
+    const blocked = effects.getByRole("row", { name: /Create Contract/i });
+    await blocked.getByText(reason, { exact: true }).waitFor();
+    assert.equal(await blocked.getByRole("button", { name: "Recover", exact: true }).count(), 0);
+    const recover = effects.getByRole("row", { name: new RegExp(longEffect) }).getByRole("button", { name: "Recover", exact: true });
+    await recover.scrollIntoViewIfNeeded();
+    await recover.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Recover failed World effect", exact: true });
+    const message = dialog.getByText(`Retry the failed ${longEffect} effect?`, { exact: true });
+    await message.waitFor();
+    assert.equal(await message.evaluate((element) => {
+      const body = element.closest(".admin-dialog__body");
+      const bounds = body.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return body.scrollWidth <= body.clientWidth + 1 && [...text.getClientRects()].every((rect) =>
+        rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+      );
+    }), true, "World review clipped the effect descriptor");
+    const confirm = dialog.getByRole("button", { name: "Apply change", exact: true });
+    assert.equal(await confirm.evaluate((button) => document.activeElement === button), true);
+    for (const label of ["Close dialog", "Cancel", "Apply change"]) {
+      await page.keyboard.press("Tab");
+      assert.equal(await dialog.getByRole("button", { name: label, exact: true }).evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return document.activeElement === button
+          && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      }), true, `${label} could not be reached inside the World review`);
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await recover.evaluate((button) => document.activeElement === button), true);
+    const writes = fixture.requestsFor(runtime.runId).filter((request) => request.method !== "GET");
+    assert.deepEqual(writes, [], "Dismissing the effect review made a write");
+    await assertNoDocumentHorizontalOverflow(page, "compact World effect recovery");
+    await assertNoRuntimeErrors(runtime, "compact World effect recovery");
+  } finally {
+    await runtime.close();
+  }
+}
+
 function adminDataRequests(fixture, runId) {
   return fixture.requestsFor(runId).filter((request) =>
     request.pathname === "/games"
@@ -1253,6 +1314,10 @@ try {
     checks.push({ scenario: "inventory-scoped-read-ownership", viewport: "1024x540", status: "passed" });
     await verifyMarketplaceReadOwnership(browser, fixture);
     checks.push({ scenario: "marketplace-scoped-read-ownership", viewport: "1024x540", status: "passed" });
+    for (const viewport of [{ width: 320, height: 568 }, SHORT_DESKTOP_VIEWPORT]) {
+      await verifyCompactWorldEffectRecovery(browser, fixture, viewport);
+      checks.push({ scenario: "world-effect-recovery-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+    }
   }
 
   for (const viewport of VIEWPORTS) {

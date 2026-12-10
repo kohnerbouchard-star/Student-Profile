@@ -49,8 +49,10 @@ export function createWorldRouteHarness() {
     return table;
   }
   function AdminConfirmDialog(options) {
+    const classes = new Set();
     const review = {
       options, opened: false, opens: 0, destroyed: 0,
+      element: { classList: { add: (...names) => names.forEach((name) => classes.add(name)), contains: (name) => classes.has(name) } },
       setTitle(value) { this.title = value; },
       setMessage(value) { this.message = value; },
       setDetail(value) { this.detail = value; },

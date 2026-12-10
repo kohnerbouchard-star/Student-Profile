@@ -16,8 +16,8 @@ test("World public module links and retains its sole route export", async () => 
 });
 
 test("World route preserves the reviewed function bodies", () => {
-  // The extraction baseline is c616ece3. The effects panel includes the
-  // reviewed unsupported Campaign effect recovery state.
+  // Includes the unsupported Campaign recovery state and the World review
+  // wrapper added after extraction for compact layout.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-world-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/world-management";
   const actual = {};
@@ -173,7 +173,9 @@ test("World effects explains unavailable Campaign recovery and retains supported
   assert.equal(unsupported.table("Durable World effects").cells[0].at(-1), model.effects[0].recoveryUnavailableReason);
 
   model.effects[0].recoveryAvailable = true;
-  assert.equal(ready({ model }).button("effect-recover").attrs.disabled, false);
+  const supported = ready({ model });
+  assert.equal(supported.button("effect-recover").attrs.disabled, false);
+  assert.equal(supported.reviews[0].element.classList.contains("admin-world-confirm-dialog"), true);
 });
 
 test("World arrival choices, unchanged-value guard and reviewed callback remain intact", async () => {
