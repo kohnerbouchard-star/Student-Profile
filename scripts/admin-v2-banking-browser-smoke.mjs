@@ -49,14 +49,14 @@ async function review(page, amount = "-10.5") {
   const confirm = page.getByRole("alertdialog", { name: "Confirm balance correction", exact: true });
   await confirm.waitFor(); return confirm;
 }
-async function assertPresentation(page, fixture) {
+async function assertPresentation(page, fixture, game = GAME) {
   assert.equal(await page.locator('.admin-route-boundary[data-route="banking"][data-mode="source"]').count(), 1);
   assert.equal(await page.locator('[data-route="banking"][aria-current="page"]').count(), 1);
   await page.getByRole("heading", { level: 1, name: "Banking", exact: true }).waitFor();
   assert.equal(await page.locator('.admin-legacy-route, .admin-planned-route').count(), 0);
   const url = new URL(page.url());
   assert.equal(url.origin, fixture.origin); assert.equal(url.pathname, "/admin/v2.html");
-  assert.equal(url.searchParams.get("game"), GAME); assert.equal(url.hash, "#banking");
+  assert.equal(url.searchParams.get("game"), game); assert.equal(url.hash, "#banking");
   const exposure = await page.evaluate(() => ({
     text: document.body.innerText,
     attributes: [...document.body.querySelectorAll("*")].flatMap((node) => [...node.attributes].filter((a) => /^(?:aria-|data-)|^(?:title|href|src|action)$/.test(a.name)).map((a) => a.value)).join("\n"),
@@ -188,6 +188,141 @@ async function verifyActivityLayout(browser, fixture, viewport) {
     assert.deepEqual(reads, [BASE, `${BASE}/${PLAYER}/history-audit`]);
     return { viewport, ...layout, accountActivityFocus: true, correctionFocus: true, reads };
   } finally {
+    await context.close();
+  }
+}
+
+async function verifyActivityClassSwitch(browser, fixture, viewport) {
+  const otherGameId = "10000000-0000-4000-8000-000000000002";
+  const session = createAdminV2FixtureSession("ready");
+  const otherGame = {
+    ...session.activeGameSessions[0],
+    id: otherGameId, gameSessionId: otherGameId,
+    name: "Regional Trade Lab", title: "Regional Trade Lab", gameCode: "REGION2",
+  };
+  const otherPlayer = { ...players[1], displayName: "지역 교실 Banking Student", rosterLabel: "Second class", status: "active" };
+  const proxy = "/functions/v1/web-session-api/proxy/";
+  const otherBase = `${proxy}games/${otherGameId}/banking/players`;
+  const retiredPath = `${BASE}/${PLAYER}/history-audit`;
+  const currentPath = `${otherBase}/${otherPlayer.id}/history-audit`;
+  const retiredEntry = { ...ledgerEntries[0], source_action: "retired_class_one_activity" };
+  const currentEntries = [
+    { ...ledgerEntries[0], amount: 17.25, currency_code: "ALT", entry_type: "credit", source_action: "selected_class_checking_entry" },
+    { ...ledgerEntries[0], account_type: "savings", amount: 5, currency_code: "ALT", entry_type: "credit",
+      source_action: "selected_class_savings_entry", created_at: "2026-11-11T02:00:00Z" },
+  ];
+  const reads = [];
+  const bootstraps = [];
+  const writes = [];
+  const cancelled = [];
+  const errors = [];
+  const release = deferred();
+  let held = false;
+  let released = false;
+  const context = await browser.newContext({
+    viewport, locale: "en-US", hasTouch: viewport.width === 320, colorScheme: "dark", reducedMotion: "reduce",
+  });
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript(({ sessionValue, device }) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(sessionValue));
+      localStorage.setItem("econovaria.device.v1", device);
+    }, { sessionValue: session, device: DEVICE });
+    const page = await context.newPage();
+    await page.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, otherGame] } });
+    });
+    await page.route(`**${proxy}session/bootstrap`, (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "GET");
+      bootstraps.push(request.headers()["x-econovaria-game-id"]);
+      return route.fallback();
+    });
+    page.on("request", (request) => {
+      const { origin, pathname } = new URL(request.url());
+      if (origin === fixture.origin && pathname.startsWith(proxy) && !["GET", "HEAD"].includes(request.method())) {
+        writes.push(request.method());
+      }
+    });
+    page.on("requestfailed", (request) => {
+      if (new URL(request.url()).pathname === retiredPath) cancelled.push(request.failure()?.errorText);
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route((url) => url.origin === fixture.origin && [BASE, otherBase, retiredPath, currentPath].includes(url.pathname), async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      assert.equal(request.method(), "GET");
+      const other = [otherBase, currentPath].includes(pathname);
+      assert.equal(request.headers()["x-econovaria-game-id"], other ? otherGameId : GAME);
+      assert.equal(request.headers().authorization, undefined);
+      reads.push(pathname);
+      if (pathname === BASE || pathname === otherBase) {
+        return route.fulfill({ json: { data: { players: [other ? otherPlayer : players[0]] } } });
+      }
+      if (pathname === currentPath) {
+        return route.fulfill({ json: { data: { ledgerEntries: currentEntries } } });
+      }
+      held = true;
+      await release.promise;
+      try {
+        await route.fulfill({ json: { data: { ledgerEntries: [retiredEntry] } } });
+      } catch (error) {
+        if (!/abort|cancel|interception|closed/i.test(error.message)) throw error;
+      } finally {
+        released = true;
+      }
+    });
+
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#banking`);
+    await state(page, "ready");
+    const banking = page.locator(".admin-banking-route");
+    await banking.getByText(players[0].displayName, { exact: true }).waitFor();
+    const activity = banking.getByRole("button", { name: "Activity", exact: true });
+    if (viewport.width === 320) await activity.tap();
+    else await activity.press("Enter");
+    await until(() => held, "First class activity reached its response gate");
+    await banking.getByRole("heading", { name: players[0].displayName, exact: true }).waitFor();
+    assert.deepEqual(reads, [BASE, retiredPath]);
+
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name: /Select game,/ }).click();
+    await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: "Regional Trade Lab · active" }).click();
+    await page.waitForURL((url) => url.searchParams.get("game") === otherGameId && url.hash === "#banking");
+    await state(page, "ready");
+    await banking.getByText(otherPlayer.displayName, { exact: true }).waitFor();
+    assert.equal(await banking.locator(".admin-banking-route__activity-panel").count(), 0);
+    if (viewport.width === 320) await activity.tap();
+    else await activity.press("Enter");
+    const panel = banking.getByRole("region", { name: `${otherPlayer.displayName} banking activity` });
+    const table = panel.getByRole("table", { name: "Checking and Savings activity" });
+    const checking = table.getByRole("row").filter({ hasText: "Selected Class Checking Entry" });
+    const savings = table.getByRole("row").filter({ hasText: "Selected Class Savings Entry" });
+    await checking.getByText("+17.25 ALT", { exact: true }).waitFor();
+    await savings.getByText("+5 ALT", { exact: true }).waitFor();
+    assert.equal(await checking.getByRole("cell", { name: "Checking", exact: true }).count(), 1);
+    assert.equal(await savings.getByRole("cell", { name: "Savings", exact: true }).count(), 1);
+    await until(() => cancelled.length > 0, "The class switch cancelled the first activity request");
+    release.resolve();
+    await until(() => released, "The retired fixture attempted its late response");
+
+    assert.doesNotMatch(await banking.innerText(), /가상 학생|Retired Class One Activity|Banking activity unavailable/);
+    assert.equal(await table.locator("tbody tr").count(), 2);
+    await assertFocusedAndVisible(panel.getByRole("heading", { name: otherPlayer.displayName, exact: true }));
+    assert.deepEqual(bootstraps, [GAME, otherGameId]);
+    assert.deepEqual(reads, [BASE, retiredPath, otherBase, currentPath]);
+    assert.equal(cancelled.length, 1);
+    assert.match(cancelled[0], /abort|cancel/i);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    await assertPresentation(page, fixture, otherGameId);
+    await page.screenshot({ path: path.join(output, `banking-activity-class-switch-${viewport.width}x${viewport.height}.png`) });
+    return { viewport, selectedClasses: bootstraps.length, bankingReads: reads.length, cancelledActivity: cancelled[0],
+      lateResponseAttempted: released, currentEntries: await table.locator("tbody tr").count(), writes: writes.length };
+  } finally {
+    release.resolve();
     await context.close();
   }
 }
@@ -389,7 +524,11 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 540 }, { width: 320, height: 568 }]) {
     activityLayouts.push(await verifyActivityLayout(browser, fixture, viewport));
   }
-  const receipt = { passed: true, browser: browser.version(), results, activityLayouts };
+  const activityClassSwitches = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    activityClassSwitches.push(await verifyActivityClassSwitch(browser, fixture, viewport));
+  }
+  const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches };
   writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify(receipt, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify(receipt)}\n`);
 } finally { await browser?.close(); await fixture.close(); }

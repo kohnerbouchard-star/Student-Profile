@@ -225,7 +225,13 @@ export function createBankingController({
   function focusActivity(view, action) {
     const panel = view?.element?.querySelector(".admin-banking-route__activity-panel");
     const control = action && panel?.querySelector(`[data-banking-action="${CSS.escape(action)}"]:not(:disabled)`);
-    (control || panel?.querySelector(".admin-banking-route__activity-heading"))?.focus();
+    const target = control || panel?.querySelector(".admin-banking-route__activity-heading");
+    if (!target) return;
+    target.focus();
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 0 || bottom > globalThis.innerHeight) {
+      target.scrollIntoView({ block: control ? "nearest" : "center", inline: "nearest" });
+    }
   }
 
   function render() {
