@@ -168,6 +168,10 @@
   gap: var(--player-space-4);
 }
 
+.player-terminal-fx-quote > p {
+  overflow-wrap: anywhere;
+}
+
 .player-terminal-fx-quote > header,
 .player-terminal-fx-history > header,
 .player-terminal-fx-orders > header,

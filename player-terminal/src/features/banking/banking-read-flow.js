@@ -134,6 +134,7 @@ export function installBankingReadFlow({ mount, terminal, config }) {
         request,
         { bankingFx: { ...currentFx, currentQuote: quote, error: "" } },
         '[data-player-banking-fx-form="order"] button[type="submit"]',
+        { revealFocus: true },
       )) return;
       terminal.showToast?.("Exact FX quote ready for review.", "cyan");
     } catch (error) {
