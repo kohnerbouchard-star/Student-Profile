@@ -277,6 +277,10 @@ export function createLogsController({ api, selectedGameId, hasPermission = () =
   }
 
   function render() {
+    const focusedFilter = document.activeElement?.closest?.(".admin-logs-route__filters [name]");
+    const focusName = focusedFilter && currentView?.element.contains(focusedFilter)
+      ? focusedFilter.getAttribute("name")
+      : null;
     currentView?.destroy?.();
     if (!destroyed && !hasPermission("audit.read")) denyRead(requestVersion);
     const viewState = state;
@@ -290,6 +294,12 @@ export function createLogsController({ api, selectedGameId, hasPermission = () =
       onPageChange: (page) => view === currentView && viewState === state && setPage(page),
     });
     currentView = view;
+    if (focusName) {
+      queueMicrotask(() => {
+        if (view !== currentView || !view.element.isConnected || document.activeElement !== document.body) return;
+        view.element.querySelector(`.admin-logs-route__filters [name="${CSS.escape(focusName)}"]`)?.focus();
+      });
+    }
     return view;
   }
 

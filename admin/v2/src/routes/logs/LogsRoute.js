@@ -44,10 +44,10 @@ function isoFromLocal(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-function logsButton({ label, icon, quiet = false, disabled = false, onClick, type = "button" }) {
+function logsButton({ label, icon, quiet = false, disabled = false, onClick, type = "button", name }) {
   const button = createElement("button", {
     className: `admin-button${quiet ? " admin-button--quiet" : ""}`,
-    attrs: { type, disabled },
+    attrs: { type, disabled, name },
     children: [icon ? AdminIcon({ name: icon, size: 16 }) : null, label],
   });
   if (onClick) button.addEventListener("click", onClick);
@@ -205,9 +205,10 @@ function filterPanel(filters, onApplyFilters, onClearFilters) {
   const actions = createElement("div", {
     className: "admin-logs-route__filter-actions",
     children: [
-      logsButton({ label: "Apply filters", icon: "search", type: "submit" }),
+      logsButton({ label: "Apply filters", icon: "search", type: "submit", name: "logs-apply" }),
       logsButton({
         label: "Clear filters",
+        name: "logs-clear",
         quiet: true,
         onClick() { onClearFilters?.(); },
       }),
@@ -240,6 +241,7 @@ function filterPanel(filters, onApplyFilters, onClearFilters) {
 function logTable(model) {
   return AdminDataTable({
     caption: "Read-only administrator audit events",
+    reflow: true,
     rows: model.logs,
     rowKey: (row) => row.rowKey,
     columns: [

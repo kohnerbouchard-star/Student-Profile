@@ -16,7 +16,9 @@ import {
 } from "./admin-v2-browser-fixture-server.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const EVIDENCE_DIR = path.join(ROOT, "docs", "operations", "evidence", "admin-ui-v2-logs");
+const EVIDENCE_DIR = path.resolve(
+  process.env.ADMIN_V2_EVIDENCE_DIR || path.join(ROOT, "docs", "operations", "evidence", "admin-ui-v2-logs"),
+);
 const RESULT_PATH = path.join(EVIDENCE_DIR, "admin-v2-logs-browser-results.json");
 const DEVICE_ID = "d0000000-0000-4000-8000-00000000000d";
 const SESSION_STORAGE_KEY = "econovaria.admin.auth.v1";
@@ -303,6 +305,84 @@ export async function verifyChangedLogsFilterRecovery(browser, fixture) {
   }
 }
 
+function denseAuditRows() {
+  const rows = auditRows({ many: true });
+  rows[0].metadata.reason += ` · ${"KoreanEnglishClassroomOperationalRecord".repeat(5)}`;
+  rows[0].metadata.status = `Completed ${"긴교실운영기록결과".repeat(8)}`;
+  return rows;
+}
+
+async function verifyLogsLayout(runtime, { reflowed, capture }) {
+  const { page, logRequests } = runtime;
+  await waitForState(page, "ready");
+  const logs = page.locator(".admin-logs-route");
+  const table = logs.locator(".admin-data-table__scroll");
+  const form = logs.getByRole("form", { name: "Audit log filters" });
+  const dateStart = form.getByLabel("From", { exact: true });
+  const dateEnd = form.getByLabel("To", { exact: true });
+  const apply = form.getByRole("button", { name: "Apply filters", exact: true });
+  const clear = form.getByRole("button", { name: "Clear filters", exact: true });
+  const sort = logs.getByRole("button", { name: "Sort by Timestamp, ascending" });
+  const focusIsOn = (control) => control.evaluate((element) => element === document.activeElement);
+  const longRow = logs.getByRole("row").filter({ hasText: "교실 상점 가격 정책 검토 완료" });
+  const metadata = longRow.locator('[data-column="metadata"]');
+  const outcome = longRow.locator(".admin-logs-route__status");
+
+  await assertNoDocumentOverflow(page, "Logs reflow");
+  assert.equal(await table.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true);
+  assert.equal(await longRow.evaluate((element) => getComputedStyle(element).display), reflowed ? "grid" : "table-row");
+  assert.match(await metadata.innerText(), /KoreanEnglishClassroomOperationalRecord/);
+  assert.equal(await metadata.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true);
+  assert.equal(await outcome.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true);
+  assert.equal(await form.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true);
+
+  await form.getByLabel("Rows per page", { exact: true }).focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await focusIsOn(apply), true);
+  await capture?.("filters");
+  await page.keyboard.press("Tab");
+  assert.equal(await focusIsOn(clear), true);
+  await page.keyboard.press("Tab");
+  assert.equal(await focusIsOn(sort), true);
+  await page.keyboard.press("Enter");
+  assert.equal(await focusIsOn(logs.getByRole("button", { name: "Sort by Timestamp, descending" })), true);
+  await longRow.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capture?.("rows");
+  await metadata.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capture?.("metadata");
+
+  const initialReadCount = logRequests.length;
+  await dateStart.fill("2026-08-02T09:00");
+  await dateEnd.fill("2026-08-01T09:00");
+  await apply.press("Enter");
+  assert.equal(await focusIsOn(dateEnd), true);
+  assert.equal(await dateEnd.getAttribute("aria-invalid"), "true");
+  assert.equal(logRequests.length, initialReadCount);
+
+  await dateEnd.fill("2026-08-03T09:00");
+  const instants = await Promise.all([dateStart, dateEnd].map((control) => (
+    control.evaluate((element) => new Date(element.value).toISOString())
+  )));
+  await apply.press("Enter");
+  await waitForState(page, "ready");
+  assert.equal(await focusIsOn(apply), true);
+  const query = Object.fromEntries(new URL(logRequests.at(-1).url).searchParams);
+  assert.deepEqual([query.startAt, query.endAt], instants);
+
+  await clear.press("Enter");
+  await waitForState(page, "ready");
+  assert.equal(await focusIsOn(clear), true);
+  assert.equal(new URL(logRequests.at(-1).url).searchParams.has("startAt"), false);
+  assert.equal(logRequests.every(({ method }) => method === "GET"), true);
+  await assertNoLeakage(page, "Logs reflow");
+  assert.deepEqual(runtime.errors, []);
+  return table.evaluate((element) => ({
+    documentWidth: document.documentElement.scrollWidth,
+    tableWidth: element.clientWidth,
+    tableScrollWidth: element.scrollWidth,
+  }));
+}
+
 async function runStandaloneLogsSmoke() {
   mkdirSync(EVIDENCE_DIR, { recursive: true });
   const results = [];
@@ -340,11 +420,14 @@ async function runStandaloneLogsSmoke() {
       await waitForState(runtime.page, "ready");
       assert.equal(await runtime.page.locator(".admin-logs-route .admin-data-table__row").count(), 50);
       await runtime.page.getByLabel("Search action text").fill("attendance");
+      await runtime.page.getByLabel("Rows per page", { exact: true }).selectOption("100");
       await runtime.page.getByRole("button", { name: "Apply filters" }).click();
       await waitForState(runtime.page, "ready");
-      assert.ok(runtime.logRequests.some((request) => new URL(request.url).searchParams.get("search") === "attendance"));
+      const query = new URL(runtime.logRequests.at(-1).url).searchParams;
+      assert.equal(query.get("search"), "attendance");
+      assert.equal(query.get("pageSize"), "100");
       const count = await runtime.page.locator(".admin-logs-route .admin-data-table__row").count();
-      assert.ok(count > 0 && count < 50);
+      assert.equal(count, 67);
       await assertNoLeakage(runtime.page, "filtering");
       results.push({ scenario: "filtering-large-volume", passed: true });
       await runtime.context.close();
@@ -353,7 +436,7 @@ async function runStandaloneLogsSmoke() {
     {
       const runtime = await openLogs(browser, fixture, { mode: "stale" });
       await waitForState(runtime.page, "ready");
-      await runtime.page.getByRole("button", { name: "Refresh" }).click();
+      await runtime.page.locator(".admin-logs-route").getByRole("button", { name: "Refresh", exact: true }).click();
       await waitForState(runtime.page, "stale");
       assert.match(await runtime.page.locator("body").innerText(), /Showing the last safe audit page/);
       assert.equal(await runtime.page.locator(".admin-logs-route .admin-data-table__row").count(), 3);
@@ -374,21 +457,26 @@ async function runStandaloneLogsSmoke() {
       await runtime.context.close();
     }
 
-    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
-      const runtime = await openLogs(browser, fixture, { viewport, rows: auditRows({ many: true }), mode: "many" });
-      await waitForState(runtime.page, "ready");
-      await assertNoDocumentOverflow(runtime.page, `mobile-${viewport.width}`);
-      const scroll = runtime.page.locator(".admin-logs-route .admin-data-table__scroll");
-      assert.equal(await scroll.getAttribute("tabindex"), "0");
-      await scroll.focus();
-      assert.equal(await scroll.evaluate((element) => document.activeElement === element), true);
-      await assertNoLeakage(runtime.page, `mobile-${viewport.width}`);
-      await runtime.page.screenshot({
-        path: path.join(EVIDENCE_DIR, `logs-mobile-${viewport.width}x${viewport.height}.png`),
-        animations: "disabled",
-      });
-      results.push({ scenario: `mobile-${viewport.width}x${viewport.height}`, passed: true });
-      await runtime.context.close();
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 540 },
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+    ]) {
+      const size = `${viewport.width}x${viewport.height}`;
+      const runtime = await openLogs(browser, fixture, { viewport, rows: denseAuditRows(), mode: "many" });
+      try {
+        const widths = await verifyLogsLayout(runtime, {
+          reflowed: viewport.width < 1440,
+          capture: (section) => runtime.page.screenshot({
+            path: path.join(EVIDENCE_DIR, `logs-${section}-${size}.png`),
+            animations: "disabled",
+          }),
+        });
+        results.push({ scenario: `layout-${size}`, passed: true, widths });
+      } finally {
+        await runtime.context.close();
+      }
     }
   } finally {
     await browser.close();
