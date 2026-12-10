@@ -120,8 +120,9 @@ test("installed compact Messages keeps history and one scoped reply", async ({ p
   await expect(title).toBeInViewport();
   await page.keyboard.press("Tab");
   await expect(history).toBeFocused();
-  await page.keyboard.press("PageDown");
-  await expect.poll(() => history.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await expect.poll(() => history.evaluate((element) =>
+    element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
   const input = composer.getByRole("textbox", { name: "Message", exact: true });
   const submit = composer.getByRole("button", { name: "Send", exact: true });
   await input.fill(REPLY);
