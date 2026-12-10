@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1680,
+    "sourceFiles": 1681,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 209,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -1845,12 +1845,6 @@
         "markers": []
       },
       {
-        "file": "admin/v2/src/routes/overview/OverviewNotifications.js",
-        "markers": [
-          "fallback"
-        ]
-      },
-      {
         "file": "admin/v2/src/routes/overview/OverviewRoute.js",
         "markers": [
           "fallback"
@@ -2568,6 +2562,15 @@
         "markers": []
       },
       {
+        "file": "player-terminal/src/api/banking-balance-values.js",
+        "markers": [
+          "fallback",
+          "legacy",
+          "legacy_scale",
+          "legacyunits"
+        ]
+      },
+      {
         "file": "player-terminal/src/api/portfolio-market-holdings.js",
         "markers": [
           "fallback"
@@ -2623,6 +2626,12 @@
       },
       {
         "file": "player-terminal/src/features/contracts/contract-read-model.js",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
+        "file": "player-terminal/src/features/contracts/contract-timing.js",
         "markers": [
           "fallback"
         ]
