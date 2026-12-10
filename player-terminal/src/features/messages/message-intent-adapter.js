@@ -42,7 +42,7 @@ function createCommandForm(mount, { endpointKey, commandName, threadId, fields =
   return { form, submit };
 }
 
-export function installMessageIntentAdapter({ mount, drafts = null, runtime = globalThis }) {
+export function installMessageIntentAdapter({ mount, drafts = null, dispatchReads = true, runtime = globalThis }) {
   if (!(mount instanceof HTMLElement)) return Object.freeze({ destroy() {} });
 
   const pending = new Map();
@@ -91,23 +91,17 @@ export function installMessageIntentAdapter({ mount, drafts = null, runtime = gl
     if (!(composer instanceof HTMLFormElement)) return true;
 
     const threadId = boundedThreadId(composer.dataset.threadId);
-    const visibleBody = String(composer.elements.namedItem("body")?.value || "").trim();
+    const field = composer.elements.namedItem("body");
+    const visibleBody = String(field?.value || "").trim();
     const savedBody = typeof drafts?.value === "function"
       ? String(drafts.value(composer, "body") || "").trim()
       : "";
     const body = visibleBody || savedBody;
-    if (!threadId || !body) return true;
+    if (!threadId || !field || !body) return true;
 
     event.preventDefault();
-    runtime.queueMicrotask(() => {
-      if (destroyed) return;
-      submitCommand({
-        endpointKey: "messageSend",
-        commandName: "message-send-command",
-        threadId,
-        fields: { body },
-      });
-    });
+    if (!visibleBody) field.value = body;
+    composer.requestSubmit(control);
     return true;
   }
 
@@ -136,7 +130,7 @@ export function installMessageIntentAdapter({ mount, drafts = null, runtime = gl
   function handleClick(event) {
     const target = event.target instanceof Element ? event.target : null;
     if (dispatchReplyIntent(event, target)) return;
-    dispatchReadIntent(target);
+    if (dispatchReads) dispatchReadIntent(target);
   }
 
   mount.addEventListener("click", handleClick, true);

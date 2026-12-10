@@ -247,7 +247,9 @@ export function createPlayerTerminalActions({
 
     const messageThread = event.target.closest("[data-player-message-thread]");
     if (messageThread) {
-      updateUi({ messageThreadId: messageThread.dataset.playerMessageThread });
+      const titleSelector = "#player-message-conversation-title";
+      updateUi({ messageThreadId: messageThread.dataset.playerMessageThread }, mount.querySelector(titleSelector));
+      mount.querySelector(titleSelector)?.scrollIntoView({ block: "start", behavior: "instant" });
       return;
     }
 

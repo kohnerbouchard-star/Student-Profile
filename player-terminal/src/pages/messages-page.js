@@ -25,10 +25,11 @@ function isWritableThread(thread) {
 
 function composer(thread) {
   if (!isWritableThread(thread)) {
-    return `<div class="player-terminal-message-compose" role="status"><small>This thread is ${escapeHtml(thread.rawStatus || "read-only")} and does not accept Player replies. Attachments remain disabled.</small></div>`;
+    const status = ["closed", "disabled"].includes(thread.rawStatus) ? thread.rawStatus : "read-only";
+    return `<div class="player-terminal-message-compose" role="status"><small>This thread is ${status} and does not accept Player replies. Attachments remain disabled.</small></div>`;
   }
   return `<form class="player-terminal-message-compose" data-player-form="message-send" data-endpoint="messageSend" data-thread-id="${escapeHtml(thread.id)}">
-    <label><span>MESSAGE</span><textarea name="body" rows="3" maxlength="1000" required placeholder="Write a message…"></textarea></label>
+    <label><span>Message</span><textarea id="player-message-reply" name="body" rows="3" maxlength="1000" required placeholder="Write a message…"></textarea></label>
     <div><button class="player-terminal-icon-button" type="button" disabled aria-disabled="true" aria-label="Attachments are unavailable">${icon("paperclip")}</button><small>Plain text and links only. Attachments are disabled. Messages remain visible to game administrators.</small><button class="player-terminal-primary-button" type="submit" data-player-message-send>${icon("send")} Send</button></div>
   </form>`;
 }
@@ -86,9 +87,9 @@ export function renderMessagesPage(data, ui) {
         <header class="player-terminal-panel-header"><div><span>CONVERSATIONS</span><strong>${escapeHtml(threads.length)} threads</strong></div></header>
         <div>${threads.map((item) => conversationRow(item, item.id === thread.id)).join("")}</div>
       </section>
-      <section class="player-terminal-panel player-terminal-message-thread">
-        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><strong>${escapeHtml(thread.title)}</strong><span>${escapeHtml(thread.members)} · ${escapeHtml(thread.status)}</span></div></div>${renderStatusPill(thread.status, thread.status === "Online" ? "green" : "cyan")}</header>
-        <div class="player-terminal-message-log">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p></div></article>`).join("")}</div>
+      <section class="player-terminal-panel player-terminal-message-thread" data-player-message-conversation="${escapeHtml(thread.id)}">
+        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="player-message-conversation-title" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)} · ${escapeHtml(thread.status)}</span></div></div>${renderStatusPill(thread.status, thread.status === "Online" ? "green" : "cyan")}</header>
+        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p></div></article>`).join("")}</div>
         ${composer(thread)}
       </section>
     </div>

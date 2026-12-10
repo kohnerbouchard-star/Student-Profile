@@ -1,4 +1,5 @@
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
+import { captureMessageView } from "./features/messages/message-view-state.js";
 import { PlayerApi } from "./api/player-api.js";
 import { createResourceFreshnessCoordinator } from "./api/resource-freshness-coordinator.js";
 import { normalizeApiError } from "./api/errors.js";
@@ -198,6 +199,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       ? mount.querySelector("[data-player-workforce-disclosure][open]")
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
+    const restoreMessageView = state.route === "messages" ? captureMessageView(mount) : null;
     mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
     if (openWorkforce) {
       const replacement = mount.querySelector("[data-player-workforce-disclosure]");
@@ -219,6 +221,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       if (shell) { shell.inert = true; shell.setAttribute("aria-hidden", "true"); }
       if (mobileNav) { mobileNav.inert = true; mobileNav.setAttribute("aria-hidden", "true"); }
     }
+    restoreMessageView?.({ preserveFocus: !state.modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen });
     mount.removeAttribute("aria-busy");
     document.title = `${ROUTE_TITLES[state.route] || "Dashboard"} · Econovaria Player Terminal`;
     updateClock();

@@ -34,7 +34,7 @@ const formDrafts = installFormDraftPreserver(mount, {
   sessionReadyEvent: config.sessionReadyEvent,
   sessionInvalidEvent: config.sessionInvalidEvent,
 });
-const messageIntents = installMessageIntentAdapter({ mount, drafts: formDrafts });
+const messageIntents = installMessageIntentAdapter({ mount, drafts: formDrafts, dispatchReads: config.usePreviewData === true });
 
 const terminal = createPlayerTerminal({ mount, config });
 const storyDecisions = installStoryDecisionFlow({ mount, terminal, config });
