@@ -159,12 +159,23 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
     applyMarketSearch(mount, event.target.value);
   }
 
+  function handleKeyDown(event) {
+    const searchPanel = event.target.closest?.("[data-player-market-search-panel]");
+    if (event.key !== "Escape" || !searchPanel || searchPanel.hidden) return;
+    if (toggleMarketSearch(mount)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }
+
   mount.addEventListener("click", handleClick, true);
   mount.addEventListener("input", handleInput, true);
+  mount.addEventListener("keydown", handleKeyDown, true);
   return {
     destroy() {
       mount.removeEventListener("click", handleClick, true);
       mount.removeEventListener("input", handleInput, true);
+      mount.removeEventListener("keydown", handleKeyDown, true);
     },
   };
 }
