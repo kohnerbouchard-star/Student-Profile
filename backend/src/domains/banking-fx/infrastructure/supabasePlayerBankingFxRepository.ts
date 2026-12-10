@@ -1,3 +1,4 @@
+import { queryPlayerBankAccounts } from "../../economy/index.ts";
 import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import {
   type CancelPlayerBankingFxOrderInput,
@@ -24,11 +25,14 @@ export class SupabasePlayerBankingFxRepository
   async readOverview(
     scope: PlayerBankingFxScope,
   ) {
-    const [overviewValue, accountsValue] = await Promise.all([
+    const [overviewValue, accountsResponse] = await Promise.all([
       this.rpc("get_player_banking_fx_overview_v1", scopeArgs(scope)),
-      this.rpc("list_player_bank_accounts_v1", scopeArgs(scope)),
+      queryPlayerBankAccounts(this.client, scopeArgs(scope)),
     ]);
-    return projectPlayerBankingFxOverview(overviewValue, accountsValue);
+    if (accountsResponse.error) {
+      throw mapPlayerBankingFxDatabaseError(accountsResponse.error);
+    }
+    return projectPlayerBankingFxOverview(overviewValue, accountsResponse.data);
   }
 
   async listHistory(

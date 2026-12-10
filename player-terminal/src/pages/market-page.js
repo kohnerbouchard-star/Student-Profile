@@ -1,3 +1,4 @@
+import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
@@ -49,7 +50,7 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
 }
 
 function checkingAccountOptions(accounts, selectedKey = "") {
-  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("");
+  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("");
 }
 
 export function renderMarketPage(data, ui, config) {
@@ -90,7 +91,7 @@ export function renderMarketPage(data, ui, config) {
   const sellAccountOptions = checkingAccountOptions(listingCurrencyCheckingAccounts, sellDestinationKey);
   const defaultTargetAmount = Math.round(Number(selected.price || 0) * 10_000) / 10_000;
   const accountSummary = checkingAccounts.length
-    ? checkingAccounts.map((account) => `${account.currencyCode} ${formatCurrency(account.availableAmount, account.currencyCode)}`).join(" · ")
+    ? checkingAccounts.map((account) => `${account.currencyCode} ${formatBankingCurrency(account.availableAmount, account.currencyCode)}`).join(" · ")
     : "Unavailable";
   const buyDisabled = !checkingAccounts.length || sessionStatus !== "OPEN";
   const sellDisabled = !listingCurrencyCheckingAccounts.length || sessionStatus !== "OPEN" || position.owned <= 0;

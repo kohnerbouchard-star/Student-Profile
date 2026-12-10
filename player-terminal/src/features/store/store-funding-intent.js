@@ -1,3 +1,4 @@
+import { bankingBalanceUnits } from "../../api/banking-balance-values.js";
 import { ApiRequestError } from "../../api/errors.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/u;
@@ -21,18 +22,18 @@ export function storeCheckingAccounts(data) {
   return list(data?.bankingFx?.balances).filter((entry) => {
     const accountKey = String(entry?.accountKey || "").trim().toLowerCase();
     const currencyCode = String(entry?.currencyCode || "").trim().toUpperCase();
-    const availableAmount = Number(entry?.availableAmount);
+    const availableUnits = bankingBalanceUnits(entry?.availableAmount);
     if (
       entry?.accountKind !== "checking" || !ACCOUNT_KEY.test(accountKey) ||
-      !CURRENCY_CODE.test(currencyCode) || !Number.isFinite(availableAmount) ||
-      availableAmount < 0 || seen.has(accountKey)
+      !CURRENCY_CODE.test(currencyCode) || availableUnits === null ||
+      availableUnits < 0n || seen.has(accountKey)
     ) return false;
     seen.add(accountKey);
     return true;
   }).map((entry) => Object.freeze({
     accountKey: String(entry.accountKey).trim().toLowerCase(),
     currencyCode: String(entry.currencyCode).trim().toUpperCase(),
-    availableAmount: Number(entry.availableAmount),
+    availableAmount: entry.availableAmount,
   }));
 }
 

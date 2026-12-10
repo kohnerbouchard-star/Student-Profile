@@ -1,3 +1,4 @@
+import { bankingBalanceUnits, projectBankingBalanceAmounts } from "../../api/banking-balance-values.js";
 import { ApiRequestError } from "../../api/errors.js";
 
 const PUBLIC_KEYS = Object.freeze({
@@ -80,17 +81,6 @@ function currency(value, endpointKey = "bankingFx") {
   };
 }
 
-function decimal(value, endpointKey, fieldName, { positive = false } = {}) {
-  const result = Number(value);
-  if (
-    Number.isFinite(result) &&
-    result >= 0 &&
-    (!positive || result > 0) &&
-    result <= 1_000_000_000_000_000
-  ) return result;
-  return invalid(endpointKey, fieldName);
-}
-
 function decimalString(value, endpointKey, fieldName, { positive = false } = {}) {
   const result = typeof value === "string" ? value.trim() : "";
   if (
@@ -127,26 +117,13 @@ function pagination(value, endpointKey) {
 
 export function normalizeBankingFxBalance(value, endpointKey = "bankingFx") {
   const row = object(value);
-  const postedAmount = decimal(
-    row.postedAmount ?? row.balance,
-    endpointKey,
-    "postedAmount",
-  );
-  const heldAmount = decimal(
-    row.heldAmount ?? row.held ?? 0,
-    endpointKey,
-    "heldAmount",
-  );
-  const availableAmount = decimal(
-    row.availableAmount ?? row.available,
-    endpointKey,
-    "availableAmount",
-  );
-  if (
-    availableAmount > postedAmount ||
-    postedAmount - heldAmount < -1e-9 ||
-    Math.abs(availableAmount - (postedAmount - heldAmount)) > 1e-8
-  ) {
+  const { postedAmount, heldAmount, availableAmount } = projectBankingBalanceAmounts(row, { deriveMissing: false });
+  const postedUnits = bankingBalanceUnits(postedAmount);
+  const heldUnits = bankingBalanceUnits(heldAmount);
+  const availableUnits = bankingBalanceUnits(availableAmount);
+  if (postedUnits === null || postedUnits < 0n) invalid(endpointKey, "postedAmount");
+  if (heldUnits === null) invalid(endpointKey, "heldAmount");
+  if (availableUnits === null || availableUnits < 0n || postedUnits - heldUnits !== availableUnits) {
     invalid(endpointKey, "availableAmount");
   }
   const accountKind = text(

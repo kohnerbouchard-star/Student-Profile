@@ -1,4 +1,4 @@
-import { bankAvailability } from "../api/banking-balance-values.js";
+import { bankAvailabilityNumber } from "../api/banking-balance-values.js";
 import { formatCurrency, serializeForm } from "./format.js";
 import { marketplaceDraftInventory, marketplaceListableItems } from "../features/marketplace/marketplace-read-model.js";
 
@@ -91,7 +91,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
     form.classList.add("was-validated");
     const endpointKey = form.dataset.endpoint;
     const state = store.getState();
-    const available = bankAvailability(state.data.banking?.checking, state.data.session.currencyCode);
+    const available = bankAvailabilityNumber(state.data.banking?.checking, state.data.session.currencyCode);
     [...form.elements].forEach((control) => control?.setCustomValidity?.(""));
 
     if (endpointKey === "savingsTransfer") {
@@ -99,7 +99,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
       const to = form.elements.namedItem("toAccount");
       const amount = form.elements.namedItem("amount");
       if (from?.value && from.value === to?.value) to.setCustomValidity("Choose a different destination account.");
-      const savingsAvailable = bankAvailability(state.data.banking?.savings, state.data.session.currencyCode);
+      const savingsAvailable = bankAvailabilityNumber(state.data.banking?.savings, state.data.session.currencyCode);
       const sourceAvailable = from?.value === "savings" ? savingsAvailable : available;
       if (sourceAvailable !== null && Number(amount?.value) > sourceAvailable) amount?.setCustomValidity("The transfer exceeds the available balance in the source account.");
     }
