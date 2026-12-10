@@ -265,7 +265,10 @@ export function createStoreController({
   function cancelReadForDeactivation() {
     if (api.cancelStoreRequest?.() !== true) return;
     requestVersion += 1;
-    if (!state.hasResolved) { requestVersion = 0; state = createAdminDataState(); return; }
+    if (!state.hasResolved) {
+      state = createAdminDataState();
+      return;
+    }
     if (state.status === ADMIN_DATA_STATES.REFRESHING) {
       state = createAdminDataState({ status: state.data?.isEmpty ? ADMIN_DATA_STATES.EMPTY : ADMIN_DATA_STATES.READY, data: state.data, hasResolved: true, requestVersion, updatedAt: state.updatedAt });
     }

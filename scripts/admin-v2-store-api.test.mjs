@@ -4,6 +4,7 @@ import test from "node:test";
 import { createAdminApiClient } from "../admin/v2/src/api/admin-api-client.js";
 import { createAdminBffTransport } from "../admin/v2/src/api/admin-bff-transport.js";
 import { isAdminErrorEnvelope } from "../admin/v2/src/core/error-envelope.js";
+import { createStoreController } from "../admin/v2/src/routes/store/StoreController.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const ITEM_ID = "20000000-0000-4000-8000-000000000002";
@@ -359,6 +360,35 @@ test("Store client cancellation prevents or aborts network work without retrying
     (error) => isAdminErrorEnvelope(error) && error.code === "REQUEST_ABORTED",
   );
   assert.equal(fetchCount, 1);
+});
+
+test("Store controller keeps the replacement loading after the interrupted initial request aborts", async () => {
+  const replacement = Promise.withResolvers();
+  const requests = [];
+  const api = createAdminApiClient({
+    fetchImpl: (_url, { signal }) => {
+      requests.push(signal);
+      if (requests.length === 2) return replacement.promise;
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+  const controller = createStoreController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "store.manage",
+  });
+  const firstRead = controller.load();
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const secondRead = controller.load();
+  await firstRead;
+  const waiting = controller.getState();
+  replacement.resolve(jsonResponse({ data: { storeItems: [] } }));
+  const completed = await secondRead;
+  assert.deepEqual(requests.map((signal) => signal.aborted), [true, false]);
+  assert.equal(waiting.status, "initial-loading");
+  assert.equal(completed.status, "empty");
+  controller.destroy();
 });
 
 test("Store client converts AAL2, validation, rate-limit, and malformed responses to safe errors", async () => {
