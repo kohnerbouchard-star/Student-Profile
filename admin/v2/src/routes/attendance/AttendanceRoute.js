@@ -295,7 +295,7 @@ function resolvedContent({ model, scanner, onScan, onCorrect, onSaveNote, onAdju
   const lock = lockPanel({ model, onSetLocked });
   const root = createElement("div", {
     className: "admin-attendance-route__resolved",
-    children: [summary(model), scannerPanel({ model, scanner, onScan }), lock],
+    children: [scannerPanel({ model, scanner, onScan }), summary(model), lock],
   });
   if (model.isEmpty) {
     root.append(AdminEmptyState({

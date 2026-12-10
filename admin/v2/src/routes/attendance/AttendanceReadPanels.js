@@ -46,6 +46,7 @@ export function summary(model) {
 export function rosterTable(model, { controller = false, emptyState } = {}) {
   const table = AdminDataTable({
     caption: `Attendance roster for ${model.attendanceDate}`,
+    reflow: true,
     rowKey: (row) => row.rowKey,
     rows: model.rows,
     columns: [
@@ -70,7 +71,7 @@ export function rosterTable(model, { controller = false, emptyState } = {}) {
           text: titleCase(value),
         }),
       },
-      { key: "clockedInAt", label: "Check-in", sortValue: (row) => Date.parse(row.clockedInAt || "") || 0, render: (value) => displayTime(value, model.timezone) },
+      { key: "clockedInAt", label: "Check-in", sortValue: (value) => Date.parse(value || "") || 0, render: (value) => displayTime(value, model.timezone) },
       { key: "source", label: "Source", render: (value) => titleCase(value) },
       { key: "note", label: "Note", render: (value) => value || "—" },
     ],

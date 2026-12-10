@@ -1,9 +1,18 @@
 .admin-attendance-route__selected-player {
   display: grid;
-  gap: var(--admin-space-1);
+  grid-template-columns: auto minmax(0, 1fr);
+  min-inline-size: 0;
+  align-items: start;
+  gap: var(--admin-space-3);
   padding: var(--admin-space-3);
   border: 1px solid var(--admin-color-line-strong);
   background: var(--admin-color-surface-2);
+  overflow-wrap: anywhere;
+}
+
+.admin-attendance-route__selected-player > div {
+  display: grid;
+  gap: var(--admin-space-1);
 }
 
 .admin-attendance-route__action-workflows {
@@ -19,10 +28,6 @@
   background: var(--admin-color-surface-1);
 }
 
-@media (max-width: 960px) {
-  .admin-attendance-route__action-workflows { grid-template-columns: 1fr; }
-}
-
 .admin-attendance-route,
 .admin-attendance-route__resolved,
 .admin-attendance-route__roster {
@@ -31,6 +36,7 @@
 
 .admin-attendance-route__resolved {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--admin-space-5);
 }
 
@@ -85,13 +91,26 @@
 }
 
 .admin-attendance-route__scanner,
-.admin-attendance-route__actions-panel {
+.admin-attendance-route__actions-panel,
+.admin-attendance-route__roster {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--admin-space-4);
+}
+
+.admin-attendance-route__actions-panel,
+.admin-attendance-route__roster {
+  container: admin-attendance-panel / inline-size;
 }
 
 .admin-attendance-route__scanner {
   border-block-start: 2px solid var(--admin-color-cyan);
+}
+
+.admin-attendance-route__scanner-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--admin-space-4);
 }
 
 .admin-attendance-route__section-heading {
@@ -170,6 +189,11 @@
   border: 1px solid var(--admin-color-line);
   background: var(--admin-color-surface-2);
   color: var(--admin-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-attendance-route__scanner-status > * {
+  min-inline-size: 0;
 }
 
 .admin-attendance-route__scanner-status[data-scanner-status="success"] {
@@ -223,7 +247,6 @@
 
 .admin-attendance-route__player {
   display: grid;
-  inline-size: min(24rem, 34vw);
   min-inline-size: 0;
   gap: var(--admin-space-1);
 }
@@ -232,7 +255,29 @@
 .admin-attendance-route__player small,
 .admin-attendance-route__roster .admin-data-table__cell {
   overflow-wrap: anywhere;
-  word-break: break-word;
+}
+
+.admin-attendance-route__roster-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--admin-space-3);
+}
+
+.admin-attendance-route__roster-filters > .admin-button {
+  align-self: center;
+}
+
+:where(.admin-attendance-route__roster) .admin-data-table__heading[data-column="displayName"] {
+  --admin-table-column-size: 27%;
+}
+
+:where(.admin-attendance-route__roster) .admin-data-table__heading[data-column="clockedInAt"] {
+  --admin-table-column-size: 16rem;
+}
+
+.admin-attendance-route__roster .admin-data-table__cell[data-column="displayName"] {
+  text-align: start;
 }
 
 .admin-attendance-route__player small {
@@ -338,9 +383,19 @@
   }
 }
 
+@container admin-attendance-panel (max-width: 38rem) {
+  .admin-attendance-route__action-workflows,
+  .admin-attendance-route__roster-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 760px) {
   .admin-attendance-route__summary,
-  .admin-attendance-skeleton__metrics,
+  .admin-attendance-skeleton__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .admin-attendance-route__action-grid,
   .admin-attendance-route__lock-panel,
   .admin-attendance-route__scanner-controls {
@@ -360,17 +415,8 @@
     white-space: normal;
   }
 
-  .admin-attendance-route__player {
-    inline-size: min(18rem, 64vw);
-  }
-
   .admin-attendance-route__roster {
     padding: var(--admin-space-3);
-  }
-
-  .admin-attendance-route__roster .admin-data-table__scroll {
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
   }
 }
 

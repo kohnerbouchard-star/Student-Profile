@@ -40,6 +40,10 @@ export function scannerPanel({ model, scanner, onScan }) {
       createElement("div", { className: "admin-attendance-route__scanner-controls", children: [input, submit.element] }),
     ],
   });
+  const workspace = createElement("div", {
+    className: "admin-attendance-route__scanner-workspace",
+    children: [form, status],
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const value = input.value.trim();
@@ -56,7 +60,16 @@ export function scannerPanel({ model, scanner, onScan }) {
   });
 
   if (scanner.accepting && !model.lock.locked) {
-    queueMicrotask(() => input.isConnected && input.focus({ preventScroll: true }));
+    queueMicrotask(() => {
+      if (!input.isConnected) return;
+      input.focus({ preventScroll: true });
+      if (document.activeElement !== input) return;
+      const { left, top, width, height } = input.getBoundingClientRect();
+      const focusedPoint = document.elementFromPoint(left + width / 2, top + height / 2);
+      if (focusedPoint !== input || workspace.getBoundingClientRect().bottom > document.documentElement.clientHeight) {
+        workspace.scrollIntoView({ block: "center" });
+      }
+    });
   }
 
   return createElement("section", {
@@ -76,8 +89,7 @@ export function scannerPanel({ model, scanner, onScan }) {
           }),
         ],
       }),
-      form,
-      status,
+      workspace,
     ],
   });
 }

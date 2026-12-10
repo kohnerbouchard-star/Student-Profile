@@ -23,6 +23,8 @@ test("Attendance presentation preserves pinned functions and correction options"
   // TEACHER-ATTENDANCE-ROSTER-FILTER-001 updates resolvedContent to use the
   // filter panel, and rosterTable to optionally return its existing controller.
   // FRD-010 uses the shared action button. FRD-016 distinguishes class and scan times.
+  // FRD-011 moves the scanner first, keeps its controls and receipt visible,
+  // and adopts shared roster reflow with value-based Check-in sorting.
   // All remaining function identities are retained.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-attendance-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/attendance", actual = {}; let combined = "";
@@ -67,13 +69,16 @@ test("Attendance non-retryable failure does not offer a retry action", () => {
 
 test("Attendance read panels preserve summary, roster, time zone, Unicode and public row identity", () => {
   const h = ready(); const content = h.frames[0].options.content.children[0];
-  assert.deepEqual(content.children.map((node) => node.className), ["admin-attendance-route__summary", "admin-attendance-route__scanner", "admin-attendance-route__lock-panel", "admin-attendance-route__roster", "admin-attendance-route__actions-panel"]);
-  const metrics = content.children[0]; assert.equal(metrics.attrs["aria-label"], "Attendance summary");
+  assert.deepEqual(content.children.map((node) => node.className), ["admin-attendance-route__scanner", "admin-attendance-route__summary", "admin-attendance-route__lock-panel", "admin-attendance-route__roster", "admin-attendance-route__actions-panel"]);
+  const metrics = content.children[1]; assert.equal(metrics.attrs["aria-label"], "Attendance summary");
   assert.deepEqual(metrics.children.map((node) => node.children[0].textContent), ["Present", "Late", "Absent", "Excused", "Missing"]);
   assert.deepEqual(metrics.children.map((node) => node.children[1].textContent), ["1", "0", "1", "0", "1"]);
   const table = h.tables[0];
   assert.equal(table.options.caption, "Attendance roster for 2026-11-10");
+  assert.equal(table.options.reflow, true);
   assert.deepEqual(table.options.columns.map((column) => column.key), ["displayName", "attendanceStatus", "clockedInAt", "source", "note"]);
+  assert.equal(table.options.columns[2].sortValue(h.model.rows[0].clockedInAt), Date.parse(h.model.rows[0].clockedInAt));
+  assert.equal(table.options.columns[2].sortValue(""), 0);
   assert.equal(table.options.columns[0].rowHeader, true); assert.strictEqual(table.rows, h.model.rows);
   assert.equal(table.options.rowKey(table.rows[0]), "attendance-player-1");
   assert.equal(table.cells[0][0].children[0].textContent, "가상 학생");
@@ -83,7 +88,6 @@ test("Attendance read panels preserve summary, roster, time zone, Unicode and pu
     formatAdminDateTime(h.model.rows[0].clockedInAt, { timeZone: "Asia/Seoul", seconds: true }));
   assert.equal(table.cells[1][2], "—");
   assert.equal(table.cells[1][3], "Not Scanned"); assert.equal(table.cells[1][4], "—");
-  assert.equal(table.options.columns[2].sortValue(table.rows[0]), Date.parse("2026-11-10T01:00:00Z"));
 });
 
 test("Attendance keeps an offsetless time unavailable and falls back to UTC for a missing class zone", () => {

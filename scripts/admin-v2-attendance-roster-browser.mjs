@@ -1,7 +1,179 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { chromium } from "playwright";
-import { startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
+import { ADMIN_V2_FIXTURE_GAME_ID, createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
 import { attendanceModel } from "./fixtures/admin-attendance-route-harness.mjs";
+
+const evidenceDirectory = process.env.ADMIN_V2_EVIDENCE_DIR && path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR);
+const scanDate = "2026-11-10";
+const firstCheckIn = "2026-11-10T01:00:15.000Z";
+const laterCheckIn = "2026-11-10T03:20:15.000Z";
+const deviceTimeZone = "America/Los_Angeles";
+const longPlayer = {
+  id: "51000000-0000-4000-8000-000000000001",
+  displayName: `김하늘 국제 경제 모의수업 · ${"InternationalClassroomParticipant".repeat(3)}`,
+  rosterLabel: "국제 경제 A반",
+  status: "active",
+};
+const attendanceRows = [
+  { player: longPlayer, status: "present", clockedInAt: firstCheckIn, source: "scanner", note: `교실 상황 기록 · ${"LongEnglishAttendanceNote".repeat(8)}` },
+  { player: { id: "51000000-0000-4000-8000-000000000002", displayName: "Alexandra English Name" },
+    status: "late", clockedInAt: laterCheckIn, source: "scanner" },
+];
+
+async function openAttendance(browser, fixture, viewport, { empty = false } = {}) {
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width === 320, colorScheme: "dark", reducedMotion: "reduce", locale: "ko-KR", timezoneId: deviceTimeZone });
+  await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+  await context.addInitScript((session) => {
+    sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+    localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+  }, createAdminV2FixtureSession("ready"));
+
+  const writes = [];
+  await context.route(`**/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/attendance/**`, (route) => {
+    const request = route.request();
+    const action = new URL(request.url()).pathname.split("/").at(-1);
+    if (action === "today" && request.method() === "GET") {
+      return route.fulfill({ json: { data: {
+        attendanceDate: scanDate, timezone: "Asia/Seoul",
+        attendanceRows: empty ? [] : attendanceRows, attendanceLocked: false,
+      } } });
+    }
+    writes.push({ method: request.method(), action, body: request.postDataJSON() });
+    if (action === "scan" && request.method() === "POST") {
+      return route.fulfill({ json: { data: { player: longPlayer, attendance: {
+        status: "present", wasCreated: true, clockedInAt: firstCheckIn, timezone: deviceTimeZone,
+      } } } });
+    }
+    if (action === "corrections" && request.method() === "POST") {
+      return route.fulfill({ json: { data: { status: "excused" } } });
+    }
+    return route.abort();
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#attendance`);
+  return { page, context, writes, errors };
+}
+
+function reachable(control) {
+  return control.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return width > 0 && height > 0 && left >= 0 && left + width <= innerWidth + 1
+      && top >= 0 && top + height <= innerHeight + 1
+      && element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  });
+}
+
+async function verifyAttendanceLayout(run, viewport, { reflowed, capture } = {}) {
+  const { page, writes, errors } = run;
+  const route = page.locator('.admin-attendance-route[data-admin-v2-state="ready"]');
+  await route.waitFor();
+  const scanner = route.getByRole("region", { name: "Attendance scanner", exact: true });
+  const input = scanner.getByLabel("RFID / scanner input", { exact: true });
+  const checkIn = scanner.getByRole("button", { name: "Check In", exact: true });
+  const status = scanner.getByRole("status");
+  await page.waitForFunction(() => document.activeElement?.id === "adminAttendanceScannerInput");
+  assert.equal(await reachable(input), true);
+  assert.equal(await reachable(checkIn), true);
+  assert.equal(await reachable(status), true);
+  await capture?.("scanner");
+
+  await input.fill("SYNTHETIC-LOCAL-CARD");
+  if (viewport.width === 320) await checkIn.tap();
+  else {
+    await page.keyboard.press("Tab");
+    assert.equal(await checkIn.evaluate((element) => document.activeElement === element && element.matches(":focus-visible")), true);
+    await input.press("Enter");
+  }
+  await status.getByText(/checked in\./).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "adminAttendanceScannerInput");
+  assert.equal(await reachable(input), true);
+  assert.equal(await reachable(status), true);
+  await capture?.("receipt");
+  assert.deepEqual(writes, [{
+    method: "POST", action: "scan", body: { playerId: "SYNTHETIC-LOCAL-CARD", deviceTimezone: deviceTimeZone },
+  }]);
+  await status.getByText("Scanner ready.", { exact: true }).waitFor();
+
+  const roster = route.getByRole("region", { name: "Attendance roster", exact: true });
+  const search = roster.getByLabel("Find a player", { exact: true });
+  const filter = roster.getByLabel("Attendance status", { exact: true });
+  const table = roster.locator(".admin-data-table__scroll");
+  const widths = await table.evaluate((element) => ({
+    documentWidth: document.documentElement.scrollWidth,
+    viewportWidth: document.documentElement.clientWidth,
+    tableWidth: element.clientWidth,
+    tableScrollWidth: element.scrollWidth,
+    rowDisplay: getComputedStyle(element.querySelector("tbody tr")).display,
+  }));
+  assert.equal(widths.documentWidth, widths.viewportWidth);
+  assert.equal(widths.tableWidth, widths.tableScrollWidth);
+  assert.equal(widths.rowDisplay, reflowed ? "grid" : "table-row");
+  await filter.focus();
+  for (const name of ["Player", "Status", "Check-in"]) {
+    await page.keyboard.press("Tab");
+    const sort = roster.getByRole("button", { name: `Sort by ${name}, ascending`, exact: true });
+    assert.equal(await sort.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await reachable(sort), true);
+  }
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await roster.locator("time").evaluateAll((times) => times.map((time) => time.dateTime)), [firstCheckIn, laterCheckIn]);
+  const checkInSort = roster.getByRole("button", { name: "Sort by Check-in, descending", exact: true });
+  assert.equal(await checkInSort.evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await roster.locator("time").evaluateAll((times) => times.map((time) => time.dateTime)), [laterCheckIn, firstCheckIn]);
+  await search.fill("김하늘");
+  assert.equal(await roster.locator("tbody tr").count(), 1);
+  assert.match(await roster.innerText(), /교실 상황 기록 · LongEnglishAttendanceNote/);
+  await roster.locator('tbody [data-column="note"]').evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capture?.("roster");
+  await filter.selectOption("absent");
+  await roster.getByText("No matching players", { exact: true }).waitFor();
+  await roster.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
+  assert.equal(await search.evaluate((element) => element === document.activeElement), true);
+
+  const actions = route.getByRole("region", { name: "Attendance record actions", exact: true });
+  const correction = actions.getByRole("button", { name: "Apply correction", exact: true });
+  const select = actions.getByLabel("Player", { exact: true });
+  assert.equal(await correction.isDisabled(), true);
+  await select.selectOption({ label: `${longPlayer.displayName} · ${longPlayer.rosterLabel}` });
+  assert.match(await actions.locator('[data-selected="true"]').innerText(), /김하늘/);
+  assert.equal(await actions.evaluate((element) => (
+    element.scrollWidth <= element.clientWidth + 1 && element.getBoundingClientRect().right <= innerWidth + 1
+  )), true);
+  await select.focus();
+  for (const control of [
+    actions.getByLabel("Correction", { exact: true }),
+    actions.getByLabel("Correction reason", { exact: true }),
+    correction,
+    actions.getByLabel("Administrative note", { exact: true }),
+    actions.getByRole("button", { name: "Save note", exact: true }),
+    actions.getByLabel("Reward adjustment", { exact: true }),
+    actions.getByLabel("Reward reason", { exact: true }),
+    actions.getByRole("button", { name: "Adjust reward", exact: true }),
+  ]) {
+    await page.keyboard.press("Tab");
+    assert.equal(await control.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await reachable(control), true);
+  }
+  await correction.focus();
+  await capture?.("actions");
+  if (viewport.width === 1024) {
+    await actions.getByLabel("Correction", { exact: true }).selectOption("excused");
+    await actions.getByLabel("Correction reason", { exact: true }).fill("Synthetic classroom correction");
+    const sent = page.waitForRequest((request) => request.url().endsWith("/attendance/corrections"));
+    await correction.press("Enter");
+    await sent;
+    assert.deepEqual(writes.at(-1), {
+      method: "POST", action: "corrections", body: { playerId: longPlayer.id, attendanceDate: scanDate, status: "excused", note: "Synthetic classroom correction" },
+    });
+  }
+  assert.deepEqual(errors, []);
+  return { viewport, ...widths, scannerAndReceiptReachable: true, writes: writes.map(({ action }) => action) };
+}
 
 // Real DOM/components, synthetic already-authorized data, no database writes.
 const fixture = await startAdminV2FixtureServer();
@@ -114,6 +286,34 @@ try {
     await page.close();
   }
   console.log("Attendance roster browser: desktop/mobile search, combined status, empty, reset/focus, keyboard, remount PASS");
+  if (evidenceDirectory) await mkdir(evidenceDirectory, { recursive: true });
+  const layouts = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 540 }, { width: 320, height: 568 }]) {
+    const run = await openAttendance(browser, fixture, viewport);
+    try {
+      layouts.push(await verifyAttendanceLayout(run, viewport, {
+        reflowed: viewport.width !== 1440,
+        capture: evidenceDirectory ? (section) => run.page.screenshot({
+          path: path.join(evidenceDirectory, `attendance-${section}-${viewport.width}x${viewport.height}.png`),
+          animations: "disabled",
+        }) : undefined,
+      }));
+    } finally {
+      await run.context.close();
+    }
+  }
+  const empty = await openAttendance(browser, fixture, { width: 320, height: 568 }, { empty: true });
+  try {
+    await empty.page.getByText("No attendance records or active roster", { exact: true }).waitFor();
+    const scanner = empty.page.getByRole("region", { name: "Attendance scanner", exact: true });
+    assert.equal(await reachable(scanner.getByRole("button", { name: "Check In", exact: true })), true);
+    assert.equal(await empty.page.getByRole("region", { name: "Attendance record actions", exact: true }).count(), 0);
+    assert.deepEqual(empty.writes, []);
+  } finally {
+    await empty.context.close();
+  }
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed" }, null, 2));
+  console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
 } finally {
   await browser?.close(); await fixture.close();
 }

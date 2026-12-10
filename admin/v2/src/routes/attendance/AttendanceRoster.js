@@ -51,6 +51,12 @@ export function attendanceRoster(model) {
   render();
   return createElement("section", {
     className: "admin-attendance-route__roster", attrs: { "aria-label": "Attendance roster" },
-    children: [search.element, status.element, reset, count, emptyAnnouncement, table.element],
+    children: [
+      createElement("div", {
+        className: "admin-attendance-route__roster-filters",
+        children: [search.element, status.element, reset],
+      }),
+      count, emptyAnnouncement, table.element,
+    ],
   });
 }
