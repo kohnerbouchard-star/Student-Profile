@@ -108,6 +108,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-05-admin-notifications']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-api-metadata']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
+ expected.git.deploymentEnabled['ci/cancel-superseded-pr-checks']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
@@ -115,6 +116,17 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
   policy.value=policy.value.replaceAll('https://eecvbssdvarfcykcfrny.supabase.co','https://hyagywlfurjjscsfxhkr.supabase.co').replaceAll('wss://eecvbssdvarfcykcfrny.supabase.co','wss://hyagywlfurjjscsfxhkr.supabase.co');
  }
  assert.deepEqual(current,expected);
+});
+
+test('CI cancellation only shares a run group for the same workflow and pull request', () => {
+ for (const name of ['backend-typecheck','admin-shell-smoke','runtime-interaction-wiring']) {
+  const source = readFileSync(`.github/workflows/${name}.yml`,'utf8');
+  const blocks = [...source.matchAll(/^concurrency:\n((?:^ +[^\n]+\n)+)/gmu)].map((match) => match[1].trim().split('\n').map((line) => line.trim()));
+  assert.deepEqual(blocks, [[
+   `group: ${name}-` + "${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
+   "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  ]], name);
+ }
 });
 
 test('the checked-out migration directory passes the real Git source-integrity guard', () => {
