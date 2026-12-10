@@ -2,6 +2,10 @@ import { nullableNumber, number, object, text, todayIsoDate } from "./common.ts"
 import type { GameSessionsStaffApplicationContext } from "../../../src/domains/game-sessions/contracts/gameSessionsStaffApplicationContext.ts";
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
 import {
+  readStockMarketAssetDecimals,
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
+} from "../../../src/domains/stocks/infrastructure/supabaseStockMarketDecimalProjection.ts";
+import {
   type DbService,
   type DbRow,
   pushByKey,
@@ -141,7 +145,7 @@ export async function loadMarket(
 ): Promise<any> {
   const [assetsResult, tradesResult, eventsResult] = await Promise.all([
     service.from("game_session_stock_assets")
-      .select("*")
+      .select(`*,${STOCK_MARKET_ASSET_DECIMAL_SELECT}`)
       .eq("game_session_id", gameId)
       .eq("is_active", true)
       .order("ticker", { ascending: true }),
@@ -179,6 +183,7 @@ export async function loadMarket(
       assetType: "stock",
       sector: row.sector_key,
       countryCode: row.country_code,
+      ...(typeof row.listing_currency_code === "string" ? { listingCurrencyCode: row.listing_currency_code } : {}),
       description: row.description,
       price: currentPrice,
       currentPrice,
@@ -189,6 +194,7 @@ export async function loadMarket(
       change,
       changePct: previousClose ? (change / previousClose) * 100 : 0,
       marketCap: nullableNumber(row.market_cap),
+      ...readStockMarketAssetDecimals(row),
       beta: number(row.beta),
       volatility: number(row.current_volatility),
       chartHistory: Array.isArray(row.chart_history) ? row.chart_history : [],

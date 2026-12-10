@@ -1,38 +1,37 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { displayNumber, filterKey, finiteNumber, marketButton, publicRowKey, safeText, titleCase } from "./MarketViewHelpers.js";
+import {
+  displayMarketAmount, displayMarketPercentage, displayNumber, filterKey, marketAmount, marketButton,
+  marketMovement, publicRowKey, safeText, titleCase,
+} from "./MarketViewHelpers.js";
 
-function priceCell(value) {
+function priceCell(value, instrument) {
+  const amount = displayMarketAmount(marketAmount(instrument, "currentPriceDecimal", value));
   return createElement("span", {
     className: "admin-market-route__price",
     children: [
-      createElement("strong", { text: displayNumber(value) }),
-      finiteNumber(value) !== null
-        ? createElement("small", { text: "Currency not exposed" })
+      createElement("strong", { text: amount }),
+      amount !== "Not available"
+        ? createElement("small", { text: instrument?.listingCurrencyCode || "Currency not exposed" })
         : null,
     ],
   });
 }
 
 function movementCell(instrument) {
-  const change = finiteNumber(instrument?.change);
-  const percentage = finiteNumber(instrument?.changePct);
-  if (change === null && percentage === null) {
+  const { direction, changeLabel, percentage } = marketMovement(instrument);
+  if (direction === "unknown") {
     return createElement("span", {
       className: "admin-market-route__movement",
       dataset: { tone: "unknown" },
       text: "Daily movement unavailable",
     });
   }
-  const comparison = percentage ?? change;
-  const tone = comparison > 0 ? "positive" : comparison < 0 ? "negative" : "flat";
+  const tone = direction === "up" ? "positive" : direction === "down" ? "negative" : "flat";
   const label = tone === "positive" ? "Up" : tone === "negative" ? "Down" : "Flat";
   const parts = [label];
-  if (change !== null) parts.push(displayNumber(change, { sign: true }));
-  if (percentage !== null) {
-    const sign = percentage > 0 ? "+" : percentage < 0 ? "−" : "";
-    parts.push(`(${sign}${displayNumber(Math.abs(percentage))}%)`);
-  }
+  if (changeLabel) parts.push(changeLabel);
+  if (percentage !== null) parts.push(`(${displayMarketPercentage(percentage)})`);
   return createElement("span", {
     className: "admin-market-route__movement",
     dataset: { tone },

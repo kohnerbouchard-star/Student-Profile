@@ -362,7 +362,14 @@
   overflow-wrap: anywhere;
 }
 
-.player-terminal-market-capitalization > strong {
+.player-terminal-market-page .player-terminal-selected-price {
+  min-inline-size: 0;
+}
+
+.player-terminal-market-page :is(.player-terminal-selected-price > strong, .player-terminal-asset-facts > span > strong) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

@@ -49,6 +49,38 @@ test("Market bootstrap joins holdings, news and sector order without mutating th
   assert.deepEqual({ me, market }, before);
 });
 
+test("Market bootstrap, directory and detail retain present decimal aliases alongside compatibility numbers", () => {
+  const stock = {
+    assetId: "exact", ticker: "MAX", listingCurrencyCode: "ELD", currentPrice: 100_000_000_000_000,
+    marketCap: 10_000_000_000_000_000, currentPriceDecimal: "99999999999999.9999",
+    previousCloseDecimal: "99999999999999.9998", dayOpenDecimal: "99999999999999.9997",
+    dayHighDecimal: "99999999999999.9999", dayLowDecimal: "99999999999999.9996",
+    marketCapDecimal: "9999999999999999.9999",
+  };
+  const dashboard = boot({}, { stocks: [stock, { assetId: "old", currentPrice: 2 }] });
+  const exact = dashboard.market.assets[0];
+  for (const key of Object.keys(stock).filter((key) => key.endsWith("Decimal"))) {
+    assert.equal(exact[key], stock[key]);
+  }
+  assert.equal(exact.price, stock.currentPrice);
+  assert.equal(exact.marketCap, stock.marketCap);
+  assert.equal(Object.hasOwn(dashboard.market.assets[1], "currentPriceDecimal"), false);
+  assert.deepEqual(dashboard.dashboard.marketPulse[0], {
+    symbol: "MAX", price: stock.currentPrice, change: 0, currentPriceDecimal: stock.currentPriceDecimal,
+    listingCurrencyCode: "ELD",
+  });
+
+  const directory = read("market", { assets: [{ ...stock, marketCapDecimal: null, dayOpenDecimal: "100000000000000.0000" }] }, dashboard);
+  assert.equal(directory.market.assets[0].marketCapDecimal, null);
+  assert.equal(directory.market.assets[0].dayOpenDecimal, null);
+  const detail = read("marketAsset", { asset: { ...stock, currentPriceDecimal: "99999999999999.9998" }, history: [{
+    tickIndex: 1, createdAt: "2026-07-18T00:00:00.000Z", price: 100_000_000_000_000, priceDecimal: "99999999999999.9999",
+  }] }, directory);
+  assert.equal(detail.market.assets[0].currentPriceDecimal, "99999999999999.9998");
+  assert.equal(detail.market.assets[0].history[0].priceDecimal, "99999999999999.9999");
+  assert.equal(detail.market.assets[0].price, stock.currentPrice);
+});
+
 test("Market directory reads retain observed history unchanged while replacing quote and list fields", () => {
   const data = boot({}, { stocks: [{ assetId: "a", currentPrice: 1 }, { assetId: "b", currentPrice: 2 }] });
   const history = [1, 2, 3, 4].map((price, tickIndex) => ({

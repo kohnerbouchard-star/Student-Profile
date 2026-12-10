@@ -1010,6 +1010,81 @@ try {
     }
   });
 
+  for (const mixed of [false, true]) {
+    const scenario = mixed ? "mixed-instrument-history" : "exact-instrument-and-history";
+    await runCheck(scenario, async () => {
+      const assetPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}`;
+      const viewport = mixed ? { width: 1024, height: 540 } : { width: 320, height: 568 };
+      const higher = "99999999999999.9999";
+      const lower = "99999999999999.9998";
+      const historyPrices = mixed ? ["99999999999999.9", "99999999999999.9001"] : [lower, higher];
+      const historyLabels = mixed ? ["99,999,999,999,999.9 NRC", "99,999,999,999,999.9001 NRC"]
+        : ["99,999,999,999,999.9998 NRC", "99,999,999,999,999.9999 NRC"];
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          const paths = [MARKET_ASSETS_PATH, `${assetPath}/profile`, `${assetPath}/chart`];
+          await context.route((url) => paths.some((suffix) => url.pathname.endsWith(`/proxy${suffix}`)), async (route) => {
+            const routePath = new URL(route.request().url()).pathname;
+            const response = await route.fetch();
+            const payload = await response.json();
+            const fields = {
+              currentPrice: Number(higher), previousClose: Number(lower),
+              currentPriceDecimal: higher, previousCloseDecimal: lower,
+              marketCapDecimal: "9999999999999999.9999", listingCurrencyCode: "NRC",
+            };
+            if (routePath.endsWith(`${assetPath}/chart`)) {
+              const candles = historyPrices.map((decimal, index) => ({
+                tickIndex: index + 1, close: Number(decimal),
+                ...(!mixed || index > 0 ? { closeDecimal: decimal } : {}),
+                timestamp: `2026-12-10T00:0${index}:00Z`, volume: 0,
+              }));
+              return route.fulfill({ response, json: { data: { candles } } });
+            }
+            if (routePath.endsWith(`${assetPath}/profile`)) {
+              return route.fulfill({ response, json: { data: { asset: { ...payload.data.asset, ...fields } } } });
+            }
+            const assets = payload.data.assets.map((asset) => asset.id === ADMIN_V2_FIXTURE_MARKET_ASSET_ID
+              ? { ...asset, ...fields }
+              : asset);
+            return route.fulfill({ response, json: { data: { assets } } });
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const row = page.getByRole("row").filter({ has: page.getByText("NRCX", { exact: true }) }).first();
+        assert.match(await row.innerText(), /99,999,999,999,999\.9999[\s\S]*NRC/);
+        const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
+        const chart = dialog.getByRole("img", { name: /Authoritative price history/i }).first();
+        await chart.waitFor({ state: "visible" });
+        const labels = await dialog.locator(".admin-market-chart__summary dd").allTextContents();
+        assert.deepEqual(labels.slice(0, 2), historyLabels);
+        const points = (await chart.locator("polyline").getAttribute("points")).split(" ");
+        assert.equal(points.length, 2);
+        assert.ok(Number(points[0].split(",")[1]) > Number(points[1].split(",")[1]));
+        const timeline = dialog.locator(".admin-market-chart__timeline");
+        const observationLabels = await timeline.locator("span").allTextContents();
+        const description = await chart.locator("desc").textContent();
+        observationLabels.forEach((label) => assert.ok(description.includes(label)));
+        assert.ok(await timeline.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 11));
+        const metrics = dialog.locator('[aria-label="Instrument price and market metrics"]');
+        assert.match(await metrics.innerText(), /9,999,999,999,999,999\.9999/);
+        assert.match(await metrics.innerText(), /Up \+0\.0001/);
+        await assertNoHorizontalOverflow(page, "Exact Market detail");
+        await assertNoPrivateIdsOrRawDetails(page, "Exact Market detail");
+        await chart.scrollIntoViewIfNeeded();
+        await capture(page, mixed ? "instrument-detail-mixed-history" : "instrument-detail-exact-history", viewport);
+        await closeAndAssertFocus(page, opener, dialog, "Exact Market detail");
+        await assertCleanRuntime(runtime, "Exact Market detail");
+        assert.ok(marketRequests(fixture, runtime.runId).every(({ method }) => method === "GET"));
+        return { scenario, distinctPoints: true, readableObservationLabels: true, writes: 0, viewport };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
+
   await runCheck("malformed-optional-metadata", async () => {
     const assetPath = `${MARKET_ASSETS_PATH}/a3000000-0000-4000-8000-000000000003`;
     const viewport = { width: 320, height: 568 };

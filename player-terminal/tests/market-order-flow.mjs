@@ -27,7 +27,7 @@ const funding = {
     source_account_key: SOURCE,
     source_currency_code: "NOR",
     target_currency_code: "XAL",
-    source_debit: 102,
+    source_debit: "102.0049",
     target_contribution: 100,
     customer_rate: 0.980392,
     requires_fx: true,
@@ -63,6 +63,7 @@ assert.ok(quote.includes("EXPIRES"));
 assert.ok(quote.includes("Confirm settlement"));
 assert.ok(quote.includes("AUTHORITATIVE FUNDING"));
 assert.ok(quote.includes(SOURCE));
+assert.ok(quote.includes("NOR 102.0049 → XAL 100"));
 assert.ok(quote.includes("FX"));
 assert.ok(!quote.includes(ASSET_UUID));
 
@@ -124,7 +125,7 @@ const buyReceipt = renderMarketOrderDialog({
     priceTickIndex: 42,
     grossValue: 100,
     holdingQuantityAfter: 16,
-    averageCostAfter: 24.8,
+    averageCostAfter: 0.0049,
     filledAt: "2026-08-30T12:00:00.000Z",
     alreadyCompleted: true,
     funding,
@@ -135,6 +136,7 @@ assert.ok(buyReceipt.includes("IMMUTABLE STOCK RECEIPT"));
 assert.ok(buyReceipt.includes("REPLAYED RECEIPT"));
 assert.ok(buyReceipt.includes(QUOTE));
 assert.ok(buyReceipt.includes("16 shares"));
+assert.ok(buyReceipt.includes("<dt>AVERAGE COST</dt><dd>XAL 0.0049</dd>"));
 assert.ok(buyReceipt.includes("AUTHORITATIVE FUNDING"));
 assert.ok(!buyReceipt.includes(ASSET_UUID));
 
@@ -169,7 +171,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.split("}) {\n")[1].trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "3313b1ab3cee2e0be39afaa702ed7334ff3c5c691e09aac0582309f9add9b6a0");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "f392f55bf9fdfc53961d8240e9ae8a92779fa2289f4d34fd36e2d25532f74289");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");

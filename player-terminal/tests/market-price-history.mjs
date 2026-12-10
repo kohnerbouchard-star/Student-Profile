@@ -88,10 +88,30 @@ test("isolated observations stay visible without attributing time gaps to outage
 test("one recorded price renders a dot, acknowledges missing listing currency, and exposes no range control", () => {
   const html = renderRecorded([point(1, 0, 25)], "");
   assert.match(html, /Listing currency not reported/);
-  assert.match(html, /Recorded price: 25/);
+  assert.match(html, /Recorded price: <span data-player-market-chart-latest>25<\/span>/);
   assert.match(html, /data-player-market-chart-dot cx="360" cy="130" r="4"/);
   assert.match(html, /Last loaded history/);
   assert.doesNotMatch(html, /data-player-local-action="chart-range"/);
+});
+
+test("adjacent exact extreme history prices plot different coordinates despite equal compatibility numbers", () => {
+  const high = "99999999999999.9999", low = "99999999999999.9998";
+  const rounded = 100_000_000_000_000;
+  const history = [
+    { ...point(1, 0, rounded), priceDecimal: low, previousPriceDecimal: low, highDecimal: high, lowDecimal: low, resolution: "5m" },
+    { ...point(2, 300_000, rounded), priceDecimal: high, previousPriceDecimal: low },
+  ];
+  const normalized = normalizeMarketObservations(history);
+  assert.deepEqual(normalized, history);
+  const chart = marketHistoryChart(normalized);
+  assert.equal(chart.line, "M18.00,242.00 L702.00,18.00");
+  assert.equal(chart.latestPrice, rounded);
+  assert.equal(chart.latestPriceDecimal, high);
+  assert.match(renderRecorded(history), /Recorded price: <span data-player-market-chart-latest>ECO 99,999,999,999,999\.9999<\/span>/);
+  assert.match(marketHistoryChart(normalizeMarketObservations(history.map((row) => ({ ...row, priceDecimal: high })))).line, /130\.00 L702\.00,130\.00/);
+  for (const unavailable of [null, rounded, "null", "1e14", "99999999999999.99999"]) {
+    assert.deepEqual(normalizeMarketObservations([{ ...history[0], priceDecimal: unavailable }]), []);
+  }
 });
 
 test("first paint, active control, last 24 observations and return all share the same chart model", (t) => {

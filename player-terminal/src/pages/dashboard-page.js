@@ -1,5 +1,6 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { contractScheduleLabel } from "../features/contracts/contract-timing.js";
+import { marketValueLabel } from "../features/market/market-values.js";
 import { bankAvailability, sumBankingBalances } from "../api/banking-balance-values.js";
 import { escapeHtml, formatCurrency, formatPercent, toneFromChange } from "../core/format.js";
 import { icon } from "../components/icons.js";
@@ -10,7 +11,13 @@ import { ECONOVARIA_COUNTRY_REGIONS, countryRegionPath } from "../data/map-regio
 
 function renderTicker(items) {
   const safeItems = Array.isArray(items) ? items : [];
-  return `<div class="player-terminal-world-ticker player-terminal-ticker-quiet" aria-label="Market ticker"><div class="player-terminal-world-ticker-track">${[...safeItems, ...safeItems].map((item) => `<span><strong>${escapeHtml(item.symbol)}</strong><b>${escapeHtml(item.price.toFixed(2))}</b><i class="${toneFromChange(item.change)}">${escapeHtml(formatPercent(item.change))}</i></span>`).join("")}</div></div>`;
+  const rows = safeItems.map((item) => {
+    const price = item.currentPriceDecimal === undefined && Number.isFinite(item.price)
+      ? item.price.toFixed(2)
+      : marketValueLabel(item.currentPriceDecimal, item.price, item.listingCurrencyCode);
+    return `<span><strong>${escapeHtml(item.symbol)}</strong><b>${escapeHtml(price)}</b><i class="${toneFromChange(item.change)}">${escapeHtml(formatPercent(item.change))}</i></span>`;
+  }).join("");
+  return `<div class="player-terminal-world-ticker player-terminal-ticker-quiet" aria-label="Market ticker"><div class="player-terminal-world-ticker-track">${rows}${rows}</div></div>`;
 }
 
 function renderCountryOverlay(countries, playerCountryId) {

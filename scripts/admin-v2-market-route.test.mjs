@@ -23,7 +23,7 @@ test("Market extraction retains all original functions and private-ID/public-sym
   const directory = "admin/v2/src/routes/market";
   const actual = {};
   let combined = "";
-  for (const file of readdirSync(directory).filter((name) => /^Market(?:Route|InstrumentDirectory|ActivityPanels|ViewHelpers)\.js$/.test(name))) {
+  for (const file of readdirSync(directory).filter((name) => /^Market(?:Route|InstrumentDirectory|ActivityPanels|ViewHelpers|DecimalValues)\.js$/.test(name))) {
     const source = readFileSync(`${directory}/${file}`, "utf8");
     combined += source;
     for (const match of source.matchAll(/^(?:export )?function (\w+)\(/gm)) {
@@ -303,7 +303,29 @@ test("Market extraction retains the public entry point and keeps the pure model 
   assert.strictEqual(marketController.normalizeMarketReadModel, marketReadModel.normalizeMarketReadModel);
   const source = readFileSync("admin/v2/src/routes/market/MarketReadModel.js", "utf8");
   assert.doesNotMatch(source, /\b(?:window|document|fetch|localStorage|sessionStorage)\b|MarketController|MarketRoute/);
-  assert.deepEqual([...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1]), ["../../core/error-envelope.js"]);
+  assert.deepEqual([...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1]), [
+    "../../core/error-envelope.js", "./MarketDecimalValues.js",
+  ]);
+  const decimals = readFileSync("admin/v2/src/routes/market/MarketDecimalValues.js", "utf8");
+  assert.doesNotMatch(decimals, /\b(?:import|window|document|fetch|localStorage|sessionStorage)\b/);
+});
+
+test("Market records validated decimal aliases separately and keeps old responses compatible", () => {
+  const model = marketReadModel.normalizeMarketReadModel(modelBatch([
+    modelAsset({
+      currentPriceDecimal: "99999999999999.9999", previousCloseDecimal: "99999999999999.9998",
+      marketCapDecimal: null, dayHighDecimal: "numeric placeholder", listingCurrencyCode: "NRC",
+    }),
+    modelAsset({ ticker: "LEGACY", currencyCode: "LOCAL", price: 0.0049 }),
+  ]));
+  const [exact, legacy] = model.instruments;
+  assert.equal(exact.currentPriceDecimal, "99999999999999.9999");
+  assert.equal(exact.previousCloseDecimal, "99999999999999.9998");
+  assert.equal(exact.marketCapDecimal, null);
+  assert.equal(exact.dayHighDecimal, null);
+  assert.equal(exact.listingCurrencyCode, "NRC");
+  assert.equal(Object.hasOwn(legacy, "currentPriceDecimal"), false);
+  assert.equal(Object.hasOwn(legacy, "listingCurrencyCode"), false);
 });
 
 test("Market batch keeps resource identifiers separate, per-call and first-valid-wins", () => {

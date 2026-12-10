@@ -1,4 +1,5 @@
 import { marketHistoryChart, normalizeMarketObservations } from "../market/price-history.js";
+import { marketValueLabel } from "../market/market-values.js";
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -105,6 +106,8 @@ function updateMarketChart(mount, range) {
   }
   const coverage = mount.querySelector("[data-player-market-chart-coverage]");
   if (coverage) coverage.textContent = chart.coverage;
+  const latest = mount.querySelector("[data-player-market-chart-latest]");
+  if (latest) latest.textContent = marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, frame.dataset.playerMarketChartCurrency);
   return true;
 }
 

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 const gameSession = { name: "Market test class", status: "active" };
 const player = { playerIdentifier: "CARD-42", displayName: "Market test student", currencyCode: "ECO", status: "active" };
 const expiresAt = "2099-08-28T03:00:00.000Z";
+const csrf = "M".repeat(43);
 const stock = { sector: "Research", countryCode: "NORTHREACH", currentVolatility: 0.2, longRunVolatility: 0.4, changePct: 0, volume: 0 };
 const assets = [
   {
@@ -20,7 +21,7 @@ const assets = [
 
 test.use({ locale: "en-US" });
 
-test("installed Market keeps a flat move, zero volume, and an unavailable capitalization distinct", async ({ page, baseURL }, testInfo) => {
+async function mountMarket(page, baseURL, testInfo, { initialStocks = [], directory = assets, trade } = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile")
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -31,7 +32,7 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   await page.addInitScript((session) => {
     sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
   }, { authenticated: true, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt,
-    csrfToken: "M".repeat(43), gameSession, player, storedAt: new Date().toISOString() });
+    csrfToken: csrf, gameSession, player, storedAt: new Date().toISOString() });
   const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
   await page.route("**/frontend/src/core/runtime-config.js", (route) => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
   await page.route("**/runtime-config.env.js", (route) => route.fulfill({
@@ -52,27 +53,37 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "market-value-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, market: true }, actions: {} },
+      capabilities: { routes: { dashboard: true, market: true }, actions: trade ? { marketOrder: true } : {} },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
+        { key: "countries", operations: [{ method: "GET", pathTemplate: "/players/me/world/countries" }] },
         { key: "market", operations: [{ method: "GET", pathTemplate: "/players/me/stocks/assets" }] },
+        ...(trade?.endpoints || []),
       ],
     } });
-    if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
+    if (path === "/players/me/game/dashboard") return route.fulfill({ json: {
+      gameSession: trade ? { ...gameSession, marketStatus: "OPEN" } : gameSession,
+      me: player, public: { market: { stocks: initialStocks, news: [] } },
+    } });
+    if (path === "/players/me/world/countries") return route.fulfill({ json: { countries: [] } });
     if (path === "/players/me/stocks/assets") {
       const headers = await request.allHeaders();
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
       expect(headers.cookie).toContain("econovaria_player_session=");
       return route.fulfill({ json: {
-        ok: true, availability: "available", tickIndex: 42, assets, sectors: ["Research"],
-        pagination: { limit: 100, offset: 0, returned: assets.length, hasMore: false, nextOffset: null },
+        ok: true, availability: "available", tickIndex: 42, assets: directory, sectors: ["Research"],
+        pagination: { limit: 100, offset: 0, returned: directory.length, hasMore: false, nextOffset: null },
       } });
     }
-    return route.fulfill({ status: 404, json: {} });
+    return trade ? trade.respond(route, path) : route.fulfill({ status: 404, json: {} });
   });
+  return requests;
+}
 
+test("installed Market keeps a flat move, zero volume, and an unavailable capitalization distinct", async ({ page, baseURL }, testInfo) => {
+  const requests = await mountMarket(page, baseURL, testInfo);
   await page.goto("/?api=1#market");
   const market = page.locator('[data-page="market"]');
   const quote = market.locator(".player-terminal-selected-price");
@@ -102,6 +113,209 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("market-reported-capitalization.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  expect(requests.some(({ path }) => path === "/players/me/stocks/assets")).toBe(true);
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
+});
+
+test("installed Market reviews and receipts retain a sub-cent price through numeric trade commands", async ({ page, baseURL }, testInfo) => {
+  const price = 0.0049;
+  const quantity = 100;
+  const gross = 0.49;
+  const code = "NRC";
+  const shares = { ...assets[0], listingCurrencyCode: code, currentPrice: price, currentPriceDecimal: "0.0049" };
+  const accountKey = "bac_" + "a".repeat(32);
+  const quoteKey = "sbq_" + "b".repeat(32);
+  const detailPath = "/players/me/stocks/assets/ARC";
+  const ordersPath = "/players/me/stocks/orders";
+  const portfolioPath = "/players/me/stocks/portfolio";
+  const ledgerPath = "/players/me/ledger";
+  const fxPath = "/players/me/banking/fx";
+  const tradePaths = [
+    { key: "marketAsset", method: "GET", pathTemplate: "/players/me/stocks/assets/:assetId" },
+    { key: "marketOrder", method: "POST", pathTemplate: ordersPath },
+    { key: "portfolio", method: "GET", pathTemplate: portfolioPath },
+    { key: "banking", method: "GET", pathTemplate: ledgerPath },
+    { key: "bankingFx", method: "GET", pathTemplate: fxPath },
+  ];
+  const balance = { accountKey, accountKind: "checking", currencyCode: code };
+  const funding = { lines: [{
+    source_account_key: accountKey, source_currency_code: code, target_currency_code: code,
+    source_debit: "0.49", target_contribution: "0.49", requires_fx: false,
+  }] };
+  const common = { ticker: shares.ticker, listingCurrencyCode: code, quantity, priceTickIndex: 43, grossValue: gross };
+  const posts = [];
+  let held = 0;
+  const trade = {
+    endpoints: tradePaths.map(({ key, ...operation }) => ({ key, operations: [operation] })),
+    async respond(route, path) {
+      const request = route.request();
+      if (path === detailPath && request.method() === "GET") {
+        expect(new URL(request.url()).searchParams.get("historyLimit")).toBe("200");
+        return route.fulfill({ json: { ok: true, asset: shares, tickIndex: common.priceTickIndex, history: [] } });
+      }
+      if (path === portfolioPath) {
+        return route.fulfill({ json: { ok: true, holdings: held ? [{
+          stockAssetId: shares.assetId, ticker: shares.ticker, currencyCode: code, quantity: held,
+          averageCost: price, currentPrice: price, marketValue: gross,
+        }] : [] } });
+      }
+      if (path === ledgerPath || path === fxPath) {
+        const postedAmount = held ? "99.51" : "100.00";
+        const balances = [{ ...balance, postedAmount, heldAmount: "0.00", availableAmount: postedAmount }];
+        return route.fulfill({ json: path === ledgerPath
+          ? { ok: true, currentBalances: balances, ledgerEntries: [] }
+          : { ok: true, balances, currencies: [{ currencyCode: code, minorUnit: 2 }] } });
+      }
+      if (path !== ordersPath || request.method() !== "POST") return route.fulfill({ status: 404, json: {} });
+      const headers = await request.allHeaders();
+      const body = request.postDataJSON();
+      posts.push({ body, headers });
+      const { action } = body;
+      if (action === "create_buy_quote") {
+        return route.fulfill({ status: 201, json: {
+          ok: true, action, quote: { ...common, quoteKey, quotedPrice: price, expiresAt, funding },
+        } });
+      }
+      if (!["settle_buy_quote", "settle_sell"].includes(action)) return route.fulfill({ status: 400, json: {} });
+      const isSell = action === "settle_sell";
+      held = isSell ? 0 : quantity;
+      return route.fulfill({ json: { ok: true, action, settlement: {
+        ...common, executionPrice: price, averageCostAfter: price, holdingQuantityAfter: held,
+        filledAt: "2026-07-18T04:04:04.000Z", alreadyCompleted: false,
+        ...(isSell ? { destinationAccountKey: accountKey, settlementTransactionKey: "btx_" + "c".repeat(32) }
+          : { quoteKey, funding }),
+      } } });
+    },
+  };
+  const requests = await mountMarket(page, baseURL, testInfo, { directory: [shares], trade });
+  await page.goto("/?api=1#market");
+  const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
+  const sell = page.locator('form[data-player-market-order-form="sell-review"]');
+  const dialog = page.locator("[data-player-market-order-dialog]");
+  const detail = (label) => dialog.getByText(label, { exact: true }).locator("..").locator("dd");
+  const assertContained = async () => {
+    const layout = await dialog.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const body = element.querySelector(".player-terminal-modal-body");
+      return { width: window.innerWidth, height: window.innerHeight, left: bounds.left, right: bounds.right,
+        top: bounds.top, bottom: bounds.bottom, overflow: body.scrollWidth - body.clientWidth };
+    });
+    expect.soft(layout.left).toBeGreaterThanOrEqual(0);
+    expect.soft(layout.right).toBeLessThanOrEqual(layout.width + 1);
+    expect.soft(layout.top).toBeGreaterThanOrEqual(0);
+    expect.soft(layout.bottom).toBeLessThanOrEqual(layout.height + 1);
+    expect.soft(layout.overflow).toBeLessThanOrEqual(1);
+  };
+
+  await buy.locator('[name="quantity"]').fill(String(quantity));
+  await buy.locator('[name="sourceAccountKey1"]').selectOption(accountKey);
+  await buy.locator('[name="targetAmount1"]').fill(String(gross));
+  await buy.getByRole("button", { name: "Create exact quote" }).click();
+  await expect(dialog.getByText("IMMUTABLE BUY QUOTE", { exact: true })).toBeVisible();
+  await expect.soft(detail("LOCKED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(detail("GROSS VALUE")).toHaveText("NRC 0.49");
+  await expect(detail("FUNDED")).toHaveText("NRC 0.49");
+  await expect(detail("REMAINING")).toHaveText("NRC 0");
+  await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · no FX/)).toBeVisible();
+  await assertContained();
+  expect(posts).toHaveLength(1);
+  await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-quote.png") });
+
+  await dialog.getByRole("button", { name: "Confirm settlement" }).click();
+  await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
+  await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(detail("RESULTING HOLDING")).toHaveText("100 shares");
+  await assertContained();
+  await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-receipt.png") });
+  await dialog.getByRole("button", { name: "Close receipt" }).click();
+
+  await sell.locator('[name="quantity"]').fill(String(quantity));
+  await sell.getByRole("button", { name: "Review sale" }).click();
+  await expect(dialog.getByText("IMMEDIATE SELL REVIEW", { exact: true })).toBeVisible();
+  await expect.soft(detail("EXPECTED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
+  await expect(detail("DESTINATION")).toHaveText(accountKey);
+  await assertContained();
+  expect(posts).toHaveLength(2);
+  await dialog.getByRole("button", { name: "Confirm immediate sale" }).click();
+  await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
+  await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(detail("GROSS VALUE")).toHaveText("NRC 0.49");
+  await expect(detail("RESULTING HOLDING")).toHaveText("0 shares");
+  await assertContained();
+
+  expect(requests.filter(({ path }) => path === detailPath || path === ordersPath)).toEqual([
+    { method: "GET", path: detailPath }, { method: "POST", path: ordersPath },
+    { method: "POST", path: ordersPath }, { method: "GET", path: detailPath }, { method: "POST", path: ordersPath },
+  ]);
+  const reviewed = { ticker: shares.ticker, quantity, expectedPrice: price, expectedTickIndex: common.priceTickIndex };
+  expect(posts.map(({ body }) => body)).toEqual([
+    { action: "create_buy_quote", ...reviewed, allocations: [{ sourceAccountKey: accountKey, targetAmount: gross }], idempotencyKey: expect.any(String) },
+    { action: "settle_buy_quote", quoteKey, idempotencyKey: expect.any(String) },
+    { action: "settle_sell", ...reviewed, destinationAccountKey: accountKey, idempotencyKey: expect.any(String) },
+  ]);
+  expect(new Set(posts.map(({ body }) => body.idempotencyKey)).size).toBe(3);
+  for (const { body, headers } of posts) {
+    expect(headers["idempotency-key"]).toBe(body.idempotencyKey);
+    expect(headers["x-econovaria-csrf-token"]).toBe(csrf);
+    expect(headers.authorization).toBeUndefined();
+    expect(headers["x-player-session-token"]).toBeUndefined();
+    expect(headers.cookie).toContain("econovaria_player_session=");
+  }
+});
+
+test("installed Dashboard and Market display full-range decimal readings from the existing read contracts", async ({ page, baseURL }, testInfo) => {
+  const rounded = 100_000_000_000_000;
+  const snapshotStock = { ...assets[0], assetId: "BOOT", ticker: "BOOT", currentPrice: rounded, currentPriceDecimal: "99999999999999.9997" };
+  const exactStock = {
+    ...assets[0], currentPrice: rounded, currentPriceDecimal: "99999999999999.9999",
+    previousClose: rounded, previousCloseDecimal: "99999999999999.9998",
+    openPrice: rounded, dayOpenDecimal: "99999999999999.9997", dayHigh: rounded,
+    dayHighDecimal: "99999999999999.9999", dayLow: rounded, dayLowDecimal: "99999999999999.9996",
+    marketCap: 10_000_000_000_000_000, marketCapDecimal: "9999999999999999.9999",
+  };
+  const exactZeroStock = {
+    ...assets[1], currentPrice: rounded, currentPriceDecimal: "99999999999999.9998",
+    marketCap: null, marketCapDecimal: "0.0000", dayOpenDecimal: null,
+  };
+  const requests = await mountMarket(page, baseURL, testInfo, { initialStocks: [snapshotStock], directory: [exactStock, exactZeroStock] });
+  await page.goto("/?api=1#dashboard");
+  const ticker = page.getByLabel("Market ticker").locator("span").filter({ hasText: "BOOT" }).first();
+  await expect(ticker.locator("b")).toHaveText("ECO 99,999,999,999,999.9997");
+  await page.getByRole("button", { name: "Review market", exact: true }).click();
+
+  const market = page.locator('[data-page="market"]');
+  const quote = market.locator(".player-terminal-selected-price > strong");
+  const fact = (label) => market.getByText(label, { exact: true }).locator("..").locator("strong");
+  await expect(quote).toHaveText("ECO 99,999,999,999,999.9999");
+  await expect(fact("PREVIOUS CLOSE")).toHaveText("ECO 99,999,999,999,999.9998");
+  await expect(fact("OPEN")).toHaveText("ECO 99,999,999,999,999.9997");
+  await expect(fact("DAY LOW")).toHaveText("ECO 99,999,999,999,999.9996");
+  await expect(fact("MARKET CAP")).toHaveText("ECO 9,999,999,999,999,999.9999");
+  for (const amount of [quote, fact("PREVIOUS CLOSE"), fact("OPEN"), fact("DAY HIGH"), fact("DAY LOW"), fact("MARKET CAP")]) {
+    const overflow = await amount.evaluate((value) => {
+      const card = value.parentElement.getBoundingClientRect();
+      const panel = value.closest(".player-terminal-chart-panel").getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(value);
+      const lines = [...range.getClientRects()];
+      return lines.filter(({ left, right }) => (
+        left < Math.max(card.left, panel.left) - 1 || right > Math.min(card.right, panel.right) + 1
+      )).map(() => value.textContent);
+    });
+    expect(overflow).toEqual([]);
+  }
+  await fact("MARKET CAP").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("market-full-range-decimal.png") });
+  await market.getByRole("button", { name: /Grove Exchanges/ }).click();
+  await expect(quote).toHaveText("ELD 99,999,999,999,999.9998");
+  await expect(fact("MARKET CAP")).toHaveText("ELD 0");
+  await expect(fact("OPEN")).toHaveText("Unavailable");
+  await expect(market.locator('[data-player-form="market-buy"] input[name="expectedPrice"]')).toHaveValue(String(rounded));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  expect(requests.some(({ path }) => path === "/players/me/game/dashboard")).toBe(true);
   expect(requests.some(({ path }) => path === "/players/me/stocks/assets")).toBe(true);
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });

@@ -7,7 +7,10 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketChart } from "./MarketChart.js";
-import { displayNumber, finiteNumber } from "./MarketViewHelpers.js";
+import {
+  displayMarketAmount, displayMarketPercentage, displayNumber, finiteNumber,
+  marketAmount, marketMovement,
+} from "./MarketViewHelpers.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const LISTING_STATES = new Set(["active", "inactive", "recent", "unknown"]);
@@ -29,13 +32,6 @@ function safeText(value, fallback = "Not available", maximum = 500) {
   return text.slice(0, maximum);
 }
 
-function formatPercent(value) {
-  const number = finiteNumber(value);
-  if (number === null) return "Percentage unavailable";
-  const formatted = Math.abs(number).toLocaleString("en-US", { maximumFractionDigits: 2 });
-  return `${number > 0 ? "+" : number < 0 ? "−" : ""}${formatted}%`;
-}
-
 function titleCase(value, fallback = "Not available") {
   const text = safeText(value, "", 80);
   return text
@@ -49,16 +45,14 @@ function listingState(value) {
 }
 
 function movement(instrument) {
-  const change = finiteNumber(instrument?.change);
-  const percentage = finiteNumber(instrument?.changePct);
-  if (change === null && percentage === null) {
+  const { direction, changeLabel, percentage } = marketMovement(instrument);
+  if (direction === "unknown") {
     return Object.freeze({ tone: "unknown", label: "Daily movement unavailable" });
   }
-  const direction = (percentage ?? change) > 0 ? "up" : (percentage ?? change) < 0 ? "down" : "flat";
   const directionLabel = direction === "up" ? "Up" : direction === "down" ? "Down" : "Flat";
   const parts = [directionLabel];
-  if (change !== null) parts.push(displayNumber(change, { sign: true }));
-  if (percentage !== null) parts.push(`(${formatPercent(percentage)})`);
+  if (changeLabel) parts.push(changeLabel);
+  if (percentage !== null) parts.push(`(${displayMarketPercentage(percentage, 2)})`);
   return Object.freeze({ tone: direction, label: parts.join(" ") });
 }
 
@@ -105,17 +99,20 @@ function instrumentIdentity(instrument) {
 
 function priceMetrics(instrument) {
   const dailyMovement = movement(instrument);
+  const currency = instrument?.listingCurrencyCode || "Currency not exposed";
+  const priceMetric = (label, key, decimalKey) =>
+    metric(label, displayMarketAmount(marketAmount(instrument, decimalKey, instrument?.[key])), currency);
   return createElement("dl", {
     className: "admin-market-detail__metrics",
     attrs: { "aria-label": "Instrument price and market metrics" },
     children: [
-      metric("Current price", displayNumber(instrument?.currentPrice), "Currency not exposed"),
+      priceMetric("Current price", "currentPrice", "currentPriceDecimal"),
       metric("Daily movement", dailyMovement.label),
-      metric("Previous close", displayNumber(instrument?.previousClose), "Currency not exposed"),
-      metric("Open", displayNumber(instrument?.open), "Currency not exposed"),
-      metric("Day high", displayNumber(instrument?.high), "Currency not exposed"),
-      metric("Day low", displayNumber(instrument?.low), "Currency not exposed"),
-      metric("Market cap", displayNumber(instrument?.marketCap), "Currency not exposed"),
+      priceMetric("Previous close", "previousClose", "previousCloseDecimal"),
+      priceMetric("Open", "open", "dayOpenDecimal"),
+      priceMetric("Day high", "high", "dayHighDecimal"),
+      priceMetric("Day low", "low", "dayLowDecimal"),
+      priceMetric("Market cap", "marketCap", "marketCapDecimal"),
       metric("Beta", displayNumber(instrument?.beta)),
       metric("Volatility", displayNumber(instrument?.volatility)),
     ],
@@ -181,7 +178,7 @@ function chartPanel(history, panel, instrument, onRetry) {
     attrs: { "aria-label": "Instrument price history" },
     children: [
       panelFailure(panel, "Price history could not be loaded", onRetry)
-        || MarketChart({ history, instrument }),
+        || MarketChart({ history, instrument, currency: instrument.listingCurrencyCode }),
     ],
   });
 }
@@ -200,7 +197,9 @@ function resolvedContent(data, fallbackInstrument, onRetry) {
       panelFailure(panels.profile, "Instrument profile is partially unavailable", onRetry),
       createElement("p", {
         className: "admin-market-detail__contract-note",
-        text: "Asset currency and exchange-session state are not included in this Admin view, so values are shown without an assumed currency or open/closed label.",
+        text: instrument.listingCurrencyCode
+          ? "Values use the instrument’s reported listing currency. Exchange-session state is unavailable."
+          : "Asset currency and exchange-session state are not included in this Admin view, so values are shown without an assumed currency or open/closed label.",
       }),
       priceMetrics(instrument),
       description

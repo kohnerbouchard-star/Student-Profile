@@ -6,6 +6,12 @@ import type {
   StockMarketReadResult,
 } from "../contracts/stockMarketReadContracts.ts";
 import { StockMarketReadError } from "../contracts/stockMarketReadContracts.ts";
+import {
+  readStockMarketAssetDecimals,
+  readStockMarketHistoryDecimals,
+  selectStockMarketHistoryDecimals,
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
+} from "./supabaseStockMarketDecimalProjection.ts";
 
 interface SupabaseReadQueryError {
   readonly message: string;
@@ -56,6 +62,7 @@ interface GameSessionStockAssetReadRow {
   readonly company_name: string;
   readonly sector_key: string;
   readonly country_code: string;
+  readonly listing_currency_code?: string | null;
   readonly description?: string | null;
   readonly current_price: number | string;
   readonly previous_close: number | string;
@@ -86,6 +93,7 @@ const STOCK_ASSET_READ_SELECT = [
   "company_name",
   "sector_key",
   "country_code",
+  "listing_currency_code",
   "description",
   "current_price",
   "previous_close",
@@ -93,6 +101,7 @@ const STOCK_ASSET_READ_SELECT = [
   "day_high",
   "day_low",
   "market_cap",
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
   "current_volatility",
   "long_run_volatility",
 ].join(",");
@@ -223,7 +232,7 @@ export class SupabaseStockMarketReadRepository
     ticker: string,
     historyLimit: number,
   ): Promise<readonly StockMarketHistoryPointDto[]> {
-    const response = await this.client.rpc<readonly StockPriceTickReadRow[]>(
+    const response = await selectStockMarketHistoryDecimals(this.client.rpc<readonly StockPriceTickReadRow[]>(
       "read_stock_market_history_v2",
       {
         p_game_session_id: gameSessionId,
@@ -231,7 +240,7 @@ export class SupabaseStockMarketReadRepository
         p_ticker: ticker,
         p_limit: historyLimit,
       },
-    );
+    ));
 
     if (response.error) {
       throw mapReadError(response.error);
@@ -256,6 +265,7 @@ function toBoardStock(
     companyName: row.company_name,
     sector: row.sector_key,
     countryCode: row.country_code,
+    ...(typeof row.listing_currency_code === "string" ? { listingCurrencyCode: row.listing_currency_code } : {}),
     currentPrice,
     previousClose,
     changePct: previousClose > 0
@@ -266,6 +276,7 @@ function toBoardStock(
     dayLow: toNumber(row.day_low),
     volume: latestTick ? Math.trunc(toNumber(latestTick.volume)) : 0,
     marketCap: toNullableNumber(row.market_cap),
+    ...readStockMarketAssetDecimals(row),
     currentVolatility: toNumber(row.current_volatility),
     longRunVolatility: toNumber(row.long_run_volatility),
     description: row.description ?? null,
@@ -277,6 +288,7 @@ function toHistoryPoint(row: StockPriceTickReadRow): StockMarketHistoryPointDto 
     tickIndex: Math.trunc(toNumber(row.tick_index)),
     price: toNumber(row.price),
     previousPrice: toNumber(row.previous_price),
+    ...readStockMarketHistoryDecimals(row),
     changePct: toNumber(row.change_pct),
     volume: Math.trunc(toNumber(row.volume)),
     createdAt: row.created_at,

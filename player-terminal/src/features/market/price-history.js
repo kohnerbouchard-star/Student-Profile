@@ -1,4 +1,10 @@
+import { bankingBalanceUnits } from "../../api/banking-balance-values.js";
+import { reportedMarketDecimals } from "./market-values.js";
+
 const EMPTY_OBSERVATIONS = Object.freeze([]);
+const HISTORY_DECIMALS = [
+  "priceDecimal", "previousPriceDecimal", "openDecimal", "highDecimal", "lowDecimal", "closeDecimal",
+];
 export const RECENT_MARKET_OBSERVATIONS = 24;
 // These are gaps between loaded observations, not evidence of an outage.
 // Two minutes avoids breaking on minor jitter in minute-by-minute recording.
@@ -25,11 +31,14 @@ export function normalizeMarketObservations(value) {
     }
     const time = Date.parse(point.createdAt);
     if (!Number.isFinite(time) || new Date(time).toISOString() !== point.createdAt) return EMPTY_OBSERVATIONS;
+    const decimals = reportedMarketDecimals(point, HISTORY_DECIMALS);
+    if (decimals.priceDecimal === null) return EMPTY_OBSERVATIONS;
     seen.add(point.tickIndex);
     observations.push(Object.freeze({
       tickIndex: point.tickIndex,
       price: point.price,
       createdAt: point.createdAt,
+      ...decimals,
       ...(point.resolution === "5m" && time % ARCHIVE_BUCKET_MS === 0 ? { resolution: "5m" } : {}),
     }));
   }
@@ -40,6 +49,14 @@ function formatUtc(iso) {
   return `${iso.replace("T", " ").replace(/(?:\.000)?Z$/, "")} UTC`;
 }
 
+function projectedPrices(observations) {
+  if (observations.some(({ priceDecimal }) => priceDecimal !== undefined)) {
+    const units = observations.map(({ priceDecimal, price }) => bankingBalanceUnits(priceDecimal ?? price));
+    if (units.every((value) => value !== null)) return units;
+  }
+  return observations.map(({ price }) => price);
+}
+
 export function marketHistoryChart(observations, range = "all") {
   const selected = range === "recent" ? observations.slice(-RECENT_MARKET_OBSERVATIONS) : observations;
   if (!selected.length) return null;
@@ -48,12 +65,14 @@ export function marketHistoryChart(observations, range = "all") {
   const first = ordered[0];
   const last = ordered.at(-1);
   const timeSpan = last.time - first.time;
-  const minPrice = Math.min(...ordered.map((point) => point.price));
-  const maxPrice = Math.max(...ordered.map((point) => point.price));
+  // Subtract the exact integer origin before converting to display coordinates.
+  const prices = projectedPrices(ordered);
+  const minPrice = prices.reduce((min, price) => price < min ? price : min);
+  const maxPrice = prices.reduce((max, price) => price > max ? price : max);
   const priceSpan = maxPrice - minPrice;
-  const points = ordered.map((point) => [
+  const points = ordered.map((point, index) => [
     timeSpan ? 18 + ((point.time - first.time) / timeSpan) * 684 : 360,
-    priceSpan ? 242 - ((point.price - minPrice) / priceSpan) * 224 : 130,
+    priceSpan ? 242 - (Number(prices[index] - minPrice) / Number(priceSpan)) * 224 : 130,
   ]);
   const [firstX, firstY] = points[0];
   const segments = [[]];
@@ -80,5 +99,6 @@ export function marketHistoryChart(observations, range = "all") {
     isolatedDots,
     dot: count === 1 || (!timeSpan && !priceSpan) ? { x: firstX, y: firstY } : null,
     latestPrice: last.price,
+    ...(last.priceDecimal === undefined ? {} : { latestPriceDecimal: last.priceDecimal }),
   };
 }

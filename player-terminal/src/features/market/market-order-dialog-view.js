@@ -1,6 +1,7 @@
 import { icon } from "../../components/icons.js";
 import { renderStatusPill } from "../../components/ui.js";
-import { escapeHtml, formatCurrency, formatNumber } from "../../core/format.js";
+import { escapeHtml, formatNumber } from "../../core/format.js";
+import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 
 export function renderMarketOrderDialogView(transaction, {
   listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
@@ -21,10 +22,10 @@ export function renderMarketOrderDialogView(transaction, {
           <dl class="player-terminal-connector-meta">
             <div><dt>QUOTE</dt><dd>${escapeHtml(quote.quoteKey || "")}</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
-            <div><dt>LOCKED PRICE</dt><dd>${escapeHtml(formatCurrency(quote.quotedPrice, code))}</dd></div>
-            <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatCurrency(quote.grossValue, code))}</dd></div>
-            <div><dt>FUNDED</dt><dd>${escapeHtml(formatCurrency(funded, code))}</dd></div>
-            <div><dt>REMAINING</dt><dd>${escapeHtml(formatCurrency(remaining, code))}</dd></div>
+            <div><dt>LOCKED PRICE</dt><dd>${escapeHtml(formatBankingCurrency(quote.quotedPrice, code))}</dd></div>
+            <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatBankingCurrency(quote.grossValue, code))}</dd></div>
+            <div><dt>FUNDED</dt><dd>${escapeHtml(formatBankingCurrency(funded, code))}</dd></div>
+            <div><dt>REMAINING</dt><dd>${escapeHtml(formatBankingCurrency(remaining, code))}</dd></div>
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(quote.priceTickIndex ?? transaction.expectedTickIndex ?? 0))}</dd></div>
             <div><dt>EXPIRES</dt><dd>${escapeHtml(isoLabel(quote.expiresAt))}</dd></div>
           </dl>
@@ -44,8 +45,8 @@ export function renderMarketOrderDialogView(transaction, {
           <div class="player-terminal-connector-status">${renderStatusPill("CONFIRMATION REQUIRED", "cyan")}<p>The backend will revalidate price, tick, holdings, market liquidity, destination ownership, and an exact listing-currency Checking destination. Stock sale proceeds do not auto-convert.</p></div>
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
-            <div><dt>EXPECTED PRICE</dt><dd>${escapeHtml(formatCurrency(transaction.expectedPrice, code))}</dd></div>
-            <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatCurrency(transaction.estimatedGross, code))}</dd></div>
+            <div><dt>EXPECTED PRICE</dt><dd>${escapeHtml(formatBankingCurrency(transaction.expectedPrice, code))}</dd></div>
+            <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatBankingCurrency(transaction.estimatedGross, code))}</dd></div>
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destination.accountKey || transaction.payload?.destinationAccountKey || "")}</dd></div>
             <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(String(destination.currencyCode || code).toUpperCase())} · no sell-side FX</dd></div>
@@ -68,11 +69,11 @@ export function renderMarketOrderDialogView(transaction, {
         <dl class="player-terminal-connector-meta">
           <div><dt>SIDE</dt><dd>${escapeHtml(transaction.side.toUpperCase())}</dd></div>
           <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(settlement.quantity ?? transaction.quantity))}</dd></div>
-          <div><dt>EXECUTION PRICE</dt><dd>${escapeHtml(formatCurrency(settlement.executionPrice, code))}</dd></div>
-          <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatCurrency(settlement.grossValue, code))}</dd></div>
+          <div><dt>EXECUTION PRICE</dt><dd>${escapeHtml(formatBankingCurrency(settlement.executionPrice, code))}</dd></div>
+          <div><dt>GROSS VALUE</dt><dd>${escapeHtml(formatBankingCurrency(settlement.grossValue, code))}</dd></div>
           <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(settlement.priceTickIndex ?? 0))}</dd></div>
           <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(formatNumber(settlement.holdingQuantityAfter))} shares</dd></div>
-          <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatCurrency(settlement.averageCostAfter, code))}</dd></div>
+          <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatBankingCurrency(settlement.averageCostAfter, code))}</dd></div>
           <div><dt>FILLED AT</dt><dd>${escapeHtml(isoLabel(settlement.filledAt))}</dd></div>
           ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(settlement.destinationAccountKey || "")}</dd></div><div><dt>SETTLEMENT</dt><dd>${escapeHtml(settlement.settlementTransactionKey || "")}</dd></div>` : `<div><dt>QUOTE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
         </dl>${isSell ? "" : publicFundingLines(transaction)}

@@ -1,4 +1,10 @@
 import { nullableNumber, number } from "./common.ts";
+import {
+  readStockMarketAssetDecimals,
+  readStockMarketHistoryDecimals,
+  selectStockMarketHistoryDecimals,
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
+} from "../../../src/domains/stocks/infrastructure/supabaseStockMarketDecimalProjection.ts";
 
 interface MarketService {
   from(table: string): any;
@@ -17,6 +23,7 @@ const MARKET_ASSET_SELECT = [
   "company_name",
   "sector_key",
   "country_code",
+  "listing_currency_code",
   "description",
   "current_price",
   "previous_close",
@@ -24,6 +31,7 @@ const MARKET_ASSET_SELECT = [
   "day_high",
   "day_low",
   "market_cap",
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
   "beta",
   "current_volatility",
   "fundamentals",
@@ -78,12 +86,12 @@ export async function handleMarketAssetReadOperation(
   if (chartMatch) {
     const assetId = safeAssetId(chartMatch[1]);
     if (!assetId) return invalid();
-    const result = await service.rpc("read_stock_market_history_v2", {
+    const result = await selectStockMarketHistoryDecimals(service.rpc("read_stock_market_history_v2", {
       p_game_session_id: input.gameId,
       p_stock_asset_id: assetId,
       p_ticker: null,
       p_limit: 500,
-    });
+    }));
     if (result.error) return failed();
     const candles = (result.data || []).map(toChartPoint)
       .sort((left: any, right: any) =>
@@ -159,6 +167,7 @@ function toAssetDto(row: any) {
     assetType: "stock",
     sector: row.sector_key,
     countryCode: row.country_code,
+    ...(typeof row.listing_currency_code === "string" ? { listingCurrencyCode: row.listing_currency_code } : {}),
     description: row.description,
     price: currentPrice,
     currentPrice,
@@ -169,6 +178,7 @@ function toAssetDto(row: any) {
     change,
     changePct: previousClose ? (change / previousClose) * 100 : 0,
     marketCap: nullableNumber(row.market_cap),
+    ...readStockMarketAssetDecimals(row),
     beta: number(row.beta),
     volatility: number(row.current_volatility),
     chartHistory: [],
@@ -191,6 +201,7 @@ function toChartPoint(row: any) {
     open,
     high: number(row.high, Math.max(close, open)),
     low: number(row.low, Math.min(close, open)),
+    ...readStockMarketHistoryDecimals(row),
     volume: number(row.volume),
     changePct: number(row.change_pct),
     sourceKind: String(row.source_kind || "tick"),

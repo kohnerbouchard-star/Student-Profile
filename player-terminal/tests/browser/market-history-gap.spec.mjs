@@ -77,3 +77,50 @@ test("the Market chart plots the archived cadence carried by the Player asset re
   await expect(page.locator(".player-terminal-chart-line")).toHaveAttribute("d", /^M[^M]+ M[^M]+$/);
   await expect(page.locator("[data-player-market-chart-isolated-dots]")).toHaveAttribute("d", /^M[^M]+$/);
 });
+
+test("the selected Market history renderer preserves adjacent full-range decimal observations across both ranges", async ({ page }) => {
+  await page.route("**/market-exact-history-fixture", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><main></main>",
+  }));
+  await page.goto("/market-exact-history-fixture");
+  await page.evaluate(async () => {
+    const { previewData } = await import("/src/data/preview-data.js");
+    const { normalizeMarketAssetRead } = await import("/src/api/market-read-model.js");
+    const { renderMarketPage } = await import("/src/pages/market-page.js");
+    const { installLocalControlsFlow } = await import("/src/features/local-controls/local-controls-flow.js");
+    const asset = previewData.market.assets[0];
+    const history = Array.from({ length: 26 }, (_, index) => ({
+      tickIndex: index + 1,
+      price: 100_000_000_000_000,
+      priceDecimal: index % 2 ? "99999999999999.9999" : "99999999999999.9998",
+      createdAt: new Date(Date.UTC(2026, 6, 18, 4, index === 0 ? 0 : index + 4)).toISOString(),
+      ...(index === 0 ? { resolution: "5m" } : {}),
+    }));
+    const market = normalizeMarketAssetRead({
+      asset: { assetId: asset.id, ticker: asset.symbol, companyName: asset.name, listingCurrencyCode: "ECO" },
+      history,
+    }, { ...previewData.market, assets: [asset] });
+    const mount = document.querySelector("main");
+    mount.innerHTML = renderMarketPage({ ...previewData, market }, { marketAssetId: asset.id });
+    installLocalControlsFlow({
+      mount,
+      terminal: {
+        getState() { throw new Error("Chart controls must not read app state"); },
+        showToast() {},
+      },
+    });
+  });
+
+  const line = page.locator(".player-terminal-chart-line");
+  const latest = page.locator("[data-player-market-chart-latest]");
+  const coverage = page.locator("[data-player-market-chart-coverage]");
+  const rises = /^M18\.00,242\.00 L\d+\.\d{2},18\.00/;
+  await expect(line).toHaveAttribute("d", rises);
+  await expect(latest).toHaveText("ECO 99,999,999,999,999.9999");
+  await expect(coverage).toHaveText(/26 recorded observations/);
+  await page.getByRole("button", { name: "Last 24 observations" }).click();
+  await expect(line).toHaveAttribute("d", rises);
+  await expect(latest).toHaveText("ECO 99,999,999,999,999.9999");
+  await expect(coverage).toHaveText(/24 recorded observations/);
+});

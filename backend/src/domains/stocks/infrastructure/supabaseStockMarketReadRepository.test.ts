@@ -228,7 +228,12 @@ class FakeClient {
     return new FakeQueryBuilder(this, tableName);
   }
 
-  async rpc(functionName: string, args: any) {
+  rpc(functionName: string, args: any) {
+    const request = this.rpcResult(functionName, args);
+    return Object.assign(request, { select: () => request });
+  }
+
+  private async rpcResult(functionName: string, args: any) {
     this.rpcCalls.push({ functionName, args });
 
     if (this.rpcError) return { data: null, error: this.rpcError };

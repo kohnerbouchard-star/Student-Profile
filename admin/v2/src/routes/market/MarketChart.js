@@ -1,9 +1,14 @@
 import { AdminEmptyState } from "../../components/index.js";
 import { createElement, createId } from "../../components/dom.js";
-import { displayNumber } from "./MarketViewHelpers.js";
+import { marketListingCurrency, marketPriceUnits } from "./MarketDecimalValues.js";
+import { displayMarketAmount, displayNumber, marketAmount } from "./MarketViewHelpers.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
+const LEGACY_PRICE_DECIMAL = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 4,
+});
 
 function safeText(value, fallback = "") {
   const text = String(value ?? "").trim();
@@ -17,16 +22,10 @@ function finiteNumber(value) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
-function currencyCode(value) {
-  const code = String(value ?? "").trim().toUpperCase();
-  return /^[A-Z][A-Z0-9]{2,7}$/.test(code) ? code : "";
-}
-
 function formatAmount(value, code) {
-  const amount = displayNumber(value);
+  const amount = displayMarketAmount(value);
   if (amount === "Not available") return amount;
-  const currency = currencyCode(code);
-  return currency ? `${amount} ${currency}` : `${amount} · currency unavailable`;
+  return code ? `${amount} ${code}` : `${amount} · currency unavailable`;
 }
 
 function observationTime(point, index) {
@@ -45,7 +44,10 @@ function observationTime(point, index) {
 function normalizeHistory(history) {
   if (!Array.isArray(history)) return [];
   return history.slice(0, 500).map((point, index) => {
-    const close = finiteNumber(point?.close ?? point?.price ?? point?.value);
+    const decimal = marketAmount(point, "closeDecimal", marketAmount(point, "priceDecimal", undefined));
+    const close = decimal === undefined
+      ? finiteNumber(point?.close ?? point?.price ?? point?.value)
+      : marketPriceUnits(decimal) === null ? null : decimal;
     if (close === null) return null;
     const time = observationTime(point, index);
     return Object.freeze({
@@ -66,14 +68,44 @@ function svgElement(tagName, attributes = {}, text = null) {
   return element;
 }
 
-function chartPoint(index, value, count, low, span) {
+function chartPoint(index, proportion, count) {
   const left = 54;
   const right = 700;
   const top = 20;
   const bottom = 216;
   const x = count <= 1 ? (left + right) / 2 : left + (index / (count - 1)) * (right - left);
-  const y = bottom - ((value - low) / span) * (bottom - top);
+  const y = bottom - proportion * (bottom - top);
   return Object.freeze({ x, y });
+}
+
+function pricePlot(values) {
+  const exact = values.some((value) => typeof value === "string");
+  const coordinates = exact ? values.map((value) => {
+    if (typeof value === "string") return marketPriceUnits(value);
+    const [whole, fraction = ""] = LEGACY_PRICE_DECIMAL.format(value).split(".");
+    return BigInt(whole + fraction.padEnd(4, "0"));
+  }) : values;
+  let lowIndex = 0;
+  let highIndex = 0;
+  coordinates.forEach((value, index) => {
+    if (value < coordinates[lowIndex]) lowIndex = index;
+    if (value > coordinates[highIndex]) highIndex = index;
+  });
+  const minimum = coordinates[lowIndex];
+  const span = coordinates[highIndex] - minimum;
+  return {
+    low: values[lowIndex],
+    high: values[highIndex],
+    points: coordinates.map((value, index) => {
+      let proportion = 0.5;
+      if (span > 0) {
+        proportion = exact
+          ? Number(((value - minimum) * 1_000_000n) / span) / 1_000_000
+          : (value - minimum) / span;
+      }
+      return chartPoint(index, proportion, coordinates.length);
+    }),
+  };
 }
 
 function summaryMetric(label, value) {
@@ -99,22 +131,11 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   }
 
   const identity = safeText(instrument.symbol || instrument.ticker || instrument.name, "selected instrument");
-  const currencyIdentity = currencyCode(currency || instrument.currencyCode);
+  const currencyIdentity = marketListingCurrency(currency || instrument.currencyCode);
   const values = points.map((point) => point.close);
-  const low = Math.min(...values);
-  const high = Math.max(...values);
+  const { low, high, points: coordinates } = pricePlot(values);
   const latest = values.at(-1);
   const latestVolume = points.at(-1).volume;
-  const rawSpan = high - low;
-  const span = rawSpan > 0 ? rawSpan : Math.max(Math.abs(high) * 0.02, 1);
-  const plotLow = rawSpan > 0 ? low : low - span / 2;
-  const coordinates = points.map((point, index) => chartPoint(
-    index,
-    point.close,
-    points.length,
-    plotLow,
-    span,
-  ));
   const titleId = createId("admin-market-chart-title");
   const descriptionId = createId("admin-market-chart-description");
   const title = createElement("h3", {
@@ -122,7 +143,10 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     text: "Authoritative price history",
     attrs: { id: titleId },
   });
-  const description = points.length.toLocaleString("en-US") + " observations for " + identity + ". "
+  const firstObservation = points[0].timeLabel;
+  const lastObservation = points.at(-1).timeLabel;
+  const description = points.length.toLocaleString("en-US") + " observations for " + identity
+    + " from " + firstObservation + " to " + lastObservation + ". "
     + "Low " + formatAmount(low, currencyIdentity) + ". High "
     + formatAmount(high, currencyIdentity) + ". Latest "
     + formatAmount(latest, currencyIdentity) + ". Latest tick volume "
@@ -130,7 +154,7 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
 
   const svg = svgElement("svg", {
     class: "admin-market-chart__plot",
-    viewBox: "0 0 720 250",
+    viewBox: "0 0 720 228",
     preserveAspectRatio: "xMidYMid meet",
     role: "img",
     "aria-labelledby": `${titleId} ${descriptionId}`,
@@ -164,22 +188,16 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
       r: 4,
       "aria-hidden": "true",
     }),
-    svgElement("text", {
-      class: "admin-market-chart__axis-label",
-      x: 54,
-      y: 242,
-      "text-anchor": "start",
-      "aria-hidden": "true",
-    }, points[0].timeLabel),
-    svgElement("text", {
-      class: "admin-market-chart__axis-label",
-      x: 700,
-      y: 242,
-      "text-anchor": "end",
-      "aria-hidden": "true",
-    }, points.at(-1).timeLabel),
   );
 
+  const timeline = createElement("div", {
+    className: "admin-market-chart__timeline",
+    attrs: { "aria-hidden": "true" },
+    children: [
+      createElement("span", { text: firstObservation }),
+      createElement("span", { text: lastObservation }),
+    ],
+  });
   const summary = createElement("dl", {
     className: "admin-market-chart__summary",
     children: [
@@ -196,6 +214,6 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   return createElement("figure", {
     className: "admin-market-chart",
     attrs: { "aria-labelledby": titleId },
-    children: [title, svg, summary],
+    children: [title, svg, timeline, summary],
   });
 }

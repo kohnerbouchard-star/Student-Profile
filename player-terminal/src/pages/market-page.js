@@ -1,6 +1,7 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
+import { marketValueLabel } from "../features/market/market-values.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
@@ -24,7 +25,7 @@ function renderMarketHistory(asset) {
         ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: false, data: { "player-local-action": "chart-range", range: "recent" } })}
       </div>` : ""}
     </div>
-    <div class="player-terminal-chart-frame"${canFilter ? ` data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}"` : ""}>
+    <div class="player-terminal-chart-frame"${canFilter ? ` data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}"` : ""}>
       ${chart ? `<svg viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="Recorded price observations for ${escapeHtml(asset.name)}">
         <defs><linearGradient id="marketArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
         <g class="player-terminal-chart-grid"><path d="M18 52H702M18 104H702M18 156H702M18 208H702"/><path d="M155 18V242M292 18V242M429 18V242M566 18V242"/></g>
@@ -35,7 +36,7 @@ function renderMarketHistory(asset) {
       </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart", unavailable: true })}
     </div>
     ${chart ? `<p><span data-player-market-chart-coverage role="status">${escapeHtml(chart.coverage)}</span> · ${lastLoaded ? "Last loaded history" : "Loaded history only"} · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
-      ${chart.count === 1 ? `<p>Recorded price: ${escapeHtml(listingCurrency ? formatBankingCurrency(chart.latestPrice, listingCurrency) : formatNumber(chart.latestPrice, 4))}</p>` : ""}` : ""}`;
+      ${chart.count === 1 || chart.latestPriceDecimal !== undefined ? `<p>Recorded price: <span data-player-market-chart-latest>${escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency))}</span></p>` : ""}` : ""}`;
 }
 
 function listingCurrencyForAsset(asset, countries, defaultCurrency) {
@@ -53,7 +54,7 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
       <small>${escapeHtml(asset.symbol)} · ${escapeHtml(asset.type)} · ${escapeHtml(asset.sector)}</small>
     </span>
     <span class="player-terminal-asset-quote">
-      <strong>${escapeHtml(formatBankingCurrency(asset.price, listingCurrency))}</strong>
+      <strong>${escapeHtml(marketValueLabel(asset.currentPriceDecimal, asset.price, listingCurrency, asset.listingCurrencyCode || ""))}</strong>
       ${renderChange(asset.change)}
       ${selected ? '<small class="player-terminal-asset-selection">Selected</small>' : ""}
     </span>
@@ -84,6 +85,9 @@ export function renderMarketPage(data, ui, config) {
   const sessionCurrencyCode = data.session.currencyCode;
   const selectedCountry = data.countries.find((country) => country.id === selected.countryId);
   const listingCurrencyCode = listingCurrencyForAsset(selected, data.countries, sessionCurrencyCode);
+  const listingCaption = selected.currentPriceDecimal !== undefined && !/^[A-Z]{3}$/u.test(selected.listingCurrencyCode)
+    ? "LISTING CURRENCY UNAVAILABLE" : `LISTED IN ${listingCurrencyCode}`;
+  const selectedValue = (exact, numeric) => marketValueLabel(selected[exact], selected[numeric], listingCurrencyCode, selected.listingCurrencyCode || "");
   const position = marketPositionForAsset(data.portfolio, selected);
   const positionValue = position.owned * selected.price;
   const gain = position.owned ? positionValue - position.owned * position.averageCost : 0;
@@ -93,7 +97,9 @@ export function renderMarketPage(data, ui, config) {
   const relatedNews = newsUnavailable ? [] : data.news.items.filter((item) => selected.newsIds?.includes(item.id)).slice(0, 3);
   const marketVolume = market.assets.reduce((sum, asset) => sum + asset.volume, 0);
   const composite = market.assets.find((asset) => asset.id === "cel-index");
-  const compositePrice = Number.isFinite(composite?.price) ? formatNumber(composite.price, 2) : "Unavailable";
+  const compositePrice = composite?.currentPriceDecimal !== undefined
+    ? marketValueLabel(composite.currentPriceDecimal, composite.price)
+    : Number.isFinite(composite?.price) ? formatNumber(composite.price, 2) : "Unavailable";
   const compositeChange = Number.isFinite(composite?.change) ? composite.change : null;
   const checkingAccounts = bankingFxUnavailable
     ? []
@@ -143,16 +149,17 @@ export function renderMarketPage(data, ui, config) {
       <section class="player-terminal-panel player-terminal-chart-panel">
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
-          <div><small>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · LISTED IN ${escapeHtml(listingCurrencyCode)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
-          <div class="player-terminal-selected-price"><strong>${escapeHtml(formatBankingCurrency(selected.price, listingCurrencyCode))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
+          <div><small>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
+          <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderMarketHistory(selected)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
-          <span><small>OPEN</small><strong>${escapeHtml(formatBankingCurrency(selected.open, listingCurrencyCode))}</strong></span>
-          <span><small>DAY HIGH</small><strong>${escapeHtml(formatBankingCurrency(selected.dayHigh, listingCurrencyCode))}</strong></span>
-          <span><small>DAY LOW</small><strong>${escapeHtml(formatBankingCurrency(selected.dayLow, listingCurrencyCode))}</strong></span>
+          <span><small>OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
+          <span><small>DAY HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>
+          <span><small>DAY LOW</small><strong>${escapeHtml(selectedValue("dayLowDecimal", "dayLow"))}</strong></span>
           <span><small>VOLUME</small><strong>${escapeHtml(formatCompact(selected.volume))}</strong></span>
-          <span class="player-terminal-market-capitalization"><small>MARKET CAP</small><strong>${escapeHtml(formatBankingCurrency(selected.marketCap, listingCurrencyCode))}</strong></span>
+          <span class="player-terminal-market-capitalization"><small>MARKET CAP</small><strong>${escapeHtml(selectedValue("marketCapDecimal", "marketCap"))}</strong></span>
+          ${selected.previousCloseDecimal !== undefined ? `<span><small>PREVIOUS CLOSE</small><strong>${escapeHtml(selectedValue("previousCloseDecimal", "previousClose"))}</strong></span>` : ""}
           <span><small>P/E RATIO</small><strong>${selected.pe ? escapeHtml(selected.pe.toFixed(1)) : "—"}</strong></span>
           <span><small>DIVIDEND</small><strong>${selected.yield ? `${escapeHtml(selected.yield.toFixed(1))}%` : "—"}</strong></span>
           <span><small>RISK / OUTLOOK</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>

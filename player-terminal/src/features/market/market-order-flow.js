@@ -9,7 +9,7 @@ import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
-import { escapeHtml, formatCurrency, formatNumber } from "../../core/format.js";
+import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
@@ -83,10 +83,10 @@ function publicFundingLines(transaction) {
     const sourceAccountKey = String(line.source_account_key || "").toLowerCase();
     const sourceCurrency = String(line.source_currency_code || "").toUpperCase();
     const targetCurrency = String(line.target_currency_code || listingCurrency(transaction)).toUpperCase();
-    const sourceDebit = Number(line.source_debit);
-    const targetContribution = Number(line.target_contribution);
+    const sourceDebit = formatBankingCurrency(line.source_debit, sourceCurrency || targetCurrency);
+    const targetContribution = formatBankingCurrency(line.target_contribution, targetCurrency);
     const rate = Number(line.customer_rate);
-    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(formatCurrency(sourceDebit, sourceCurrency || targetCurrency))} → ${escapeHtml(formatCurrency(targetContribution, targetCurrency))}${line.requires_fx ? ` · FX ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · no FX"}</p>`;
+    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(sourceDebit)} → ${escapeHtml(targetContribution)}${line.requires_fx ? ` · FX ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · no FX"}</p>`;
   }).join("")}</div>`;
 }
 

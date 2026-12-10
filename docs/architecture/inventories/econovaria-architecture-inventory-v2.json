@@ -8,10 +8,10 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1686,
+    "sourceFiles": 1690,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 85,
+    "persistenceOutsideInfrastructure": 86,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
     "compatibilityMarkerFiles": 210,
@@ -363,7 +363,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 137,
+      "sourceFiles": 138,
       "publicBoundaryFiles": [
         "backend/src/domains/stocks/index.ts"
       ]
@@ -714,6 +714,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/logs.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/marketAssetOperations.test.cases.ts",
         "layer": "outside-domain"
       },
       {
@@ -1783,7 +1787,8 @@
       {
         "file": "admin/v2/src/routes/market/MarketChart.js",
         "markers": [
-          "fallback"
+          "fallback",
+          "legacy_price_decimal"
         ]
       },
       {
@@ -3391,6 +3396,7 @@
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/inventoryCraftingDispatch.test.ts",
           "backend/supabase/functions/admin-api/inventoryRedemptionOperations.test.ts",
+          "player-terminal/src/features/inventory/inventory-action-flow.js",
           "player-terminal/src/pages/inventory-page.js"
         ]
       },

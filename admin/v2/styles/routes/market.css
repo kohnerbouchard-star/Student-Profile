@@ -482,10 +482,18 @@
   vector-effect: non-scaling-stroke;
 }
 
-.admin-market-chart__axis-label {
-  fill: var(--admin-color-text-muted);
+.admin-market-chart__timeline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--admin-space-2);
+  color: var(--admin-color-text-muted);
   font-family: var(--admin-font-mono);
-  font-size: 11px;
+  font-size: var(--admin-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.admin-market-chart__timeline > :last-child {
+  text-align: end;
 }
 
 .admin-market-chart__summary {

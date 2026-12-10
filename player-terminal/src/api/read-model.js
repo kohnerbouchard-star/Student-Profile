@@ -1,4 +1,4 @@
-import { normalizeMarket, normalizeMarketRead, normalizeMarketAssetRead } from "./market-read-model.js";
+import { marketPulseForAssets, normalizeMarket, normalizeMarketRead, normalizeMarketAssetRead } from "./market-read-model.js";
 import { projectBankingBalanceAmounts } from "./banking-balance-values.js";
 import { normalizeBankingRead } from "./banking-read-model.js";
 import { normalizeStore, normalizeInventory, normalizeInventoryRead } from "./store-inventory-read-model.js";
@@ -305,7 +305,7 @@ function applyDashboardSnapshot(data, rawDashboard) {
   data.session.countryName = text(object(snapshot.me).countryCode, data.session.countryName);
 
   const activeContracts = data.contracts.items.filter((item) => item.status === "Active");
-  const marketPulse = data.market.assets.map((asset) => ({ symbol: asset.symbol, price: asset.price, change: asset.change }));
+  const marketPulse = marketPulseForAssets(data.market.assets);
   const worldEvents = newsItems.slice(0, 5).map((item) => ({
     id: item.id,
     title: item.title,
@@ -399,11 +399,7 @@ export function mergeTerminalRead(data, endpointKey, response) {
     next.market = normalizeMarketRead(response, data.market);
     next.dashboard = {
       ...data.dashboard,
-      marketPulse: next.market.assets.map((asset) => ({
-        symbol: asset.symbol,
-        price: asset.price,
-        change: asset.change
-      }))
+      marketPulse: marketPulseForAssets(next.market.assets)
     };
   }
   if (endpointKey === "marketAsset") {

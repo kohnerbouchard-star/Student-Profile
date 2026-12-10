@@ -3,10 +3,19 @@ import {
   isAdminErrorEnvelope,
   normalizeAdminError,
 } from "../../core/error-envelope.js";
+import { marketListingCurrency, normalizeMarketDecimals } from "./MarketDecimalValues.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const TICKER_PATTERN = /^[A-Z0-9][A-Z0-9.-]{0,15}$/;
+const ASSET_DECIMAL_KEYS = [
+  "currentPriceDecimal", "previousCloseDecimal", "dayOpenDecimal",
+  "dayHighDecimal", "dayLowDecimal", "marketCapDecimal",
+];
+const HISTORY_DECIMAL_KEYS = [
+  "priceDecimal", "previousPriceDecimal", "openDecimal", "highDecimal",
+  "lowDecimal", "closeDecimal",
+];
 const FUNDAMENTAL_KEYS = Object.freeze([
   "revenueGrowth",
   "profitMargin",
@@ -125,6 +134,7 @@ function normalizeCachedHistory(value) {
       timestamp: safeText(row.timestamp || row.time, 80),
       label: safeText(row.label, 80),
       price,
+      ...normalizeMarketDecimals(row, HISTORY_DECIMAL_KEYS),
       volume: safeNonNegative(row.volume),
     });
   }).filter(Boolean));
@@ -142,6 +152,7 @@ function normalizeInstrument(row) {
   const symbol = safeTicker(row.ticker || row.symbol);
   if (!symbol) return null;
   const rawType = safeText(row.assetType || row.type, 40).toLowerCase();
+  const listingCurrencyCode = marketListingCurrency(row.listingCurrencyCode);
   return Object.freeze({
     rowKey: symbol,
     symbol,
@@ -149,6 +160,7 @@ function normalizeInstrument(row) {
     type: rawType === "stock" ? "stock" : "unknown",
     sector: safeText(row.sector, 160),
     countryCode: safeText(row.countryCode, 80).toUpperCase(),
+    ...(listingCurrencyCode ? { listingCurrencyCode } : {}),
     description: safeText(row.description, 2_000),
     currentPrice: safeNonNegative(row.currentPrice ?? row.price),
     previousClose: safeNonNegative(row.previousClose),
@@ -158,6 +170,7 @@ function normalizeInstrument(row) {
     change: safeFinite(row.change),
     changePct: safeFinite(row.changePct),
     marketCap: safeNonNegative(row.marketCap),
+    ...normalizeMarketDecimals(row, ASSET_DECIMAL_KEYS),
     beta: safeNonNegative(row.beta),
     volatility: safeNonNegative(row.volatility ?? row.currentVolatility),
     status: normalizedStatus(row),
@@ -286,6 +299,7 @@ function normalizeChart(result) {
       tickIndex: safeInteger(row.tickIndex),
       timestamp: safeText(row.timestamp || row.time, 80),
       close,
+      ...normalizeMarketDecimals(row, HISTORY_DECIMAL_KEYS),
       open: safeNonNegative(row.open),
       high: safeNonNegative(row.high),
       low: safeNonNegative(row.low),
