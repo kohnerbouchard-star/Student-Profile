@@ -236,6 +236,7 @@ export function ContractsRoute({
   }
   function openReview(contract, progress, action, opener) {
     destroyLayer(reviewDialog);
+    const evidenceHeading = createElement("h3", { text: "Submitted evidence", attrs: { tabindex: "-1" } });
     const feedback = AdminField({ name: "feedback", label: action === "approve" ? "Feedback (optional)" : "Feedback", type: "textarea", rows: 4, required: action !== "approve", hint: action === "request_revision" ? "Tell the participant what needs to change." : action === "reject" ? "Explain why this submission is rejected." : "Optional review note." });
     let dialog;
     const submit = contractButton({
@@ -253,8 +254,8 @@ export function ContractsRoute({
     dialog = AdminDialog({
       title: action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision",
       description: `${progress.playerName} · ${titleCase(progress.status)}`,
-      content: createElement("div", { className: "admin-contracts-review", children: [createElement("div", { className: "admin-contracts-review__evidence", children: [createElement("strong", { text: "Submitted evidence" }), createElement("p", { text: progress.evidence })] }), feedback.element] }),
-      footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: () => feedback.control,
+      content: createElement("div", { className: "admin-contracts-review", children: [createElement("div", { className: "admin-contracts-review__evidence", children: [evidenceHeading, createElement("p", { text: progress.evidence })] }), feedback.element] }),
+      footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: evidenceHeading,
       onClose: () => queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } }),
     });
     reviewDialog = dialog; dialog.open(opener);

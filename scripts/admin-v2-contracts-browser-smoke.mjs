@@ -42,6 +42,11 @@ const VIEWPORTS = Object.freeze([
   Object.freeze({ width: 1440, height: 900 }),
   Object.freeze({ width: 390, height: 844 }),
 ]);
+const LONG_REVIEW_EVIDENCE = [
+  "공급 감소 이후 가격과 생산량의 변화가 서로 다른 시장에 어떻게 이어지는지 기록했습니다.",
+  "The classroom report traces how steady household demand and a delayed production schedule changed available inventory.",
+].join("\n").repeat(8);
+const LONG_REVIEW_FEEDBACK = "관찰 결과의 출처를 추가해 주세요. Please connect each classroom observation to a dated source. ".repeat(5).trim();
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
@@ -191,7 +196,13 @@ function contractPath(pathname) {
 async function installContractRoutes(page, { mode = "many", failReads = false, permissionDenied = false, settingsDenied = false, detailMode = "default", failReview = false, timeZone = "Asia/Seoul" } = {}) {
   const progress = progressResponse();
   const submissions = submissionsResponse();
-  if (detailMode !== "default") {
+  if (detailMode === "long-review" || detailMode === "no-evidence") {
+    const hasEvidence = detailMode === "long-review";
+    progress.progress[0].evidencePayload = {};
+    const submission = submissions.data.submissions[0];
+    submission.evidence = hasEvidence ? LONG_REVIEW_EVIDENCE : "";
+    submission.resultPayload = hasEvidence ? { feedback: LONG_REVIEW_FEEDBACK } : {};
+  } else if (detailMode !== "default") {
     progress.progress = Array.from({ length: detailMode === "empty" ? 0 : 16 }, (_, index) => ({
       ...progressResponse().progress[0], id: `63000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
       progressId: `63000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -335,6 +346,17 @@ async function noOverflow(page, label) {
   assert.ok(widths.body <= widths.viewport + 1, `${label} body overflow ${JSON.stringify(widths)}`);
 }
 
+async function assertVisibleReviewFocus(control) {
+  assert.ok(await control.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const body = element.closest(".admin-dialog__body").getBoundingClientRect();
+    return element === document.activeElement
+      && rect.top >= body.top && rect.bottom <= body.bottom
+      && rect.left >= body.left && rect.right <= body.right
+      && element.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2));
+  }), "Review focus must be visible within the dialog body");
+}
+
 async function capture(page, name, viewport) {
   const destination = path.join(EVIDENCE_DIRECTORY, `contracts-${name}-${viewport.width}x${viewport.height}.png`);
   await page.screenshot({ path: destination, fullPage: false, animations: "disabled" });
@@ -412,6 +434,10 @@ try {
       await noUuidLeak(runtime.page, "Contracts detail");
 
       await drawer.getByRole("button", { name: "Approve" }).click();
+      const review = runtime.page.getByRole("dialog", { name: "Approve submission", exact: true });
+      await assertVisibleReviewFocus(review.getByRole("heading", { name: "Submitted evidence", exact: true }));
+      await runtime.page.keyboard.press("Tab");
+      await assertVisibleReviewFocus(review.getByRole("textbox", { name: /^Feedback/ }));
       await runtime.page.getByRole("button", { name: "Approve submission" }).click();
       await runtime.page.waitForTimeout(75);
 
@@ -678,8 +704,9 @@ try {
             await runtime.page.keyboard.press("Enter");
             const dialog = runtime.page.getByRole("dialog", { name: "Request revision", exact: true });
             const feedback = dialog.getByRole("textbox", { name: /^Feedback/ });
-            await feedback.waitFor({ state: "visible" });
-            assert.equal(await feedback.evaluate((node) => node === document.activeElement), true);
+            await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted evidence", exact: true }));
+            await runtime.page.keyboard.press("Tab");
+            await assertVisibleReviewFocus(feedback);
             const submit = dialog.getByRole("button", { name: "Request revision", exact: true });
             await submit.click();
             await dialog.getByText("Add feedback for this decision.", { exact: true }).waitFor({ state: "visible" });
@@ -712,6 +739,48 @@ try {
         } finally { await runtime.close(); }
       });
     }
+  }
+
+  for (const { width, height, detailMode } of [
+    { width: 320, height: 568, detailMode: "long-review" },
+    { width: 1024, height: 540, detailMode: "long-review" },
+    { width: 320, height: 568, detailMode: "no-evidence" },
+  ]) {
+    await runCheck(`review-focus-${detailMode}-${width}x${height}`, async () => {
+      const start = requestEvidence.length;
+      const { page, close } = await createRuntime(browser, fixture, { viewport: { width, height }, detailMode });
+      try {
+        await waitForState(page, "ready");
+        const opener = page.locator('[data-contracts-action="details"]').first();
+        await opener.press("Enter");
+        const drawer = page.locator(".admin-contracts-detail-drawer");
+        const revision = drawer.getByRole("button", { name: "Revision", exact: true }).first();
+        const hasEvidence = detailMode === "long-review";
+        if (hasEvidence) {
+          assert.equal(await drawer.locator(".admin-contracts-detail__evidence small").first().textContent(), `Review: ${LONG_REVIEW_FEEDBACK}`);
+        }
+        await revision.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Request revision", exact: true });
+        const evidence = dialog.getByRole("heading", { name: "Submitted evidence", exact: true });
+        await assertVisibleReviewFocus(evidence);
+        assert.equal(await dialog.locator(".admin-contracts-review__evidence p").textContent(),
+          hasEvidence ? LONG_REVIEW_EVIDENCE : "No submitted evidence");
+        await page.keyboard.press("Tab");
+        const feedback = dialog.getByRole("textbox", { name: /^Feedback/ });
+        await assertVisibleReviewFocus(feedback);
+        await page.keyboard.insertText(LONG_REVIEW_FEEDBACK);
+        assert.equal(await feedback.inputValue(), LONG_REVIEW_FEEDBACK);
+        await noOverflow(page, "Contracts review");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        assert.equal(await revision.evaluate((node) => node === document.activeElement), true);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
+        assert.deepEqual(requestEvidence.slice(start).map(({ method }) => method), ["GET", "GET", "GET"]);
+        return { viewport: `${width}x${height}`, hasEvidence, keyboardFocus: true, exactReadCount: 3 };
+      } finally { await close(); }
+    });
   }
 
   await runCheck("submission-game-remount-rejects-late-detail", async () => {

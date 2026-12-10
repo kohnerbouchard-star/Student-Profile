@@ -245,9 +245,9 @@
   gap: var(--admin-space-5);
 }
 
-.admin-contracts-review__evidence strong {
-  display: block;
+.admin-contracts-review__evidence h3 {
   margin-block-end: var(--admin-space-2);
+  font-size: inherit;
 }
 
 .admin-contracts-review__evidence p {
