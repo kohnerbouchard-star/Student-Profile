@@ -778,17 +778,28 @@ test("Overview publishes notifications ahead of Dashboard and fences reads start
   assert.equal(controller.getState().status, ADMIN_DATA_STATES.FAILED);
   assert.deepEqual(counts, [2, 1]);
 
+  const missingClass = controller.refreshNotifications();
+  requests.at(-1).resolve({ status: "rejected", reason: normalizeAdminError({ code: "game_not_found", status: 404 }) });
+  const removed = await missingClass;
+  assert.equal(removed.error.code, "NOT_FOUND");
+  assert.equal(removed.data, null);
+  assert.deepEqual(counts, [2, 1, null]);
+
+  const restored = controller.refreshNotifications();
+  requests.at(-1).resolve(notice(3));
+  await restored;
+
   const denied = controller.refreshNotifications();
-  requests[5].resolve({ status: "rejected", reason: normalizeAdminError({ status: 403 }) });
+  requests.at(-1).resolve({ status: "rejected", reason: normalizeAdminError({ status: 403 }) });
   const locked = await denied;
   assert.equal(locked.error.code, "PERMISSION_DENIED");
   assert.equal(locked.data, null);
-  assert.deepEqual(counts, [2, 1, null]);
+  assert.deepEqual(counts, [2, 1, null, 3, null]);
 
   const ending = controller.refreshNotifications();
   controller.destroy();
-  assert.equal(requests[6].signal.aborted, true);
-  requests[6].resolve(notice(4));
+  assert.equal(requests.at(-1).signal.aborted, true);
+  requests.at(-1).resolve(notice(4));
   await ending;
-  assert.deepEqual(counts, [2, 1, null]);
+  assert.deepEqual(counts, [2, 1, null, 3, null]);
 });

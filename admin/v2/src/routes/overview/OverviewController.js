@@ -133,7 +133,7 @@ export function createOverviewController({
     } catch (cause) {
       if (destroyed || notificationRequest !== request) return notificationState;
       const error = normalizeAdminError(cause);
-      const accessLost = ["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED"].includes(error.code);
+      const accessLost = ["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "NOT_FOUND"].includes(error.code);
       publishNotifications(rejectAdminDataLoad(accessLost ? createAdminDataState() : notificationState, error, {
         requestVersion,
       }));
