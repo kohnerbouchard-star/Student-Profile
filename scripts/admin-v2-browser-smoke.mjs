@@ -462,6 +462,86 @@ async function assertBffReadBoundary(fixture, runId, { notificationsOnly = false
   }
 }
 
+async function verifyInventoryReadOwnership(browser, fixture) {
+  const path = `/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/inventory/redemptions`;
+  const requestId = `red_${"a".repeat(32)}`;
+  const row = {
+    id: requestId, itemId: "fixture-voucher", quantity: 1, status: "pending",
+    requestedAt: "2026-12-10T01:00:00Z", updatedAt: "2026-12-10T01:00:00Z",
+    player: { reference: "P-01", displayName: "Fixture Recipient", rosterLabel: "Grade 10" },
+    item: { id: "fixture-voucher", name: "Classroom voucher", category: "rewards" },
+  };
+  const queue = (redemptions) => ({
+    redemptions, filters: { status: "pending" },
+    pagination: { limit: 25, offset: 0, returned: redemptions.length, hasMore: false },
+  });
+  const gates = Array.from({ length: 5 }, () => Promise.withResolvers());
+  const requests = [];
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", SHORT_DESKTOP_VIEWPORT, {
+    hash: "inventory",
+    async configureContext(context) {
+      await context.route(`**${path}**`, async (route) => {
+        const gate = gates[requests.length];
+        requests.push(route.request());
+        if (!gate) return route.abort();
+        const data = await gate.promise;
+        await route.fulfill({ json: { data } }).catch((error) => {
+          if (!/closed|cancel|interception/i.test(error.message)) throw error;
+        });
+      });
+    },
+  });
+  try {
+    const { page } = runtime;
+    const nextInventoryRequest = () => page.waitForRequest((request) => new URL(request.url()).pathname.includes(path));
+    if (!requests.length) await nextInventoryRequest();
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await page.getByRole("heading", { name: "Overview", level: 1, exact: true }).waitFor();
+    await Promise.all([nextInventoryRequest(), page.getByRole("link", { name: "Inventory", exact: true }).first().click()]);
+    gates[1].resolve(queue([row]));
+    const recipient = page.getByRole("rowheader", { name: /Fixture Recipient/ });
+    await recipient.waitFor();
+    gates[0].resolve(queue([]));
+
+    const scopedAfterReview = [];
+    page.on("request", (request) => {
+      const pathname = new URL(request.url()).pathname;
+      if (pathname.includes(`/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/`)) scopedAfterReview.push(pathname);
+    });
+    await page.getByRole("button", { name: "Approve", exact: true }).click();
+    const [command] = await Promise.all([
+      nextInventoryRequest(), page.getByRole("button", { name: "Approve redemption", exact: true }).click(),
+    ]);
+    assert.equal(command.method(), "POST");
+    assert.ok(new URL(command.url()).pathname.endsWith(`/inventory/redemptions/${requestId}/approve`));
+    assert.match(command.postDataJSON().idempotencyKey, /^admin-inventory:approve:/);
+    // Simulate a queued refresh while the modal owns user input and the command is pending.
+    await Promise.all([nextInventoryRequest(), page.locator(".admin-inventory-route button")
+      .filter({ hasText: /^Refresh$/ }).evaluate((button) => button.click())]);
+    const refresh = nextInventoryRequest();
+    gates[2].resolve({ outcome: "applied", action: "approve", redemption: { ...row, status: "approved" }, effectApplication: "not_automated" });
+    await refresh;
+    gates[4].resolve(queue([]));
+    await page.getByText("No redemption records match", { exact: true }).waitFor();
+    gates[3].resolve(queue([row]));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await recipient.count(), 0);
+    assert.deepEqual(requests.map((request) => request.method()), ["GET", "GET", "POST", "GET", "GET"]);
+    for (const request of requests.filter((entry) => entry.method() === "GET")) {
+      const params = new URL(request.url()).searchParams;
+      assert.deepEqual([params.get("status"), params.get("offset"), params.get("limit")], ["pending", "0", "25"]);
+    }
+    assert.deepEqual(scopedAfterReview, requests.slice(2).map((request) => new URL(request.url()).pathname));
+    const expectedAborts = new Set([requests[0], requests[3]].map((request) => `GET ${request.url()} net::ERR_ABORTED`));
+    const failedRequests = runtime.failedRequests.filter((entry) => !expectedAborts.has(entry));
+    assert.ok(runtime.failedRequests.length - failedRequests.length <= 2);
+    await assertNoRuntimeErrors({ ...runtime, failedRequests }, "Inventory scoped read ownership");
+  } finally {
+    for (const gate of gates) gate.resolve({});
+    await runtime.close();
+  }
+}
+
 async function verifyShortRail(page, { openMobile = false } = {}) {
   if (openMobile) {
     const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
@@ -1114,6 +1194,11 @@ const checks = [];
 
 try {
   browser = await chromium.launch({ headless: true });
+
+  if (STATIC_ROOT === REPOSITORY_ROOT) {
+    await verifyInventoryReadOwnership(browser, fixture);
+    checks.push({ scenario: "inventory-scoped-read-ownership", viewport: "1024x540", status: "passed" });
+  }
 
   for (const viewport of VIEWPORTS) {
     const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport);

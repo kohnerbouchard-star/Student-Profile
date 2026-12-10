@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { createAdminInventoryRedemptionQueueClient } from "../admin/inventory-redemption-queue-client.js";
+import { createInventoryController } from "../admin/v2/src/routes/inventory/InventoryController.js";
 import {
   normalizeInventoryReadModel,
   normalizeInventoryRedemption,
@@ -53,6 +54,90 @@ function response(body, status = 200) {
     headers: { "content-type": "application/json", "x-request-id": "req_inventory_test" },
   });
 }
+
+function controlledInventory() {
+  const reads = [];
+  const reviews = [];
+  const controller = createInventoryController({
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "inventory.redeem",
+    api: {
+      list(scope) {
+        const result = Promise.withResolvers();
+        reads.push({ ...scope, ...result });
+        return result.promise;
+      },
+      review(input) {
+        const result = Promise.withResolvers();
+        reviews.push({ ...input, ...result });
+        return result.promise;
+      },
+    },
+  });
+  return { controller, reads, reviews };
+}
+
+test("Inventory coalesces equivalent reads and permits a new first read on route return", async () => {
+  const { controller, reads } = controlledInventory();
+  const first = controller.load();
+  await Promise.resolve();
+  const duplicate = controller.load({ status: " PENDING ", offset: "0" });
+  await Promise.resolve();
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].signal.aborted, false);
+
+  controller.deactivate();
+  assert.equal(reads[0].signal.aborted, true);
+  assert.equal(controller.getState().requestVersion, 0);
+  const returned = controller.load();
+  await Promise.resolve();
+  reads[1].resolve(queue([]));
+  await returned;
+  reads[0].resolve(queue([row()]));
+  await Promise.all([first, duplicate]);
+  assert.equal(controller.getState().status, "empty");
+});
+
+test("a committed review supersedes an older read of the current page without inserting a different page's row", async () => {
+  const { controller, reads, reviews } = controlledInventory();
+  const first = controller.load({ status: "all" });
+  await Promise.resolve();
+  reads[0].resolve(queue([row()], { status: "all", pagination: { offset: 0, limit: 25, returned: 1, hasMore: true } }));
+  await first;
+
+  const review = controller.review({ rowKey: REQUEST_ID, action: "approve" });
+  assert.equal(reviews[0].gameId, GAME_ID);
+  assert.equal(reviews[0].requestId, REQUEST_ID);
+  assert.match(reviews[0].idempotencyKey, /^admin-inventory:approve:/);
+
+  const nextPage = controller.changePage(1);
+  assert.equal(controller.getState().data, null);
+  await Promise.resolve();
+  const nextRow = row({ id: `red_${"b".repeat(32)}` });
+  const currentPage = queue([nextRow], { status: "all", pagination: { offset: 25, limit: 25, returned: 1, hasMore: false } });
+  reads[1].resolve(currentPage);
+  await nextPage;
+
+  const olderRefresh = controller.load();
+  await Promise.resolve();
+  reviews[0].resolve({ outcome: "applied", redemption: row({ status: "approved" }) });
+  const refresh = controller.applyReviewResult(await review);
+  await Promise.resolve();
+  assert.deepEqual(controller.getState().data.redemptions.map((item) => item.requestId), [nextRow.id]);
+  assert.equal(reads[2].signal.aborted, true);
+  assert.equal(reads.length, 4);
+  assert.deepEqual(reads.map(({ gameId, status, offset, limit }) => [gameId, status, offset, limit]), [
+    [GAME_ID, "all", 0, 25],
+    [GAME_ID, "all", 25, 25],
+    [GAME_ID, "all", 25, 25],
+    [GAME_ID, "all", 25, 25],
+  ]);
+  reads[3].resolve(currentPage);
+  await refresh;
+  reads[2].resolve(queue([row()], { status: "all" }));
+  await olderRefresh;
+  assert.deepEqual(controller.getState().data.redemptions.map((item) => item.requestId), [nextRow.id]);
+});
 
 test("inventory model supports empty and many canonical redemption records", () => {
   const empty = normalizeInventoryReadModel(queue([]));

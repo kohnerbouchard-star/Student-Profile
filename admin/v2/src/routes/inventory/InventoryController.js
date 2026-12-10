@@ -22,6 +22,7 @@ import {
 
 const FILTER_STATUSES = new Set(["pending", "approved", "rejected", "fulfilled", "all"]);
 const ACTIONS = new Set(["approve", "reject", "fulfill"]);
+const ACCESS_LOST_CODES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "NOT_FOUND"]);
 
 function safeError(error) {
   return isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
@@ -60,14 +61,14 @@ function requestIdentity(action, requestId) {
   return `admin-inventory:${action}:${requestId}:${suffix}`.slice(0, 128);
 }
 
-function settleCancelledState(current, version) {
-  if (!current.hasResolved) return createAdminDataState({ requestVersion: version });
+function settleCancelledState(current) {
+  if (!current.hasResolved) return createAdminDataState();
   if (current.status !== ADMIN_DATA_STATES.REFRESHING) return current;
   return createAdminDataState({
     status: current.data?.isEmpty ? ADMIN_DATA_STATES.EMPTY : ADMIN_DATA_STATES.READY,
     data: current.data,
     hasResolved: true,
-    requestVersion: version,
+    requestVersion: current.requestVersion,
     updatedAt: current.updatedAt,
   });
 }
@@ -87,7 +88,7 @@ export function createInventoryController({
   let state = createAdminDataState();
   let filters = defaultFilters();
   let requestVersion = 0;
-  let loadController = null;
+  let activeLoad = null;
   let destroyed = false;
   let currentView = null;
 
@@ -95,39 +96,47 @@ export function createInventoryController({
     if (!destroyed) onChange(state);
   }
 
-  async function load({ status = filters.status, offset = filters.offset } = {}) {
-    if (destroyed || !hasPermission("inventory.redeem")) return state;
+  function load({ status = filters.status, offset = filters.offset } = {}, { afterReview = false } = {}) {
+    if (destroyed || !hasPermission("inventory.redeem")) return Promise.resolve(state);
     const nextStatus = normalizeFilterStatus(status, filters.status);
     const nextOffset = Number.isSafeInteger(Number(offset)) && Number(offset) >= 0 ? Number(offset) : 0;
+    // One controller owns one class and page size. Search only filters the loaded page.
+    const samePage = nextStatus === filters.status && nextOffset === filters.offset;
+    if (samePage && activeLoad && !afterReview) return activeLoad.promise;
+    const { limit } = filters;
     filters = Object.freeze({ ...filters, status: nextStatus, offset: nextOffset });
 
-    loadController?.abort();
-    loadController = new AbortController();
-    requestVersion += 1;
-    const version = requestVersion;
-    state = beginAdminDataLoad(state, { requestVersion: version });
+    activeLoad?.controller.abort();
+    const controller = new AbortController();
+    const version = ++requestVersion;
+    const request = { controller, promise: null };
+    request.promise = Promise.resolve().then(async () => {
+      if (activeLoad !== request) return state;
+      try {
+        const queue = await api.list({
+          gameId: selectedGameId,
+          status: nextStatus,
+          limit,
+          offset: nextOffset,
+          signal: controller.signal,
+        });
+        if (activeLoad !== request) return state;
+        const model = normalizeInventoryReadModel(queue);
+        state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
+      } catch (failure) {
+        if (activeLoad !== request) return state;
+        const error = safeError(failure);
+        const prior = ACCESS_LOST_CODES.has(error.code) ? createAdminDataState() : state;
+        state = rejectAdminDataLoad(prior, error, { requestVersion: version });
+      }
+      activeLoad = null;
+      publish();
+      return state;
+    });
+    activeLoad = request;
+    state = beginAdminDataLoad(samePage ? state : createAdminDataState(), { requestVersion: version });
     publish();
-
-    try {
-      const queue = await api.list({
-        gameId: selectedGameId,
-        status: filters.status,
-        limit: filters.limit,
-        offset: filters.offset,
-        signal: loadController.signal,
-      });
-      if (destroyed || version !== requestVersion || loadController.signal.aborted) return state;
-      const model = normalizeInventoryReadModel(queue);
-      state = resolveAdminDataLoad(state, model, {
-        empty: model.isEmpty,
-        requestVersion: version,
-      });
-    } catch (error) {
-      if (destroyed || version !== requestVersion || loadController?.signal.aborted) return state;
-      state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
-    }
-    publish();
-    return state;
+    return request.promise;
   }
 
   function updateQuery(value) {
@@ -137,8 +146,7 @@ export function createInventoryController({
   }
 
   function selectStatus(value) {
-    filters = Object.freeze({ ...filters, status: normalizeFilterStatus(value), offset: 0 });
-    return load({ status: filters.status, offset: 0 });
+    return load({ status: normalizeFilterStatus(value), offset: 0 });
   }
 
   function changePage(delta) {
@@ -176,7 +184,7 @@ export function createInventoryController({
         note: reviewNote,
         idempotencyKey: requestIdentity(normalizedAction, requestId),
       });
-      notify({
+      if (!destroyed) notify({
         tone: "success",
         title: result.outcome === "replayed" ? "Redemption already updated" : "Redemption updated",
         message: result.outcome === "replayed"
@@ -190,28 +198,27 @@ export function createInventoryController({
   }
 
   function applyReviewResult(result) {
+    if (destroyed || !hasPermission("inventory.redeem")) return Promise.resolve(state);
     const normalized = normalizeInventoryRedemption(result?.redemption);
-    if (!normalized || !state.data) return void load();
-    const currentRows = [...state.data.redemptions];
-    const index = currentRows.findIndex((row) => row.requestId === normalized.requestId);
-    const keep = filters.status === "all" || normalized.status === filters.status;
-    if (index >= 0 && keep) currentRows[index] = normalized;
-    else if (index >= 0) currentRows.splice(index, 1);
-    else if (keep) currentRows.unshift(normalized);
+    const index = normalized ? state.data?.redemptions.findIndex((row) => row.requestId === normalized.requestId) : -1;
+    if (index >= 0) {
+      const currentRows = [...state.data.redemptions];
+      if (filters.status === "all" || normalized.status === filters.status) currentRows[index] = normalized;
+      else currentRows.splice(index, 1);
 
-    const optimisticModel = Object.freeze({
-      ...state.data,
-      redemptions: Object.freeze(currentRows),
-      summary: summarizeInventoryRedemptions(currentRows),
-      pagination: Object.freeze({ ...state.data.pagination, returned: currentRows.length }),
-      isEmpty: currentRows.length === 0,
-    });
-    state = resolveAdminDataLoad(state, optimisticModel, {
-      empty: optimisticModel.isEmpty,
-      requestVersion: state.requestVersion,
-    });
-    publish();
-    void load();
+      const currentPage = Object.freeze({
+        ...state.data,
+        redemptions: Object.freeze(currentRows),
+        summary: summarizeInventoryRedemptions(currentRows),
+        pagination: Object.freeze({ ...state.data.pagination, returned: currentRows.length }),
+        isEmpty: currentRows.length === 0,
+      });
+      state = resolveAdminDataLoad(state, currentPage, {
+        empty: currentPage.isEmpty,
+        requestVersion: state.requestVersion,
+      });
+    }
+    return load({}, { afterReview: true });
   }
 
   function render() {
@@ -231,10 +238,11 @@ export function createInventoryController({
   }
 
   function deactivate() {
-    if (loadController && !loadController.signal.aborted) {
-      loadController.abort();
-      requestVersion += 1;
-      state = settleCancelledState(state, requestVersion);
+    if (activeLoad) {
+      const { controller } = activeLoad;
+      activeLoad = null;
+      controller.abort();
+      state = settleCancelledState(state);
     }
     currentView?.destroy?.();
     currentView = null;
@@ -254,10 +262,7 @@ export function createInventoryController({
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      requestVersion += 1;
-      loadController?.abort();
-      currentView?.destroy?.();
-      currentView = null;
+      deactivate();
     },
   });
 }

@@ -28,9 +28,12 @@ async function fixture(page, mode = "business_offer") {
           ? transport.request(context) : structuredClone(models[context.endpointKey]);
         const hold = holds.get(context.endpointKey);
         if (hold) {
-          holds.delete(context.endpointKey); hold.started = true;
+          holds.delete(context.endpointKey);
+          if (hold.snapshot) hold.response = structuredClone(await next());
+          hold.started = true;
           await hold.promise;
           if (hold.error) throw hold.error;
+          if (hold.snapshot) return hold.response;
         }
         if (globalThis.storeFixture?.failRefresh && ["store", "inventory", "banking", "bankingFx", "dashboard"].includes(context.endpointKey)) {
           throw { status: 400, code: "FIXTURE_REFRESH_FAILURE" };
@@ -47,9 +50,9 @@ async function fixture(page, mode = "business_offer") {
     const flow = installStorePurchaseFlow({ mount, terminal, config });
     const sibling = new PlayerApi(config, { freshness: terminal.freshness });
     globalThis.storeFixture = { mode, models, calls, invalid, config, terminal, flow, sibling, holds,
-      hold(key) {
+      hold(key, { snapshot = false } = {}) {
         let resolve;
-        const hold = { promise: new Promise((yes) => { resolve = yes; }) };
+        const hold = { snapshot, promise: new Promise((yes) => { resolve = yes; }) };
         hold.release = (error) => { hold.error = error; resolve(); };
         holds.set(key, hold); this.pending = hold;
       },
@@ -227,6 +230,51 @@ test("closing a committed receipt still permits same-session authoritative conve
   await expect.poll(() => page.evaluate(() => storeFixture.calls.filter((call) => call.key === "store").length > storeFixture.readCount)).toBe(true);
   await expect(page.locator('[aria-labelledby="storePurchaseModalTitle"]')).toHaveCount(0);
   expect(await page.evaluate(() => storeFixture.invalid)).toEqual([]);
+});
+
+for (const mode of ["business_offer", "system_offer"]) test(`${mode}: a held precommit Store read cannot overwrite purchase convergence`, async ({ page }) => {
+  await fixture(page, mode);
+  await review(page);
+  await hold(page, purchaseKey(mode));
+  await page.locator("[data-player-store-confirm]").click();
+  await started(page);
+
+  const before = await page.evaluate((endpoint) => {
+    const { calls, terminal } = storeFixture;
+    const key = calls.find((call) => call.key === endpoint).payload.offerKey;
+    storeFixture.availableStock = (store) => store.items.flatMap((item) => item.offers)
+      .find((offer) => offer.offerKey === key).availableQuantity;
+    storeFixture.firstDependentCall = calls.length;
+    const command = storeFixture.pending;
+    storeFixture.hold("store", { snapshot: true });
+    storeFixture.releaseCommand = () => command.release();
+    storeFixture.olderRead = terminal.refreshResources(["store"]).then(
+      () => "published",
+      (error) => error.code,
+    );
+    return storeFixture.availableStock(terminal.getState().data.store);
+  }, quoteKey(mode));
+  await started(page);
+  expect(await page.evaluate(() => storeFixture.availableStock(storeFixture.pending.response))).toBe(before);
+  await page.evaluate(() => storeFixture.releaseCommand());
+
+  await expect(page.getByText("PURCHASE RECEIPT", { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => storeFixture.availableStock(storeFixture.terminal.getState().data.store))).toBe(before - 1);
+  const outcome = await page.evaluate(async () => {
+    const { calls, pending, terminal, availableStock } = storeFixture;
+    pending.release();
+    const read = await storeFixture.olderRead;
+    return {
+      read,
+      stock: availableStock(terminal.getState().data.store),
+      dependents: calls.slice(storeFixture.firstDependentCall).map((call) => call.key).sort(),
+      invalid: storeFixture.invalid,
+    };
+  });
+  const expectedReads = ["banking", "bankingFx", "dashboard", "inventory", "store", "store"];
+  if (mode === "business_offer") expectedReads.push("storeOfferReceipt");
+  expect(outcome).toEqual({ read: "REQUEST_SUPERSEDED", stock: before - 1, dependents: expectedReads.sort(), invalid: [] });
+  await expect(page.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
 });
 
 for (const endpoint of ["storeOfferQuote", "storeOfferReceipt"]) test(`a current ${endpoint} 401 retains session recovery`, async ({ page }) => {
