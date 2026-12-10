@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.direct-message-reply-eligibility-pr-1127.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1127,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/supabase/migrations/20261210015230_project_direct_message_reply_authority_v1.sql",
+    "docs/operations/contracts/player-cross-cutting/pr-1127.json",
+    "player-terminal/src/app.js",
+    "player-terminal/src/features/messages/message-friend-controls.js",
+    "player-terminal/src/pages/messages-page.js",
+    "player-terminal/tests/browser/player-messaging-lifecycle.spec.mjs",
+    "scripts/messaging-friendship-disposable-acceptance.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "backend/supabase/migrations/20261210015230_project_direct_message_reply_authority_v1.sql",
+    "player-terminal/src/app.js",
+    "player-terminal/src/features/messages/message-friend-controls.js",
+    "player-terminal/src/pages/messages-page.js",
+    "player-terminal/tests/browser/player-messaging-lifecycle.spec.mjs",
+    "scripts/messaging-friendship-disposable-acceptance.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Player Multiplayer and Load E2E",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Player Multiplayer and Load E2E",
+    "Roster Connected E2E"
+  ]
+}
