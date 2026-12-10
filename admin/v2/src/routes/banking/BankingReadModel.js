@@ -61,13 +61,18 @@ function normalizeAccounts(rows) {
     const accountType = canonicalAccountType(row.accountType ?? row.account_type);
     if (!accountType) return;
     const balance = safeFinite(row.balance);
-    if (balance === null) return;
+    const hasExactBalance = Object.hasOwn(row, "postedBalanceDecimal");
+    if (balance === null && !hasExactBalance) return;
+    const exactBalance = row.postedBalanceDecimal;
+    const postedBalanceDecimal = typeof exactBalance === "string" && /^-?\d{1,20}(?:\.\d{1,18})?$/u.test(exactBalance)
+      ? exactBalance : null;
     const currencyCode = safeCurrencyCode(row.currencyCode ?? row.currency_code);
     const key = `${accountType}:${currencyCode || "unknown"}`;
     const candidate = {
       key,
       accountType,
       balance,
+      ...(hasExactBalance ? { postedBalanceDecimal } : {}),
       currencyCode,
       updatedAt: safeText(row.updatedAt ?? row.updated_at, 80),
     };

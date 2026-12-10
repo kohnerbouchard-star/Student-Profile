@@ -27,7 +27,7 @@ test("Banking public module links with its sole route export", async () => {
 });
 
 test("Banking presentation retains pinned functions including nested correction ownership", () => {
-  // Recorded on main b77c9610 before runtime extraction. FRD-016 updated only the catalog and its explanatory copy.
+  // Recorded on main b77c9610 before runtime extraction. FRD-016 updates the posted balance presentation and correction review.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-banking-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/banking";
   const actual = {};

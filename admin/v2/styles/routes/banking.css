@@ -120,6 +120,13 @@
 .admin-banking-route__ledger-amount {
   font-family: var(--admin-font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.admin-banking-route__account-balance strong {
+  overflow-wrap: anywhere;
+}
+
+.admin-banking-route__ledger-amount {
   white-space: nowrap;
 }
 

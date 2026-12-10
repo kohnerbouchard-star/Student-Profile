@@ -1,6 +1,8 @@
 import { AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
+const postedBalanceFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 18 });
+
 export function titleCase(value, fallback = "Not available") {
   const text = String(value || "").trim();
   return text
@@ -19,6 +21,41 @@ export function displayAmount(value, currencyCode, { signed = false } = {}) {
   const sign = signed ? (number > 0 ? "+" : number < 0 ? "−" : "") : (number < 0 ? "−" : "");
   const code = String(currencyCode || "").trim().toUpperCase();
   return `${sign}${amount}${code ? ` ${code}` : ""}`;
+}
+
+function displayPostedDecimal(value, currencyCode) {
+  const negative = value.startsWith("-");
+  const magnitude = negative ? value.slice(1) : value;
+  return `${negative ? "−" : ""}${postedBalanceFormat.format(magnitude)}${currencyCode ? ` ${currencyCode}` : ""}`;
+}
+
+export function displayPostedBalance(account) {
+  const { balance, currencyCode, postedBalanceDecimal } = account;
+  if (postedBalanceDecimal === undefined && balance !== null) return displayAmount(balance, currencyCode);
+  return postedBalanceDecimal ? displayPostedDecimal(postedBalanceDecimal, currencyCode) : `${currencyCode ? `${currencyCode} · ` : ""}Unavailable`;
+}
+
+function correctionCents(value) {
+  const match = /^(-?)(\d{1,20})(?:\.(\d{1,2})0*)?$/u.exec(String(value));
+  if (!match) return null;
+  const [, sign, whole, fraction = ""] = match;
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  return sign ? -cents : cents;
+}
+
+export function correctionBalanceDetail(account, amount) {
+  const value = account.postedBalanceDecimal === undefined ? account.balance : account.postedBalanceDecimal;
+  if (value === null || value === undefined) return "";
+  const current = displayPostedBalance(account);
+  const currentCents = correctionCents(value);
+  const deltaCents = correctionCents(amount);
+  if (currentCents === null || deltaCents === null) return `Current posted balance ${current}`;
+  const nextCents = currentCents + deltaCents;
+  const negative = nextCents < 0n;
+  const magnitude = negative ? -nextCents : nextCents;
+  if (magnitude >= 10n ** 22n) return `Current posted balance ${current}`;
+  const next = `${negative ? "-" : ""}${magnitude / 100n}.${String(magnitude % 100n).padStart(2, "0")}`;
+  return `${current} → ${displayPostedDecimal(next, account.currencyCode)}`;
 }
 
 export function displayDate(value) {

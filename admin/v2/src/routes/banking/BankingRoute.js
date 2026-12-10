@@ -12,7 +12,7 @@ import {
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { button, capabilityNote, displayAmount } from "./BankingViewHelpers.js";
+import { button, capabilityNote, correctionBalanceDetail, displayAmount, displayPostedBalance } from "./BankingViewHelpers.js";
 import { catalog } from "./BankingAccountCatalog.js";
 import { activityPanel } from "./BankingActivityPanel.js";
 
@@ -49,7 +49,7 @@ export function BankingRoute({
       required: true,
       options: accounts.map((item, index) => ({
         value: String(index),
-        label: `${item.accountType === "savings" ? "Savings" : "Checking"} · ${item.currencyCode} · ${displayAmount(item.balance, item.currencyCode)}`,
+        label: `${item.accountType === "savings" ? "Savings" : "Checking"} · ${item.currencyCode} · ${displayPostedBalance(item)}`,
       })),
       value: "0",
     });
@@ -130,15 +130,12 @@ export function BankingRoute({
       if (errors.length > 0) return;
 
       adjustmentDialog?.confirm?.destroy?.();
-      const currentBalance = Number(selectedAccount.balance);
-      const nextBalance = Number.isFinite(currentBalance) ? currentBalance + numericAmount : null;
+      const balanceDetail = correctionBalanceDetail(selectedAccount, numericAmount);
       const accountLabel = selectedAccount.accountType === "savings" ? "Savings" : "Checking";
       const confirm = AdminConfirmDialog({
         title: "Confirm balance correction",
         message: `Apply ${displayAmount(numericAmount, selectedAccount.currencyCode, { signed: true })} to ${player.displayName}'s ${accountLabel}?`,
-        detail: Number.isFinite(nextBalance)
-          ? `${displayAmount(currentBalance, selectedAccount.currencyCode)} → ${displayAmount(nextBalance, selectedAccount.currencyCode)} · ${reasonText}`
-          : reasonText,
+        detail: [balanceDetail, reasonText].filter(Boolean).join(" · "),
         confirmLabel: "Apply correction",
         tone: "danger",
         failureMessage: "The balance correction could not be applied. Review the account and try again.",

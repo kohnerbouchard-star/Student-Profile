@@ -3,6 +3,7 @@ import test from "node:test";
 import "./admin-v2-banking-route.test.mjs";
 
 import { createBankingApiClient } from "../admin/v2/src/routes/banking/BankingApi.js";
+import { correctionBalanceDetail, displayPostedBalance } from "../admin/v2/src/routes/banking/BankingViewHelpers.js";
 import {
   createBankingController,
   normalizeBankingHistory,
@@ -97,6 +98,29 @@ test("Banking preserves zero balances, Unicode names, and large rosters", () => 
   assert.match(model.players[0].displayName, /한국어/);
   assert.equal(model.summary.checkingAccountCount, 1_500);
   assert.equal(model.summary.savingsAccountCount, 1_500);
+});
+
+test("Banking keeps optional exact posted amounts and distinguishes malformed data from zero", () => {
+  const postedBalanceDecimal = "999999999999999.012345678901234568";
+  const model = normalizeBankingReadModel({ data: { players: [player({ balances: [
+    { accountType: "checking", currencyCode: "HWC", balance: Number(postedBalanceDecimal), postedBalanceDecimal },
+    { accountType: "savings", currencyCode: "HWC", balance: 0, postedBalanceDecimal: "0.000000000000000000" },
+    { accountType: "checking", currencyCode: "USD", balance: 0, postedBalanceDecimal: "malformed" },
+    { accountType: "savings", currencyCode: "USD", balance: 12.5 },
+    { accountType: "savings", currencyCode: "EUR", balance: 9, postedBalanceDecimal: "-9007199254740993.50" },
+  ] })] } });
+  const { checking, savings } = model.players[0];
+  assert.equal(checking[0].balance, Number(postedBalanceDecimal));
+  assert.equal(checking[0].postedBalanceDecimal, postedBalanceDecimal);
+  assert.equal(displayPostedBalance(checking[0]), "999,999,999,999,999.012345678901234568 HWC");
+  assert.equal(displayPostedBalance(checking[1]), "USD · Unavailable");
+  assert.equal(displayPostedBalance(savings[0]), "−9,007,199,254,740,993.5 EUR");
+  assert.equal(displayPostedBalance(savings[1]), "0 HWC");
+  assert.equal(displayPostedBalance(savings[2]), "12.5 USD");
+  assert.equal(correctionBalanceDetail(checking[0], 0.01), "Current posted balance 999,999,999,999,999.012345678901234568 HWC");
+  assert.equal(correctionBalanceDetail(checking[1], 0.01), "");
+  assert.equal(correctionBalanceDetail(savings[0], 0.01), "−9,007,199,254,740,993.5 EUR → −9,007,199,254,740,993.49 EUR");
+  assert.equal(correctionBalanceDetail(savings[1], -0.01), "0 HWC → −0.01 HWC");
 });
 
 test("Banking handles zero-player and unprovisioned-account datasets", () => {

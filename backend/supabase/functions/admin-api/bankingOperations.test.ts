@@ -15,19 +15,32 @@ const GAME_ID = "00000000-0000-4000-8000-000000000001";
 const STAFF_ID = "00000000-0000-4000-8000-000000000002";
 const PLAYER_ID = "00000000-0000-4000-8000-000000000003";
 const COUNTRY_ID = "00000000-0000-4000-8000-000000000004";
+const OTHER_GAME_ID = "00000000-0000-4000-8000-000000000005";
+const EXACT_BALANCE = "999999999999999.012345678901234568";
 
 class Query {
   rows: Record<string, any>[];
+  columns = "";
+  filters: [string, unknown][] = [];
 
   constructor(rows: Record<string, any>[]) {
     this.rows = rows.map((row) => ({ ...row }));
   }
 
-  select(_columns: string): Query {
+  select(columns: string): Query {
+    this.columns = columns;
+    if (columns.split(",").includes("posted_balance_decimal:balance::text")) {
+      this.rows = this.rows.map((row) => ({
+        ...row,
+        balance: row.balance === null ? null : Number(row.balance),
+        posted_balance_decimal: row.balance === null ? null : String(row.balance),
+      }));
+    }
     return this;
   }
 
   eq(column: string, value: unknown): Query {
+    this.filters.push([column, value]);
     this.rows = this.rows.filter((row) => row[column] === value);
     return this;
   }
@@ -65,6 +78,7 @@ function request(method: string, path: string, body?: unknown): Request {
 
 function service() {
   const rpcCalls: Array<{ functionName: string; args: Record<string, unknown> }> = [];
+  const queries: Array<{ table: string; query: Query }> = [];
   const tables: Record<string, Record<string, any>[]> = {
     players: [{
       id: PLAYER_ID,
@@ -79,7 +93,7 @@ function service() {
         game_session_id: GAME_ID,
         player_id: PLAYER_ID,
         account_type: "checking",
-        balance: "120.50",
+        balance: EXACT_BALANCE,
         currency_code: "HWC",
         updated_at: "2026-08-08T01:00:00.000Z",
       },
@@ -87,9 +101,16 @@ function service() {
         game_session_id: GAME_ID,
         player_id: PLAYER_ID,
         account_type: "savings",
-        balance: 45,
+        balance: "0.000000000000000000",
         currency_code: "HWC",
         updated_at: "2026-08-08T01:00:00.000Z",
+      },
+      {
+        game_session_id: GAME_ID,
+        player_id: PLAYER_ID,
+        account_type: "savings",
+        balance: "NaN",
+        currency_code: "ECO",
       },
       {
         game_session_id: GAME_ID,
@@ -103,6 +124,13 @@ function service() {
         player_id: PLAYER_ID,
         account_type: "credit",
         balance: 5000,
+        currency_code: "ECO",
+      },
+      {
+        game_session_id: OTHER_GAME_ID,
+        player_id: PLAYER_ID,
+        account_type: "checking",
+        balance: "42",
         currency_code: "ECO",
       },
     ],
@@ -150,8 +178,11 @@ function service() {
 
   return {
     rpcCalls,
+    queries,
     from(table: string) {
-      return new Query(tables[table] || []);
+      const query = new Query(tables[table] || []);
+      queries.push({ table, query });
+      return query;
     },
     rpc(functionName: string, args: Record<string, unknown>) {
       rpcCalls.push({ functionName, args });
@@ -206,8 +237,20 @@ Deno.test("Banking roster exposes only canonical personal account rows", async (
   assertEquals(players[0].countryName, "Hanmin");
   assertEquals(
     players[0].balances.map((row: Record<string, any>) => row.accountType),
-    ["checking", "savings"],
+    ["checking", "savings", "savings"],
   );
+  const balanceQuery = mock.queries.find(({ table }) => table === "account_balances")?.query;
+  assert(balanceQuery, "Banking roster must read its existing account balance owner.");
+  assertEquals(balanceQuery.filters, [["game_session_id", GAME_ID]]);
+  assertEquals(
+    balanceQuery.columns,
+    "player_id,account_type,balance,posted_balance_decimal:balance::text,currency_code,updated_at",
+  );
+  assertEquals(players[0].balances, [
+    { accountType: "checking", balance: Number(EXACT_BALANCE), postedBalanceDecimal: EXACT_BALANCE, currencyCode: "HWC", updatedAt: "2026-08-08T01:00:00.000Z" },
+    { accountType: "savings", balance: 0, postedBalanceDecimal: "0.000000000000000000", currencyCode: "HWC", updatedAt: "2026-08-08T01:00:00.000Z" },
+    { accountType: "savings", balance: null, postedBalanceDecimal: null, currencyCode: "ECO", updatedAt: null },
+  ]);
   assert(!JSON.stringify(players).includes("stockPositions"), "Banking roster leaked unrelated Player admin data.");
   assert(!JSON.stringify(players).includes("adminSettings"), "Banking roster leaked Player admin settings.");
 });

@@ -48,7 +48,9 @@ async function loadBankingPlayers(service: any, gameSessionId: string) {
         .eq("game_session_id", gameSessionId)
         .order("created_at", { ascending: true }),
       service.from("account_balances")
-        .select("player_id,account_type,balance,currency_code,updated_at")
+        .select(
+          "player_id,account_type,balance,posted_balance_decimal:balance::text,currency_code,updated_at",
+        )
         .eq("game_session_id", gameSessionId),
       service.from("player_country_assignments")
         .select("player_id,country_profile_id,status,assigned_at")
@@ -71,9 +73,18 @@ async function loadBankingPlayers(service: any, gameSessionId: string) {
     const code = currencyCode(row.currency_code);
     if (!playerId || !accountType || !code) continue;
     const rows = balancesByPlayer.get(playerId) || [];
+    const exactBalance = row.posted_balance_decimal;
+    const numericBalance = typeof row.balance === "number" ||
+        (typeof row.balance === "string" && row.balance.trim())
+      ? Number(row.balance)
+      : Number.NaN;
     rows.push({
       accountType,
-      balance: number(row.balance),
+      balance: Number.isFinite(numericBalance) ? numericBalance : null,
+      postedBalanceDecimal: typeof exactBalance === "string" &&
+          /^-?\d{1,20}(?:\.\d{1,18})?$/u.test(exactBalance)
+        ? exactBalance
+        : null,
       currencyCode: code,
       updatedAt: text(row.updated_at) || null,
     });

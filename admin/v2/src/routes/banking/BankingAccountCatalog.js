@@ -1,6 +1,6 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { button, capabilityNote, displayAmount, displayDate, displayNumber, titleCase } from "./BankingViewHelpers.js";
+import { button, capabilityNote, displayPostedBalance, displayDate, displayNumber, titleCase } from "./BankingViewHelpers.js";
 
 function metric(label, value, detail) {
   return createElement("article", {
@@ -38,7 +38,7 @@ function accountList(accounts, label) {
     children: accounts.map((account) => createElement("span", {
       className: "admin-banking-route__account-balance",
       children: [
-        createElement("strong", { text: displayAmount(account.balance, account.currencyCode) }),
+        createElement("strong", { text: displayPostedBalance(account) }),
         account.updatedAt ? createElement("small", { text: `Updated ${displayDate(account.updatedAt)}` }) : null,
       ],
     })),

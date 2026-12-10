@@ -15,13 +15,17 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const output = path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR || "/tmp/admin-v2-banking-evidence");
 const results = [];
 mkdirSync(output, { recursive: true });
+const exactPostedDecimal = "999999999999999.012345678901234568";
+const exactPostedLabel = "999,999,999,999,999.012345678901234568 LUM";
 const players = [
   { id: PLAYER, displayName: "가상 학생", rosterLabel: "Class A", countryName: "Northreach", status: "active", balances: [
-    { accountType: "checking", currencyCode: "LOC", balance: 1250.5 },
-    { accountType: "savings", currencyCode: "LOC", balance: 0 },
+    { accountType: "checking", currencyCode: "LOC", balance: 1250.5, postedBalanceDecimal: "1250.500000000000000000" },
+    { accountType: "checking", currencyCode: "LUM", balance: Number(exactPostedDecimal), postedBalanceDecimal: exactPostedDecimal },
+    { accountType: "savings", currencyCode: "LOC", balance: 0, postedBalanceDecimal: "0.000000000000000000" },
   ] },
   { id: "b2000000-0000-4000-8000-000000000002", displayName: "Sample Student", countryName: "Southreach", status: "inactive", balances: [
     { accountType: "checking", currencyCode: "ALT", balance: -12 },
+    { accountType: "checking", currencyCode: "LUM", balance: 0, postedBalanceDecimal: null },
   ] },
 ];
 const ledgerEntries = [{ account_type: "checking", amount: -25, currency_code: "LOC", entry_type: "debit", source_domain: "banking", source_action: "savings_transfer", created_at: "2026-11-10T02:00:00Z" }];
@@ -126,15 +130,28 @@ try {
       const firstStudent = catalog.getByRole("row", { name: /가상 학생/ });
       const secondStudent = catalog.getByRole("row", { name: /Sample Student/ });
       await firstStudent.getByText("1,250.5 LOC", { exact: true }).waitFor();
+      const exact = firstStudent.getByText(exactPostedLabel, { exact: true });
+      await exact.waitFor();
+      assert.equal(await exact.evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        const cell = element.closest("td").getBoundingClientRect();
+        return text.getBoundingClientRect().right <= cell.right + 1;
+      }), true, "All exact posted digits fit in the cell");
       const zero = firstStudent.getByText("0 LOC", { exact: true });
       await zero.waitFor();
       await secondStudent.getByText("−12 ALT", { exact: true }).waitFor();
       const missing = secondStudent.getByText("Savings not available", { exact: true });
       await missing.waitFor();
+      const unknown = secondStudent.locator('[data-column="checking"]').getByText("LUM · Unavailable", { exact: true });
+      await unknown.waitFor();
       assert.equal(await secondStudent.getByText("0 ALT", { exact: true }).count(), 0);
+      assert.equal(await secondStudent.getByText("0 LUM", { exact: true }).count(), 0);
       const postedBalances = {
         headers: [await checking.innerText(), await savings.innerText()],
+        exact: await exact.innerText(),
         reportedZero: await zero.innerText(),
+        unknownPostedAmount: await unknown.innerText(),
         missingAccount: await missing.innerText(),
       };
       if (viewport.width < 900) {
@@ -173,7 +190,17 @@ try {
       await dialog.locator('[data-banking-action="submit-adjustment"]').click();
       await dialog.getByText("Enter a non-zero amount.", { exact: true }).first().waitFor();
       assert.equal(await page.getByRole("alertdialog").count(), 0); assert.equal(posts().length, 0);
+      const accountSelect = dialog.locator('[name="banking-account"]');
+      await accountSelect.selectOption({ label: `Checking · LUM · ${exactPostedLabel}` });
       let confirm = await review(page);
+      assert.match(await confirm.innerText(), /Current posted balance 999,999,999,999,999\.012345678901234568 LUM/);
+      assert.doesNotMatch(await confirm.innerText(), /→/);
+      assert.equal(posts().length, 0);
+      await confirm.screenshot({ path: path.join(output, `banking-exact-review-${viewport.width}.png`) });
+      await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+      await confirm.waitFor({ state: "hidden" });
+      await accountSelect.selectOption({ value: "0" });
+      confirm = await review(page);
       await until(() => confirm.getByRole("button", { name: "Cancel", exact: true }).evaluate((node) => node === document.activeElement), "Danger confirmation starts on Cancel");
       assert.match(await confirm.innerText(), /1,250\.5 LOC → 1,240 LOC/);
       assert.equal(posts().length, 0);
