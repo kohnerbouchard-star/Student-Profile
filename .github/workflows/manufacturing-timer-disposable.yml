@@ -10,6 +10,7 @@ on:
       - backend/supabase/migrations/*timed_services*.sql
       - scripts/business-player-manufacturing-*.mjs
       - scripts/business-player-loop-database.mjs
+      - player-terminal/tools/marketplace-inventory-fixture.mjs
       - scripts/business-phase10-atomic-settlement-database-support.mjs
       - scripts/redact-econovaria-ci-log.mjs
       - package-lock.json
@@ -69,6 +70,7 @@ jobs:
           import { verifyBusinessPlayerLoop } from './scripts/business-player-loop-database.mjs';
           import { verifyBusinessPlayerManufacturing } from './scripts/business-player-manufacturing-database.mjs';
           import { verifyBusinessPlayerManufacturingConcurrency } from './scripts/business-player-manufacturing-concurrency.mjs';
+          import { verifyTimedServicesFailureIsolation, verifyTimedServicesRotation } from './scripts/business-player-manufacturing-timed-services-isolation.mjs';
           import { verifyManufacturingLeaseRecovery } from './scripts/business-player-manufacturing-lease-recovery.mjs';
           import {
             FIXTURE, resetFixture, runSql, runJson, openPsqlSession, pollForDatabaseWait,
@@ -93,7 +95,9 @@ jobs:
             game: two, runSql, runJson, openPsqlSession, pollForDatabaseWait,
           });
           await verifyManufacturingLeaseRecovery(two);
-          console.log('PASS native manufacturing timer, authoritative Player job read, finished goods, and separate-session lease verification');
+          await verifyTimedServicesFailureIsolation();
+          verifyTimedServicesRotation();
+          console.log('PASS native timed-services failure isolation, bounded rotation, Player refresh, finished goods, and separate-session lease recovery');
           JS
 
       - name: Retain sanitized native proof
