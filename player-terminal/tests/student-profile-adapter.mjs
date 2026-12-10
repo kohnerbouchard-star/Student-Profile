@@ -382,3 +382,31 @@ for (const [label, currentBalances, expectedBalance, expectedAvailability, confi
   assert.equal(result.savings.balance, null, label);
 }
 console.log("Currency projection characterization passed: unique/ambiguous currency, missing/wrong-currency account, zero and unavailable amounts.");
+
+for (const heldEndpoint of ["session", "capabilities"]) {
+  const deferred = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const previous = context("session", "GET", "/session", undefined, { requestId: "prior-read" });
+  const current = {
+    ...context("session", "GET", "/session", undefined, { requestId: "current-read" }),
+    session: { ...previous.session, gameSessionId: "next-class" },
+  };
+  const nextAttendance = { state: "not_recorded", attendanceDate: "2026-07-19", timezone: "Asia/Seoul" };
+  const adapter = createStudentProfileApiCall({ request: async ({ endpointKey, requestId }) => {
+    const prior = requestId === previous.requestId;
+    if (prior && endpointKey === heldEndpoint) {
+      started.resolve();
+      await deferred.promise;
+    }
+    if (endpointKey === "capabilities") return capabilityManifest;
+    return { ...rawSession, attendance: {
+      status: "not_configured",
+      today: prior ? { ...nextAttendance, state: "recorded", status: "present", clockedInAt: "2026-07-19T01:00:00Z" } : nextAttendance,
+    } };
+  } });
+  const retired = adapter(previous);
+  await started.promise;
+  assert.deepEqual((await adapter(current)).attendanceToday, nextAttendance);
+  deferred.resolve();
+  await assert.rejects(retired, (error) => error.code === "REQUEST_SUPERSEDED", `held ${heldEndpoint} must retire after a class change`);
+}

@@ -72,12 +72,15 @@ test("Profile presents the scoped class-day attendance and its stored scan time"
   await expect(timestamp).toContainText(/오전 01:03:04.*Asia\/Seoul/);
   await expect(profile).toContainText("Attendance · 2026-07-19");
   await expect(profile).toContainText("Late");
-  const fitted = await timestamp.evaluate((element) => {
+  await timestamp.scrollIntoViewIfNeeded();
+  await expect.poll(() => timestamp.evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
-    return [...range.getClientRects()].every((rect) => rect.left >= 0 && rect.right <= document.documentElement.clientWidth);
-  });
-  expect(fitted).toBe(true);
+    const lines = [...range.getClientRects()];
+    return lines.length > 0 && lines.every(({ left, right, top, bottom }) =>
+      left >= 0 && right <= document.documentElement.clientWidth &&
+      element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)));
+  })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("profile-attendance.png") });
 
   mode.today = { state: "not_recorded", ...classDay };

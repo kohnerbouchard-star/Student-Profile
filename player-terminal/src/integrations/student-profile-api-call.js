@@ -194,7 +194,16 @@ export function createStudentProfileApiCall({ request } = {}) {
   let capabilityManifest = null;
   let snapshot = createEmptyReadModels();
   let sessionFingerprint = "";
+  let sessionReadVersion = 0;
   let marketReadVersion = 0;
+
+  function assertCurrentSessionRead(context, version) {
+    if (context.signal?.aborted || version !== sessionReadVersion) {
+      throw new ApiRequestError("The Player session read was superseded.", {
+        code: "REQUEST_SUPERSEDED", endpointKey: "session",
+      });
+    }
+  }
 
   async function loadCapabilityManifest(context) {
     const route = resolvePlayerBackendRequest({ endpointKey: "capabilities", method: "GET", path: "/capabilities", payload: undefined, params: {}, session: context.session });
@@ -216,6 +225,7 @@ export function createStudentProfileApiCall({ request } = {}) {
     ].join("|");
     if (currentFingerprint !== sessionFingerprint) {
       sessionFingerprint = currentFingerprint;
+      sessionReadVersion += 1;
       rawSession = null;
       capabilityManifest = null;
       snapshot = createEmptyReadModels();
@@ -227,6 +237,7 @@ export function createStudentProfileApiCall({ request } = {}) {
       throw new ApiConnectionPendingError({ endpointKey: context.endpointKey, method: context.method, path: context.path, payload: context.payload });
     }
 
+    const sessionVersion = context.endpointKey === "session" ? ++sessionReadVersion : null;
     const marketVersion = context.endpointKey === "market" ? ++marketReadVersion : null;
     const raw = await request({
       endpointKey: context.endpointKey, method: backendRequest.method, path: backendRequest.path,
@@ -242,12 +253,15 @@ export function createStudentProfileApiCall({ request } = {}) {
       throw new ApiRequestError("The market read was superseded.", { code: "REQUEST_SUPERSEDED", endpointKey: context.endpointKey });
     }
     if (context.endpointKey === "session") {
+      assertCurrentSessionRead(context, sessionVersion);
+      const manifest = await loadCapabilityManifest(context);
+      assertCurrentSessionRead(context, sessionVersion);
+      const normalized = applyCapabilityManifest(normalizeTerminalBootstrap(raw, {}), manifest);
+      const next = bindSessionCurrency(normalized, explicitSessionCurrency(raw));
+      const sessionExpiresAt = authoritativeSessionExpiry(raw);
       rawSession = raw;
-      capabilityManifest = await loadCapabilityManifest(context);
-      snapshot = applyCapabilityManifest(normalizeTerminalBootstrap(rawSession, {}), capabilityManifest);
-      snapshot = bindSessionCurrency(snapshot, explicitSessionCurrency(rawSession));
-      const sessionExpiresAt = authoritativeSessionExpiry(rawSession);
-      if (sessionExpiresAt) snapshot = { ...snapshot, session: { ...snapshot.session, sessionExpiresAt } };
+      capabilityManifest = manifest;
+      snapshot = sessionExpiresAt ? { ...next, session: { ...next.session, sessionExpiresAt } } : next;
       return snapshot.session;
     }
 
