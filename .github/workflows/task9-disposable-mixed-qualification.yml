@@ -1,0 +1,71 @@
+name: Task 9 Disposable Mixed Qualification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/task9-disposable-mixed-qualification.yml
+      - scripts/task9-native-mixed-load.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task9-disposable-mixed-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    name: Qualify frozen Task 9 mixed load and manufacturing restart
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'test/task9-disposable-mixed-qualification-20261210'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the exact reviewed harness head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up the repository Node pin
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '22.23.1'
+          cache: npm
+
+      - name: Set up the repository Deno pin
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.9.3
+
+      - name: Install locked local qualification tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@10.9.8
+          npm ci --ignore-scripts
+          command -v psql
+          command -v python3
+          test -S /var/run/docker.sock
+
+      - name: Run the frozen disposable mixed workload and native restart
+        shell: bash
+        env:
+          EXPECTED_HARNESS_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/task9-native-mixed-load.py . ./node_modules/.bin/supabase \
+            --docker-socket /var/run/docker.sock --driver-head "$EXPECTED_HARNESS_SHA" \
+            --read-clients 8 --seconds 20 > "$RUNNER_TEMP/task9-mixed-receipt.json"
+
+      - name: Upload aggregate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: task9-disposable-mixed-receipt
+          path: ${{ runner.temp }}/task9-mixed-receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
