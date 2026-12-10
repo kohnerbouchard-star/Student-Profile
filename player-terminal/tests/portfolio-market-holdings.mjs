@@ -65,6 +65,26 @@ assert.deepEqual(
   "Bootstrap data may fall back to the embedded Market position before a direct portfolio read.",
 );
 
+const exactPosition = {
+  stockAssetId: asset.id, ticker: asset.symbol, currencyCode: "NRC",
+  quantity: 1, quantityDecimal: "1.0000",
+  averageCost: 100_000_000_000_000, averageCostDecimal: "99999999999999.9998",
+  currentPrice: 100_000_000_000_000, currentPriceDecimal: "99999999999999.9999",
+  marketValue: 100_000_000_000_000, marketValueDecimal: "99999999999999.99990000",
+  costBasis: 100_000_000_000_000, costBasisDecimal: "99999999999999.99980000",
+  unrealizedPnl: 0, unrealizedPnlDecimal: "0.00010000",
+  realizedPnl: 0, realizedPnlDecimal: null,
+};
+const exactPortfolio = attachPortfolioHoldings({}, { holdings: [exactPosition] });
+for (const [field, value] of Object.entries(exactPosition)) {
+  assert.equal(exactPortfolio.holdings[0][field], value);
+}
+assert.deepEqual(marketPositionForAsset(exactPortfolio, asset), { owned: 1, averageCost: 100_000_000_000_000 });
+const invalidExact = normalizePortfolioHoldings({ holdings: [{ ...exactPosition, quantityDecimal: "-1", marketValueDecimal: "1e30" }] });
+assert.equal(invalidExact[0].quantityDecimal, null);
+assert.equal(invalidExact[0].marketValueDecimal, null);
+assert.equal(Object.hasOwn(portfolio.holdings[0], "quantityDecimal"), false);
+
 function terminalData(portfolioModel, marketAsset = asset) {
   return {
     session: { currencyCode: "ECO" },

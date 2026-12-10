@@ -1,34 +1,29 @@
-import { bankingBalanceDecimal, sumBankingBalances } from "../../api/banking-balance-values.js";
 import { isRouteEnabled } from "../../api/capabilities.js";
 import { isResourceUnavailable } from "../../api/resource-status.js";
-import { escapeHtml, formatPercent, toneFromChange } from "../../core/format.js";
+import { escapeHtml, toneFromChange } from "../../core/format.js";
 import { icon } from "../../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../../components/ui.js";
-import { formatBankingCurrency, formatFxDecimal } from "../banking/fx-decimal-display.js";
+import { formatPortfolioAmount, portfolioAmount, portfolioReturn, sumPortfolioAmounts, visiblePortfolioPosition } from "./portfolio-values.js";
 
-function amount(value, currency) {
-  return currency === "UNKNOWN" ? "Currency unavailable" : formatBankingCurrency(value, currency);
-}
+const groupSeparator = new Intl.NumberFormat(undefined, { numberingSystem: "latn" })
+  .formatToParts(1_000_000).find((part) => part.type === "group")?.value;
 
-function returnPercent(holding) {
-  const { quantity, averageCost, costBasis, unrealizedPnl } = holding;
-  const basis = costBasis === undefined && bankingBalanceDecimal(averageCost) !== null
-    ? Number(quantity) * Number(averageCost) : costBasis;
-  const divisor = Number(basis);
-  return divisor > 0 && bankingBalanceDecimal(basis) !== null && bankingBalanceDecimal(unrealizedPnl) !== null
-    ? Number(unrealizedPnl) / divisor * 100
-    : null;
+function amountMarkup(decimal, currency) {
+  const text = escapeHtml(formatPortfolioAmount(decimal, currency));
+  if (!groupSeparator) return text;
+  const separator = escapeHtml(groupSeparator);
+  return text.replaceAll(separator, `${separator}<wbr>`);
 }
 
 export function renderPortfolioPositions(data) {
   const holdings = Array.isArray(data.portfolio?.holdings) ? data.portfolio.holdings : null;
-  const rows = (holdings || []).filter((holding) => holding.quantity === null || Number(holding.quantity) > 0);
+  const rows = (holdings || []).filter(visiblePortfolioPosition);
   const currencies = [...new Set(rows.map((holding) => holding.currencyCode || "UNKNOWN"))].sort();
   const metrics = currencies.filter((code) => code !== "UNKNOWN").map((code) => {
     const positions = rows.filter((holding) => holding.currencyCode === code);
-    const value = positions.reduce((total, holding) => sumBankingBalances(total, holding.marketValue), 0);
-    const gain = positions.reduce((total, holding) => sumBankingBalances(total, holding.unrealizedPnl), 0);
-    return `<article class="is-cyan"><span>${icon("portfolio")}</span><div><small>${escapeHtml(code)} MARKET VALUE</small><strong>${escapeHtml(amount(value, code))}</strong><em class="${toneFromChange(gain)}">${escapeHtml(gain === null ? "Unrealized gain unavailable" : `${amount(gain, code)} unrealized`)}</em></div></article>`;
+    const value = sumPortfolioAmounts(positions, "marketValue");
+    const gain = sumPortfolioAmounts(positions, "unrealizedPnl");
+    return `<article class="is-cyan"><span>${icon("portfolio")}</span><div><small>${escapeHtml(code)} MARKET VALUE</small><strong>${amountMarkup(value, code)}</strong><em class="${toneFromChange(gain)}">${gain === null ? "Unrealized gain unavailable" : `${amountMarkup(gain, code)} unrealized`}</em></div></article>`;
   }).join("");
   const stale = isResourceUnavailable(data, "portfolio");
   const unavailable = stale || holdings === null;
@@ -46,8 +41,9 @@ export function renderPortfolioPositions(data) {
       <div class="player-terminal-holdings-table"><div class="player-terminal-holdings-head"><span>ASSET</span><span>SHARES</span><span>VALUE</span><span>GAIN / LOSS</span><span>CURRENCY</span></div>
         ${rows.length ? rows.map(h => {
           const code = h.currencyCode || "UNKNOWN";
-          const pct = code === "UNKNOWN" ? null : returnPercent(h);
-          return `<button type="button" data-player-market-link="${escapeHtml(h.ticker)}" aria-label="Open ${escapeHtml(h.ticker)} market details"><span class="player-terminal-holding-asset"><b>${escapeHtml(h.ticker)}</b><small>${escapeHtml(h.companyName || h.ticker)}</small></span><span data-label="Shares">${escapeHtml(formatFxDecimal(bankingBalanceDecimal(h.quantity)))}<small>avg ${escapeHtml(amount(h.averageCost, code))}</small></span><span data-label="Value">${escapeHtml(amount(h.marketValue, code))}</span><span data-label="Gain / loss" class="${toneFromChange(h.unrealizedPnl)}">${escapeHtml(amount(h.unrealizedPnl, code))}<small>${escapeHtml(!Number.isFinite(pct) ? "Return unavailable" : formatPercent(pct))}</small></span><span data-label="Currency">${escapeHtml(code === "UNKNOWN" ? "Unavailable" : code)}</span></button>`;
+          const gain = portfolioAmount(h, "unrealizedPnl");
+          const returnLabel = code === "UNKNOWN" ? "Return unavailable" : portfolioReturn(h);
+          return `<button type="button" data-player-market-link="${escapeHtml(h.ticker)}" aria-label="Open ${escapeHtml(h.ticker)} market details"><span class="player-terminal-holding-asset"><b>${escapeHtml(h.ticker)}</b><small>${escapeHtml(h.companyName || h.ticker)}</small></span><span data-label="Shares"><span>${amountMarkup(portfolioAmount(h, "quantity"))}</span><small>avg ${amountMarkup(portfolioAmount(h, "averageCost"), code)}</small></span><span data-label="Value"><span>${amountMarkup(portfolioAmount(h, "marketValue"), code)}</span></span><span data-label="Gain / loss" class="${toneFromChange(gain)}"><span>${amountMarkup(gain, code)}</span><small>${escapeHtml(returnLabel)}</small></span><span data-label="Currency">${escapeHtml(code === "UNKNOWN" ? "Unavailable" : code)}</span></button>`;
         }).join("") : renderEmptyState({ title: unavailable ? "Positions unavailable" : "No active positions", detail: unavailable ? "Refresh to confirm your current holdings." : "Issued or purchased shares will appear here with their cost basis.", iconName: "market" })}
       </div>
     </section>

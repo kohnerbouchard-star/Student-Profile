@@ -27,7 +27,15 @@ export interface StockMarketPlayerCashDto {
   readonly balance: number;
 }
 
-export interface StockMarketPlayerHoldingDto {
+export interface StockMarketCurrencyValueDecimals {
+  readonly marketValueDecimal?: string | null;
+  readonly costBasisDecimal?: string | null;
+  readonly unrealizedPnlDecimal?: string | null;
+  readonly realizedPnlDecimal?: string | null;
+}
+
+export interface StockMarketPlayerHoldingDto
+  extends StockMarketCurrencyValueDecimals {
   readonly stockAssetId: string;
   readonly ticker: string;
   readonly companyName: string;
@@ -42,9 +50,13 @@ export interface StockMarketPlayerHoldingDto {
   readonly unrealizedPnl: number;
   readonly unrealizedPnlPct: number;
   readonly realizedPnl: number;
+  readonly quantityDecimal?: string | null;
+  readonly averageCostDecimal?: string | null;
+  readonly currentPriceDecimal?: string | null;
 }
 
-export interface StockMarketCurrencyValue {
+export interface StockMarketCurrencyValue
+  extends StockMarketCurrencyValueDecimals {
   readonly currencyCode: string;
   readonly marketValue: number;
   readonly costBasis: number;

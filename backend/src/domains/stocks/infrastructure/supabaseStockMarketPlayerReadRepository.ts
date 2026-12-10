@@ -46,7 +46,9 @@ interface SupabaseStockMarketPlayerReadClient {
   rpc<T>(
     functionName: string,
     args: unknown,
-  ): PromiseLike<SupabasePlayerReadQueryResponse<T>>;
+  ): {
+    select(columns: string): PromiseLike<SupabasePlayerReadQueryResponse<T>>;
+  };
   from(
     tableName: StockMarketPlayerReadTableName,
   ): SupabaseStockMarketPlayerReadQueryBuilder;
@@ -100,7 +102,15 @@ const ASSET_SELECT = [
   "sector_key",
   "country_code",
   "current_price",
+  "current_price_decimal:current_price::text",
   "listing_currency_code",
+].join(",");
+
+const POSITION_SELECT = [
+  "*",
+  "quantity_decimal:quantity::text",
+  "average_cost_decimal:average_cost::text",
+  "realized_pnl_decimal:realized_pnl::text",
 ].join(",");
 
 const ORDER_SELECT = [
@@ -253,7 +263,7 @@ export class SupabaseStockMarketPlayerReadRepository
     const response = await this.client.rpc<readonly StockHoldingReadRow[]>(
       "read_player_stock_positions_v1",
       { p_game_session_id: gameSessionId, p_player_id: playerId },
-    );
+    ).select(POSITION_SELECT);
 
     if (response.error) {
       throw mapPlayerReadError(response.error);

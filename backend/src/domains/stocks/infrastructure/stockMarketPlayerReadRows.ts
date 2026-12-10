@@ -4,6 +4,7 @@ import type {
   StockMarketPlayerTradeDto,
 } from "../contracts/stockMarketPlayerReadContracts.ts";
 import { StockMarketPlayerReadError } from "../contracts/stockMarketPlayerReadContracts.ts";
+import { portfolioHoldingDecimals } from "../services/stockPortfolioDecimals.ts";
 
 export interface SupabasePlayerReadQueryError {
   readonly message: string;
@@ -36,6 +37,9 @@ export interface StockHoldingReadRow {
   readonly quantity: number | string;
   readonly average_cost: number | string;
   readonly realized_pnl: number | string;
+  readonly quantity_decimal?: unknown;
+  readonly average_cost_decimal?: unknown;
+  readonly realized_pnl_decimal?: unknown;
 }
 
 export interface GameSessionStockAssetReadRow {
@@ -46,6 +50,7 @@ export interface GameSessionStockAssetReadRow {
   readonly sector_key: string;
   readonly country_code: string;
   readonly current_price: number | string;
+  readonly current_price_decimal?: unknown;
   readonly listing_currency_code: string;
 }
 
@@ -104,6 +109,14 @@ export function toHoldingDto(
   const marketValue = round(quantity * currentPrice);
   const costBasis = round(quantity * averageCost);
   const unrealizedPnl = round(marketValue - costBasis);
+  const exact = Object.hasOwn(holding, "quantity_decimal")
+    ? portfolioHoldingDecimals({
+      quantity: holding.quantity_decimal,
+      averageCost: holding.average_cost_decimal,
+      currentPrice: asset?.current_price_decimal,
+      realizedPnl: holding.realized_pnl_decimal,
+    })
+    : undefined;
 
   return {
     stockAssetId: holding.stock_asset_id,
@@ -122,6 +135,7 @@ export function toHoldingDto(
       ? round((unrealizedPnl / costBasis) * 100)
       : 0,
     realizedPnl: toNumber(holding.realized_pnl),
+    ...exact,
   };
 }
 

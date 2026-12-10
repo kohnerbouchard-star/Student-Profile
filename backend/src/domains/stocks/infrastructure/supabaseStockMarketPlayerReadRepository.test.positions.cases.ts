@@ -43,9 +43,12 @@ Deno.test("stock player positions keep national currencies out of ECO totals", a
 
 Deno.test("stock player positions reject a foreign RPC result", async () => {
   const client = new FakeClient(defaultTables());
-  client.rpc = async () => ({
-    data: [holdingRow({ game_session_id: OTHER_SESSION_ID })],
-    error: null,
+  client.rpc = () => ({
+    select: () =>
+      Promise.resolve({
+        data: [holdingRow({ game_session_id: OTHER_SESSION_ID })],
+        error: null,
+      }),
   });
   const repository = new SupabaseStockMarketPlayerReadRepository(
     client as any,

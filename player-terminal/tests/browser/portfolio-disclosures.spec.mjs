@@ -186,3 +186,81 @@ test('installed Portfolio keeps a cold unavailable read distinct from a confirme
   await expect(portfolio.getByText('0 holdings', { exact: true })).toBeVisible();
   expect(fixture.requests.filter(({ path }) => path === portfolioPath).length).toBeGreaterThanOrEqual(2);
 });
+
+test('installed Portfolio renders full-range amounts and tiny signed returns from the exact holdings DTO', async ({ page, baseURL }, testInfo) => {
+  const high = '99999999999999.9999';
+  const low = '99999999999999.9998';
+  const rounded = 100_000_000_000_000;
+  const common = {
+    quantity: 1, quantityDecimal: '1.0000', currencyCode: 'NRC',
+    averageCost: rounded, averageCostDecimal: low, currentPrice: rounded, currentPriceDecimal: high,
+    marketValue: rounded, marketValueDecimal: high, costBasis: rounded, costBasisDecimal: low,
+    unrealizedPnl: 0, unrealizedPnlDecimal: '0.00010000', realizedPnl: 0, realizedPnlDecimal: '0',
+  };
+  const fixture = await mountInstalledPortfolio(page, baseURL, testInfo.project.name, {
+    className: 'Exact valuations class',
+    holdings: [
+      { ...common, ticker: 'RISE' },
+      { ...common, ticker: 'FALL', averageCostDecimal: high, currentPriceDecimal: low,
+        marketValueDecimal: low, costBasisDecimal: high, unrealizedPnlDecimal: '-0.00010000' },
+      { ...common, ticker: 'MAX', quantity: 10_000_000_000_000_000, quantityDecimal: '9999999999999999.9999',
+        marketValue: 1e30, marketValueDecimal: '999999999999999998990000000000.00000001',
+        costBasis: 1e30, costBasisDecimal: '999999999999999997990000000000.00000002',
+        unrealizedPnlDecimal: '999999999999.99999999' },
+      { ...common, ticker: 'EQUITY', currencyCode: 'ELD', quantity: 3, quantityDecimal: '3.0000',
+        averageCost: 1 / 3, averageCostDecimal: '0.' + '3'.repeat(48),
+        currentPrice: 0.3333, currentPriceDecimal: '0.3333', marketValue: 0.9999, marketValueDecimal: '0.9999',
+        costBasis: 1, costBasisDecimal: '0.' + '9'.repeat(48),
+        unrealizedPnl: -0.0001, unrealizedPnlDecimal: '-0.0000' + '9'.repeat(44) },
+      { ...common, ticker: 'ZERO', currencyCode: 'ECO', marketValue: 0, marketValueDecimal: '0.00000000',
+        unrealizedPnl: 0, unrealizedPnlDecimal: '0.00000000' },
+      { ...common, ticker: 'MISSING', currencyCode: 'LUM', marketValue: 0, marketValueDecimal: null,
+        unrealizedPnl: 0, unrealizedPnlDecimal: null, costBasisDecimal: null },
+      { ...common, ticker: 'UNKNOWN', currencyCode: 'UNKNOWN', marketValue: 0, marketValueDecimal: null },
+    ],
+  });
+  const portfolio = page.locator('[data-page="portfolio"]');
+  const field = (ticker, label) => portfolio.getByRole('button', { name: `Open ${ticker} market details` })
+    .locator(`[data-label="${label}"]`);
+  const total = (currency) => portfolio.getByText(`${currency} MARKET VALUE`, { exact: true }).locator('..').locator('strong');
+  await expect(field('RISE', 'Value')).toHaveText('NRC 99,999,999,999,999.9999');
+  await expect(field('RISE', 'Gain / loss')).toContainText('NRC 0.0001');
+  await expect(field('RISE', 'Gain / loss')).toContainText('Gain under 0.01%');
+  await expect(field('FALL', 'Value')).toHaveText('NRC 99,999,999,999,999.9998');
+  await expect(field('FALL', 'Gain / loss')).toContainText('NRC -0.0001');
+  await expect(field('FALL', 'Gain / loss')).toContainText('Loss under 0.01%');
+  await expect(field('MAX', 'Shares')).toContainText('9,999,999,999,999,999.9999');
+  await expect(field('MAX', 'Value')).toHaveText('NRC 999,999,999,999,999,998,990,000,000,000.00000001');
+  await expect(total('NRC')).toHaveText('NRC 1,000,000,000,000,000,198,989,999,999,999.99970001');
+  await expect(field('EQUITY', 'Shares')).toContainText('avg ELD 0.' + '3'.repeat(48));
+  await expect(field('EQUITY', 'Gain / loss')).toContainText('ELD -0.0000' + '9'.repeat(44));
+  await expect(total('ECO')).toHaveText('ECO 0');
+  await expect(total('LUM')).toHaveText('Unavailable');
+  await expect(field('MISSING', 'Value')).toHaveText('Unavailable');
+  await expect(field('MISSING', 'Gain / loss')).toContainText('Return unavailable');
+  await expect(field('UNKNOWN', 'Value')).toHaveText('Currency unavailable');
+
+  const geometry = await portfolio.locator('.player-terminal-portfolio-metrics strong, [data-label="Value"], [data-label="Shares"]').evaluateAll((terms) => {
+    const overflow = terms.filter((term) => {
+      const bounds = term.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(term);
+      return [...range.getClientRects()].some(({ left, right }) => left < bounds.left - 1 || right > bounds.right + 1);
+    }).map((term) => term.textContent);
+    const table = document.querySelector('.player-terminal-holdings-table');
+    return {
+      viewportWidth: innerWidth, scrollWidth: document.documentElement.scrollWidth,
+      tableWidth: table.clientWidth, tableScrollWidth: table.scrollWidth, overflow,
+    };
+  });
+  expect(geometry.overflow).toEqual([]);
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1);
+  expect(geometry.tableScrollWidth).toBeLessThanOrEqual(geometry.tableWidth + 1);
+  await testInfo.attach('portfolio-exact-layout', { body: JSON.stringify(geometry), contentType: 'application/json' });
+  await field('MAX', 'Value').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('portfolio-full-range-position.png') });
+  await total('NRC').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('portfolio-full-range-total.png') });
+  expect(fixture.requests.some(({ path }) => path === portfolioPath)).toBe(true);
+  expect(fixture.requests.every(({ method }) => method === 'GET')).toBe(true);
+});

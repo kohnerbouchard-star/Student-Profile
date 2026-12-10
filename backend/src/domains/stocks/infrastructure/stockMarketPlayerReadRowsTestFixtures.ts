@@ -87,7 +87,7 @@ class Client {
   }
   rpc(name: string, args: unknown) {
     this.calls.push(["rpc", name, args]);
-    return Promise.resolve(this.responses.rpc);
+    return { select: () => Promise.resolve(this.responses.rpc) };
   }
 }
 class Query {

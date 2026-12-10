@@ -34,7 +34,10 @@ export function repositoryWithTables(
   );
 }
 
-export function defaultTables(): Record<string, readonly Record<string, unknown>[]> {
+export function defaultTables(): Record<
+  string,
+  readonly Record<string, unknown>[]
+> {
   return {
     player_sessions: [playerSessionRow()],
     account_balances: [cashRow()],
@@ -175,15 +178,18 @@ export function assertTableFilter(
 export class FakeClient {
   readonly rpcCalls: { functionName: string; args: Record<string, string> }[] =
     [];
-  async rpc(functionName: string, args: Record<string, string>) {
+  rpc(functionName: string, args: Record<string, string>) {
     this.rpcCalls.push({ functionName, args });
     assertEquals(functionName, "read_player_stock_positions_v1");
     return {
-      data: (this.tables.stock_holdings ?? []).filter((r) =>
-        r.game_session_id === args.p_game_session_id &&
-        r.player_id === args.p_player_id
-      ),
-      error: this.tableErrors.get("stock_holdings") ?? null,
+      select: () =>
+        Promise.resolve({
+          data: (this.tables.stock_holdings ?? []).filter((r) =>
+            r.game_session_id === args.p_game_session_id &&
+            r.player_id === args.p_player_id
+          ),
+          error: this.tableErrors.get("stock_holdings") ?? null,
+        }),
     };
   }
   readonly tableErrors = new Map<

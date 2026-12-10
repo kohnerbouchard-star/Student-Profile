@@ -223,6 +223,11 @@ Deno.test("public portfolio derives all ownership scope from the player token", 
   }]);
   assertEquals(body.action, "read_portfolio");
   assertEquals(body.holdings[0].ticker, "AURA");
+  assertEquals(body.holdings[0].quantityDecimal, "2");
+  assertEquals(body.holdings[0].marketValueDecimal, null);
+  assertEquals(body.holdings[0].unrealizedPnlDecimal, null);
+  assertEquals(body.holdings[0].realizedPnlDecimal, "0");
+  assertEquals(body.summary.byCurrency[0].marketValueDecimal, null);
   assertEquals("stockAssetId" in body.holdings[0], false);
   assertEquals("gameSessionId" in body, false);
   assertEquals("playerSessionId" in body, false);
@@ -386,6 +391,14 @@ class ReadRepository implements StockMarketPlayerReadRepository {
         unrealizedPnl: 0,
         realizedPnl: 0,
         positionsCount: 1,
+        byCurrency: [{
+          currencyCode: "XAL",
+          marketValue: 200,
+          costBasis: 200,
+          unrealizedPnl: 0,
+          realizedPnl: 0,
+          marketValueDecimal: null,
+        }],
       },
       holdings: [{
         stockAssetId: STOCK_ASSET_ID,
@@ -401,6 +414,10 @@ class ReadRepository implements StockMarketPlayerReadRepository {
         unrealizedPnl: 0,
         unrealizedPnlPct: 0,
         realizedPnl: 0,
+        quantityDecimal: "2",
+        marketValueDecimal: null,
+        unrealizedPnlDecimal: null,
+        realizedPnlDecimal: "0",
       }],
     };
   }

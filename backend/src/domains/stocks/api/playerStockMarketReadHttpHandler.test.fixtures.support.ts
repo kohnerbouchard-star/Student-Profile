@@ -263,18 +263,25 @@ export class FakeClient {
     return new FakeQueryBuilder(this, tableName);
   }
 
-  async rpc(functionName: string, args: Record<string, unknown> = {}) {
-    if (functionName === "read_player_stock_positions_v1") {
-      return {
-        data: (this.tables.stock_holdings ?? []).filter((row) =>
-          row.game_session_id === args.p_game_session_id &&
-          row.player_id === args.p_player_id
-        ),
-        error: null,
-      };
-    }
-    this.forbiddenCalls.push(`rpc:${functionName}`);
-    return { data: null, error: { message: `Unexpected RPC ${functionName}` } };
+  rpc(functionName: string, args: Record<string, unknown> = {}) {
+    return {
+      select: async () => {
+        if (functionName === "read_player_stock_positions_v1") {
+          return {
+            data: (this.tables.stock_holdings ?? []).filter((row) =>
+              row.game_session_id === args.p_game_session_id &&
+              row.player_id === args.p_player_id
+            ),
+            error: null,
+          };
+        }
+        this.forbiddenCalls.push(`rpc:${functionName}`);
+        return {
+          data: null,
+          error: { message: `Unexpected RPC ${functionName}` },
+        };
+      },
+    };
   }
 }
 

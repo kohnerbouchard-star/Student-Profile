@@ -199,6 +199,13 @@ function toPlayerSafeStockRead(result: StockMarketPlayerReadResult) {
         unrealizedPnl: holding.unrealizedPnl,
         unrealizedPnlPct: holding.unrealizedPnlPct,
         realizedPnl: holding.realizedPnl,
+        quantityDecimal: holding.quantityDecimal,
+        averageCostDecimal: holding.averageCostDecimal,
+        currentPriceDecimal: holding.currentPriceDecimal,
+        marketValueDecimal: holding.marketValueDecimal,
+        costBasisDecimal: holding.costBasisDecimal,
+        unrealizedPnlDecimal: holding.unrealizedPnlDecimal,
+        realizedPnlDecimal: holding.realizedPnlDecimal,
       })),
     };
   }

@@ -32,6 +32,13 @@
   }
 }
 
+@media (min-width: 861px) {
+  .player-terminal-portfolio-positions .player-terminal-holdings-table > :is(.player-terminal-holdings-head, button) {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, 1.15fr) minmax(3rem, .5fr);
+  }
+}
+
 .player-terminal-loans-page .player-terminal-loans-layout {
   overflow-wrap: anywhere;
 }

@@ -3,6 +3,7 @@ import type {
   StockMarketPlayerCashDto,
   StockMarketPlayerHoldingDto,
 } from "../contracts/stockMarketPlayerReadContracts.ts";
+import { portfolioCurrencyDecimals } from "./stockPortfolioDecimals.ts";
 
 export function summarizePortfolio(
   cash: StockMarketPlayerCashDto,
@@ -26,6 +27,7 @@ export function summarizePortfolio(
         costBasis: sum("costBasis"),
         unrealizedPnl: sum("unrealizedPnl"),
         realizedPnl: sum("realizedPnl"),
+        ...portfolioCurrencyDecimals(currencyCode, rows),
       };
     },
   );

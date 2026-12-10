@@ -1,4 +1,5 @@
 import { bankingBalanceDecimal } from "./banking-balance-values.js";
+import { portfolioListingCurrency, reportedPortfolioDecimals } from "../features/market/portfolio-values.js";
 
 function finiteNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -18,11 +19,6 @@ function reportedAmount(value, nonnegative = false) {
   return decimal;
 }
 
-function listingCurrency(value) {
-  const code = boundedText(value).toUpperCase();
-  return /^[A-Z]{3}$/u.test(code) ? code : "UNKNOWN";
-}
-
 export function normalizePortfolioHoldings(response) {
   const holdings = Array.isArray(response?.holdings) ? response.holdings : [];
   return holdings
@@ -30,7 +26,7 @@ export function normalizePortfolioHoldings(response) {
       stockAssetId: boundedText(holding?.stockAssetId),
       ticker: boundedText(holding?.ticker).toUpperCase(),
       companyName: boundedText(holding?.companyName),
-      currencyCode: listingCurrency(holding?.currencyCode),
+      currencyCode: portfolioListingCurrency(holding?.currencyCode),
       countryCode: boundedText(holding?.countryCode),
       sector: boundedText(holding?.sector),
       ...(Object.hasOwn(holding ?? {}, "costBasis") ? { costBasis: reportedAmount(holding.costBasis, true) } : {}),
@@ -40,6 +36,7 @@ export function normalizePortfolioHoldings(response) {
       marketValue: reportedAmount(holding?.marketValue, true),
       unrealizedPnl: reportedAmount(holding?.unrealizedPnl),
       realizedPnl: reportedAmount(holding?.realizedPnl),
+      ...reportedPortfolioDecimals(holding),
     }))
     .filter((holding) => holding.stockAssetId || holding.ticker);
 }
