@@ -422,3 +422,7 @@
 .admin-messages-route__policy summary { cursor: pointer; font-weight: 600; }
 .admin-messages-route__policy form { display: grid; gap: 12px; margin-top: 16px; }
 .admin-messages-route__policy p { overflow-wrap: anywhere; }
+
+.admin-messages-confirm-dialog .admin-confirm-dialog__message {
+  overflow-wrap: anywhere;
+}

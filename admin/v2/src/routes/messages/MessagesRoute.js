@@ -61,7 +61,7 @@ function reasonField(label, hint) {
   return field;
 }
 
-function messageCard({ thread, message, onRequestAction }) {
+function messageCard({ thread, message, onRequestAction, review }) {
   const action = message.hidden ? "unhide" : "hide";
   const restrictive = action === "hide";
   const card = createElement("article", {
@@ -93,7 +93,7 @@ function messageCard({ thread, message, onRequestAction }) {
       }) : null,
       createElement("div", {
         className: "admin-messages-route__message-actions",
-        children: button({
+        children: review.track(thread.id, message.id, button({
           label: message.hidden ? "Restore message" : "Hide message",
           icon: message.hidden ? "success" : "warning",
           quiet: true,
@@ -109,14 +109,14 @@ function messageCard({ thread, message, onRequestAction }) {
               opener: event.currentTarget,
             });
           },
-        }),
+        })),
       }),
     ],
   });
   return card;
 }
 
-function messageList({ thread, onRequestAction }) {
+function messageList({ thread, onRequestAction, review }) {
   const list = createElement("div", { className: "admin-messages-route__message-list" });
   if (!thread.messages.length) {
     list.append(AdminEmptyState({
@@ -125,24 +125,28 @@ function messageList({ thread, onRequestAction }) {
       compact: true,
     }));
   } else {
-    thread.messages.forEach((message) => list.append(messageCard({ thread, message, onRequestAction })));
+    thread.messages.forEach((message) => list.append(messageCard({ thread, message, onRequestAction, review })));
   }
-  return AdminDisclosure({
+  const disclosure = AdminDisclosure({
     className: "admin-messages-route__messages",
+    open: review.openThreads.has(thread.id),
     label: [
       createElement("strong", { text: `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}` }),
       createElement("span", { text: "Review conversation" }),
     ],
     content: list,
   });
+  review.disclosures.set(thread.id, disclosure);
+  review.track(thread.id, "conversation", disclosure.children[0]);
+  return disclosure;
 }
 
-function threadCard({ thread, onRequestAction }) {
+function threadCard({ thread, onRequestAction, review }) {
   const statusAction = thread.status === "active" ? "disable" : thread.status === "disabled" ? "enable" : "";
 
   const actions = createElement("div", { className: "admin-messages-route__thread-actions" });
   if (statusAction) {
-    actions.append(button({
+    actions.append(review.track(thread.id, "status", button({
       label: statusAction === "enable" ? "Enable conversation" : "Disable conversation",
       icon: statusAction === "enable" ? "success" : "warning",
       quiet: true,
@@ -157,10 +161,10 @@ function threadCard({ thread, onRequestAction }) {
           opener: event.currentTarget,
         });
       },
-    }));
+    })));
   }
   if (thread.status !== "closed") {
-    actions.append(button({
+    actions.append(review.track(thread.id, "close", button({
       label: "Close conversation",
       icon: "warning",
       quiet: true,
@@ -168,10 +172,10 @@ function threadCard({ thread, onRequestAction }) {
       onClick(event) {
         onRequestAction({ kind: "thread", thread, action: "close", requireReason: true, reasonLabel: "Conversation close reason", opener: event.currentTarget });
       },
-    }));
+    })));
   }
   if (thread.expired) {
-    actions.append(button({
+    actions.append(review.track(thread.id, "retention", button({
       label: "Delete expired content",
       icon: "warning",
       quiet: true,
@@ -179,7 +183,7 @@ function threadCard({ thread, onRequestAction }) {
       onClick(event) {
         onRequestAction({ kind: "retention", thread, action: "delete", requireReason: true, reasonLabel: "Retention deletion reason", opener: event.currentTarget });
       },
-    }));
+    })));
   }
 
   return createElement("article", {
@@ -216,12 +220,12 @@ function threadCard({ thread, onRequestAction }) {
         children: [AdminIcon({ name: "warning", size: 16 }), thread.moderationReason],
       }) : null,
       actions,
-      messageList({ thread, onRequestAction }),
+      messageList({ thread, onRequestAction, review }),
     ],
   });
 }
 
-function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestAction }) {
+function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestAction, review }) {
   const search = AdminField({
     name: "messagesSearch",
     label: "Search messages",
@@ -279,7 +283,7 @@ function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestActi
         : "No authoritative messaging conversations are available for this game.",
     }));
   } else {
-    model.threads.forEach((thread) => list.append(threadCard({ thread, onRequestAction })));
+    model.threads.forEach((thread) => list.append(threadCard({ thread, onRequestAction, review })));
   }
 
   const previousOffset = Math.max(0, model.pagination.offset - model.pagination.limit);
@@ -326,11 +330,21 @@ export function MessagesRoute({
   onModerateThread = async () => ({ ok: false }),
   onModerateMessage = async () => ({ ok: false }),
   onDeleteExpiredThread = async () => ({ ok: false }),
+  reviewPosition = null,
 } = {}) {
   let destroyed = false;
   let pendingAction = null;
   let confirmDialog = null;
   let reason = null;
+  const controlsByElement = new Map();
+  const review = {
+    openThreads: reviewPosition?.openThreads || new Set(),
+    disclosures: new Map(),
+    track(threadId, actionKey, element) {
+      controlsByElement.set(element, { threadId, actionKey });
+      return element;
+    },
+  };
 
   function ensureConfirmDialog() {
     if (confirmDialog) return confirmDialog;
@@ -359,6 +373,7 @@ export function MessagesRoute({
         return true;
       },
     });
+    confirmDialog.element.classList.add("admin-messages-confirm-dialog");
     return confirmDialog;
   }
 
@@ -422,6 +437,7 @@ export function MessagesRoute({
       onApplyFilters,
       onPage,
       onRequestAction: requestAction,
+      review,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
@@ -451,8 +467,24 @@ export function MessagesRoute({
     content: route,
   });
 
+  if (reviewPosition?.focus) {
+    const { threadId, actionKey } = reviewPosition.focus;
+    const target = [...controlsByElement].find(([, key]) => key.threadId === threadId && key.actionKey === actionKey)?.[0]
+      || review.disclosures.get(threadId)?.children[0]
+      || refreshButton;
+    queueMicrotask(() => {
+      if (target.isConnected) target.focus();
+    });
+  }
+
   return {
     ...pageFrame,
+    captureReviewPosition() {
+      return {
+        openThreads: new Set([...review.disclosures].filter(([, disclosure]) => disclosure.open).map(([threadId]) => threadId)),
+        focus: controlsByElement.get(route.ownerDocument?.activeElement),
+      };
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

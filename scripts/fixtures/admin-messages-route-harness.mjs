@@ -28,6 +28,7 @@ export function createMessagesRouteHarness() {
   }
   function AdminConfirmDialog(options) {
     const confirm = { options, opens: [], destroyed: 0, resolve: null,
+      element: { classList: { add() {} } },
       open(opener) { this.opens.push(opener); return new Promise((resolve) => { this.resolve = resolve; }); },
       settle(accepted) { this.resolve?.(accepted); this.resolve = null; },
       setDetail(detail) { this.detail = detail; },

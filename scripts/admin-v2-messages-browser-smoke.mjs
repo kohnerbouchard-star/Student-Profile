@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
+import { ADMIN_V2_FIXTURE_CSRF, ADMIN_V2_FIXTURE_GAME_ID, createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(SCRIPT_DIRECTORY, "..");
@@ -288,7 +289,106 @@ async function verifyState(browser, server, scenario, expectedText) {
   await context.close();
 }
 
+async function verifyMountedModeration(browser, fixture, viewport) {
+  const gameId = ADMIN_V2_FIXTURE_GAME_ID;
+  const prefix = `/functions/v1/web-session-api/proxy/games/${gameId}/messages`;
+  const title = `국제 경제 수업 대화 ${"InternationalMarketDiscussion".repeat(4)}`;
+  const reason = "교실 정책 검토 · Classroom safety review";
+  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
+  const reads = [], writes = [], pageErrors = [];
+  let hidden = false;
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, createAdminV2FixtureSession("ready"));
+    await context.route((url) => url.origin === fixture.origin
+      && (url.pathname === prefix || url.pathname.startsWith(prefix + "/")), async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      assert.equal(request.headers()["x-econovaria-game-id"], gameId);
+      assert.equal(request.headers().authorization, undefined);
+      if (url.pathname === prefix && request.method() === "GET") {
+        reads.push(url.search);
+        return route.fulfill({ json: { data: { threads: [{
+          id: PUBLIC_THREAD_ID, type: "player", title, status: "active", allowPlayerReplies: true,
+          participants: [{ displayName: "김하늘 International economics participant", reference: "STUDENT-PUBLIC-01" }],
+          messages: [{ id: PUBLIC_MESSAGE_ID, senderType: "player", senderName: "김하늘",
+            body: "시장 토론 · " + "InternationalClassroomMarket ".repeat(12), hidden, hiddenReason: hidden ? reason : "" }],
+        }], pagination: { returned: 1, limit: 25, offset: 0 } } } });
+      }
+      assert.equal(request.method(), "POST");
+      assert.equal(url.pathname, `${prefix}/threads/${PUBLIC_THREAD_ID}/messages/${PUBLIC_MESSAGE_ID}/hide`);
+      assert.equal(request.headers()["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      const body = request.postDataJSON();
+      assert.equal(body.reason, reason);
+      assert.match(body.idempotencyKey, /^admin\.messages\.message\.hide\./u);
+      assert.equal(request.headers()["idempotency-key"], body.idempotencyKey);
+      writes.push(body.reason);
+      hidden = true;
+      return route.fulfill({ json: { data: { outcome: "applied" } } });
+    });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${gameId}#messages`, { waitUntil: "domcontentloaded" });
+    await page.locator('.admin-messages-route[data-admin-v2-state="ready"]').waitFor();
+    const closeConversation = page.getByRole("button", { name: "Close conversation", exact: true });
+    await closeConversation.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Confirm moderation action" });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    assert.equal(await cancel.evaluate((node) => node === document.activeElement), true);
+    const message = dialog.locator(".admin-confirm-dialog__message");
+    assert.equal(await message.textContent(), `Close ${title}?`);
+    assert.equal(await message.evaluate((node) => {
+      const { left, right } = node.getBoundingClientRect();
+      const body = node.closest(".admin-dialog__body");
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return body.scrollWidth === body.clientWidth
+        && [...range.getClientRects()].every((fragment) => fragment.left >= left - 1 && fragment.right <= right + 1);
+    }), true, "The full wrapped conversation title fits in the review");
+    await assertNoHorizontalOverflow(page, `installed moderation ${viewport.width}px`);
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, `messages-review-${viewport.width}x${viewport.height}.png`) });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await closeConversation.evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(writes, []);
+
+    const disclosure = page.locator(".admin-messages-route__messages");
+    await disclosure.locator("summary").press("Enter");
+    await disclosure.getByRole("button", { name: "Hide message", exact: true }).press("Enter");
+    const reasonField = dialog.getByRole("textbox", { name: "Message moderation reason" });
+    await dialog.getByRole("button", { name: "Apply action", exact: true }).press("Enter");
+    await dialog.getByText("Enter a specific reason for this moderation action.", { exact: true }).waitFor();
+    assert.deepEqual(writes, []);
+    assert.equal(await reasonField.evaluate((node) => node === document.activeElement), true);
+    await reasonField.fill(reason);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const apply = dialog.getByRole("button", { name: "Apply action", exact: true });
+    assert.equal(await apply.evaluate((node) => node === document.activeElement), true);
+    const reread = page.waitForResponse((response) => new URL(response.url()).pathname === prefix && response.request().method() === "GET");
+    await page.keyboard.press("Enter");
+    await reread;
+    await page.locator('.admin-messages-route[data-admin-v2-state="ready"] .admin-messages-route__message[data-hidden="true"]').waitFor();
+    assert.equal(await disclosure.evaluate((node) => node.open), true);
+    const restore = disclosure.getByRole("button", { name: "Restore message", exact: true });
+    assert.equal(await restore.evaluate((node) => node === document.activeElement), true);
+    await disclosure.getByText(reason, { exact: true }).waitFor();
+    assert.deepEqual(reads, Array(2).fill("?status=all&limit=25&offset=0"));
+    assert.deepEqual(writes, [reason]);
+    assert.deepEqual(pageErrors, []);
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, `messages-review-restored-${viewport.width}x${viewport.height}.png`) });
+  } finally {
+    await context.close();
+  }
+}
+
 const server = await startServer();
+const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of VIEWPORTS) {
@@ -297,8 +397,12 @@ try {
   await verifyState(browser, server, "empty", /No messages yet/);
   await verifyState(browser, server, "stale", /Showing the last successful messaging snapshot|temporarily unavailable/i);
   await verifyState(browser, server, "denied", /Permission denied before protected Messages read/);
-  console.log("Admin UI V2 Messages browser smoke passed.");
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await verifyMountedModeration(browser, installedFixture, viewport);
+  }
+  console.log("Admin UI V2 Messages browser smoke passed, including two installed moderation viewports.");
 } finally {
   await browser.close();
+  await installedFixture.close();
   await server.close();
 }

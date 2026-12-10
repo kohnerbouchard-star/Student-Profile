@@ -309,6 +309,7 @@ export function createMessagesController({
 
   function render() {
     if (destroyed) throw new Error("Messages controller has been destroyed.");
+    const reviewPosition = currentView?.captureReviewPosition();
     currentView?.destroy?.();
     if (!policyPanel && hasPermission("messaging.moderate") && typeof api.readPolicy === "function" && typeof api.updatePolicy === "function") {
       policyPanel = createMessagesPolicyPanel({ api, gameId: selectedGameId, hasPermission });
@@ -317,6 +318,7 @@ export function createMessagesController({
       policyPanel: policyPanel?.element,
       state,
       filters,
+      reviewPosition,
       onApplyFilters: (next) => load({ ...filters, ...next, offset: 0 }),
       onPage: (offset) => load({ ...filters, offset }),
       onRefresh: () => load(),
