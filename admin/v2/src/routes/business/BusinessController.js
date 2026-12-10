@@ -1,6 +1,8 @@
 import {
+  ADMIN_DATA_STATES,
   beginAdminDataLoad,
   createAdminDataState,
+  markAdminDataStale,
   rejectAdminDataLoad,
   resolveAdminDataLoad,
 } from "../../core/data-state.js";
@@ -169,6 +171,7 @@ export function createBusinessController({
     const version = requestVersion;
     state = beginAdminDataLoad(state, { requestVersion: version });
     publish();
+    if (destroyed || version !== requestVersion) return state;
     try {
       const result = await api.readBusinesses({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion) return state;
@@ -214,24 +217,26 @@ export function createBusinessController({
     return currentView;
   }
 
+  function deactivate() {
+    requestVersion += 1;
+    api.cancelBusinessRequest?.();
+    if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) state = createAdminDataState();
+    if (state.status === ADMIN_DATA_STATES.REFRESHING) state = markAdminDataStale(state);
+    currentView?.destroy?.();
+    currentView = null;
+  }
+
   return Object.freeze({
     load,
     render,
     getState: () => state,
     getFilters: () => filters,
     loadDetail,
-    deactivate() {
-      api.cancelBusinessRequest?.();
-      currentView?.destroy?.();
-      currentView = null;
-    },
+    deactivate,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      requestVersion += 1;
-      api.cancelBusinessRequest?.();
-      currentView?.destroy?.();
-      currentView = null;
+      deactivate();
     },
   });
 }

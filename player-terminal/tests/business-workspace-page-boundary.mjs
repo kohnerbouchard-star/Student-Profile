@@ -99,4 +99,30 @@ assert.equal(workspace.split('data-business-manufacturing-jobs').length - 1, 1);
 assert.equal(workspace.split('data-endpoint="businessManufacturingStart"').length - 1, 1);
 assert.match(workspace, /data-business-production-intent="ready"[\s\S]*data-business-manufacturing-jobs/u);
 
+const stockroomNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const costCases = [
+  { averageUnitCost: 0.0049, costCurrencyCode: "ECO", expected: `ECO ${stockroomNumber.format(0.0049)}` },
+  { averageUnitCost: 0, costCurrencyCode: "ECO", expected: `ECO ${stockroomNumber.format(0)}` },
+  { averageUnitCost: 1250.0049, costCurrencyCode: "C_CLASS", expected: `C_CLASS ${stockroomNumber.format(1250.0049)}` },
+  { averageUnitCost: 0.0049, costCurrencyCode: null, expected: "Cost unavailable" },
+  { averageUnitCost: 0.0049, costCurrencyCode: "invalid currency", expected: "Cost unavailable" },
+  { averageUnitCost: null, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: undefined, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: "0.0049", costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: -0.0049, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: 0.00001, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+];
+const stocked = structuredClone(ready);
+stocked.resourceStatus = { businessStockroom: { state: "ready" } };
+stocked.businessStockroom = {
+  locations: [{ locationKey: "warehouse", quantityOwned: costCases.length, quantityAvailable: costCases.length }],
+  items: costCases.map(({ averageUnitCost, costCurrencyCode }, index) => ({
+    itemKey: `itm_${(index + 1).toString(16).repeat(32)}`, locationKey: "warehouse", name: `Fixture item ${index + 1}`,
+    quantityOwned: 1, quantityReserved: 0, quantityAvailable: 1, averageUnitCost, costCurrencyCode,
+  })),
+};
+const stockedWorkspace = renderBusinessWorkspacePage(stocked);
+const renderedCosts = [...stockedWorkspace.matchAll(/<dt>AVG UNIT COST<\/dt><dd>([^<]*)<\/dd>/gu)].map(([, value]) => value);
+assert.deepEqual(renderedCosts, costCases.map(({ expected }) => expected));
+
 process.stdout.write("Business workspace page boundary and production intent enforcement passed.\n");

@@ -152,6 +152,44 @@ test("Business controller fails closed before reads and preserves stale data on 
   controller.destroy();
 });
 
+test("Business re-entry starts a fresh read and retires an older directory response", async () => {
+  const reads = [];
+  const api = createBusinessApi({
+    fetchImpl(url, init) {
+      const pending = Promise.withResolvers();
+      reads.push({ url, signal: init.signal, resolve: pending.resolve });
+      return pending.promise;
+    },
+    timeoutMs: 1000,
+  });
+  const controller = createBusinessController({ api, selectedGameId: GAME_ID, hasPermission: () => true });
+  const earlier = controller.load();
+  controller.deactivate();
+  assert.equal(reads[0].signal.aborted, true);
+  assert.equal(controller.getState().requestVersion, 0);
+
+  const current = controller.load();
+  reads[1].resolve(response({ data: { businesses: [business({ legal_name: "Current read" })] } }));
+  await current;
+  const confirmed = controller.getState();
+  reads[0].resolve(response({ data: { businesses: [business({ legal_name: "Obsolete read" })] } }));
+  await earlier;
+  assert.equal(controller.getState(), confirmed);
+  assert.deepEqual(reads.map(({ url }) => url), Array(2).fill(`/api/admin/games/${GAME_ID}/businesses`));
+
+  const refresh = controller.load();
+  controller.deactivate();
+  const interrupted = controller.getState();
+  assert.equal(reads[2].signal.aborted, true);
+  assert.equal(interrupted.status, "stale");
+  assert.equal(interrupted.data, confirmed.data);
+  assert.equal(interrupted.updatedAt, confirmed.updatedAt);
+  reads[2].resolve(response({ data: { businesses: [] } }));
+  await refresh;
+  assert.equal(controller.getState(), interrupted);
+  controller.destroy();
+});
+
 test("Business controller loads one public-key detail without retaining private fields", async () => {
   const detailCalls = [];
   const api = {

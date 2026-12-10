@@ -75,8 +75,28 @@
 .admin-players-route__player-copy {
   display: grid;
   min-inline-size: 0;
-  inline-size: min(25rem, 38vw);
   gap: var(--admin-space-1);
+}
+
+:where(.admin-players-route__roster) .admin-data-table__heading[data-column="displayName"] {
+  --admin-table-column-size: 28%;
+}
+
+:where(.admin-players-route__roster) .admin-data-table__heading[data-column="sessionStatus"] {
+  --admin-table-column-size: 9rem;
+}
+
+:where(.admin-players-route__roster) .admin-data-table__heading[data-column="actions"] {
+  --admin-table-column-size: 7.5rem;
+}
+
+.admin-players-route__roster .admin-data-table__cell[data-column="displayName"] {
+  text-align: start;
+}
+
+.admin-players-route__roster .admin-data-table__cell[data-column="actions"] .admin-button {
+  padding-inline: var(--admin-space-3);
+  white-space: nowrap;
 }
 
 .admin-players-route__player-copy strong,
@@ -98,6 +118,7 @@
 .admin-players-route__presence {
   display: inline-flex;
   inline-size: fit-content;
+  max-inline-size: 100%;
   align-items: center;
   padding: var(--admin-space-1) var(--admin-space-2);
   border: 1px solid var(--admin-color-line-strong);
@@ -105,7 +126,7 @@
   background: var(--admin-color-surface-2);
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .admin-players-route__status[data-status="active"],
@@ -226,79 +247,13 @@
   }
 }
 
-@media (max-width: 900px) {
-  .admin-players-route__roster .admin-data-table__scroll {
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .admin-players-route__roster .admin-data-table__table,
-  .admin-players-route__roster .admin-data-table__table tbody {
+@container admin-data-table-reflow (max-width: 48rem) {
+  .admin-players-route__roster .admin-data-table__cell:is([data-column="displayName"], [data-column="actions"]) {
     display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
   }
 
-  .admin-players-route__roster .admin-data-table__table thead {
-    position: absolute;
-    overflow: hidden;
-    inline-size: 1px;
-    block-size: 1px;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .admin-players-route__roster .admin-data-table__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin-block-end: var(--admin-space-4);
-    padding: var(--admin-space-4);
-    border: 1px solid var(--admin-color-line);
-    border-block-start: 2px solid var(--admin-color-cyan);
-    background: var(--admin-color-surface-1);
-  }
-
-  .admin-players-route__roster .admin-data-table__cell {
-    max-inline-size: none;
-    padding: var(--admin-space-3) 0;
-    border-block-end: 1px solid var(--admin-color-line);
-    text-align: start;
-  }
-
-  .admin-players-route__roster .admin-data-table__cell[data-column="displayName"] {
-    padding-block-start: 0;
-  }
-
-  .admin-players-route__roster .admin-data-table__cell:not([data-column="displayName"]):not([data-column="actions"]) {
-    display: grid;
-    grid-template-columns: minmax(7.5rem, 0.5fr) minmax(0, 1fr);
-    align-items: center;
-    gap: var(--admin-space-3);
-  }
-
-  .admin-players-route__roster .admin-data-table__cell:not([data-column="displayName"]):not([data-column="actions"])::before {
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
-    font-size: var(--admin-text-xs);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .admin-players-route__roster .admin-data-table__cell[data-column="rosterLabel"]::before { content: "Roster"; }
-  .admin-players-route__roster .admin-data-table__cell[data-column="countryName"]::before { content: "Country"; }
-  .admin-players-route__roster .admin-data-table__cell[data-column="sessionStatus"]::before { content: "Presence"; }
-  .admin-players-route__roster .admin-data-table__cell[data-column="status"]::before { content: "Status"; }
-  .admin-players-route__roster .admin-data-table__cell[data-column="flagCount"]::before { content: "Flags"; }
-
-  .admin-players-route__roster .admin-data-table__cell[data-column="actions"] {
-    padding-block-end: 0;
-    border-block-end: 0;
-  }
-
-  .admin-players-route__player-copy {
-    inline-size: 100%;
+  .admin-players-route__roster .admin-data-table__cell:is([data-column="displayName"], [data-column="actions"]) .admin-data-table__reflow-label {
+    display: none;
   }
 }
 
@@ -332,20 +287,5 @@
 
   .admin-players-route__definition small {
     grid-column: 1;
-  }
-}
-
-@media (max-width: 420px) {
-  .admin-players-route__roster .admin-data-table__row {
-    padding: var(--admin-space-3);
-  }
-
-  .admin-players-route__roster .admin-data-table__cell:not([data-column="displayName"]):not([data-column="actions"]) {
-    grid-template-columns: minmax(6rem, 0.55fr) minmax(0, 1fr);
-  }
-
-  .admin-players-route__status,
-  .admin-players-route__presence {
-    white-space: normal;
   }
 }

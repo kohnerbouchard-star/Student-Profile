@@ -196,6 +196,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
 
   const table = AdminDataTable({
     caption: "Players in the current game",
+    reflow: true,
     rowKey: (player) => player.rowKey,
     columns: [
       {

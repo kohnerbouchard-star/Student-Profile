@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -15,7 +15,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC_ROOT = path.resolve(ROOT, process.env.ADMIN_V2_STATIC_ROOT || ".");
 const EVIDENCE = path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR || path.join(ROOT, "docs/operations/evidence/admin-ui-v2-players"));
 const RESULT = path.join(EVIDENCE, "admin-v2-players-browser-results.json");
-const RUNTIME_CONFIG = path.join(STATIC_ROOT, "runtime-config.env.js");
 const GAME = ADMIN_V2_FIXTURE_GAME_ID;
 const PLAYERS = `/games/${GAME}/players`;
 const DEVICE = "a0000000-0000-4000-8000-00000000000a";
@@ -24,14 +23,6 @@ const RAW = "SELECT * FROM private.players; SUPABASE_SERVICE_ROLE_KEY; service_r
 const checks = [];
 const screenshots = [];
 mkdirSync(EVIDENCE, { recursive: true });
-const priorRuntimeConfig = existsSync(RUNTIME_CONFIG) ? readFileSync(RUNTIME_CONFIG, "utf8") : null;
-writeFileSync(RUNTIME_CONFIG, `window.__ECONOVARIA_RUNTIME_CONFIG__ = Object.freeze({
-  environment: "development",
-  projectRef: "runtimefixture123456",
-  supabaseUrl: "https://runtimefixture123456.supabase.co",
-  supabasePublishableKey: "sb_${"publishable"}_runtime_fixture_1234567890"
-});
-`);
 
 function player(index) {
   const n = index + 1;
@@ -146,18 +137,87 @@ async function shot(page, name) {
   screenshots.push(path.relative(ROOT, file));
 }
 
+async function assertVisibleFocus(control) {
+  assert.equal(await control.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return element === document.activeElement && element.matches(":focus-visible")
+      && rect.left >= 0 && rect.right <= innerWidth + 1
+      && rect.top >= 0 && rect.bottom <= innerHeight + 1
+      && element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+  }), true, "Focused control is visible and unobstructed");
+}
+
+async function verifyResponsiveRoster(run, { reflowed, capture }) {
+  const { page, calls } = run;
+  await state(page, "ready");
+  const roster = page.locator(".admin-players-route__roster");
+  const rows = roster.locator("tbody tr");
+  const scroll = roster.locator(".admin-data-table__scroll");
+  const layout = await scroll.evaluate((element) => ({
+    documentWidth: document.documentElement.scrollWidth,
+    viewportWidth: document.documentElement.clientWidth,
+    tableWidth: element.clientWidth,
+    tableScrollWidth: element.scrollWidth,
+    rowDisplay: getComputedStyle(element.querySelector("tbody tr")).display,
+    headerClip: getComputedStyle(element.querySelector("thead")).clipPath,
+  }));
+  assert.equal(layout.documentWidth, layout.viewportWidth);
+  assert.equal(layout.tableScrollWidth, layout.tableWidth);
+  assert.equal(layout.rowDisplay, reflowed ? "grid" : "table-row");
+  assert.equal(layout.headerClip, "none");
+  assert.equal(await scroll.getAttribute("aria-label"), "Players in the current game");
+
+  await page.getByLabel("Session presence", { exact: true }).focus();
+  assert.match(await rows.first().innerText(), /김하늘/);
+  await page.keyboard.press("Tab");
+  await assertVisibleFocus(roster.getByRole("button", { name: "Sort by Player, ascending", exact: true }));
+  await page.keyboard.press("Enter");
+  await assertVisibleFocus(roster.getByRole("button", { name: "Sort by Player, descending", exact: true }));
+  assert.match(await rows.first().innerText(), /Alexandria/);
+  await capture?.("sort");
+  for (const label of ["Roster", "Country", "Presence", "Status", "Flags"]) {
+    await page.keyboard.press("Tab");
+    await assertVisibleFocus(roster.getByRole("button", { name: `Sort by ${label}, ascending`, exact: true }));
+  }
+
+  const view = rows.first().getByRole("button", { name: "View", exact: true });
+  await page.keyboard.press("Tab");
+  await assertVisibleFocus(view);
+  assert.equal(await view.evaluate((button) => {
+    const label = document.createRange();
+    label.selectNodeContents(button.lastChild);
+    return label.getClientRects().length;
+  }), 1, "View label stays on one line");
+  await page.keyboard.press("Enter");
+  const drawer = page.locator(".admin-players-drawer[data-open='true']");
+  await drawer.waitFor();
+  assert.match(await drawer.innerText(), /Alexandria/);
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  await assertVisibleFocus(view);
+  await capture?.("view");
+  assert.deepEqual(calls.map(({ method }) => method), ["GET"]);
+  await safeDom(page);
+  return layout;
+}
+
 async function responsive(browser, fixture) {
-  for (const viewport of [{ width: 1280, height: 720 }, { width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
-    const r = await runtime(browser, fixture, viewport.width <= 390 ? "many" : "ready", viewport);
+  const layouts = [];
+  for (const viewport of [
+    { width: 1440, height: 900 }, { width: 1024, height: 540 }, { width: 768, height: 1024 },
+    { width: 390, height: 844 }, { width: 320, height: 568 },
+  ]) {
+    const r = await runtime(browser, fixture, "many", viewport);
     try {
-      await state(r.page, "ready");
-      const overflow = await r.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 1, `horizontal overflow at ${viewport.width}px`);
-      await safeDom(r.page);
-      if (viewport.width === 1280 || viewport.width === 390) await shot(r.page, `ready-${viewport.width}`);
+      const layout = await verifyResponsiveRoster(r, {
+        reflowed: viewport.width < 1440,
+        capture: (section) => shot(r.page, `${section}-${viewport.width}x${viewport.height}`),
+      });
+      layouts.push({ viewport, ...layout });
     } finally { await r.context.close(); }
   }
-  checks.push("responsive-desktop-tablet-mobile");
+  checks.push("responsive-keyboard-sort-and-view");
+  return layouts;
 }
 
 async function cardinality(browser, fixture) {
@@ -243,16 +303,15 @@ async function lifecycle(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
+let layouts;
 try {
-  await responsive(browser, fixture);
+  layouts = await responsive(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
   await lifecycle(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
-  if (priorRuntimeConfig === null) unlinkSync(RUNTIME_CONFIG);
-  else writeFileSync(RUNTIME_CONFIG, priorRuntimeConfig);
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

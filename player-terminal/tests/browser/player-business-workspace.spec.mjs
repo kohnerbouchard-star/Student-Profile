@@ -33,7 +33,7 @@ const WORKSPACE_SECTIONS = Object.freeze([
   "activity",
 ]);
 
-async function mountWorkspace(page) {
+async function mountWorkspace(page, { averageUnitCost = 2.5 } = {}) {
   // The fixture server is rooted in player-terminal. Supply the deployment
   // configuration and real parent-directory initializer before host-runtime.
   await page.route("**/runtime-config.env.js", (route) => route.fulfill({
@@ -51,7 +51,7 @@ async function mountWorkspace(page) {
   }));
   await page.goto("/?preview=1#business");
   await expect(page.locator("#player-main-content .player-terminal-page")).toBeVisible();
-  await page.evaluate(async ({ keys }) => {
+  await page.evaluate(async ({ keys, averageUnitCost }) => {
     const [{ renderBusinessWorkspacePage }, { previewData }] = await Promise.all([
       import("/src/core/route-renderer.js"),
       import("/src/data/preview-data.js"),
@@ -228,7 +228,7 @@ async function mountWorkspace(page) {
         quantityOwned: 20,
         quantityReserved: 0,
         quantityAvailable: 20,
-        averageUnitCost: 2.5,
+        averageUnitCost,
         costCurrencyCode: "ECO",
         version: 3,
       }],
@@ -282,7 +282,7 @@ async function mountWorkspace(page) {
     fixture.dataset.testid = "phase12-business-workspace-fixture";
     fixture.innerHTML = renderBusinessWorkspacePage(data);
     document.body.append(fixture);
-  }, { keys });
+  }, { keys, averageUnitCost });
   return page.getByTestId("phase12-business-workspace-fixture");
 }
 
@@ -396,6 +396,14 @@ test("Phase 14 financial statements retain precision and accessible disclosure o
   expect(overflow.document).toBeLessThanOrEqual(1);
   expect(overflow.body).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
+});
+
+test("Stockroom labels and displays the recorded precision of average unit cost", async ({ page }) => {
+  const fixture = await mountWorkspace(page, { averageUnitCost: 0.0049 });
+  const item = fixture.locator(`[data-business-stockroom-item="${keys.item}"]`);
+  const amount = await page.evaluate(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(0.0049));
+  await expect(item.getByText("AVG UNIT COST", { exact: true })).toBeVisible();
+  await expect(item.getByText(`ECO ${amount}`, { exact: true })).toBeVisible();
 });
 
 test("Phase 12 seller controls expose bounded active intent and lock pending withdrawals", async ({ page }) => {

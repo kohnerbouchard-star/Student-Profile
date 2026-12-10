@@ -83,6 +83,75 @@ test("native World installer quote review and unchanged confirmation", async ({ 
   await page.evaluate(()=>window.quoteFixture.destroy());
 });
 
+test("served World quote details and confirmation fit the travel panel", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The exact viewport matrix runs once in Chromium.");
+  const origin = new URL(baseURL).origin;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (new URL(request.url()).origin !== origin || !["GET", "HEAD"].includes(request.method())) {
+      return route.abort("blockedbyclient");
+    }
+    return route.continue();
+  });
+  await page.addInitScript(() => {
+    window.ECONOVARIA_PLAYER_TERMINAL_CONFIG = {
+      usePreviewData: true,
+      simulatePreviewWrites: true,
+      preserveProductSurface: true,
+    };
+  });
+
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 1024, height: 540 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/?preview=1&layout=${viewport.width}#world`);
+    const destination = page.getByRole("combobox", { name: "Destination", exact: true });
+    await expect(destination).toBeEnabled();
+    await destination.selectOption("loc_northreach_capital_v1");
+    const calculate = page.getByRole("button", { name: "Calculate authoritative quote", exact: true });
+    if (viewport.width === 390) {
+      await calculate.click();
+    } else {
+      await calculate.focus();
+      await page.keyboard.press("Enter");
+    }
+
+    const quote = page.locator('[data-world-form="travelExecute"]');
+    await expect(quote).toContainText("ELD 1.25");
+    const confirm = quote.getByRole("button", { name: "Confirm travel", exact: true });
+    await expect(confirm).toBeEnabled();
+    const overflow = await quote.evaluate((form) => {
+      const panel = form.closest(".player-world-map-panel");
+      const facts = form.querySelector(".player-world-facts");
+      const guidance = form.querySelector("p[role=status]");
+      const text = document.createRange();
+      text.selectNodeContents(guidance);
+      return {
+        pane: panel.scrollWidth - panel.clientWidth,
+        quote: form.scrollWidth - form.clientWidth,
+        facts: facts.scrollWidth - facts.clientWidth,
+        guidance: Math.max(...Array.from(text.getClientRects(), line => line.right - panel.getBoundingClientRect().right)),
+      };
+    });
+    expect(overflow.pane).toBeLessThanOrEqual(1);
+    expect(overflow.quote).toBeLessThanOrEqual(1);
+    expect(overflow.facts).toBeLessThanOrEqual(1);
+    expect(overflow.guidance).toBeLessThanOrEqual(0);
+
+    await confirm.focus();
+    await expect(confirm).toBeFocused();
+    await expect.poll(() => confirm.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      return [rect.top + 3, rect.bottom - 3].every(y => button.contains(document.elementFromPoint(x, y)));
+    })).toBe(true);
+  }
+});
+
 test("native World residency reconciles a lost write by read without resubmitting", async ({ page }) => {
   await openWorldFixture(page);
   await page.evaluate(async () => {

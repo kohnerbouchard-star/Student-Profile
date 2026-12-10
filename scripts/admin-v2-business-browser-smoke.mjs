@@ -36,6 +36,7 @@ async function runtime(viewport,scenario) {
   const page=await context.newPage();
   const errors=[]; const requests=[]; let detailAttempts=0; let listAttempts=0;
   let releaseDetail; const detailGate=new Promise(resolve=>{releaseDetail=resolve;});
+  const firstDirectory = Promise.withResolvers();
   page.on("pageerror",error=>errors.push(error.message));
   await page.route(/\/(?:api\/admin|functions\/v1\/web-session-api\/proxy)\//,async route=>{
     const request=route.request(); const url=new URL(request.url());
@@ -52,6 +53,11 @@ async function runtime(viewport,scenario) {
     assert.ok(url.pathname.includes("/games/"+GAME+"/businesses"));
     const detail=url.pathname.endsWith("/"+KEY);
     if(detail) detailAttempts++; else listAttempts++;
+    if (!detail && scenario === "reentry" && listAttempts === 1) {
+      await firstDirectory.promise;
+      await route.fulfill({ json: { data: { businesses: [] } } });
+      return;
+    }
     if(detail&&scenario==="loading") await detailGate;
     if((scenario==="failed"&&!detail&&listAttempts===1)||(scenario==="retry"&&detail&&detailAttempts===1)||(scenario==="stale"&&!detail&&listAttempts>1)){
       await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({code:"UPSTREAM_UNAVAILABLE",message:"SELECT service_role POISON "+PRIVATE})});return;
@@ -61,7 +67,7 @@ async function runtime(viewport,scenario) {
     })});
   });
   await page.goto(fixture.origin+"/admin/v2.html?game="+GAME+"#business",{waitUntil:"domcontentloaded"});
-  return {context,page,errors,requests,releaseDetail};
+  return { context, page, errors, requests, releaseDetail, firstDirectory };
 }
 async function overflow(page) {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true,"page overflow");
@@ -71,6 +77,28 @@ async function privacy(page) {
   assert.doesNotMatch(text,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|POISON|service_role|owner_player_id|player_id/i);
 }
 try {
+  const returning = await runtime({ width: 1024, height: 540 }, "reentry");
+  try {
+    const { page, firstDirectory, requests, errors } = returning;
+    await page.locator('.admin-business-route[data-admin-v2-state="initial-loading"]').waitFor();
+    const path = `/functions/v1/web-session-api/proxy/games/${GAME}/businesses`;
+    if (!requests.length) await page.waitForRequest((request) => new URL(request.url()).pathname === path);
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Business Oversight", exact: true }).first().click();
+    const details = page.getByRole("button", { name: "Details", exact: true });
+    await details.waitFor();
+    firstDirectory.resolve();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await details.count(), 1);
+    assert.deepEqual(requests, Array(2).fill({ method: "GET", path }));
+    assert.deepEqual(errors, []);
+    checks.push({ viewport: 1024, scenario: "reentry", status: "pass" });
+  } finally {
+    returning.firstDirectory.resolve();
+    await returning.context.close();
+  }
+
   for(const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
     for(const scenario of ["ready","empty","emptySections","failed","retry","stale","loading","permission"]) {
       const {context,page,errors,requests,releaseDetail}=await runtime(viewport,scenario);
