@@ -128,3 +128,57 @@ test('active facility opens its own recorded repayment plan by keyboard without 
   await expect(amount).toHaveValue('1.23');
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
 });
+
+test('compact repayment review wraps long facility details and exposes the recorded installment and receipts', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const name = '정밀재고운용자금분할상환시설 ' + 'CrossClassroomWorkingCapitalRepaymentFacility'.repeat(3);
+  const loans = loansFixture();
+  const id = loans.activeLoans[0].id;
+  loans.activeLoans[0].name = name;
+  loans.lifecycle.facilities.items[0].currentProduct.name = name;
+  loans.lifecycle.payments.items[0].amount = '9999999999999999.97';
+  loans.lifecycle.payments.items[0].principalAmount = '9999999999999999.76';
+  loans.lifecycle.payments.items[0].interestAmount = '0.21';
+  await page.evaluate(async (value) => {
+    loansTest.models.loans = value;
+    await loansTest.terminal.refreshResources(['loans']);
+  }, loans);
+  await page.evaluate(() => document.fonts.ready);
+
+  const form = page.locator(`[data-loan-id="${id}"]`);
+  await form.locator('..').locator('summary').click();
+  await form.getByRole('spinbutton').fill('1.23');
+  const review = page.locator(`[data-loan-forecast-link="${id}"]`);
+  await review.focus();
+  await page.keyboard.press('Enter');
+  const plan = page.locator(`[data-loan-forecast="${id}"]`);
+  const summary = plan.locator('summary');
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText(name);
+  await expect(form.getByRole('spinbutton')).toHaveValue('1.23');
+  await expect(plan.getByText('NRC 2.00', { exact: true })).toBeVisible();
+  await expect.poll(() => plan.evaluate((panel) => {
+    const title = panel.querySelector('summary');
+    const installment = panel.querySelector('article');
+    const nav = document.querySelector('.player-terminal-mobile-nav')?.getBoundingClientRect();
+    const bottom = nav?.height ? nav.top : innerHeight;
+    const bounds = title.getBoundingClientRect();
+    return {
+      titleFits: title.scrollWidth <= title.clientWidth + 1,
+      titleIsVisible: bounds.top >= 0 && bounds.bottom < bottom,
+      installmentStartsInView: installment.getBoundingClientRect().top < bottom,
+    };
+  })).toEqual({ titleFits: true, titleIsVisible: true, installmentStartsInView: true });
+
+  const receipts = page.locator(`[data-player-loan-payment-history="${id}"]`);
+  await receipts.locator('summary').click();
+  await expect(receipts.getByText('NRC 9,999,999,999,999,999.97', { exact: true })).toBeVisible();
+  await expect(receipts.getByText('Reversed payment; not counted toward installment payments.')).toBeVisible();
+  expect(await receipts.evaluate((panel) => {
+    const title = panel.querySelector('summary');
+    const activeDetails = document.querySelector('.player-terminal-active-loan-head');
+    return title.scrollWidth <= title.clientWidth + 1 && panel.scrollWidth <= panel.clientWidth + 1 &&
+      activeDetails.scrollWidth <= activeDetails.clientWidth + 1;
+  })).toBe(true);
+  expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
+});

@@ -106,7 +106,7 @@ export function createPlayerTerminalActions({
       if (!summary) return;
       destination.open = true;
       summary.focus({ preventScroll: true });
-      summary.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      summary.scrollIntoView({ block: 'center', behavior: 'auto' });
       return;
     }
 
