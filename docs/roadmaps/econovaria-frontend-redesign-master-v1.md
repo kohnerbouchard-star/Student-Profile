@@ -25,18 +25,18 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | --- | --- |
 | Last reconciled | 10 December 2026, Asia/Seoul |
 | Main source | `c4caaef8150196cf58f1c044bfff34b9c06e4b64` (GitHub main and local checkout agree) |
-| Current task | FRD-001 source and runtime baseline implemented on the local FRD-000 candidate. |
-| Next exact task | FRD-002 — reconcile both installed route/action inventories; FRD-005 — qualify the local visual comparator in parallel |
+| Current task | FRD-002 installed-action inventory and FRD-005 comparison baseline implemented locally. FRD-003 and FRD-006 are in progress. |
+| Next exact task | FRD-003 — render and review separate Admin and Player reference compositions. FRD-006 — reconcile public contracts and dependency ownership in parallel. |
 | Next eligible sequence | FRD-001 → FRD-002/005 in parallel; then FRD-003/006, FRD-004 and shared foundations by dependencies |
-| Player state | 16 served routes and the whole-shell render boundary are mapped. Focused source and Chromium fixtures passed. FRD-002 inventory is next. |
-| Admin state | 18 served v2 routes and the active-controller render boundary are mapped. Chromium fixtures passed. FRD-002 inventory is next. |
+| Player state | 16 routes and global controls inventoried. Dashboard and Market fixture visual baselines captured. FRD-003 Player references underway. |
+| Admin state | 18 routes and global controls inventoried. Overview fixture visual baseline captured. FRD-003 Admin references underway. |
 | Cross-role state | Earlier connected and protected receipts remain scoped to the audited capabilities. FRD-300 remains planned. |
 | Active implementation owner/branch | Redesign integration on local `docs/econovaria-frontend-redesign-20261210`. Capability owners remain on their existing branches. |
 | Relevant existing owners | [#1114](https://github.com/kohnerbouchard-star/Student-Profile/pull/1114), [#1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118), and [#1119](https://github.com/kohnerbouchard-star/Student-Profile/pull/1119) remain open drafts on main. See the FRD-000 receipt for exact heads and retained work. |
-| Known evidence limit | Both pinned Chromium suites ran on synthetic data. Classroom device/version policy and fresh connected acceptance remain open. |
+| Known evidence limit | 35 Admin and 46 Player fixture cases passed. Nine pinned Chromium images matched on repeat. Native device, 200% enlargement and classroom browser support policy remain open. |
 | Production | The observed production ref is `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. The earlier release work remains under DEP-10. This redesign request authorizes no release dispatch. |
 | Decisions awaiting implementation evidence | Rendered references, actual classroom device/version policy, transport admission and durable Chronicle contract |
-| Files currently claimed | `docs/roadmaps/econovaria-frontend-redesign-master-v1.md`, `docs/roadmaps/econovaria-beta-completion-roadmap-v1.md`, `docs/prompts/econovaria-frontend-redesign-execution-v1.md`, and `docs/operations/evidence/frontend-redesign/` by the redesign integration owner |
+| Files currently claimed | Integration owner claims both roadmaps and FRD-006 evidence. FRD-003 Admin and Player owners claim separate reference directories under `docs/operations/evidence/frontend-redesign/frd-003/`. |
 
 ### Contents
 
@@ -370,6 +370,8 @@ Each route below is present at the source anchor. Its target description is an a
 
 ### 7.4 Action-level inventory format
 
+FRD-002 maps installed handlers and required actions in the [Player inventory](../operations/evidence/frontend-redesign/frd-002/player.md) and [Admin inventory](../operations/evidence/frontend-redesign/frd-002/admin.md). The FRD-006 matrix owns contract gaps and migration sequencing.
+
 For each route/action, record: `surface`, `route`, `role`, `viewpoint`, `navigation entry`, `action`, `read model/command`, `public reference`, `scope`, `supported capability`, `required states`, `responsive pattern`, `styling/controller owner`, `affected resources`, `dependencies`, `task ID` and `evidence`.
 
 Capability descriptions must distinguish source-supported, partially exposed, missing required contract and unverified runtime. These are descriptions of evidence, not extra task-status values. Never count a route as complete solely because its file exists or a fixture renders.
@@ -449,11 +451,11 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | --- | --- | --- | --- | --- |
 | [FRD-000](#frd-000) | Shared | Adopt the master and register the redesign | IMPLEMENTED_NOT_MERGED | Registered in Scope Intake with current source, PR and release evidence. [Adoption receipt](../operations/evidence/frontend-redesign/frd-000/adoption.md). |
 | [FRD-001](#frd-001) | Shared | Capture the real baseline and active work | IMPLEMENTED_NOT_MERGED | Separate served-source and Chromium fixture evidence. [Baseline](../operations/evidence/frontend-redesign/frd-001/baseline.md). |
-| [FRD-002](#frd-002) | Shared | Complete the route, action, state and role inventory | IN_PROGRESS | Review separate Player and Admin inventories against the installed handlers. |
-| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | PLANNED | Unassigned; see dependencies. |
+| [FRD-002](#frd-002) | Shared | Complete the route, action, state and role inventory | IMPLEMENTED_NOT_MERGED | Compared all 34 routes and global actions to mounted owners. [Player](../operations/evidence/frontend-redesign/frd-002/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-002/admin.md). |
+| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | IN_PROGRESS | Paired reference compositions claimed as disjoint Admin and Player work. Current baseline findings inform each surface. |
 | [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | PLANNED | Unassigned; see dependencies. |
-| [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IN_PROGRESS | Validate locked Chromium, source fixtures and repeatable screenshot comparison. |
-| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | PLANNED | Unassigned; see dependencies. |
+| [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IMPLEMENTED_NOT_MERGED | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). |
+| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | IN_PROGRESS | Reconcile action-level gaps, known capability owners, and compatible public-reference boundaries. |
 | [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | PLANNED | Unassigned; see dependencies. |
 | [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
 | [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
@@ -1879,7 +1881,7 @@ Frontend rollback restores a compatible prior UI; it does not reverse a committe
 | DEP-11 | Authorized update admission/public IDs/handover | FRD-021–023 | Qualify current publisher/session architecture; implement minimum missing contract. |
 | DEP-12 | Durable Chronicle/history/effect reads | FRD-033/034/306 | Reuse records; add scoped pagination/read support where absent. |
 | DEP-13 | Active Story delivery and presentation/choice metadata | FRD-030–035/306 | Explicit real delivery and owner mapping; no Campaign capability by implication. |
-| DEP-14 | Usable browser/visual execution environment | FRD-005/300/310/311/401 | Both pinned Chromium fixtures now run in approved local native execution. Broader product compatibility and staging remain open. |
+| DEP-14 | Usable browser/visual execution environment | FRD-005/300/310/311/401 | Pinned local Chromium fixtures and screenshot comparison usable. Classroom device/browser policy, native enlargement and device coverage await qualification. [FRD-005 evidence](../operations/evidence/frontend-redesign/frd-005/README.md). |
 
 Queue labels identify the saved audit execution list, not necessarily existing repository task IDs. FRD-000/006 must map them to current ledger IDs and active owners. A dependency is closed only by linked evidence, not by copying its label into this document.
 
