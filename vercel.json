@@ -9,6 +9,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "ci/cancel-superseded-pr-checks": false,
       "feat/player-messaging-friendship-v1": false,
       "main": false,
       "test/audit-phase15-disposable-qualification": false,
