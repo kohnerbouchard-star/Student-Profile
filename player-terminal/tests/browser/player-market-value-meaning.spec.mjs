@@ -133,6 +133,56 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
 
+async function checkOptionalCheckingControls(page, buy, accountKey, testInfo) {
+  const usingTouch = testInfo.project.use.hasTouch;
+  const funding = buy.locator("fieldset");
+  const dimensions = [];
+  for (const index of [2, 3]) {
+    const select = funding.getByRole("combobox", { name: `CHECKING ACCOUNT ${index}` });
+    await expect(select).toBeEnabled();
+    await expect(select).toHaveJSProperty("tagName", "SELECT");
+    await expect(select.locator("option:checked")).toHaveText("Optional");
+    await expect(select).toHaveValue("");
+    const bounds = await select.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const canvas = document.createElement("canvas").getContext("2d");
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const { x, width, height } = element.getBoundingClientRect();
+      const text = element.selectedOptions[0].text;
+      const textWidth = canvas.measureText(text).width + (parseFloat(style.letterSpacing) || 0) * text.length;
+      return {
+        x, width, height, viewportWidth: innerWidth, textWidth,
+        contentWidth: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        required: element.required,
+      };
+    });
+    expect(bounds.required).toBe(false);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(bounds.viewportWidth);
+    // Allow for the native dropdown indicator after the field padding.
+    expect(bounds.textWidth + 20).toBeLessThanOrEqual(bounds.contentWidth);
+    if (!usingTouch) {
+      await funding.locator(`[name="targetAmount${index - 1}"]`).focus();
+      await page.keyboard.press("Tab");
+      await expect(select).toBeFocused();
+    }
+    await select.selectOption(accountKey);
+    await expect(select).toHaveValue(accountKey);
+    await select.selectOption("");
+    if (!usingTouch) {
+      await page.keyboard.press("Tab");
+      await expect(funding.locator(`[name="targetAmount${index}"]`)).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(select).toBeFocused();
+    }
+    await expect(select).toHaveValue("");
+    dimensions.push(bounds);
+  }
+  await writeFile(testInfo.outputPath("market-optional-checking-layout.json"), JSON.stringify(dimensions));
+  await funding.screenshot({ path: testInfo.outputPath("market-optional-checking.png"), scale: "css" });
+}
+
 async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst = false } = {}) {
   const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
   const directory = { assets: [assets[1], shares], tickIndex: 42 };
@@ -273,6 +323,10 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
   await expect(submit).toBeDisabled();
   await allocation.fill("0.0357");
   await expect(submit).toBeEnabled();
+  if (!failFirst) {
+    await checkOptionalCheckingControls(page, buy, accountKey, testInfo);
+    await expect(submit).toBeEnabled();
+  }
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 }
 

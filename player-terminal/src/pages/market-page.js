@@ -192,9 +192,9 @@ export function renderMarketPage(data, ui, config) {
             <legend>FUNDING SPLIT · TARGET ${escapeHtml(listingCurrencyCode)}</legend>
             <label>CHECKING ACCOUNT 1<select class="player-terminal-control-field" name="sourceAccountKey1" required><option value="">Select Checking account</option>${buyAccountOptions}</select></label>
             <label>TARGET AMOUNT 1<input class="player-terminal-control-field" name="targetAmount1" type="number" inputmode="decimal" min="0.0001" step="0.0001" value="${escapeHtml(String(defaultTargetAmount))}" required /></label>
-            <label>CHECKING ACCOUNT 2<select class="player-terminal-control-field" name="sourceAccountKey2"><option value="">Optional second account</option>${checkingAccountOptions(checkingAccounts)}</select></label>
+            <label>CHECKING ACCOUNT 2<select class="player-terminal-control-field" name="sourceAccountKey2"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
             <label>TARGET AMOUNT 2<input class="player-terminal-control-field" name="targetAmount2" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
-            <label>CHECKING ACCOUNT 3<select class="player-terminal-control-field" name="sourceAccountKey3"><option value="">Optional third account</option>${checkingAccountOptions(checkingAccounts)}</select></label>
+            <label>CHECKING ACCOUNT 3<select class="player-terminal-control-field" name="sourceAccountKey3"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
             <label>TARGET AMOUNT 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
           </fieldset>
           <div class="player-terminal-order-review">
