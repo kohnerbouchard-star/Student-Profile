@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readBrowserSource as readFile } from "./lib/browser-module-source.mjs";
 import test from "node:test";
+import { createLoansController } from "../admin/v2/src/routes/loans/LoansController.js";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -102,4 +103,62 @@ test("Business Banking public rows preserve allowlists, validation and null hand
   const loan = (await request([application], "/loan-applications")).body.data.applications[0];
   assert.equal(loan.amount, "50.0000");
   assert.equal("private_id" in loan, false);
+});
+
+test("Loans re-entry restarts an interrupted first read and ignores its late result", async () => {
+  const gameId = "10000000-0000-4000-8000-000000000001";
+  const reads = [];
+  const unexpectedMutation = () => assert.fail("Re-entering Loans must be read-only");
+  let cancellations = 0;
+  const controller = createLoansController({
+    selectedGameId: gameId,
+    hasPermission: (permission) => permission === "economy.adjust",
+    api: {
+      readLoans(scope) {
+        assert.deepEqual(scope, { gameId });
+        const read = Promise.withResolvers();
+        reads.push(read);
+        return read.promise;
+      },
+      cancelLoansRequest() { cancellations += 1; },
+      reviewApplication: unexpectedMutation,
+      upsertProduct: unexpectedMutation,
+      restructureLoan: unexpectedMutation,
+      serviceLoans: unexpectedMutation,
+    },
+  });
+
+  const retiredLoad = controller.load();
+  const retiredVersion = controller.getState().requestVersion;
+  controller.deactivate();
+  assert.equal(cancellations, 2);
+  assert.equal(controller.getState().requestVersion, 0, "The shell uses zero to admit its next first load");
+
+  const returnedLoad = controller.load();
+  assert.ok(controller.getState().requestVersion > retiredVersion);
+  const snapshot = (loanCount) => ({
+    data: {
+      summary: { loanCount, openLoanCount: 0, delinquentCount: 0, defaultedCount: 0, paidCount: 0, pendingApplicationCount: 0, paymentCount: 0 },
+      loans: [], payments: [], applications: [], products: [], currencyTotals: [],
+    },
+  });
+  reads[1].resolve(snapshot(0));
+  await returnedLoad;
+  reads[0].resolve(snapshot(10));
+  await retiredLoad;
+  const confirmed = controller.getState();
+  assert.equal(confirmed.status, "empty");
+  assert.equal(confirmed.data.summary.loanCount, 0);
+
+  const refresh = controller.load();
+  assert.equal(controller.getState().status, "refreshing");
+  controller.deactivate();
+  const retained = controller.getState();
+  assert.equal(retained.status, "stale");
+  assert.strictEqual(retained.data, confirmed.data);
+  assert.equal(retained.updatedAt, confirmed.updatedAt);
+  reads[2].resolve(snapshot(20));
+  await refresh;
+  assert.strictEqual(controller.getState(), retained);
+  controller.destroy();
 });

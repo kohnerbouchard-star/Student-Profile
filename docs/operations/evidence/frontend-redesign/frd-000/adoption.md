@@ -53,3 +53,9 @@ The later 2026-12-10 check returned the same main `c4caaef8150196cf58f1c044bfff3
 | [#1124](https://github.com/kohnerbouchard-star/Student-Profile/pull/1124) | `83d71e12f80b8b2c0afde900a465ed3db38ebc09`, B6 Campaign audience, migration `20261210011414`. |
 
 The #1120 handoff records authorization for the frozen December application SHA `c4caaef8150196cf58f1c044bfff34b9c06e4b64` and holds publication for exact staging, recovery, independent review, migration compatibility and maintenance gates. That recorded scope excludes the later redesign. The main beta header still records the historical production hold. [Exact draft cutover handoff](https://github.com/kohnerbouchard-star/Student-Profile/blob/31cba3f050dfed3bf5bb9461629c82f428a67e5e/docs/operations/december-2026-production-cutover.md)
+
+## Integration owner refresh
+
+On 10 December 2026, GitHub main still resolved to `c4caaef8150196cf58f1c044bfff34b9c06e4b64` and the production branch still resolved to `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. #1118 remained at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`. #1122 moved to `e8f0229b05bea6ce5dd394ae6d03874942f5e8aa` and #1124 to `438ded8a80afa008a66625ede30b6d563bed1356`. Each moved through owner qualification scripts or manifests. Existing runtime source was identical across each pair of draft heads.
+
+The redesign carries #1122's original implementation `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190` as `644617355a3538d4aafa3202e13ec86dca506125`. Owner-specific qualification and hosted preview changes stay on the drafts. See the [Player requalification](../frd-014/player.md#integration-requalification) and [Admin Loans evidence](../frd-014/admin.md#loans-re-entry-implementation). #1124 stays with its existing Campaign owner.
