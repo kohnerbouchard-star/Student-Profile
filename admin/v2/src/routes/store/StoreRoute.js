@@ -27,6 +27,26 @@ function displayAmount(value, currencyCode) {
   const amount = Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
   return code ? `${amount} ${code}` : amount;
 }
+function receiptUsage(stats) {
+  const usage = stats.completedSystemUsage;
+  const count = stats.purchaseCount;
+  if (!usage || !usage.complete || count === null || stats.unitsSold === null) {
+    return createElement("span", { text: usage ? "System Store totals unavailable" : "System Store usage unavailable" });
+  }
+  if (count === 0) return createElement("span", { text: "No completed System Store purchases" });
+  return createElement("div", { className: "admin-store-route__usage", children: [
+    createElement("span", { text: `${displayNumber(count)} completed System Store ${count === 1 ? "purchase" : "purchases"}` }),
+    createElement("small", { text: `${displayNumber(stats.unitsSold)} units sold` }),
+    ...usage.currencyTotals.map(({ currencyCode, amountDecimal }) => {
+      const [whole, fraction] = amountDecimal?.split(".") ?? [];
+      const amount = whole === undefined ? "Amount unavailable" : `${BigInt(whole).toLocaleString("en-US")}.${fraction}`;
+      return createElement("small", { text: `${amount} ${currencyCode}` });
+    }),
+    usage.missingCurrencyCount > 0
+      ? createElement("small", { text: `Currency unavailable for ${displayNumber(usage.missingCurrencyCount)} ${usage.missingCurrencyCount === 1 ? "purchase" : "purchases"}` })
+      : null,
+  ] });
+}
 function mediaDescriptor(item) {
   try { return resolveStoreItemMedia({ itemKey: item.itemKey, name: item.name }); }
   catch (_error) { return resolveStoreItemMedia({ name: item.name }); }
@@ -73,6 +93,16 @@ function originLabel(item, descriptor) {
   if (descriptor.kind === "seeded") return "Included artwork · content-pack managed";
   if (descriptor.kind === "catalog") return "Catalog artwork · assigned automatically";
   return item.sourceType === "custom" ? "Custom item · branded placeholder" : "Store placeholder";
+}
+
+function revealControl(control) {
+  const { left, right, top, bottom } = control.getBoundingClientRect();
+  const scroller = control.closest(".admin-data-table__scroll")?.getBoundingClientRect();
+  const clipLeft = Math.max(0, scroller?.left ?? 0);
+  const clipRight = Math.min(globalThis.innerWidth, scroller?.right ?? globalThis.innerWidth);
+  if (left < clipLeft || right > clipRight || top < 0 || bottom > globalThis.innerHeight) {
+    control.scrollIntoView({ block: "center", inline: "nearest" });
+  }
 }
 
 function catalog({ model, filters, onFiltersChange, onEdit, onArchive, onRestore, onMove, onAdd }) {
@@ -162,10 +192,7 @@ function catalog({ model, filters, onFiltersChange, onEdit, onArchive, onRestore
       },
       {
         key: "purchaseStats", label: "Usage", align: "end", sortable: false,
-        render: (value, item) => createElement("div", { className: "admin-store-route__usage", children: [
-          createElement("span", { text: `${displayNumber(value.purchaseCount)} purchases` }),
-          createElement("small", { text: `${displayNumber(value.unitsSold)} sold · ${displayAmount(value.revenue, item.currencyCode)}` }),
-        ] }),
+        render: receiptUsage,
       },
       { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, item) => itemActions(item) },
     ],
@@ -265,7 +292,14 @@ export function StoreRoute({
         return true;
       },
     });
+    lifecycleDialog.element.classList.add("admin-store-lifecycle-dialog");
     return lifecycleDialog;
+  }
+  function openLifecycleReview(confirm, opener) {
+    void confirm.open(opener).then((accepted) => {
+      lifecycleTarget = null;
+      if (!accepted && opener.isConnected && opener.ownerDocument.activeElement === opener) revealControl(opener);
+    });
   }
   function archiveItem(item, opener) {
     lifecycleTarget = { action: "archive", item };
@@ -275,7 +309,7 @@ export function StoreRoute({
     confirm.setDetail("The item will be hidden and no longer purchasable. This is a reversible soft archive.");
     confirm.setConfirmLabel("Archive item");
     confirm.setTone("danger");
-    void confirm.open(opener).then(() => { lifecycleTarget = null; });
+    openLifecycleReview(confirm, opener);
   }
   function restoreItem(item, opener) {
     lifecycleTarget = { action: "restore", item };
@@ -285,7 +319,7 @@ export function StoreRoute({
     confirm.setDetail("The item will return as active and visible. Review its price and stock after restoration if needed.");
     confirm.setConfirmLabel("Restore item");
     confirm.setTone("success");
-    void confirm.open(opener).then(() => { lifecycleTarget = null; });
+    openLifecycleReview(confirm, opener);
   }
 
   const addButton = storeButton({ label: "Add Item", icon: "plus", action: "add", onClick: (event) => addItem(event.currentTarget) });
@@ -311,6 +345,14 @@ export function StoreRoute({
   });
   return {
     ...pageFrame,
+    focusEditedItem(itemKey) {
+      const row = itemKey ? route.querySelector(`[data-row-key="${CSS.escape(itemKey)}"]`) : null;
+      const target = row?.querySelector('[data-store-action="edit"]')
+        || route.querySelector('.admin-store-route__controls input[type="search"]')
+        || addButton;
+      target.focus();
+      revealControl(target);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

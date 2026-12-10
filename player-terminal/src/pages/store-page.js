@@ -1,4 +1,5 @@
-import { escapeHtml, formatCurrency } from "../core/format.js";
+import { escapeHtml } from "../core/format.js";
+import { formatStoreMoney } from "../features/store/store-money-display.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 import { isResourceReady, isResourceUnavailable } from "../api/resource-status.js";
@@ -48,10 +49,11 @@ function renderStoreOffer(item, offer, data) {
       : commerciallyAvailable
         ? "Funding unavailable"
         : "Unavailable";
-  const accessibleLabel = `${actionLabel} ${item.name} from ${offer.sellerName} at ${formatCurrency(offer.unitPrice, currencyCode)} per unit`;
+  const unitPrice = formatStoreMoney(offer.unitPrice, offer.currencyCode);
+  const accessibleLabel = `${actionLabel} ${item.name} from ${offer.sellerName} at ${unitPrice} per unit`;
   return `<div class="player-terminal-store-offer" role="listitem" data-player-store-offer-row="${escapeHtml(offer.offerKey)}">
     <div class="player-terminal-store-seller"><span class="is-${escapeHtml(offer.sellerKind)}">${escapeHtml(sellerKindLabel(offer.sellerKind))}</span><strong>${escapeHtml(offer.sellerName)}</strong><small>${escapeHtml(available)} available</small></div>
-    <div class="player-terminal-store-offer-action"><span><small>UNIT PRICE</small><strong>${escapeHtml(formatCurrency(offer.unitPrice, currencyCode))}</strong></span><button class="player-terminal-compact-button" type="button" data-player-purchase="${escapeHtml(item.id)}" data-player-store-offer="${escapeHtml(offer.offerKey)}" data-player-store-purchase-mode="${escapeHtml(purchaseMode)}" aria-label="${escapeHtml(accessibleLabel)}" ${purchasable ? "" : "disabled"}>${icon("cart")} ${actionLabel}</button></div>
+    <div class="player-terminal-store-offer-action"><span><small>UNIT PRICE</small><strong>${escapeHtml(unitPrice)}</strong></span><button class="player-terminal-compact-button" type="button" data-player-purchase="${escapeHtml(item.id)}" data-player-store-offer="${escapeHtml(offer.offerKey)}" data-player-store-purchase-mode="${escapeHtml(purchaseMode)}" aria-label="${escapeHtml(accessibleLabel)}" ${purchasable ? "" : "disabled"}>${icon("cart")} ${actionLabel}</button></div>
   </div>`;
 }
 
@@ -75,14 +77,14 @@ function renderStoreItem(item, data) {
     ? `${offerCurrencies.size} currencies · compare offers`
     : bestPrice === null || bestPrice === undefined
       ? "Unavailable"
-      : `From ${formatCurrency(bestPrice, comparableCurrency || currencyCode)}`;
+      : `From ${formatStoreMoney(bestPrice, comparableCurrency || currencyCode)}`;
   return `<article class="player-terminal-store-card${soldOut ? " is-sold-out" : ""}">
     <div class="player-terminal-store-image"><img src="${escapeHtml(media.src)}" alt="${escapeHtml(media.alt)}" width="160" height="160" loading="lazy" decoding="async" data-store-item-media="true" data-store-item-media-state="${escapeHtml(media.kind)}" /><span>${escapeHtml(item.category)}</span></div>
     <div class="player-terminal-store-copy"><small>TOTAL STOCK ${escapeHtml(item.totalAvailableQuantity ?? item.stock)} · ${escapeHtml(item.sellerCount ?? (soldOut ? 0 : 1))} SELLER${Number(item.sellerCount ?? 1) === 1 ? "" : "S"} · OWNED ${escapeHtml(owned ?? "UNAVAILABLE")}</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.description)}</p></div>
     <div class="player-terminal-store-summary"><span><small>${escapeHtml(summaryLabel)}</small><strong>${escapeHtml(summaryValue)}</strong></span><small>${escapeHtml(offerCount)} OFFER${offerCount === 1 ? "" : "S"}</small></div>
     ${offers.length
       ? `<div class="player-terminal-store-offer-list" role="list" aria-label="Offers for ${escapeHtml(item.name)}">${offers.map((offer) => renderStoreOffer(item, offer, data)).join("")}</div>`
-      : `<div class="player-terminal-store-footer"><strong>${escapeHtml(formatCurrency(item.price, currencyCode))}</strong><button class="player-terminal-compact-button" type="button" disabled>${icon("cart")} No active seller offer</button></div>`}
+      : `<div class="player-terminal-store-footer"><strong>${escapeHtml(formatStoreMoney(item.price, currencyCode))}</strong><button class="player-terminal-compact-button" type="button" disabled>${icon("cart")} No active seller offer</button></div>`}
   </article>`;
 }
 

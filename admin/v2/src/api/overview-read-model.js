@@ -1,3 +1,5 @@
+import { normalizeStorePurchaseStats } from "./store-purchase-stats.js";
+
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const IDENTIFIER_KEY_PATTERN = /^(?:id|uuid|.*Id|.*_id|owner.*|staff.*|playerId|gameId|contractId|storeItemId|ledgerEntryId)$/i;
 
@@ -314,7 +316,7 @@ function normalizeNotification(row) {
 
 function normalizeStoreItem(row) {
   if (!isRecord(row)) return null;
-  const purchaseStats = isRecord(row.purchaseStats) ? row.purchaseStats : {};
+  const { purchaseCount, unitsSold, revenue } = normalizeStorePurchaseStats(row.purchaseStats);
   return compactObject({
     key: safeText(firstDefined(row.key, row.itemKey), 160),
     name: safeText(firstDefined(row.name, row.title), 240),
@@ -329,11 +331,7 @@ function normalizeStoreItem(row) {
     visibility: safeText(row.visibility, 64),
     sourceType: safeText(firstDefined(row.sourceType, row.source_type), 64),
     sortOrder: safeNumber(row.sortOrder),
-    purchaseStats: compactObject({
-      purchaseCount: safeInteger(purchaseStats.purchaseCount),
-      unitsSold: safeInteger(purchaseStats.unitsSold),
-      revenue: safeNumber(purchaseStats.revenue),
-    }),
+    purchaseStats: { purchaseCount, unitsSold, revenue },
     createdAt: safeText(row.createdAt, 80),
     updatedAt: safeText(row.updatedAt, 80),
   });

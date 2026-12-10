@@ -71,6 +71,21 @@ export async function loadContracts(
 }
 
 
+function storeReceiptCents(value: unknown): bigint | null {
+  const match = typeof value === "string" && /^(\d{1,12})(?:\.(\d{1,2}))?$/u.exec(value);
+  return match ? BigInt(match[1] + (match[2] ?? "").padEnd(2, "0")) : null;
+}
+
+function formatStoreReceiptCents(cents: bigint): string {
+  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
+function legacyStoreRevenue(cents: bigint | null | undefined): number | null {
+  if (cents == null || cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const number = Number(cents) / 100;
+  return number.toFixed(2) === formatStoreReceiptCents(cents) ? number : null;
+}
+
 export async function loadStore(
   service: DbService,
   gameId: string,
@@ -81,61 +96,92 @@ export async function loadStore(
       .eq("game_session_id", gameId)
       .order("sort_order", { ascending: true }),
     service.from("store_purchases")
-      .select("store_item_id,quantity,final_total_price,status,created_at")
-      .eq("game_session_id", gameId),
+      .select("store_item_id,quantity,currency_code,amount_decimal:final_total_price::text", { count: "exact" })
+      .eq("game_session_id", gameId)
+      .eq("status", "COMPLETED"),
   ]);
   if (itemsResult.error || purchasesResult.error) {
     throw itemsResult.error || purchasesResult.error;
   }
 
+  const purchases = (purchasesResult.data || []) as DbRow[];
+  const complete = purchasesResult.count === purchases.length;
   const stats = new Map<string, {
     purchaseCount: number;
     unitsSold: number;
-    revenue: number;
+    missingCurrencyCount: number;
+    currencyTotals: Map<string, bigint | null>;
   }>();
-  for (const row of (purchasesResult.data || []) as DbRow[]) {
+  for (const row of complete ? purchases : []) {
     const key = String(row.store_item_id);
     const current = stats.get(key) || {
       purchaseCount: 0,
       unitsSold: 0,
-      revenue: 0,
+      missingCurrencyCount: 0,
+      currencyTotals: new Map<string, bigint | null>(),
     };
     current.purchaseCount += 1;
     current.unitsSold += number(row.quantity);
-    current.revenue += number(row.final_total_price);
+    if (typeof row.currency_code === "string" && /^[A-Z0-9_]{3,16}$/u.test(row.currency_code)) {
+      const amount = storeReceiptCents(row.amount_decimal);
+      const existing = current.currencyTotals.get(row.currency_code);
+      current.currencyTotals.set(
+        row.currency_code,
+        existing === null || amount === null ? null : (existing ?? 0n) + amount,
+      );
+    } else {
+      current.missingCurrencyCount += 1;
+    }
     stats.set(key, current);
   }
 
-  return ((itemsResult.data || []) as DbRow[]).map((row) => ({
-    id: row.id,
-    storeItemId: row.id,
-    itemUuid: row.id,
-    key: row.item_key,
-    itemKey: row.item_key,
-    name: row.name,
-    title: row.name,
-    description: row.description,
-    category: row.category,
-    price: number(row.price),
-    currencyCode: row.currency_code,
-    stockQuantity: row.stock_quantity,
-    stock: row.stock_quantity,
-    status: row.status,
-    visibility: row.visibility,
-    sortOrder: row.sort_order,
-    sourceType: ["physical_pack", "system"].includes(row.game_item?.source_kind)
-      ? "seeded"
-      : ["store_created", "admin_created"].includes(row.game_item?.source_kind)
-      ? "custom"
-      : undefined,
-    purchaseStats: stats.get(String(row.id)) || {
-      purchaseCount: 0,
-      unitsSold: 0,
-      revenue: 0,
-    },
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+  return ((itemsResult.data || []) as DbRow[]).map((row) => {
+    const usage = stats.get(String(row.id));
+    const currencyTotals = [...(usage?.currencyTotals.entries() ?? [])]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([currencyCode, cents]) => ({
+        currencyCode,
+        amountDecimal: cents === null ? null : formatStoreReceiptCents(cents),
+      }));
+    const singleCurrency = currencyTotals.length === 1 && !usage?.missingCurrencyCount
+      ? usage?.currencyTotals.values().next().value
+      : null;
+    return {
+      id: row.id,
+      storeItemId: row.id,
+      itemUuid: row.id,
+      key: row.item_key,
+      itemKey: row.item_key,
+      name: row.name,
+      title: row.name,
+      description: row.description,
+      category: row.category,
+      price: number(row.price),
+      currencyCode: row.currency_code,
+      stockQuantity: row.stock_quantity,
+      stock: row.stock_quantity,
+      status: row.status,
+      visibility: row.visibility,
+      sortOrder: row.sort_order,
+      sourceType: ["physical_pack", "system"].includes(row.game_item?.source_kind)
+        ? "seeded"
+        : ["store_created", "admin_created"].includes(row.game_item?.source_kind)
+        ? "custom"
+        : undefined,
+      purchaseStats: {
+        purchaseCount: complete ? usage?.purchaseCount ?? 0 : null,
+        unitsSold: complete ? usage?.unitsSold ?? 0 : null,
+        revenue: complete && !usage ? 0 : legacyStoreRevenue(singleCurrency),
+        completedSystemUsage: {
+          complete,
+          currencyTotals,
+          missingCurrencyCount: usage?.missingCurrencyCount ?? 0,
+        },
+      },
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  });
 }
 
 

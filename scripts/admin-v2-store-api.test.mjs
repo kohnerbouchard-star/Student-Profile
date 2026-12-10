@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { createAdminApiClient } from "../admin/v2/src/api/admin-api-client.js";
 import { createAdminBffTransport } from "../admin/v2/src/api/admin-bff-transport.js";
+import { normalizeOverviewReadModel } from "../admin/v2/src/api/overview-read-model.js";
 import { isAdminErrorEnvelope } from "../admin/v2/src/core/error-envelope.js";
 import { createStoreController } from "../admin/v2/src/routes/store/StoreController.js";
 
@@ -11,6 +12,20 @@ const ITEM_ID = "20000000-0000-4000-8000-000000000002";
 const DEVICE_ID = "30000000-0000-4000-8000-000000000003";
 const CSRF_TOKEN = "C".repeat(43);
 const IDEMPOTENCY_KEY = "admin-v2-store-create-0001";
+
+test("Overview keeps unknown Store counts and amounts distinct from reported zero", () => {
+  const storeItems = [
+    { purchaseStats: { purchaseCount: 12, unitsSold: 15, revenue: 675, completedSystemUsage: { complete: false } } },
+    { purchaseStats: { purchaseCount: false, unitsSold: [], revenue: " " } },
+    { purchaseStats: { purchaseCount: 0, unitsSold: 0, revenue: "0.00", completedSystemUsage: { complete: true } } },
+  ];
+  const overview = normalizeOverviewReadModel({ store: { status: "fulfilled", value: { data: { storeItems } } } });
+  assert.deepEqual(overview.storeItems.map((item) => item.purchaseStats), [
+    { purchaseCount: null, unitsSold: null, revenue: null },
+    { purchaseCount: null, unitsSold: null, revenue: null },
+    { purchaseCount: 0, unitsSold: 0, revenue: 0 },
+  ]);
+});
 
 function jsonResponse(payload, init = {}) {
   return new Response(JSON.stringify(payload), {

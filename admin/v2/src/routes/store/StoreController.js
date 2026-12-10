@@ -5,6 +5,7 @@ import {
   rejectAdminDataLoad,
   resolveAdminDataLoad,
 } from "../../core/data-state.js";
+import { normalizeStorePurchaseStats } from "../../api/store-purchase-stats.js";
 import { createAdminErrorEnvelope, isAdminErrorEnvelope, normalizeAdminError } from "../../core/error-envelope.js";
 import { StoreRoute } from "./StoreRoute.js";
 
@@ -46,10 +47,6 @@ function itemArray(result) {
   }
   return null;
 }
-function normalizePurchaseStats(row) {
-  const source = isRecord(row?.purchaseStats) ? row.purchaseStats : {};
-  return Object.freeze({ purchaseCount: safeInteger(source.purchaseCount), unitsSold: safeInteger(source.unitsSold), revenue: safeNumber(source.revenue) });
-}
 function normalizeStoreItem(row, index) {
   if (!isRecord(row)) return null;
   const itemKey = safeItemKey(row);
@@ -71,7 +68,7 @@ function normalizeStoreItem(row, index) {
     visibility: STORE_VISIBILITIES.has(visibilityValue) ? visibilityValue : "",
     sourceType: STORE_SOURCE_TYPES.has(sourceTypeValue) ? sourceTypeValue : "",
     sortOrder: Number.isSafeInteger(Number(row.sortOrder)) ? Number(row.sortOrder) : 0,
-    purchaseStats: normalizePurchaseStats(row),
+    purchaseStats: normalizeStorePurchaseStats(row.purchaseStats),
     createdAt: safeText(row.createdAt, 80),
     updatedAt: safeText(row.updatedAt, 80),
   });
@@ -129,6 +126,7 @@ export function createStoreController({
   let mutationSequence = 0;
   let destroyed = false;
   let currentView = null;
+  let editedItemToFocus = null;
   const pendingIdempotency = new Map();
   const activeMutations = new Set();
   const refreshTimers = new Set();
@@ -256,11 +254,26 @@ export function createStoreController({
   function render() {
     if (destroyed) throw new Error("Store controller has been destroyed.");
     currentView?.destroy?.();
-    currentView = StoreRoute({
+    const view = StoreRoute({
       state, filters, onFiltersChange: updateFilters, onRefresh: load,
-      onCreate: createItem, onEdit: updateItem, onArchive: archiveItem, onRestore: restoreItem, onMove: moveItem,
+      onCreate: createItem,
+      async onEdit(item, input) {
+        const result = await updateItem(item, input);
+        if (result.ok && currentView === view && view.element.isConnected) editedItemToFocus = item.itemKey || "";
+        return result;
+      },
+      onArchive: archiveItem, onRestore: restoreItem, onMove: moveItem,
     });
-    return currentView;
+    currentView = view;
+    if (editedItemToFocus !== null && ![ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) {
+      queueMicrotask(() => {
+        if (view !== currentView || !view.element.isConnected || editedItemToFocus === null) return;
+        const document = view.element.ownerDocument;
+        if (document.activeElement === document.body) view.focusEditedItem(editedItemToFocus);
+        editedItemToFocus = null;
+      });
+    }
+    return view;
   }
   function cancelReadForDeactivation() {
     if (api.cancelStoreRequest?.() !== true) return;
@@ -275,10 +288,10 @@ export function createStoreController({
   }
   return Object.freeze({
     getState: () => state, getFilters: () => filters, load, createItem, updateItem, archiveItem, restoreItem, moveItem, render,
-    deactivate() { cancelReadForDeactivation(); currentView?.destroy?.(); currentView = null; },
+    deactivate() { editedItemToFocus = null; cancelReadForDeactivation(); currentView?.destroy?.(); currentView = null; },
     destroy() {
       if (destroyed) return;
-      destroyed = true; requestVersion += 1; api.cancelStoreRequest?.();
+      destroyed = true; editedItemToFocus = null; requestVersion += 1; api.cancelStoreRequest?.();
       refreshTimers.forEach((timer) => globalThis.clearTimeout(timer)); refreshTimers.clear();
       currentView?.destroy?.(); currentView = null; pendingIdempotency.clear(); activeMutations.clear();
     },

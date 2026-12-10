@@ -148,6 +148,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
   const runId = randomUUID();
   const context = await browser.newContext({
     viewport,
+    hasTouch: viewport.width === 320,
     colorScheme: "dark",
     reducedMotion: "reduce",
   });
@@ -404,6 +405,169 @@ async function fillValidCreateForm(dialog, name) {
   await dialog.getByLabel("Currency", { exact: false }).selectOption("NRC");
   await dialog.getByLabel("Available quantity", { exact: false }).fill("12");
   await dialog.getByLabel("Display order", { exact: false }).fill("40");
+}
+
+const COMPACT_REVIEW = [{ width: 320, height: 568 }, { width: 1024, height: 540 }];
+const REVIEW_ROW = "classroom-transit-pass";
+const LONG_REVIEW_NAME = "교실 장비 ".padEnd(98, "InternationalClassroomTransitPass");
+
+async function dialogMetrics(dialog) {
+  return dialog.evaluate(async (panel) => {
+    await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+    const bounds = (node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return { left, right, top, bottom, client: node.clientWidth, scroll: node.scrollWidth };
+    };
+    const body = panel.querySelector(".admin-dialog__body");
+    const message = body.querySelector(".admin-confirm-dialog__message");
+    const text = document.createRange();
+    if (message) text.selectNodeContents(message);
+    const actions = [...panel.querySelectorAll(".admin-dialog__footer button")];
+    return {
+      panel: bounds(panel), body: bounds(body),
+      actions: actions.map(bounds),
+      buttonsReachable: actions.every((button) => {
+        const { left, right, top, bottom } = button.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+          && button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      }),
+      messageRight: message ? Math.max(...[...text.getClientRects()].map((rect) => rect.right)) : null,
+      messageLeft: message ? Math.min(...[...text.getClientRects()].map((rect) => rect.left)) : null,
+    };
+  });
+}
+
+function observeFocus(locator) {
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const clip = element.closest(".admin-dialog__body")?.getBoundingClientRect()
+      || { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      focused: document.activeElement === element,
+      visible: element.contains(hit) && rect.top >= Math.max(0, clip.top) - 1 && rect.bottom <= Math.min(innerHeight, clip.bottom) + 1
+        && rect.left >= Math.max(0, clip.left) - 1 && rect.right <= Math.min(innerWidth, clip.right) + 1,
+      y: [rect.top, rect.bottom], clip: [clip.top, clip.bottom],
+    };
+  });
+}
+
+async function compactStoreReview(browser, fixture, viewport) {
+  const release = Promise.withResolvers();
+  const patchStarted = Promise.withResolvers();
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+    async configureContext(context) {
+      await context.route((url) => url.pathname.startsWith(`/functions/v1/web-session-api/proxy${STORE_PATH}/`), async (route) => {
+        if (route.request().method() === "PATCH") {
+          patchStarted.resolve();
+          await release.promise;
+        }
+        return route.continue();
+      });
+    },
+  });
+  const { page, runId } = runtime;
+  const label = `${viewport.width}x${viewport.height}`;
+  const mutationRequests = () => storeRequests(fixture, runId).filter(({ method }) => method !== "GET");
+  try {
+    await waitForReady(page);
+    const row = page.locator(`.admin-data-table__row[data-row-key="${REVIEW_ROW}"]`);
+    const edit = row.getByRole("button", { name: "Edit", exact: true });
+    if (viewport.width === 320) await edit.tap();
+    else await edit.click();
+    const dialog = page.getByRole("dialog", { name: "Edit Store item", exact: true });
+    await dialog.waitFor();
+    const name = dialog.getByLabel("Item name");
+    const stock = dialog.getByLabel("Available quantity");
+    const save = dialog.getByRole("button", { name: "Save changes", exact: true });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    const originalName = await name.inputValue();
+    assert.match(originalName, /교실 지역 간 협력 연구/);
+    assert.equal(await stock.inputValue(), "3");
+    const editor = await dialogMetrics(dialog);
+    const initial = await observeFocus(name);
+    assert.ok(initial.focused && initial.visible, `${label} Item name focus ${JSON.stringify(initial)}`);
+    assert.ok(editor.body.scroll <= editor.body.client + 1 && editor.buttonsReachable, label);
+    await capture(page, "compact-item-open", viewport);
+    await stock.fill("-1");
+    await save.press("Enter");
+    const validation = dialog.locator(".admin-validation-summary");
+    await validation.waitFor();
+    const invalid = await observeFocus(validation);
+    assert.ok(invalid.focused && invalid.visible, `${label} validation focus ${JSON.stringify(invalid)}`);
+    await validation.getByRole("button", { name: /Available quantity/ }).press("Enter");
+    const fieldReturn = await observeFocus(stock);
+    assert.ok(fieldReturn.focused && fieldReturn.visible, label);
+    assert.equal(mutationRequests().length, 0, label);
+    await cancel.press("Enter");
+    const discard = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+    await discard.getByRole("button", { name: "Discard changes", exact: true }).press("Enter");
+    await discard.waitFor({ state: "hidden" });
+    await dialog.waitFor({ state: "hidden" });
+    const discardReturn = await observeFocus(edit);
+    assert.ok(discardReturn.focused && discardReturn.visible, label);
+    assert.equal(mutationRequests().length, 0, label);
+
+    const search = page.getByRole("searchbox", { name: "Search Store items" });
+    const filtered = viewport.width === 1024;
+    if (filtered) await search.fill(originalName);
+    await edit.press("Enter");
+    assert.equal(await stock.inputValue(), "3", label);
+    await name.fill(LONG_REVIEW_NAME);
+    await dialog.getByLabel("Category", { exact: false }).fill("services");
+    await stock.fill("4");
+    if (viewport.width === 320) await save.tap();
+    else await save.press("Enter");
+    await patchStarted.promise;
+    const pending = { stock: await stock.isDisabled(), cancel: await cancel.isDisabled(),
+      submit: await dialog.getByRole("button", { name: "Saving…", exact: true }).isDisabled() };
+    assert.deepEqual(pending, { stock: true, cancel: true, submit: true }, label);
+    release.resolve();
+    await dialog.waitFor({ state: "hidden" });
+    await waitUntil(() => storeRequests(fixture, runId, "GET").length === 2, "authoritative catalog readback");
+    await waitForReady(page);
+    if (!filtered) await row.getByText(LONG_REVIEW_NAME, { exact: true }).waitFor();
+    const committedFocus = await observeFocus(filtered ? search : edit);
+    assert.ok(committedFocus.focused && committedFocus.visible, `${label} committed focus ${JSON.stringify(committedFocus)}`);
+    if (filtered) {
+      assert.equal(await search.inputValue(), originalName, label);
+      assert.equal(await row.count(), 0, label);
+      await search.fill("");
+    }
+    await row.getByText(LONG_REVIEW_NAME, { exact: true }).waitFor();
+    const mutation = mutationRequests();
+    assert.equal(mutation.length, 1, label);
+    assertMutationBoundary(mutation[0], "PATCH", label);
+    assertSameOriginBffRequests(fixture, runId, label);
+    assert.deepEqual(storeRequests(fixture, runId).map(({ method }) => method), ["GET", "PATCH", "GET"], label);
+    const archive = row.getByRole("button", { name: "Archive", exact: true });
+    if (viewport.width === 320) await archive.tap();
+    else await archive.press("Enter");
+    const confirmation = page.getByRole("alertdialog", { name: "Archive Store item", exact: true });
+    await confirmation.waitFor();
+    const archiveDialog = await dialogMetrics(confirmation);
+    assert.ok(archiveDialog.body.scroll <= archiveDialog.body.client + 1, label);
+    assert.ok(archiveDialog.messageLeft >= archiveDialog.body.left && archiveDialog.messageRight <= archiveDialog.body.right, label);
+    assert.equal(archiveDialog.buttonsReachable, true, label);
+    const archiveCancel = confirmation.getByRole("button", { name: "Cancel", exact: true });
+    assert.equal(await archiveCancel.evaluate((node) => node === document.activeElement), true, label);
+    await capture(page, "compact-archive-review", viewport);
+    await page.keyboard.press("Escape");
+    await confirmation.waitFor({ state: "hidden" });
+    const archiveReturn = await observeFocus(archive);
+    assert.ok(archiveReturn.focused && archiveReturn.visible, `${label} Archive return ${JSON.stringify(archiveReturn)}`);
+    assert.equal(mutationRequests().length, 1, label);
+    await assertNoPrivateIdsOrRawDetails(page, label);
+    await assertNoHorizontalOverflow(page, label);
+    await assertCleanRuntime(runtime, label);
+    return {
+      label, editor, initial, invalid, fieldReturn, discardReturn, pending,
+      committedFocus, destination: filtered ? "Store search" : "Edited item", archiveDialog, archiveReturn, requests: storeRequests(fixture, runId).map(({ method }) => method),
+    };
+  } finally {
+    release.resolve();
+    await runtime.close();
+  }
 }
 
 async function runCheck(name, task) {
@@ -693,6 +857,10 @@ try {
       await runtime.close();
     }
   });
+
+  for (const viewport of COMPACT_REVIEW) {
+    await runCheck(`compact-item-review-${viewport.width}x${viewport.height}`, () => compactStoreReview(browser, fixture, viewport));
+  }
 
   await runCheck("edit-and-archive", async () => {
     const runtime = await createRuntime(browser, fixture, "ready");

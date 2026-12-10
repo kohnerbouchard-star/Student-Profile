@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1695,
+    "sourceFiles": 1698,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 87,
+    "persistenceOutsideInfrastructure": 88,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 211,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -774,6 +774,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/settingsMutationNormalization.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/storeUsage.test.ts",
         "layer": "outside-domain"
       },
       {
@@ -2459,6 +2463,12 @@
         "file": "backend/supabase/functions/admin-api/gameProvisioningOperations.test.ts",
         "markers": [
           "legacy"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/gameResourceReadModels.ts",
+        "markers": [
+          "legacystorerevenue"
         ]
       },
       {

@@ -1,5 +1,7 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
-import { escapeHtml, formatCurrency, formatPercent } from "../core/format.js";
+import { formatStoreMoney } from "../features/store/store-money-display.js";
+import { formatPlayerUtcDateTime } from "../core/date-time.js";
+import { escapeHtml, formatPercent } from "../core/format.js";
 import { icon } from "./icons.js";
 import { renderStatusPill } from "./ui.js";
 
@@ -15,6 +17,13 @@ function quoteExpiry(value) {
 
 function exactStoreAmount(currencyCode, value) {
   return `${escapeHtml(currencyCode || "—")} ${escapeHtml(typeof value === "string" ? value : "—")}`;
+}
+
+function storeCompletion(value) {
+  const label = formatPlayerUtcDateTime(value, { seconds: true });
+  return label
+    ? `<time datetime="${escapeHtml(value)}" title="${escapeHtml(value)}">${escapeHtml(label)}</time>`
+    : "Time unavailable";
 }
 
 function renderStoreFundingLines(lines, kind) {
@@ -69,12 +78,14 @@ function renderStorePurchaseModal(modal) {
   const stage = modal.stage || "select";
   const quote = modal.quote || {};
   const receipt = modal.receipt || {};
-  const currencyCode = quote.buyerCurrencyCode || quote.currencyCode || receipt.currencyCode || offer.currencyCode || modal.currencyCode || "ECO";
   const sellerName = offer.sellerName || (modal.purchaseMode === "business_offer" ? "Player Business" : "Econovaria Store");
   const sellerKind = offer.sellerKind === "business" ? "Business seller" : offer.sellerKind === "npc" ? "NPC seller" : "Seeded Store";
 
   if (stage === "receipt") {
-    const total = receipt.totalPrice ?? receipt.finalTotalPrice ?? quote.finalTotalPrice ?? 0;
+    const unitPrice = receipt.unitPrice ?? receipt.finalUnitPrice;
+    const total = receipt.fundingReceipt?.targetCurrencyCode === receipt.currencyCode
+      ? receipt.fundingReceipt?.targetAmount ?? receipt.totalPrice ?? receipt.finalTotalPrice
+      : receipt.totalPrice ?? receipt.finalTotalPrice;
     const remainingSellerQuantity = Number.isSafeInteger(receipt.remainingListedQuantity)
       ? receipt.remainingListedQuantity
       : receipt.remainingSellerQuantity;
@@ -103,9 +114,10 @@ function renderStorePurchaseModal(modal) {
           <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill(statusLabel, statusTone)}<p id="storePurchaseModalSummary">${escapeHtml(receiptDetail)}</p></div>
           <dl class="player-terminal-connector-meta">
             <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
-            <div><dt>QUANTITY</dt><dd>${escapeHtml(receipt.quantity || quote.quantity || modal.quantity || 1)}</dd></div>
-            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatCurrency(receipt.unitPrice ?? quote.finalUnitPrice ?? 0, currencyCode))}</dd></div>
-            <div><dt>TOTAL PAID</dt><dd>${escapeHtml(formatCurrency(total, currencyCode))}</dd></div>
+            <div><dt>QUANTITY</dt><dd>${escapeHtml(receipt.quantity ?? "Unavailable")}</dd></div>
+            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(unitPrice, receipt.currencyCode))}</dd></div>
+            <div><dt>TOTAL PAID</dt><dd>${escapeHtml(formatStoreMoney(total, receipt.currencyCode))}</dd></div>
+            <div><dt>COMPLETED</dt><dd>${storeCompletion(receipt.completedAt)}</dd></div>
             <div><dt>RECEIPT KEY</dt><dd><code>${escapeHtml(receipt.receiptKey || "Recorded")}</code></dd></div>
             <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(receipt.quoteKey || quote.quoteKey || "—")}</code></dd></div>
             ${receipt.offerKey ? `<div><dt>OFFER KEY</dt><dd><code>${escapeHtml(receipt.offerKey)}</code></dd></div>` : ""}
@@ -121,6 +133,10 @@ function renderStorePurchaseModal(modal) {
 
   if (stage === "review") {
     const processing = modal.processing === true;
+    const currencyCode = quote.currencyCode;
+    const total = quote.fundingQuote?.targetCurrencyCode === currencyCode
+      ? quote.fundingQuote?.targetAmount ?? quote.totalPrice ?? quote.finalTotalPrice
+      : quote.totalPrice ?? quote.finalTotalPrice;
     return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${processing ? "true" : "false"}" ${processing ? 'tabindex="-1"' : ""}>
         <header class="player-terminal-modal-head"><div><small>AUTHORITATIVE QUOTE</small><h3 id="storePurchaseModalTitle">Review ${escapeHtml(item.name || "purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close" ${processing ? "disabled" : ""}>${icon("close")}</button></header>
@@ -132,8 +148,8 @@ function renderStorePurchaseModal(modal) {
             <div><dt>QUANTITY</dt><dd>${escapeHtml(quote.quantity || modal.quantity || 1)}</dd></div>
             ${Number.isSafeInteger(quote.availableQuantityAtQuote) ? `<div><dt>SELLER STOCK AT QUOTE</dt><dd>${escapeHtml(quote.availableQuantityAtQuote)}</dd></div>` : ""}
             ${Number.isSafeInteger(quote.offerVersion) ? `<div><dt>OFFER VERSION</dt><dd>${escapeHtml(quote.offerVersion)}</dd></div>` : ""}
-            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatCurrency(quote.unitPrice ?? quote.finalUnitPrice, currencyCode))}</dd></div>
-            <div><dt>FINAL TOTAL</dt><dd>${escapeHtml(formatCurrency(quote.totalPrice ?? quote.finalTotalPrice, currencyCode))}</dd></div>
+            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(quote.unitPrice ?? quote.finalUnitPrice, currencyCode))}</dd></div>
+            <div><dt>FINAL TOTAL</dt><dd>${escapeHtml(formatStoreMoney(total, currencyCode))}</dd></div>
             <div><dt>QUOTE EXPIRES</dt><dd>${escapeHtml(quoteExpiry(quote.expiresAt))}</dd></div>
             <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(quote.quoteKey || "—")}</code></dd></div>
           </dl>
@@ -153,7 +169,7 @@ function renderStorePurchaseModal(modal) {
         <dl class="player-terminal-connector-meta">
           <div><dt>CATALOG ITEM</dt><dd>${escapeHtml(item.name || "Store item")}</dd></div>
           <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
-          <div><dt>SELECTED UNIT PRICE</dt><dd>${escapeHtml(formatCurrency(offer.unitPrice ?? item.price, currencyCode))}</dd></div>
+          <div><dt>SELECTED UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(offer.unitPrice, offer.currencyCode))}</dd></div>
           <div><dt>SELLER STOCK</dt><dd>${escapeHtml(offer.availableQuantity ?? item.stock ?? "Unavailable")}</dd></div>
           <div><dt>OWNED</dt><dd>${escapeHtml(item.owned ?? 0)}</dd></div>
         </dl>

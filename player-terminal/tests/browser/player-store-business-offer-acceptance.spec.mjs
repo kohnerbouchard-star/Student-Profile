@@ -5,6 +5,9 @@ const BUSINESS_QUOTE_KEY = "quote_22222222222222222222222222222222";
 const BUSINESS_RECEIPT_KEY = "spr_22222222222222222222222222222222";
 const BUSINESS_NAME = "Crescent Dynamics";
 const NPC_OFFER_KEY = "sof_33333333333333333333333333333333";
+const RECEIPT_COMPLETED_AT = "2026-11-01T05:30:00.123Z";
+
+test.use({ locale: "en-US", timezoneId: "America/Los_Angeles" });
 
 async function configureWritablePreview(page) {
   await page.addInitScript(() => {
@@ -506,6 +509,7 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
   dialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(dialog).toContainText("PURCHASE RECEIPT");
   await expect(dialog).toContainText("Crescent Exchange");
+  await expect(dialog).toContainText("UNIT PRICEELD 2,200");
   await expect(dialog).toContainText("SELLER STOCK LEFT1");
   await expect(dialog).toContainText(NPC_OFFER_KEY);
   await expect(dialog).toContainText(`itx_${"1".repeat(32)}`);
@@ -516,6 +520,67 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
     payload: { quoteKey: `quote_${"1".repeat(32)}` },
   });
   await expect(npcRow).toContainText("1 available");
+});
+
+test("Store preserves the quoted fractional unit, settled currency and received completion time", async ({ page, isMobile }, testInfo) => {
+  const viewport = isMobile ? { width: 320, height: 568 } : { width: 1024, height: 540 };
+  await page.setViewportSize(viewport);
+  await openStore(page);
+  await page.evaluate(async ({ offerKey, completedAt }) => {
+    const { PreviewTransport } = await import("/src/api/preview-transport.js");
+    const request = PreviewTransport.prototype.request;
+    let fixtureApplied = false;
+    globalThis.storeReceiptCalls = [];
+    PreviewTransport.prototype.request = async function receiptFixture(context) {
+      if (context.endpointKey === "store" && !fixtureApplied) {
+        const item = this.storeData.items.find((row) => row.offers.some((offer) => offer.offerKey === offerKey));
+        const offer = item.offers.find((row) => row.offerKey === offerKey);
+        Object.assign(offer, { unitPrice: 0.0025, availableQuantity: 6 });
+        Object.assign(item, { bestUnitPrice: 0.0025, bestOfferKey: offerKey, stock: 16, totalAvailableQuantity: 16 });
+        fixtureApplied = true;
+      }
+      const result = await request.call(this, context);
+      if (["storeOfferQuote", "storeOfferPurchase", "storeOfferReceipt"].includes(context.endpointKey)) {
+        globalThis.storeReceiptCalls.push({ endpoint: context.endpointKey, payload: context.payload });
+      }
+      if (context.endpointKey === "storeOfferPurchase" || context.endpointKey === "storeOfferReceipt") {
+        result.receipt.completedAt = completedAt;
+      }
+      return result;
+    };
+    await globalThis.Econovaria.playerTerminal.refreshResources(["store"]);
+  }, { offerKey: BUSINESS_OFFER_KEY, completedAt: RECEIPT_COMPLETED_AT });
+
+  const offer = page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`);
+  await expect(offer).toHaveAccessibleName(/ELD 0\.0025 per unit/u);
+  await offer.click();
+  await page.locator("[data-player-store-quantity]").fill("4");
+  await page.locator("[data-player-store-funding-account]").first().selectOption(`bac_${"2".repeat(32)}`);
+  await page.locator("[data-player-store-review]").click();
+
+  const review = page.getByRole("dialog", { name: "Review Market Lens" });
+  await expect(review).toContainText("UNIT PRICEELD 0.0025");
+  await expect(review).toContainText("FINAL TOTALELD 0.01");
+  await review.getByRole("button", { name: "Confirm purchase" }).click();
+
+  const receipt = page.getByRole("dialog", { name: "Market Lens" });
+  const completed = receipt.locator("time");
+  await expect(receipt).toContainText("UNIT PRICEELD 0.0025");
+  await expect(receipt).toContainText("TOTAL PAIDELD 0.01");
+  await expect(completed).toHaveText(/05:30:00.*UTC$/u);
+  await expect(completed).toHaveAttribute("datetime", RECEIPT_COMPLETED_AT);
+  await expect(completed).toHaveAttribute("title", RECEIPT_COMPLETED_AT);
+  await expect(receipt).toHaveAttribute("aria-busy", "false");
+  await expect(receipt.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
+  await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });
+  await completed.scrollIntoViewIfNeeded();
+  const capture = testInfo.outputPath("store-receipt-prices-and-completion.png");
+  await page.screenshot({ path: capture });
+  await testInfo.attach("Store receipt prices and completion", { path: capture, contentType: "image/png" });
+  const calls = await page.evaluate(() => globalThis.storeReceiptCalls);
+  expect(calls.map(({ endpoint }) => endpoint)).toEqual(["storeOfferQuote", "storeOfferPurchase", "storeOfferReceipt"]);
+  expect(calls[0].payload.quantity).toBe(4);
+  expect(calls[1].payload).toEqual({ quoteKey: BUSINESS_QUOTE_KEY });
 });
 
 test("committed refresh retries stay read-only across invalid receipt and resource timeout", async ({ page }) => {

@@ -64,6 +64,8 @@ export function StoreItemForm({
   description.element.classList.add("admin-store-form__wide");
   form.append(
     validation.element,
+    fieldGrid,
+    description.element,
     editing ? createElement("aside", {
       className: "admin-store-form__media-note",
       attrs: { role: "note" },
@@ -72,8 +74,6 @@ export function StoreItemForm({
         createElement("span", { text: " Seeded and catalog artwork comes from the repository media catalog; custom Store items use the branded placeholder because custom media is not persisted by this Store contract." }),
       ],
     }) : null,
-    fieldGrid,
-    description.element,
   );
 
   const cancelButton = createElement("button", { className: "admin-button admin-button--quiet", attrs: { type: "button", "data-dialog-action": "cancel" }, text: "Cancel" });
