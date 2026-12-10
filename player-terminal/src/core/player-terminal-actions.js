@@ -274,7 +274,23 @@ export function createPlayerTerminalActions({
     const skillUnlock = event.target.closest("[data-player-skill-unlock]");
     if (skillUnlock) {
       const skillId = skillUnlock.dataset.playerSkillUnlock;
-      await executeEndpoint("progressionUnlock", { gameSessionId: store.getState().data.session.gameSessionId }, { skillId }, skillUnlock);
+      const { ownerDocument } = mount;
+      const skillTitle = skillUnlock.closest("article")?.querySelector("h3");
+      const restoreSkillFocus = Boolean(skillTitle && ownerDocument.activeElement === skillUnlock);
+      const ticket = restoreSkillFocus ? lifecycle.capture() : null;
+      const command = executeEndpoint("progressionUnlock", {
+        gameSessionId: store.getState().data.session.gameSessionId,
+      }, { skillId }, skillUnlock);
+      if (restoreSkillFocus && skillUnlock.disabled) skillTitle.focus();
+      await command;
+      const state = store.getState();
+      if (restoreSkillFocus && lifecycle.current(ticket) && state.route === "progression" && state.ui.progressionTab === "Skills"
+        && !state.modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen
+        && (ownerDocument.activeElement === skillTitle || ownerDocument.activeElement === ownerDocument.body)) {
+        const control = mount.querySelector(`[data-player-skill-unlock="${CSS.escape(skillId)}"]`);
+        const target = control?.disabled ? control.closest("article")?.querySelector("h3") : control;
+        target?.focus();
+      }
       return;
     }
 

@@ -293,6 +293,8 @@
 .player-terminal-skills-panel article > div,
 .player-terminal-achievements-panel article > div,
 .player-terminal-licenses-panel article > div { display: grid; gap: var(--player-space-1); min-width: 0; }
+.player-terminal-skills-panel article > div { overflow-wrap: anywhere; }
+.player-terminal-skills-panel article h3 { margin: 0; font: inherit; font-weight: var(--player-weight-bold); }
 .player-terminal-skills-panel article > div:last-child { justify-items: end; }
 
 .player-terminal-skills-panel article.is-unlocked,
