@@ -25,18 +25,18 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | --- | --- |
 | Last reconciled | 10 December 2026, Asia/Seoul |
 | Main source | `c4caaef8150196cf58f1c044bfff34b9c06e4b64` (GitHub main and local checkout agree) |
-| Current task | FRD-002 installed-action inventory and FRD-005 comparison baseline implemented locally. FRD-006 compatibility map implemented locally. FRD-003 references are in progress. |
-| Next exact task | FRD-003 — finish and review separate Admin and Player reference compositions. FRD-004 follows on the reviewed composition candidate. |
-| Next eligible sequence | FRD-001 → FRD-002/005 in parallel; then FRD-003/006, FRD-004 and shared foundations by dependencies |
-| Player state | 16 routes and global controls inventoried. Dashboard and Market fixture visual baselines captured. FRD-003 Player references underway. |
-| Admin state | 18 routes and global controls inventoried. Overview fixture visual baseline captured. FRD-003 Admin references underway. |
-| Cross-role state | Earlier connected and protected receipts remain scoped to the audited capabilities. FRD-300 remains planned. |
+| Current task | FRD-003/004 references, design tokens and assets are implemented locally. FRD-014 resource qualification and FRD-010 component implementation are in progress. |
+| Next exact task | FRD-010 — migrate a bounded shared control/state consumer in both served applications. FRD-014 — coordinate the existing B3 candidate and address the canceled Admin Loans initial-read re-entry gap with its owner. |
+| Next eligible sequence | FRD-010 and independent FRD-014 work. FRD-011 follows FRD-010, then Player FRD-012 and Admin FRD-013 on shared foundations. |
+| Player state | Dashboard, Market and illustrated Story reference reviewed at desktop, mobile, narrow reflow and short height. Existing B3 candidate passed 18 mounted FX and Workforce tests. |
+| Admin state | Overview, roster/detail, Attendance and Contracts review reference reviewed separately. Local Banking refresh verified. Loans re-entry gap reproduced and recorded. |
+| Cross-role state | FRD-300 still requires connected class operations and Player decisions with authoritative outcomes and durable history. Reference variants use synthetic records. |
 | Active implementation owner/branch | Redesign integration on local `docs/econovaria-frontend-redesign-20261210`. Capability owners remain on their existing branches. |
 | Relevant existing owners | [#1114](https://github.com/kohnerbouchard-star/Student-Profile/pull/1114), [#1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118), and [#1119](https://github.com/kohnerbouchard-star/Student-Profile/pull/1119) remain open drafts on main. See the FRD-000 receipt for exact heads and retained work. |
 | Known evidence limit | 35 Admin and 46 Player fixture cases passed. Nine pinned Chromium images matched on repeat. Native device, 200% enlargement and classroom browser support policy remain open. |
 | Production | The observed production ref is `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. The earlier release work remains under DEP-10. This redesign request authorizes no release dispatch. |
-| Decisions awaiting implementation evidence | Rendered references, actual classroom device/version policy, transport admission and durable Chronicle contract |
-| Files currently claimed | Integration owner claims both roadmaps and shared evidence. FRD-003 Admin and Player owners claim separate reference directories under `docs/operations/evidence/frontend-redesign/frd-003/`. |
+| Decisions awaiting implementation evidence | Production component adoption, actual classroom device/version policy, selected-asset history, transport admission and durable Chronicle |
+| Files currently claimed | Integration owner manages roadmap and FRD-010 source tranche. B3 and the Loans owner retain their capability scopes. FRD-003/004 and FRD-014 receipts are in repository evidence. |
 
 ### Contents
 
@@ -452,15 +452,15 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-000](#frd-000) | Shared | Adopt the master and register the redesign | IMPLEMENTED_NOT_MERGED | Registered in Scope Intake with current source, PR and release evidence. [Adoption receipt](../operations/evidence/frontend-redesign/frd-000/adoption.md). |
 | [FRD-001](#frd-001) | Shared | Capture the real baseline and active work | IMPLEMENTED_NOT_MERGED | Separate served-source and Chromium fixture evidence. [Baseline](../operations/evidence/frontend-redesign/frd-001/baseline.md). |
 | [FRD-002](#frd-002) | Shared | Complete the route, action, state and role inventory | IMPLEMENTED_NOT_MERGED | Compared all 34 routes and global actions to mounted owners. [Player](../operations/evidence/frontend-redesign/frd-002/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-002/admin.md). |
-| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | IN_PROGRESS | Paired reference compositions claimed as disjoint Admin and Player work. Current baseline findings inform each surface. |
-| [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | PLANNED | Unassigned; see dependencies. |
+| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | IMPLEMENTED_NOT_MERGED | Reviewed 24 Player captures and 18 Admin variants plus dialog, with responsive corrections. [Player](../operations/evidence/frontend-redesign/frd-003/player/README.md) · [Admin](../operations/evidence/frontend-redesign/frd-003/admin/README.md). |
+| [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | IMPLEMENTED_NOT_MERGED | Token roles, contrast, shared SVG sources, asset provenance, original responsive Story media and tested fallback. [Manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). |
 | [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IMPLEMENTED_NOT_MERGED | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). |
 | [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | IMPLEMENTED_NOT_MERGED | Mapped all DEP records, exact owning sources, compatibility and closure proofs. [Contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md). |
-| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | PLANNED | Unassigned; see dependencies. |
+| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | IN_PROGRESS | Applying the reviewed shared direction to a bounded state/control consumer in both served surfaces. |
 | [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
 | [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
 | [FRD-013](#frd-013) | Admin | Strengthen Admin refresh, containment and class lifecycles | PLANNED | Unassigned; see dependencies. |
-| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | PLANNED | Unassigned; see dependencies. |
+| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | IN_PROGRESS | Both resource maps are recorded. Existing B3 passed 18 mounted tests on its own head. Admin refresh verified and Loans re-entry needs owning fix. [Player](../operations/evidence/frontend-redesign/frd-014/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-014/admin.md). |
 | [FRD-015](#frd-015) | Shared | Coordinate overlays, drafts, focus and attention | PLANNED | Unassigned; see dependencies. |
 | [FRD-016](#frd-016) | Shared | Unify precise values, time, language and data meaning | PLANNED | Unassigned; see dependencies. |
 | [FRD-017](#frd-017) | Shared | Create contextual inspectors and entity navigation | PLANNED | Unassigned; see dependencies. |
@@ -1903,6 +1903,8 @@ Queue labels identify the saved audit execution list, not necessarily existing r
 | DEC-09 | 2026-12-10 | Continue baseline work on the local adoption candidate. | GitHub main and the planning anchor agree. The beta ledger links the adopted master and all six December corrective closures are preserved. FRD-000 remains unmerged. |
 | DEC-10 | 2026-12-10 | Use pinned Chromium fixtures for visual comparison while separately qualifying actual browser/device support. | Two clean runs and a failing negative control establish the local baseline. Actual classroom fleet and platform version policy remain unknown. |
 | DEC-11 | 2026-12-10 | Keep new Admin deep links on safe scoped references and preserve bounded legacy resolution. | FRD-006 found persistence identifiers in current adapters. Coordinate resource owners before broadening links. |
+| DEC-12 | 2026-12-10 | Put active class and immediate work ahead of secondary information on both surfaces. | Admin foregrounds scanner/review at higher density. Player puts the selected Market chart and current objective before secondary panels. Approved implementation work can use these reviewed fixture references. |
+| DEC-13 | 2026-12-10 | Keep the B3 owner and record Admin Loans re-entry at its current read owner. | A mounted cancellation probe produced no replacement read on re-entry. Keep that boundary separate from the notice projection and preserve class/epoch checks. |
 
 For later decisions record alternatives considered, evidence, affected task IDs and whether the decision changes required scope. Record genuine owner scope changes explicitly; do not convert a blocker into a silent deferral.
 
