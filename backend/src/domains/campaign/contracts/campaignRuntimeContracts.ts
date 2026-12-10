@@ -129,6 +129,7 @@ export class CampaignRuntimeError extends Error {
       | "campaign_transition_invalid"
       | "campaign_prerequisite_missing"
       | "campaign_effect_unsupported"
+      | "campaign_effect_audience_unsupported"
       | "campaign_event_invalid",
     message: string,
     readonly retryable: boolean,
@@ -165,4 +166,22 @@ export function unsupportedCampaignEffect(kind: unknown) {
   return typeof kind === "string" && Object.hasOwn(UNSUPPORTED_CAMPAIGN_EFFECTS, kind)
     ? UNSUPPORTED_CAMPAIGN_EFFECTS[kind as keyof typeof UNSUPPORTED_CAMPAIGN_EFFECTS]
     : null;
+}
+
+export const UNSUPPORTED_CAMPAIGN_AUDIENCE = {
+  code: "campaign_effect_audience_unsupported",
+  reason: "Campaign news and notifications currently require the all_players audience.",
+} as const;
+
+export function unsupportedCampaignAudience(kind: unknown, audience: unknown) {
+  return (kind === "publish_news" || kind === "notify_players") && audience !== "all_players"
+    ? UNSUPPORTED_CAMPAIGN_AUDIENCE
+    : null;
+}
+
+export function assertCampaignEffectAudience(kind: unknown, audience: unknown): void {
+  const unsupported = unsupportedCampaignAudience(kind, audience);
+  if (unsupported) {
+    throw new CampaignRuntimeError(unsupported.code, unsupported.reason, false);
+  }
 }

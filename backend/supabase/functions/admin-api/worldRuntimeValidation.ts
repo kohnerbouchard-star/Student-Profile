@@ -10,7 +10,11 @@ import {
   IDEMPOTENCY,
   UUID,
 } from "./worldRuntimeContracts.ts";
-import { unsupportedCampaignEffect } from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
+import {
+  assertCampaignEffectAudience,
+  UNSUPPORTED_CAMPAIGN_AUDIENCE,
+  unsupportedCampaignEffect,
+} from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
 
 
 export async function internalCampaignId(
@@ -63,9 +67,9 @@ export function validateEffectPayload(
     set_route_state: ["reason", "routeDefinitionIds", "state"],
   };
   exactKeys(payload, contracts[kind]);
+  assertCampaignEffectAudience(kind, payload.audience);
   for (const [key, item] of Object.entries(payload)) {
     if (key.endsWith("DefinitionId")) token(item, 160);
-    if (key === "audience") enumText(item, ["all_players", "affected_players"]);
     if (key === "magnitudeBasisPoints") boundedNumber(item, -5000, 5000);
     if (key === "state") enumText(item, ["open", "restricted", "closed"]);
     if (key === "reason") enumText(item, [
@@ -137,6 +141,9 @@ export function rpcResult<T>(result: DatabaseResult<T[]>, label: string): Operat
 
 export function databaseError(error: DatabaseError): OperationResult {
   const message = error.message.toUpperCase();
+  if (message === "CAMPAIGN_EFFECT_AUDIENCE_UNSUPPORTED") {
+    return errorResult(409, UNSUPPORTED_CAMPAIGN_AUDIENCE.code, UNSUPPORTED_CAMPAIGN_AUDIENCE.reason);
+  }
   const unsupportedKind = /^CAMPAIGN_EFFECT_UNSUPPORTED:([A-Z_]+)$/u.exec(message)?.[1];
   const unsupported = unsupportedCampaignEffect(unsupportedKind?.toLowerCase());
   if (unsupported) return errorResult(409, "campaign_effect_unsupported", unsupported.reason);

@@ -5,6 +5,7 @@ import {
   CAMPAIGN_ID,
   PHASES,
   EFFECT_ID,
+  isRecord,
 } from "./worldRuntimeContracts.ts";
 import {
   rejectQuery,
@@ -28,7 +29,10 @@ import {
   idempotency,
   tokenArray,
 } from "./worldRuntimeValidation.ts";
-import { unsupportedCampaignEffect } from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
+import {
+  unsupportedCampaignAudience,
+  unsupportedCampaignEffect,
+} from "../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
 
 
 export async function readCampaign(
@@ -115,7 +119,9 @@ export async function readCampaignEffects(
   const result = await query;
   if (result.error) return databaseError(result.error);
   const effects = (result.data ?? []).map<Record<string, unknown>>((row) => {
-    const unsupported = unsupportedCampaignEffect(row.effect_kind);
+    const audience = isRecord(row.payload) ? row.payload.audience : undefined;
+    const unsupported = unsupportedCampaignEffect(row.effect_kind) ??
+      unsupportedCampaignAudience(row.effect_kind, audience);
     return {
       ...publicRecord(row),
       recovery_available: row.status === "failed" && unsupported === null,

@@ -110,6 +110,44 @@ Deno.test("Admin World rejects unsupported Campaign effects before it enqueues a
   }
 });
 
+Deno.test("Admin World sends only exact all_players recipients for news and notifications", async () => {
+  for (const audience of ["all_players", "affected_locations", "affected_players", " ALL_PLAYERS ", null]) {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const suffix = "/world/campaign/manual-trigger";
+    const result = await handleWorldRuntimeAdminOperation(service(calls), {
+      request: jsonRequest(suffix, {
+        campaignId: CAMPAIGN_ID,
+        completeCampaign: false,
+        effects: [
+          { effectKind: "publish_news", payload: { audience, newsDefinitionId: "news.arrival.v1" } },
+          { effectKind: "notify_players", payload: { audience, notificationDefinitionId: "notification.arrival.v1" } },
+        ],
+        eventKey: "campaign.arrival.v1",
+        expectedPhase: "arrival",
+        expectedRevision: 0,
+        nextPhase: "opportunity",
+        nextScheduledAt: "2026-07-22T00:00:00.000Z",
+        prerequisiteEventKeys: [],
+        reason: "Teacher approved the reviewed Campaign transition.",
+        requestId: "campaign-test-audiences-0001",
+      }),
+      gameId: GAME_ID,
+      staffUserId: STAFF_ID,
+      suffix,
+    });
+    if (audience === "all_players") {
+      assertEquals(result.status, 200);
+      assertEquals(calls.length, 1);
+      assertEquals((calls[0]?.args.p_effect_commands as { payload: { audience: string } }[])
+        .map((effect) => effect.payload.audience), [audience, audience]);
+    } else {
+      assertEquals(result.status, 400);
+      assertEquals(JSON.stringify(result.body).includes("require the all_players audience"), true);
+      assertEquals(calls.length, 0);
+    }
+  }
+});
+
 Deno.test("Admin World route state and correction operations preserve public IDs", async () => {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const route = await handleWorldRuntimeAdminOperation(service(calls), {
@@ -189,7 +227,8 @@ Deno.test("Admin World projects distinct recovery controls for supported and uns
     then(resolve: (value: unknown) => unknown) {
       return Promise.resolve({ error: null, data: [
         { ...base, public_id: EFFECT_ID, effect_kind: "apply_player_impact", last_error_code: "campaign_effect_unsupported" },
-        { ...base, public_id: `cec_${"d".repeat(32)}`, effect_kind: "publish_news", last_error_code: "temporary_failure" },
+        { ...base, public_id: `cec_${"d".repeat(32)}`, effect_kind: "publish_news", payload: { audience: "all_players" }, last_error_code: "temporary_failure" },
+        { ...base, public_id: `cec_${"e".repeat(32)}`, effect_kind: "notify_players", payload: { audience: "affected_locations" }, last_error_code: "campaign_effect_audience_unsupported" },
       ] }).then(resolve);
     },
   };
@@ -205,9 +244,10 @@ Deno.test("Admin World projects distinct recovery controls for supported and uns
   });
   assertEquals(result.status, 200);
   const effects = (result.body as { data: { effects: Record<string, unknown>[] } }).data.effects;
-  assertEquals(effects.map((effect) => effect.recovery_available), [false, true]);
+  assertEquals(effects.map((effect) => effect.recovery_available), [false, true, false]);
   assertEquals(String(effects[0]?.recovery_unavailable_reason).includes("Campaign Player impacts are unavailable"), true);
   assertEquals(effects[1]?.recovery_unavailable_reason, null);
+  assertEquals(String(effects[2]?.recovery_unavailable_reason).includes("require the all_players audience"), true);
   assertEquals(JSON.stringify(effects).includes(GAME_ID) || JSON.stringify(effects).includes(STAFF_ID), false);
 });
 

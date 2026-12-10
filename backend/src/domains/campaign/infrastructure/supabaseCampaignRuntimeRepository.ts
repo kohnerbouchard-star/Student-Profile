@@ -37,7 +37,6 @@ import type {
 interface QueryBuilder<T = unknown> extends PromiseLike<DatabaseResult<T[]>> {
   select(columns?: string): QueryBuilder<T>;
   eq(column: string, value: unknown): QueryBuilder<T>;
-  lte(column: string, value: unknown): QueryBuilder<T>;
   order(column: string, options?: { ascending?: boolean }): QueryBuilder<T>;
   limit(count: number): QueryBuilder<T>;
   maybeSingle(): Promise<DatabaseResult<T>>;
@@ -127,13 +126,10 @@ export function createSupabaseCampaignSchedulerRepository(
 ): CampaignSchedulerRepository {
   const repository: CampaignSchedulerRepository = {
     listDueCampaigns: async ({ dueAt, limit }) => {
-      const result = await client.from<CampaignRow>("campaign_instances")
-        .select("*")
-        .eq("status", "active")
-        .lte("scheduled_at", dueAt)
-        .order("scheduled_at", { ascending: true })
-        .order("public_id", { ascending: true })
-        .limit(limit);
+      const result = await client.rpc<CampaignRow>(
+        "list_campaigns_due_with_supported_audience_v1",
+        { p_due_at: dueAt, p_limit: limit },
+      );
       return Object.freeze(requireRows(result, "due campaigns").map(mapCampaign));
     },
     executeEventAtomic: async (input) => {
