@@ -15,6 +15,7 @@ import {
   createAdminV2FixtureSession,
   startAdminV2FixtureServer,
 } from "./admin-v2-browser-fixture-server.mjs";
+import { verifyDepartingAdminModuleAborts } from "./admin-session-redirect-diagnostics.mjs";
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(SCRIPT_DIRECTORY, "..");
@@ -88,6 +89,8 @@ function runtimeRecorder(page) {
   const errors = [];
   const securityWarnings = [];
   const failedRequests = [];
+  const failedRequestDetails = [];
+  const requestDocuments = new WeakMap();
   const httpFailures = [];
   const resources = [];
 
@@ -98,8 +101,20 @@ function runtimeRecorder(page) {
       securityWarnings.push(`${message.type()}: ${message.text()}`);
     }
   });
+  page.on("request", (request) => {
+    try {
+      requestDocuments.set(request, { documentUrl: request.frame().url(), mainFrame: request.frame() === page.mainFrame() });
+    } catch {
+      requestDocuments.set(request, { documentUrl: "", mainFrame: false });
+    }
+  });
   page.on("requestfailed", (request) => {
-    failedRequests.push(`${request.method()} ${request.url()} ${request.failure()?.errorText || "request failed"}`);
+    const failure = {
+      method: request.method(), url: request.url(), errorText: request.failure()?.errorText || "request failed",
+      resourceType: request.resourceType(), navigation: request.isNavigationRequest(), ...requestDocuments.get(request),
+    };
+    failedRequestDetails.push(failure);
+    failedRequests.push(`${failure.method} ${failure.url} ${failure.errorText}`);
   });
   page.on("response", (response) => {
     const url = response.url();
@@ -123,11 +138,12 @@ function runtimeRecorder(page) {
       });
     }
   });
-  return { errors, securityWarnings, failedRequests, httpFailures, resources };
+  return { errors, securityWarnings, failedRequests, failedRequestDetails, httpFailures, resources };
 }
 
 async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT, {
   seedSession = true,
+  configureContext,
 } = {}) {
   const runId = randomUUID();
   const context = await browser.newContext({
@@ -157,15 +173,15 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
 
   const page = await context.newPage();
   const recorded = runtimeRecorder(page);
-  await page.goto(
-    `${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#store`,
-    { waitUntil: "domcontentloaded", timeout: 15_000 },
-  );
+  await configureContext?.(context);
+  const sourceUrl = `${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#store`;
+  await page.goto(sourceUrl, { waitUntil: "domcontentloaded", timeout: 15_000 });
   return {
     context,
     page,
     runId,
     scenario,
+    sourceUrl,
     ...recorded,
     async close() {
       const resources = [...new Map(
@@ -375,13 +391,12 @@ async function assertResponsiveCatalog(page, viewport, label) {
 async function openAddDialog(page) {
   const opener = page.locator('[data-store-action="add"]').first();
   await opener.click();
-  const dialog = page.locator('[data-store-dialog="create"][data-open="true"]');
+  const dialog = page.getByRole("dialog", { name: "Add Store item", exact: true });
   await dialog.waitFor({ state: "visible" });
   return { opener, dialog };
 }
 
-async function fillValidCreateForm(page, name) {
-  const dialog = page.locator('[data-store-dialog="create"][data-open="true"]');
+async function fillValidCreateForm(dialog, name) {
   await dialog.getByLabel("Item name", { exact: false }).fill(name);
   await dialog.getByLabel("Description", { exact: true }).fill("Authoritative classroom Store inventory.");
   await dialog.getByLabel("Category", { exact: false }).fill("supplies");
@@ -411,6 +426,54 @@ let browser;
 
 try {
   browser = await chromium.launch({ headless: true });
+
+  await runCheck("catalog-read-route-return", async () => {
+    const release = Promise.withResolvers();
+    const finished = Promise.withResolvers();
+    const reads = [];
+    const catalogRead = (url) => url.pathname.endsWith(`/proxy${STORE_PATH}`)
+      && url.searchParams.get("include") === "stock,prices,purchaseStats";
+    const runtime = await createRuntime(browser, fixture, "ready", { width: 1024, height: 540 }, {
+      async configureContext(context) {
+        await context.route(catalogRead, async (route) => {
+          reads.push(route.request());
+          if (reads.length > 1) return route.continue();
+          await release.promise;
+          try {
+            await route.fulfill({ json: { data: { storeItems: [] } } });
+          } catch (error) {
+            if (!/closed|cancel|interception/i.test(error.message)) throw error;
+          } finally {
+            finished.resolve();
+          }
+        });
+      },
+    });
+    try {
+      const { page } = runtime;
+      const first = reads[0] || await page.waitForRequest((request) => catalogRead(new URL(request.url())));
+      await page.locator('.admin-navigation__link[data-route="overview"]').click();
+      await page.locator('.admin-overview-route[data-admin-v2-state="ready"]').waitFor();
+      assert.deepEqual(reads.map((request) => request.method()), ["GET", "GET"], "Overview should add exactly one Store summary read");
+      await page.locator('.admin-navigation__link[data-route="store"]').click();
+      await waitForReady(page);
+      release.resolve();
+      await finished.promise;
+      await waitUntil(() => first.failure()?.errorText === "net::ERR_ABORTED", "the retired Store catalog request to abort");
+      assert.equal(await page.locator(".admin-store-route__catalog .admin-data-table__row").count(), 3);
+      assert.deepEqual(reads.map((request) => request.method()), ["GET", "GET", "GET"], "Returning to Store should add exactly one catalog read");
+      assert.deepEqual(storeRequests(fixture, runtime.runId).map(({ method }) => method), ["GET", "GET"]);
+      assertSameOriginBffRequests(fixture, runtime.runId, "Store catalog re-entry");
+      const expectedAbort = `GET ${first.url()} net::ERR_ABORTED`;
+      const failedRequests = runtime.failedRequests.filter((entry) => entry !== expectedAbort);
+      assert.equal(runtime.failedRequests.length - failedRequests.length, 1);
+      await assertCleanRuntime({ ...runtime, failedRequests }, "Store catalog re-entry");
+      return { overviewReads: 1, replacementReads: 1, retiredCatalogAborts: 1, writes: 0 };
+    } finally {
+      release.resolve();
+      await runtime.close();
+    }
+  });
 
   for (const viewport of VIEWPORTS) {
     await runCheck(`ready-${viewport.width}x${viewport.height}`, async () => {
@@ -446,10 +509,11 @@ try {
       assert.equal(await rows.count(), 1, "Korean search did not narrow the catalog");
       assert.match(await rows.first().innerText(), /맞춤형 교통 이용권/);
       await runtime.page.getByLabel("Search Store items", { exact: true }).fill("");
-      await runtime.page.getByLabel("Status and stock", { exact: true }).selectOption("archived");
+      const lifecycle = runtime.page.getByRole("combobox", { name: "Lifecycle and stock", exact: true });
+      await lifecycle.selectOption("archived");
       assert.equal(await rows.count(), 1, "Archived filter did not narrow the catalog");
       assert.match(await rows.first().innerText(), /Archived field kit/);
-      await runtime.page.getByLabel("Status and stock", { exact: true }).selectOption("all");
+      await lifecycle.selectOption("all");
       await runtime.page.getByLabel("Category", { exact: true }).selectOption("components");
       assert.equal(await rows.count(), 1, "Category filter did not narrow the catalog");
       assert.match(await rows.first().innerText(), /Northreach sensor board/);
@@ -565,12 +629,20 @@ try {
   await runCheck("unauthenticated-boundary", async () => {
     const runtime = await createRuntime(browser, fixture, "unauthenticated", DEFAULT_VIEWPORT, { seedSession: false });
     try {
-      await runtime.page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("mode") === "admin", { timeout: 10_000 });
+      const expectedReasons = ["session-required"];
+      await runtime.page.waitForURL((url) =>
+        url.pathname === "/" && url.searchParams.get("mode") === "admin" && expectedReasons.includes(url.searchParams.get("reason")),
+      { timeout: 10_000 });
       await runtime.page.getByRole("heading", { name: "Administrator sign in", exact: true }).waitFor({ state: "visible" });
       assert.equal(storeRequests(fixture, runtime.runId).length, 0, "Unauthenticated Store route fetched Admin data");
+      assert.ok(runtime.httpFailures.some(({ status, fixtureErrorCode }) => status === 401 && fixtureErrorCode === "auth_required"));
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Unauthenticated Store boundary");
-      await assertCleanRuntime(runtime, "Unauthenticated Store boundary", { expectedHttpStatuses: [401] });
-      return { scenario: "unauthenticated", protectedReads: 0 };
+      const verifiedAborts = await verifyDepartingAdminModuleAborts(runtime.failedRequestDetails, {
+        sourceUrl: runtime.sourceUrl, destinationUrl: runtime.page.url(), expectedReasons,
+      }, runtime.context.request);
+      const failedRequests = runtime.failedRequests.filter((_entry, index) => !verifiedAborts.has(index));
+      await assertCleanRuntime({ ...runtime, failedRequests }, "Unauthenticated Store boundary", { expectedHttpStatuses: [401] });
+      return { scenario: "unauthenticated", protectedReads: 0, verifiedAbortedModules: verifiedAborts.size };
     } finally {
       await runtime.close();
     }
@@ -581,12 +653,7 @@ try {
     try {
       await waitForReady(runtime.page);
       let { opener, dialog } = await openAddDialog(runtime.page);
-      const name = runtime.page.getByLabel("Item name", { exact: false });
-      await runtime.page.waitForFunction(() => {
-        const active = document.activeElement;
-        return active?.getAttribute("name") === "name"
-          && Boolean(active.closest('[data-store-dialog="create"][data-open="true"]'));
-      });
+      await dialog.locator('input[name="name"]:focus').waitFor();
 
       const close = dialog.getByRole("button", { name: "Close dialog", exact: true });
       const submit = dialog.getByRole("button", { name: "Add item", exact: true });
@@ -603,15 +670,14 @@ try {
       await capture(runtime.page, "create-dialog");
       await dialog.getByRole("button", { name: "Add item", exact: true }).click();
       await dialog.locator(".admin-validation-summary").waitFor({ state: "visible" });
-      assert.equal(await runtime.page.getByLabel("Item name", { exact: false }).getAttribute("aria-invalid"), "true");
-      assert.equal(await runtime.page.getByLabel("Currency", { exact: false }).getAttribute("aria-invalid"), "true");
+      assert.equal(await dialog.getByLabel("Item name", { exact: false }).getAttribute("aria-invalid"), "true");
+      assert.equal(await dialog.getByLabel("Currency", { exact: false }).getAttribute("aria-invalid"), "true");
       await capture(runtime.page, "create-validation");
-      await fillValidCreateForm(runtime.page, "Collaborative classroom supply crate");
+      await fillValidCreateForm(dialog, "Collaborative classroom supply crate");
 
-      await runtime.page.evaluate(() => {
-        const button = document.querySelector('[data-store-dialog="create"][data-open="true"] [data-dialog-action="save"]');
-        button?.click();
-        button?.click();
+      await dialog.getByRole("button", { name: "Add item", exact: true }).evaluate((button) => {
+        button.click();
+        button.click();
       });
       await dialog.waitFor({ state: "hidden", timeout: 10_000 });
       await runtime.page.getByText("Collaborative classroom supply crate", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
@@ -634,10 +700,10 @@ try {
       await waitForReady(runtime.page);
       let row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
       await row.getByRole("button", { name: "Edit", exact: true }).click();
-      const editDialog = runtime.page.locator('[data-store-dialog="edit"][data-open="true"]');
+      const editDialog = runtime.page.getByRole("dialog", { name: "Edit Store item", exact: true });
       await editDialog.waitFor({ state: "visible" });
       await capture(runtime.page, "edit-dialog");
-      const name = runtime.page.getByLabel("Item name", { exact: false });
+      const name = editDialog.getByLabel("Item name", { exact: false });
       assert.equal(await name.inputValue(), "Northreach sensor board");
       await name.fill("Updated Northreach sensor board");
       await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -650,24 +716,29 @@ try {
       row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
       const archiveOpener = row.getByRole("button", { name: "Archive", exact: true });
       await archiveOpener.click();
-      let archiveDialog = runtime.page.locator('[data-store-dialog="archive"][data-open="true"]');
+      const archiveDialog = runtime.page.getByRole("alertdialog", { name: "Archive Store item", exact: true });
       await archiveDialog.waitFor({ state: "visible" });
+      const cancel = archiveDialog.getByRole("button", { name: "Cancel", exact: true });
+      const confirm = archiveDialog.getByRole("button", { name: "Archive item", exact: true });
       assert.equal(
-        await archiveDialog.getByRole("button", { name: "Archive item", exact: true }).evaluate((element) => document.activeElement === element),
+        await cancel.evaluate((element) => document.activeElement === element),
         true,
-        "Archive confirmation did not receive initial focus",
+        "Archive did not initially focus the safe Cancel action",
       );
       await capture(runtime.page, "archive-dialog");
-      await archiveDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await runtime.page.keyboard.press("Tab");
+      assert.equal(await confirm.evaluate((element) => document.activeElement === element), true, "Archive action was not keyboard reachable");
+      await runtime.page.keyboard.press("Shift+Tab");
+      await runtime.page.keyboard.press("Enter");
       await archiveDialog.waitFor({ state: "hidden" });
       assert.equal(await archiveOpener.evaluate((element) => document.activeElement === element), true, "Archive dialog did not restore focus");
 
       await archiveOpener.click();
-      archiveDialog = runtime.page.locator('[data-store-dialog="archive"][data-open="true"]');
-      await archiveDialog.getByRole("button", { name: "Archive item", exact: true }).click();
+      await confirm.click();
       await archiveDialog.waitFor({ state: "hidden" });
       row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
-      await row.getByText("Archived", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+      await row.getByText("Archived · Hidden", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+      await row.getByRole("button", { name: "Restore", exact: true }).waitFor({ state: "visible" });
       const deletes = storeRequests(fixture, runtime.runId, "DELETE");
       assert.equal(deletes.length, 1);
       assertMutationBoundary(deletes[0], "DELETE", "Store archive");
@@ -686,7 +757,7 @@ try {
     try {
       await waitForReady(runtime.page);
       const { dialog } = await openAddDialog(runtime.page);
-      await fillValidCreateForm(runtime.page, "Retry-safe classroom supply");
+      await fillValidCreateForm(dialog, "Retry-safe classroom supply");
       const submit = dialog.getByRole("button", { name: "Add item", exact: true });
       await submit.click();
       await dialog.locator(".admin-validation-summary").waitFor({ state: "visible" });
@@ -714,7 +785,7 @@ try {
     try {
       await waitForReady(runtime.page);
       const { dialog } = await openAddDialog(runtime.page);
-      await fillValidCreateForm(runtime.page, "AAL2 protected classroom supply");
+      await fillValidCreateForm(dialog, "AAL2 protected classroom supply");
       await dialog.getByRole("button", { name: "Add item", exact: true }).click();
       await dialog.locator(".admin-validation-summary").waitFor({ state: "visible" });
       assert.match(await dialog.innerText(), /additional administrator verification is required/i);
