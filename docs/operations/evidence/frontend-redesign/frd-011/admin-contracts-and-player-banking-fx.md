@@ -1,0 +1,19 @@
+# FRD-011 Admin Contracts and Player Banking FX review
+
+Both layouts were reproduced at application source `da643184c77a6e87dc7d57c82117cf0665572c9a` using installed entry points and isolated synthetic BFF fixtures.
+
+## Admin Contract submission review
+
+At 320×568 and 1024×540, the normal Contracts Details → Revision action focused the Feedback editor below the visible dialog body. With 1,508 characters of recorded bilingual evidence and 326 characters of prior feedback, the editor had zero visible height. The dialog body remained at its initial scroll position. Tabbing could reach the footer without presenting the focused editor.
+
+Implementation `5cd47d57806d861bc1163f48360c2ecace4315c6` makes the existing Submitted evidence heading the initial programmatic focus target for the review dialog. The long evidence stays readable in the dialog body. Page Down scrolls that body and the next Tab moves to the visible Feedback editor. The tested focus extents were 236×23px and 588×23px for the heading, then 268×120px and 620×120px for the editor, respectively. The form accepted 544 bilingual characters. Cancel and Request revision remained reachable, and Escape restored Revision followed by Details. The route uses its existing review commands, form and shared dialog. [Contracts review dialog](../../../../../admin/v2/src/routes/contracts/ContractsRoute.js#L237) · [Mounted suite](../../../../../scripts/admin-v2-contracts-browser-smoke.mjs)
+
+All 24 Contracts Chromium checks passed, including the two dense review sizes, a 320×568 case without submitted evidence and the retained approval and revision paths. All 34 API tests and the separate lifecycle browser checks passed. The dense layout fixture read the catalog, progress and submissions without writing. Related action fixtures exercised the existing synthetic commands.
+
+## Player Banking FX order review
+
+Before the fix, accepting Review exact quote focused Submit standard order entirely below the visible page at both 320×568 and 1024×540. A long bilingual rounding disclosure expanded the 262px workspace to 534px of scroll width at 320×568. Implementation `57497cf762e90bbfdf5150db6b13528eec948d79` scrolls the owned confirmation target into view whenever it would land outside the viewport or behind the compact navigation. The finance CSS wraps quote disclosure text in the existing review panel. The confirmation still uses the live quote selected by the owning flow. [FX read and focus owner](../../../../../player-terminal/src/features/banking/banking-read-owner.js) · [Quote request flow](../../../../../player-terminal/src/features/banking/banking-read-flow.js) · [Finance CSS](../../../../../player-terminal/css/player-terminal-finance-v2.css) · [Mounted regression](../../../../../player-terminal/tests/browser/player-banking-freshness.spec.mjs#L145)
+
+At 320×568 the workspace and quote client/scroll widths matched at 262px and 260px, and the focused confirmation was between y206 and y251. At 1024×540 it was between y243 and y288. Both edges were hit-testable on phone and short desktop. The wide 1440×900 workspace measured 1049px for both widths. Same-input compact and wide checks exercised accepting a quote, editing to dismiss it, requoting, submitting one standard order and cancelling it. Editing preserved focus on Source amount. At 320×568 the order POST used the replacement quote ID. The eighteen-decimal input, rate, fractional spread and credit remained exact through the existing DTO and command. All 24 Banking freshness, FX and precision browser tests passed, as did the targeted Banking and CSS source checks. Compact and wide captures were reviewed.
+
+These fixtures cover paired local review reachability. The next responsive pair is Admin World recovery review and Player Loans repayment review at the narrow and short sizes. Classroom fleet and protected deployed journeys remain open.
