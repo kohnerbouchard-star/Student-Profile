@@ -61,6 +61,17 @@ test("actual quote rendering preserves values, scale, immutable key and capabili
   assert.match(renderBankingPage(data), /Instant fee<\/dt><dd>Unavailable/u);
 });
 
+test("order history retains decimal amounts and distinguishes an unreported fee", () => {
+  const data = precisionData();
+  assert.equal(data.bankingFx.pendingOrders[0].feeAmount, "0");
+  assert.equal(data.bankingFx.pendingOrders[1].feeAmount, null);
+  const html = renderBankingPage(data);
+  assert.match(html, /Debit<\/dt><dd>ECO 999,999,999,999,999\.99/u);
+  assert.match(html, /Credit<\/dt><dd>ELD 0\.00000001/u);
+  assert.match(html, /Fee<\/dt><dd>ECO 0<\/dd>/u);
+  assert.match(html, /Fee<\/dt><dd>Unavailable<\/dd>/u);
+});
+
 test("required quote fee/spread fields reject missing data instead of inventing zero", () => {
   const quote = precisionData().bankingFx.currentQuote;
   for (const field of ["feeAmount", "spreadRate"]) {

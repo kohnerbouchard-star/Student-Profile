@@ -197,9 +197,9 @@ function renderOrder(order, capabilities) {
   return `<article class="player-terminal-fx-order" data-player-banking-fx-order="${escapeHtml(order.orderKey)}">
     <header><div><small>${escapeHtml(order.product.toUpperCase())}</small><strong>${escapeHtml(order.sourceCurrencyCode)} → ${escapeHtml(order.targetCurrencyCode)}</strong></div>${renderStatusPill(order.status.toUpperCase(), new Set(["settled", "completed"]).has(order.status) ? "green" : order.status === "failed" || order.status === "cancelled" ? "amber" : "cyan")}</header>
     <dl>
-      <div><dt>Debit</dt><dd>${escapeHtml(formatCurrency(order.sourceAmount, order.sourceCurrencyCode))}</dd></div>
-      <div><dt>Fee</dt><dd>${escapeHtml(formatCurrency(order.feeAmount, order.sourceCurrencyCode))}</dd></div>
-      <div><dt>Credit</dt><dd>${escapeHtml(formatCurrency(order.targetAmount, order.targetCurrencyCode))}</dd></div>
+      <div><dt>Debit</dt><dd>${escapeHtml(formatFxCurrency(order.sourceAmount, order.sourceCurrencyCode, 0))}</dd></div>
+      <div><dt>Fee</dt><dd>${escapeHtml(formatFxCurrency(order.feeAmount, order.sourceCurrencyCode, 0))}</dd></div>
+      <div><dt>Credit</dt><dd>${escapeHtml(formatFxCurrency(order.targetAmount, order.targetCurrencyCode, 0))}</dd></div>
       <div><dt>${order.completedAt ? "Completed" : "Settles"}</dt><dd>${escapeHtml(displayDateTime(completion))}</dd></div>
     </dl>
     ${canCancel ? `<form data-player-banking-fx-form="cancel" data-player-form="banking-fx-cancel" data-endpoint="bankingFxCancel" data-order-key="${escapeHtml(order.orderKey)}"><button class="player-terminal-compact-button" type="submit">Cancel pending order</button></form>` : ""}

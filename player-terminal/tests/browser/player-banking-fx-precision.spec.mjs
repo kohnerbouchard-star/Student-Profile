@@ -54,6 +54,18 @@ test("mounted quote uses its own zero and eighteen digit currency scales", async
   await expect(term(page, "Expected credit")).toHaveText("ELD 0.000000000000000001");
 });
 
+test("mounted history keeps exact order amounts and shows an unreported fee", async ({ page }) => {
+  await mountQuote(page);
+  const orders = page.getByRole("region", { name: "Pending orders 2", exact: true })
+    .locator("[data-player-banking-fx-order]");
+  await expect(orders).toHaveCount(2);
+  await expect(orders.first().getByText("ECO 999,999,999,999,999.99", { exact: true })).toBeVisible();
+  await expect(orders.first().getByText("ELD 0.00000001", { exact: true })).toBeVisible();
+  await expect(orders.first().getByText("ECO 0", { exact: true })).toBeVisible();
+  await expect(orders.last().getByText("Unavailable", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("mounted missing or malformed terms remain unavailable and gates remain closed", async ({ page }) => {
   await mountQuote(page, {}, true);
   await expect(term(page, "Reference rate")).toHaveText("Unavailable");

@@ -1,5 +1,5 @@
 import { previewData } from "../../src/data/preview-data.js";
-import { normalizeBankingFxQuote } from "../../src/features/banking/banking-fx-read-model.js";
+import { normalizeBankingFxOrder, normalizeBankingFxQuote } from "../../src/features/banking/banking-fx-read-model.js";
 
 export function precisionData(overrides = {}) {
   const data = structuredClone(previewData);
@@ -20,5 +20,17 @@ export function precisionData(overrides = {}) {
     requiresFx: true, roundingDisclosure: "Expected credit is rounded once by the server.",
     ...overrides,
   });
+  const order = {
+    orderKey: "fxo_44444444444444444444444444444444",
+    quoteKey: data.bankingFx.currentQuote.quoteKey,
+    product: "standard", status: "pending",
+    sourceCurrencyCode: "ECO", targetCurrencyCode: "ELD",
+    sourceAmount: "999999999999999.99", feeAmount: "0", targetAmount: "0.00000001",
+    submittedAt: "2026-08-26T08:00:00.000Z", settlesAt: "2026-08-27T08:00:00.000Z",
+  };
+  data.bankingFx.pendingOrders = [
+    normalizeBankingFxOrder(order),
+    normalizeBankingFxOrder({ ...order, orderKey: "fxo_55555555555555555555555555555555", feeAmount: null }),
+  ];
   return data;
 }

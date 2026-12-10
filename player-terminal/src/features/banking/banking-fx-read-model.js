@@ -228,7 +228,9 @@ export function normalizeBankingFxOrder(value, endpointKey = "bankingFxOrders") 
     sourceAmount: decimalString(order.sourceAmount, endpointKey, "sourceAmount", {
       positive: true,
     }),
-    feeAmount: decimalString(order.feeAmount ?? "0", endpointKey, "feeAmount"),
+    feeAmount: order.feeAmount == null
+      ? null
+      : decimalString(order.feeAmount, endpointKey, "feeAmount"),
     targetAmount: decimalString(order.targetAmount, endpointKey, "targetAmount", {
       positive: true,
     }),
