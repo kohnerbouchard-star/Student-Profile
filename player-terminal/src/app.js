@@ -83,7 +83,22 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus
   });
-  const friendControls = createMessageFriendControls({ mount, api, capture, current });
+  const friendControls = createMessageFriendControls({
+    mount, api, capture, current,
+    onPolicyChanged(operation) {
+      if (operation === "remove") {
+        // Keep history while a fresh inbox replaces the cached reply permission.
+        store.setState((state) => {
+          const messages = state.data?.messages;
+          if (!messages?.threads?.some((thread) => thread.threadType === "player" && thread.allowPlayerReplies)) return state;
+          const threads = messages.threads.map((thread) =>
+            thread.threadType === "player" ? { ...thread, allowPlayerReplies: false } : thread);
+          return { ...state, data: { ...state.data, messages: { ...messages, threads } } };
+        });
+      }
+      void refreshResources(["messages"]).catch(() => {});
+    }
+  });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
 
   function selectorForElement(element) {
