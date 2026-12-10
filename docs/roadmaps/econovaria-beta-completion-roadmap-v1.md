@@ -6,7 +6,7 @@
 **Audit date:** 2026-12-08 (source audit; hosted runtime unverified)
 **Historical controller baseline:** `80f5eb8e24a364bc878de11acfdf196add878f10` (2026-08-31)
 **Current decision:** `BLOCKED`  
-**Production deployment authorized:** No
+**Production release:** The owner authorized the merged December candidate on 2026-12-10. Publication is held pending the gates in `FOLLOWUP-20261210-00`.
 
 ## Current source reconciliation — 2026-12-08
 
@@ -45,6 +45,23 @@ The historical controller record described #296 as closed without merge, #298 as
 The [protected qualification record](econovaria-audit-remediation-2026-12-08.md#protected-qualification-and-merge-progress) records the merged tasks, protected staging receipts and remaining checks. Both Task 03 migrations and its manufacturing timer passed clean staging.
 
 ## Scope Intake
+
+- **`FOLLOWUP-20261210` — December release and follow-up execution (2026-12-10).** The six `AUDIT-20261208` tasks retain their recorded dispositions. The first release candidate is `c4caaef8150196cf58f1c044bfff34b9c06e4b64`; follow-up feature branches stay outside that release. [Cutover evidence and gates](../operations/december-2026-production-cutover.md)
+
+| Roadmap ID | Scope | Status at intake |
+| --- | --- | --- |
+| `FOLLOWUP-20261210-00` | Qualify and promote the merged release | `BLOCKED`. Exact clean Preview built and ledger provenance verified read-only. Protected Player and Staff entry, current recovery rehearsal, independent review and guarded apply remain due. Production serves `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. |
+| `FOLLOWUP-20261210-01` | Paid Store ingredient through Crafting and Workshop | `IMPLEMENTED_NOT_MERGED`. [Draft #1114](https://github.com/kohnerbouchard-star/Student-Profile/pull/1114) at `807386bfe810fe13884a420386e5ec55f569fa52` passed disposable replay and the paid loop. Exact-head CI and protected staging remain due. |
+| `FOLLOWUP-20261210-02` | Bound and isolate shared timed services | `IMPLEMENTED_NOT_MERGED`. Local `c202983f9766ebb02a97defdae5a9d65d6ca1191` passed fresh native replay and fault, concurrency, backlog and lease tests. Hosted qualification remains due. |
+| `FOLLOWUP-20261210-03` | Banking and Workforce background freshness | `IMPLEMENTED_NOT_MERGED`. Local `d0bfd8221dd6a9f9d430933f7c8b34883aa7d190` passed the Player and root suites and 32 browser tests with synthetic responses. Connected qualification remains due. |
+| `FOLLOWUP-20261210-04` | Establish ongoing worker ownership and telemetry | `IN_PROGRESS`. Current production showed three overdue Business periods and no identified database schedule for Business or standard FX. Monitor source at local `53a70da7c490e8f51529ebb9908e5ee39a053a04`. External caller inventory, accountable owner and sustained evidence remain due. |
+| `FOLLOWUP-20261210-05` | Qualify pending-loan review notifications | `IMPLEMENTED_NOT_MERGED`. [Draft #1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118) at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`. Hosted reviewer and cross-game qualification remain due. |
+| `FOLLOWUP-20261210-06` | Align Campaign audience validation, persistence and delivery | `IMPLEMENTED_NOT_MERGED`. Local `47d43e96581fea4deac786f90c987ea42852770c` passed native replay, Campaign fixtures and application checks. Hosted qualification remains due. |
+| `FOLLOWUP-20261210-07` | Make all offered skill spending truthful | `PLANNED`. Preserve earned state and the completed Crafting benefit. |
+| `FOLLOWUP-20261210-08` | Use canonical inverse Inventory transfer for funded disputes | `PLANNED`. Preserve staff authority, accounting and atomicity. |
+| `FOLLOWUP-20261210-09` | Mixed load and whole-release recovery | `PLANNED`. Current production recovery evidence is required for Task 0, with representative mixed-load measurement tracked here. |
+
+The next release item is to independently review the read-only production capture and verify both entry points on an exact protected clean-staging build. [Draft #1119](https://github.com/kohnerbouchard-star/Student-Profile/pull/1119) remains the separate PR-only CI cancellation owner. Banking precision, prohibited-reply composers and database replay lint remain separate follow-ups.
 
 - **`AUDIT-20261208` — current-system documentation and ordered corrective work (2026-12-08):** The source audit at `580203930b6dca0453cc90bef41c8b18a33f5f44` maps 30 backend folders, 16 Player routes, 18 Admin v2 routes and the SQL/worker ownership boundaries. The owner requested `AUDIT-20261208-01` through `-06` in the order above. The country omission is reproduced; Progression and manufacturing have source integration gaps; hosted Business-period/standard-FX ownership needs re-audit; partial capabilities and concrete coupling need bounded correction. Initial corrective statuses are `PLANNED`, except scheduler ownership `RE_AUDIT_REQUIRED`. Documentation is tracked by [PR #1103](https://github.com/kohnerbouchard-star/Student-Profile/pull/1103), with initial reviewed source `1fbd458787284694dc616527219ea841f8978f34`. The tranche updates the current map, READMEs, historical-map pointers, this ledger and execution prompts, with an exact documentation-branch preview opt-out and the existing verification metadata/pin procedure. No application runtime code, migration, route/RPC, hosted schedule, production action or feature-completion status is changed. [Scope and acceptance](econovaria-audit-remediation-2026-12-08.md). See the ordered remediation plan for the current draft and its next qualification gate.
 

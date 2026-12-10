@@ -60,7 +60,7 @@ jobs:
           node --check scripts/release-integrity-v2/compare-live-parity.mjs
           node --check scripts/release-integrity-v2/live-parity-lib.mjs
           node --check scripts/release-integrity-v2/live-parity-normalize.mjs
-          node --test scripts/vercel-git-release-contract.test.mjs scripts/release-target/contract.test.mjs
+          node --test scripts/vercel-git-release-contract.test.mjs scripts/release-target/*.test.mjs
           node --input-type=module - <<'NODE'
           import { hydratePolicy, validatePolicy } from './scripts/release-integrity-v2/live-parity-normalize.mjs';
           import { readJson } from './scripts/release-integrity-v2/live-parity-lib.mjs';

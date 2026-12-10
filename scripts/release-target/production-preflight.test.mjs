@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { backupMetadata, databaseEnvironment, migrationIdentities, readBackupInventory } from "./production-preflight.mjs";
+import { backupMetadata, databaseEnvironment, migrationEvidence, readBackupInventory } from "./production-preflight.mjs";
 import { TARGETS } from "./contract.mjs";
 
 const production = TARGETS.production;
@@ -57,16 +57,21 @@ test("refuses wrong project, caller-controlled libpq connection settings and alt
   }
 });
 
-test("publishes only ordered version/name migration identities", () => {
-  const supported = '[{"name":"","version":"20260920081400"},{"name":"older_runtime_v1","version":"20261102144503"}]\n';
-  assert.equal(migrationIdentities(supported), supported);
+test("publishes only ordered migration identities and statement digests", () => {
+  const supported = [
+    { name: "", version: "20260920081400", statementCount: null, statementSha256: null },
+    { name: "older_runtime_v1", version: "20261102144503", statementCount: 1, statementSha256: "1".repeat(64) },
+  ];
+  assert.deepEqual(migrationEvidence(JSON.stringify(supported)), { projectRef: production, migrations: supported });
   for (const invalid of [
     "[]",
-    '[{"version":"20260920081400","name":"foo","statements":["secret-sentinel"]}]',
-    '[{"version":"20260920081400","name":"https://unexpected.example.com"}]',
-    '[{"version":"20260920081400","name":"first"},{"version":"20260920081400","name":"duplicate"}]',
+    JSON.stringify([{ ...supported[1], statements: ["raw-statement-sentinel"] }]),
+    JSON.stringify([{ ...supported[1], name: "https://unexpected.example.com" }]),
+    JSON.stringify([supported[1], supported[1]]),
+    JSON.stringify([{ ...supported[1], statementCount: 2, statementSha256: null }]),
+    JSON.stringify([{ ...supported[0], statementSha256: "1".repeat(64) }]),
   ]) {
-    assert.throws(() => migrationIdentities(invalid));
+    assert.throws(() => migrationEvidence(invalid));
   }
 });
 
@@ -133,7 +138,7 @@ test("capture commands expose only sanitized artifacts and return failure when p
 case "$*" in
   *' -f -')
     /bin/cat >/dev/null
-    printf '[{"name":"fixture","version":"20261208000000"}]\\n' ;;
+    printf '[{"name":"fixture","version":"20261208000000","statementCount":null,"statementSha256":null}]\\n' ;;
   *export-schema-fingerprint.sql)
     printf '{"schemaVersion":"econovaria.release-integrity.raw-schema-evidence.v1","signature":"schema-body-sentinel"}\\n' ;;
   *production-runtime-scope.sql)
@@ -167,6 +172,9 @@ esac
     assert.doesNotMatch(await readFile(join(directory, file), "utf8"), /sentinel|fake!/u);
   }
   const receipt = JSON.parse(await readFile(join(directory, "production-database-receipt.json"), "utf8"));
+  const ledger = JSON.parse(await readFile(join(directory, "production-ledger.json"), "utf8"));
+  assert.equal(ledger.projectRef, production);
+  assert.deepEqual(ledger.migrations, [{ name: "fixture", version: "20261208000000", statementCount: null, statementSha256: null }]);
   assert.equal(receipt.sourceCommit, env.GITHUB_SHA);
   assert.equal(receipt.projectRef, production);
   assert.match(receipt.schemaSha256, /^[a-f0-9]{64}$/u);

@@ -12,8 +12,12 @@ const productionRef = TARGETS.production;
 const backupEndpoint = `https://api.supabase.com/v1/projects/${productionRef}/database/backups`;
 const backupStatuses = new Set(["COMPLETED", "FAILED", "PENDING", "REMOVED", "ARCHIVED", "CANCELLED"]);
 const ledgerQuery = `begin transaction read only;
-select coalesce(jsonb_agg(jsonb_build_object('version', version, 'name', coalesce(name, ''))
-  order by version), '[]'::jsonb)::text from supabase_migrations.schema_migrations;
+select jsonb_agg(jsonb_build_object(
+  'version', version,
+  'name', coalesce(name, ''),
+  'statementCount', cardinality(statements),
+  'statementSha256', encode(sha256(convert_to(array_to_string(statements, E'\\n'), 'UTF8')), 'hex')
+) order by version)::text from supabase_migrations.schema_migrations;
 rollback;`;
 
 export function databaseEnvironment(databaseUrl, executablePath) {
@@ -41,16 +45,20 @@ export function databaseEnvironment(databaseUrl, executablePath) {
   };
 }
 
-export function migrationIdentities(text) {
+export function migrationEvidence(text) {
   const ledger = JSON.parse(text);
   if (!Array.isArray(ledger) || ledger.length === 0 || ledger.some((row, index) =>
     typeof row?.version !== "string" || !/^\d{14}$/u.test(row.version) ||
     typeof row.name !== "string" || !/^[a-z0-9_-]{0,160}$/iu.test(row.name) ||
-    Object.keys(row).length !== 2 || (index > 0 && row.version <= ledger[index - 1].version)
+    Object.keys(row).length !== 4 || (index > 0 && row.version <= ledger[index - 1].version) ||
+    (row.statementCount !== null && (!Number.isSafeInteger(row.statementCount) || row.statementCount < 0)) ||
+    (row.statementCount === null
+      ? row.statementSha256 !== null
+      : typeof row.statementSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(row.statementSha256))
   )) {
-    throw new Error("Production migration identity output is malformed");
+    throw new Error("Production migration evidence is malformed");
   }
-  return text;
+  return { projectRef: productionRef, migrations: ledger };
 }
 
 function timestamp(value) {
@@ -144,7 +152,7 @@ async function execute(command, env) {
   const writeJson = (file, value) => writeFile(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   if (command === "database") {
     const connection = databaseEnvironment(env.SUPABASE_DB_URL, env.PATH);
-    const ledger = migrationIdentities(psql(connection, ["-f", "-"], ledgerQuery));
+    const ledger = `${JSON.stringify(migrationEvidence(psql(connection, ["-f", "-"], ledgerQuery)), null, 2)}\n`;
     const schema = psql(connection, ["-f", schemaSql]);
     if (JSON.parse(schema)?.schemaVersion !== "econovaria.release-integrity.raw-schema-evidence.v1") {
       throw new Error("Missing canonical production schema fingerprint");
