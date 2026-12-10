@@ -50,6 +50,45 @@ test('common-share purchase reviews by keyboard and preserves uncertain retry an
   const calls=await page.evaluate(()=>marketTest.calls);expect(calls).toHaveLength(3);expect(calls[1].key).toBe(calls[2].key);
   expect(calls[1].request.payload.quoteKey).toMatch(/^sbq_/);expect(JSON.stringify(calls)).not.toMatch(/gameSessionId|playerId|stockAssetId/);
 });
+test("short Market reviews keep scrolling and footer actions in the keyboard sequence", async ({page}) => {
+  await page.setViewportSize({width: 320, height: 568});
+  await mount(page);
+  for (const review of [
+    {opener: "Create exact quote", details: "Buy quote details", confirmation: "Confirm settlement", tail: "AUTHORITATIVE FUNDING"},
+    {opener: "Review sale", details: "Sale review details", confirmation: "Confirm immediate sale", tail: "DESTINATION CURRENCY"},
+  ]) {
+    const opener = page.getByRole("button", {name: review.opener, exact: true});
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    const close = dialog.getByRole("button", {name: "Close", exact: true});
+    const details = dialog.getByRole("region", {name: review.details, exact: true});
+    const cancel = dialog.getByRole("button", {name: "Cancel", exact: true});
+    const confirm = dialog.getByRole("button", {name: review.confirmation, exact: true});
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(details).toBeFocused();
+    await page.keyboard.press("End");
+    await expect.poll(() => details.getByText(review.tail, {exact: true}).evaluate((element) => {
+      const area = element.closest(".player-terminal-modal-body");
+      const viewport = area.getBoundingClientRect();
+      const item = element.getBoundingClientRect();
+      return area.scrollTop > 0 && item.top >= viewport.top && item.bottom <= viewport.bottom;
+    })).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+  expect(await page.evaluate(() => marketTest.calls.map(({request}) => request.payload.action))).toEqual(["create_buy_quote"]);
+});
 test('common-share sale returns Checking proceeds through the retained review',async({page})=>{
   await mount(page,{refreshFailure:true});await page.getByRole('button',{name:'Review sale'}).click();
   const dialog=page.locator('[data-player-market-order-dialog]');await expect(dialog).toContainText('NRC');

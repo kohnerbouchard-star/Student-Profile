@@ -167,9 +167,9 @@ assert.ok(!sellReceipt.includes(ASSET_UUID));
 
 const source = await readFile(new URL("../src/features/market/market-order-flow.js", import.meta.url), "utf8");
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
-// Pure extraction from main 10eaebfe: every rendered branch stays byte-identical.
+// Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.split("}) {\n")[1].trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "e6fde022bbae2ecba9793c9bc0b83256fb89592f6e59ec2a1b5672479c85e550");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "3313b1ab3cee2e0be39afaa702ed7334ff3c5c691e09aac0582309f9add9b6a0");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");

@@ -436,10 +436,12 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (event.key !== "Tab") return;
     const focusables = focusableElements(modal);
     if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    const current = focusables.indexOf(document.activeElement);
+    const next = event.shiftKey
+      ? (current <= 0 ? focusables.length - 1 : current - 1)
+      : (current + 1) % focusables.length;
+    event.preventDefault();
+    focusables[next].focus();
   }
 
   mount.addEventListener("submit", handleSubmit, true);
