@@ -316,11 +316,20 @@ export function createPlayerTerminalActions({
     const actionButton = event.target.closest("[data-player-action]");
     if (actionButton) {
       const action = actionButton.dataset.playerAction;
-      if (action === "refresh-data") {
-        if (store.getState().status === "ready") await loadRouteData(store.getState().route, { force: true });
+      if (action === "refresh-data" || action === "retry-route") {
+        const { route, status } = store.getState();
+        const { ownerDocument } = mount;
+        const restoreProfileAction = route === "profile" && actionButton === ownerDocument.activeElement;
+        const ticket = restoreProfileAction ? lifecycle.capture() : null;
+        if (action === "retry-route" || status === "ready") await loadRouteData(route, { force: true });
         else await loadData();
+        const currentState = store.getState();
+        if (restoreProfileAction && lifecycle.current(ticket) && currentState.route === "profile"
+          && !currentState.modal && !currentState.ui.mobileMenuOpen && !currentState.ui.notificationsOpen
+          && ownerDocument.activeElement === ownerDocument.body) {
+          mount.querySelector('[data-page="profile"] [data-player-action="refresh-data"], .player-terminal-route-error [data-player-action="retry-route"]')?.focus();
+        }
       }
-      if (action === "retry-route") await loadRouteData(store.getState().route, { force: true });
       if (action === "logout") {
         lifecycle.prepareForLogout();
         const detail = {

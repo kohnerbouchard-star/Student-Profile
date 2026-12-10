@@ -317,6 +317,18 @@
   pointer-events: none;
 }
 
+@media (max-width: 26.25rem) {
+  .player-terminal-profile-page .player-terminal-profile-identity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--player-space-3);
+  }
+
+  .player-terminal-profile-page .player-terminal-profile-avatar {
+    inline-size: 3rem;
+    block-size: 3rem;
+  }
+}
+
 .player-terminal-profile-preferences { display: grid; gap: .75rem; }
 .player-terminal-profile-preferences article {
   display: grid;
