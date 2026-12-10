@@ -22,7 +22,7 @@ const attendanceRows = [
     status: "late", clockedInAt: laterCheckIn, source: "scanner" },
 ];
 
-async function openAttendance(browser, fixture, viewport, { empty = false, serveInitialRoster } = {}) {
+async function openAttendance(browser, fixture, viewport, { empty = false, serveInitialRoster, configurePage } = {}) {
   const context = await browser.newContext({ viewport, hasTouch: viewport.width === 320, colorScheme: "dark", reducedMotion: "reduce", locale: "ko-KR", timezoneId: deviceTimeZone });
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
   await context.addInitScript((session) => {
@@ -56,6 +56,7 @@ async function openAttendance(browser, fixture, viewport, { empty = false, serve
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await configurePage?.(page);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#attendance`);
   return { page, context, reads, writes, errors };
 }
@@ -102,6 +103,99 @@ async function verifyAttendanceRosterReturn(browser, fixture) {
     return { viewport: "1024x540", rosterReads: 2, retiredAborts: 1, rosterRows: 2, writes: 0 };
   } finally {
     release.resolve();
+    await context.close();
+  }
+}
+
+async function verifyAttendanceClassSwitch(browser, fixture, viewport) {
+  const firstGame = ADMIN_V2_FIXTURE_GAME_ID;
+  const secondGame = "10000000-0000-4000-8000-000000000002";
+  const className = "Coastal Attendance Lab";
+  const secondPlayer = "김수아 · Coastal classroom";
+  const secondDate = "2026-11-11";
+  const checkIn = "2026-11-11T17:15:00.000Z";
+  const base = "/functions/v1/web-session-api";
+  const today = (game) => `${base}/proxy/games/${game}/attendance/today`;
+  const held = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const selections = [];
+  const scopedReads = [];
+  const writes = [];
+  const fixtureErrors = [];
+
+  const { page, context, reads, errors } = await openAttendance(browser, fixture, viewport, {
+    async serveInitialRoster(route) {
+      await held.promise;
+      try {
+        await route.fulfill({ json: { data: { attendanceDate: scanDate, timezone: "Asia/Seoul", attendanceRows } } });
+      } catch (error) {
+        if (!/abort|cancel|interception|closed/i.test(error.message)) fixtureErrors.push(error.message);
+      } finally {
+        late.resolve();
+      }
+    },
+    async configurePage(page) {
+      await page.route(`**${base}/status`, async (route) => {
+        const response = await route.fetch();
+        const status = await response.json();
+        const secondClass = { ...status.activeGameSessions[0], id: secondGame, gameSessionId: secondGame,
+          name: className, title: className, gameCode: "COAST2" };
+        await route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, secondClass] } });
+      });
+      page.on("request", (request) => {
+        const { origin, pathname } = new URL(request.url());
+        if (origin !== fixture.origin || !pathname.startsWith(base + "/proxy/")) return;
+        if (request.method() !== "GET") writes.push(request.method());
+        if (pathname === base + "/proxy/session/bootstrap") selections.push(request.headers()["x-econovaria-game-id"]);
+        if (pathname === today(firstGame) || pathname === today(secondGame)) {
+          scopedReads.push([pathname, request.method(), request.headers()["x-econovaria-game-id"], request.headers().authorization]);
+        }
+      });
+      await page.route(`**${today(secondGame)}`, (route) => route.fulfill({ json: { data: {
+        attendanceDate: secondDate, timezone: "America/Los_Angeles", attendanceLocked: false,
+        attendanceRows: [{
+          player: { ...longPlayer, displayName: secondPlayer, rosterLabel: "Coastal class" },
+          status: "late", clockedInAt: checkIn, source: "scanner",
+        }],
+      } } }));
+    },
+  });
+  try {
+    if (!reads.length) await page.waitForRequest((request) => new URL(request.url()).pathname === today(firstGame), { timeout: 10_000 });
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("button", { name: /Select game,/ }).click();
+    const [retired] = await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname === today(firstGame), timeout: 10_000 }),
+      page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: `${className} · active` }).click(),
+    ]);
+    await page.waitForURL((url) => url.searchParams.get("game") === secondGame && url.hash === "#attendance");
+    const attendance = page.locator('.admin-attendance-route[data-admin-v2-state="ready"]');
+    const roster = attendance.getByRole("region", { name: "Attendance roster", exact: true });
+    await roster.getByText(secondPlayer, { exact: true }).waitFor();
+    held.resolve();
+    await late.promise;
+    assert.match(retired.failure()?.errorText, /abort|cancel/i);
+    assert.deepEqual(selections, [firstGame, secondGame]);
+    assert.deepEqual(scopedReads, [[today(firstGame), "GET", firstGame, undefined], [today(secondGame), "GET", secondGame, undefined]]);
+    assert.equal(await roster.locator("tbody tr").count(), 1);
+    assert.equal(await roster.locator("time").getAttribute("datetime"), checkIn);
+    assert.match(await roster.locator("time").textContent(), /America\/Los_Angeles/);
+    const visible = await attendance.innerText();
+    assert.doesNotMatch(visible, /InternationalClassroomParticipant|Alexandra English Name|51000000-0000-4000/);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(fixtureErrors, []);
+    const widths = await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
+    assert.equal(widths[0], widths[1]);
+    if (evidenceDirectory) {
+      await roster.locator("tbody tr").evaluate((row) => row.scrollIntoView({ block: "center", inline: "nearest" }));
+      await page.screenshot({ path: path.join(evidenceDirectory, `attendance-class-switch-${viewport.width}x${viewport.height}.png`), animations: "disabled" });
+    }
+    return { viewport, selectedClasses: selections.length, scopedReads: scopedReads.length, retiredAborts: 1,
+      currentRows: 1, currentCheckIn: checkIn, lateResponseAttempted: true, writes: writes.length, widths };
+  } finally {
+    held.resolve();
     await context.close();
   }
 }
@@ -361,9 +455,14 @@ try {
     await empty.context.close();
   }
   const rosterReturn = await verifyAttendanceRosterReturn(browser, fixture);
-  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn }, null, 2));
+  const classSwitch = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    classSwitch.push(await verifyAttendanceClassSwitch(browser, fixture, viewport));
+  }
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch }, null, 2));
   console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
   console.log("Mounted Attendance: interrupted roster read through Overview and return PASS");
+  console.log("Mounted Attendance: selected-class read retirement at 320x568 and 1024x540 PASS");
 } finally {
   await browser?.close(); await fixture.close();
 }

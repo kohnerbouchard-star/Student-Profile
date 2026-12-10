@@ -29,7 +29,8 @@ export function renderPortfolioPositions(data) {
   const unavailable = stale || holdings === null;
   const status = rows.length && stale ? "LAST LOADED POSITIONS"
     : unavailable ? "POSITIONS UNAVAILABLE" : "CURRENT POSITIONS";
-  const holdingCount = holdings === null ? "Holdings unavailable" : `${rows.length} ${stale ? "last loaded holdings" : "holdings"}`;
+  const holdingLabel = rows.length === 1 ? "holding" : "holdings";
+  const holdingCount = holdings === null ? "Holdings unavailable" : `${rows.length} ${stale ? "last loaded " : ""}${holdingLabel}`;
   const banking = isRouteEnabled(data.capabilities, "banking");
   return `<section class="player-terminal-page player-terminal-portfolio-page player-terminal-portfolio-positions" data-page="portfolio">
     <header class="player-terminal-page-heading"><div><small>WEALTH & PERFORMANCE CENTER</small><h2>Portfolio</h2><p>Current positions, cost basis and gains, grouped by their listing currency.</p></div>

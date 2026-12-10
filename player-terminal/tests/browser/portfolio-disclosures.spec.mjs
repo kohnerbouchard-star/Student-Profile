@@ -48,17 +48,19 @@ const accounts = [
 async function mountInstalledPortfolio(page, baseURL, profile, { className, holdings }) {
   const viewport = profile.includes('mobile') ? { width: 320, height: 568 } : { width: 1024, height: 540 };
   await page.setViewportSize(viewport);
-  const gameSession = { name: className, status: 'active' };
-  const player = { playerIdentifier: 'CARD-42', displayName: 'Portfolio student', currencyCode: 'ECO', status: 'active' };
+  let gameSession = { name: className, status: 'active' };
+  let player = { playerIdentifier: 'CARD-42', displayName: 'Portfolio student', currencyCode: 'ECO', status: 'active' };
+  let heldRead;
   const expiresAt = '2099-08-28T03:00:00.000Z';
+  const snapshot = (csrfToken) => ({ authenticated: true, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt,
+    csrfToken, gameSession, player, storedAt: new Date().toISOString() });
   await page.context().addCookies([{
     name: 'econovaria_player_session', value: 'v1.portfolio-fixture.http-only-envelope',
     url: baseURL, httpOnly: true, sameSite: 'Strict',
   }]);
   await page.addInitScript((session) => {
     sessionStorage.setItem('econovaria.player.auth.v1', JSON.stringify(session));
-  }, { authenticated: true, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt,
-    csrfToken: 'P'.repeat(43), gameSession, player, storedAt: new Date().toISOString() });
+  }, snapshot('P'.repeat(43)));
   await page.route('**/*', (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   const config = await readFile(new URL('../../../frontend/src/core/runtime-config.js', import.meta.url), 'utf8');
   await page.route('**/frontend/src/core/runtime-config.js', (route) => route.fulfill({ contentType: 'application/javascript', body: config }));
@@ -71,11 +73,20 @@ async function mountInstalledPortfolio(page, baseURL, profile, { className, hold
   }));
   const requests = [];
   const prefix = '/functions/v1/player-web-session-api/proxy';
+  const portfolio = (reportedHoldings) => ({
+    ok: true,
+    cash: { accountType: 'checking', currencyCode: 'ECO', balance: 500000 },
+    summary: { currencyCode: 'ECO', holdingsMarketValue: 0, totalEquity: 500000, valuationStatus: 'partial_unconverted' },
+    holdings: reportedHoldings,
+  });
   await page.route((url) => url.origin === baseURL && url.pathname.startsWith(prefix + '/'), async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname.slice(prefix.length);
-    requests.push({ path, method: request.method(), search: url.search });
+    const headers = await request.allHeaders();
+    const replacementSession = (headers.cookie || '').includes('v1.replacement-portfolio.http-only-envelope');
+    requests.push({ path, method: request.method(), search: url.search, replacementSession,
+      authorization: headers.authorization, sessionToken: headers['x-player-session-token'] });
     if (path === '/players/me') return route.fulfill({ json: {
       ok: true, player, gameSession, session: { status: 'active', expiresAt }, balances: [],
     } });
@@ -89,13 +100,24 @@ async function mountInstalledPortfolio(page, baseURL, profile, { className, hold
     } });
     if (path === dashboardPath) return route.fulfill({ json: { gameSession, me: { ...player, cash: { totalBalance: 500000 } }, public: {} } });
     if (path === portfolioPath) {
+      if (heldRead) {
+        const pending = heldRead;
+        heldRead = undefined;
+        pending.started.resolve(request);
+        await pending.release.promise;
+        try {
+          await route.fulfill(pending.status === 401
+            ? { status: 401, json: { error: { code: 'SESSION_INVALID' } } }
+            : { json: portfolio(pending.holdings) });
+        } catch (error) {
+          if (!/abort|cancel|interception|closed/i.test(error.message)) pending.settled.reject(error);
+        } finally {
+          pending.settled.resolve();
+        }
+        return;
+      }
       if (holdings === null) return route.fulfill({ status: 503, json: { error: { code: 'PORTFOLIO_UNAVAILABLE' } } });
-      return route.fulfill({ json: {
-        ok: true,
-        cash: { accountType: 'checking', currencyCode: 'ECO', balance: 500000 },
-        summary: { currencyCode: 'ECO', holdingsMarketValue: 0, totalEquity: 500000, valuationStatus: 'partial_unconverted' },
-        holdings,
-      } });
+      return route.fulfill({ json: portfolio(holdings) });
     }
     if (path === bankingPath) return route.fulfill({ json: { ok: true, currentBalances: accounts, ledgerEntries: [] } });
     if (path === bankingFxPath) return route.fulfill({ json: { ok: true, balances: accounts, currencies: [
@@ -104,7 +126,73 @@ async function mountInstalledPortfolio(page, baseURL, profile, { className, hold
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto('/?api=1#portfolio');
-  return { requests, reportHoldings(value) { holdings = value; } };
+  return {
+    requests,
+    reportHoldings(value) { holdings = value; },
+    holdNextPortfolio(status, pendingHoldings) {
+      heldRead = { status, holdings: pendingHoldings, started: Promise.withResolvers(), release: Promise.withResolvers(), settled: Promise.withResolvers() };
+      return heldRead;
+    },
+    async handoff(value) {
+      holdings = value;
+      gameSession = { id: '11000000-0000-4000-8000-000000000002', name: 'Coastal investment lab', status: 'active' };
+      player = { ...player, playerIdentifier: 'CARD-84', displayName: 'Coastal portfolio player' };
+      await page.context().addCookies([{
+        name: 'econovaria_player_session', value: 'v1.replacement-portfolio.http-only-envelope',
+        url: baseURL, httpOnly: true, sameSite: 'Strict',
+      }]);
+      await page.evaluate((session) => {
+        sessionStorage.setItem('econovaria.player.auth.v1', JSON.stringify(session));
+        dispatchEvent(new CustomEvent('econovaria:player-session-ready', { detail: session }));
+      }, snapshot('Q'.repeat(43)));
+    },
+  };
+}
+
+for (const status of [200, 401]) {
+  test(`installed Portfolio session handoff retires a held ${status} refresh`, async ({ page, baseURL }, testInfo) => {
+    const holding = (ticker, currencyCode, value) => ({
+      ticker, currencyCode, quantity: 1, averageCost: value, currentPrice: value,
+      costBasis: value, marketValue: value, unrealizedPnl: 0, realizedPnl: 0,
+    });
+    const fixture = await mountInstalledPortfolio(page, baseURL, testInfo.project.name, {
+      className: 'First investment lab', holdings: [holding('ORIG', 'NRC', 2)],
+    });
+    const view = page.locator('[data-page="portfolio"]');
+    const position = (ticker) => view.getByRole('button', { name: `Open ${ticker} market details` });
+    await expect(position('ORIG')).toBeVisible();
+    const pending = fixture.holdNextPortfolio(status, [holding('RETIRED', 'NRC', 23)]);
+    try {
+      await view.getByRole('button', { name: 'Refresh portfolio' }).press('Enter');
+      const original = await pending.started.promise;
+      const [cancelled] = await Promise.all([
+        page.waitForEvent('requestfailed', { predicate: (request) => request === original, timeout: 10_000 }),
+        fixture.handoff([holding('COAST', 'ELD', 11)]),
+      ]);
+      await expect(position('COAST')).toBeVisible();
+      pending.release.resolve();
+      await pending.settled.promise;
+      expect(cancelled.failure()?.errorText).toMatch(/abort|cancel/i);
+      await expect(position('ORIG')).toHaveCount(0);
+      await expect(position('RETIRED')).toHaveCount(0);
+      await expect(view.getByText('1 holding', { exact: true })).toBeVisible();
+      await expect(view.getByText('ELD MARKET VALUE', { exact: true })).toBeVisible();
+      await expect(view).not.toContainText(/NRC MARKET VALUE|Positions unavailable/);
+      await expect(page).toHaveURL(/#portfolio$/);
+      const requests = fixture.requests.filter(({ path }) => path === portfolioPath);
+      expect(requests.map(({ replacementSession, method }) => [replacementSession, method])).toEqual([
+        [false, 'GET'], [false, 'GET'], [true, 'GET'],
+      ]);
+      expect(fixture.requests.every(({ method, search, authorization, sessionToken }) =>
+        method === 'GET' && !/class|playerId|gameSessionId/iu.test(search) && !authorization && !sessionToken)).toBe(true);
+      const widths = await page.evaluate(() => [document.documentElement.clientWidth, document.documentElement.scrollWidth]);
+      expect(widths[0]).toBe(widths[1]);
+      await position('COAST').evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.screenshot({ path: testInfo.outputPath('portfolio-after-session-handoff.png'), animations: 'disabled' });
+    } finally {
+      pending.release.resolve();
+    }
+  });
 }
 
 test('installed Portfolio separates listing-currency valuations from the Banking available balance', async ({ page, baseURL }, testInfo) => {
