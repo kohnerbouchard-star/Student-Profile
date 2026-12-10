@@ -194,7 +194,18 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
       }
     }
+    const openWorkforce = state.route === "business"
+      ? mount.querySelector("[data-player-workforce-disclosure][open]")
+      : null;
+    const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
+    if (openWorkforce) {
+      const replacement = mount.querySelector("[data-player-workforce-disclosure]");
+      if (replacement) {
+        replacement.open = true;
+        if (workforceSummaryFocused) replacement.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    }
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
     friendControls.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
