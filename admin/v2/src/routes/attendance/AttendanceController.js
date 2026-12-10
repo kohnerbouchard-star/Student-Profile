@@ -177,12 +177,15 @@ export function createAttendanceController({
         idempotencyKey: key,
       });
       const outcome = safeScanOutcome(result);
-      const reward = outcome.rewardText ? ` · Reward ${outcome.rewardText}` : "";
+      const detail = [outcome.status,
+        outcome.recordedAt ? `Recorded ${outcome.recordedAt}` : "",
+        outcome.rewardText ? `Reward ${outcome.rewardText}` : "",
+      ].filter(Boolean).join(" · ");
       scanner = scannerState({
         status: "success",
         accepting: false,
         message: outcome.created ? `${outcome.name} checked in.` : `${outcome.name} was already recorded.`,
-        detail: `${outcome.status}${reward}`,
+        detail,
       });
       publish();
       schedule(() => setScanner({ accepting: true }), SCANNER_REARM_MS);

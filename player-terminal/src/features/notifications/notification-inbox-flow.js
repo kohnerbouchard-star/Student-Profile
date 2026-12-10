@@ -1,6 +1,7 @@
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { escapeHtml } from "../../core/format.js";
+import { formatPlayerUtcDateTime } from "../../core/date-time.js";
 
 const PUBLIC_DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
 const CATEGORY_LABELS = Object.freeze({ attendance: "Attendance", contract: "Contracts", economy: "Economy", general: "General", inventory: "Inventory", market: "Market", security: "Security", store: "Store", story: "Story", system: "System" });
@@ -79,6 +80,16 @@ function paintDrawer(host, markup) {
   }
 }
 
+function renderNotice(item) {
+  const deliveryTime = item.category.key === "attendance" ? renderDeliveryTime(item.deliveredAt) : "";
+  return `<article class="player-terminal-notice is-${escapeHtml(item.tone)}" data-player-notification-id="${escapeHtml(item.id)}"><span></span><div><small>${escapeHtml(item.category.label)}</small><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small>${deliveryTime}</div></article>`;
+}
+
+function renderDeliveryTime(value) {
+  const time = formatPlayerUtcDateTime(value, { seconds: true });
+  return time ? `<small>Delivered <time datetime="${escapeHtml(value)}">${escapeHtml(time)}</time></small>` : "<small>Delivery time unavailable</small>";
+}
+
 export function installNotificationInboxFlow({ mount, terminal, config }) {
   if (!(mount instanceof HTMLElement) || config.usePreviewData === true) return { destroy() {} };
   if (!terminal || typeof terminal.getState !== "function") throw new TypeError("The notification inbox flow requires an active player terminal.");
@@ -136,7 +147,7 @@ export function installNotificationInboxFlow({ mount, terminal, config }) {
     const host = drawer();
     if (!host || !open) return;
     const notices = !canLoad ? '<p class="player-terminal-inline-empty">Notifications are unavailable for this session.</p>'
-      : model.items.length ? model.items.map(item => `<article class="player-terminal-notice is-${escapeHtml(item.tone)}" data-player-notification-id="${escapeHtml(item.id)}"><span></span><div><small>${escapeHtml(item.category.label)}</small><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div></article>`).join("")
+      : model.items.length ? model.items.map(renderNotice).join("")
       : `<p class="player-terminal-inline-empty">${read ? "Loading notifications…" : model.unreadCount === 0 ? "No unread notifications." : "No unread alerts loaded."}</p>`;
     const names = model.items.filter(item => item.status === "unread");
     const markLabel = names.length > READ_BATCH_LIMIT ? "Mark first 50 loaded alerts read" : "Mark loaded alerts read";

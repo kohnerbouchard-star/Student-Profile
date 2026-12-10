@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
+import { formatAdminDateTime } from "../admin/v2/src/core/date-time.js";
 import { createAttendanceRouteHarness, attendanceModel } from "./fixtures/admin-attendance-route-harness.mjs";
 
 const scannerState = () => ({ accepting: true, status: "idle", message: "Ready for scan", detail: "Synthetic input only" });
@@ -21,7 +22,7 @@ test("Attendance presentation preserves pinned functions and correction options"
   // Recorded before extraction from unchanged main b77c9610.
   // TEACHER-ATTENDANCE-ROSTER-FILTER-001 updates resolvedContent to use the
   // filter panel, and rosterTable to optionally return its existing controller.
-  // FRD-010 updates scannerPanel to render the shared action button.
+  // FRD-010 uses the shared action button. FRD-016 distinguishes class and scan times.
   // All remaining function identities are retained.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-attendance-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/attendance", actual = {}; let combined = "";
@@ -76,19 +77,27 @@ test("Attendance read panels preserve summary, roster, time zone, Unicode and pu
   assert.equal(table.options.columns[0].rowHeader, true); assert.strictEqual(table.rows, h.model.rows);
   assert.equal(table.options.rowKey(table.rows[0]), "attendance-player-1");
   assert.equal(table.cells[0][0].children[0].textContent, "가상 학생");
-  assert.equal(table.cells[0][2], "10:00:00 AM"); assert.equal(table.cells[1][2], "—");
+  assert.equal(table.cells[0][2].tag, "time");
+  assert.equal(table.cells[0][2].attrs.datetime, "2026-11-10T01:00:00.000Z");
+  assert.equal(table.cells[0][2].textContent,
+    formatAdminDateTime(h.model.rows[0].clockedInAt, { timeZone: "Asia/Seoul", seconds: true }));
+  assert.equal(table.cells[1][2], "—");
   assert.equal(table.cells[1][3], "Not Scanned"); assert.equal(table.cells[1][4], "—");
   assert.equal(table.options.columns[2].sortValue(table.rows[0]), Date.parse("2026-11-10T01:00:00Z"));
 });
 
-for (const mode of ["invalid time", "invalid timezone"]) {
-  test(`Attendance ${mode} has the original safe display fallback`, () => {
-    const model = attendanceModel();
-    if (mode === "invalid time") model.rows[0].clockedInAt = "not-a-date";
-    else model.timezone = "invalid/timezone";
-    const h = ready({ model }); assert.equal(h.tables[0].cells[0][2], "—");
-  });
-}
+test("Attendance keeps an offsetless time unavailable and falls back to UTC for a missing class zone", () => {
+  const model = attendanceModel();
+  model.rows[0].clockedInAt = "2026-11-10T01:00:00";
+  assert.equal(ready({ model }).tables[0].cells[0][2], "—");
+  model.rows[0].clockedInAt = "2026-11-10T01:00:00Z";
+  model.timezone = null;
+  const h = ready({ model });
+  assert.equal(h.tables[0].cells[0][2].textContent,
+    formatAdminDateTime(model.rows[0].clockedInAt, { timeZone: "UTC", seconds: true }));
+  assert.equal(h.nodes.find((node) => node.className === "admin-attendance-route__date").textContent,
+    "2026-11-10 · Class time zone unavailable");
+});
 
 test("Attendance selection stays explicit and updates the read-only selected-player card", async () => {
   const h = ready(); const field = h.fields.get("attendance-player");

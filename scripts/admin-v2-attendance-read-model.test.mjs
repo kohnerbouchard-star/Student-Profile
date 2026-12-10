@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { formatAdminDateTime } from "../admin/v2/src/core/date-time.js";
 import {
   createAttendanceController,
   normalizeAttendanceReadModel,
 } from "../admin/v2/src/routes/attendance/AttendanceController.js";
+import { safeScanOutcome } from "../admin/v2/src/routes/attendance/AttendanceReadModel.js";
 
 const PLAYER_A = "20000000-0000-4000-8000-000000000001";
 const PLAYER_B = "20000000-0000-4000-8000-000000000002";
@@ -74,6 +76,28 @@ test("Attendance projection caps each list, filters invalid rows and preserves i
   assert.equal(new Set(model.rows.map((row) => row.rowKey)).size, 3_998);
   assert.equal(model.summary.absentCount, 1_998);
   assert.equal(model.summary.missingCount, 2_000);
+});
+
+test("Attendance retains the UTC scan instant and validates the authoritative class or scanner zone", () => {
+  const model = normalizeAttendanceReadModel({
+    daily: { attendanceDate: "invalid", timezone: "invalid/class-zone" },
+    enhanced: {
+      attendanceDate: "2026-11-10", timezone: "America/New_York",
+      attendanceRows: [{ displayName: "Student", scannedAt: "2026-11-09T17:00:15-08:00" }],
+    },
+  });
+  assert.equal(model.attendanceDate, "2026-11-10");
+  assert.equal(model.timezone, "America/New_York");
+  assert.equal(model.rows[0].clockedInAt, "2026-11-10T01:00:15.000Z");
+  assert.equal(normalizeAttendanceReadModel({ daily: { timezone: "invalid/class-zone" } }).timezone, null);
+  const result = { attendance: { clockedInAt: model.rows[0].clockedInAt, timezone: "America/Los_Angeles" } };
+  assert.equal(safeScanOutcome(result).recordedAt,
+    formatAdminDateTime(model.rows[0].clockedInAt, { timeZone: "America/Los_Angeles", seconds: true }));
+  result.attendance.timezone = "invalid/scanner-zone";
+  assert.equal(safeScanOutcome(result).recordedAt,
+    formatAdminDateTime(model.rows[0].clockedInAt, { timeZone: "UTC", seconds: true }));
+  result.attendance.clockedInAt = "2026-11-10T01:00:15";
+  assert.equal(safeScanOutcome(result).recordedAt, "");
 });
 
 test("Attendance controller exposes safe projections across sequential loads and clears timers on destroy", async () => {

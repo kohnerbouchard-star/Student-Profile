@@ -10,7 +10,9 @@ try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH } : {}) });
   for (const width of [1280, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const locale = width === 390 ? "ko-KR" : "en-US";
+    const deviceTimeZone = "America/Los_Angeles";
+    const page = await browser.newPage({ viewport: { width, height: 900 }, locale, timezoneId: deviceTimeZone });
     const errors = []; page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/__attendance-roster-test", (route) => route.fulfill({
       contentType: "text/html", body: `<!doctype html><html lang="en"><head>
@@ -57,6 +59,57 @@ try {
     await page.evaluate(() => window.mountAttendance());
     assert.equal(await search.inputValue(), "");
     assert.equal(await roster.locator("tbody tr").count(), 2);
+
+    const clockedInAt = "2026-11-10T01:00:15.000Z";
+    await page.evaluate(async ({ clockedInAt, deviceTimeZone }) => {
+      window.route.destroy();
+      const { createAttendanceController } = await import("/admin/v2/src/routes/attendance/AttendanceController.js");
+      let classTimeZone = "Asia/Seoul";
+      const api = {
+        readAttendance: async () => ({ daily: { attendanceDate: "2026-11-10", timezone: classTimeZone,
+          records: [{ player: { displayName: "가상 학생 Class A" }, status: "present", clockedInAt }],
+          missingPlayers: [{ displayName: "Sample Student" }],
+        } }),
+        scanAttendance: async ({ scanValue, deviceTimezone }) => {
+          window.scanInputs = { scanValue, deviceTimezone };
+          return { player: { displayName: "가상 학생 Class A" },
+            attendance: { status: "present", clockedInAt, timezone: deviceTimeZone } };
+        },
+        correctAttendance() {}, saveAttendanceNote() {}, adjustAttendanceReward() {}, setAttendanceLock() {},
+      };
+      const controller = createAttendanceController({
+        api, selectedGameId: "10000000-0000-4000-8000-000000000001",
+        hasPermission: (key) => key === "attendance.manage",
+        onChange: () => document.body.replaceChildren(controller.render().element),
+      });
+      window.attendanceTiming = { controller, useUnknownClassZone: () => {
+        classTimeZone = "invalid/class-zone";
+        return controller.load();
+      } };
+      await controller.load();
+    }, { clockedInAt, deviceTimeZone });
+    const labels = await page.evaluate(({ locale, clockedInAt, deviceTimeZone }) => Object.fromEntries(
+      ["Asia/Seoul", deviceTimeZone, "UTC"].map((timeZone) => [timeZone, `${new Intl.DateTimeFormat(locale, { timeZone,
+        year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+      }).format(new Date(clockedInAt))} · ${timeZone}`]),
+    ), { locale, clockedInAt, deviceTimeZone });
+    if (locale === "ko-KR") assert.match(labels["Asia/Seoul"], /오전 10:00:15/);
+    const rowTime = roster.locator("time");
+    assert.equal(await rowTime.count(), 1, "Missing student has no synthetic check-in time");
+    assert.equal(await rowTime.getAttribute("datetime"), clockedInAt);
+    assert.equal(await rowTime.textContent(), labels["Asia/Seoul"]);
+    await page.getByText("2026-11-10 · Class time zone Asia/Seoul", { exact: true }).waitFor();
+    await page.locator("#adminAttendanceScannerInput").fill("SYNTHETIC-CARD");
+    await page.locator("#adminAttendanceScannerInput").press("Enter");
+    const scannerStatus = page.locator('#adminAttendanceScannerStatus[data-scanner-status="success"]');
+    await scannerStatus.getByText(`present · Recorded ${labels[deviceTimeZone]}`, { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.scanInputs), { scanValue: "SYNTHETIC-CARD", deviceTimezone: deviceTimeZone });
+    await page.evaluate(() => window.attendanceTiming.useUnknownClassZone());
+    await page.getByText("2026-11-10 · Class time zone unavailable", { exact: true }).waitFor();
+    assert.equal(await rowTime.textContent(), labels.UTC);
+    assert.equal(await rowTime.getAttribute("datetime"), clockedInAt);
+    await page.evaluate(() => window.attendanceTiming.controller.destroy());
+    console.log(`${width}px ${locale}: class ${labels["Asia/Seoul"]}, scan ${labels[deviceTimeZone]}, unknown class zone ${labels.UTC}`);
     assert.deepEqual(errors, []);
     await page.close();
   }

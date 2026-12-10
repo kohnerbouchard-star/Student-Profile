@@ -1,20 +1,8 @@
-const utcFormatter = new Intl.DateTimeFormat(undefined, {
-  timeZone: "UTC",
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-export function contractInstant(value) {
-  if (typeof value !== "string" || !/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return NaN;
-  return Date.parse(value);
-}
+import { formatPlayerUtcDateTime } from "../../core/date-time.js";
+export { parsePlayerInstant as contractInstant } from "../../core/date-time.js";
 
 export function formatContractInstant(value, fallback = "") {
-  const timestamp = contractInstant(value);
-  return Number.isFinite(timestamp) ? `${utcFormatter.format(timestamp)} UTC` : fallback;
+  return formatPlayerUtcDateTime(value, { fallback });
 }
 
 export function readContractTiming(contract, progress) {

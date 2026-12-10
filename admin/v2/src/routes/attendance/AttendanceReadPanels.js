@@ -1,5 +1,7 @@
 import { AdminDataTable, AdminEmptyState, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
+import { normalizeAttendanceTimeZone, safeTimestamp } from "./AttendanceReadModel.js";
 
 export function titleCase(value) {
   const text = String(value || "").trim();
@@ -7,19 +9,13 @@ export function titleCase(value) {
 }
 
 function displayTime(value, timezone) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  try {
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone || "Asia/Seoul",
-      hour: "numeric",
-      minute: "2-digit",
-      second: "2-digit",
-    }).format(date);
-  } catch (_error) {
-    return "—";
-  }
+  const instant = safeTimestamp(value);
+  if (!instant) return "—";
+  const zone = normalizeAttendanceTimeZone(timezone);
+  return createElement("time", {
+    attrs: { datetime: instant },
+    text: formatAdminDateTime(instant, { timeZone: zone || "UTC", seconds: true }),
+  });
 }
 
 function metric(label, value, detail) {

@@ -1,4 +1,5 @@
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
+import { ADMIN_DEFAULT_TIME_ZONE, formatAdminDateTime } from "../../core/date-time.js";
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -24,11 +25,22 @@ function safeDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
 }
 
-function safeTimestamp(value) {
-  const text = safeText(value, 80);
-  if (!text) return "";
+export function safeTimestamp(value) {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return "";
   const parsed = new Date(text);
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+}
+
+export function normalizeAttendanceTimeZone(value) {
+  const zone = typeof value === "string" ? value.trim() : "";
+  if (!zone || zone.length > 80) return null;
+  try {
+    return new Intl.DateTimeFormat(undefined, { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
 }
 
 function sourcePayload(result) {
@@ -86,7 +98,7 @@ function normalizeRow(kind, row, index, fallbackStatus) {
     rosterLabel,
     playerStatus: safeText(player?.status ?? row?.playerStatus, 40).toLowerCase(),
     attendanceStatus: status,
-    clockedInAt: safeTimestamp(row?.clockedInAt ?? row?.clocked_in_at),
+    clockedInAt: safeTimestamp(row?.clockedInAt ?? row?.clocked_in_at ?? row?.scannedAt),
     source: safeText(row?.source, 80).toLowerCase(),
     note: safeText(row?.note, 1_000),
     correctedAt: safeTimestamp(row?.correctedAt ?? row?.corrected_at),
@@ -151,14 +163,14 @@ export function normalizeAttendancePayload(result) {
     if (id) references.set(rowKey("missing", row, index), id);
   });
 
-  const attendanceDate = safeDate(daily.attendanceDate || enhanced.attendanceDate)
+  const timezone = normalizeAttendanceTimeZone(daily.timezone) || normalizeAttendanceTimeZone(enhanced.timezone);
+  const attendanceDate = safeDate(daily.attendanceDate) || safeDate(enhanced.attendanceDate)
     || new Intl.DateTimeFormat("en-CA", {
-      timeZone: safeText(daily.timezone || enhanced.timezone, 80) || "Asia/Seoul",
+      timeZone: timezone || ADMIN_DEFAULT_TIME_ZONE,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
     }).format(new Date());
-  const timezone = safeText(daily.timezone || enhanced.timezone, 80) || "Asia/Seoul";
   const model = Object.freeze({
     attendanceDate,
     timezone,
@@ -189,10 +201,13 @@ export function safeScanOutcome(result) {
   const currency = safeText(reward.currencyCode, 16).toUpperCase();
   const created = attendance.wasCreated !== false;
   const status = normalizedStatus(attendance, "present");
+  const clockedInAt = safeTimestamp(attendance.clockedInAt);
+  const scanTimeZone = normalizeAttendanceTimeZone(attendance.timezone);
   return Object.freeze({
     name: safeText(player.displayName, 240) || "Player",
     status,
     created,
+    recordedAt: clockedInAt ? formatAdminDateTime(clockedInAt, { timeZone: scanTimeZone || "UTC", seconds: true }) : "",
     rewardText: amount === null ? "" : `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`,
   });
 }

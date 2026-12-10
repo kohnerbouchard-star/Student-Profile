@@ -70,7 +70,10 @@ export function scannerPanel({ model, scanner, onScan }) {
             createElement("h2", { text: "Scanner" }),
             createElement("p", { text: model.lock.locked ? "This attendance day is locked." : "Scan or enter an existing player credential. Enter submits from the keyboard." }),
           ] }),
-          createElement("span", { className: "admin-attendance-route__date", text: `${model.attendanceDate} · ${model.timezone}` }),
+          createElement("span", {
+            className: "admin-attendance-route__date",
+            text: `${model.attendanceDate} · ${model.timezone ? `Class time zone ${model.timezone}` : "Class time zone unavailable"}`,
+          }),
         ],
       }),
       form,

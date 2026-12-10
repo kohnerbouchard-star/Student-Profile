@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const FIXTURE_PATH = "/notification-pagination-fixture";
 const PROCESSED_AT = "2026-11-22T02:00:00.000Z";
+const ATTENDANCE_DELIVERED_AT = "2026-11-09T17:06:15-08:00";
 const OUTCOME_UNCONFIRMED = /Mark read outcome not confirmed/;
 const deliveryId = (index) => `ndl_${String(index).padStart(32, "0")}`;
 
@@ -51,7 +52,7 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
   });
   await page.goto(`${FIXTURE_PATH}#dashboard`);
   await page.clock.install({ time: new Date(PROCESSED_AT) });
-  await page.evaluate(async ({ processedAt, read, write }) => {
+  await page.evaluate(async ({ processedAt, attendanceDeliveredAt, read, write }) => {
     const { createPlayerTerminal } = await import("/src/app.js");
     const { buildPlayerTerminalConfig } = await import("/src/config/player-terminal.config.js");
     const { previewData } = await import("/src/data/preview-data.js");
@@ -79,10 +80,11 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
     const fixtureRows = Array.from({ length: 65 }, (_, offset) => ({
       deliveryId: `ndl_${ids(offset + 1)}`,
       notificationId: `ntf_${ids(offset + 1)}`,
-      sourceType: "attendance",
+      sourceType: offset === 2 ? "contract" : "attendance",
       title: `Fixture alert ${offset + 1}`,
       summary: "Synthetic unread notification.",
       status: "unread",
+      deliveredAt: offset === 1 ? "2026-11-10T01:06:15" : attendanceDeliveredAt,
     }));
     const fixture = {
       reads: [], writes: [], invalidReceipt: false, heldWrite: false, releaseWrite: null,
@@ -141,7 +143,7 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
     fixture.terminal = createPlayerTerminal({ mount, config });
     fixture.inbox = installNotificationInboxFlow({ mount, terminal: fixture.terminal, config });
     window.notificationPagination = fixture;
-  }, { processedAt: PROCESSED_AT, read, write });
+  }, { processedAt: PROCESSED_AT, attendanceDeliveredAt: ATTENDANCE_DELIVERED_AT, read, write });
   await expect.poll(() => page.evaluate(() => window.notificationPagination.terminal.getState().status)).toBe("ready");
   await expect(page.locator('#player-main-content [data-page="dashboard"]')).toBeVisible();
   expect(await page.evaluate(() => window.notificationPagination.reads)).toEqual([]);
@@ -178,6 +180,27 @@ test("a validated GET-only manifest opens Player Alerts without mark-read author
   expect(await page.evaluate(() => ({
     reads: window.notificationPagination.reads, writes: window.notificationPagination.writes,
   }))).toEqual({ reads: [{ cursor: null, limit: 20, status: "unread" }], writes: [] });
+});
+
+test.describe("Attendance delivery times", () => {
+  test.use({ locale: "ko-KR", timezoneId: "America/Los_Angeles" });
+
+  test("labels the UTC delivery instant in the active locale and rejects timezone-less evidence", async ({ page }) => {
+    const drawer = await mount(page, { write: false });
+    const attendance = drawer.locator(`[data-player-notification-id="${deliveryId(1)}"]`);
+    const time = attendance.locator("time");
+    const expected = await page.evaluate((instant) => `${new Intl.DateTimeFormat("ko-KR", { timeZone: "UTC",
+      year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).format(new Date(instant))} UTC`, ATTENDANCE_DELIVERED_AT);
+    expect(expected).toMatch(/오전 01:06:15 UTC$/);
+    await expect(time).toHaveAttribute("datetime", ATTENDANCE_DELIVERED_AT);
+    await expect(time).toHaveText(expected);
+    await expect(attendance.getByText(/^Delivered /)).toBeVisible();
+    const unknown = drawer.locator(`[data-player-notification-id="${deliveryId(2)}"]`);
+    await expect(unknown.getByText("Delivery time unavailable", { exact: true })).toBeVisible();
+    await expect(unknown.locator("time")).toHaveCount(0);
+    await expect(drawer.locator(`[data-player-notification-id="${deliveryId(3)}"]`).locator("time")).toHaveCount(0);
+  });
 });
 
 test("a validated manifest without either descriptor cannot read or mark Player Alerts", async ({ page }) => {

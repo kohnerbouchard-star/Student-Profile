@@ -3,6 +3,7 @@ import path from "node:path";
 import { createId, setText } from "../../admin/v2/src/components/dom.js";
 import * as dataState from "../../admin/v2/src/core/data-state.js";
 import * as errorEnvelope from "../../admin/v2/src/core/error-envelope.js";
+import * as dateTime from "../../admin/v2/src/core/date-time.js";
 import * as readModel from "../../admin/v2/src/routes/attendance/AttendanceReadModel.js";
 
 // Execute the actual local module graph. Component doubles record markup and
@@ -74,6 +75,7 @@ export function createAttendanceRouteHarness({
     [path.join(componentsDirectory, "AdminIcon.js"), { AdminIcon: components.AdminIcon }],
     [path.resolve(directory, "../../core/data-state.js"), dataStateModule],
     [path.resolve(directory, "../../core/error-envelope.js"), errorEnvelopeModule],
+    [path.resolve(directory, "../../core/date-time.js"), dateTime],
     [path.resolve(directory, "AttendanceReadModel.js"), readModelModule],
   ]);
   function load(filename) {
