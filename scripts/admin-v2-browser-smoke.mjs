@@ -1293,6 +1293,18 @@ try {
         });
       },
     });
+    const requestsBeforeBootstrap = [];
+    let bootstrapSucceeded = false;
+    runtime.page.on("response", (response) => {
+      if (new URL(response.url()).pathname.endsWith("/session/bootstrap") && response.ok()) bootstrapSucceeded = true;
+    });
+    runtime.page.on("request", (request) => {
+      const pathname = new URL(request.url()).pathname;
+      if (!bootstrapSucceeded && ["/games", "/dashboard", "/store/items", overviewNotificationPath()]
+        .some((suffix) => pathname.endsWith(suffix))) {
+        requestsBeforeBootstrap.push(pathname);
+      }
+    });
     try {
       const gate = runtime.page.locator("#adminSessionGate");
       await gate.waitFor({ state: "visible" });
@@ -1308,6 +1320,8 @@ try {
       releaseBootstrap.resolve();
       await waitForState(runtime.page, "ready", 15_000);
       await waitForSessionGateRelease(runtime.page);
+      assert.equal(bootstrapSucceeded, true, "The Admin data gate did not observe a successful bootstrap response");
+      assert.deepEqual(requestsBeforeBootstrap, [], "Admin started a scoped data request before bootstrap completed");
       bodyText = await runtime.page.locator("body").innerText();
       assert.ok(bodyText.includes(ADMIN_V2_FIXTURE_LONG_PLAYER_NAME), "Validated session did not release Admin data");
       const requestPaths = fixture.requestsFor(runtime.runId).map((request) => request.pathname);
