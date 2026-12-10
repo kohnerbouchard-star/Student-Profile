@@ -3,6 +3,8 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { formatAdminDateTime } from "../admin/v2/src/core/date-time.js";
+import { createAttendanceApi } from "../admin/v2/src/routes/attendance/AttendanceApi.js";
+import { createAttendanceController } from "../admin/v2/src/routes/attendance/AttendanceController.js";
 import { createAttendanceRouteHarness, attendanceModel } from "./fixtures/admin-attendance-route-harness.mjs";
 
 const scannerState = () => ({ accepting: true, status: "idle", message: "Ready for scan", detail: "Synthetic input only" });
@@ -16,6 +18,34 @@ const actionStatus = (h) => h.nodes.findLast((node) => node.className === "admin
 
 test("Attendance retains its sole public route export", async () => {
   assert.deepEqual(Object.keys(await import("../admin/v2/src/routes/attendance/AttendanceRoute.js")), ["AttendanceRoute"]);
+});
+
+test("Attendance re-entry keeps its new roster read active when the retired request rejects", async () => {
+  const retired = Promise.withResolvers();
+  const replacement = Promise.withResolvers();
+  const signals = [];
+  const api = createAttendanceApi({ fetchImpl(_url, { signal }) {
+    signals.push(signal);
+    return signals.length === 1 ? retired.promise : replacement.promise;
+  } });
+  const controller = createAttendanceController({
+    api, selectedGameId: "10000000-0000-4000-8000-000000000001",
+    hasPermission: (permission) => permission === "attendance.manage",
+  });
+
+  const firstRead = controller.load();
+  controller.deactivate();
+  assert.equal(controller.getState().requestVersion, 0);
+  const secondRead = controller.load();
+  retired.resolve(Response.json({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 }));
+  await firstRead;
+  const pending = controller.getState();
+  replacement.resolve(Response.json({ data: { attendanceRows: [], attendanceSummary: {} } }));
+  const confirmed = await secondRead;
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true, false]);
+  assert.equal(pending.status, "initial-loading");
+  assert.equal(confirmed.status, "empty");
+  controller.destroy();
 });
 
 test("Attendance presentation preserves pinned functions and correction options", () => {

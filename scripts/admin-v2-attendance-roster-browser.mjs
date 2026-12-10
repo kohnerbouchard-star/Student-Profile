@@ -22,7 +22,7 @@ const attendanceRows = [
     status: "late", clockedInAt: laterCheckIn, source: "scanner" },
 ];
 
-async function openAttendance(browser, fixture, viewport, { empty = false } = {}) {
+async function openAttendance(browser, fixture, viewport, { empty = false, serveInitialRoster } = {}) {
   const context = await browser.newContext({ viewport, hasTouch: viewport.width === 320, colorScheme: "dark", reducedMotion: "reduce", locale: "ko-KR", timezoneId: deviceTimeZone });
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
   await context.addInitScript((session) => {
@@ -30,11 +30,13 @@ async function openAttendance(browser, fixture, viewport, { empty = false } = {}
     localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
   }, createAdminV2FixtureSession("ready"));
 
-  const writes = [];
+  const reads = [], writes = [];
   await context.route(`**/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/attendance/**`, (route) => {
     const request = route.request();
     const action = new URL(request.url()).pathname.split("/").at(-1);
     if (action === "today" && request.method() === "GET") {
+      reads.push(request);
+      if (reads.length === 1 && serveInitialRoster) return serveInitialRoster(route);
       return route.fulfill({ json: { data: {
         attendanceDate: scanDate, timezone: "Asia/Seoul",
         attendanceRows: empty ? [] : attendanceRows, attendanceLocked: false,
@@ -55,7 +57,53 @@ async function openAttendance(browser, fixture, viewport, { empty = false } = {}
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#attendance`);
-  return { page, context, writes, errors };
+  return { page, context, reads, writes, errors };
+}
+
+async function verifyAttendanceRosterReturn(browser, fixture) {
+  const release = Promise.withResolvers();
+  const responseSettled = Promise.withResolvers();
+  const run = await openAttendance(browser, fixture, { width: 1024, height: 540 }, {
+    async serveInitialRoster(route) {
+      await release.promise;
+      try {
+        await route.fulfill({ status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } });
+      } catch (error) {
+        if (!/closed|cancel|interception/i.test(error.message)) throw error;
+      } finally {
+        responseSettled.resolve();
+      }
+    },
+  });
+  const { page, context, reads, writes, errors } = run;
+  try {
+    const path = `/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/attendance/today`;
+    const original = reads[0] || await page.waitForRequest((request) => new URL(request.url()).pathname.endsWith(path));
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+    const [replacement] = await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(path)),
+      page.locator('.admin-navigation__link[data-route="attendance"]').click(),
+    ]);
+    assert.equal(replacement.status(), 200);
+    const roster = page.locator('.admin-attendance-route[data-admin-v2-state="ready"]')
+      .getByRole("region", { name: "Attendance roster", exact: true });
+    await roster.getByText(longPlayer.displayName, { exact: true }).waitFor();
+    release.resolve();
+    await responseSettled.promise;
+    assert.equal(original.failure()?.errorText, "net::ERR_ABORTED");
+    assert.deepEqual(reads.map((request) => request.method()), ["GET", "GET"]);
+    assert.equal(await roster.locator("tbody tr").count(), 2);
+    const headers = await reads[1].allHeaders();
+    assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+    assert.equal(headers.authorization, undefined);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    return { viewport: "1024x540", rosterReads: 2, retiredAborts: 1, rosterRows: 2, writes: 0 };
+  } finally {
+    release.resolve();
+    await context.close();
+  }
 }
 
 function reachable(control) {
@@ -312,8 +360,10 @@ try {
   } finally {
     await empty.context.close();
   }
-  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed" }, null, 2));
+  const rosterReturn = await verifyAttendanceRosterReturn(browser, fixture);
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn }, null, 2));
   console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
+  console.log("Mounted Attendance: interrupted roster read through Overview and return PASS");
 } finally {
   await browser?.close(); await fixture.close();
 }

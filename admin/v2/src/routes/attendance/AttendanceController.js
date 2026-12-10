@@ -310,7 +310,6 @@ export function createAttendanceController({
     if (api.cancelAttendanceRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
       state = createAdminDataState();
       playerReferences = new Map();
     } else if (state.status === ADMIN_DATA_STATES.REFRESHING) {
