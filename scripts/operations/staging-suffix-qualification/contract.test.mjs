@@ -100,6 +100,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['feat/audit-20261208-03-manufacturing']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-campaign-effects']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
+ expected.git.deploymentEnabled['docs/econovaria-audit-reconciliation-20261208']=false;
  expected.git.deploymentEnabled['feat/player-messaging-friendship-v1']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-04-worker-schedulers']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06b-marketplace-writer']=false;
@@ -115,6 +116,17 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
   policy.value=policy.value.replaceAll('https://eecvbssdvarfcykcfrny.supabase.co','https://hyagywlfurjjscsfxhkr.supabase.co').replaceAll('wss://eecvbssdvarfcykcfrny.supabase.co','wss://hyagywlfurjjscsfxhkr.supabase.co');
  }
  assert.deepEqual(current,expected);
+});
+
+test('CI cancellation only shares a run group for the same workflow and pull request', () => {
+ for (const name of ['backend-typecheck','admin-shell-smoke','runtime-interaction-wiring']) {
+  const source = readFileSync(`.github/workflows/${name}.yml`,'utf8');
+  const blocks = [...source.matchAll(/^concurrency:\n((?:^ +[^\n]+\n)+)/gmu)].map((match) => match[1].trim().split('\n').map((line) => line.trim()));
+  assert.deepEqual(blocks, [[
+   `group: ${name}-` + "${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
+   "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  ]], name);
+ }
 });
 
 test('the checked-out migration directory passes the real Git source-integrity guard', () => {

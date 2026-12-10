@@ -1,26 +1,43 @@
 # Econovaria
 
-Econovaria is a classroom economic simulation with a student terminal, an
-administrator console, and a Supabase-backed domain/API layer. Students manage
-country-linked currencies, attendance rewards, Store purchases, contracts,
-inventory, and a simulated stock market while staff configure and supervise a
-game session.
+Econovaria is a classroom economic simulation with a Player Terminal, an
+administrator console, and a Supabase-backed domain/API layer. Players use
+country-linked currencies, banking and loans, Contracts, Businesses, Crafting,
+Store and Marketplace trading, inventory, travel, messaging, and a simulated
+stock market. Staff configure and supervise game sessions through Admin v2.
+Implemented surfaces and their remaining integration gaps are mapped in the
+current source audit below.
+
+## Current application documentation
+
+The latest source audit covers `main` at
+`580203930b6dca0453cc90bef41c8b18a33f5f44` on **2026-12-08**. It establishes
+repository ownership and known gaps; it does not certify the deployed runtime.
+
+- [Current system and domain map](docs/architecture/econovaria-current-system-map.md)
+  — feature ownership, browser/API boundaries, workers, and audit limits.
+- [Ordered audit remediation](docs/roadmaps/econovaria-audit-remediation-2026-12-08.md)
+  — the six approved corrective tasks and their acceptance evidence.
+- [Codex remediation prompt](docs/prompts/econovaria-audit-remediation-prompt-v1.md)
+  — executable instructions for that sequence.
+- [Authoritative completion roadmap](docs/roadmaps/econovaria-beta-completion-roadmap-v1.md)
+  — scope intake, item status, dependencies, and completion rules.
 
 ## Production status
 
-The application is an active production candidate, not an approved
-production-grade release. Modern Staff/Admin and Player API services are the
-canonical browser boundaries. `classroom-api` remains deployed only as a
-compatibility surface for bounded server-side forwarding and retained migration
-coverage; browser runtime must not target it directly. Launch remains blocked by
-database-history reconciliation, legacy-service containment, controlled
-staging/promotion, and backup/plan posture. Do not deploy from an unmerged branch
-or make manual schema changes.
+The source audit does not authorize production promotion or establish hosted
+parity. Release readiness and blockers remain governed by the completion
+roadmap and change-control evidence. Do not deploy from an unmerged branch or
+make manual schema changes.
 
-The authoritative `classroom-api` lifecycle classification is maintained in
-`backend/supabase/functions/classroom-api/README.md`.
+The current browser boundaries are the Admin and Player HttpOnly BFFs and their
+canonical API services. `classroom-api` remains a compatibility surface for
+bounded server-side forwarding and retained migration coverage; browser runtime
+must not target it directly. Its lifecycle and retirement conditions are
+maintained in
+[the Classroom API documentation](backend/supabase/functions/classroom-api/README.md).
 
-The current audit and program are maintained in:
+Release and historical operational context is maintained in:
 
 - `docs/operations/production-grade-execution-plan.md`
 - `docs/operations/production-manifest-2026-07-17.json`
@@ -29,17 +46,24 @@ The current audit and program are maintained in:
 
 ## Repository map
 
-- `frontend/` — modular student application source.
-- `admin/` — authenticated v606 administrator shell and compatibility layers.
-- `backend/src/` — domain logic, contracts, repositories, and platform adapters.
-- `backend/supabase/migrations/` — the only normal database change path.
-- `backend/supabase/functions/` — deployable Edge Function sources.
-- `scripts/` — source, architecture, browser, and database validation.
-- `docs/` — active operations, audits, plans, research, and worldbuilding.
+| Path | Current responsibility |
+| --- | --- |
+| `player-terminal/` | Current Player application: 16 routes, host-session integration, feature views, and visibility-aware refresh. |
+| `admin/v2.html`, `admin/v2/` | Current Admin entrypoint and 18 native route controllers; `/admin` and `/admin/` rewrite to this entrypoint. |
+| `admin/` outside `v2/` | Shared authentication/session helpers, assets, retained v606 source, and compatibility code; inspect callers before retirement. |
+| `frontend/` | Shared runtime configuration, game selection, assets, and retained earlier frontend source; some helpers are still loaded by the current applications. |
+| `api/` | Browser-facing session and proxy boundaries. |
+| `backend/src/` | Domain logic, contracts, repositories, and platform adapters. |
+| `backend/supabase/migrations/` | The normal database change path, including transactional economics and SQL scheduling. |
+| `backend/supabase/functions/` | Edge service sources; use the deployment inventory to distinguish canonical, compatibility, temporary, and source-only entries. |
+| `scripts/` | Source, architecture, browser, and database validation. |
+| `docs/` | Operations, audits, plans, research, and worldbuilding. |
 
-The student runtime is temporarily split between modern Supabase capabilities
-and an explicitly tracked legacy Worker. Do not add another backend or dual
-write balances, inventory, rewards, contracts, or stock state.
+The current source entrypoints are [Player Terminal](player-terminal/index.html)
+and [Admin v2](admin/v2.html); the hosting rewrites are in [vercel.json](vercel.json).
+Retained source is not proof of an active runtime. Preserve required shared
+helpers and compatibility callers, and never dual-write balances, inventory,
+rewards, Contracts, or stock state.
 
 ## Local verification
 
