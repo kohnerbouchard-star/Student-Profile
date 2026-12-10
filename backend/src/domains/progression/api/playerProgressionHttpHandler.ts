@@ -94,7 +94,7 @@ export async function handlePlayerProgressionRequest(
     });
 
     if (route.kind === "read") {
-      const response = await client.rpc<unknown>("read_player_progression_v1", {
+      const response = await client.rpc<unknown>("read_player_progression_with_benefits_v1", {
         p_game_session_id: scope.gameId,
         p_player_id: scope.playerUuid,
       });
@@ -272,6 +272,7 @@ function mapRpcError(message: string): ProgressionError {
   const mappings: readonly [string, number, string, string][] = [
     ["PROGRESSION_PLAYER_NOT_FOUND", 404, "progression_not_found", "Progression was not found."],
     ["PROGRESSION_SKILL_NOT_FOUND", 404, "progression_skill_not_found", "Progression skill was not found."],
+    ["PROGRESSION_SKILL_BENEFIT_UNAVAILABLE", 409, "progression_skill_benefit_unavailable", "The gameplay benefit for this skill is unavailable."],
     ["PROGRESSION_REWARD_NOT_FOUND", 404, "progression_reward_not_found", "Progression reward was not found."],
     ["PROGRESSION_SKILL_ALREADY_UNLOCKED", 409, "progression_skill_already_unlocked", "Progression skill is already unlocked."],
     ["PROGRESSION_REWARD_ALREADY_CLAIMED", 409, "progression_reward_already_claimed", "Progression reward is already claimed."],
