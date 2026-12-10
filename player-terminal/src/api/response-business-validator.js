@@ -56,6 +56,11 @@ function validTimestamp(value) {
 function round4(value) {
   return Math.round((value + Number.EPSILON) * 10_000) / 10_000;
 }
+
+export function isStockroomUnitCostDecimal(value) {
+  return typeof value === "string" && /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u.test(value);
+}
+
 export function validateBusinessStockroom(value, context) {
   if (
     UUID.test(JSON.stringify(value)) || !/^biz_[0-9a-f]{32}$/u.test(String(value.businessKey || "")) ||
@@ -98,6 +103,8 @@ export function validateBusinessStockroom(value, context) {
       item.quantityReserved > item.quantityOwned ||
       round4(item.quantityOwned - item.quantityReserved) !== round4(item.quantityAvailable) ||
       !finiteMoney(item.averageUnitCost) ||
+      (Object.hasOwn(item, "averageUnitCostDecimal") && item.averageUnitCostDecimal !== null &&
+        !isStockroomUnitCostDecimal(item.averageUnitCostDecimal)) ||
       !(item.costCurrencyCode === null || /^[A-Z0-9_]{3,16}$/u.test(String(item.costCurrencyCode || ""))) ||
       !Number.isSafeInteger(item.version) || item.version < 0 || itemIdentities.has(identity)
     ) throw invalidResponse("businessStockroom", context.requestId, context.path);

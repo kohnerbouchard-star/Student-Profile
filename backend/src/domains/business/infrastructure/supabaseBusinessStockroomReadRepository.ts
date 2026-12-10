@@ -21,7 +21,11 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const PUBLIC_REFERENCE_KEY = /^[a-z]{3,8}_[0-9a-f]{32}$/u;
 
 export async function readBusinessStockroom(client: EdgeSupabaseClient, input: BusinessReadScope): Promise<BusinessStockroomSnapshotDto> {
-  const response = await client.rpc<unknown>("read_owned_business_stockroom_snapshot_v2", rpcScope(input));
+  const scope = rpcScope(input);
+  let response = await client.rpc<unknown>("read_owned_business_stockroom_snapshot_exact_v2", scope);
+  if (response.error?.code === "PGRST202") {
+    response = await client.rpc<unknown>("read_owned_business_stockroom_snapshot_v2", scope);
+  }
   if (response.error) throw mapBusinessPhysicalEconomyReadError(response.error.message, "stockroom");
   const envelope = parseStockroomEnvelope(response.data);
   const snapshot = buildBusinessStockroomSnapshot(parseStockroomLocations(envelope.locations), parseStockroomItems(envelope.items));

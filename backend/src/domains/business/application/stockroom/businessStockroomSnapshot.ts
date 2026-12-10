@@ -107,6 +107,9 @@ export function buildBusinessStockroomSnapshot(
       quantityReserved: item.quantityReserved,
       quantityAvailable: item.quantityAvailable,
       averageUnitCost: item.averageUnitCost,
+      ...(item.averageUnitCostDecimal !== undefined
+        ? { averageUnitCostDecimal: item.averageUnitCostDecimal }
+        : {}),
       costCurrencyCode: item.costCurrencyCode,
       version: item.version,
     }));

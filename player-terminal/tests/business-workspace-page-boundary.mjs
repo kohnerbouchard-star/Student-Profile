@@ -111,14 +111,20 @@ const costCases = [
   { averageUnitCost: "0.0049", costCurrencyCode: "ECO", expected: "Cost unavailable" },
   { averageUnitCost: -0.0049, costCurrencyCode: "ECO", expected: "Cost unavailable" },
   { averageUnitCost: 0.00001, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: 100000000000000, averageUnitCostDecimal: "99999999999999.9999", costCurrencyCode: "ECO",
+    expected: `ECO ${stockroomNumber.format("99999999999999.9999")}` },
+  { averageUnitCost: 0, averageUnitCostDecimal: "0.0000", costCurrencyCode: "ECO", expected: `ECO ${stockroomNumber.format(0)}` },
+  { averageUnitCost: 0, averageUnitCostDecimal: null, costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: 0, averageUnitCostDecimal: "0.00001", costCurrencyCode: "ECO", expected: "Cost unavailable" },
+  { averageUnitCost: 0.0049, averageUnitCostDecimal: "0.0049", costCurrencyCode: null, expected: "Cost unavailable" },
 ];
 const stocked = structuredClone(ready);
 stocked.resourceStatus = { businessStockroom: { state: "ready" } };
 stocked.businessStockroom = {
   locations: [{ locationKey: "warehouse", quantityOwned: costCases.length, quantityAvailable: costCases.length }],
-  items: costCases.map(({ averageUnitCost, costCurrencyCode }, index) => ({
+  items: costCases.map(({ expected, ...cost }, index) => ({
     itemKey: `itm_${(index + 1).toString(16).repeat(32)}`, locationKey: "warehouse", name: `Fixture item ${index + 1}`,
-    quantityOwned: 1, quantityReserved: 0, quantityAvailable: 1, averageUnitCost, costCurrencyCode,
+    quantityOwned: 1, quantityReserved: 0, quantityAvailable: 1, ...cost,
   })),
 };
 const stockedWorkspace = renderBusinessWorkspacePage(stocked);

@@ -165,8 +165,16 @@ export interface BusinessStockroomItemDto {
   readonly quantityReserved: number;
   readonly quantityAvailable: number;
   readonly averageUnitCost: number;
+  readonly averageUnitCostDecimal?: string | null;
   readonly costCurrencyCode: string | null;
   readonly version: number;
+}
+
+/** Validates the stored nonnegative NUMERIC(18,4) representation without converting it to Number. */
+export function normalizeBusinessStockroomUnitCostDecimal(value: unknown): string | null {
+  return typeof value === "string" && /^(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u.test(value)
+    ? value
+    : null;
 }
 
 export interface BusinessStockroomSnapshotDto {

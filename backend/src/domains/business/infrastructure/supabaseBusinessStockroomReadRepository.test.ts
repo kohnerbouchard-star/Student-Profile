@@ -11,6 +11,8 @@ declare const Deno: {
 const GAME_ID = "00000000-0000-4000-8000-000000000001";
 const PLAYER_ID = "00000000-0000-4000-8000-000000000002";
 const BUSINESS_KEY = `biz_${"a".repeat(32)}`;
+const EXACT_STOCKROOM_RPC = "read_owned_business_stockroom_snapshot_exact_v2";
+const LEGACY_STOCKROOM_RPC = "read_owned_business_stockroom_snapshot_v2";
 const ACCOUNT_KEYS = {
   warehouse: `iac_${"1".repeat(32)}`,
   work_in_progress: `iac_${"2".repeat(32)}`,
@@ -20,7 +22,7 @@ const ACCOUNT_KEYS = {
 
 Deno.test("Business Stockroom reads one coherent canonical snapshot", async () => {
   const client = new FakeClient(
-    "read_owned_business_stockroom_snapshot_v2",
+    EXACT_STOCKROOM_RPC,
     { data: snapshotEnvelope(), error: null },
   );
   const snapshot = await readBusinessStockroom(client as never, {
@@ -51,13 +53,42 @@ Deno.test("Business Stockroom reads one coherent canonical snapshot", async () =
     ],
   );
   assertEquals(client.calls, [{
-    name: "read_owned_business_stockroom_snapshot_v2",
+    name: EXACT_STOCKROOM_RPC,
     args: {
       p_game_session_id: GAME_ID,
       p_player_id: PLAYER_ID,
     },
   }]);
   assertNoUuid(JSON.stringify(snapshot));
+});
+
+Deno.test("Business Stockroom preserves maximum-scale text, confirmed zero and unavailable exact values", async () => {
+  const items = itemRows();
+  items[0].average_unit_cost = 100000000000000;
+  items[0].average_unit_cost_decimal = "99999999999999.9999";
+  items[1].average_unit_cost = 0;
+  items[1].average_unit_cost_decimal = "0.0000";
+  items[2].average_unit_cost_decimal = "100000000000000.0000";
+  const client = new FakeClient(EXACT_STOCKROOM_RPC, { data: { ...snapshotEnvelope(), items }, error: null });
+  const snapshot = await readBusinessStockroom(client as never, { gameSessionId: GAME_ID, playerId: PLAYER_ID });
+  assertEquals(snapshot.items.map((item) => item.averageUnitCostDecimal), ["99999999999999.9999", "0.0000", null]);
+  assertEquals(snapshot.items[0].averageUnitCost, 100000000000000);
+});
+
+Deno.test("Business Stockroom uses the same scoped legacy RPC only while the new RPC is missing", async () => {
+  const calls: Array<{ name: string; args: unknown }> = [];
+  const client = {
+    rpc(name: string, args: unknown) {
+      calls.push({ name, args });
+      return Promise.resolve(name === EXACT_STOCKROOM_RPC
+        ? { data: null, error: { code: "PGRST202", message: "Not in schema cache" } }
+        : { data: snapshotEnvelope(), error: null });
+    },
+  };
+  const snapshot = await readBusinessStockroom(client as never, { gameSessionId: GAME_ID, playerId: PLAYER_ID });
+  assertEquals(calls.map(({ name }) => name), [EXACT_STOCKROOM_RPC, LEGACY_STOCKROOM_RPC]);
+  assertEquals(calls[0].args, calls[1].args);
+  assertEquals(Object.hasOwn(snapshot.items[0], "averageUnitCostDecimal"), false);
 });
 
 Deno.test("Business Stockroom fails closed on malformed snapshot envelopes", async () => {
@@ -89,7 +120,7 @@ Deno.test("Business Stockroom fails closed on malformed snapshot envelopes", asy
 
   for (const envelope of invalidEnvelopes) {
     const client = new FakeClient(
-      "read_owned_business_stockroom_snapshot_v2",
+      EXACT_STOCKROOM_RPC,
       { data: envelope, error: null },
     );
     const error = await capture(() => readBusinessStockroom(client as never, {
@@ -111,7 +142,7 @@ Deno.test("Business Stockroom preserves scoped and invariant RPC errors", async 
     ],
   ] as const) {
     const client = new FakeClient(
-      "read_owned_business_stockroom_snapshot_v2",
+      EXACT_STOCKROOM_RPC,
       { data: null, error: { message } },
     );
     const error = await capture(() => readBusinessStockroom(client as never, {
@@ -120,6 +151,7 @@ Deno.test("Business Stockroom preserves scoped and invariant RPC errors", async 
     }));
     assertEquals(error.code, code);
     assertEquals(error.status, status);
+    assertEquals(client.calls.length, 1);
   }
 });
 

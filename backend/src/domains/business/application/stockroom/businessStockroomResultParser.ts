@@ -3,6 +3,7 @@ import {
   type BusinessStockroomItemDto,
   type BusinessStockroomLocationDto,
   type BusinessStockroomLocationKey,
+  normalizeBusinessStockroomUnitCostDecimal,
   PlayerBusinessError,
 } from "../../contracts/playerBusinessContracts.ts";
 
@@ -146,6 +147,9 @@ export function parseStockroomItems(
         row.average_unit_cost,
         "average_unit_cost",
       ),
+      ...(Object.hasOwn(row, "average_unit_cost_decimal")
+        ? { averageUnitCostDecimal: normalizeBusinessStockroomUnitCostDecimal(row.average_unit_cost_decimal) }
+        : {}),
       costCurrencyCode: nullablePatternText(
         row.cost_currency_code,
         "cost_currency_code",

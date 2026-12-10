@@ -9,6 +9,8 @@ const locationsPath =
   "backend/supabase/migrations/20260821130000_business_stockroom_locations_v2.sql";
 const snapshotMigrationPath =
   "backend/supabase/migrations/20260821131000_business_stockroom_snapshot_v2.sql";
+const exactCostMigrationPath =
+  "backend/supabase/migrations/20261210031811_preserve_business_stockroom_exact_unit_cost_v2.sql";
 const contractsPath =
   "backend/src/domains/business/contracts/playerBusinessContracts.ts";
 const parserPath =
@@ -24,6 +26,7 @@ const [
   foundation,
   locations,
   snapshotMigration,
+  exactCostMigration,
   contracts,
   parser,
   snapshot,
@@ -33,6 +36,7 @@ const [
   readFile(foundationPath, "utf8"),
   readFile(locationsPath, "utf8"),
   readFile(snapshotMigrationPath, "utf8"),
+  readFile(exactCostMigrationPath, "utf8"),
   readFile(contractsPath, "utf8"),
   readFile(parserPath, "utf8"),
   readFile(snapshotPath, "utf8"),
@@ -161,6 +165,19 @@ assert.doesNotMatch(
   /grant execute on function public\.read_owned_business_stockroom_snapshot_v2[^;]+to (?:public|anon|authenticated)/iu,
 );
 
+const exactSnapshot = requiredSection(
+  exactCostMigration,
+  /create function public\.read_owned_business_stockroom_snapshot_exact_v2/u,
+);
+assert.match(exactSnapshot, /security invoker/u);
+assert.match(exactSnapshot, /read_owned_business_stockroom_snapshot_v2\(p_game_session_id, p_player_id\)/u);
+assert.match(exactSnapshot, /'average_unit_cost_decimal', item ->> 'average_unit_cost'/u);
+assert.match(exactSnapshot, /with ordinality/u);
+assert.match(exactSnapshot, /else payload end/u);
+assert.match(exactCostMigration, /from public, anon, authenticated\s*;/u);
+assert.match(exactCostMigration, /grant execute on function public\.read_owned_business_stockroom_snapshot_exact_v2\(uuid, uuid\) to service_role/u);
+assert.doesNotMatch(exactCostMigration, /security definer|create table|alter table|delete from|insert into/iu);
+
 for (const signature of [
   /read_owned_business_stockroom_locations_v2\(\s*uuid,\s*uuid\s*\)[\s\S]{0,120}to service_role/iu,
   /read_owned_business_stockroom_v2\(\s*uuid,\s*uuid\s*\)[\s\S]{0,120}to service_role/iu,
@@ -194,6 +211,7 @@ assert.match(snapshot, /internal UUID/u);
 assert.match(snapshot, /Duplicate Stockroom holding/u);
 
 assert.match(repository, /read_owned_business_stockroom_snapshot_v2/u);
+assert.match(repository, /PGRST202[\s\S]{0,140}read_owned_business_stockroom_snapshot_v2/u);
 assert.match(repository, /parseStockroomEnvelope/u);
 assert.match(repository, /parseStockroomLocations/u);
 assert.match(repository, /parseStockroomItems/u);

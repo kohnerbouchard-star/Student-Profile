@@ -2,6 +2,8 @@ import { renderBusinessNextActions } from "./business-next-actions.js";
 import { renderBusinessEquipmentInstall, renderBusinessOfferDrafts, renderBusinessOfferStock, renderBusinessManufacturingProgress, renderBusinessOfferCustody, renderBusinessProductionIntents } from "./business-production-controls.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
 import { isEndpointEnabled } from "../api/capabilities.js";
+import { isStockroomUnitCostDecimal } from "../api/response-business-validator.js";
+import { formatFxDecimal } from "../features/banking/fx-decimal-display.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderMetric, renderStatusPill } from "../components/ui.js";
 import { businessTreasuryPanel, formatBusinessRatePercent } from "../pages/business-page.js";
@@ -47,9 +49,15 @@ function products(data) {
   const business = data.business; const code = businessCode(data); const rows = Array.isArray(business.products) ? business.products : [];
   return `<section id="business-workspace-products" class="player-terminal-panel player-terminal-business-products" data-business-workspace-section="products"><header class="player-terminal-panel-header"><div><span>PRODUCTS / RECIPES</span><strong>${formatNumber(rows.length)} active products</strong></div>${renderStatusPill("CONSTRAINED","cyan")}</header><p>Physical production uses canonical products and recipe access. Browser-authored product economics are not exposed.</p><div>${rows.length ? rows.map((row) => `<article class="player-terminal-business-product"><span class="player-terminal-product-icon">${icon("factory")}</span><div><small>${escapeHtml(row.category)}</small><strong>${escapeHtml(row.name)}</strong><p>${escapeHtml(row.description)}</p></div><dl><div><dt>PRICE</dt><dd>${escapeHtml(formatCurrency(row.price,code))}</dd></div><div><dt>MARGIN</dt><dd>${escapeHtml(formatPercent(row.margin,1))}</dd></div><div><dt>VERSION</dt><dd>v${formatNumber(row.version||1)}</dd></div></dl><form data-player-form="business-price" data-endpoint="businessPrice" data-product-id="${escapeHtml(row.id)}">${hiddenBusinessKey(business)}<input name="productKey" type="hidden" value="${escapeHtml(row.id)}"/><input name="expectedVersion" type="hidden" value="${escapeHtml(row.version)}"/><label>NEW PRICE<input name="price" type="number" min="0.01" max="1000000" step="0.01" value="${escapeHtml(row.price)}" required/></label><button class="player-terminal-compact-button" type="submit">${icon("edit")} Update price</button></form></article>`).join("") : renderEmptyState({title:"No active products",detail:"No canonical physical product is available for manufacturing.",iconName:"business"})}</div>${recipes(data)}</section>`;
 }
-function formatStockroomUnitCost({ averageUnitCost, costCurrencyCode }) {
-  if (!Number.isFinite(averageUnitCost) || averageUnitCost < 0 || Number(averageUnitCost.toFixed(STOCKROOM_COST_FRACTION_DIGITS)) !== averageUnitCost ||
-    typeof costCurrencyCode !== "string" || !/^[A-Z0-9_]{3,16}$/u.test(costCurrencyCode)) return "Cost unavailable";
+function formatStockroomUnitCost(row) {
+  const { averageUnitCost, averageUnitCostDecimal, costCurrencyCode } = row;
+  if (typeof costCurrencyCode !== "string" || !/^[A-Z0-9_]{3,16}$/u.test(costCurrencyCode)) return "Cost unavailable";
+  if (Object.hasOwn(row, "averageUnitCostDecimal")) {
+    return isStockroomUnitCostDecimal(averageUnitCostDecimal)
+      ? `${costCurrencyCode} ${formatFxDecimal(averageUnitCostDecimal)}` : "Cost unavailable";
+  }
+  if (!Number.isFinite(averageUnitCost) || averageUnitCost < 0 ||
+    Number(averageUnitCost.toFixed(STOCKROOM_COST_FRACTION_DIGITS)) !== averageUnitCost) return "Cost unavailable";
   return `${costCurrencyCode} ${formatNumber(averageUnitCost, STOCKROOM_COST_FRACTION_DIGITS)}`;
 }
 

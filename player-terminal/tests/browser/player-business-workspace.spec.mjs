@@ -33,7 +33,7 @@ const WORKSPACE_SECTIONS = Object.freeze([
   "activity",
 ]);
 
-async function mountWorkspace(page, { averageUnitCost = 2.5 } = {}) {
+async function mountWorkspace(page, { averageUnitCost = 2.5, averageUnitCostDecimal } = {}) {
   // The fixture server is rooted in player-terminal. Supply the deployment
   // configuration and real parent-directory initializer before host-runtime.
   await page.route("**/runtime-config.env.js", (route) => route.fulfill({
@@ -51,7 +51,7 @@ async function mountWorkspace(page, { averageUnitCost = 2.5 } = {}) {
   }));
   await page.goto("/?preview=1#business");
   await expect(page.locator("#player-main-content .player-terminal-page")).toBeVisible();
-  await page.evaluate(async ({ keys, averageUnitCost }) => {
+  await page.evaluate(async ({ keys, averageUnitCost, averageUnitCostDecimal }) => {
     const [{ renderBusinessWorkspacePage }, { previewData }] = await Promise.all([
       import("/src/core/route-renderer.js"),
       import("/src/data/preview-data.js"),
@@ -229,6 +229,7 @@ async function mountWorkspace(page, { averageUnitCost = 2.5 } = {}) {
         quantityReserved: 0,
         quantityAvailable: 20,
         averageUnitCost,
+        ...(averageUnitCostDecimal === undefined ? {} : { averageUnitCostDecimal }),
         costCurrencyCode: "ECO",
         version: 3,
       }],
@@ -282,7 +283,7 @@ async function mountWorkspace(page, { averageUnitCost = 2.5 } = {}) {
     fixture.dataset.testid = "phase12-business-workspace-fixture";
     fixture.innerHTML = renderBusinessWorkspacePage(data);
     document.body.append(fixture);
-  }, { keys, averageUnitCost });
+  }, { keys, averageUnitCost, averageUnitCostDecimal });
   return page.getByTestId("phase12-business-workspace-fixture");
 }
 
@@ -399,9 +400,10 @@ test("Phase 14 financial statements retain precision and accessible disclosure o
 });
 
 test("Stockroom labels and displays the recorded precision of average unit cost", async ({ page }) => {
-  const fixture = await mountWorkspace(page, { averageUnitCost: 0.0049 });
+  const averageUnitCostDecimal = "99999999999999.9999";
+  const fixture = await mountWorkspace(page, { averageUnitCost: Number(averageUnitCostDecimal), averageUnitCostDecimal });
   const item = fixture.locator(`[data-business-stockroom-item="${keys.item}"]`);
-  const amount = await page.evaluate(() => new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(0.0049));
+  const amount = await page.evaluate((decimal) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(decimal), averageUnitCostDecimal);
   await expect(item.getByText("AVG UNIT COST", { exact: true })).toBeVisible();
   await expect(item.getByText(`ECO ${amount}`, { exact: true })).toBeVisible();
 });

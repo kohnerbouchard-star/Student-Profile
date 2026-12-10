@@ -13,7 +13,7 @@ const OFFER_KEY = `sof_${"4".repeat(32)}`;
 
 Deno.test("Business Stockroom HTTP response exposes one coherent public snapshot", async () => {
   const client = new FakeClient({
-    read_owned_business_stockroom_snapshot_v2: snapshotEnvelope(),
+    read_owned_business_stockroom_snapshot_exact_v2: snapshotEnvelope(),
   });
   const response = await handlePlayerBusinessRequest(
     request("stockroom"),
@@ -27,14 +27,16 @@ Deno.test("Business Stockroom HTTP response exposes one coherent public snapshot
   assertEquals(body.locations.length, 4);
   assertEquals(body.locations[3].locationKey, "in_transit");
   assertEquals(body.items[0].locationKey, "warehouse");
-  assertEquals(client.calls, ["read_owned_business_stockroom_snapshot_v2"]);
+  assertEquals(body.items[0].averageUnitCost, 100000000000000);
+  assertEquals(body.items[0].averageUnitCostDecimal, "99999999999999.9999");
+  assertEquals(client.calls, ["read_owned_business_stockroom_snapshot_exact_v2"]);
   assertEquals(response.headers.get("cache-control"), "private, no-store, max-age=0");
   assertNoUuid(JSON.stringify(body));
 });
 
 Deno.test("Business Stockroom HTTP response fails closed for malformed snapshot envelopes", async () => {
   const client = new FakeClient({
-    read_owned_business_stockroom_snapshot_v2: {
+    read_owned_business_stockroom_snapshot_exact_v2: {
       ...snapshotEnvelope(),
       locations: locationRows().slice(0, 3),
     },
@@ -264,7 +266,8 @@ function snapshotEnvelope(): Record<string, unknown> {
       quantity_owned: 6,
       quantity_reserved: 1,
       quantity_available: 5,
-      average_unit_cost: 12.5,
+      average_unit_cost: 100000000000000,
+      average_unit_cost_decimal: "99999999999999.9999",
       cost_currency_code: "NRC",
       holding_version: 4,
     }],
