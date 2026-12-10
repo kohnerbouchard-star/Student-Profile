@@ -144,7 +144,8 @@ test('frozen staging inputs exclude independently reviewed follow-ons and reject
   ':(exclude,literal)backend/supabase/migrations/20261208220400_gate_direct_messaging_on_player_friendship.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208220500_qualify_friendship_game_cleanup.sql',
   ':(exclude,literal)backend/supabase/migrations/20261208005833_fence_standard_fx_worker_game_lifecycle_v1.sql',
-  ':(exclude,literal)backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql']);
+  ':(exclude,literal)backend/supabase/migrations/20261208010231_converge_marketplace_funded_inventory_posting_v1.sql',
+  ':(exclude,literal)backend/supabase/migrations/20261210013934_converge_funded_dispute_inventory_refund_v1.sql']);
  assert.throws(()=>verifyMigrationSource(()=> '0'.repeat(40)));
  assert.throws(()=>verifyMigrationSource((cmd,args)=>args[0]==='rev-parse'?REVIEWED_MIGRATIONS_TREE:args[0]==='status'?'?? unexpected.sql':''));
 });

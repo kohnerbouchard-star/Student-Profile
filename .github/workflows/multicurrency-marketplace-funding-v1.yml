@@ -50,6 +50,7 @@ on:
       - backend/supabase/migrations/20260827101500_multicurrency_marketplace_funding_refund_v1.sql
       - backend/supabase/migrations/20260827102000_multicurrency_marketplace_funding_assertions_v1.sql
       - backend/supabase/migrations/20260827102500_multicurrency_marketplace_funding_purge_registry_v1.sql
+      - backend/supabase/migrations/20261210013934_converge_funded_dispute_inventory_refund_v1.sql
       - docs/architecture/inventories/econovaria-architecture-inventory-v2.json
       - docs/operations/contracts/beta-seed-downstream-consumer-contract-v1.json
       - docs/operations/contracts/player-cross-cutting/pr-675.json
@@ -75,6 +76,8 @@ on:
       - scripts/multicurrency-marketplace-funding-contract.mjs
       - scripts/multicurrency-marketplace-funding-concurrency.mjs
       - scripts/multicurrency-marketplace-funding-database.mjs
+      - scripts/multicurrency-marketplace-funding-refund-database.mjs
+      - scripts/business-phase10-atomic-settlement-database-support.mjs
       - scripts/player-multiplayer-browser-acceptance-core.mjs
       - scripts/player-multiplayer-browser-acceptance.mjs
   push:
@@ -292,6 +295,7 @@ jobs:
           set -euo pipefail
           node scripts/multicurrency-marketplace-funding-database.mjs
           node scripts/multicurrency-marketplace-funding-concurrency.mjs
+          node scripts/multicurrency-marketplace-funding-refund-database.mjs
 
       - name: Lint rebuilt database
         run: npx supabase db lint --workdir backend --local --level warning
