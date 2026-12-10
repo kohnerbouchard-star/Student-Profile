@@ -291,8 +291,8 @@
   .admin-banking-route__catalog .admin-data-table__cell[data-column="displayName"]::before { content: "Player"; }
   .admin-banking-route__catalog .admin-data-table__cell[data-column="countryName"]::before { content: "Country"; }
   .admin-banking-route__catalog .admin-data-table__cell[data-column="status"]::before { content: "Status"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="checking"]::before { content: "Checking"; }
-  .admin-banking-route__catalog .admin-data-table__cell[data-column="savings"]::before { content: "Savings"; }
+  .admin-banking-route__catalog .admin-data-table__cell[data-column="checking"]::before { content: "Checking posted balance"; }
+  .admin-banking-route__catalog .admin-data-table__cell[data-column="savings"]::before { content: "Savings posted balance"; }
   .admin-banking-route__catalog .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
 
   .admin-banking-route__activity-body .admin-data-table__cell[data-column="createdAt"]::before { content: "Date"; }

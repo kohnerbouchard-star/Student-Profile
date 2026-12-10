@@ -51,7 +51,7 @@ export function capabilityNote() {
     children: [
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
-        text: "Checking and Savings transfers appear here after students complete them. Teacher corrections change an existing balance only and are recorded in Activity History.",
+        text: "Posted balances show ledger totals. Holds can reduce the amount available to spend. Teacher corrections change an existing balance and are recorded in Activity History.",
       }),
     ],
   });

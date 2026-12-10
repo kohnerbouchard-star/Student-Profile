@@ -68,7 +68,7 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true });
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-    const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
+    const context = await browser.newContext({ viewport, locale: "en-US", reducedMotion: "reduce", colorScheme: "dark" });
     const runId = randomUUID();
     await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }, { name: "admin-v2-run", value: runId, url: fixture.origin }]);
     await context.addInitScript(({ session, device }) => {
@@ -117,6 +117,41 @@ try {
       await state(page, "ready");
       const gate = page.locator("#adminSessionGate"); if (await gate.count()) await gate.waitFor({ state: "detached" });
       await assertPresentation(page, fixture);
+      const catalog = page.getByRole("table", { name: "Student Checking and Savings accounts", exact: true });
+      const checking = catalog.getByRole("button", { name: "Sort by Checking posted balance, ascending", exact: true });
+      const savings = catalog.getByRole("button", { name: "Sort by Savings posted balance, ascending", exact: true });
+      await checking.waitFor();
+      await savings.waitFor();
+      await page.getByText(/Holds can reduce the amount available to spend/).waitFor();
+      const firstStudent = catalog.getByRole("row", { name: /가상 학생/ });
+      const secondStudent = catalog.getByRole("row", { name: /Sample Student/ });
+      await firstStudent.getByText("1,250.5 LOC", { exact: true }).waitFor();
+      const zero = firstStudent.getByText("0 LOC", { exact: true });
+      await zero.waitFor();
+      await secondStudent.getByText("−12 ALT", { exact: true }).waitFor();
+      const missing = secondStudent.getByText("Savings not available", { exact: true });
+      await missing.waitFor();
+      assert.equal(await secondStudent.getByText("0 ALT", { exact: true }).count(), 0);
+      const postedBalances = {
+        headers: [await checking.innerText(), await savings.innerText()],
+        reportedZero: await zero.innerText(),
+        missingAccount: await missing.innerText(),
+      };
+      if (viewport.width < 900) {
+        postedBalances.cardLabels = await catalog.evaluate((table) => ["checking", "savings"].map((key) =>
+          JSON.parse(getComputedStyle(table.querySelector(`[data-column="${key}"]`), "::before").content)));
+        assert.deepEqual(postedBalances.cardLabels, ["Checking posted balance", "Savings posted balance"]);
+      }
+      const catalogScroll = page.getByRole("region", {
+        name: "Student Checking and Savings accounts, horizontally scrollable",
+        exact: true,
+      });
+      await catalogScroll.evaluate((region) => {
+        const checking = region.querySelector('[data-column="checking"]');
+        region.scrollLeft = checking.getBoundingClientRect().left - region.getBoundingClientRect().left;
+      });
+      await catalogScroll.screenshot({ path: path.join(output, `banking-posted-balances-${viewport.width}.png`) });
+      await catalogScroll.evaluate((region) => { region.scrollLeft = 0; });
       assert.equal(await page.getByRole("button", { name: "Correct balance", exact: true }).nth(1).isDisabled(), true);
       await page.getByLabel("Search students", { exact: true }).fill("Class A");
       assert.equal(await page.locator('.admin-banking-route__catalog tbody tr').count(), 1);
@@ -195,9 +230,9 @@ try {
       assert.ok(resources.some((r) => r.pathname.endsWith("banking.css")));
       assert.ok(resources.every((r) => r.status >= 200 && r.status < 400 && (/\.css$/.test(r.pathname) ? /^text\/css/.test(r.mime) : /^(?:application|text)\/javascript/.test(r.mime))));
       await page.screenshot({ path: path.join(output, `banking-${viewport.width}.png`), fullPage: false });
-      results.push({ viewport, status: "passed", bankingRequests: requests.length, simulatedAdjustments: posts().length });
+      results.push({ viewport, status: "passed", postedBalances, bankingRequests: requests.length, simulatedAdjustments: posts().length });
     } finally { mode.holdRead?.resolve(); mode.holdMutation?.resolve(); await context.close(); }
   }
-  writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify({ passed: true, results }, null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify({ passed: true, results })}\n`);
+  writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify({ passed: true, browser: browser.version(), results }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ passed: true, browser: browser.version(), results })}\n`);
 } finally { await browser?.close(); await fixture.close(); }

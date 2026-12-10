@@ -26,8 +26,8 @@ test("Banking public module links with its sole route export", async () => {
   assert.deepEqual(Object.keys(await import("../admin/v2/src/routes/banking/BankingRoute.js")), ["BankingRoute"]);
 });
 
-test("Banking extraction retains every original complete function including nested correction ownership", () => {
-  // Recorded on unchanged main b77c9610 before any runtime extraction.
+test("Banking presentation retains pinned functions including nested correction ownership", () => {
+  // Recorded on main b77c9610 before runtime extraction. FRD-016 updated only the catalog and its explanatory copy.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-banking-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/banking";
   const actual = {};
@@ -86,6 +86,9 @@ test("Banking table, metrics, account formatting and public row keys remain inta
   assert.equal(table.options.caption, "Student Checking and Savings accounts");
   assert.deepEqual(table.options.columns.map((c) => c.key), ["displayName", "countryName", "status", "checking", "savings", "actions"]);
   assert.equal(table.options.columns[0].rowHeader, true);
+  assert.equal(table.options.columns[3].label, "Checking posted balance");
+  assert.equal(table.options.columns[4].label, "Savings posted balance");
+  assert.match(panels[1].children[1].textContent, /Holds can reduce the amount available to spend/);
   assert.equal(table.options.rowKey(h.model.players[0]), h.model.players[0].rowKey);
   assert.equal(table.cells[0][0].children[0].textContent, "가상 학생");
   assert.equal(table.cells[0][3].children[0].children[0].textContent, "1,250.5 LOC");

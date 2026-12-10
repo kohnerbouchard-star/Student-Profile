@@ -101,8 +101,8 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
       { key: "displayName", label: "Student", rowHeader: true, render: (_value, player) => playerCopy(player) },
       { key: "countryName", label: "Country", render: (value) => value || "Unassigned" },
       { key: "status", label: "Status", render: (value) => statusPill(value) },
-      { key: "checking", label: "Checking", render: (value) => accountList(value, "Checking") },
-      { key: "savings", label: "Savings", render: (value) => accountList(value, "Savings") },
+      { key: "checking", label: "Checking posted balance", render: (value) => accountList(value, "Checking") },
+      { key: "savings", label: "Savings posted balance", render: (value) => accountList(value, "Savings") },
       {
         key: "actions",
         label: "Actions",
