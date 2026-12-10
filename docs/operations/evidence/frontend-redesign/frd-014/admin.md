@@ -54,3 +54,21 @@ The existing Loans controller now separates its private, monotonic request versi
 Node 22.23.1 passed all five cases in `node --test scripts/admin-v2-loans-api.test.mjs`. The added regression covers cancellation/re-entry, obsolete settlement and the interrupted retained snapshot. The mounted loopback probe at 1280×800 and 390×800 observed the initial request abort on Overview, a second scoped GET when returning to Loans, and the source-confirmed empty state. Both viewports used the pinned root browser above. This fixes the negative characterization recorded in the previous table.
 
 Git three-way file reconciliation was clean for the Loans controller and its test against #1118 at `c3ceb21b880d5ef48f947d19f250d7b98c1b7287`. The #1118 shared notice and action-link path remains separate acceptance. Admin chart/notice update budgets, resource-local rendering and connected effects remain open.
+
+### Existing loan-notice owner integrated
+
+The local candidate carries the existing #1118 runtime at draft head `c3ceb21b880d5ef48f947d19f250d7b98c1b7287` through these source commits:
+
+| Owner source | Local candidate |
+| --- | --- |
+| `abc5acf1902458f72f7cedd42dcb3519ff2fdf5d`, Admin UI and fixtures | `e3f1ba81b34c3ccf383d73a9a8ce7181fae35853` |
+| `07ebe7050eae1e52976eff891cec024306325c60`, scoped API projection and tests | `d481856e336983ca575cc4ad3d79dbf9a220946e` |
+| `f1eec7dea7236e44898cd2204d88b72ec5d93890`, signed launcher fixture adjustment | `6dbd7ad23e8764bbc811d4a4fd11cbc24da06b1a` |
+| Account-controls test from `80ad2f38ba06e33f181e1ece19fadd9fde7820d0` | `2c777f72f8f3885780fb9cea9c694024e85fab93` |
+
+The touched owner paths match the draft aside from the retained Loans cancellation fix and its test. The projection uses the existing selected-class `GET /games/{game}/notifications`, eligible `economy.adjust` authority and lifecycle gate. It returns an exact authorized pending count, bounded rows and public `lna_` keys. The notice opens the existing Loans review queue. Only a confirmed review asks Overview to reconcile the notice count. [Projection and class scope](../../../../../backend/supabase/functions/admin-api/loanReviewNotifications.ts) · [Overview action](../../../../../admin/v2/src/routes/overview/OverviewNotifications.js) · [Controller](../../../../../admin/v2/src/routes/loans/LoansController.js)
+
+- Source suites passed 84 combined cases for Admin unit, Loans and account controls. The first run could not bind a Banking fixture socket under the default sandbox and passed with loopback access.
+- The full `npm --prefix backend run test:admin-api` passed 389/389, including the four dedicated notice tests covering scoped exact count and bounds, empty, denied and unavailable data. All 28 Edge roots typechecked and the backend smoke passed on the integrated domain source.
+- Pinned Admin Chromium passed the existing 35-check smoke with eight expected legacy exceptions. A separate targeted loopback probe supplied a 25-row inbox with authoritative count 29, then opened its selected review row at 1280×800 and 390×844. Both views focused the exact intended row among two returned applications, issued one scoped Loans read and attempted no writes. Initial probe attempts could not load assets through the fixture's static-root guard because the argument retained a parent directory segment. The final probe normalized the path and passed.
+- No migration or database write was added here. The owner draft keeps its hosted qualification and release controls. A real class review and notice count update, wider resource-local rendering and protected runtime acceptance remain open.
