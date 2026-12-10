@@ -24,6 +24,8 @@ begin
   insert into public.game_sessions (id, owner_staff_user_id, name, lifecycle_state, status) values
     (game_id, staff_id, 'Travel XP fixture', 'active', 'active'),
     (other_game_id, staff_id, 'Travel XP scope control', 'active', 'active');
+  insert into public.game_settings (game_session_id, difficulty_preset, stock_market_window)
+  values (game_id, 'easy', '{"timezone":"UTC"}');
   insert into public.players (id, game_session_id, display_name, roster_label, status) values
     (fixture_player_id, game_id, 'Travel Player', 'TP-01', 'active'),
     (other_player_id, game_id, 'Other Player', 'TP-02', 'active');

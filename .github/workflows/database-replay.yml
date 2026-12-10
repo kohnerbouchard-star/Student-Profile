@@ -230,6 +230,11 @@ jobs:
           cat scripts/crafting-progression-fixture.sql scripts/crafting-progression-database.sql \
             | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
 
+      - name: Verify committed World travel progression
+        run: |
+          docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+            < scripts/world-travel-progression-database.sql
+
       - name: Lint rebuilt database
         run: npx supabase db lint --workdir backend --local --level warning
 

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.world-travel-progression-pr-1130.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1130,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/database-replay.yml",
+    "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
+    "docs/operations/contracts/player-cross-cutting/pr-1130.json",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "scripts/world-travel-progression-database.sql",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/database-replay.yml",
+    "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/world-travel-progression-database.sql",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ]
+}
