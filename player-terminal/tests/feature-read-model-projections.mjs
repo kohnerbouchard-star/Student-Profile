@@ -17,8 +17,11 @@ function siblings(before, after, changed) {
   }
 }
 function read(key, body, data = seed()) { return mergeTerminalRead(data, key, body); }
-function date(value) {
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+function utcDate(value) {
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    timeZone: "UTC", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+  return `${formatter.format(new Date(value))} UTC`;
 }
 
 test("read-model public exports remain exactly the bootstrap, context and aggregate merge functions", () => {
@@ -217,6 +220,7 @@ test("Contracts lifecycle aliases preserve progress and timeline semantics", () 
     const item = read("contracts", { contracts: [{ contractId: "c" }], progress: [{ contractId: "c", status }] }).contracts.items[0];
     assert.deepEqual([item.status, item.progress], [expected, percent]);
     assert.deepEqual(item.timeline.map((step) => step.complete), [true, expected !== "Available", ["Submitted", "Completed"].includes(expected), false]);
+    assert.equal(item.timeline[1].time, expected === "Available" ? "Pending" : "Recorded");
     assert.equal(item.timeline.at(-1).time, "Not confirmed");
   }
   const marked = read("contracts", { contracts: [{ contractId: "c" }], progress: [
@@ -233,9 +237,9 @@ test("Contracts preserve reward precedence, requirement shapes and submission me
       rewardPayload: { cashAmount: 0, amount: 99, cash: { amount: 100 }, xp: 3 }, targetingPayload: { countryCodes: ["AB", "CD"] }, requirementsPayload }],
       progress: [{ contractId: "c", status: "submitted", submittedAt: timestamp, evidencePayload: { submissionUrl: " https://example.test/work ", note: " note " } }] }, data);
     const item = next.contracts.items[0];
-    assert.deepEqual([item.title, item.rewardCash, item.rewardXp, item.location, item.due, item.urgency], ["Test", 0, 3, "AB, CD", date(timestamp), "medium"]);
+    assert.deepEqual([item.title, item.rewardCash, item.rewardXp, item.location, item.due, item.urgency], ["Test", 0, 3, "AB, CD", utcDate(timestamp), "medium"]);
     assert.deepEqual(item.requirements, ["one"]);
-    assert.deepEqual(item.submission, { time: date(timestamp), url: "https://example.test/work", note: "note" });
+    assert.deepEqual(item.submission, { time: utcDate(timestamp), url: "https://example.test/work", note: "note" });
     siblings(data, next, ["contracts"]);
   }
 });

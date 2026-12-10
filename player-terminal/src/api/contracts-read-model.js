@@ -26,6 +26,7 @@ export function normalizeContracts(snapshot, { now = Date.now() } = {}) {
   const items = list(contracts.available).map((contract) => {
     const progress = progressByContract.get(contract.contractId);
     const status = contractStatus(contract, progress, now);
+    const accepted = status !== "Available" && status !== "Expired";
     const reward = object(contract.rewardPayload);
     const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
     const target = object(contract.targetingPayload);
@@ -40,7 +41,7 @@ export function normalizeContracts(snapshot, { now = Date.now() } = {}) {
       issuer: text(metadata.issuer || contract.sourceType, "Econovaria"),
       location: countryCodes.length ? countryCodes.join(", ") : "All Nations",
       ...readContractTiming(contract, progress),
-      urgency: contractInstant(contract.deadlineAt) > now ? "medium" : "low",
+      urgency: Number.isFinite(contractInstant(contract.deadlineAt)) ? "medium" : "low",
       rewardCash: number(reward.cashAmount ?? reward.amount ?? object(reward.cash).amount),
       rewardXp: number(reward.xp ?? reward.experience),
       progress: status === "Completed" || status === "Submitted" ? 100 : status === "Active" ? 25 : 0,
@@ -53,7 +54,7 @@ export function normalizeContracts(snapshot, { now = Date.now() } = {}) {
       } : null,
       timeline: [
         { label: "Available", time: formatContractInstant(contract.publishedAt, "Available now"), complete: true },
-        { label: "Accepted", time: progress ? "Recorded" : "Pending", complete: Boolean(progress) },
+        { label: "Accepted", time: accepted ? "Recorded" : "Pending", complete: accepted },
         { label: "Submitted for review", time: formatContractInstant(progress?.submittedAt, ["Submitted", "Completed"].includes(status) ? "Time not recorded" : "Pending"), complete: ["Submitted", "Completed"].includes(status) },
         contractRewardTimeline(rewardState)
       ]
