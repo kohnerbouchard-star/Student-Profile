@@ -463,6 +463,37 @@ test("Banking malformed reads retain safe error state and ignore reads after rou
   assert.equal(disposed.getState(), state);
 });
 
+for (const lateResult of ["success", "failure"]) {
+  test(`Banking ignores a canceled first read's late ${lateResult} after route re-entry`, async () => {
+    const requests = [];
+    const api = createBankingApiClient({
+      fetchImpl: (_url, { signal }) => new Promise((resolve) => {
+        requests.push({ signal, resolve });
+      }),
+    });
+    const controller = createBankingController({ api, selectedGameId: GAME_ID, hasPermission: () => true });
+    try {
+      const first = controller.load();
+      controller.deactivate();
+      assert.equal(requests[0].signal.aborted, true);
+      assert.equal(controller.getState().requestVersion, 0, "route entry must start a replacement read");
+      const replacement = controller.load();
+      requests[1].resolve(jsonResponse({ data: { players: [player({ displayName: "Current classroom roster" })] } }));
+      const current = await replacement;
+      assert.equal(current.status, "ready");
+      assert.equal(current.data.players[0].displayName, "Current classroom roster");
+
+      requests[0].resolve(lateResult === "success"
+        ? jsonResponse({ data: { players: [player({ displayName: "Retired classroom roster" })] } })
+        : jsonResponse({ error: { code: "SERVICE_UNAVAILABLE" } }, { status: 503 }));
+      await first;
+      assert.equal(controller.getState(), current);
+    } finally {
+      controller.destroy();
+    }
+  });
+}
+
 test("Banking duplicate adjustment clicks do not retry an ambiguous failure", async () => {
   let reject;
   let calls = 0;
