@@ -319,6 +319,7 @@ export function LoansRoute({ state, onRefresh = async () => {}, onReviewApplicat
     content = state.status === ADMIN_DATA_STATES.STALE ? AdminStaleState({ message: "Showing the last loaded loan portfolio. Refresh before applying a change.", retry: { label: "Refresh", onClick: onRefresh }, content: resolved }) : resolved;
   } else content = AdminEmptyState({ title: "No loan data", message: "Create a loan product or wait for player applications." });
   const frame = AdminPageFrame({ eyebrow: "Economy supervision", title: "Loans", description: "Review lending exposure, applications, products, repayment history, and servicing controls.", actions, content });
+  frame.element.classList.add("admin-loans-route");
   frame.element.dataset.implementationStatus = "configured";
   return Object.freeze({
     element: frame.element,

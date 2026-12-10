@@ -132,7 +132,21 @@ async function runCase(browser, fixture, { viewport, decision }) {
     assert.equal(await summary.innerText(), "2");
     const button = decision === "approve" ? "Approve" : "Decline";
     const opener = row.getByRole("button", { name: button, exact: true });
-    await opener.press("Enter");
+    const queueLayout = await queue.evaluate((table) => {
+      const scroller = table.closest(".admin-data-table__scroll");
+      const frame = table.closest(".admin-loans-route");
+      const { left, right } = scroller.getBoundingClientRect();
+      scroller.scrollLeft = scroller.scrollWidth;
+      return {
+        left, right, clientWidth: scroller.clientWidth, scrollWidth: scroller.scrollWidth,
+        scrollLeft: scroller.scrollLeft, frameWidth: frame.clientWidth, frameScrollWidth: frame.scrollWidth,
+      };
+    });
+    assert.ok(queueLayout.left >= 0 && queueLayout.right <= viewport.width, label);
+    assert.ok(queueLayout.scrollLeft > 0, label);
+    assert.ok(queueLayout.frameScrollWidth <= queueLayout.frameWidth + 1, label);
+    if (viewport.width === 320) await opener.tap();
+    else await opener.click();
     const dialog = page.getByRole("dialog", { name: `${button} loan application` });
     await dialog.waitFor();
     const geometry = await measureDialog(dialog);
@@ -197,7 +211,7 @@ async function runCase(browser, fixture, { viewport, decision }) {
       { method: "GET", status: "pending_review" }, { method: "POST", status: decision }, { method: "GET", status: decision },
     ]);
     assert.deepEqual(browserErrors, []);
-    return { label, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests };
+    return { label, queueLayout, geometry, cancelReturned, footerCancelReturned, invalidReturned, busy, completedFocus, documentWidth, requests };
   } finally {
     releaseDecision();
     await context.close();

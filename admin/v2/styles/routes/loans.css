@@ -1,3 +1,7 @@
+.admin-loans-route {
+  min-inline-size: 0;
+}
+
 .admin-loans-review-dialog .admin-dialog__description {
   overflow-wrap: anywhere;
 }
