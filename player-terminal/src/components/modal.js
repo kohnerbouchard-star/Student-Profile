@@ -95,7 +95,7 @@ function renderStorePurchaseModal(modal) {
     const refreshRetry = modal.refreshState === "pending" || refreshing
       ? `<button class="player-terminal-secondary-button" type="button" data-player-store-refresh-retry ${refreshing ? "disabled" : ""}>${icon("refresh")} ${refreshing ? "Refreshing…" : "Retry refresh"}</button>`
       : "";
-    return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
+    return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${refreshing ? "true" : "false"}">
         <header class="player-terminal-modal-head"><div><small>PURCHASE RECEIPT</small><h3 id="storePurchaseModalTitle">${escapeHtml(item.name || "Store purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
@@ -120,7 +120,7 @@ function renderStorePurchaseModal(modal) {
 
   if (stage === "review") {
     const processing = modal.processing === true;
-    return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
+    return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${processing ? "true" : "false"}" ${processing ? 'tabindex="-1"' : ""}>
         <header class="player-terminal-modal-head"><div><small>AUTHORITATIVE QUOTE</small><h3 id="storePurchaseModalTitle">Review ${escapeHtml(item.name || "purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close" ${processing ? "disabled" : ""}>${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
@@ -144,7 +144,7 @@ function renderStorePurchaseModal(modal) {
     </div>`;
   }
 
-  return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
+  return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary">
       <header class="player-terminal-modal-head"><div><small>STORE PURCHASE</small><h3 id="storePurchaseModalTitle">${escapeHtml(item.name || "Review item")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
       <div class="player-terminal-modal-body">

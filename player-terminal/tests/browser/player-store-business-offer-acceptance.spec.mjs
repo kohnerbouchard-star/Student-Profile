@@ -759,6 +759,48 @@ test("Business offer and modal reflow at desktop, tablet, and Pixel-class bounds
   }
 });
 
+test("Store purchase reveals initial keyboard focus within the dialog on short screens", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The explicit short viewport matrix runs once in Chromium.");
+
+  for (const viewport of [{ width: 1024, height: 540 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await openStore(page);
+    const offer = page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`);
+    await offer.scrollIntoViewIfNeeded();
+    await offer.focus();
+    const before = await page.evaluate(() => window.scrollY);
+
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Market Lens", exact: true });
+    const quantity = dialog.locator("[data-player-store-quantity]");
+    await expectFocused(quantity);
+    const geometry = await quantity.evaluate((input) => {
+      const body = input.closest(".player-terminal-modal-body");
+      const backdrop = input.closest(".player-terminal-modal-backdrop");
+      const field = input.getBoundingClientRect();
+      const bodyBounds = body.getBoundingClientRect();
+      return {
+        fieldVisible: field.top >= bodyBounds.top && field.bottom <= bodyBounds.bottom &&
+          field.left >= bodyBounds.left && field.right <= bodyBounds.right &&
+          document.elementFromPoint(field.x + field.width / 2, field.y + field.height / 2) === input,
+        focusVisible: input.matches(":focus-visible"),
+        localScroll: body.scrollTop > 0 && body.scrollHeight > body.clientHeight,
+        horizontalOverflow: Math.max(body.scrollWidth - body.clientWidth, backdrop.scrollWidth - backdrop.clientWidth),
+      };
+    });
+    expect(geometry.fieldVisible).toBe(true);
+    expect(geometry.focusVisible).toBe(true);
+    expect(geometry.localScroll).toBe(true);
+    expect(geometry.horizontalOverflow).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expectFocused(offer);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  }
+});
+
 test("200 percent zoom-equivalent reflow and reduced motion preserve the Business action", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes("mobile"), "Zoom-equivalent reflow runs once from the desktop Chromium baseline.");
 

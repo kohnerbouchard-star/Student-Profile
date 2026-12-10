@@ -68,6 +68,18 @@
   border-radius: var(--player-radius-sm);
   background: rgba(2, 8, 16, .44);
 }
+.player-terminal-modal-backdrop.player-terminal-store-purchase-backdrop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.player-terminal-store-purchase-backdrop .player-terminal-connector-modal {
+  max-inline-size: 100%;
+}
+.player-terminal-store-purchase-backdrop .player-terminal-modal-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.player-terminal-store-purchase-backdrop .player-terminal-modal-body :is(label, input, select) {
+  min-inline-size: 0;
+}
 .player-terminal-store-funding-allocation,
 .player-terminal-store-funding-evidence {
   display: grid;
@@ -392,6 +404,9 @@
 }
 
 @media (max-width: 38.75rem) {
+  .player-terminal-modal-backdrop.player-terminal-store-purchase-backdrop {
+    padding: var(--player-space-2);
+  }
   .player-terminal-store-funding-row,
   .player-terminal-store-funding-evidence-lines article > dl {
     grid-template-columns: minmax(0, 1fr);
