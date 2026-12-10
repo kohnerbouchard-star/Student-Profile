@@ -4,16 +4,6 @@ body.admin-v2-modal-open {
   overflow: hidden;
 }
 
-/* The top-left control is the single authoritative navigation toggle. */
-.admin-topbar__navigation-toggle {
-  display: inline-grid;
-}
-
-/* The old footer collapse control duplicated the top-level navigation action. */
-.admin-navigation__collapse {
-  display: none;
-}
-
 .admin-topbar__notification {
   inline-size: auto;
   min-inline-size: var(--admin-control-size);

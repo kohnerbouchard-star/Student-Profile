@@ -296,21 +296,7 @@ button.admin-navigation__game-context:hover {
 }
 
 .admin-navigation__collapse {
-  display: flex;
-  inline-size: 100%;
-  min-block-size: 2.35rem;
-  align-items: center;
-  justify-content: center;
-  gap: var(--admin-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--admin-radius-xs);
-  background: transparent;
-  color: var(--admin-color-text-muted);
-}
-
-.admin-navigation__collapse:hover {
-  border-color: var(--admin-color-line);
-  color: var(--admin-color-text);
+  display: none;
 }
 
 .admin-navigation[data-collapsed="true"] :where(
@@ -319,8 +305,7 @@ button.admin-navigation__game-context:hover {
   .admin-navigation__label,
   .admin-navigation__badge,
   .admin-navigation__game-copy,
-  .admin-navigation__game-context > .admin-icon,
-  .admin-navigation__collapse-label
+  .admin-navigation__game-context > .admin-icon
 ) {
   display: none;
 }
@@ -347,7 +332,7 @@ button.admin-navigation__game-context:hover {
 }
 
 .admin-topbar__navigation-toggle {
-  display: none;
+  display: inline-grid;
 }
 
 .admin-topbar__heading {
@@ -1490,14 +1475,6 @@ select.admin-field__control optgroup {
     overflow: visible;
   }
 
-  .admin-navigation__collapse {
-    display: none;
-  }
-
-  .admin-topbar__navigation-toggle {
-    display: inline-grid;
-  }
-
   .admin-topbar__identity {
     max-inline-size: none;
     padding: 0;
@@ -1540,6 +1517,12 @@ select.admin-field__control optgroup {
 
   .admin-drawer__panel {
     max-block-size: 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell__navigation {
+    transition: none;
   }
 }
 
