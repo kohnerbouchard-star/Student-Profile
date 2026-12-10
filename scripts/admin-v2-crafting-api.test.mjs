@@ -439,6 +439,35 @@ test("Crafting deactivation cancels unresolved reads and ignores their late resu
   controller.destroy();
 });
 
+test("Crafting route re-entry cannot reuse a retired request version", async () => {
+  const reads = [];
+  const api = createCraftingApiClient({
+    fetchImpl(url, { signal }) {
+      const pending = deferredCraftingResult();
+      reads.push({ url, signal, ...pending });
+      return pending.promise;
+    },
+  });
+  const { controller, changes } = controlledCrafting(api);
+  const first = controller.load();
+  controller.deactivate();
+  assert.equal(reads[0].signal.aborted, true);
+  assert.equal(controller.getState().requestVersion, 0);
+
+  const returned = controller.load();
+  const current = oversightData();
+  reads[1].resolve(jsonResponse({ data: current }));
+  await returned;
+  const confirmed = controller.getState();
+  const count = changes.length;
+  reads[0].resolve(jsonResponse({ data: oversightData({ pack: { ...current.pack, packKey: "retired" } }) }));
+  await first;
+  assert.equal(controller.getState(), confirmed);
+  assert.equal(changes.length, count);
+  assert.deepEqual(reads.map(({ url }) => url), Array(2).fill(`/api/admin/games/${GAME_ID}/crafting/oversight?limit=250`));
+  controller.destroy();
+});
+
 test("Crafting deactivation retains resolved data while cancelling a refresh", async () => {
   const pending = deferredCraftingResult();
   let reads = 0;

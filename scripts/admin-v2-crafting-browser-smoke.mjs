@@ -177,6 +177,8 @@ async function createRuntime(browser, fixture, scenario, viewport) {
   });
 
   const mutations = [];
+  const oversightReads = [];
+  const firstOversight = Promise.withResolvers();
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -218,11 +220,14 @@ async function createRuntime(browser, fixture, scenario, viewport) {
     }
 
     if (request.method() === "GET" && upstreamPath.endsWith("/crafting/oversight")) {
+      oversightReads.push(`${upstreamPath}${url.search}`);
+      const retired = scenario === "reentry" && oversightReads.length === 1;
+      if (retired) await firstOversight.promise;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          data: oversight({ empty: scenario === "empty" }),
+          data: oversight({ empty: retired || scenario === "empty" }),
           error: null,
           meta: { requestId: "admin-v2-crafting-oversight" },
         }),
@@ -255,7 +260,7 @@ async function createRuntime(browser, fixture, scenario, viewport) {
     `${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#crafting`,
     { waitUntil: "domcontentloaded", timeout: 15_000 },
   );
-  return { context, page, mutations, errors, scenario, viewport };
+  return { context, page, mutations, oversightReads, firstOversight, errors, scenario, viewport };
 }
 
 async function assertNoOverflow(page, label) {
@@ -360,11 +365,36 @@ async function runState(browser, fixture, scenario) {
   }
 }
 
+async function runReentry(browser, fixture) {
+  const viewport = { width: 1024, height: 540 };
+  const { context, page, errors, mutations, oversightReads, firstOversight } = await createRuntime(browser, fixture, "reentry", viewport);
+  const oversightPath = `/games/${ADMIN_V2_FIXTURE_GAME_ID}/crafting/oversight?limit=250`;
+  try {
+    if (!oversightReads.length) await page.waitForRequest((request) => request.url().endsWith(oversightPath));
+    await page.getByRole("link", { name: "Overview", exact: true }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Crafting Operations", exact: true }).first().click();
+    const ready = page.locator('.admin-crafting-route[data-admin-v2-state="ready"]');
+    await ready.waitFor();
+    firstOversight.resolve();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await ready.count(), 1);
+    assert.deepEqual(oversightReads, [oversightPath, oversightPath]);
+    assert.deepEqual(mutations, []);
+    assert.deepEqual(errors, []);
+    checks.push("reentry-1024x540");
+  } finally {
+    firstOversight.resolve();
+    await context.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of VIEWPORTS) await runReady(browser, fixture, viewport);
   for (const scenario of ["empty", "failed", "permission"]) await runState(browser, fixture, scenario);
+  await runReentry(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();

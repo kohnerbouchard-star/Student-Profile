@@ -226,7 +226,7 @@ export function createCraftingController({
     if (api.cancelCraftingRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {
-      requestVersion = 0;
+      // The shell uses the displayed zero to start a new first read. The private version still advances.
       state = createAdminDataState();
       return;
     }
