@@ -12,6 +12,7 @@ import {
   createSupabaseCampaignEffectPorts,
 } from "../../../../src/domains/campaign/infrastructure/supabaseCampaignEffectPorts.ts";
 import type { CampaignInstance } from "../../../../src/domains/campaign/contracts/campaignRuntimeContracts.ts";
+import { runCampaignEffectWorker } from "../../../../src/domains/campaign/services/campaignEffectWorker.ts";
 
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
@@ -135,9 +136,8 @@ const instance = {
   },
 } as CampaignInstance;
 
-Deno.test("Campaign scheduler and program reads disable retries before applying filters", async () => {
+Deno.test("Campaign due discovery uses the bounded RPC and program reads disable retries", async () => {
   const { client, events } = fakeClient({
-    campaign_instances: { data: [], error: null },
     campaign_program_definitions: { data: [], error: null },
     campaign_outcome_evidence_snapshots: {
       data: [{
@@ -175,9 +175,13 @@ Deno.test("Campaign scheduler and program reads disable retries before applying 
     2,
   );
   assertReadRetriesDisabled(events, [
-    "campaign_instances",
     "campaign_program_definitions",
     "campaign_outcome_evidence_snapshots",
+  ]);
+  assertEquals(events.filter((event) => event[0] === "rpc"), [
+    ["rpc", "list_campaigns_due_with_supported_audience_v1", {
+      p_due_at: "2026-01-01T00:00:00.000Z", p_limit: 7,
+    }],
   ]);
   assertEquals(
     events.find((event) =>
@@ -262,6 +266,75 @@ Deno.test("Campaign effect reads disable retries and preserve scoped RPC deliver
     (calls[1][2] as Record<string, unknown>).p_game_session_id,
     "game-effects",
   );
+});
+
+Deno.test("Campaign news and notification adapters reject unsupported audiences before scoped delivery", async () => {
+  const variants = [{
+    kind: "publish_news",
+    rpc: "publish_campaign_market_event_v1",
+    payload: {
+      headline: "News headline", explanation: "News explanation", category: "macro",
+      scope: "global", sentiment: "neutral", durationTicks: 1,
+    },
+  }, {
+    kind: "notify_players",
+    rpc: "publish_campaign_notification_v1",
+    payload: {
+      title: "Notice title", summary: "Notice summary", priority: "normal",
+      displayMode: "inbox", notificationType: "campaign",
+    },
+  }] as const;
+  for (const variant of variants) {
+    const { client, events } = fakeClient({
+      campaign_instances: { data: [{ pack_id: "audience-pack", pack_version: "v1" }], error: null },
+      campaign_effect_definitions: {
+        data: [{ effect_kind: variant.kind, payload: variant.payload }],
+        error: null,
+      },
+    });
+    const ports = createSupabaseCampaignEffectPorts(
+      client as unknown as CampaignEffectSupabaseClient, "2026-01-01T00:00:00.000Z",
+    );
+    const base = {
+      commandId: `cec_${"c".repeat(32)}`,
+      gameId: "audience-game",
+      campaignId: `cmp_${(variant.kind === "publish_news" ? "a" : "b").repeat(32)}`,
+      idempotencyKey: "audience-once",
+    };
+    const deliver = (audience: "all_players" | "affected_locations") => variant.kind === "publish_news"
+      ? ports.publishNews({ ...base, effect: { kind: variant.kind, audience, newsDefinitionId: "news-audience-fixture" } })
+      : ports.notifyPlayers({ ...base, effect: { kind: variant.kind, audience, notificationDefinitionId: "notice-audience-fixture" } });
+    let errorCode: string | undefined;
+    try {
+      await deliver("affected_locations");
+    } catch (error) {
+      errorCode = (error as { code?: string }).code;
+    }
+    assertEquals(errorCode, "campaign_effect_audience_unsupported");
+    const blocked = await runCampaignEffectWorker({
+      repository: {
+        claim: async () => [{
+          ...base,
+          effectKind: variant.kind,
+          attemptCount: 1,
+          payload: variant.kind === "publish_news"
+            ? { audience: "affected_locations", newsDefinitionId: "news-audience-fixture" }
+            : { audience: "affected_players", notificationDefinitionId: "notice-audience-fixture" },
+        }],
+        complete: async () => { throw new Error("Unsupported audience was acknowledged as delivered"); },
+        fail: async () => true,
+      },
+      ports,
+      claimedAt: "2026-01-01T00:00:00.000Z",
+    });
+    assertEquals(blocked.failures, [{ commandId: base.commandId, errorCode: "campaign_effect_audience_unsupported" }]);
+    assertEquals(events, []);
+    await deliver("all_players");
+    assertEquals(events.filter((event) => event[0] === "rpc").map((event) => event[1]), [variant.rpc]);
+    const delivery = events.find((event) => event[0] === "rpc")?.[2] as Record<string, unknown>;
+    assertEquals(delivery.p_game_session_id, base.gameId);
+    assertEquals(delivery.p_idempotency_key, base.idempotencyKey);
+  }
 });
 
 Deno.test("Campaign read errors are returned after one read and prevent effect RPC", async () => {

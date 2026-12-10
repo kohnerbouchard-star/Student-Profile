@@ -2,7 +2,11 @@ import type {
   CampaignEventDefinition,
   CampaignPhase,
 } from "../contracts/campaignRuntimeContracts.ts";
-import { CampaignRuntimeError, unsupportedCampaignEffect } from "../contracts/campaignRuntimeContracts.ts";
+import {
+  assertCampaignEffectAudience,
+  CampaignRuntimeError,
+  unsupportedCampaignEffect,
+} from "../contracts/campaignRuntimeContracts.ts";
 
 export const CAMPAIGN_PROGRESS_PHASES = Object.freeze([
   "arrival",
@@ -199,6 +203,9 @@ function validateEvent(
         `${event.eventKey}: ${unsupported.reason}`,
         false,
       );
+    }
+    if (effect?.kind === "publish_news" || effect?.kind === "notify_players") {
+      assertCampaignEffectAudience(effect.kind, effect.audience);
     }
   }
 }

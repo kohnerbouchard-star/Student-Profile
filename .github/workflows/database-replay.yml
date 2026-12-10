@@ -56,6 +56,8 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
+      - "scripts/campaign-audience-database.test.sql"
+      - "scripts/campaign-effect-support-database.test.sql"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
       - "scripts/operations/live-migration-reconciliation/**"
@@ -80,6 +82,8 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
+      - "scripts/campaign-audience-database.test.sql"
+      - "scripts/campaign-effect-support-database.test.sql"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
       - "scripts/operations/live-migration-reconciliation/**"
@@ -223,6 +227,12 @@ jobs:
           path: ${{ runner.temp }}/phase15-clean-replay/
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Verify Campaign effect and audience support
+        run: |
+          set -o pipefail
+          cat scripts/campaign-effect-support-database.test.sql scripts/campaign-audience-database.test.sql \
+            | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
 
       - name: Verify Crafting claim progression
         run: |

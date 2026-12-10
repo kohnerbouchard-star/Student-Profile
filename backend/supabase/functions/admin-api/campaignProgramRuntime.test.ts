@@ -104,6 +104,26 @@ Deno.test("campaign program refuses unavailable effects in arrival or a terminal
   }
 });
 
+Deno.test("program validation restricts news and notifications in both progression and terminal events", () => {
+  const program = fixture();
+  for (const effect of [
+    { kind: "publish_news", newsDefinitionId: "news.arrival.v1", audience: "affected_locations" },
+    { kind: "notify_players", notificationDefinitionId: "notification.arrival.v1", audience: "affected_locations" },
+  ] as const) {
+    assertThrowsCode(() => validateCampaignProgram({
+      ...program,
+      eventsByPhase: { ...program.eventsByPhase, arrival: { ...program.eventsByPhase.arrival, effects: [effect] } },
+    }), "campaign_effect_audience_unsupported");
+    assertThrowsCode(() => validateCampaignProgram({
+      ...program,
+      terminalEvents: {
+        ...program.terminalEvents,
+        continuedConflict: { ...program.terminalEvents.continuedConflict, effects: [effect] },
+      },
+    }), "campaign_effect_audience_unsupported");
+  }
+});
+
 function fixture(): CampaignProgramDefinition {
   return {
     programId: "campaign.beta.primary.v1",

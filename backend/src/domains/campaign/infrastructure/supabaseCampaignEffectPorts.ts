@@ -2,7 +2,10 @@ import type {
   CampaignEffectPorts,
   PurposeBuiltCommand,
 } from "../services/campaignEffectWorker.ts";
-import { UNSUPPORTED_CAMPAIGN_EFFECTS } from "../contracts/campaignRuntimeContracts.ts";
+import {
+  assertCampaignEffectAudience,
+  UNSUPPORTED_CAMPAIGN_EFFECTS,
+} from "../contracts/campaignRuntimeContracts.ts";
 
 type AnyRecord = Record<string, unknown>;
 
@@ -56,7 +59,7 @@ export function createSupabaseCampaignEffectPorts(
 ): CampaignEffectPorts {
   return {
     async publishNews(command) {
-      assertAudience(command, "all_players");
+      assertCampaignEffectAudience(command.effect.kind, command.effect.audience);
       const definition = await readEffectDefinition(
         client,
         command,
@@ -77,7 +80,7 @@ export function createSupabaseCampaignEffectPorts(
     },
 
     async notifyPlayers(command) {
-      assertAudience(command, "all_players");
+      assertCampaignEffectAudience(command.effect.kind, command.effect.audience);
       const definition = await readEffectDefinition(
         client,
         command,
@@ -327,20 +330,6 @@ async function rpc(
     result,
     `campaign_${functionName.replace(/[^a-z0-9]+/g, "_")}_failed`,
   );
-}
-
-function assertAudience(
-  command:
-    | PurposeBuiltCommand<"publish_news">
-    | PurposeBuiltCommand<"notify_players">,
-  expected: "all_players",
-): void {
-  if (command.effect.audience !== expected) {
-    throw failure(
-      "campaign_effect_audience_unsupported",
-      "This canonical effect adapter only accepts all_players.",
-    );
-  }
 }
 
 function routeMultipliers(
