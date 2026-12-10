@@ -105,11 +105,12 @@ async function createRuntime(browser, fixture, {
   longKoreanPreset = false,
   failPatch = false,
   staleAfterFirstRead = false,
+  failReadNumbers = [],
   twoGames = false,
   holdPatch = false,
   holdFirstRead = false,
 } = {}) {
-  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce", hasTouch: viewport.width === 320 });
   const runId = randomUUID();
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
@@ -185,7 +186,7 @@ async function createRuntime(browser, fixture, {
         }
         return;
       }
-      if (staleAfterFirstRead && getCount > 1) {
+      if ((staleAfterFirstRead && getCount > 1) || failReadNumbers.includes(getCount)) {
         return fulfillJson(route, 503, {
           error: {
             code: "UPSTREAM_UNAVAILABLE",
@@ -301,8 +302,204 @@ function assertClean(runtime, label) {
   assert.deepEqual(runtime.browserErrors, [], `${label} emitted browser errors:\n${runtime.browserErrors.join("\n")}`);
 }
 
+const COMPACT = [{ width: 320, height: 568 }, { width: 1024, height: 540 }];
+const TIMEZONE = "America/Argentina/ComodRivadavia";
+
+function activeControl(page) {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return { tag: element.tagName, name: element.name || null, className: element.className, left, right, top, bottom };
+  });
+}
+
+async function compactReview(browser, fixture, viewport) {
+  const runtime = await createRuntime(browser, fixture, { viewport, longKoreanPreset: true, holdPatch: true });
+  const { page } = runtime;
+  const label = `${viewport.width}x${viewport.height}`;
+  try {
+    await waitReady(page);
+    const review = page.getByRole("button", { name: "Review changes", exact: true });
+    const reset = page.getByRole("button", { name: "Reset changes", exact: true });
+    const status = page.locator(".admin-settings-actions__dirty");
+    const price = page.getByLabel("Price multiplier", { exact: true });
+    const reward = page.getByLabel("Present reward", { exact: true });
+    const timezone = page.getByLabel("Attendance timezone", { exact: true });
+    await assertNoOverflow(page, label);
+    await price.fill("2.1");
+    await review.press("Enter");
+    const summary = page.locator(".admin-validation-summary");
+    await summary.waitFor();
+    const validationFocus = await activeControl(page);
+    assert.equal(validationFocus.className, "admin-validation-summary", label);
+    assert.ok(validationFocus.top >= 0 && validationFocus.bottom <= viewport.height, label);
+    const jump = summary.getByRole("button").filter({ hasText: "priceMultiplier" });
+    await jump.press("Enter");
+    const validationReturnsToField = await price.evaluate((node) => node === document.activeElement);
+    assert.equal(validationReturnsToField, true, label);
+    assert.equal(runtime.requests.filter((request) => request.method !== "GET").length, 0);
+
+    await reset.press("Enter");
+    assert.equal(await price.inputValue(), "1");
+    assert.equal(await review.isDisabled(), true);
+    assert.equal(await status.innerText(), "No unsaved changes");
+    const resetFocus = await activeControl(page);
+    assert.equal(resetFocus.className, "admin-settings-actions__dirty", label);
+
+    await page.getByLabel("Difficulty preset").selectOption("hard");
+    await timezone.fill(TIMEZONE);
+    await page.getByLabel("Late cutoff (24-hour time)", { exact: true }).fill("09:15");
+    await reward.fill("6.75");
+    await page.getByLabel("Late reward", { exact: true }).fill("2.25");
+    await review.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Apply game settings?" });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    const confirm = dialog.getByRole("button", { name: "Apply settings", exact: true });
+    await dialog.waitFor();
+    const cancelFocused = await cancel.evaluate((node) => node === document.activeElement);
+    assert.equal(cancelFocused, true, label);
+    assert.match(await dialog.innerText(), /교육-맞춤형/);
+    assert.match(await dialog.innerText(), /ComodRivadavia/);
+    assert.match(await dialog.innerText(), /09:15/);
+    const metrics = await dialog.evaluate(async (panel) => {
+      await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished));
+      const dims = (node) => {
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        return { left, right, top, bottom, client: node.clientWidth, scroll: node.scrollWidth };
+      };
+      const buttons = [...panel.querySelectorAll(".admin-dialog__footer button")];
+      const countLines = (selector, value) => {
+        const item = [...panel.querySelectorAll(selector)].find((node) => node.textContent === value);
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        return range.getClientRects().length;
+      };
+      return {
+        nextPresetLines: countLines(".admin-confirm-dialog__after", "hard"),
+        previousTimezoneLines: countLines(".admin-confirm-dialog__before", "Asia/Seoul"),
+        panel: dims(panel), body: dims(panel.querySelector(".admin-dialog__body")),
+        footer: dims(panel.querySelector(".admin-dialog__footer")),
+        changes: [...panel.querySelectorAll(".admin-confirm-dialog__change dd")].map(dims),
+        buttons: buttons.map(dims),
+        hit: buttons.map((button) => {
+          const { left, right, top, bottom } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+        }),
+      };
+    });
+    assert.equal(metrics.changes.length, 5, label);
+    assert.equal(metrics.nextPresetLines, 1, label);
+    assert.equal(metrics.previousTimezoneLines, 1, label);
+    assert.deepEqual(metrics.hit, [true, true], label);
+    for (const region of [metrics.panel, metrics.body, metrics.footer, ...metrics.changes]) {
+      assert.ok(region.scroll <= region.client + 1, `${label}: review overflow ${JSON.stringify(metrics)}`);
+    }
+    const reviewCapture = await capture(page, `settings-compact-${label}-review`);
+    await dialog.getByText(TIMEZONE, { exact: true }).scrollIntoViewIfNeeded();
+    const detailsCapture = await capture(page, `settings-compact-${label}-review-details`);
+    await page.keyboard.press("Tab");
+    assert.equal(await confirm.evaluate((node) => node === document.activeElement), true, label);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    const escapeReturned = await review.evaluate((node) => node === document.activeElement);
+    assert.equal(escapeReturned, true, label);
+    assert.equal(runtime.requests.filter((request) => request.method !== "GET").length, 0);
+    assert.equal(await timezone.inputValue(), TIMEZONE);
+
+    await review.press("Enter");
+    if (viewport.width === 320) await confirm.tap();
+    else await confirm.press("Enter");
+    await waitForRequestCount(runtime, "PATCH", 1);
+    assert.equal(await timezone.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Saving…", exact: true }).isDisabled(), true);
+    runtime.releasePatch();
+    await waitForRequestCount(runtime, "GET", 2);
+    await waitReady(page);
+    assert.equal(await timezone.inputValue(), TIMEZONE);
+    assert.equal(await reward.inputValue(), "6.75");
+    assert.equal(await review.isDisabled(), true);
+    assert.equal(await status.innerText(), "No unsaved changes");
+    const savedFocus = await activeControl(page);
+    assert.equal(savedFocus.className, "admin-settings-actions__dirty", label);
+    assert.ok(savedFocus.top >= 0 && savedFocus.bottom <= viewport.height, label);
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "PATCH", "GET"]);
+    const patch = runtime.requests.find(({ method }) => method === "PATCH");
+    assert.deepEqual(Object.keys(patch.body.settings).sort(), ["attendanceWindow", "difficultyPreset"]);
+    assert.equal(patch.body.settings.difficultyPreset, "hard");
+    await assertNoSensitiveData(page, label);
+    assertClean(runtime, label);
+    const settledCapture = await capture(page, `settings-compact-${label}-settled`);
+    return { label, metrics, validationFocus, validationReturnsToField, resetFocus, cancelFocused, escapeReturned, savedFocus,
+      requests: runtime.requests.map(({ method }) => method), evidence: [reviewCapture, detailsCapture, settledCapture] };
+  } finally {
+    runtime.releasePatch();
+    await runtime.close();
+  }
+}
+
+async function compactStale(browser, fixture, viewport) {
+  const runtime = await createRuntime(browser, fixture, { viewport, failReadNumbers: [2] });
+  const { page } = runtime;
+  const label = `${viewport.width}x${viewport.height}`;
+  try {
+    await waitReady(page);
+    await page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).press("Enter");
+    await page.locator('.admin-shell[data-admin-v2-state="stale"]').waitFor();
+    const stale = page.getByRole("button", { name: "Refresh before saving" });
+    assert.equal(await page.getByLabel("Present reward").inputValue(), "5");
+    assert.equal(await stale.isDisabled(), true);
+    const retry = page.locator(".admin-stale-state__banner").getByRole("button", { name: "Refresh", exact: true });
+    const staleFocus = await activeControl(page);
+    assert.equal(await retry.evaluate((node) => node === document.activeElement), true, label);
+    assert.ok(staleFocus.top >= 0 && staleFocus.bottom <= viewport.height, label);
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "GET"], label);
+    await assertNoSensitiveData(page, label);
+    await assertNoOverflow(page, label);
+    assertClean(runtime, label);
+    const staleCapture = await capture(page, `settings-compact-${label}-stale`);
+    await retry.press("Enter");
+    await waitReady(page);
+    assert.equal(await page.getByLabel("Present reward").inputValue(), "5");
+    const refresh = page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true });
+    assert.equal(await refresh.evaluate((node) => node === document.activeElement), true, label);
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "GET", "GET"], label);
+    return { label, staleFocus, requests: runtime.requests.map(({ method }) => method), evidence: [staleCapture] };
+  } finally {
+    await runtime.close();
+  }
+}
+
+async function failedRetryFocus(browser, fixture, viewport) {
+  const runtime = await createRuntime(browser, fixture, { viewport, failReadNumbers: [1, 2] });
+  const { page } = runtime;
+  const label = `${viewport.width}x${viewport.height}`;
+  try {
+    const error = page.getByRole("alert", { name: "Settings could not be loaded" });
+    const retry = error.getByRole("button", { name: "Retry", exact: true });
+    await retry.press("Enter");
+    await waitForRequestCount(runtime, "GET", 2);
+    await page.locator('.admin-shell[data-admin-v2-state="failed"]').waitFor();
+    assert.equal(await retry.evaluate((node) => node === document.activeElement), true, label);
+    const retryFocus = await activeControl(page);
+    assert.ok(retryFocus.top >= 0 && retryFocus.bottom <= viewport.height, label);
+    const evidence = await capture(page, `settings-compact-${label}-failed-retry`);
+    await page.keyboard.press("Enter");
+    await waitReady(page);
+    assert.equal(await page.getByLabel("Present reward").inputValue(), "5");
+    const refresh = page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true });
+    assert.equal(await refresh.evaluate((node) => node === document.activeElement), true, label);
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "GET", "GET"], label);
+    assertClean(runtime, label);
+    await assertNoSensitiveData(page, label);
+    return { label, retryFocus, evidence };
+  } finally {
+    await runtime.close();
+  }
+}
+
 const checks = [];
 const evidence = [];
+const compact = [];
 let fatalError = null;
 const pass = (name) => checks.push({ name, status: "passed" });
 const fixture = await startAdminV2FixtureServer();
@@ -553,6 +750,8 @@ try {
     await failed.page.getByRole("alertdialog", { name: "Apply game settings?" })
       .getByRole("button", { name: "Apply settings" }).click();
     await failed.page.getByText("Settings were not saved", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+    assert.equal(await failed.page.getByRole("button", { name: "Review changes", exact: true })
+      .evaluate((node) => node === document.activeElement), true);
     await assertNoSensitiveData(failed.page, "failed-save Settings");
     evidence.push(await capture(failed.page, "settings-failed-save"));
     pass("failed save uses safe error presentation");
@@ -601,6 +800,17 @@ try {
   } finally {
     await mobile.close();
   }
+
+  for (const viewport of COMPACT) {
+    const review = await compactReview(browser, fixture, viewport);
+    const stale = await compactStale(browser, fixture, viewport);
+    compact.push({ viewport, review, stale });
+    evidence.push(...review.evidence, ...stale.evidence);
+    pass(`compact Settings review and stale retry at ${viewport.width}x${viewport.height}`);
+  }
+  const failedRetry = await failedRetryFocus(browser, fixture, COMPACT[0]);
+  evidence.push(failedRetry.evidence);
+  pass(`failed Settings retry retains focus and recovers at ${failedRetry.label}`);
 } catch (error) {
   fatalError = error;
   checks.push({ name: "browser acceptance", status: "failed", detail: String(error?.stack || error) });
@@ -613,6 +823,7 @@ try {
     permission: "settings.manage",
     checks,
     evidence,
+    compact,
   };
   writeFileSync(RESULT_PATH, `${JSON.stringify(result, null, 2)}\n`, "utf8");
   console.log(JSON.stringify(result, null, 2));

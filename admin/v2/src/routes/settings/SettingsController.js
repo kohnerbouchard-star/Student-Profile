@@ -242,13 +242,13 @@ export function createSettingsController({
     currentViewState = null;
   }
 
-  async function load() {
+  async function load({ restoreFocus = false } = {}) {
     if (destroyed || !hasPermission("settings.manage")) return state;
     if (!canDiscardChanges("Discard unsaved Settings changes and refresh?")) return state;
-    return refresh();
+    return refresh(restoreFocus ? "refresh" : null);
   }
 
-  async function refresh() {
+  async function refresh(focusTarget = null) {
     destroyView();
     api.cancelSettingsRequest?.();
     requestVersion += 1;
@@ -265,6 +265,10 @@ export function createSettingsController({
     }
     lastSettledState = state;
     publish();
+    if (focusTarget && currentView?.element?.isConnected) {
+      const document = currentView.element.ownerDocument;
+      if (document.activeElement === document.body) currentView.restoreFocus?.(focusTarget);
+    }
     return state;
   }
 
@@ -308,13 +312,14 @@ export function createSettingsController({
       });
       pendingIdempotency.delete(fingerprint);
       if (destroyed) return { ok: true, result };
+      const restoreFocus = currentView?.element?.isConnected;
       destroyView();
       notify({
         tone: "success",
         title: "Settings saved",
         message: "The authoritative game settings were updated.",
       });
-      if (!destroyed) void refresh();
+      if (!destroyed) void refresh(restoreFocus ? "save" : null);
       return { ok: true, result };
     } catch (error) {
       const envelope = safeError(error);
@@ -331,7 +336,7 @@ export function createSettingsController({
     destroyView();
     currentView = SettingsRoute({
       state,
-      onRetry: load,
+      onRetry: () => load({ restoreFocus: true }),
       onValidate: validateSettingsDraft,
       onSave: save,
     });

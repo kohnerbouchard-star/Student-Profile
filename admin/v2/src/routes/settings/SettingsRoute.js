@@ -83,6 +83,15 @@ function change(label, before, after, format = String) {
   return { label, before: format(before), after: format(after) };
 }
 
+function focusInView(element) {
+  if (!element) return;
+  element.focus();
+  const { top, bottom } = element.getBoundingClientRect();
+  if (top < 0 || bottom > globalThis.innerHeight) {
+    element.scrollIntoView({ block: "center", inline: "nearest" });
+  }
+}
+
 function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = false }) {
   const form = createElement("form", {
     className: "admin-settings-form",
@@ -174,7 +183,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
 
   const dirtyStatus = createElement("span", {
     className: "admin-settings-actions__dirty",
-    attrs: { role: "status", "aria-live": "polite" },
+    attrs: { role: "status", "aria-live": "polite", tabindex: "-1" },
     text: "No unsaved changes",
   });
   const resetButton = createElement("button", {
@@ -222,6 +231,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
     tone: "danger",
     onConfirm: () => true,
   });
+  saveConfirm.element.classList.add("admin-settings-review");
 
   function draft() {
     return {
@@ -298,7 +308,8 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
       fields.get(field)?.setError(message);
       return { fieldId: FIELD_IDS[field] || FIELD_IDS.difficultyPreset, label: field, message };
     });
-    validationSummary.setErrors(errors, { focus });
+    validationSummary.setErrors(errors);
+    if (focus && errors.length) focusInView(validationSummary.element);
     return errors.length === 0;
   }
 
@@ -328,7 +339,10 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
   lateCutoff.control.addEventListener("input", updateDirtyState);
   presentReward.control.addEventListener("input", updateDirtyState);
   lateReward.control.addEventListener("input", updateDirtyState);
-  resetButton.addEventListener("click", reset);
+  resetButton.addEventListener("click", () => {
+    reset();
+    focusInView(dirtyStatus);
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -361,6 +375,9 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
         fields.forEach((field) => { field.control.disabled = refreshing; });
         saveButton.textContent = canSave ? "Review changes" : "Refresh before saving";
         updateDirtyState();
+        if (!saveButton.disabled && form.ownerDocument.activeElement === form.ownerDocument.body) {
+          focusInView(saveButton);
+        }
       }
     }
   });
@@ -370,6 +387,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
   return {
     element: form,
     isDirty: () => changeSet().length > 0,
+    focusStatus() { focusInView(dirtyStatus); },
     deactivate() { saveConfirm.close("navigation"); },
     destroy() { destroyed = true; saveConfirm.destroy(); },
   };
@@ -406,7 +424,11 @@ export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({
       description: "Manage supported game configuration without exposing private system values.",
       content: error,
     });
-    return { element: frame.element, destroy() {} };
+    return {
+      element: frame.element,
+      restoreFocus() { focusInView(error.querySelector("button")); },
+      destroy() {},
+    };
   }
 
   const formView = settingsForm(state.data, {
@@ -442,6 +464,15 @@ export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({
   return {
     element: frame.element,
     isDirty: formView.isDirty,
+    restoreFocus(action) {
+      if (state.status === ADMIN_DATA_STATES.STALE) {
+        focusInView(inner.querySelector(".admin-stale-state__banner button"));
+      } else if (action === "save") {
+        formView.focusStatus();
+      } else {
+        focusInView(refreshButton);
+      }
+    },
     deactivate: formView.deactivate,
     destroy() { formView.destroy(); },
   };

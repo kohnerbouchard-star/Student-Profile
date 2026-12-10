@@ -11,6 +11,10 @@
   gap: var(--admin-space-2);
 }
 
+.admin-settings-review :is(.admin-confirm-dialog__before, .admin-confirm-dialog__after) {
+  min-inline-size: min(8ch, 35%);
+}
+
 .admin-settings-form {
   display: grid;
   gap: var(--admin-space-5);
@@ -127,6 +131,11 @@
 }
 
 @media (max-width: 420px) {
+  .admin-settings-review .admin-confirm-dialog__change {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-1);
+  }
+
   .admin-settings-section {
     padding: var(--admin-space-3);
   }
