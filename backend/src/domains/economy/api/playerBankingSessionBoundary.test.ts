@@ -32,7 +32,8 @@ async function fixture(options: Options, run: (f: any) => Promise<void>) {
       calls.push({ name, args }); events.push(name);
       if (!["list_player_bank_accounts_v1", "list_player_bank_activity_v1"].includes(name)) throw new Error(`Unexpected RPC ${name}`);
       const data = name === "list_player_bank_accounts_v1" ? options.nullAccounts ? null : options.empty ? [] : options.accounts ?? [{ account_key: "bac_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", account_kind: "checking", currency_code: "ECO", posted_amount: "100.2500", held_amount: "0.0100" }] : options.empty ? null : entries;
-      return Promise.resolve({ data, error: options.failure === name ? { message: "private SQL diagnostic" } : null });
+      const response = Promise.resolve({ data, error: options.failure === name ? { message: "private SQL diagnostic" } : null });
+      return Object.assign(response, { select: () => response });
     },
   };
   const send = (query = "", method = "GET", token = "fixture-token") => handlePlayerBankingPublicRequest(
@@ -91,6 +92,11 @@ for (const [label, amounts, expected] of [
   ["explicit zero availability", { posted_amount: "15.34", held_amount: "15.34", available_amount: "0" }, [15.34, 15.34, 0]],
   ["explicit zero hold", { posted_amount: "15.34", held_amount: "0", available_amount: "15.34" }, [15.34, 0, 15.34]],
   ["known hold without availability", { posted_amount: "15.34", held_amount: "3" }, [15.34, 3, 12.34]],
+  [
+    "derives a single 18-place unit from verified posted and held decimals",
+    { posted_amount: "999999999999999.012345678901234568", held_amount: "999999999999999.012345678901234567" },
+    ["999999999999999.012345678901234568", "999999999999999.012345678901234567", "0.000000000000000001"],
+  ],
   ["signed balances", { posted_amount: "-2.25", held_amount: "0", available_amount: "-2.25" }, [-2.25, 0, -2.25]],
   ["posted only", { balance: "15.34" }, null],
   ["explicit availability without hold", { posted_amount: "15.34", available_amount: "12.34" }, null],

@@ -283,10 +283,11 @@ class RpcClient {
 
   rpc(command: string, args: unknown) {
     this.calls.push([command, args]);
-    return Promise.resolve({
+    const response = Promise.resolve({
       data: this.responses[command] ?? null,
       error: this.error,
     });
+    return Object.assign(response, { select: () => response });
   }
 }
 

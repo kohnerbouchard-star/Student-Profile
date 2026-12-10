@@ -28,6 +28,29 @@ for (
     ["complete", { posted_amount: "15.34", held_amount: "3", available_amount: "12.34" }, [15.34, 3, 12.34]],
     ["fully held", { posted_amount: "15.34", held_amount: "15.34", available_amount: "0" }, [15.34, 15.34, 0]],
     ["known hold without availability", { posted_amount: "15.34", activeHolds: "3" }, [15.34, 3, 12.34]],
+    [
+      "one spendable unit after large hold",
+      {
+        posted_amount: "999999999999999.012345678901234568",
+        held_amount: "999999999999999.012345678901234567",
+        available_amount: "0.000000000000000001",
+      },
+      ["999999999999999.012345678901234568", "999999999999999.012345678901234567", "0.000000000000000001"],
+    ],
+    [
+      "availability differs by one unit",
+      {
+        posted_amount: "999999999999999.012345678901234568",
+        held_amount: "999999999999999.012345678901234567",
+        available_amount: "0",
+      },
+      null,
+    ],
+    [
+      "invalid numeric rather than text projection",
+      { posted_amount: 15.34, held_amount: 3, available_amount: 12.34 },
+      null,
+    ],
     ["posted only", { balance: "15.34" }, null],
     ["explicit availability without hold", { posted_amount: "15.34", available_amount: "15.34" }, null],
     ["blank hold", { posted_amount: "15.34", held_amount: " " }, null],
@@ -60,7 +83,8 @@ for (
       rpc(name: string, args: unknown) {
         calls.push([name, args]);
         if (!Object.hasOwn(rpcValues, name)) throw new Error("Unexpected fixture RPC");
-        return Promise.resolve({ data: rpcValues[name], error: null });
+        const response = Promise.resolve({ data: rpcValues[name], error: null });
+        return Object.assign(response, { select: () => response });
       },
     };
     const path = "/players/me/banking/fx";
