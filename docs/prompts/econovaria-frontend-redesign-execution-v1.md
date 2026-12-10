@@ -24,6 +24,8 @@ Do not replace the global roadmap, regenerate the redesign plan from scratch eac
 
 ## Deliver the agreed experience
 
+Apply the [UI text audit addendum](../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) as acceptance for existing route tasks. Reconcile the findings against the current branch; write for players and teachers, preserve state semantics, and verify the revised copy in the browser.
+
 Complete all current Player routes, all Admin routes and their global workflows. The first paired reference must prove Player shell → independently updating Market/chart → supported illustrated decision → authoritative outcome → durable Chronicle, and Admin class selection → roster/player detail → a real operational action with its corresponding Player result.
 
 Use the master’s concrete design, responsive, data and narrative contracts. Maintain a rich strategy-game presentation for Player and an efficient related teacher console for Admin. Keep controls, formatting, state semantics and interaction patterns consistent while allowing different density.

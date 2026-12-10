@@ -1787,6 +1787,9 @@ Every card inherits the common completion, state, responsiveness, authority and 
 
 ## 11. Verification and release acceptance
 
+[UI text audit addendum](econovaria-frontend-redesign-ui-text-audit-v1.md): apply its Player/Admin language and state criteria before closing affected route and release tasks. It adds acceptance to existing tasks, not new task IDs.
+
+
 ### 11.1 Common completion rule
 
 For each route/component/workflow:
