@@ -242,7 +242,7 @@ function renderStoryCutsceneModal(modal, config) {
         ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
         ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : ""}>${responseLabel}</button></footer>
+      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : 'tabindex="0"'}>${responseLabel}</button></footer>
     </section>
   </div>`;
 }
