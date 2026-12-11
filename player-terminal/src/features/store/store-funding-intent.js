@@ -103,10 +103,10 @@ export function normalizeStoreFundingIntent(rows, { accounts, targetCurrencyCode
     source.slice(0, selected.length).some((entry) => !String(entry?.sourceAccountKey || "").trim()) ||
     source.slice(selected.length).some((entry) => String(entry?.sourceAccountKey || "").trim())
   ) {
-    return Object.freeze({ error: "Choose one to three Checking accounts in order without an empty row." });
+    return Object.freeze({ error: "Choose one to three checking accounts in order. Leave any unused rows at the end." });
   }
   if (!CURRENCY_CODE.test(String(targetCurrencyCode || "")) || targetPrecision === null) {
-    return Object.freeze({ error: "The Store currency precision is unavailable. Refresh Banking before checkout." });
+    return Object.freeze({ error: "Payment amounts are unavailable for this currency. Refresh Banking before getting a quote." });
   }
 
   const seen = new Set();
@@ -115,16 +115,16 @@ export function normalizeStoreFundingIntent(rows, { accounts, targetCurrencyCode
   for (const [index, row] of selected.entries()) {
     const sourceAccountKey = String(row?.sourceAccountKey || "").trim().toLowerCase();
     if (!canonicalAccounts.has(sourceAccountKey)) {
-      return Object.freeze({ error: "Choose only canonical Player Checking accounts." });
+      return Object.freeze({ error: "Choose a checking account from the list." });
     }
     if (seen.has(sourceAccountKey)) {
-      return Object.freeze({ error: "Each Checking account may be selected only once." });
+      return Object.freeze({ error: "Choose each checking account only once." });
     }
     seen.add(sourceAccountKey);
     const final = index === selected.length - 1;
     if (final) {
       if (row?.targetAmount !== null && String(row?.targetAmount ?? "").trim()) {
-        return Object.freeze({ error: "The final Checking account must leave its target amount empty for the server-derived remainder." });
+        return Object.freeze({ error: "Leave the amount blank for the last account. It covers what’s left." });
       }
       allocations.push(Object.freeze({ sourceAccountKey, targetAmount: null }));
       continue;
@@ -132,7 +132,7 @@ export function normalizeStoreFundingIntent(rows, { accounts, targetCurrencyCode
     const targetAmount = canonicalStoreTargetAmount(row?.targetAmount, targetPrecision);
     if (!targetAmount) {
       return Object.freeze({
-        error: `Enter a positive fixed contribution with no more than ${targetPrecision} decimal places for every non-final account.`,
+        error: `Enter an amount greater than zero for each account except the last. Use at most ${targetPrecision} decimal places.`,
       });
     }
     fixedTotal += scaledStoreAmount(targetAmount, targetPrecision, { allowZero: false });

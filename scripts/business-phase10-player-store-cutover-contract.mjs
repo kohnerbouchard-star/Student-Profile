@@ -467,7 +467,7 @@ assertExtractedModulesReachable(files.purchaseFlow, [files.purchaseState, files.
 ]));
 requireTokens(source.fundingForm, "Store funding form", [
   "normalizeStoreFundingIntent(allocationDraft",
-  "Final ${targetCurrencyCode} remainder is derived by the server",
+  "Covers the rest in ${targetCurrencyCode}",
   "event.stopImmediatePropagation()",
 ]);
 requireTokens(source.purchaseState, "Store transaction state", [
@@ -486,10 +486,10 @@ requireTokens(source.modal, "Business offer receipt modal", [
   "SELLER STOCK AT QUOTE",
   "OFFER VERSION",
   "alreadyCompleted",
-  "original immutable receipt",
+  "You weren’t charged again.",
   "refresh",
-  "Retry refresh",
-  "SETTLEMENT IN PROGRESS",
+  "Refresh purchase details",
+  "CHECKING PURCHASE",
   'aria-busy="${processing ? "true" : "false"}',
   'tabindex="-1"',
 ]);
@@ -950,7 +950,7 @@ const focusedRetry = source.focusedBrowserAcceptance.slice(focusedRetryStart, fo
 requireTokens(focusedRetry, "focused committed-refresh retry browser regression", [
   'return { ok: true, data: {} }',
   'dashboard: { code: "REQUEST_TIMEOUT", status: 504 }',
-  'toContainText("COMPLETED · REFRESH PENDING")',
+  'data-player-store-refresh-status="pending"',
   'refreshRetry.click()',
   "settlementCalls: 1",
   "receiptReads: 3",

@@ -13,7 +13,7 @@
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 88,
     "crossDomainDeepImports": 68,
-    "browserTransportShimFiles": 27,
+    "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
@@ -1430,6 +1430,12 @@
       },
       {
         "file": "player-terminal/src/accessibility/toast-host-controller.js",
+        "patterns": [
+          "MutationObserver"
+        ]
+      },
+      {
+        "file": "player-terminal/src/features/notifications/story-delivery-flow.js",
         "patterns": [
           "MutationObserver"
         ]

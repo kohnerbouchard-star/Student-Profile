@@ -481,11 +481,11 @@ for (const first of ["market", "dashboard"]) test(`mounted Market status follows
   active = "closed";
   await f.terminal.refreshResources(["dashboard"]);
   assert.match(markup(), /data-player-market-session-status="CLOSED"/);
-  assert.match(markup(), /The Stock market is closed/);
+  assert.match(markup(), /The market is closed/);
 
   unavailable = true;
   await f.terminal.refreshResources(["dashboard"]);
-  assert.match(markup(), /Market status unavailable/);
+  assert.match(markup(), /We couldn’t check if the market is open/);
   assert.doesNotMatch(markup(), /data-player-market-session-status="(?:OPEN|CLOSED)"/);
   assert.equal(f.terminal.getState().data.dashboard.reportedMarketStatus, "CLOSED");
   assert.equal(f.terminal.getState().data.market.assets.length, 1);

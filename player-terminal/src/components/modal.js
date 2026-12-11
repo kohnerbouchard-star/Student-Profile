@@ -38,8 +38,8 @@ function renderStoreFundingLines(lines, kind) {
 function renderStoreFundingQuote(quote) {
   if (!quote?.fundingQuote) return "";
   const funding = quote.fundingQuote;
-  return `<section class="player-terminal-store-funding-evidence" aria-label="Immutable funding quote">
-    <header><div><small>BANKING FX FUNDING QUOTE</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill(funding.requiresFx ? "RETAIL FX" : "SAME CURRENCY", funding.requiresFx ? "purple" : "green")}</header>
+  return `<section class="player-terminal-store-funding-evidence" aria-label="Payment quote">
+    <header><div><small>PAYMENT QUOTE</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill(funding.requiresFx ? "CURRENCY EXCHANGE" : "SAME CURRENCY", funding.requiresFx ? "purple" : "green")}</header>
     <dl class="player-terminal-connector-meta"><div><dt>FUNDING QUOTE</dt><dd><code>${escapeHtml(funding.quoteKey)}</code></dd></div><div><dt>FIXING</dt><dd><code>${escapeHtml(funding.fixingKey)}</code></dd></div><div><dt>POLICY</dt><dd>${escapeHtml(funding.policyVersion)}</dd></div><div><dt>FUNDING EXPIRES</dt><dd>${escapeHtml(quoteExpiry(funding.expiresAt))}</dd></div></dl>
     ${renderStoreFundingLines(funding.lines, "quote")}
   </section>`;
@@ -48,8 +48,8 @@ function renderStoreFundingQuote(quote) {
 function renderStoreFundingReceipt(receipt) {
   if (!receipt?.fundingReceipt) return "";
   const funding = receipt.fundingReceipt;
-  return `<section class="player-terminal-store-funding-evidence" aria-label="Immutable funding receipt">
-    <header><div><small>IMMUTABLE BANKING FUNDING RECEIPT</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill("SETTLED", "green")}</header>
+  return `<section class="player-terminal-store-funding-evidence" aria-label="Payment details">
+    <header><div><small>PAYMENT DETAILS</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill("PAID", "green")}</header>
     <dl class="player-terminal-connector-meta"><div><dt>FUNDING RECEIPT</dt><dd><code>${escapeHtml(funding.receiptKey)}</code></dd></div><div><dt>BANK TRANSACTION</dt><dd><code>${escapeHtml(funding.bankTransactionKey)}</code></dd></div><div><dt>TARGET ACCOUNT</dt><dd><code>${escapeHtml(funding.targetAccountKey)}</code></dd></div><div><dt>RESERVE DRAW</dt><dd>${exactStoreAmount(funding.targetCurrencyCode, funding.targetReserveDrawAmount)}</dd></div></dl>
     ${renderStoreFundingLines(funding.lines, "receipt")}
   </section>`;
@@ -67,9 +67,9 @@ function renderStoreFundingAllocation(modal) {
     const final = Boolean(selected && !nextSelected);
     const disabled = index > 0 && !draft[index - 1]?.sourceAccountKey;
     const options = accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${selected === account.accountKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} Checking · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available · ${escapeHtml(account.accountKey)}</option>`).join("");
-    return `<div class="player-terminal-store-funding-row" data-player-store-funding-row="${index}"><label>ACCOUNT ${index + 1}<select name="sourceAccountKey" data-player-store-funding-account ${disabled ? "disabled" : ""}><option value="">${index === 0 ? "Choose Checking account" : "No additional account"}</option>${options}</select></label><label><span data-player-store-funding-allocation-label>${final ? `Final ${escapeHtml(targetCurrencyCode)} remainder is derived by the server` : selected ? `Fixed ${escapeHtml(targetCurrencyCode)} contribution` : "Optional additional Checking account"}</span><input name="targetAmount" data-player-store-funding-amount inputmode="decimal" step="${escapeHtml(step)}" value="${final ? "" : escapeHtml(draft[index]?.targetAmount || "")}" placeholder="${final ? "SERVER REMAINDER" : "Fixed target amount"}" ${!selected || final ? "disabled" : "required"} /></label></div>`;
+    return `<div class="player-terminal-store-funding-row" data-player-store-funding-row="${index}"><label>ACCOUNT ${index + 1}<select name="sourceAccountKey" data-player-store-funding-account ${disabled ? "disabled" : ""}><option value="">${index === 0 ? "Choose a checking account" : "No additional account"}</option>${options}</select></label><label><span data-player-store-funding-allocation-label>${final ? `Covers the rest in ${escapeHtml(targetCurrencyCode)}` : selected ? `Amount in ${escapeHtml(targetCurrencyCode)}` : "Optional checking account"}</span><input name="targetAmount" data-player-store-funding-amount inputmode="decimal" step="${escapeHtml(step)}" value="${final ? "" : escapeHtml(draft[index]?.targetAmount || "")}" placeholder="${final ? "Remaining amount" : "Enter amount"}" ${!selected || final ? "disabled" : "required"} /></label></div>`;
   }).join("");
-  return `<section class="player-terminal-store-funding-allocation" aria-labelledby="storeFundingAllocationTitle"><header><div><small>BANKING FX</small><strong id="storeFundingAllocationTitle">Checking allocation</strong></div>${renderStatusPill(accounts.length ? "EVIDENCE READY" : "UNAVAILABLE", accounts.length ? "cyan" : "amber")}</header><p>Choose one to three canonical Checking accounts in order. Enter fixed target-currency contributions for every non-final account; the server derives the final exact remainder.</p><div>${rows}</div><strong class="player-terminal-store-funding-fixed-total" data-player-store-funding-fixed-total>${escapeHtml(targetCurrencyCode)} 0 fixed · final remainder server-derived</strong></section>`;
+  return `<section class="player-terminal-store-funding-allocation" aria-labelledby="storeFundingAllocationTitle"><header><div><strong id="storeFundingAllocationTitle">Checking accounts</strong></div>${accounts.length ? "" : renderStatusPill("UNAVAILABLE", "amber")}</header><p>Choose up to three checking accounts in order. Enter an amount for each account except the last. The last account covers what’s left.</p><div>${rows}</div><strong class="player-terminal-store-funding-fixed-total" data-player-store-funding-fixed-total>${escapeHtml(targetCurrencyCode)} 0 entered</strong></section>`;
 }
 
 function renderStorePurchaseModal(modal) {
@@ -91,27 +91,17 @@ function renderStorePurchaseModal(modal) {
       : receipt.remainingSellerQuantity;
     const refreshing = modal.refreshState === "refreshing";
     const replayed = receipt.replayed === true || receipt.alreadyCompleted === true;
-    const statusLabel = modal.refreshWarning
-      ? "COMPLETED · REFRESH PENDING"
-      : refreshing
-        ? "COMPLETED · REFRESHING"
-        : replayed
-          ? "ALREADY COMPLETED"
-          : "COMPLETED";
-    const statusTone = modal.refreshWarning || refreshing ? "amber" : "green";
-    const receiptDetail = modal.refreshWarning || (refreshing
-      ? "Settlement completed. Current Store, balance, and inventory data are refreshing now."
-      : replayed
-        ? "The Backend returned the original immutable receipt; the purchase was not settled twice."
-        : "The authoritative Store purchase completed and current account data was refreshed.");
+    const statusLabel = replayed ? "ALREADY COMPLETED" : "PURCHASE COMPLETE";
+    const receiptDetail = replayed ? "<p>This purchase was already completed. You weren’t charged again.</p>" : "";
+    const refreshNotice = refreshing ? "Updating your purchase details…" : modal.refreshWarning;
     const refreshRetry = modal.refreshState === "pending" || refreshing
-      ? `<button class="player-terminal-secondary-button" type="button" data-player-store-refresh-retry ${refreshing ? "disabled" : ""}>${icon("refresh")} ${refreshing ? "Refreshing…" : "Retry refresh"}</button>`
+      ? `<button class="player-terminal-secondary-button" type="button" data-player-store-refresh-retry ${refreshing ? "disabled" : ""}>${icon("refresh")} ${refreshing ? "Refreshing details…" : "Refresh purchase details"}</button>`
       : "";
     return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${refreshing ? "true" : "false"}">
         <header class="player-terminal-modal-head"><div><small>PURCHASE RECEIPT</small><h3 id="storePurchaseModalTitle">${escapeHtml(item.name || "Store purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
-          <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill(statusLabel, statusTone)}<p id="storePurchaseModalSummary">${escapeHtml(receiptDetail)}</p></div>
+          <div class="player-terminal-connector-status" id="storePurchaseModalSummary" aria-live="polite">${renderStatusPill(statusLabel, "green")}${receiptDetail}${refreshNotice ? `<p data-player-store-refresh-status="${refreshing ? "refreshing" : "pending"}">${escapeHtml(refreshNotice)}</p>` : ""}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(receipt.quantity ?? "Unavailable")}</dd></div>
@@ -133,15 +123,28 @@ function renderStorePurchaseModal(modal) {
 
   if (stage === "review") {
     const processing = modal.processing === true;
+    const unconfirmed = modal.settlementUnconfirmed;
+    const sameRequest = unconfirmed === "same-request";
+    const statusLabel = processing ? "CHECKING PURCHASE" : unconfirmed ? "PURCHASE NOT CONFIRMED" : modal.settlementDeclined ? "PURCHASE DECLINED" : "QUOTE READY";
+    const reviewSummary = processing
+      ? "Please wait while we check your purchase."
+      : unconfirmed
+        ? sameRequest
+          ? "We couldn’t confirm your purchase. Retry the same purchase before placing another order."
+          : "We couldn’t confirm your purchase. Check your balances and inventory before buying again."
+        : modal.settlementDeclined
+          ? modal.error
+          : "Review your price, quantity, and payment before you buy. This quote doesn’t reserve stock. You haven’t been charged.";
+    const confirmLabel = processing ? "Checking purchase…" : sameRequest ? "Retry same purchase" : "Confirm purchase";
     const currencyCode = quote.currencyCode;
     const total = quote.fundingQuote?.targetCurrencyCode === currencyCode
       ? quote.fundingQuote?.targetAmount ?? quote.totalPrice ?? quote.finalTotalPrice
       : quote.totalPrice ?? quote.finalTotalPrice;
     return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${processing ? "true" : "false"}" ${processing ? 'tabindex="-1"' : ""}>
-        <header class="player-terminal-modal-head"><div><small>AUTHORITATIVE QUOTE</small><h3 id="storePurchaseModalTitle">Review ${escapeHtml(item.name || "purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close" ${processing ? "disabled" : ""}>${icon("close")}</button></header>
+        <header class="player-terminal-modal-head"><div><small>PURCHASE REVIEW</small><h3 id="storePurchaseModalTitle">Review ${escapeHtml(item.name || "purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close" ${processing ? "disabled" : ""}>${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
-          <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill(processing ? "SETTLEMENT IN PROGRESS" : "CONFIRMATION REQUIRED", processing ? "amber" : "cyan")}<p id="storePurchaseModalSummary">${processing ? "Keep this receipt window open while the authoritative settlement result is confirmed." : "This short-lived quote locks the selected seller, offer version, quantity, and price for review. It does not reserve stock, and no funds have moved."}</p></div>
+          <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill(statusLabel, processing || unconfirmed || modal.settlementDeclined ? "amber" : "cyan")}<p id="storePurchaseModalSummary">${escapeHtml(reviewSummary)}</p></div>
           <dl class="player-terminal-connector-meta">
             <div><dt>ITEM</dt><dd>${escapeHtml(quote.itemName || item.name || "Store item")}</dd></div>
             <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
@@ -154,9 +157,9 @@ function renderStorePurchaseModal(modal) {
             <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(quote.quoteKey || "—")}</code></dd></div>
           </dl>
           ${renderStoreFundingQuote(quote)}
-          ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+          ${modal.error && !modal.settlementDeclined ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
         </div>
-        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-store-edit ${processing ? "disabled" : ""}>${icon("edit")} Change quantity</button><button class="player-terminal-primary-button" type="button" data-player-store-confirm ${processing ? "disabled" : ""}>${icon("cart")} ${processing ? "Completing purchase…" : "Confirm purchase"}</button></footer>
+        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-store-edit ${processing || unconfirmed ? "disabled" : ""}>${icon("edit")} Change quantity</button>${unconfirmed === "no-retry" ? "" : `<button class="player-terminal-primary-button" type="button" data-player-store-confirm ${processing ? "disabled" : ""}>${icon("cart")} ${confirmLabel}</button>`}</footer>
       </section>
     </div>`;
   }
@@ -165,7 +168,7 @@ function renderStorePurchaseModal(modal) {
     <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary">
       <header class="player-terminal-modal-head"><div><small>STORE PURCHASE</small><h3 id="storePurchaseModalTitle">${escapeHtml(item.name || "Review item")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
       <div class="player-terminal-modal-body">
-        <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill("QUOTE REQUIRED", "amber")}<p id="storePurchaseModalSummary">Choose a quantity for this exact seller offer. The Backend will validate the current offer version, stock, price, currency, and expiration before confirmation.</p></div>
+        <div class="player-terminal-connector-status" aria-live="polite">${renderStatusPill("GET A QUOTE", "amber")}<p id="storePurchaseModalSummary">Choose how many to buy and how you’ll pay. You’ll see the current price before you confirm.</p></div>
         <dl class="player-terminal-connector-meta">
           <div><dt>CATALOG ITEM</dt><dd>${escapeHtml(item.name || "Store item")}</dd></div>
           <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
@@ -177,7 +180,7 @@ function renderStorePurchaseModal(modal) {
         ${renderStoreFundingAllocation(modal)}
         ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-local-action="close-modal">Cancel</button><button class="player-terminal-primary-button" type="button" data-player-store-review ${modal.fundingReady === false || offer.purchasable === false ? "disabled" : ""}>${icon("cart")} Request funded quote</button></footer>
+      <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-local-action="close-modal">Cancel</button><button class="player-terminal-primary-button" type="button" data-player-store-review ${modal.fundingReady === false || offer.purchasable === false ? "disabled" : ""}>${icon("cart")} Get quote</button></footer>
     </section>
   </div>`;
 }
@@ -201,7 +204,7 @@ function renderStoryCutsceneModal(modal, config) {
   ].filter(Boolean).join(" · ");
   const media = videoUrl
     ? `<video class="player-story-cutscene-media" controls preload="metadata" playsinline aria-label="Story briefing video" ${posterUrl ? `poster="${escapeHtml(posterUrl)}"` : ""}><source src="${escapeHtml(videoUrl)}" /></video>`
-    : `<div class="player-story-cutscene-fallback" role="img" aria-label="Story briefing transmission"><span>${icon("news")}</span><small>${escapeHtml(chapter)}</small><strong>${escapeHtml(delivery.title || "Story briefing")}</strong></div>`;
+    : `<div class="player-story-cutscene-fallback" aria-hidden="true">${icon("news")}</div>`;
   const close = delivery.requiresAcknowledgement
     ? ""
     : `<button class="player-terminal-icon-button" type="button" data-player-story-action="dismissed" aria-label="Dismiss story briefing" ${modal.processing ? "disabled" : ""}>${icon("close")}</button>`;
@@ -210,7 +213,7 @@ function renderStoryCutsceneModal(modal, config) {
   return `<div class="player-terminal-modal-backdrop player-story-cutscene-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary">
       <header class="player-terminal-modal-head"><div><small>${escapeHtml(chapter)}</small><h3 id="storyCutsceneTitle">${escapeHtml(delivery.title || "Story briefing")}</h3></div>${close}</header>
-      <div class="player-terminal-modal-body">
+      <div class="player-terminal-modal-body" role="region" aria-label="Briefing content" tabindex="0">
         ${media}
         <p id="storyCutsceneSummary" class="player-story-cutscene-summary">${escapeHtml(delivery.summary || "A new story development is available.")}</p>
         ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}

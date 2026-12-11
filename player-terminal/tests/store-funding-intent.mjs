@@ -103,8 +103,8 @@ for (const [rows, message] of [
   [[{ sourceAccountKey: ACCOUNT.eco, targetAmount: "1" }, { sourceAccountKey: "", targetAmount: "" }, { sourceAccountKey: ACCOUNT.nrc, targetAmount: null }], /in order/u],
   [[{ sourceAccountKey: ACCOUNT.eco, targetAmount: "1" }, { sourceAccountKey: ACCOUNT.eco, targetAmount: null }], /only once/u],
   [[{ sourceAccountKey: ACCOUNT.eco, targetAmount: "1.0001" }, { sourceAccountKey: ACCOUNT.lum, targetAmount: null }], /decimal places/u],
-  [[{ sourceAccountKey: ACCOUNT.eco, targetAmount: "1" }], /final Checking account/u],
-  [[{ sourceAccountKey: "private-account", targetAmount: null }], /canonical Player Checking/u],
+  [[{ sourceAccountKey: ACCOUNT.eco, targetAmount: "1" }], /Leave the amount blank for the last account/u],
+  [[{ sourceAccountKey: "private-account", targetAmount: null }], /checking account from the list/u],
 ]) {
   assert.match(normalizeStoreFundingIntent(rows, {
     accounts,

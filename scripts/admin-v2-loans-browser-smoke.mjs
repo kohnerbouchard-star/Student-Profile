@@ -138,7 +138,7 @@ async function runCase(browser, fixture, { viewport, decision }) {
       decisionState = decision;
       await route.fulfill({ json: { data: { result: { status: `${decision}d` } } } });
     });
-    await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#loans`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#loans`, { waitUntil: "domcontentloaded", timeout: 15_000 });
     const shell = page.locator('[data-admin-v2-state="ready"]');
     await shell.waitFor();
     const receipts = shell.getByRole("table", { name: "Loan repayment history" });
@@ -321,17 +321,137 @@ async function runCase(browser, fixture, { viewport, decision }) {
   }
 }
 
+async function verifyUnconfirmedReview(browser, fixture, { viewport, decision }) {
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
+  const classId = ADMIN_V2_FIXTURE_GAME_ID;
+  const reviewPath = `${GAME_PATH}/loan-applications/${APPLICATION}/review`;
+  const requestId = "loan-review-outcome-unconfirmed";
+  const requests = [];
+  const browserErrors = [];
+  const label = `${viewport.width}x${viewport.height}-${decision}`;
+  const closeBeforeCheck = viewport.width === 320;
+  let reads = 0;
+  let committed = false;
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, createAdminV2FixtureSession("ready"));
+    const page = await context.newPage();
+    page.setDefaultTimeout(8_000);
+    page.on("pageerror", (error) => browserErrors.push(error.message));
+    await page.route((url) => url.origin === fixture.origin && url.pathname.startsWith(GAME_PATH), (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      assert.equal(request.headers()["x-econovaria-game-id"], classId);
+      assert.equal(request.headers().authorization, undefined);
+      requests.push(request.method());
+      if (request.method() === "GET") {
+        assert.equal(path, `${GAME_PATH}/loans`);
+        reads += 1;
+        if (reads === 1 || (closeBeforeCheck && reads === 4)) {
+          return route.fulfill({ status: 503, json: { error: { code: "UPSTREAM_UNAVAILABLE" } } });
+        }
+        const stillPending = closeBeforeCheck && reads === 5;
+        const data = portfolio(committed && !stillPending ? decision : null);
+        if (reads === 2) {
+          data.applications = [];
+          data.summary.pendingApplicationCount = 0;
+        }
+        return route.fulfill({ json: { data } });
+      }
+      assert.equal(request.method(), "POST");
+      assert.equal(path, reviewPath);
+      assert.equal(committed, false, "Check application must not submit another decision");
+      assert.equal(request.headers()["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      const input = request.postDataJSON();
+      assert.deepEqual(input, { decision, reason: REASON, idempotencyKey: request.headers()["idempotency-key"] });
+      assert.match(input.idempotencyKey, /^admin\.loans\.review\./u);
+      committed = true;
+      return route.fulfill({ status: 504, headers: { "x-request-id": requestId }, json: {
+        error: { code: "VALIDATION_FAILED", message: "PRIVATE FAILURE DETAIL" },
+      } });
+    });
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${classId}#loans`, { waitUntil: "domcontentloaded", timeout: 15_000 });
+    const main = page.locator("main");
+    const error = main.getByRole("alert", { name: "We couldn’t load Loans" });
+    await error.getByRole("button", { name: "Try again" }).waitFor();
+    assert.equal(await main.getByText("No applications need review", { exact: true }).count(), 0);
+    await error.getByRole("button", { name: "Try again" }).click();
+    await main.getByRole("heading", { name: "No applications need review", exact: true }).waitFor();
+    assert.equal(await main.getByText("Review loan applications, balances, and repayments for this class.").isVisible(), true);
+    assert.equal(await main.getByRole("button", { name: "Approve", exact: true }).count(), 0);
+    await main.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).click();
+
+    const row = page.locator(`tr[data-row-key="${APPLICATION}"]`);
+    const action = decision === "approve" ? "Approve" : "Decline";
+    await row.getByRole("button", { name: action, exact: true }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: `${action} loan application`, exact: true });
+    const reason = dialog.getByRole("textbox", { name: "Review reason" });
+    await reason.fill(REASON);
+    await dialog.getByRole("button", { name: action, exact: true }).press("Enter");
+    const feedback = dialog.getByRole("alert").filter({ hasText: "We couldn’t confirm this decision. Check the application’s current status." });
+    await feedback.waitFor({ state: "visible" });
+    assert.equal(await reason.inputValue(), REASON);
+    assert.equal(await reason.evaluate((control) => control.readOnly), true);
+    assert.equal(await dialog.getByRole("button", { name: action, exact: true }).count(), 0);
+    assert.equal(await dialog.getByRole("button", { name: "Close review", exact: true }).isVisible(), true);
+    assert.equal(await page.getByText(`Reference: ${requestId}`, { exact: true }).isVisible(), false);
+    assert.doesNotMatch(await dialog.innerText(), /PRIVATE FAILURE DETAIL|Try again|approved failed|declined failed/);
+    const check = dialog.getByRole("button", { name: "Check application", exact: true });
+    const bounds = await check.evaluate((button) => ({ focused: button === document.activeElement, ...button.getBoundingClientRect().toJSON() }));
+    assert.ok(bounds.focused && bounds.left >= 0 && bounds.right <= viewport.width && bounds.top >= 0 && bounds.bottom <= viewport.height);
+    await page.screenshot({ path: join(ARTIFACT_DIRECTORY, `${label}-unconfirmed-review.png`) });
+    await dialog.getByText("Support details", { exact: true }).click();
+    await dialog.getByText(`Reference: ${requestId}`, { exact: true }).waitFor();
+    assert.deepEqual(requests, ["GET", "GET", "GET", "POST"]);
+    if (closeBeforeCheck) {
+      await dialog.getByRole("button", { name: "Close review", exact: true }).press("Enter");
+      const rowCheck = row.getByRole("button", { name: "Check application", exact: true });
+      await rowCheck.waitFor();
+      assert.equal(await row.getByText("Decision unconfirmed", { exact: true }).count(), 1);
+      assert.equal(await row.getByRole("button", { name: /Approve|Decline/ }).count(), 0);
+      assert.deepEqual(requests, ["GET", "GET", "GET", "POST"]);
+      await rowCheck.press("Enter");
+      await main.getByText("Showing the last loaded loan portfolio. Refresh before applying a change.").waitFor();
+      assert.equal(await row.getByText("Decision unconfirmed", { exact: true }).count(), 1);
+      assert.equal(await row.getByRole("button", { name: /Approve|Decline/ }).count(), 0);
+      await rowCheck.press("Enter");
+      await page.locator('[data-admin-v2-root][data-admin-v2-state="ready"]').waitFor();
+      assert.equal(await row.getByText("Decision unconfirmed", { exact: true }).count(), 1);
+      assert.equal(await row.getByRole("button", { name: /Approve|Decline/ }).count(), 0);
+      assert.deepEqual(requests, ["GET", "GET", "GET", "POST", "GET", "GET"]);
+      await rowCheck.press("Enter");
+    } else {
+      await check.press("Enter");
+    }
+    await row.getByText(decision === "approve" ? "Approved" : "Declined", { exact: true }).first().waitFor();
+    assert.equal(await row.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await dialog.count(), 0);
+    assert.equal(await row.getByRole("button", { name: action, exact: true }).count(), 0);
+    assert.deepEqual(requests, ["GET", "GET", "GET", "POST", "GET", ...(closeBeforeCheck ? ["GET", "GET"] : [])]);
+    assert.deepEqual(browserErrors, []);
+    return { label, requests, focusedRecovery: bounds.focused, closeBeforeCheck, readBack: decision === "approve" ? "approved" : "declined" };
+  } finally {
+    await context.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer();
 let browser;
 try {
   browser = await chromium.launch({ headless: true });
   const results = [];
+  const unconfirmedReviews = [];
   for (const entry of CASES) {
     const result = await runCase(browser, fixture, entry);
     results.push(result);
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
+  for (const entry of CASES) unconfirmedReviews.push(await verifyUnconfirmedReview(browser, fixture, entry));
   writeFileSync(join(ARTIFACT_DIRECTORY, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+  writeFileSync(join(ARTIFACT_DIRECTORY, "unconfirmed-review-results.json"), `${JSON.stringify(unconfirmedReviews, null, 2)}\n`);
 } finally {
   await browser?.close();
   await fixture.close();

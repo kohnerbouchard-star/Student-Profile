@@ -4,6 +4,9 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPAQUE_GAME_PATTERN = /^[a-z0-9][a-z0-9._~-]{15,127}$/i;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/;
+const UNCONFIRMED_REVIEW_ERRORS = new Set([
+  "INVALID_RESPONSE", "NETWORK_ERROR", "REQUEST_ABORTED", "REQUEST_FAILED", "REQUEST_TIMEOUT", "SERVICE_UNAVAILABLE",
+]);
 const PUBLIC_KEY_PATTERNS = Object.freeze({
   application: /^lna_[0-9a-f]{32}$/i,
   loan: /^lon_[0-9a-f]{32}$/i,
@@ -28,9 +31,17 @@ function invalidRequest(status = 400, code = "INVALID_REQUEST") {
 }
 
 function safeError(error, context = {}) {
-  return error && typeof error === "object" && "userMessage" in error
-    ? error
-    : normalizeAdminError(error, context);
+  if (error && typeof error === "object" && "userMessage" in error) return error;
+  const envelope = normalizeAdminError(error, context);
+  const status = Number(error?.status);
+  return Number.isInteger(status) && status >= 100 && status <= 599
+    ? Object.freeze({ ...envelope, status })
+    : envelope;
+}
+
+export function isUnconfirmedLoanReviewError(error, code) {
+  const status = Number(error?.status ?? error?.statusCode ?? error?.response?.status);
+  return (status >= 500 && status <= 599) || UNCONFIRMED_REVIEW_ERRORS.has(code);
 }
 
 function gameToken(value) {

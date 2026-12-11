@@ -46,8 +46,9 @@ test("three accounts retain exact fixed contribution and server-derived final re
   assert.equal(root.rows[2].amount.disabled, true);
   assert.equal(root.rows[0].amount.required, true);
   assert.equal(root.rows[0].amount.step, "0.001");
-  assert.equal(root.rows[2].label.textContent, "Final NRC remainder is derived by the server");
-  assert.equal(root.summary.textContent, "NRC 3.003 fixed · final remainder server-derived");
+  assert.equal(root.rows[2].label.textContent, "Covers the rest in NRC");
+  assert.equal(root.rows[0].label.textContent, "Amount in NRC");
+  assert.equal(root.summary.textContent, "NRC 3.003 entered");
   assert.equal(root.rows[0].account.options[2].disabled, true);
   assert.equal(root.rows[0].account.options[1].disabled, false);
   assert.ok(Object.isFrozen(result) && Object.isFrozen(result.allocationDraft));
@@ -61,16 +62,20 @@ test("a missing earlier account clears all later rows and disables their control
   assert.deepEqual(root.rows.map((row) => row.account.value), ["", "", ""]);
   assert.deepEqual(root.rows.map((row) => row.amount.value), ["", "", ""]);
   assert.equal(root.rows[1].account.disabled, true);
-  assert.equal(root.rows[0].label.textContent, "Optional additional Checking account");
+  assert.equal(root.rows[0].label.textContent, "Optional checking account");
 });
 
 test("duplicate accounts, excess precision and unavailable precision cannot form an intent", () => {
-  for (const [selected, amount, precision] of [[ [keys[0], keys[0]], "1", 3 ], [keys.slice(0, 2), "1.0001", 3], [keys.slice(0, 1), "", null]]) {
+  for (const [selected, amount, precision, message] of [
+    [[keys[0], keys[0]], "1", 3, /only once/],
+    [keys.slice(0, 2), "1.0001", 3, /at most 3 decimal places/],
+    [keys.slice(0, 1), "", null, /Refresh Banking/],
+  ]) {
     const root = fixture(selected, [amount]);
     const result = syncStoreFundingForm(root, { ...context, targetPrecision: precision });
     assert.equal(result.intent, null);
-    assert.ok(result.error);
-    assert.equal(root.summary.textContent, "Complete each non-final fixed contribution before requesting the quote.");
+    assert.match(result.error, message);
+    assert.equal(root.summary.textContent, result.error);
   }
 });
 

@@ -729,7 +729,7 @@ async function verifyDialogFocusLifecycle(page) {
   assert.equal(await opener.evaluate((element) => document.activeElement === element), true, "Dialog did not restore opener focus");
 }
 
-async function assertNotificationSurface(page, { label, panelText, drawerText, count }) {
+async function assertNotificationSurface(page, { label, panelText, drawerText, count, captureDrawer }) {
   const panel = page.getByRole("region", { name: "Administrator notifications", exact: true });
   await panel.getByText(panelText, { exact: true }).waitFor({ state: "visible" });
   const metric = page.locator(".admin-overview-route__metric").filter({ hasText: "Alerts" });
@@ -742,6 +742,7 @@ async function assertNotificationSurface(page, { label, panelText, drawerText, c
   await opener.click();
   const drawer = page.getByRole("dialog").last();
   await drawer.getByText(drawerText, { exact: true }).waitFor({ state: "visible" });
+  await captureDrawer?.();
   await page.keyboard.press("Escape");
   await drawer.waitFor({ state: "hidden" });
 }
@@ -2076,19 +2077,63 @@ try {
   }
 
   if (STATIC_ROOT === REPOSITORY_ROOT) {
-    for (const viewport of [DEFAULT_VIEWPORT, { width: 390, height: 844 }]) {
+    for (const viewport of [DEFAULT_VIEWPORT, { width: 390, height: 844 }, SHORT_DESKTOP_VIEWPORT, { width: 320, height: 568 }]) {
       const runtime = await createScenarioRuntime(browser, fixture, "notifications-not-configured", viewport);
       try {
         await waitForState(runtime.page, "ready");
         await waitForSessionGateRelease(runtime.page);
         await assertNotificationSurface(runtime.page, {
-          label: "Open notifications, not configured",
-          panelText: "Notifications are not configured",
-          drawerText: "Notifications are not configured",
+          label: "Open notifications, unavailable here",
+          panelText: "Notifications aren’t available here",
+          drawerText: "Notifications aren’t available here",
           count: null,
+          captureDrawer: async () => {
+            if (viewport.width !== 320 && viewport.height !== 540) return;
+            const destination = await capture(runtime.page, `notifications-unavailable-here-${viewport.width}x${viewport.height}.png`);
+            evidence.push(path.relative(REPOSITORY_ROOT, destination));
+          },
         });
         await assertNoRuntimeErrors(runtime, "unconfigured Administrator notifications");
         checks.push({ scenario: "notifications-not-configured", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+      } finally {
+        await runtime.close();
+      }
+    }
+  }
+
+  if (STATIC_ROOT === REPOSITORY_ROOT) {
+    for (const viewport of [SHORT_DESKTOP_VIEWPORT, { width: 320, height: 568 }]) {
+      let noticeReads = 0;
+      const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.route(`**${overviewNotificationPath()}`, (route) => {
+            assert.equal(route.request().method(), "GET");
+            noticeReads += 1;
+            if (noticeReads > 2) return route.continue();
+            return route.fulfill({ status: 503, json: { error: { code: "UPSTREAM_UNAVAILABLE" } } });
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForSessionGateRelease(page);
+        const noticeFailure = page.getByRole("alert", { name: "We couldn’t load notifications" });
+        await noticeFailure.waitFor({ state: "visible" });
+        const bell = page.getByRole("button", { name: "Open notifications, status unavailable" });
+        await bell.click();
+        const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+        const drawerFailure = drawer.getByRole("alert", { name: "We couldn’t load notifications" });
+        const retry = drawerFailure.getByRole("button", { name: "Retry notifications", exact: true });
+        await retry.waitFor({ state: "visible" });
+        assert.equal(await drawer.getByText("Notifications aren’t available here").count(), 0);
+        await retry.press("Enter");
+        await drawer.getByText("Contract submissions ready", { exact: true }).waitFor();
+        assert.equal(noticeReads, 3);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "Open notifications, 2 notifications", exact: true }).waitFor();
+        await assertNoRuntimeErrors(runtime, "notification read failed then recovered", { allowExpectedHttpConsoleError: true });
+        checks.push({ scenario: "notification-failed-read-recovers", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
       } finally {
         await runtime.close();
       }

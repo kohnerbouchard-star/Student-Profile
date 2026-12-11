@@ -133,6 +133,42 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
 
+test("installed Market explains a failed checking read separately from a loaded empty list", async ({ page, baseURL }, testInfo) => {
+  const fxPath = "/players/me/banking/fx";
+  let failed = false;
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    trade: {
+      endpoints: [
+        { key: "bankingFx", operations: [{ method: "GET", pathTemplate: fxPath }] },
+        { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
+      ],
+      respond(route, path) {
+        if (path !== fxPath) return route.fulfill({ status: 404, json: {} });
+        if (failed) return route.fulfill({ status: 503, json: { ok: false, code: "SERVICE_UNAVAILABLE" } });
+        return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [] } });
+      },
+    },
+  });
+  await page.goto("/?api=1#market");
+  const ticket = page.locator(".player-terminal-order-ticket");
+  const empty = ticket.getByText("You need an eligible checking account to trade.", { exact: true });
+  const unavailable = ticket.getByText("We couldn’t load your checking accounts. Refresh Market data before trading.", { exact: true });
+  await expect(empty).toBeVisible();
+  await expect(unavailable).toHaveCount(0);
+  await expect(ticket.getByRole("button", { name: "Get a buy quote" })).toBeDisabled();
+
+  failed = true;
+  await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["bankingFx"]));
+  await expect(unavailable).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await expect(ticket.getByRole("button", { name: "Review sale" })).toBeDisabled();
+  await unavailable.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("market-checking-read-unavailable.png"), scale: "css" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
+  expect(requests.some(({ path }) => path === fxPath)).toBe(true);
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
+});
+
 async function checkOptionalCheckingControls(page, buy, accountKey, testInfo) {
   const usingTouch = testInfo.project.use.hasTouch;
   const funding = buy.locator("fieldset");
@@ -213,7 +249,7 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
   const allocation = buy.getByRole("spinbutton", { name: "TARGET AMOUNT 1" });
   const checking = buy.getByRole("combobox", { name: "CHECKING ACCOUNT 1" });
   const estimate = buy.locator("[data-player-market-estimated-total]");
-  const submit = buy.getByRole("button", { name: "Create exact quote" });
+  const submit = buy.getByRole("button", { name: "Get a buy quote" });
   const warning = market.locator("[data-player-market-quote-status]");
   const assertDraft = async () => {
     await expect(arc).toHaveAttribute("aria-pressed", "true");
@@ -390,7 +426,7 @@ test("installed Market publishes recorded history without replacing the compact 
   const reviewSale = sell.getByRole("button", { name: "Review sale" });
   const dialog = page.locator("[data-player-market-order-dialog]");
   const close = dialog.getByRole("button", { name: "Close", exact: true });
-  const confirm = dialog.getByRole("button", { name: "Confirm immediate sale" });
+  const confirm = dialog.getByRole("button", { name: "Confirm sale" });
   const chart = market.locator(".player-terminal-chart-panel");
   const coverage = chart.locator("[data-player-market-chart-coverage]");
   const latest = chart.locator("[data-player-market-chart-latest]");
@@ -400,7 +436,7 @@ test("installed Market publishes recorded history without replacing the compact 
   await activate(arc);
   await expect(reviewSale).toBeEnabled();
   await activate(reviewSale);
-  await expect(dialog.getByText("IMMEDIATE SELL REVIEW", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
   await activate(close);
   // The authenticated detail read caches history in the installed adapter.
   // The directory publishes the cached observations without carrying history itself.
@@ -417,16 +453,16 @@ test("installed Market publishes recorded history without replacing the compact 
   await buy.locator('[name="quantity"]').fill("7");
   await buy.locator('[name="targetAmount1"]').fill("0.0343");
   await sell.locator('[name="quantity"]').fill("2");
-  await expect(buy.getByRole("button", { name: "Create exact quote" })).toBeEnabled();
+  await expect(buy.getByRole("button", { name: "Get a buy quote" })).toBeEnabled();
 
   history = [...history, { tickIndex: 127, createdAt: observedAt(33), price: 0.0051, priceDecimal: "0.0051" }];
   detailPrice = "0.0060";
   const beforeDetail = requests.length;
   await activate(reviewSale);
-  await expect(dialog.getByText("IMMEDIATE SELL REVIEW", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
   expect(requests.slice(beforeDetail)).toEqual([read(detailPath)]);
   const reviewedTerm = (label) => dialog.getByText(label, { exact: true }).locator("..").locator("dd");
-  await expect(reviewedTerm("EXPECTED PRICE")).toHaveText("ECO 0.006");
+  await expect(reviewedTerm("EXPECTED PRICE PER SHARE")).toHaveText("ECO 0.006");
   await expect(reviewedTerm("ESTIMATED PROCEEDS")).toHaveText("ECO 0.012");
   await confirm.focus();
   await expect(confirm).toBeFocused();
@@ -601,7 +637,7 @@ test("installed Market retires a late selected-asset history and refreshes only 
   expect(await readTick()).toBe(42);
   await buy.locator('[name="quantity"]').fill("7");
   await buy.locator('[name="targetAmount1"]').fill("8.6415");
-  const submit = buy.getByRole("button", { name: "Create exact quote" });
+  const submit = buy.getByRole("button", { name: "Get a buy quote" });
   await expect(submit).toBeEnabled();
   const selectors = [
     ".player-terminal-app-root", ".player-terminal-shell", ".player-terminal-left-menu",
@@ -775,20 +811,20 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await buy.locator('[name="quantity"]').fill(String(quantity));
   await buy.locator('[name="sourceAccountKey1"]').selectOption(accountKey);
   await buy.locator('[name="targetAmount1"]').fill(String(gross));
-  await activate(buy.getByRole("button", { name: "Create exact quote" }));
-  await expect(dialog.getByText("IMMUTABLE BUY QUOTE", { exact: true })).toBeVisible();
-  await expect.soft(detail("LOCKED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
-  await expect(detail("GROSS VALUE")).toHaveText("NRC 0.49");
+  await activate(buy.getByRole("button", { name: "Get a buy quote" }));
+  await expect(dialog.getByText("Buy quote", { exact: true })).toBeVisible();
+  await expect.soft(detail("PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(detail("TRADE TOTAL")).toHaveText("NRC 0.49");
   await expect(detail("FUNDED")).toHaveText("NRC 0.49");
   await expect(detail("REMAINING")).toHaveText("NRC 0");
-  await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · no FX/)).toBeVisible();
+  await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · Same currency/)).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-quote.png") });
 
-  await activate(dialog.getByRole("button", { name: "Confirm settlement" }));
-  await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
-  await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await activate(dialog.getByRole("button", { name: "Confirm purchase" }));
+  await expect(dialog.getByText("Trade receipt", { exact: true })).toBeVisible();
+  await expect.soft(detail("PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("RESULTING HOLDING")).toHaveText("100 shares");
   await assertContained();
@@ -799,17 +835,17 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await sell.locator('[name="quantity"]').fill(String(quantity));
   await activate(sell.getByRole("button", { name: "Review sale" }));
   await expect.poll(() => requests.filter(({ path }) => path === detailPath).length).toBe(2);
-  await expect(dialog.getByText("IMMEDIATE SELL REVIEW", { exact: true })).toBeVisible();
-  await expect.soft(detail("EXPECTED PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
+  await expect.soft(detail("EXPECTED PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
   await expect(detail("DESTINATION")).toHaveText(accountKey);
   await assertContained();
   expect(posts).toHaveLength(2);
-  await activate(dialog.getByRole("button", { name: "Confirm immediate sale" }));
-  await expect(dialog.getByText("IMMUTABLE STOCK RECEIPT", { exact: true })).toBeVisible();
-  await expect.soft(detail("EXECUTION PRICE")).toHaveText("NRC 0.0049", { timeout: 1000 });
+  await activate(dialog.getByRole("button", { name: "Confirm sale" }));
+  await expect(dialog.getByText("Trade receipt", { exact: true })).toBeVisible();
+  await expect.soft(detail("PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
-  await expect(detail("GROSS VALUE")).toHaveText("NRC 0.49");
+  await expect(detail("TRADE TOTAL")).toHaveText("NRC 0.49");
   await expect(detail("RESULTING HOLDING")).toHaveText("0 shares");
   await assertContained();
 

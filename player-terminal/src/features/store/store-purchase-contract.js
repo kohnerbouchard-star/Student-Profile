@@ -101,16 +101,16 @@ const RESET_QUOTE_CODES = new Set([
 
 function safeMessage(error, defaultMessage) {
   if (error instanceof ApiConnectionPendingError) {
-    return "Store purchasing is awaiting the authoritative backend connection.";
+    return "Store purchases aren’t available right now.";
   }
   const code = String(error?.code || "").trim().toUpperCase();
   const status = Number(error?.status || 0);
   if (code || status) return playerSafeErrorMessage({ status, code });
-  return String(error?.message || defaultMessage || "The Store request could not be completed.");
+  return defaultMessage;
 }
 
 function invalidStoreResponse() {
-  return new ApiRequestError("The Store returned an invalid public response. Refresh the Store before trying again.", {
+  return new ApiRequestError("We couldn’t verify the Store response.", {
     code: "INVALID_RESPONSE",
     endpointKey: "store",
   });

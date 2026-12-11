@@ -47,8 +47,56 @@ test("Loan notifications open the review queue for the selected class and refres
     assert.equal(mutations[0].gameId, gameId);
     assert.equal(mutations[0].applicationId, applicationId);
 
-    assert.equal((await controller.reviewApplication({ id: applicationId }, "decline", "Stale review")).ok, false);
+    const rejection = await controller.reviewApplication({ id: applicationId }, "decline", "Stale review");
+    assert.equal(rejection.ok, false);
+    assert.equal(rejection.error.code, "CONFLICT");
+    assert.equal(rejection.unconfirmed, undefined);
     assert.equal(refreshes, 1);
+  } finally {
+    controller.destroy();
+  }
+});
+
+test("Pending applications and reads started before an unconfirmed decision can’t clear the requirement to check", async () => {
+  const application = {
+    id: `lna_${"a".repeat(32)}`, status: "pending_review", amount: 12, creditScore: 700, projectedPayment: 3,
+    affordabilityRatio: 0.25, createdAt: "2026-12-10T00:00:00Z",
+  };
+  const portfolio = { data: {
+    applications: [application], loans: [], payments: [], products: [], currencyTotals: [],
+    summary: { loanCount: 0, openLoanCount: 0, delinquentCount: 0, defaultedCount: 0, paidCount: 0, pendingApplicationCount: 1, paymentCount: 0 },
+  } };
+  const recorded = { data: { ...portfolio.data, applications: [{ ...application, status: "approved" }] } };
+  const olderRead = Promise.withResolvers();
+  const decisions = [];
+  let reads = 0;
+  const controller = createLoansController({
+    selectedGameId: "synthetic-review-class", hasPermission: () => true,
+    api: {
+      readLoans() {
+        reads += 1;
+        if (reads === 1) return olderRead.promise;
+        return Promise.resolve(reads === 2 ? portfolio : recorded);
+      },
+      async reviewApplication(input) {
+        decisions.push(input);
+        throw { status: 504, code: "VALIDATION_FAILED" };
+      },
+      upsertProduct() {}, restructureLoan() {}, serviceLoans() {},
+    },
+  });
+  try {
+    const beforeDecision = controller.load();
+    assert.equal((await controller.reviewApplication(application, "approve", "Reviewed terms")).unconfirmed, true);
+    olderRead.resolve(recorded);
+    assert.equal((await beforeDecision).status, "ready");
+    assert.equal((await controller.reviewApplication(application, "approve", "Reviewed terms")).unconfirmed, true);
+    assert.equal(decisions.length, 1);
+    assert.equal((await controller.load()).status, "ready");
+    assert.equal(controller.getState().data.applications[0].status, "pending_review");
+    assert.equal((await controller.reviewApplication(application, "approve", "Reviewed terms")).unconfirmed, true);
+    assert.equal(decisions.length, 1);
+    assert.equal((await controller.load()).data.applications[0].status, "approved");
   } finally {
     controller.destroy();
   }
@@ -74,8 +122,8 @@ test("Loans V2 consumes the economy-scoped authoritative supervisory contract", 
   assert.match(controller, /beginAdminDataLoad/);
   assert.match(controller, /hasPermission\("economy\.adjust"\)/);
   assert.match(route, /implementationStatus = "configured"/);
-  assert.match(route, /Loan authority boundary/);
-  assert.match(route, /Internal ownership and ledger identifiers are not exposed/);
+  assert.match(route, /Review loan applications, balances, and repayments for this class/);
+  assert.doesNotMatch(route, /Internal ownership and ledger identifiers are not exposed/);
   assert.match(app, /createLoansApiClient\(\{ fetchImpl: transport \}\)/);
   assert.match(app, /createLoansController\(\{[\s\S]*?api: loansApi[\s\S]*?selectedGameId[\s\S]*?hasPermission/);
   assert.doesNotMatch(client, /Authorization/);

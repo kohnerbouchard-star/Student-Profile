@@ -7,6 +7,7 @@ const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
 const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
+const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]:not(.player-story-cutscene-modal)';
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -118,6 +119,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   let version = 0;
   let opener = null;
   let pendingDismissal = false;
+  let overlayObserver = null;
 
   function enabled() {
     return isEndpointEnabled(terminal.getState()?.data?.capabilities, "storyDeliveries");
@@ -131,6 +133,11 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     if (activeStoryModal()) terminal.closeModal();
   }
 
+  function stopWatchingOverlays() {
+    overlayObserver?.disconnect();
+    overlayObserver = null;
+  }
+
   function clearState() {
     version += 1;
     queue = [];
@@ -139,6 +146,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     loadingList = false;
     transitioning = false;
     pendingDismissal = false;
+    stopWatchingOverlays();
     closeOwnedModal();
   }
 
@@ -173,6 +181,24 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     );
   }
 
+  function openQueuedBriefing() {
+    const state = terminal.getState();
+    if (destroyed || current || !queue.length || state.status !== "ready" || !enabled()) return;
+    const transactionHost = runtime.document?.querySelector?.("[data-player-terminal-transaction-overlay-host]");
+    if (state.modal || state.ui?.mobileMenuOpen || mount.querySelector(BLOCKING_DIALOG)
+      || transactionHost?.querySelector(BLOCKING_DIALOG)) {
+      if (!overlayObserver && typeof runtime.MutationObserver === "function") {
+        overlayObserver = new runtime.MutationObserver(openQueuedBriefing);
+        overlayObserver.observe(mount, { childList: true });
+        if (transactionHost) overlayObserver.observe(transactionHost, { childList: true });
+      }
+      return;
+    }
+    stopWatchingOverlays();
+    renderCurrent({ rememberOpener: true });
+    if (current && !current.seenAt) void updateState("seen", { keepOpen: true });
+  }
+
   async function load({ force = true } = {}) {
     if (destroyed || loadingList || transitioning || !enabled()) return;
     const loadVersion = ++version;
@@ -192,8 +218,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       if (loadVersion === version) loadingList = false;
     }
     if (destroyed || loadVersion !== version) return;
-    renderCurrent({ rememberOpener: true });
-    if (current && !current.seenAt) void updateState("seen", { keepOpen: true });
+    openQueuedBriefing();
   }
 
   function removeCurrentAndContinue(message = "") {
@@ -202,8 +227,8 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     current = null;
     closeOwnedModal();
     if (message) terminal.showToast(message, "amber");
-    renderCurrent({ rememberOpener: false });
-    if (current && !current.seenAt) void updateState("seen", { keepOpen: true });
+    if (!queue.length) opener = null;
+    openQueuedBriefing();
   }
 
   async function reconcileConflict() {

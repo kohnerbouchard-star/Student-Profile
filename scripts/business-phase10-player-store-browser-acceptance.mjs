@@ -2386,7 +2386,7 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
     "Retained seeded quote did not preserve explicit all-foreign funding intent.",
   );
   evidence.browser.retainedSeededAllForeignFundingSelected = true;
-  await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await modal.getByText("QUOTE READY", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const quoteText = await modal.innerText();
   assert(quoteText.includes(fundingQuote.quoteKey) && quoteText.includes(fundingQuote.fixingKey), "Retained seeded quote omitted immutable funding evidence.");
 
@@ -2417,7 +2417,7 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
   await session.page.waitForFunction(() => {
     const dialog = document.querySelector('[aria-labelledby="storePurchaseModalTitle"]');
     return dialog && dialog.getAttribute("aria-busy") === "false" &&
-      /(?:COMPLETED|ALREADY COMPLETED)/u.test(dialog.textContent || "");
+      /^(?:PURCHASE COMPLETE|ALREADY COMPLETED)/u.test(dialog.querySelector("#storePurchaseModalSummary")?.textContent || "");
   }, undefined, { timeout: 90_000 });
   const receiptText = await modal.innerText();
   assert(receiptText.includes(fundingReceipt.receiptKey) && receiptText.includes(fundingReceipt.bankTransactionKey), "Retained seeded receipt omitted immutable funding evidence.");
@@ -2650,8 +2650,8 @@ async function main() {
     );
     evidence.browser.businessAllForeignFundingSelected = true;
     const sourceBalancesBefore = await fundingSourceBalances(fixture1, fundingQuote);
-    await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-    await modal.getByText("CONFIRMATION REQUIRED", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await modal.getByText("QUOTE READY", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await modal.getByText("You haven’t been charged.").waitFor({ state: "visible", timeout: 30_000 });
     const quoteModalText = await modal.innerText();
     assert(quoteModalText.includes(quote.quoteKey) && quoteModalText.includes(fixture1.businessName), "Rendered quote did not retain exact seller and quote identity.");
     const quoteReviewRows = await definitionRows(modal);
@@ -2760,7 +2760,7 @@ async function main() {
         "Delayed Business settlement route did not reach its upstream response.",
       );
       assert(settlementUpstreamStatus === 200, `Delayed Business settlement upstream returned ${settlementUpstreamStatus}.`);
-      await modal.getByText("SETTLEMENT IN PROGRESS", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+      await modal.getByText("CHECKING PURCHASE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
       assert(await modal.getAttribute("aria-busy") === "true", "Processing dialog is not marked busy.");
       const processingClose = modal.locator('[data-player-local-action="close-modal"][aria-label="Close"]');
       const processingEdit = modal.locator("[data-player-store-edit]");
@@ -2824,7 +2824,7 @@ async function main() {
     evidence.browser.postCommitInvalidReceiptResponses = injectedInvalidReceiptResponses;
     evidence.browser.postCommitReceiptReadAttempts = receiptReadAttempts;
 
-    await modal.getByText("COMPLETED · REFRESH PENDING", { exact: true }).waitFor({ state: "visible", timeout: 90_000 });
+    await modal.locator('[data-player-store-refresh-status="pending"]').waitFor({ state: "visible", timeout: 90_000 });
     const refreshRetry = modal.locator("[data-player-store-refresh-retry]");
     await refreshRetry.waitFor({ state: "visible", timeout: 30_000 });
     assert(await refreshRetry.isEnabled(), "Committed receipt refresh retry is not available.");
@@ -2874,11 +2874,11 @@ async function main() {
           const dialog = document.querySelector('[aria-labelledby="storePurchaseModalTitle"]');
           if (!dialog || dialog.getAttribute("aria-busy") !== "false") return "";
           const retry = dialog.querySelector("[data-player-store-refresh-retry]");
-          const content = dialog.textContent || "";
-          if (retry && !retry.disabled && content.includes("COMPLETED · REFRESH PENDING")) {
+          const refreshNotice = dialog.querySelector("[data-player-store-refresh-status]");
+          if (retry && !retry.disabled && refreshNotice?.dataset.playerStoreRefreshStatus === "pending") {
             return "pending";
           }
-          if (!retry && !content.includes("REFRESH PENDING")) return "complete";
+          if (!retry && !refreshNotice) return "complete";
           return "";
         }, undefined, { timeout: MANUAL_REFRESH_STATE_TIMEOUT_MS });
         const refreshState = await refreshStateHandle.jsonValue();
@@ -2922,7 +2922,7 @@ async function main() {
     await buyerSession.page.waitForFunction(() => {
       const dialog = document.querySelector('[aria-labelledby="storePurchaseModalTitle"]');
       return dialog && dialog.getAttribute("aria-busy") === "false" &&
-        /(?:COMPLETED|ALREADY COMPLETED)/u.test(dialog.textContent || "");
+        /^(?:PURCHASE COMPLETE|ALREADY COMPLETED)/u.test(dialog.querySelector("#storePurchaseModalSummary")?.textContent || "");
     }, undefined, { timeout: 90_000 });
     const receiptModalText = await modal.innerText();
     for (const expected of [

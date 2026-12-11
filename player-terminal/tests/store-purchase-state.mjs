@@ -26,11 +26,29 @@ test("settlement enters processing synchronously and repeated confirmation canno
 });
 test("ambiguous response preserves quote and request lineage for same-command retry", () => {
   const before = review(), request = Object.freeze({ generation: 2 });
-  const uncertain = transition(transition(before, { type: "settlement-started" }), { type: "settlement-uncertain", request, message: "Network interrupted" });
+  const uncertain = transition(transition(before, { type: "settlement-started" }), { type: "settlement-uncertain", request, sameRequest: true });
   const retry = transition(uncertain, { type: "settlement-started" });
   assert.equal(uncertain.processing, false); assert.equal(retry.quote, before.quote);
+  assert.equal(uncertain.settlementUnconfirmed, "same-request");
+  assert.equal(transition(uncertain, { type: "edit-selection" }), uncertain);
   assert.equal(retry.commandRequest, request); assert.equal(retry.quoteRequest, before.quoteRequest);
   assert.equal(retry.fundingIntent, before.fundingIntent); assert.equal(retry.error, "");
+});
+test("unconfirmed without a retained request stays distinct from a confirmed decline", () => {
+  const before = review();
+  const uncertain = transition(before, { type: "settlement-uncertain", request: {} });
+  assert.equal(uncertain.settlementUnconfirmed, "no-retry");
+  assert.equal(uncertain.receipt, null);
+  assert.equal(transition(uncertain, { type: "settlement-started" }), uncertain);
+  assert.equal(transition(uncertain, { type: "quote-required" }), uncertain);
+  assert.equal(transition(uncertain, { type: "edit-selection" }), uncertain);
+
+  const request = Object.freeze({ generation: 2 });
+  const declined = transition(before, { type: "settlement-declined", request, message: "Insufficient funds" });
+  assert.equal(declined.settlementDeclined, true);
+  assert.equal(declined.settlementUnconfirmed, "");
+  assert.equal(declined.commandRequest, request);
+  assert.equal(transition(declined, { type: "edit-selection" }).stage, "select");
 });
 test("validated commit owns receipt and immutable deduplicated invalidation without inventing amounts", () => {
   const receipt = Object.freeze({ receiptKey: "r", totalAmount: "19.25" });
@@ -70,7 +88,7 @@ test("invalidated quote clears replay intent and retains unavailable-offer refre
   const next = transition(before, { type: "offer-invalidated", refreshed, message: "Quote stale." });
   assert.equal(next.stage, "select"); assert.equal(next.quote, null); assert.equal(next.commandRequest, null);
   assert.equal(next.fundingIntent, null); assert.equal(next.offer, refreshed.offer);
-  assert.equal(next.refreshState, "pending"); assert.match(next.error, /remains unavailable/);
+  assert.equal(next.refreshState, "pending"); assert.match(next.error, /couldn’t refresh this offer/);
 });
 test("editing resets uncommitted evidence but cannot interrupt processing", () => {
   const before = review(), pending = transition(before, { type: "settlement-started" });

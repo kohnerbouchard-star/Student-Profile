@@ -112,6 +112,8 @@ test("required cutscene traps focus, blocks Escape, and restores focus after ack
   const action = dialog.locator('[data-player-story-action="acknowledged"]');
   await expect(action).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("region", { name: "Briefing content" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(action).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();

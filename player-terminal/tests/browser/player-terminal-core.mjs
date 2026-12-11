@@ -144,7 +144,7 @@ test("Store purchase opens quote selection before confirmation", async ({ page }
   const dialog = page.locator('[aria-labelledby="storePurchaseModalTitle"]');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute("aria-modal", "true");
-  await expect(dialog).toContainText("QUOTE REQUIRED");
+  await expect(dialog.getByRole("button", { name: "Get quote", exact: true })).toBeVisible();
   await expect(dialog.locator("[data-player-store-quantity]")).toBeVisible();
   await expect(dialog.locator("[data-player-store-review]")).toBeVisible();
   await expect(dialog.locator("[data-player-store-confirm]")).toHaveCount(0);
@@ -175,7 +175,7 @@ test("C3E immediate Stock ticket replaces the retired limit-order interface", as
   await expect(buy.locator("[data-player-market-estimated-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-funded-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-remaining-total]")).toBeVisible();
-  await expect(buy.getByRole("button", { name: /Create exact quote/i })).toBeVisible();
+  await expect(buy.getByRole("button", { name: /Get a buy quote/i })).toBeVisible();
   await expect(sell.getByRole("button", { name: /Review sale/i })).toBeVisible();
   await expect(page.getByText("REVIEW REQUIRED", { exact: true })).toBeVisible();
 });

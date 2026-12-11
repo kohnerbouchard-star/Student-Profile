@@ -25,6 +25,16 @@ export {
   validateBusinessOfferQuote,
   validateImmutableBusinessOfferReceipt,
 } from "./store-purchase-contract.js";
+
+const STORE_DECLINES = new Set([
+  "STORE_INSUFFICIENT_BALANCE",
+  "STORE_OFFER_SETTLEMENT_INSUFFICIENT_FUNDS",
+  "STORE_OFFER_SELF_PURCHASE_FORBIDDEN",
+  "STORE_OFFER_SETTLEMENT_SELF_PURCHASE_FORBIDDEN",
+]);
+const EXPIRY_CODES = new Set(["STORE_QUOTE_EXPIRED", "STORE_OFFER_SETTLEMENT_QUOTE_EXPIRED"]);
+const POSSIBLY_USED_QUOTE_CODES = new Set(["STORE_QUOTE_ALREADY_USED", "STORE_OFFER_SETTLEMENT_QUOTE_STATUS_INVALID"]);
+
 function storeModalElement(root) {
   return root?.querySelector?.('[aria-labelledby="storePurchaseModalTitle"]')?.closest(".player-terminal-modal-backdrop") || null;
 }
@@ -226,7 +236,7 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
       renderTransaction();
     } catch (error) {
       if (!requestIsCurrent(requestGeneration)) return;
-      const failure = resolveStorePurchaseFailure(error, "The Store quote could not be created.");
+      const failure = resolveStorePurchaseFailure(error, "We couldn’t load a quote. Try getting a quote again.");
       if (failure.sessionInvalid) {
         closeModal({ restoreFocus: false });
         dispatchStoreSessionInvalid(error, config);
@@ -243,15 +253,27 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
     const current = currentTransaction();
     const quote = current?.quote;
     if (current?.processing === true || current?.stage === "receipt") return;
+    const businessOffer = current?.purchaseMode === "business_offer";
+    const purchaseEndpoint = businessOffer ? "storeOfferPurchase" : "storePurchase";
+    const intent = { quoteKey: quote?.quoteKey };
+    if (current?.settlementUnconfirmed && (
+      current.settlementUnconfirmed !== "same-request" ||
+      !requestIsCurrent(current.commandRequest) ||
+      api.retainedWriteState(purchaseEndpoint, intent) !== "retryable"
+    )) {
+      transaction = transitionStorePurchase(current, { type: "settlement-uncertain", request: current.commandRequest });
+      renderTransaction();
+      return;
+    }
     if (!current || !quote?.quoteKey || !requestIsCurrent(current.commandRequest || current.quoteRequest)) {
       if (current) {
-        transaction = transitionStorePurchase(current, { type: "quote-required", message: "Request a current Store quote before confirming the purchase." });
+        transaction = transitionStorePurchase(current, { type: "quote-required", message: "Get a new quote to review this purchase." });
         renderTransaction();
       }
       return;
     }
-    if (!current.commandRequest && quoteExpired(quote)) {
-      transaction = transitionStorePurchase(current, { type: "quote-required", expired: true, message: "This quote expired. Request a new authoritative quote." });
+    if (!current.settlementUnconfirmed && quoteExpired(quote)) {
+      transaction = transitionStorePurchase(current, { type: "quote-required", expired: true, message: "Your quote expired. Get a new quote to check the price." });
       renderTransaction();
       return;
     }
@@ -265,10 +287,8 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
     let receipt;
     try {
       api.setSession(config);
-      if (current.purchaseMode === "business_offer") {
-        operation = await api.execute("storeOfferPurchase", {
-          quoteKey: quote.quoteKey,
-        }, {}, { signal });
+      if (businessOffer) {
+        operation = await api.execute("storeOfferPurchase", intent, {}, { signal });
         if (!owner.sessionCurrent(requestGeneration)) return;
         receipt = validateBusinessOfferReceipt(operation.result, {
           item: current.item,
@@ -276,9 +296,7 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
           quote,
         });
       } else {
-        operation = await api.execute("storePurchase", {
-          quoteKey: quote.quoteKey,
-        }, {}, { signal });
+        operation = await api.execute("storePurchase", intent, {}, { signal });
         if (!owner.sessionCurrent(requestGeneration)) return;
         receipt = validateSystemOfferReceipt(operation.result, { item: current.item, offer: current.offer, quote });
       }
@@ -291,7 +309,9 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
         dispatchStoreSessionInvalid(error, config);
         return;
       }
-      if (failure.resetQuote) {
+      const sameRequest = api.retainedWriteState(purchaseEndpoint, intent) === "retryable";
+      const knownOutcome = !sameRequest && !current.settlementUnconfirmed;
+      if (knownOutcome && failure.resetQuote && !POSSIBLY_USED_QUOTE_CODES.has(failure.code)) {
         const refreshed = await refreshStaleStoreOffer({
           current,
           terminal,
@@ -299,11 +319,16 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
           requestIsCurrent,
         });
         if (!refreshed) return;
-        transaction = transitionStorePurchase(current, { type: "offer-invalidated", refreshed, message: failure.message });
+        const message = EXPIRY_CODES.has(failure.code)
+          ? "Your quote expired. Get a new quote to check the price."
+          : failure.message;
+        transaction = transitionStorePurchase(current, { type: "offer-invalidated", refreshed, message });
+      } else if (knownOutcome && STORE_DECLINES.has(failure.code)) {
+        transaction = transitionStorePurchase(current, { type: "settlement-declined", request: requestGeneration, message: failure.message });
       } else {
-        // A failed response may follow a server commit. Keep this command; the
-        // existing API retains its replay key for ambiguous failures.
-        transaction = transitionStorePurchase(current, { type: "settlement-uncertain", request: requestGeneration, message: failure.message });
+        // A failed retry cannot retroactively establish the original outcome.
+        // Offer another attempt only while the API retains the original key.
+        transaction = transitionStorePurchase(current, { type: "settlement-uncertain", request: requestGeneration, sameRequest });
       }
       renderTransaction();
       return;

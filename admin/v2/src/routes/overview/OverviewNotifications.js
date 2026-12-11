@@ -5,13 +5,13 @@ import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 function unavailable(model, error, onRetry) {
   if (model?.notificationImplementationStatus === "not_configured") {
     return AdminEmptyState({
-      title: "Notifications are not configured",
-      message: "Administrator notification delivery is unavailable.",
+      title: "Notifications aren’t available here",
+      message: "Open the relevant page to check for updates.",
       compact: true,
     });
   }
   return AdminErrorState({
-    title: "Notifications are unavailable",
+    title: "We couldn’t load notifications",
     message: error?.userMessage || "Administrator notification status could not be confirmed.",
     requestId: error?.requestId,
     retryAfterSeconds: error?.retryAfterSeconds,

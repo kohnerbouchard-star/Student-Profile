@@ -54,17 +54,17 @@ const quote = renderMarketOrderDialog({
   },
   error: "",
 });
-assert.ok(quote.includes("IMMUTABLE BUY QUOTE"));
-assert.ok(quote.includes("CONFIRMATION REQUIRED"));
+assert.ok(quote.includes("Buy quote"));
+assert.ok(quote.includes("Confirmation required"));
 assert.ok(quote.includes(QUOTE));
 assert.ok(quote.includes("FUNDED"));
 assert.ok(quote.includes("REMAINING"));
 assert.ok(quote.includes("EXPIRES"));
-assert.ok(quote.includes("Confirm settlement"));
-assert.ok(quote.includes("AUTHORITATIVE FUNDING"));
+assert.ok(quote.includes("Confirm purchase"));
+assert.ok(quote.includes("Payment breakdown"));
 assert.ok(quote.includes(SOURCE));
 assert.ok(quote.includes("NOR 102.0049 → XAL 100"));
-assert.ok(quote.includes("FX"));
+assert.ok(quote.includes("Exchange rate"));
 assert.ok(!quote.includes(ASSET_UUID));
 
 const expired = renderMarketOrderDialog({
@@ -84,7 +84,7 @@ const expired = renderMarketOrderDialog({
     funding,
   },
 });
-assert.ok(expired.includes("QUOTE EXPIRED"));
+assert.ok(expired.includes("Quote expired"));
 assert.match(expired, /data-player-market-order-confirm disabled/);
 
 const sellReview = renderMarketOrderDialog({
@@ -101,11 +101,11 @@ const sellReview = renderMarketOrderDialog({
   payload: { destinationAccountKey: DESTINATION },
   error: "",
 });
-assert.ok(sellReview.includes("IMMEDIATE SELL REVIEW"));
-assert.ok(sellReview.includes("CONFIRMATION REQUIRED"));
+assert.ok(sellReview.includes("Sale review"));
+assert.ok(sellReview.includes("Confirmation required"));
 assert.ok(sellReview.includes("ESTIMATED PROCEEDS"));
 assert.ok(sellReview.includes(DESTINATION));
-assert.ok(sellReview.includes("no sell-side FX"));
+assert.ok(sellReview.includes("The proceeds stay in that currency."));
 assert.ok(!sellReview.includes("Banking FX"));
 assert.ok(!sellReview.includes(ASSET_UUID));
 
@@ -132,12 +132,12 @@ const buyReceipt = renderMarketOrderDialog({
   },
   refreshWarning: "",
 });
-assert.ok(buyReceipt.includes("IMMUTABLE STOCK RECEIPT"));
-assert.ok(buyReceipt.includes("REPLAYED RECEIPT"));
+assert.ok(buyReceipt.includes("Trade receipt"));
+assert.ok(buyReceipt.includes("Order already completed"));
 assert.ok(buyReceipt.includes(QUOTE));
 assert.ok(buyReceipt.includes("16 shares"));
 assert.ok(buyReceipt.includes("<dt>AVERAGE COST</dt><dd>XAL 0.0049</dd>"));
-assert.ok(buyReceipt.includes("AUTHORITATIVE FUNDING"));
+assert.ok(buyReceipt.includes("Payment breakdown"));
 assert.ok(!buyReceipt.includes(ASSET_UUID));
 
 const sellReceipt = renderMarketOrderDialog({
@@ -162,7 +162,7 @@ const sellReceipt = renderMarketOrderDialog({
   },
   refreshWarning: "The trade completed, but balances, holdings, and market data could not be refreshed.",
 });
-assert.ok(sellReceipt.includes("FILLED · REFRESH PENDING"));
+assert.ok(sellReceipt.includes("Trade complete"));
 assert.ok(sellReceipt.includes(DESTINATION));
 assert.ok(sellReceipt.includes(SETTLEMENT));
 assert.ok(!sellReceipt.includes(ASSET_UUID));
@@ -171,7 +171,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.split("}) {\n")[1].trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "f392f55bf9fdfc53961d8240e9ae8a92779fa2289f4d34fd36e2d25532f74289");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "c14c1c59e078d240badde9363fb54f45e63471c653e87a0e542e3cf0412010a8");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
@@ -209,12 +209,12 @@ assert.ok(source.includes("normalizeWritePayload"));
 assert.ok(source.includes("marketPositionForAsset"));
 assert.ok(source.includes('if (!marketOpenForReview(state.data)) return;'));
 assert.ok(source.includes('String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode'));
-assert.ok(dialogView.includes("Stock sale proceeds do not auto-convert."));
+assert.ok(dialogView.includes("The proceeds stay in that currency."));
 assert.ok(!(source + dialogView).includes("any required Banking FX conversion"));
 assert.ok(marketPage.includes("listingCurrencyCheckingAccounts"));
 assert.ok(marketPage.includes("sellAccountOptions"));
-assert.ok(marketPage.includes("no sell-side FX"));
-assert.ok(marketPage.includes("Open an active ${escapeHtml(listingCurrencyCode)} Checking account before selling this asset."));
+assert.ok(marketPage.includes("The proceeds stay in that currency."));
+assert.ok(marketPage.includes("You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares."));
 assert.ok(!source.includes('orderType: "market"'));
 assert.ok(!(source + dialogView).includes("BACKEND INTEGRATION PENDING"));
 assert.ok(!(source + dialogView).includes("playerUuid") && !(source + dialogView).includes("recipientPlayerUuid"));
@@ -275,7 +275,7 @@ try {
     marketState.dashboard.reportedMarketStatus = dashboard ?? "OPEN";
     marketState.resourceStatus.dashboard.state = dashboard === null ? "unavailable" : "ready";
     const html = renderMarketPage(marketState, {}, config);
-    assert.match(html, /type="submit" disabled[^>]*>[^\n]*Create exact quote/);
+    assert.match(html, /type="submit" disabled[^>]*>[^\n]*Get a buy quote/);
     assert.match(html, /type="submit" disabled[^>]*>[^\n]*Review sale/);
     handlers.get("input")(buy.event);
     assert.equal(buy.button.disabled, true);
@@ -295,7 +295,7 @@ try {
   handlers.get("input")(buy.event);
   assert.equal(buy.button.disabled, false);
   const html = renderMarketPage(marketState, {}, config);
-  assert.doesNotMatch(html, /type="submit" disabled[^>]*>[^\n]*(Create exact quote|Review sale)/);
+  assert.doesNotMatch(html, /type="submit" disabled[^>]*>[^\n]*(Get a buy quote|Review sale)/);
   for (const { event } of [buy, sell]) {
     handlers.get("submit")(event);
     await new Promise(setImmediate);

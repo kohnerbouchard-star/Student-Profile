@@ -10,27 +10,34 @@ export function transitionStorePurchase(current, event) {
         ...current, stage: "review", quantity: event.quantity, quote: event.quote,
         receipt: null, error: "", refreshState: "idle",
         allocationDraft: event.allocationDraft, fundingIntent: event.fundingIntent,
-        quoteRequest: event.request, commandRequest: null,
+        quoteRequest: event.request, commandRequest: null, settlementUnconfirmed: "", settlementDeclined: false,
       };
     case "settlement-started":
-      if (current.stage !== "review" || current.processing || !current.quote?.quoteKey) return current;
-      return { ...current, processing: true, error: "" };
+      if (current.stage !== "review" || current.processing || !current.quote?.quoteKey || current.settlementUnconfirmed === "no-retry") return current;
+      return { ...current, processing: true, error: "", settlementDeclined: false };
     case "settlement-uncertain":
       if (current.stage !== "review") return current;
-      // An error response can follow a server commit. Keep the exact quote and
-      // request lineage; the API retains its original idempotency key.
-      return { ...current, commandRequest: event.request, error: event.message, processing: false };
+      return {
+        ...current, commandRequest: event.request, error: "", processing: false, settlementDeclined: false,
+        settlementUnconfirmed: event.sameRequest ? "same-request" : "no-retry",
+      };
+    case "settlement-declined":
+      if (current.stage !== "review") return current;
+      return {
+        ...current, commandRequest: event.request, error: event.message, processing: false,
+        settlementDeclined: true, settlementUnconfirmed: "",
+      };
     case "offer-invalidated":
       if (current.stage !== "review") return current;
       return {
         ...current, item: event.refreshed.item, offer: event.refreshed.offer,
         stage: "select", quote: null, receipt: null,
         error: event.refreshed.refreshPending
-          ? `${event.message} The authoritative Store refresh is still pending, so this offer remains unavailable.`
+          ? `${event.message} We couldn’t refresh this offer. Check the Store again before buying.`
           : event.message,
         refreshState: event.refreshed.refreshPending ? "pending" : "idle",
-        refreshWarning: event.refreshed.refreshPending ? "Authoritative Store refresh pending." : "",
-        processing: false, fundingIntent: null, commandRequest: null,
+        refreshWarning: "",
+        processing: false, fundingIntent: null, commandRequest: null, settlementUnconfirmed: "", settlementDeclined: false,
       };
     case "settlement-committed":
       if (current.stage !== "review" || !event.receipt) return current;
@@ -47,13 +54,13 @@ export function transitionStorePurchase(current, event) {
       if (current.stage !== "receipt" || current.refreshState !== "refreshing") return current;
       return { ...current, refreshState: event.warnings.length ? "pending" : "complete", refreshWarning: event.warnings.join(" ") };
     case "quote-required":
-      if (current.stage === "receipt" || current.processing) return current;
+      if (current.stage === "receipt" || current.processing || current.settlementUnconfirmed) return current;
       return { ...current, stage: "select", ...(event.expired ? { quote: null } : {}), error: event.message };
     case "edit-selection":
-      if (current.stage === "receipt" || current.processing) return current;
+      if (current.stage === "receipt" || current.processing || current.settlementUnconfirmed) return current;
       return {
         ...current, stage: "select", quote: null, receipt: null, fundingIntent: null,
-        commandRequest: null, error: "", refreshState: "idle", refreshWarning: "",
+        commandRequest: null, error: "", refreshState: "idle", refreshWarning: "", settlementDeclined: false,
         invalidatedResources: [], processing: false,
       };
     default:

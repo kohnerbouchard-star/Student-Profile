@@ -34,20 +34,18 @@ export function syncStoreFundingForm(root, { accounts, targetCurrencyCode, targe
     amount.disabled = !isSelected || isFinal;
     amount.required = isSelected && !isFinal;
     amount.step = storeDecimalStep(targetPrecision) || "any";
-    amount.placeholder = isFinal ? "SERVER REMAINDER" : isSelected ? "Fixed target amount" : "Select an account first";
+    amount.placeholder = isFinal ? "Remaining amount" : isSelected ? "Enter amount" : "Select an account first";
     if (!isSelected || isFinal) amount.value = "";
     if (label) label.textContent = isFinal
-      ? `Final ${targetCurrencyCode} remainder is derived by the server`
+      ? `Covers the rest in ${targetCurrencyCode}`
       : isSelected
-        ? `Fixed ${targetCurrencyCode} contribution`
-        : "Optional additional Checking account";
+        ? `Amount in ${targetCurrencyCode}`
+        : "Optional checking account";
   });
   const allocationDraft = readStoreFundingRows(root);
   const result = normalizeStoreFundingIntent(allocationDraft, { accounts, targetCurrencyCode, targetPrecision });
   const summary = root?.querySelector?.("[data-player-store-funding-fixed-total]");
-  if (summary) summary.textContent = result.error
-    ? "Complete each non-final fixed contribution before requesting the quote."
-    : `${targetCurrencyCode} ${result.fixedTotal} fixed · final remainder server-derived`;
+  if (summary) summary.textContent = result.error || `${targetCurrencyCode} ${result.fixedTotal} entered`;
   return Object.freeze({ allocationDraft: Object.freeze(allocationDraft), intent: result.error ? null : result, error: result.error || "" });
 }
 

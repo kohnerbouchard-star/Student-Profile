@@ -270,7 +270,7 @@ async function mountRenderedStoreState(page, fixture) {
       receipt,
       refreshState: stateFixture.kind === "refresh-pending" ? "pending" : "complete",
       refreshWarning: stateFixture.kind === "refresh-pending"
-        ? "The purchase completed, but current balances and inventory could not be refreshed."
+        ? "Some of your balances, Store stock, or inventory may still be out of date."
         : "",
       processing: false,
       currencyCode: offer.currencyCode,
@@ -330,12 +330,12 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expect(dialog).toHaveAttribute("aria-modal", "true");
   await expect(dialog).toHaveAttribute("aria-describedby", "storePurchaseModalSummary");
   await expect(dialog.locator(".player-terminal-connector-status")).toHaveAttribute("aria-live", "polite");
-  await expect(dialog).toContainText("QUOTE REQUIRED");
+  await expect(dialog).toContainText("GET A QUOTE");
   await expect(dialog).toContainText("Crescent Dynamics · Business seller");
-  await expect(dialog).toContainText("Checking allocation");
+  await expect(dialog).toContainText("Checking accounts");
   await expect(dialog.locator("[data-player-store-funding-row]")).toHaveCount(3);
   await expect(dialog.locator("[data-player-store-funding-account]").first()).toHaveValue(`bac_${"1".repeat(32)}`);
-  await expect(dialog).toContainText("Final ELD remainder is derived by the server");
+  await expect(dialog).toContainText("Covers the rest in ELD");
   await expectFocused(quantity);
 
   await page.keyboard.press("Escape");
@@ -372,8 +372,8 @@ test("explicit Business offer completes once with keyboard-only modal operation"
 
   dialog = page.getByRole("dialog", { name: "Review Market Lens" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("AUTHORITATIVE QUOTE");
-  await expect(dialog).toContainText("CONFIRMATION REQUIRED");
+  await expect(dialog).toContainText("QUOTE READY");
+  await expect(dialog).toContainText("You haven’t been charged.");
   await expect(dialog).toContainText("ITEMMarket Lens");
   await expect(dialog).toContainText("SELLERCrescent Dynamics · Business seller");
   await expect(dialog).toContainText("QUANTITY2");
@@ -382,8 +382,8 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expect(dialog).toContainText("UNIT PRICEELD 2,280");
   await expect(dialog).toContainText("FINAL TOTALELD 4,560");
   await expect(dialog).toContainText(BUSINESS_QUOTE_KEY);
-  await expect(dialog).toContainText("BANKING FX FUNDING QUOTE");
-  await expect(dialog).toContainText("RETAIL FX");
+  await expect(dialog).toContainText("PAYMENT QUOTE");
+  await expect(dialog).toContainText("CURRENCY EXCHANGE");
   await expect(dialog).toContainText("ELD 4560");
   await expect(dialog).toContainText("player-retail-funding-v1");
   await expect(dialog).toContainText("Source debit rounds up; target contribution is exact.");
@@ -400,7 +400,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await page.keyboard.press("Enter");
 
   await expect(dialog).toHaveAttribute("aria-busy", "true");
-  await expect(dialog).toContainText("SETTLEMENT IN PROGRESS");
+  await expect(dialog).toContainText("CHECKING PURCHASE");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
   await expect(dialog.locator("[data-player-store-edit]")).toBeDisabled();
   await expect(dialog.locator("[data-player-store-confirm]")).toBeDisabled();
@@ -413,7 +413,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await page.evaluate(() => globalThis.releaseStoreKeyboardSettlement());
   dialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(dialog).toContainText("PURCHASE RECEIPT");
-  await expect(dialog).toContainText("COMPLETED");
+  await expect(dialog).toContainText("PURCHASE COMPLETE");
   await expect(dialog).toContainText(BUSINESS_NAME);
   await expect(dialog).toContainText("QUANTITY2");
   await expect(dialog).toContainText("TOTAL PAIDELD 4,560");
@@ -422,7 +422,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expect(dialog).toContainText(BUSINESS_QUOTE_KEY);
   await expect(dialog).toContainText(BUSINESS_OFFER_KEY);
   await expect(dialog).toContainText("SELLER STOCK LEFT1");
-  await expect(dialog).toContainText("IMMUTABLE BANKING FUNDING RECEIPT");
+  await expect(dialog).toContainText("PAYMENT DETAILS");
   await expect(dialog).toContainText("RESERVE DRAWELD 0");
   await expect(dialog).toContainText(`pfr_${"3".repeat(32)}`);
   await expect(dialog.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
@@ -507,7 +507,7 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
   dialog = page.getByRole("dialog", { name: "Review Market Lens" });
   await expect(dialog).toContainText("SELLERCrescent Exchange · NPC seller");
   await expect(dialog).toContainText("OFFER VERSION2");
-  await expect(dialog).toContainText("BANKING FX FUNDING QUOTE");
+  await expect(dialog).toContainText("PAYMENT QUOTE");
   const quoteRequest = await page.evaluate(() => globalThis.__npcStoreFundingAudit
     .find((entry) => entry.endpointKey === "storeQuote"));
   expect(quoteRequest).toMatchObject({
@@ -651,7 +651,8 @@ test("committed refresh retries stay read-only across invalid receipt and resour
   await dialog.locator("[data-player-store-confirm]").click();
 
   dialog = page.getByRole("dialog", { name: "Market Lens" });
-  await expect(dialog).toContainText("COMPLETED · REFRESH PENDING");
+  await expect(dialog).toContainText("PURCHASE COMPLETE");
+  await expect(dialog.locator('[data-player-store-refresh-status="pending"]')).toBeVisible();
   let refreshRetry = dialog.locator("[data-player-store-refresh-retry]");
   await expect(refreshRetry).toBeEnabled();
   await expect.poll(() => page.evaluate(() => globalThis.__phase10A4CommittedRetryRegression)).toEqual({
@@ -662,7 +663,8 @@ test("committed refresh retries stay read-only across invalid receipt and resour
 
   await refreshRetry.click();
   await expect(dialog).toHaveAttribute("aria-busy", "true");
-  await expect(dialog).toContainText("COMPLETED · REFRESH PENDING");
+  await expect(dialog).toContainText("PURCHASE COMPLETE");
+  await expect(dialog.locator('[data-player-store-refresh-status="pending"]')).toBeVisible();
   refreshRetry = dialog.locator("[data-player-store-refresh-retry]");
   await expect(refreshRetry).toBeEnabled();
   await expect.poll(() => page.evaluate(() => globalThis.__phase10A4CommittedRetryRegression)).toEqual({
@@ -674,8 +676,8 @@ test("committed refresh retries stay read-only across invalid receipt and resour
   await refreshRetry.click();
   await expect(dialog).toHaveAttribute("aria-busy", "true");
   await expect(dialog).toContainText("PURCHASE RECEIPT");
-  await expect(dialog).toContainText("COMPLETED");
-  await expect(dialog).not.toContainText("REFRESH PENDING");
+  await expect(dialog).toContainText("PURCHASE COMPLETE");
+  await expect(dialog.locator("[data-player-store-refresh-status]")).toHaveCount(0);
   await expect(dialog.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
   await expect(dialog).toHaveAttribute("aria-busy", "false");
   await expect.poll(() => page.evaluate(() => globalThis.__phase10A4CommittedRetryRegression)).toEqual({
@@ -791,23 +793,133 @@ test("rendered Store states remain distinct, safe, and screen-reader legible", a
 
   await mountRenderedStoreState(page, { kind: "committed" });
   let receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
-  await expect(receiptDialog).toContainText("COMPLETED");
+  await expect(receiptDialog).toContainText("PURCHASE COMPLETE");
   await expect(receiptDialog).toContainText(BUSINESS_RECEIPT_KEY);
   await expect(receiptDialog.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
 
   await mountRenderedStoreState(page, { kind: "replayed" });
   receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(receiptDialog).toContainText("ALREADY COMPLETED");
-  await expect(receiptDialog).toContainText("was not settled twice");
+  await expect(receiptDialog).toContainText("This purchase was already completed. You weren’t charged again.");
   await expect(receiptDialog).toContainText(BUSINESS_RECEIPT_KEY);
 
   await mountRenderedStoreState(page, { kind: "refresh-pending" });
   receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
-  await expect(receiptDialog).toContainText("COMPLETED · REFRESH PENDING");
-  await expect(receiptDialog).toContainText("The purchase completed, but current balances and inventory could not be refreshed.");
+  await expect(receiptDialog).toContainText("PURCHASE COMPLETE");
+  await expect(receiptDialog.locator('[data-player-store-refresh-status="pending"]')).toBeVisible();
+  await expect(receiptDialog).toContainText("Some of your balances, Store stock, or inventory may still be out of date.");
   await expect(receiptDialog.locator("[data-player-store-refresh-retry]")).toBeEnabled();
   await expect(receiptDialog.locator(".player-terminal-connector-status")).toHaveAttribute("aria-live", "polite");
 });
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+  test(`Store recovery follows the retained purchase at ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile"), "The explicit compact viewport matrix runs once in Chromium.");
+    await page.setViewportSize(viewport);
+    await openStore(page);
+    await page.evaluate(async () => {
+      const [{ PreviewTransport }, { ApiRequestError }] = await Promise.all([
+        import("/src/api/preview-transport.js"),
+        import("/src/api/errors.js"),
+      ]);
+      const request = PreviewTransport.prototype.request;
+      const audit = { purchases: [], receiptReads: 0 };
+      globalThis.storeRecoveryAudit = audit;
+      PreviewTransport.prototype.request = async function loseFirstResponse(context) {
+        if (context.endpointKey === "storeOfferPurchase") {
+          audit.purchases.push({ key: context.idempotencyKey, quoteKey: context.payload.quoteKey });
+          const result = await request.call(this, context);
+          if (audit.purchases.length === 1) throw new ApiRequestError("", { code: "REQUEST_TIMEOUT", status: 504 });
+          return result;
+        }
+        if (context.endpointKey === "storeOfferReceipt" && ++audit.receiptReads === 1) return { ok: true, data: {} };
+        return request.call(this, context);
+      };
+    });
+
+    await page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`).click();
+    await page.getByRole("button", { name: "Get quote", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "Review Market Lens" });
+    await expect(review.getByText("QUOTE READY", { exact: true })).toBeVisible();
+    await expect(review).toContainText("You haven’t been charged.");
+    await review.getByRole("button", { name: "Confirm purchase", exact: true }).click();
+
+    const retry = review.getByRole("button", { name: "Retry same purchase", exact: true });
+    await expect(review.getByText("PURCHASE NOT CONFIRMED", { exact: true })).toBeVisible();
+    await expect(review).toContainText("Retry the same purchase before placing another order.");
+    await expect(review.getByRole("button", { name: "Change quantity" })).toBeDisabled();
+    await expect(review.getByText("PURCHASE RECEIPT", { exact: true })).toHaveCount(0);
+    await expect(retry).toBeEnabled();
+    await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });
+    await page.screenshot({ path: testInfo.outputPath("store-purchase-unconfirmed.png") });
+
+    await retry.click();
+    const receipt = page.getByRole("dialog", { name: "Market Lens", exact: true });
+    await expect(receipt.getByText("ALREADY COMPLETED", { exact: true })).toBeVisible();
+    await expect(receipt).toContainText("This purchase was already completed. You weren’t charged again.");
+    const refresh = receipt.getByRole("button", { name: "Refresh purchase details", exact: true });
+    await expect(receipt.locator('[data-player-store-refresh-status="pending"]')).toHaveText("We couldn’t reload your receipt.");
+    await expect(refresh).toBeEnabled();
+    await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });
+    await page.screenshot({ path: testInfo.outputPath("store-replayed-receipt.png") });
+
+    await refresh.click();
+    await expect(refresh).toHaveCount(0);
+    await expect(receipt.getByText("ALREADY COMPLETED", { exact: true })).toBeVisible();
+    await expect(receipt).toContainText("SELLER STOCK LEFT2");
+    const audit = await page.evaluate(() => globalThis.storeRecoveryAudit);
+    expect(audit.receiptReads).toBe(2);
+    expect(audit.purchases).toHaveLength(2);
+    expect(audit.purchases[0].key).toBeTruthy();
+    expect(audit.purchases[0].quoteKey).toBe(BUSINESS_QUOTE_KEY);
+    expect(audit.purchases[1]).toEqual(audit.purchases[0]);
+  });
+
+  test(`Store separates an unreadable receipt from a decline at ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile"), "The explicit compact viewport matrix runs once in Chromium.");
+    await page.setViewportSize(viewport);
+    await openStore(page);
+    await page.evaluate(async () => {
+      const [{ PreviewTransport }, { ApiRequestError }] = await Promise.all([
+        import("/src/api/preview-transport.js"),
+        import("/src/api/errors.js"),
+      ]);
+      const request = PreviewTransport.prototype.request;
+      globalThis.storeConfirmationCalls = 0;
+      PreviewTransport.prototype.request = async function checkReceiptBoundary(context) {
+        if (context.endpointKey !== "storeOfferPurchase") return request.call(this, context);
+        globalThis.storeConfirmationCalls += 1;
+        if (globalThis.storeConfirmationCalls === 1) {
+          throw new ApiRequestError("", { code: "STORE_OFFER_SETTLEMENT_INSUFFICIENT_FUNDS", status: 409 });
+        }
+        const result = await request.call(this, context);
+        return { ...result, receipt: { ...result.receipt, sellerName: "Wrong seller" } };
+      };
+    });
+
+    await page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`).click();
+    await page.getByRole("button", { name: "Get quote", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "Review Market Lens" });
+    const confirm = review.getByRole("button", { name: "Confirm purchase", exact: true });
+    await confirm.click();
+    await expect(review.getByText("PURCHASE DECLINED", { exact: true })).toBeVisible();
+    await expect(review).toContainText("You do not have enough available checking funds for this Business offer purchase.");
+    await expect(review.getByRole("button", { name: "Change quantity" })).toBeEnabled();
+    await expect(review.getByRole("button", { name: "Retry same purchase" })).toHaveCount(0);
+
+    await confirm.click();
+    await expect(review.getByText("PURCHASE NOT CONFIRMED", { exact: true })).toBeVisible();
+    await expect(review).toContainText("Check your balances and inventory before buying again.");
+    await expect(review.locator("[data-player-store-confirm]")).toHaveCount(0);
+    await expect(review.getByRole("button", { name: "Change quantity" })).toBeDisabled();
+    await expect(review.getByText("PURCHASE RECEIPT", { exact: true })).toHaveCount(0);
+    await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });
+    await page.screenshot({ path: testInfo.outputPath("store-receipt-unavailable.png") });
+    await page.keyboard.press("Escape");
+    await expect(review).toHaveCount(0);
+    expect(await page.evaluate(() => globalThis.storeConfirmationCalls)).toBe(2);
+  });
+}
 
 test("Business offer and modal reflow at desktop, tablet, and Pixel-class bounds", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes("mobile"), "The explicit viewport matrix runs once in Chromium; the keyboard journey still runs in the Pixel 7 project.");

@@ -195,7 +195,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   toast = AdminToast();
   notificationDrawer = AdminDrawer({
     title: "Notifications",
-    description: "Administrator alerts for the current game context.",
+    description: "Updates for this class.",
     content: overview.renderNotifications({ onReviewLoan }),
   });
   const accountDetails = createElement("div", {

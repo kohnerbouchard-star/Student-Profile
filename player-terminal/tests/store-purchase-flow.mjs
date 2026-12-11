@@ -72,7 +72,7 @@ assert.equal(isEndpointEnabled(capabilities, "storeOfferReceipt"), true, "Busine
 
 const item = { id: "market-lens", itemKey: "market-lens", name: "Market Lens", price: 50, stock: 8, owned: 1 };
 const select = renderModal({ type: "storePurchase", stage: "select", item, quantity: 1, currencyCode: "ECO" });
-assert.ok(select.includes("QUOTE REQUIRED"));
+assert.ok(select.includes("GET A QUOTE"));
 assert.ok(select.includes("data-player-store-quantity"));
 assert.ok(select.includes("data-player-store-review"));
 assert.ok(!select.includes("data-player-store-confirm"), "Purchase confirmation must not exist before an authoritative quote.");
@@ -87,8 +87,8 @@ const quote = {
   expiresAt: "2026-07-18T12:05:00.000Z"
 };
 const review = renderModal({ type: "storePurchase", stage: "review", item, quantity: 2, quote });
-assert.ok(review.includes("AUTHORITATIVE QUOTE"));
-assert.ok(review.includes("CONFIRMATION REQUIRED"));
+assert.ok(review.includes("QUOTE READY"));
+assert.ok(review.includes("You haven’t been charged."));
 assert.ok(review.includes("data-player-store-confirm"));
 assert.ok(review.includes("quote_11111111111111111111111111111111"));
 const processingReview = renderModal({
@@ -99,13 +99,13 @@ const processingReview = renderModal({
   quote,
   processing: true
 });
-assert.ok(processingReview.includes("SETTLEMENT IN PROGRESS"));
+assert.ok(processingReview.includes("CHECKING PURCHASE"));
 assert.ok(processingReview.includes('aria-busy="true"'));
 assert.ok(processingReview.includes('tabindex="-1"'));
 assert.match(processingReview, /data-player-local-action="close-modal" aria-label="Close" disabled/);
 assert.match(processingReview, /data-player-store-edit disabled/);
 assert.match(processingReview, /data-player-store-confirm disabled/);
-assert.ok(processingReview.includes("Completing purchase…"));
+assert.ok(processingReview.includes("Checking purchase…"));
 
 const receipt = renderModal({
   type: "storePurchase",
@@ -116,7 +116,7 @@ const receipt = renderModal({
   receipt: { receiptKey: "receipt_22222222222222222222222222222222", quoteKey: "quote_11111111111111111111111111111111", finalTotalPrice: 110, currencyCode: "ECO" }
 });
 assert.ok(receipt.includes("PURCHASE RECEIPT"));
-assert.ok(receipt.includes("COMPLETED"));
+assert.ok(receipt.includes("PURCHASE COMPLETE"));
 assert.ok(receipt.includes("receipt_22222222222222222222222222222222"));
 
 const refreshPendingReceipt = renderModal({
@@ -127,12 +127,13 @@ const refreshPendingReceipt = renderModal({
   quote,
   receipt: { receiptKey: "receipt_22222222222222222222222222222222", quoteKey: "quote_11111111111111111111111111111111", finalTotalPrice: 110, currencyCode: "ECO" },
   refreshState: "pending",
-  refreshWarning: "Purchase completed, refresh pending."
+  refreshWarning: "We couldn’t reload your receipt."
 });
-assert.ok(refreshPendingReceipt.includes("COMPLETED · REFRESH PENDING"));
-assert.ok(refreshPendingReceipt.includes("Purchase completed, refresh pending."));
+assert.ok(refreshPendingReceipt.includes("PURCHASE COMPLETE"));
+assert.ok(refreshPendingReceipt.includes('data-player-store-refresh-status="pending"'));
+assert.ok(refreshPendingReceipt.includes("We couldn’t reload your receipt."));
 assert.ok(refreshPendingReceipt.includes("data-player-store-refresh-retry"));
-assert.ok(refreshPendingReceipt.includes("Retry refresh"));
+assert.ok(refreshPendingReceipt.includes("Refresh purchase details"));
 const refreshingReceipt = renderModal({
   type: "storePurchase",
   stage: "receipt",
@@ -144,7 +145,7 @@ const refreshingReceipt = renderModal({
   refreshWarning: ""
 });
 assert.match(refreshingReceipt, /data-player-store-refresh-retry disabled/);
-assert.ok(refreshingReceipt.includes("Refreshing…"));
+assert.ok(refreshingReceipt.includes("Refreshing details…"));
 
 const liveStoreResponse = {
   ok: true,
@@ -538,7 +539,7 @@ const convergenceContext = {
 };
 const timedOutConvergence = await convergeCommittedStorePurchase(convergenceContext);
 assert.equal(timedOutConvergence.length, 1);
-assert.match(timedOutConvergence[0], /Checking, Banking FX, Store stock, or inventory evidence could not be refreshed/u);
+assert.match(timedOutConvergence[0], /balances, Store stock, or inventory may still be out of date/u);
 const completedConvergence = await convergeCommittedStorePurchase(convergenceContext);
 assert.deepEqual(completedConvergence, []);
 assert.equal(convergenceReceiptReads, 2, "Each safe refresh attempt must reread the immutable receipt exactly once.");
@@ -709,7 +710,7 @@ assert.ok(source.includes('api.request("storeOfferReceipt"'), "The flow must ver
 assert.ok(source.includes("validateImmutableBusinessOfferReceipt(immutable"), "The receipt reread must be compared to the exact receipt returned by settlement.");
 assert.ok(source.includes("refresh?.errors?.store"), "A failed authoritative Store refresh must be detected before stale offer data can be reused.");
 assert.ok(source.includes("purchasable: false"), "A stale offer must fail closed when authoritative refresh evidence is unavailable.");
-assert.ok(source.includes("purchase completed, but current Checking, Banking FX, Store, and inventory evidence could not be refreshed"), "A committed purchase must remain completed even when refresh fails.");
+assert.ok(source.includes("Some of your balances, Store stock, or inventory may still be out of date."), "A committed purchase must remain completed even when refresh fails.");
 const retryStart = source.indexOf("async function retryCommittedRefresh");
 const retryEnd = source.indexOf("function editQuantity", retryStart);
 assert.ok(retryStart > 0 && retryEnd > retryStart, "The receipt must retain a dedicated post-commit refresh retry path.");

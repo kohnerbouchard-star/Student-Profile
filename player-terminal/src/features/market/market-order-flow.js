@@ -14,6 +14,16 @@ import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
 const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/;
+const TRADE_REFUSAL_MESSAGES = new Map([
+  ["stale_stock_price", "The price changed. Close this review and check the new price."],
+  ["stale_stock_tick", "The market updated. Close this review and check the current terms."],
+  ["stock_quote_expired", "This buy quote expired. Close it to get a new quote."],
+  ["stock_market_closed", "The market closed before your order was accepted."],
+  ["insufficient_cash", "There isn’t enough available in the selected accounts for this purchase."],
+  ["insufficient_shares", "You don’t have enough shares available for this sale."],
+  ["stock_destination_account_invalid", "This account can’t receive the sale proceeds. Choose another eligible checking account."],
+  ["stock_market_liquidity_insufficient", "The market can’t fill this order right now."],
+]);
 
 function focusableElements(root) {
   return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
@@ -21,8 +31,8 @@ function focusableElements(root) {
 }
 
 function safeMessage(error, fallback) {
-  if (error instanceof ApiConnectionPendingError) return "Stock trading is awaiting the authoritative backend connection.";
-  return String(error?.message || fallback || "The Stock trade could not be completed.");
+  if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
+  return String(error?.message || fallback || "We couldn’t prepare this order.");
 }
 
 function dispatchInvalidSession(error, config, runtime = globalThis) {
@@ -79,14 +89,14 @@ function authoritativeFundingTotal(transaction) {
 function publicFundingLines(transaction) {
   const lines = authoritativeFundingLines(transaction);
   if (!lines.length) return "";
-  return `<div class="player-terminal-connector-status"><strong>AUTHORITATIVE FUNDING</strong>${lines.map((line) => {
+  return `<div class="player-terminal-connector-status"><strong>Payment breakdown</strong>${lines.map((line) => {
     const sourceAccountKey = String(line.source_account_key || "").toLowerCase();
     const sourceCurrency = String(line.source_currency_code || "").toUpperCase();
     const targetCurrency = String(line.target_currency_code || listingCurrency(transaction)).toUpperCase();
     const sourceDebit = formatBankingCurrency(line.source_debit, sourceCurrency || targetCurrency);
     const targetContribution = formatBankingCurrency(line.target_contribution, targetCurrency);
     const rate = Number(line.customer_rate);
-    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(sourceDebit)} → ${escapeHtml(targetContribution)}${line.requires_fx ? ` · FX ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · no FX"}</p>`;
+    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(sourceDebit)} → ${escapeHtml(targetContribution)}${line.requires_fx ? ` · Exchange rate ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · Same currency"}</p>`;
   }).join("")}</div>`;
 }
 
@@ -138,7 +148,7 @@ async function readAuthoritativeTradeReview(api, config, asset, form) {
     String(reviewed?.ticker || reviewed?.symbol || reviewed?.assetId || "").trim().toUpperCase() !== ticker ||
     !Number.isFinite(expectedPrice) || expectedPrice <= 0 ||
     !Number.isSafeInteger(expectedTickIndex) || expectedTickIndex < 0
-  ) throw new Error("The authoritative Stock price review was incomplete.");
+  ) throw new Error("We couldn’t read the current share price. Refresh Market data before reviewing this order.");
   setReviewValue(form, "expectedPrice", expectedPrice);
   setReviewValue(form, "expectedTickIndex", expectedTickIndex);
   return {
@@ -298,7 +308,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the funding split."), "red"); return; }
     const canonicalAccounts = new Map(stateCheckingAccounts(terminal).map((row) => [String(row.accountKey).toLowerCase(), row]));
     if (payload.allocations.some((row) => !canonicalAccounts.has(row.sourceAccountKey))) {
-      terminal.showToast?.("Every funding source must be a current canonical Checking account.", "red");
+      terminal.showToast?.("Choose an eligible checking account for each payment.", "red");
       return;
     }
     opener = form.querySelector('button[type="submit"]');
@@ -352,7 +362,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the sale details."), "red"); return; }
     const destinationAccount = stateCheckingAccounts(terminal).find((row) => String(row.accountKey).toLowerCase() === payload.destinationAccountKey);
-    if (!destinationAccount) { terminal.showToast?.("Choose a current canonical Checking destination.", "red"); return; }
+    if (!destinationAccount) { terminal.showToast?.("Choose an eligible checking account to receive the proceeds.", "red"); return; }
     const listingCurrencyCode = listingCurrencyForAsset(state.data, asset);
     if (String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode) {
       terminal.showToast?.(`Choose an active ${listingCurrencyCode} Checking account for proceeds.`, "red");
@@ -380,17 +390,19 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
 
   async function confirmOrder(button) {
     if (!transaction || pending || !["buy-quote", "sell-review"].includes(transaction.stage)) return;
+    if (transaction.confirmation && !transaction.retrySameOrder) return;
     if (transaction.stage === "buy-quote" && Date.parse(transaction.quote.expiresAt) <= Date.now()) {
-      transaction = { ...transaction, error: "The Stock quote expired. Close it and create a new quote." };
+      if (transaction.confirmation !== "unconfirmed") transaction = { ...transaction, error: "This buy quote expired. Close it to get a new quote." };
       renderTransaction();
       return;
     }
-    const restore = setButtonProcessing(button, transaction.stage === "buy-quote" ? "Settling purchase" : "Settling sale");
+    const restore = setButtonProcessing(button, "Confirming trade");
     pending = true;
     const active = receipts.begin();
+    let payload;
     try {
       api.setSession(config);
-      const payload = transaction.stage === "buy-quote"
+      payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
       const operation = await api.execute("marketOrder", payload);
@@ -401,15 +413,18 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       orderModalElement(mount)?.remove();
       restoreApplication();
       try { await refreshTradeResources(); }
-      catch { completed.refreshWarning = "The trade completed, but balances, holdings, and market data could not be refreshed. Refresh before another trade."; }
+      catch { completed.refreshWarning = "Your trade went through. Refresh Market data to update your balances and holdings before trading again."; }
       if (!active()) return;
       transaction = completed;
       renderTransaction();
     } catch (error) {
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
-      const staleReview = ["stale_stock_tick", "stale_stock_price"].includes(String(error?.code || ""));
-      transaction = { ...transaction, error: staleReview ? `${safeMessage(error)} Close this review and submit again.` : safeMessage(error, "The Stock settlement could not be completed.") };
+      const refusal = transaction.confirmation === "unconfirmed"
+        ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
+      const retrySameOrder = !refusal && payload && api.retainedWriteState("marketOrder", payload) === "retryable";
+      transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder,
+        error: refusal || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
       renderTransaction();
     } finally { restore(); pending = false; }
   }

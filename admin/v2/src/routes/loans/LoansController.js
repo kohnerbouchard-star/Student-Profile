@@ -7,6 +7,7 @@ import {
   resolveAdminDataLoad,
 } from "../../core/data-state.js";
 import { createAdminErrorEnvelope, isAdminErrorEnvelope, normalizeAdminError } from "../../core/error-envelope.js";
+import { isUnconfirmedLoanReviewError } from "./LoansApiClient.js";
 import { LoansRoute } from "./LoansRoute.js";
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -18,7 +19,8 @@ const PUBLIC_PATTERNS = Object.freeze({
   business: /^biz_[0-9a-f]{32}$/i,
 });
 const LOAN_STATUSES = new Set(["active", "delinquent", "defaulted", "restructured", "paid"]);
-const APPLICATION_STATUSES = new Set(["pending_review", "approved", "declined", "cancelled"]);
+const RESOLVED_APPLICATION_STATUSES = new Set(["approved", "declined", "cancelled"]);
+const APPLICATION_STATUSES = new Set(["pending_review", ...RESOLVED_APPLICATION_STATUSES]);
 const PRODUCT_STATUSES = new Set(["active", "paused", "retired"]);
 
 function isRecord(value) {
@@ -274,6 +276,7 @@ export function createLoansController({
   let destroyed = false;
   let currentView = null;
   let applicationToFocus = null;
+  const reviewsToCheck = new Map();
   const activeMutations = new Set();
   const pendingKeys = new Map();
   const refreshTimers = new Set();
@@ -293,6 +296,10 @@ export function createLoansController({
       const result = await api.readLoans({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeLoansReadModel(result);
+      for (const { id, status } of model.applications) {
+        const unconfirmedAt = reviewsToCheck.get(id);
+        if (RESOLVED_APPLICATION_STATUSES.has(status) && unconfirmedAt !== undefined && version > unconfirmedAt) reviewsToCheck.delete(id);
+      }
       state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
@@ -342,31 +349,35 @@ export function createLoansController({
       return { ok: true, result };
     } catch (error) {
       const envelope = safeError(error);
-      if (!envelope.retryable) pendingKeys.delete(fingerprint);
-      notify({ tone: "error", title: `${successTitle} failed`, message: envelope.userMessage });
-      return { ok: false, error: envelope };
+      const unconfirmed = action === "review" && isUnconfirmedLoanReviewError(error, envelope.code);
+      if (!envelope.retryable && !unconfirmed) pendingKeys.delete(fingerprint);
+      if (action !== "review") notify({ tone: "error", title: `${successTitle} failed`, message: envelope.userMessage });
+      return unconfirmed ? { ok: false, error: envelope, unconfirmed } : { ok: false, error: envelope };
     } finally {
       activeMutations.delete(fingerprint);
     }
   }
 
   async function reviewApplication(application, decision, reason) {
+    const applicationId = application?.id;
+    if (reviewsToCheck.has(applicationId)) return { ok: false, unconfirmed: true };
     const normalizedDecision = String(decision || "").trim().toLowerCase();
-    const fingerprint = JSON.stringify({ action: "review", id: application?.id, decision: normalizedDecision, reason });
+    const fingerprint = JSON.stringify({ action: "review", id: applicationId, decision: normalizedDecision, reason });
     const result = await runMutation({
       action: "review",
       fingerprint,
       invoke: (key) => api.reviewApplication({
         gameId: selectedGameId,
-        applicationId: application?.id,
+        applicationId,
         decision: normalizedDecision,
         reason,
         idempotencyKey: key,
       }),
-      successTitle: normalizedDecision === "approve" ? "Loan approved" : "Loan declined",
-      successMessage: `${application?.borrower?.displayName || "Loan application"} was ${normalizedDecision === "approve" ? "approved" : "declined"}.`,
+      successTitle: normalizedDecision === "approve" ? "Loan application approved" : "Loan application declined",
+      successMessage: `Your decision for ${application?.borrower?.displayName || "this application"} was recorded.`,
     });
     if (result.ok && !destroyed) onReviewCompleted();
+    if (!destroyed && applicationId && result.unconfirmed) reviewsToCheck.set(applicationId, requestVersion);
     return result;
   }
 
@@ -416,7 +427,14 @@ export function createLoansController({
     currentView?.destroy?.();
     const view = LoansRoute({
       state,
+      reviewsToCheck,
       onRefresh: load,
+      onCheckApplication: openApplicationReviewQueue,
+      onDismissUnconfirmed(applicationId) {
+        if (currentView !== view || !view.element.isConnected) return;
+        applicationToFocus = applicationId;
+        publish();
+      },
       onReviewApplication: async (application, decision, reason) => {
         const result = await reviewApplication(application, decision, reason);
         if (result.ok && currentView === view && view.element.isConnected && !applicationToFocus) {

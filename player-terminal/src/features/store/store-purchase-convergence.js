@@ -73,7 +73,7 @@ export async function convergeCommittedStorePurchase({
     } catch (error) {
       if (!requestIsCurrent(requestGeneration)) return null;
       if (Number(error?.status) === 401) throw error;
-      warnings.push("The purchase completed, but the immutable receipt could not be reloaded yet.");
+      warnings.push("We couldn’t reload your receipt.");
     }
   }
 
@@ -86,13 +86,13 @@ export async function convergeCommittedStorePurchase({
       const refresh = await terminal.refreshResources(current.invalidatedResources);
       if (!requestIsCurrent(requestGeneration)) return null;
       if (Object.keys(refresh?.errors || {}).length) {
-        warnings.push("The purchase completed, but some current Checking, Banking FX, Store stock, or inventory evidence could not be refreshed.");
+        warnings.push("Some of your balances, Store stock, or inventory may still be out of date.");
       }
       break;
     } catch (error) {
       if (!requestIsCurrent(requestGeneration)) return null;
       if (attempt === 0 && error?.code === "REQUEST_SUPERSEDED") continue;
-      warnings.push("The purchase completed, but current Checking, Banking FX, Store, and inventory evidence could not be refreshed. Use Retry refresh to safely try those reads again.");
+      warnings.push("Some of your balances, Store stock, or inventory may still be out of date.");
       break;
     }
   }

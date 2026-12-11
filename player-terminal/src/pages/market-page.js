@@ -73,7 +73,7 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
 }
 
 function checkingAccountOptions(accounts, selectedKey = "") {
-  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("");
+  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))}</option>`).join("");
 }
 
 export function renderMarketPage(data, ui, config) {
@@ -101,7 +101,6 @@ export function renderMarketPage(data, ui, config) {
   const position = marketPositionForAsset(data.portfolio, selected);
   const positionValue = position.owned * selected.price;
   const gain = position.owned ? positionValue - position.owned * position.averageCost : 0;
-  const bankingUnavailable = isResourceUnavailable(data, "banking");
   const bankingFxUnavailable = isResourceUnavailable(data, "bankingFx");
   const newsUnavailable = isResourceUnavailable(data, "news");
   const relatedNews = newsUnavailable ? [] : data.news.items.filter((item) => selected.newsIds?.includes(item.id)).slice(0, 3);
@@ -115,6 +114,10 @@ export function renderMarketPage(data, ui, config) {
     ? []
     : (Array.isArray(data.bankingFx?.balances) ? data.bankingFx.balances : [])
       .filter((account) => account.accountKind === "checking" && account.accountKey);
+  const checkingStatus = data.resourceStatus?.bankingFx?.code === "CAPABILITY_UNAVAILABLE"
+    ? "Trading accounts aren’t available for this class."
+    : bankingFxUnavailable ? "We couldn’t load your checking accounts. Refresh Market data before trading."
+      : checkingAccounts.length ? "" : "You need an eligible checking account to trade.";
   const listingCurrencyCheckingAccounts = checkingAccounts
     .filter((account) => String(account.currencyCode || "").toUpperCase() === listingCurrencyCode);
   const primaryFundingKey = listingCurrencyCheckingAccounts[0]?.accountKey || checkingAccounts[0]?.accountKey || "";
@@ -123,14 +126,14 @@ export function renderMarketPage(data, ui, config) {
   const sellAccountOptions = checkingAccountOptions(listingCurrencyCheckingAccounts, sellDestinationKey);
   const defaultTargetAmount = Math.round(Number(selected.price || 0) * 10_000) / 10_000;
   const accountSummary = checkingAccounts.length
-    ? checkingAccounts.map((account) => `${account.currencyCode} ${formatBankingCurrency(account.availableAmount, account.currencyCode)}`).join(" · ")
+    ? checkingAccounts.map((account) => formatBankingCurrency(account.availableAmount, account.currencyCode)).join(" · ")
     : "Unavailable";
   const buyDisabled = !checkingAccounts.length || sessionStatus !== "OPEN";
   const sellDisabled = !listingCurrencyCheckingAccounts.length || sessionStatus !== "OPEN" || position.owned <= 0;
 
   return `<section class="player-terminal-page player-terminal-market-page" data-page="market">
     <header class="player-terminal-page-heading">
-      <div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets, fund immediate purchases from canonical Checking accounts, and route sale proceeds only to an active Checking account in the Stock listing currency.</p></div>
+      <div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets and review a purchase or sale before you trade.</p></div>
       <div class="player-terminal-heading-actions">${renderPlayerButton({ label: "Portfolio", iconName: "portfolio", data: { route: "portfolio" } })}${statusPill}${renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}</div>
     </header>
 
@@ -187,10 +190,10 @@ export function renderMarketPage(data, ui, config) {
       </section>
 
       <section class="player-terminal-panel player-terminal-order-ticket">
-        <header class="player-terminal-panel-header"><div><span>IMMEDIATE TRADING</span><strong>${escapeHtml(selected.symbol)} · ${escapeHtml(listingCurrencyCode)}</strong></div>${renderStatusPill("REVIEW REQUIRED", "cyan")}</header>
-        ${sessionStatus !== "OPEN" ? `<p class="player-terminal-inline-empty">${sessionStatus === "CLOSED" ? "The Stock market is closed." : "Market status unavailable. Refresh before starting a trade review."}</p>` : ""}
-        ${bankingFxUnavailable ? '<p class="player-terminal-inline-empty" role="status">Checking account data is unavailable. Refresh before starting a trade.</p>' : ""}
-        <details class="player-terminal-disclosure player-terminal-market-funding-help"><summary><span>${icon("wallet")}</span><strong>How Checking funding works</strong>${icon("chevronRight")}</summary><p>Eligible Checking accounts can fund purchases. Banking FX converts foreign currency. Enter allocation amounts in the listing currency.</p></details>
+        <header class="player-terminal-panel-header"><div><span>Trade shares</span><strong>${escapeHtml(selected.symbol)} · ${escapeHtml(listingCurrencyCode)}</strong></div>${renderStatusPill("REVIEW REQUIRED", "cyan")}</header>
+        ${sessionStatus !== "OPEN" ? `<p class="player-terminal-inline-empty">${sessionStatus === "CLOSED" ? "The market is closed." : "We couldn’t check if the market is open. Refresh Market data before trading."}</p>` : ""}
+        ${checkingStatus ? `<p class="player-terminal-inline-empty" role="status">${escapeHtml(checkingStatus)}</p>` : ""}
+        <details class="player-terminal-disclosure player-terminal-market-funding-help"><summary><span>${icon("wallet")}</span><strong>How to pay for shares</strong>${icon("chevronRight")}</summary><p>Choose up to three checking accounts. Each shows the amount available to spend. Enter what each account should cover in the share’s listing currency. We’ll show any exchange rate in the quote.</p></details>
 
         <form data-player-form="market-buy" data-player-market-order-form="buy-quote" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
           <input type="hidden" name="action" value="create_buy_quote" />
@@ -212,8 +215,8 @@ export function renderMarketPage(data, ui, config) {
             <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
             <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(formatBankingCurrency(0, listingCurrencyCode))}</strong></span>
           </div>
-          <div class="player-terminal-order-estimate"><span>Quote before settlement</span><small>Review the locked price, funding split, FX rates, and expiry before confirming.</small></div>
-          ${renderPlayerButton({ label: "Create exact quote", variant: "primary", iconName: "send", submit: true, disabled: buyDisabled })}
+          <div class="player-terminal-order-estimate"><span>Review a buy quote first</span><small>The quote shows the price, what each account will pay, and when the quote expires.</small></div>
+          ${renderPlayerButton({ label: "Get a buy quote", variant: "primary", iconName: "send", submit: true, disabled: buyDisabled })}
         </form>
 
         <form data-player-form="market-sell" data-player-market-order-form="sell-review" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
@@ -226,14 +229,13 @@ export function renderMarketPage(data, ui, config) {
           <div class="player-terminal-order-review">
             <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
             <span><small>OWNED</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></span>
-            <span><small>SETTLEMENT CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)} · no sell-side FX</strong></span>
+            <span><small>PROCEEDS CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)}</strong></span>
           </div>
-          <div class="player-terminal-order-estimate"><span>Sell settlement</span><small>A sale debits shares and credits one active ${escapeHtml(listingCurrencyCode)} Checking account. Proceeds stay in the listing currency.</small></div>
-          ${listingCurrencyCheckingAccounts.length ? "" : `<p class="player-terminal-inline-empty" role="status">Open an active ${escapeHtml(listingCurrencyCode)} Checking account before selling this asset.</p>`}
+          <div class="player-terminal-order-estimate"><span>Where the money goes</span><small>Your sale pays into a ${escapeHtml(listingCurrencyCode)} checking account. The proceeds stay in that currency.</small></div>
+          ${!bankingFxUnavailable && checkingAccounts.length && !listingCurrencyCheckingAccounts.length ? `<p class="player-terminal-inline-empty" role="status">You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares.</p>` : ""}
           ${renderPlayerButton({ label: "Review sale", iconName: "send", submit: true, disabled: sellDisabled })}
         </form>
 
-        ${bankingUnavailable ? "<p class=\"player-terminal-inline-empty\">Banking summary is unavailable; Stock funding still relies only on the canonical Banking FX account model.</p>" : ""}
       </section>
     </div>
     ${renderBusinessIpoPanel(data)}

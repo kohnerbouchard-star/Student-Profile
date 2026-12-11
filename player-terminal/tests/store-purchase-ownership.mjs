@@ -32,7 +32,7 @@ test("failed post-commit reads return a pending warning without another settleme
   const f = fixture();
   f.context.terminal.refreshResources = async (keys) => { f.calls.push(keys); throw new Error("offline"); };
   const warnings = await convergeCommittedStorePurchase(f.context);
-  assert.equal(warnings.length, 1); assert.match(warnings[0], /purchase completed/);
+  assert.equal(warnings.length, 1); assert.match(warnings[0], /balances, Store stock, or inventory may still be out of date/);
   assert.deepEqual(f.calls, ["session", f.context.current.invalidatedResources]);
 });
 
