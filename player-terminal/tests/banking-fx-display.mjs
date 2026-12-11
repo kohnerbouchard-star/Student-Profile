@@ -111,7 +111,10 @@ test("a hold changes the exact spendable amount in Banking and Market Buy", () =
     assert.ok(banking.includes("ECO 999,999,999,999,999.012345678901234568"));
     assert.ok(renderDashboardPage(ledger, {}, { usePreviewData: true }).includes(`<strong>${display}</strong>`));
     const market = renderMarketPage(ledger, {});
-    assert.ok(market.includes(`ECO · ${display} available`));
+    const buyAccounts = market.match(/<select[^>]+name="sourceAccountKey1"[^>]*>(.*?)<\/select>/s)?.[1];
+    assert.ok(buyAccounts?.includes(`<option value="${balance.accountKey}" selected>${display}</option>`)
+      || buyAccounts?.includes(`<option value="${balance.accountKey}">${display}</option>`));
+    assert.ok(market.includes("Each shows the amount available to spend."));
     if (balance === active) {
       assert.ok(banking.includes("<dt>Held</dt><dd>ECO 999,999,999,999,999.012345678901234567</dd>"));
     }
