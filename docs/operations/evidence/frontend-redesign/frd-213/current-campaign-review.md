@@ -25,7 +25,7 @@ The installed Admin Chromium suite passed 48 checks and reported eight expected 
 
 ## Next scoped work
 
-The current Pause owner clears the checkpoint. Resume restores active status without restoring the cleared instant, so the scheduler has no due checkpoint to run. Preserve the reviewed schedule for future reversible pauses through the existing scheduler owner, and use explicit authority to restore older missing times. Confirm protected Staff scheduling through Player World and the exact publication and individual delivery surfaces for FRD-214. [Existing pause owner](../../../../../backend/supabase/migrations/20260721107000_add_campaign_control_and_outbox_v1.sql#L206) · [Scheduler read](../../../../../backend/src/domains/campaign/infrastructure/supabaseCampaignRuntimeRepository.ts#L127) · [Publication evidence](../frd-214/recorded-campaign-publication.md).
+At this checkpoint, Pause cleared the recorded time. The later reversible checkpoint child preserves the original time for new pauses. Restoring older missing times still requires class-specific authority. [Reversible checkpoint verification](reversible-campaign-checkpoint.md). Confirm protected Staff scheduling through Player World and the exact publication and individual delivery surfaces for FRD-214. [Existing pause owner](../../../../../backend/supabase/migrations/20260721107000_add_campaign_control_and_outbox_v1.sql#L206) · [Scheduler read](../../../../../backend/src/domains/campaign/infrastructure/supabaseCampaignRuntimeRepository.ts#L127) · [Publication evidence](../frd-214/recorded-campaign-publication.md).
 
 ## Durable emergency review and stale revision
 
