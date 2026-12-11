@@ -150,19 +150,19 @@ The canonical source game is `data_purge_protected=true` and cannot enter this f
 
 ## Current deterministic schema contract
 
-The contract on current `main`, including `story_cash_adjustments` and `story_event_execution_claims`, is:
+The local frontend redesign candidate pairs its class-deletion worker with this schema contract.
 
 ```text
-registry tables:       207
-registry SHA-256:       7bcda40cfba058b0a712782671ba91cb3c50b29adb1bbe105dfbf84998907ac3
-foreign-key edges:     460
-FK graph SHA-256:       0c932d6e620cec801b527e81f3e4d3e91bd8d70fd4fb45d6e1a72166ff0c7a82
-direct delete tables:  206
-delete-order SHA-256:   19c4c6bf8e005c53c6dddfadcf63d5c5e955307a63d93b0343f48d73c4504897
-finalize cursor:        207
+registry tables:       208
+registry SHA-256:       046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb
+foreign-key edges:     463
+FK graph SHA-256:       8f62e3bf0efbde61a10ca77f1be619ea3d6a24cf11a8dafbef76cffe477d70d0
+direct delete tables:  207
+delete-order SHA-256:   26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748
+finalize cursor:        208
 ```
 
-The hosted pre-convergence shape is 133 tables / 224 actual edges / 129 direct deletes; production's stale guard still expected 213 edges. It fails closed after the later Story and Business tables appear. The repository worker and canonical migration intentionally use the new current-main contract.
+The candidate adds one reviewed FK to the preceding 462-edge graph. The purge review counts private route receipts as an indirect cascade of the class-scoped World commands. The registry and the deletion cursor keep their preceding order. Qualify the database migration and matching worker together on the same release candidate.
 
 Whenever a migration adds or removes a game-scoped table or relevant FK, update all of the following in one reviewed change:
 

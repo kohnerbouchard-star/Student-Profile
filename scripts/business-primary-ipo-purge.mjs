@@ -58,9 +58,9 @@ export function verifyPrimaryIpoPurge(game, other, additionalTables = []) {
   const finalizeCursor = 208;
   const preflight = jsonService(`public.get_game_data_purge_preflight_v1(${q(ids.request)})`);
   assert.equal(preflight.registrySha256, '046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb');
-  assert.equal(preflight.fkGraphSha256, '9c4643bb713a4a09191ad266eaef8004baebd8fc1e8fa3c5be0eb4f207557f9c');
+  assert.equal(preflight.fkGraphSha256, '8f62e3bf0efbde61a10ca77f1be619ea3d6a24cf11a8dafbef76cffe477d70d0');
   assert.equal(preflight.deleteOrderSha256, '26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748');
-  assert.deepEqual([preflight.registryTableCount,preflight.fkGraphEdgeCount,preflight.deleteOrderTableCount], [208,462,207]);
+  assert.deepEqual([preflight.registryTableCount,preflight.fkGraphEdgeCount,preflight.deleteOrderTableCount], [208,463,207]);
   expectSqlError(`begin; update private.game_data_purge_requests set db_delete_cursor=${finalizeCursor} where id=${q(ids.request)};
     set local role service_role; select public.finalize_game_data_purge_v1(${q(ids.request)}); commit;`, /GAME_PURGE_DATABASE_ROWS_REMAIN/);
   for (const call of [`public.execute_game_data_purge_db_batch_v2(${q(ids.request)},20)`, `public.finalize_game_data_purge_v1(${q(ids.request)})`]) {
@@ -92,5 +92,5 @@ export function verifyPrimaryIpoPurge(game, other, additionalTables = []) {
   const deleted = runJson(`select db_deleted_rows::text from private.game_data_purge_requests where id=${q(ids.request)};`);
   for (const table of tables) assert.equal(deleted[`public.${table}`], counts[table], table);
   assert.deepEqual(snapshot(other.id), before, 'canonical IPO purge must preserve the comparison game');
-  console.log('Phase 14C populated IPO purge: 208 registry / 462 FK / 207 ordered / 208 final cursor; immutable evidence removed with other-game isolation.');
+  console.log('Phase 14C populated IPO purge: 208 registry / 463 FK / 207 ordered / 208 final cursor; immutable evidence removed with other-game isolation.');
 }

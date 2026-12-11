@@ -48,6 +48,10 @@ const paths = {
     "backend/supabase/migrations/20260920081600_phase15_reassert_current_purge_contract_v1.sql",
     ROOT,
   ),
+  storyRoutePurge: new URL(
+    "backend/supabase/migrations/20261211035000_qualify_story_route_receipt_purge_v1.sql",
+    ROOT,
+  ),
   retireSuperseded: new URL(
     "backend/supabase/migrations/20260920082000_phase15_retire_superseded_live_contracts_v1.sql",
     ROOT,
@@ -72,6 +76,15 @@ const EXPECTED = Object.freeze({
   orderSha: "19c4c6bf8e005c53c6dddfadcf63d5c5e955307a63d93b0343f48d73c4504897",
   orderCount: 206,
   finalizeCursor: 207,
+});
+const CURRENT_PURGE = Object.freeze({
+  registrySha: "046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb",
+  registryCount: 208,
+  fkSha: "8f62e3bf0efbde61a10ca77f1be619ea3d6a24cf11a8dafbef76cffe477d70d0",
+  fkCount: 463,
+  orderSha: "26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748",
+  orderCount: 207,
+  finalizeCursor: 208,
 });
 
 async function text(path) {
@@ -129,19 +142,25 @@ test("purge worker and SQL share the current deterministic Story-aware contract"
   const purger = await text(paths.purger);
   const internal = await text(paths.purgeInternal);
   const reasserted = await text(paths.reassertPurge);
+  const storyRoutePurge = await text(paths.storyRoutePurge);
   const phase11Contract = await text(paths.phase11Contract);
   const runbook = await text(paths.runbook);
 
   for (const source of [purger, phase11Contract, runbook]) {
-    assertContains(source, EXPECTED.registrySha, "purge contract");
-    assertContains(source, EXPECTED.fkSha, "purge contract");
-    assertContains(source, EXPECTED.orderSha, "purge contract");
+    assertContains(source, CURRENT_PURGE.registrySha, "purge contract");
+    assertContains(source, CURRENT_PURGE.fkSha, "purge contract");
+    assertContains(source, CURRENT_PURGE.orderSha, "purge contract");
   }
 
-  assert.match(purger, new RegExp(`EXPECTED_REGISTRY_TABLES = ${EXPECTED.registryCount}`));
-  assert.match(purger, new RegExp(`EXPECTED_FK_GRAPH_EDGES = ${EXPECTED.fkCount}`));
-  assert.match(purger, new RegExp(`EXPECTED_DELETE_ORDER_TABLES = ${EXPECTED.orderCount}`));
-  assert.match(purger, new RegExp(`DB_FINALIZE_CURSOR = ${EXPECTED.finalizeCursor}`));
+  assert.match(purger, new RegExp(`EXPECTED_REGISTRY_TABLES = ${CURRENT_PURGE.registryCount}`));
+  assert.match(purger, new RegExp(`EXPECTED_FK_GRAPH_EDGES = ${CURRENT_PURGE.fkCount}`));
+  assert.match(purger, new RegExp(`EXPECTED_DELETE_ORDER_TABLES = ${CURRENT_PURGE.orderCount}`));
+  assert.match(purger, new RegExp(`DB_FINALIZE_CURSOR = ${CURRENT_PURGE.finalizeCursor}`));
+  assertContains(storyRoutePurge, CURRENT_PURGE.fkSha, "route receipt FK graph");
+  assertContains(storyRoutePurge, `edge_count = ${CURRENT_PURGE.fkCount}`, "route receipt FK graph");
+  assertContains(storyRoutePurge, "STORY_ROUTE_PURGE_INPUT_DRIFT", "route receipt drift guard");
+  assertContains(storyRoutePurge, "STORY_ROUTE_PURGE_REVIEW_RECONCILIATION_REQUIRED", "confirmed review guard");
+  assertContains(storyRoutePurge, "'parent', 'public.world_runtime_commands'", "route receipt review");
   assertContains(internal, `v_registry_count <> ${EXPECTED.registryCount}`, "purge SQL");
   assertContains(internal, "v_edge_count <> 456", "immutable historical purge SQL");
   assertContains(internal, HISTORICAL_FK_SHA, "immutable historical fingerprint");

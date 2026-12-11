@@ -21,8 +21,8 @@ const purgeFingerprint = Object.freeze({
     "046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb",
   registryTableCount: 208,
   fkGraphSha256:
-    "9c4643bb713a4a09191ad266eaef8004baebd8fc1e8fa3c5be0eb4f207557f9c",
-  fkGraphEdgeCount: 462,
+    "8f62e3bf0efbde61a10ca77f1be619ea3d6a24cf11a8dafbef76cffe477d70d0",
+  fkGraphEdgeCount: 463,
   deleteOrderSha256:
     "26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748",
   deleteOrderTableCount: 207,
