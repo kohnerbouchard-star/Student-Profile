@@ -977,10 +977,12 @@ async function verifyStoryRouteEffects(browser, fixture) {
   return results;
 }
 
-async function verifyClassEffectRetirement(browser, fixture, { section, title, pageFor, effect }) {
+async function verifyClassEffectRetirement(browser, fixture, {
+  section, title, pageFor, effect, controlTitle = title[0].toLowerCase() + title.slice(1),
+  empty = `No ${controlTitle} were recorded for this delivery.`,
+}) {
   let hold;
   const reads = [];
-  const controlTitle = title[0].toLowerCase() + title.slice(1);
   const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
     twoClasses: true,
     async chronicle(route, scope) {
@@ -1030,7 +1032,7 @@ async function verifyClassEffectRetirement(browser, fixture, { section, title, p
       }
       assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
       const current = await openDetail(nextScope === "player" ? 1 : 0, OUTSTANDING_DELIVERY);
-      await current.detail.getByText(`No ${controlTitle} were recorded for this delivery.`, { exact: true }).waitFor();
+      await current.detail.getByText(empty, { exact: true }).waitFor();
       hold.release.resolve();
       await hold.retired.promise;
       assert.equal(await current.detail.getByRole("listitem").count(), 0);
@@ -1659,9 +1661,97 @@ async function verifyStoryLocationEffects(browser, fixture) {
   return results;
 }
 
+const MARKET_BULLETIN = {
+  receiptId: `mnb_${"1".repeat(64)}`,
+  headline: "Meridian Maritime Supply Exchange and Regional Distribution Centre · 메리디언 해양 공급 거래소",
+  explanation: "Port officials posted the public cargo schedule. <em>Open hours</em> follow the published timetable.",
+  postedAt: "2026-12-10T08:02:03.000009Z",
+};
+const MARKET_BULLETIN_OLDER = {
+  receiptId: `mnb_${"2".repeat(64)}`, headline: "Meridian Exchange Bulletin",
+  explanation: "The exchange announced its public schedule.", postedAt: "2026-12-10T08:02:03.000008Z",
+};
+const bulletinPage = (bulletins, nextCursor = null) => envelope({ ok: true, bulletins, nextCursor });
+
+async function verifyStoryMarketBulletins(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const reads = [];
+    let firstReads = 0;
+    let olderReads = 0;
+    const cursor = "b".repeat(188);
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY, ACKNOWLEDGED_DELIVERY]));
+        assert.equal(scope.section, "bulletins");
+        reads.push(scope);
+        if (scope.delivery === ACKNOWLEDGED_DELIVERY.deliveryId) return json(route, 200, bulletinPage([]));
+        assert.equal(scope.delivery, OUTSTANDING_DELIVERY.deliveryId);
+        if (scope.cursor) {
+          assert.equal(scope.cursor, cursor);
+          return ++olderReads === 1 ? json(route, 503, failed()) : json(route, 200, bulletinPage([MARKET_BULLETIN_OLDER]));
+        }
+        return ++firstReads === 1 ? json(route, 503, failed()) : json(route, 200, bulletinPage([MARKET_BULLETIN], cursor));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer } = await openStoryHistory(run);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      const detail = deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, "Market bulletins");
+      assert.equal(reads.length, 0);
+      await detail.getByRole("button", { name: "Show Market bulletins", exact: true }).press("Enter");
+      await detail.getByRole("alert").getByText(/Market bulletins couldn’t load/).waitFor();
+      const empty = "No public Market bulletins to show for this delivery.";
+      assert.equal(await detail.getByText(empty, { exact: true }).count(), 0);
+      await detail.getByRole("button", { name: "Retry Market bulletins", exact: true }).press("Enter");
+      const firstHeading = detail.getByRole("heading", { name: MARKET_BULLETIN.headline, exact: true });
+      await firstHeading.waitFor();
+      await assertVisibleFocus(firstHeading);
+      await detail.getByText(MARKET_BULLETIN.explanation, { exact: true }).waitFor();
+      assert.equal(await detail.locator("em").count(), 0);
+      const posted = detail.getByText("Posted 2026-12-10 08:02:03.000009 UTC", { exact: true });
+      assert.equal(await posted.locator("time").getAttribute("datetime"), MARKET_BULLETIN.postedAt);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      await shot(page, `story-market-bulletin-${viewport.width}x${viewport.height}`);
+
+      await detail.getByRole("button", { name: "Load older bulletins", exact: true }).press("Enter");
+      await detail.getByRole("alert").getByText(/Market bulletins couldn’t load/).waitFor();
+      await firstHeading.waitFor();
+      await detail.getByRole("button", { name: "Retry Market bulletins", exact: true }).press("Enter");
+      const older = detail.getByRole("heading", { name: MARKET_BULLETIN_OLDER.headline, exact: true });
+      await older.waitFor();
+      await assertVisibleFocus(older);
+
+      const other = deliveryDetailFor(deliveries, ACKNOWLEDGED_DELIVERY, "Market bulletins");
+      await other.getByRole("button", { name: "Show Market bulletins", exact: true }).press("Enter");
+      await other.getByText(empty, { exact: true }).waitFor();
+      for (const section of ["Related Story choices", "Posted cash activity", "Class route effects", "Class FX effects", "Class location effects"]) {
+        assert.equal(await deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, section).getByRole("button").count(), 1);
+      }
+      assert.deepEqual(reads, [null, null, cursor, cursor, null].map((value, index) => ({
+        gameId: GAME, playerRef: CHRONICLE_PLAYER, section: "bulletins",
+        delivery: (index < 4 ? OUTSTANDING_DELIVERY : ACKNOWLEDGED_DELIVERY).deliveryId, cursor: value,
+      })));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, bulletinReads: reads.length, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-market-bulletin-scoped-publication-history");
+  return results;
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -1689,9 +1779,14 @@ try {
   await verifyClassEffectRetirement(browser, fixture, {
     section: "locations", title: "Class location effects", pageFor: locationEffectsPage, effect: LOCATION_EFFECT,
   });
+  storyMarketBulletins = await verifyStoryMarketBulletins(browser, fixture);
+  await verifyClassEffectRetirement(browser, fixture, {
+    section: "bulletins", title: "Market bulletins", pageFor: bulletinPage, effect: MARKET_BULLETIN,
+    controlTitle: "Market bulletins", empty: "No public Market bulletins to show for this delivery.",
+  });
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

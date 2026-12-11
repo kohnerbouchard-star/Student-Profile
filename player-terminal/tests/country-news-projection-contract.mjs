@@ -32,7 +32,7 @@ const defaultMarketNews = {
   severity: "Low", tone: "cyan", effects: [], countryIds: [], assetIds: []
 };
 const defaultWorldNews = {
-  ...defaultMarketNews, category: "World", title: "World update",
+  ...defaultMarketNews, category: "World", title: "World update", time: "Publication time unavailable",
   effects: ["Magnitude 0.00", "Confidence 0%"], tick: {}, source: ""
 };
 function unchangedSiblings(before, after, changed) {
@@ -128,7 +128,7 @@ test("World News projects all fields, normalized case and unbounded impact text"
   const result = worldRead([item]);
   assert.deepEqual(result.news, {
     categories: ["All", "Macro POLICY News"], selectedId: "news", items: [{
-      id: "news", category: "Macro POLICY News", time: "Current", title: "Headline", summary: "Explanation", analysis: "Explanation",
+      id: "news", category: "Macro POLICY News", time: "Publication time unavailable", title: "Headline", summary: "Explanation", analysis: "Explanation",
       severity: "High", tone: "warn", effects: ["Magnitude -0.75", "Confidence 124%", "Volatility 0.00", "Volume 0.00"],
       countryIds: ["ab"], assetIds: [], tick, source: "source"
     }]
@@ -138,6 +138,27 @@ test("World News projects all fields, normalized case and unbounded impact text"
   assert.notStrictEqual(result.news.items[0].effects, item.impact);
   assert.deepEqual(worldRead([{}]).news.items[0], defaultWorldNews);
   assert.deepEqual(worldRead([{ impact: { volatility: null, volume: undefined, confidence: -0.125 } }]).news.items[0].effects, ["Magnitude 0.00", "Confidence -12%"]);
+});
+
+test("World News uses the recorded publication time and keeps internal keys out of the read copies", () => {
+  const recorded = "2026-12-10T11:03:05.123456Z";
+  const legacy = "2026-11-09T04:18:03+09:00";
+  const missing = "Publication time unavailable";
+  const formatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const bulletin = `mnb_${"a".repeat(64)}`;
+  const privateId = "00000000-0000-4000-8000-000000000091";
+  const result = worldRead([
+    { id: bulletin, publishedAt: recorded, createdAt: legacy, shockId: `story_market_news:${privateId}`, rowId: privateId },
+    { createdAt: legacy },
+    { publishedAt: "2026-12-10", createdAt: legacy },
+    { publishedAt: 4, createdAt: "not-a-date", updatedAt: recorded },
+    {},
+  ]);
+  assert.deepEqual(result.news.items.map((item) => item.time), [
+    formatter.format(new Date(recorded)), formatter.format(new Date(legacy)), formatter.format(new Date(legacy)), missing, missing,
+  ]);
+  assert.equal(result.news.items[0].id, bulletin);
+  assert.doesNotMatch(JSON.stringify({ news: result.news, events: result.dashboard.worldEvents }), /00000000-0000-4000-8000-000000000091|story_market_news/u);
 });
 
 test("World News severity thresholds, numeric coercion and sentiment defaults stay exact", () => {

@@ -103,38 +103,38 @@ Deno.test("dashboard financial helpers preserve currency ambiguity and invalid n
   ]);
 });
 
-// Frozen synthetic snapshots and complete query traces were captured before REF-037.
+// Frozen synthetic snapshots and complete query traces include FRD-101's public bulletin projection.
 // Keep these together: output parity alone would miss extra reads or weakened scope.
 Deno.test("dashboard financial extraction preserves snapshots and scoped query traces", async () => {
   const expected: Record<string, readonly unknown[]> = {
     "scoped": [
-      "b9044a3aa92209705bd44b733580b5e26f61f0c5dd7f48bc285af00f050d618d",
-      "4e3f72249c0570c4605d9a5347689c13be1aa5efe32c5f11d49cb2d9dcd9c5c7",
+      "59141762bb3b09bd616d06acb7920f230e267c6ff8758da27540358a636ce2a0",
+      "1618240bc427aff2b9460f4f6fc06a627519c2dcdf1fcbddafec1f4d509181b8",
       18,
     ],
     "empty": [
       "a5768116b1241a18145c139762347e887a02af7e43412830434d193bb60a598d",
-      "db12053205f61e33d34740c5bf0c30881e2fcc7561d9d39165890ffd7c3f563f",
+      "aa5067f7da77e208a5b15c72615bcd45b01309bfde697ddcf3164bab01c427ab",
       17,
     ],
     "mixed": [
-      "3db88ae6854cea1e78bba71fb8bbb155e3f1c0f28e81ac4f49f0f65746eb64c2",
-      "4e3f72249c0570c4605d9a5347689c13be1aa5efe32c5f11d49cb2d9dcd9c5c7",
+      "0fe6500ef578e4c1f8ecb9e2d71081d2f55b9d936f8d65ebebcdd21e7433c780",
+      "1618240bc427aff2b9460f4f6fc06a627519c2dcdf1fcbddafec1f4d509181b8",
       18,
     ],
     "missing-stock": [
-      "c181afc372ddd38076c20002566459a5ad96daba62514ce8c8f9d0946b411ea3",
-      "4e3f72249c0570c4605d9a5347689c13be1aa5efe32c5f11d49cb2d9dcd9c5c7",
+      "7dee75dd675f047bd872ea9e8c811b68645605959fcc7b4cbdbf07bb12a806a1",
+      "1618240bc427aff2b9460f4f6fc06a627519c2dcdf1fcbddafec1f4d509181b8",
       18,
     ],
     "large": [
-      "f762c69536659a75f61ba163a96a0cf4297766a24926fff7bb9ec7e21424d0bd",
-      "4e3f72249c0570c4605d9a5347689c13be1aa5efe32c5f11d49cb2d9dcd9c5c7",
+      "29efb26768ae61f9b067502342b0ce40a4cdd54878aacaabf12430b221c1287d",
+      "1618240bc427aff2b9460f4f6fc06a627519c2dcdf1fcbddafec1f4d509181b8",
       18,
     ],
     "failure": [
       "ddcd92d3d196f90d7184a6ffdf00451af3f727e0a94d0c174666cdc2436b154c",
-      "4e3f72249c0570c4605d9a5347689c13be1aa5efe32c5f11d49cb2d9dcd9c5c7",
+      "1618240bc427aff2b9460f4f6fc06a627519c2dcdf1fcbddafec1f4d509181b8",
       18,
     ],
   };

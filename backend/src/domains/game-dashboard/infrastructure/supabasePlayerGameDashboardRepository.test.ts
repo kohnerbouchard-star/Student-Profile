@@ -98,9 +98,10 @@ Deno.test("dashboard repository preserves exact selects, scope, ordering, and li
     stock_market_events: [
       [
         "select",
-        "id,shock_id,category,sentiment,source,visibility,scope,target_key,headline,explanation,created_tick,expires_tick,created_at",
+        "id,category,sentiment,source,scope,target_key,headline,explanation,created_tick,expires_tick,created_at",
       ],
       ...scope,
+      ["eq", "visibility", "public"],
       ["eq", "is_active", true],
       ["order", "created_tick", { ascending: false }],
       descending,

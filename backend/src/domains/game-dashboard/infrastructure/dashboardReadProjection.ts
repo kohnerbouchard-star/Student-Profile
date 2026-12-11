@@ -120,10 +120,10 @@ export function toPublicStoreListingDto(
 
 export function toMarketNewsDto(
   row: StockMarketEventRow,
+  publicId: string,
 ): PlayerGameDashboardMarketNewsDto {
   return {
-    id: row.id,
-    shockId: row.shock_id,
+    id: publicId,
     category: row.category ?? "sector",
     sentiment: row.sentiment ?? "neutral",
     source: row.source ?? "runner",

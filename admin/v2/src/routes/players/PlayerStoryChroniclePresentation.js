@@ -137,3 +137,18 @@ export function storyLocationEffect(entry) {
     }),
   };
 }
+
+export function storyMarketBulletin({ headline, explanation, postedAt }) {
+  const heading = createElement("h5", { text: headline, attrs: { tabindex: "-1" } });
+  return {
+    heading,
+    element: createElement("li", {
+      className: "admin-player-chronicle__entry",
+      children: [
+        heading,
+        deliveryTime("Posted", postedAt),
+        createElement("p", { text: explanation }),
+      ],
+    }),
+  };
+}

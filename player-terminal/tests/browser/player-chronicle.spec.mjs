@@ -38,6 +38,7 @@ const routeHistory = (routes, nextCursor = null) => ({ ok: true, routes, nextCur
 const locationHistory = (locations, nextCursor = null) => ({ ok: true, locations, nextCursor });
 const linkedHistory = (linked) => ({ ok: true, linked, nextCursor: null });
 const fxHistory = (fx, nextCursor = null) => ({ ok: true, fx, nextCursor });
+const bulletinHistory = (bulletins, nextCursor = null) => ({ ok: true, bulletins, nextCursor });
 const recentDelivery = {
   deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
   summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
@@ -75,6 +76,16 @@ const newerFx = {
   ...includedFx, receiptId: `fxs_${"b".repeat(32)}`, eligibleAt: "2026-12-12T23:59:00.000009Z", currencyCodes: ["SLV"],
   fixing: { ...includedFx.fixing, publicId: `fxf_${"b".repeat(32)}`, effectiveAt: "2026-12-12T23:59:00.000010Z", localDate: "2026-12-13" },
 };
+const firstBulletin = {
+  receiptId: `mnb_${"a".repeat(64)}`, headline: "Northreach supply forecast · 북부 보급 전망",
+  explanation: "The class confirmed its updated harbour supply schedule.\n다음 보급 일정은 오늘 확정되었습니다.",
+  postedAt: instant,
+};
+const laterPageBulletin = {
+  receiptId: `mnb_${"b".repeat(64)}`, headline: "Earlier harbour market notice",
+  explanation: "Public information recorded in the original bulletin.", postedAt: olderInstant,
+};
+const internalBulletinId = "00000000-0000-4000-8000-000000000701";
 const failure = { status: 500, json: { error: { code: "fixture_unavailable" } } };
 
 async function frameChronicleElement(host, selector) {
@@ -1315,6 +1326,137 @@ test("Chronicle cancels held delivery sections and continuations without disturb
   ]);
   expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
   expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle keeps exact public Market bulletins and their own continuation", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const cursor = Buffer.from(JSON.stringify([firstBulletin.postedAt, firstBulletin.receiptId, recentDelivery.deliveryId])).toString("base64url");
+  expect(cursor).toHaveLength(188);
+  let failContinuation = true;
+  const observed = await fixture(page, baseURL, {
+    respond: (position, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      if (query.section === "cash") return { json: cashHistory([]) };
+      expect(query).toEqual({ section: "bulletins", filter: null, cursor: position, delivery: recentDelivery.deliveryId });
+      if (position) {
+        expect(position).toBe(cursor);
+        return failContinuation ? failure : { json: bulletinHistory([laterPageBulletin]) };
+      }
+      return { json: bulletinHistory([{ ...firstBulletin, shockId: internalBulletinId }], cursor) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const cash = chronicle.locator('[data-chronicle-effect="cash"]');
+  await cash.locator("summary").press("Enter");
+  await expect(cash.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  const detail = chronicle.locator('[data-chronicle-effect="bulletins"]');
+  const summary = detail.locator("summary");
+  await expect(summary).toHaveText("Market bulletins");
+  expect(observed.requests.some(({ section }) => section === "bulletins")).toBe(false);
+  await summary.press("Enter");
+  const list = detail.getByRole("list", { name: "Posted Market bulletins" });
+  const record = list.getByRole("listitem").first();
+  await expect(record.getByRole("heading", { name: firstBulletin.headline })).toBeVisible();
+  await expect(record.locator(".player-terminal-chronicle-bulletin-copy")).toHaveJSProperty("textContent", firstBulletin.explanation);
+  await expect(record.locator("time")).toHaveAttribute("datetime", firstBulletin.postedAt);
+  await expect(record.locator("time")).toContainText("01:01:01.123456 UTC");
+  await expect(record).not.toContainText(internalBulletinId);
+  await expect(record).not.toContainText(firstBulletin.receiptId);
+  await frameChronicleElement(detail, "li");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("chronicle-market-bulletin.png"), animations: "disabled", scale: "css" });
+
+  await detail.getByRole("button", { name: "Load more Market bulletins" }).press("Enter");
+  await expect(detail.getByRole("status")).toHaveText("Older Market bulletins couldn’t load.");
+  const retry = detail.getByRole("button", { name: "Retry Market bulletins" });
+  await expect(retry).toBeFocused();
+  await expect(record.getByRole("heading", { name: firstBulletin.headline })).toBeVisible();
+  await expect(cash.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  failContinuation = false;
+  await retry.press("Enter");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  const olderRecord = list.getByRole("listitem").last();
+  await expect(olderRecord).toBeFocused();
+  await expect(olderRecord.getByRole("heading", { name: laterPageBulletin.headline })).toBeVisible();
+  await expect(olderRecord.locator("time")).toHaveAttribute("datetime", laterPageBulletin.postedAt);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+  await frameChronicleElement(olderRecord);
+  await page.screenshot({ path: testInfo.outputPath("chronicle-market-bulletin-continuation.png"), animations: "disabled", scale: "css" });
+  await chronicle.getByRole("button", { name: "Saved choices" }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.map(({ section }) => section).filter((section) => section !== "bulletins")).toEqual([null, "deliveries", "cash"]);
+  expect(observed.contracts).toBe(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle Market bulletins reject malformed rows and retire held delivery reads", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const heldClose = hold();
+  const heldFilter = hold();
+  let phase = "close";
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([]) };
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      expect(query).toMatchObject({ section: "bulletins", filter: null, cursor: null });
+      if (query.delivery === requiredDelivery.deliveryId) return { json: bulletinHistory([]) };
+      expect(query.delivery).toBe(recentDelivery.deliveryId);
+      if (phase === "close") { await heldClose.result; return { json: bulletinHistory([firstBulletin]) }; }
+      if (phase === "malformed") return { json: bulletinHistory([{ ...firstBulletin, receiptId: internalBulletinId }]) };
+      if (phase === "leaving") { await heldFilter.result; return { json: bulletinHistory([firstBulletin]) }; }
+      return { json: bulletinHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const detail = chronicle.locator('[data-chronicle-effect="bulletins"]');
+  const summary = detail.locator("summary");
+  const reads = () => observed.requests.filter(({ section }) => section === "bulletins");
+  await summary.evaluate((node) => { node.click(); window.Econovaria.playerTerminal.requestRender(); });
+  await expect(detail.getByRole("status")).toHaveText("Loading Market bulletins…");
+  await expect.poll(() => reads().length).toBe(1);
+  await summary.press("Space");
+  heldClose.release();
+  await expect(summary).toBeFocused();
+  await expect(detail).not.toHaveAttribute("open");
+  await expect(detail.getByRole("listitem")).toHaveCount(0);
+
+  phase = "malformed";
+  await summary.press("Enter");
+  await expect(detail.getByRole("status")).toHaveText("Market bulletins couldn’t load.");
+  const empty = detail.getByText("No public Market bulletins to show for this delivery.");
+  await expect(empty).toHaveCount(0);
+  await expect(detail).not.toContainText(firstBulletin.headline);
+  await expect(detail).not.toContainText(internalBulletinId);
+  phase = "empty";
+  await detail.getByRole("button", { name: "Retry Market bulletins" }).press("Enter");
+  await expect(empty).toBeVisible();
+  await expect(summary).toBeFocused();
+
+  await summary.press("Space");
+  phase = "leaving";
+  const beforeExit = reads().length;
+  await summary.press("Enter");
+  await expect.poll(() => reads().length).toBeGreaterThan(beforeExit);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.press("Enter");
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  heldFilter.release();
+  await expect(required).toBeFocused();
+  await expect(detail).not.toHaveAttribute("open");
+  await summary.press("Enter");
+  await expect(empty).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(detail.getByRole("listitem")).toHaveCount(0);
+  expect(reads().at(-1)).toEqual({ section: "bulletins", filter: null, cursor: null, delivery: requiredDelivery.deliveryId });
+  expect(observed.contracts).toBe(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
 test("a confirmed Story briefing response rereads Chronicle's selected delivery lane", async ({ page, baseURL }) => {

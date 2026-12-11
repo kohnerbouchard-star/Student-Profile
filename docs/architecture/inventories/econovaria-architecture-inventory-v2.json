@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1740,
+    "sourceFiles": 1743,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 89,
@@ -17,7 +17,7 @@
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 148
+    "capabilityStrings": 147
   },
   "domains": [
     {
@@ -363,7 +363,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 139,
+      "sourceFiles": 141,
       "publicBoundaryFiles": [
         "backend/src/domains/stocks/index.ts"
       ]
@@ -3742,12 +3742,6 @@
         "capability": "shock.magnitude",
         "locations": [
           "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
-        ]
-      },
-      {
-        "capability": "shock.nrc-41",
-        "locations": [
-          "backend/src/domains/countries/api/playerWorldRequestParser.test.ts"
         ]
       },
       {

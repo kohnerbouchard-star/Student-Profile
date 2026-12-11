@@ -3,10 +3,17 @@ export type PlayerWorldRoute =
   | { readonly kind: "country"; readonly countryIdentifier: string }
   | { readonly kind: "news" };
 
-export interface PlayerWorldNewsCursor {
+export interface PlayerWorldNewsCursorV2 {
+  readonly version: 2;
   readonly createdTick: number;
-  readonly publicId: string;
+  readonly bulletinRef: string;
 }
+
+export type PlayerWorldNewsCursor = PlayerWorldNewsCursorV2 | {
+  readonly version: 1;
+  readonly createdTick: number;
+  readonly shockId: string;
+};
 
 export interface PlayerWorldNewsQuery {
   readonly limit: number;
@@ -92,6 +99,7 @@ export interface PlayerWorldNewsRecord {
 
 export interface PlayerWorldNewsCollectionRecord {
   readonly gameId: string;
+  // Preserve repository keyset order, including rows with the same tick.
   readonly news: readonly PlayerWorldNewsRecord[];
 }
 

@@ -16,8 +16,9 @@ export function readChronicleTime(value: unknown): string | null {
     : null;
 }
 
-export function readChronicleText(value: unknown, maxLength: number): string | null {
-  if (typeof value !== "string" || !value.trim() || Array.from(value).length > maxLength) return null;
+export function readChronicleText(value: unknown, maxLength?: number): string | null {
+  if (typeof value !== "string" || !value.trim() ||
+      (maxLength !== undefined && Array.from(value).length > maxLength)) return null;
   return value.replace(CHRONICLE_INTERNAL_UUID, "[reference omitted]");
 }
 
@@ -35,7 +36,8 @@ export function encodeChronicleCursor(parts: readonly (string | number | boolean
 }
 
 export function decodeChronicleCursor(value: string): readonly unknown[] {
-  if (!/^[a-zA-Z0-9_-]{1,175}$/u.test(value)) throw invalidChroniclePage();
+  // Bulletin references carry the full 256-bit digest alongside the delivery and timestamp.
+  if (!/^[a-zA-Z0-9_-]{1,192}$/u.test(value)) throw invalidChroniclePage();
   try {
     const tuple: unknown = JSON.parse(atob(value.replaceAll("-", "+").replaceAll("_", "/")));
     if (Array.isArray(tuple) && tuple.length === 3) return tuple;

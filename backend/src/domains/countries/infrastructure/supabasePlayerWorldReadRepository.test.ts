@@ -9,6 +9,11 @@ const OTHER_PLAYER = "00000000-0000-4000-8000-000000000012";
 const PROFILE = "00000000-0000-4000-8000-000000000021";
 const OTHER_PROFILE = "00000000-0000-4000-8000-000000000022";
 const NOW = "2026-07-18T02:00:00.000Z";
+const FIRST_EVENT = "00000000-0000-4000-8000-000000000050";
+const SECOND_EVENT = "00000000-0000-4000-8000-000000000051";
+const FIRST_BULLETIN = "mnb_004bc18dfcb9063d06939768372f4cc3494fe7c08ff29408e99064e26bfaa44b";
+const SECOND_BULLETIN = "mnb_ab8ca1f2b3e8f8cd0c53528d8cec7c7e6291bb4f13809a20025d004be0f00b43";
+const CURSOR_RPC = "read_public_market_bulletin_cursor_v1";
 
 Deno.test("Supabase world repository scopes countries to authenticated game snapshots", async () => {
   const client = scriptedClient({
@@ -62,19 +67,27 @@ Deno.test("country detail requires an active public country and a game snapshot"
   assertCall(client.calls, "country_economic_snapshots", "eq", ["game_session_id", GAME]);
 });
 
-Deno.test("world news query is game-scoped, public, active, ordered, and cursor-bounded", async () => {
+Deno.test("world news preserves the scoped v1 cursor and projects opaque IDs for static and Story rows", async () => {
+  const storyKey = `story_market_news:${GAME}:${FIRST_EVENT}:${"a".repeat(80)}`;
   const client = scriptedClient({
-    stock_market_events: [ok([news("event-b", 12), news("event-a", 11)])],
+    stock_market_events: [ok([news(FIRST_EVENT, storyKey, 12), news(SECOND_EVENT, "event-a", 12)])],
   });
 
   const result = await new SupabasePlayerWorldReadRepository(client as never).readNews({
     gameId: GAME,
     limit: 2,
     category: "macro",
-    cursor: { createdTick: 13, publicId: "event-c" },
+    cursor: { version: 1, createdTick: 13, shockId: "event-c" },
   });
 
-  assertEquals(result.news.map((item) => item.publicId), ["event-b", "event-a"]);
+  assertEquals(result.news.map((item) => item.publicId), [FIRST_BULLETIN, SECOND_BULLETIN]);
+  assertEquals(result.news.map((item) => item.headline), ["Recorded market bulletin", "Recorded market bulletin"]);
+  assertEquals(client.calls.some((call) => call.name === "rpc"), false);
+  const selection = String(client.calls.find((call) => call.name === "select")?.args[0]).split(",");
+  assertEquals(selection.includes("id"), true);
+  assertEquals(selection.includes("shock_id"), false);
+  assertEquals(JSON.stringify(result.news).includes(storyKey), false);
+  assertEquals(JSON.stringify(result.news).includes(FIRST_EVENT), false);
   assertCall(client.calls, "stock_market_events", "eq", ["game_session_id", GAME]);
   assertCall(client.calls, "stock_market_events", "eq", ["visibility", "public"]);
   assertCall(client.calls, "stock_market_events", "eq", ["is_active", true]);
@@ -85,8 +98,50 @@ Deno.test("world news query is game-scoped, public, active, ordered, and cursor-
     client.calls,
     "stock_market_events",
     "or",
-    ["created_tick.lt.13,and(created_tick.eq.13,shock_id.lt.event-c)"],
+    ['created_tick.lt.13,and(created_tick.eq.13,shock_id.lt."event-c")'],
   );
+});
+
+Deno.test("world news resolves the opaque cursor in its class and treats the stored key as one literal", async () => {
+  const storedKey = 'news,archive("세관")\\key';
+  const client = scriptedClient({
+    [CURSOR_RPC]: [ok(storedKey)],
+    stock_market_events: [ok([news(SECOND_EVENT, "event-a", 13)])],
+  });
+  const result = await new SupabasePlayerWorldReadRepository(client as never).readNews({
+    gameId: GAME, limit: 2, category: "macro",
+    cursor: { version: 2, createdTick: 13, bulletinRef: FIRST_BULLETIN },
+  });
+
+  assertEquals(client.calls[0], { table: CURSOR_RPC, name: "rpc", args: [{
+    p_game_session_id: GAME, p_bulletin_ref: FIRST_BULLETIN, p_created_tick: 13,
+  }] });
+  assertCall(client.calls, "stock_market_events", "or", [
+    String.raw`created_tick.lt.13,and(created_tick.eq.13,shock_id.lt."news,archive(\"세관\")\\key")`,
+  ]);
+  assertCall(client.calls, "stock_market_events", "eq", ["category", "macro"]);
+  assertCall(client.calls, "stock_market_events", "limit", [2]);
+  assertEquals(result.news.map((item) => item.publicId), [SECOND_BULLETIN]);
+});
+
+Deno.test("unresolved or unavailable v2 news anchors fail before reading events", async () => {
+  for (const [response, expected] of [
+    [ok(null), "invalid_player_world_request"],
+    [ok(null, { code: "PGRST202", message: "private resolver details" }), "player_world_read_failed"],
+    [ok({ unexpected: true }), "player_world_read_failed"],
+  ] as const) {
+    const client = scriptedClient({ [CURSOR_RPC]: [response] });
+    try {
+      await new SupabasePlayerWorldReadRepository(client as never).readNews({
+        gameId: OTHER_GAME, limit: 2, category: null,
+        cursor: { version: 2, createdTick: 13, bulletinRef: FIRST_BULLETIN },
+      });
+      throw new Error("Expected the opaque anchor to fail closed.");
+    } catch (error) {
+      assertEquals((error as { code?: string })?.code, expected);
+    }
+    assertEquals(client.calls.map((call) => call.table), [CURSOR_RPC]);
+  }
 });
 
 Deno.test("cross-game rows fail closed and unsafe media is removed", async () => {
@@ -214,6 +269,10 @@ function scriptedClient(script: Record<string, readonly ReturnType<typeof ok>[]>
   const calls: Call[] = [];
   return {
     calls,
+    rpc(name: string, args: unknown) {
+      calls.push({ table: name, name: "rpc", args: [args] });
+      return Promise.resolve(next(name, queues));
+    },
     from(table: string) {
       return {
         select(columns: string) {
@@ -284,8 +343,9 @@ function snapshot(countryProfileId: string, gameSessionId: string, sequence: num
   };
 }
 
-function news(shockId: string, createdTick: number) {
+function news(id: string, shockId: string, createdTick: number) {
   return {
+    id,
     game_session_id: GAME,
     shock_id: shockId,
     category: "macro",
@@ -293,7 +353,7 @@ function news(shockId: string, createdTick: number) {
     source: "system",
     scope: "global",
     target_key: null,
-    headline: shockId,
+    headline: "Recorded market bulletin",
     explanation: "Player-visible event.",
     magnitude: 0.1,
     confidence: 0.9,

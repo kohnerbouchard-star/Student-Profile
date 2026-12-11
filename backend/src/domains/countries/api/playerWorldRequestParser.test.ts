@@ -26,8 +26,13 @@ Deno.test("country requests accept public codes and reject UUID identifiers", ()
 });
 
 Deno.test("news requests use bounded deterministic cursor pagination", () => {
-  const cursor = encodePlayerWorldNewsCursor({ createdTick: 41, publicId: "shock.nrc-41" });
-  assertEquals(decodePlayerWorldNewsCursor(cursor), { createdTick: 41, publicId: "shock.nrc-41" });
+  const position = { version: 2, createdTick: 41, bulletinRef: `mnb_${"a".repeat(64)}` } as const;
+  const cursor = encodePlayerWorldNewsCursor(position);
+  assertEquals(cursor, `v2.41.${position.bulletinRef}`);
+  assertEquals(decodePlayerWorldNewsCursor(cursor), position);
+  assertEquals(decodePlayerWorldNewsCursor("v1.41.story_market_news%3Ashock.nrc-41"), {
+    version: 1, createdTick: 41, shockId: "story_market_news:shock.nrc-41",
+  });
 
   assertEquals(
     parsePlayerWorldReadRequest(
@@ -39,7 +44,7 @@ Deno.test("news requests use bounded deterministic cursor pagination", () => {
       news: {
         limit: 10,
         category: "macro",
-        cursor: { createdTick: 41, publicId: "shock.nrc-41" },
+        cursor: position,
       },
     },
   );
@@ -48,6 +53,17 @@ Deno.test("news requests use bounded deterministic cursor pagination", () => {
     () => parsePlayerWorldReadRequest(request("/players/me/world/news?limit=51"), { kind: "news" }),
     "invalid_player_world_request",
   );
+});
+
+Deno.test("news cursor rejects raw references in v2 and malformed versions without echoing them", () => {
+  const reference = `mnb_${"a".repeat(64)}`;
+  for (const value of [
+    "v2.41.story_market_news:unsafe", "v2.41.00000000-0000-4000-8000-000000000001",
+    `v2.41.${reference.toUpperCase()}`, `v2.041.${reference}`, `v2.41.${reference}\n`,
+    `v2.9007199254740992.${reference}`, `v3.41.${reference}`, "v1.41.%", "v1.41.anchor%0A",
+  ]) {
+    assertWorldError(() => decodePlayerWorldNewsCursor(value), "invalid_player_world_request");
+  }
 });
 
 Deno.test("world requests reject browser-selected game scope and unknown query fields", () => {

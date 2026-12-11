@@ -4,18 +4,19 @@ import {
   type PlayerWorldCountryResponseBody,
   type PlayerWorldNewsDto,
   type PlayerWorldNewsQuery,
-  type PlayerWorldNewsCursor,
+  type PlayerWorldNewsCursorV2,
   type PlayerWorldReadRepository,
   type PlayerWorldReadScope,
   PlayerWorldReadError,
   PlayerWorldReadPersistenceError,
 } from "../contracts/playerWorldReadContracts.ts";
+import { isMarketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 
 export interface PlayerWorldNewsServiceResult {
   readonly generatedAt: string;
   readonly items: readonly PlayerWorldNewsDto[];
   readonly limit: number;
-  readonly nextCursor: PlayerWorldNewsCursor | null;
+  readonly nextCursor: PlayerWorldNewsCursorV2 | null;
 }
 
 export class PlayerWorldReadService {
@@ -81,12 +82,12 @@ export class PlayerWorldReadService {
       if (result.gameId !== scope.gameId || result.news.some((item) => item.gameId !== scope.gameId)) {
         throw scopeViolation();
       }
+      if (result.news.some((item) => !isMarketBulletinReference(item.publicId))) {
+        throw new PlayerWorldReadPersistenceError("player_world_read_failed", "Player world data could not be read.");
+      }
 
-      const ordered = [...result.news].sort((left, right) =>
-        right.createdTick - left.createdTick || right.publicId.localeCompare(left.publicId)
-      );
-      const page = ordered.slice(0, query.limit);
-      const hasMore = ordered.length > query.limit;
+      const page = result.news.slice(0, query.limit);
+      const hasMore = result.news.length > query.limit;
       const last = page.at(-1);
 
       return {
@@ -94,7 +95,7 @@ export class PlayerWorldReadService {
         items: page.map(toNewsDto),
         limit: query.limit,
         nextCursor: hasMore && last
-          ? { createdTick: last.createdTick, publicId: last.publicId }
+          ? { version: 2, createdTick: last.createdTick, bulletinRef: last.publicId }
           : null,
       };
     } catch (error) {

@@ -118,7 +118,7 @@ export function isExactStoryTimestamp(value) {
 }
 
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
-  const deliveryDetail = ["cash", "routes", "linked", "fx", "locations"].includes(section);
+  const deliveryDetail = ["cash", "routes", "linked", "fx", "locations", "bulletins"].includes(section);
   const bounded = section === "pending" || section === "linked";
   if (!readStoryHistoryRef(playerRef) || (cursor != null && (bounded || !isStoryHistoryCursor(cursor)))
     || (!deliveryDetail && !bounded && section !== "choices" && section !== "deliveries")
@@ -276,6 +276,13 @@ function isStoryLocationReceipt({ receiptId, locationId, locationName, appliedAv
     && ["current", "superseded", "unknown"].includes(effectState);
 }
 
+function isStoryMarketBulletin({ receiptId, headline, explanation, postedAt }) {
+  return typeof receiptId === "string" && /^mnb_[0-9a-f]{64}$/u.test(receiptId)
+    && isExactStoryTimestamp(postedAt)
+    && [headline, explanation].every((text) => typeof text === "string" && text.trim()
+      && !/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/iu.test(text));
+}
+
 function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
   const records = data?.[section];
@@ -285,6 +292,7 @@ function validatePlayerStoryChronicle(payload, response, section = "choices") {
     || (section === "linked" && records.some((record) => !isLinkedStoryChoice(record)))
     || (section === "fx" && records.some((record) => !isStoryFxReceipt(record)))
     || (section === "locations" && records.some((record) => !isStoryLocationReceipt(record)))
+    || (section === "bulletins" && records.some((record) => !isStoryMarketBulletin(record)))
     || (data.nextCursor !== null && (bounded || !isStoryHistoryCursor(data.nextCursor)))) {
     throw invalidResponse(response);
   }

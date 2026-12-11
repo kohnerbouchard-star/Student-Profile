@@ -1,4 +1,5 @@
 import { list, object, text, number, optionalNumber, shortDate } from "./read-model-values.js";
+import { parsePlayerInstant } from "../core/date-time.js";
 
 export function normalizeMarketNews(news, stocks = []) {
   const assetIdByTicker = new Map(list(stocks).map((stock) => [
@@ -52,6 +53,7 @@ function normalizeWorldNewsItems(items, marketAssets) {
     const impact = object(item.impact);
     const scope = text(item.scope).toLowerCase();
     const targetKey = text(item.targetKey);
+    const publishedAt = Number.isFinite(parsePlayerInstant(item.publishedAt)) ? item.publishedAt : item.createdAt;
     const effects = [
       `Magnitude ${number(impact.magnitude).toFixed(2)}`,
       `Confidence ${Math.round(number(impact.confidence) * 100)}%`
@@ -65,7 +67,7 @@ function normalizeWorldNewsItems(items, marketAssets) {
     return {
       id: text(item.id),
       category: titleCase(item.category, "World"),
-      time: shortDate(item.createdAt, "Current"),
+      time: shortDate(publishedAt, "Publication time unavailable"),
       title: text(item.headline, "World update"),
       summary: text(item.explanation),
       analysis: text(item.explanation),

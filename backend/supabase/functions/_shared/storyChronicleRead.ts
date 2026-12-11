@@ -4,6 +4,8 @@ import {
   type StoryDeliveryChronicleQuery,
 } from "../../../src/domains/notifications/contracts/storyDeliveryChronicle.ts";
 import { listStoryDeliveryChronicle } from "../../../src/domains/notifications/infrastructure/supabaseStoryDeliveryChronicle.ts";
+import { readStoryMarketBulletinChronicleQuery } from "../../../src/domains/stocks/contracts/storyMarketBulletinChronicle.ts";
+import { listStoryMarketBulletinChronicle } from "../../../src/domains/stocks/infrastructure/supabaseStoryMarketBulletinChronicle.ts";
 import { readStoryCashChronicleQuery } from "../../../src/domains/storylines/contracts/storyCashChronicle.ts";
 import { readStoryChronicleQuery, type StoryChronicleQuery } from "../../../src/domains/storylines/contracts/storyChronicle.ts";
 import { listStoryCashChronicle } from "../../../src/domains/storylines/infrastructure/supabaseStoryCashChronicle.ts";
@@ -23,7 +25,7 @@ type StoryChronicleRead =
   | { readonly section: "decisions"; readonly query: StoryChronicleQuery }
   | { readonly section: "deliveries"; readonly query: StoryDeliveryChronicleQuery }
   | { readonly section: "linked"; readonly deliveryRef: string }
-  | { readonly section: "cash" | "routes" | "locations" | "fx"; readonly query: ChronicleDeliveryDetailQuery };
+  | { readonly section: "cash" | "routes" | "locations" | "fx" | "bulletins"; readonly query: ChronicleDeliveryDetailQuery };
 
 export function readStoryChronicleSelection(url: URL): StoryChronicleRead {
   switch (url.searchParams.get("section")) {
@@ -40,6 +42,8 @@ export function readStoryChronicleSelection(url: URL): StoryChronicleRead {
       return { section: "locations", query: readStoryLocationChronicleQuery(url.searchParams) };
     case "fx":
       return { section: "fx", query: readStoryFxChronicleQuery(url.searchParams) };
+    case "bulletins":
+      return { section: "bulletins", query: readStoryMarketBulletinChronicleQuery(url.searchParams) };
     case "deliveries":
       return { section: "deliveries", query: readStoryDeliveryChronicleQuery(url.searchParams) };
     default:
@@ -63,6 +67,8 @@ export function readStoryChronicleSection(
       return listStoryLocationChronicle(service, scope, selection.query);
     case "fx":
       return listStoryFxChronicle(service, scope, selection.query);
+    case "bulletins":
+      return listStoryMarketBulletinChronicle(service, scope, selection.query);
     case "deliveries":
       return listStoryDeliveryChronicle(service, scope, selection.query);
     case "decisions":

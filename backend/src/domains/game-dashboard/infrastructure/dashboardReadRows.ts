@@ -130,11 +130,9 @@ export interface StorePurchaseRow {
 
 export interface StockMarketEventRow {
   readonly id: string;
-  readonly shock_id: string;
   readonly category?: string | null;
   readonly sentiment?: string | null;
   readonly source?: string | null;
-  readonly visibility?: string | null;
   readonly scope: string;
   readonly target_key?: string | null;
   readonly headline: string;
@@ -187,11 +185,9 @@ export const STORE_PURCHASE_SELECT =
   "id,store_item_id,quantity,final_total_price,currency_code,status,created_at";
 export const MARKET_NEWS_SELECT = [
   "id",
-  "shock_id",
   "category",
   "sentiment",
   "source",
-  "visibility",
   "scope",
   "target_key",
   "headline",

@@ -9,6 +9,8 @@ const SESSION = "00000000-0000-4000-8000-000000000011";
 const PLAYER = "00000000-0000-4000-8000-000000000021";
 const PROFILE = "00000000-0000-4000-8000-000000000031";
 const NOW = new Date("2026-07-18T02:00:00.000Z");
+const FIRST_BULLETIN = `mnb_${"e".repeat(64)}`;
+const SECOND_BULLETIN = `mnb_${"c".repeat(64)}`;
 
 Deno.test("countries, country detail, and news use the authenticated scope", async () => {
   const repository = worldRepository();
@@ -38,8 +40,19 @@ Deno.test("countries, country detail, and news use the authenticated scope", asy
   assertEquals(news.status, 200);
   const newsBody = await news.json();
   assertEquals(newsBody.page.returned, 1);
-  assertEquals(typeof newsBody.page.nextCursor, "string");
+  assertEquals(newsBody.page.nextCursor, `v2.4.${FIRST_BULLETIN}`);
+  assertEquals(newsBody.items[0].id, FIRST_BULLETIN);
   assertNoUuid(JSON.stringify(newsBody));
+
+  const v1Response = await handlePlayerWorldReadRequest(
+    request(`/players/me/world/news?limit=1&category=macro&cursor=${encodeURIComponent(`v1.4.story_market_news:${GAME}`)}`),
+    { kind: "news" },
+    dependencies(activeResolution(), repository),
+  );
+  assertEquals(v1Response.status, 200);
+  const v1Body = await v1Response.json();
+  assertEquals(v1Body.page.nextCursor, `v2.4.${FIRST_BULLETIN}`);
+  assertNoUuid(JSON.stringify(v1Body));
 });
 
 Deno.test("world handlers distinguish empty feeds from unavailable services", async () => {
@@ -146,7 +159,7 @@ function worldRepository(options: { readonly news?: readonly ReturnType<typeof n
     }),
     readNews: (input) => Promise.resolve({
       gameId: input.gameId,
-      news: options.news ?? [newsRecord("event-b", 4), newsRecord("event-a", 3)],
+      news: options.news ?? [newsRecord(FIRST_BULLETIN, 4), newsRecord(SECOND_BULLETIN, 3)],
     }),
   };
 }
@@ -189,7 +202,7 @@ function newsRecord(publicId: string, createdTick: number) {
     source: "system",
     scope: "global",
     targetKey: null,
-    headline: publicId,
+    headline: "Recorded market bulletin",
     explanation: "News",
     magnitude: 0.1,
     confidence: 0.9,

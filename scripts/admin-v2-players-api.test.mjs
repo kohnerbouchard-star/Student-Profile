@@ -322,6 +322,42 @@ test("Story location receipts page only within the opaque selected Player and de
   }
 });
 
+test("Story Market bulletins use scoped opaque receipt pages and validated public wording", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const entry = {
+    receiptId: `mnb_${"c".repeat(64)}`, headline: "Meridian Port Bulletin",
+    explanation: "Port officials posted an updated cargo schedule.", postedAt: "2026-12-10T08:02:03.000007Z",
+  };
+  const cursor = "c".repeat(188);
+  const result = { ok: true, bulletins: [entry], nextCursor: cursor };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "bulletins", delivery, cursor };
+  assert.deepEqual(await api.readPlayerStoryChronicle(scope), result);
+  for (const invalid of [{ playerRef: PLAYER_ID }, { delivery: undefined }, { delivery: PLAYER_ID }, { filter: "required" }]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=bulletins&delivery=${delivery}&cursor=${cursor}`,
+    "GET", undefined, false,
+  ]]);
+  for (const badRow of [
+    { ...entry, receiptId: PLAYER_ID },
+    { ...entry, explanation: `Private reference ${PLAYER_ID}` },
+    { ...entry, headline: " " },
+    { ...entry, postedAt: "2026-12-10T08:02:03.000Z" },
+  ]) {
+    const invalidApi = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: { ...result, bulletins: [badRow] } }) });
+    await assert.rejects(invalidApi.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+  }
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

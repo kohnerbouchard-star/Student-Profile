@@ -12,6 +12,7 @@ const ROUTE_RECEIPT = /^wrc_[0-9a-f]{32}$/u;
 const LOCATION_RECEIPT = /^wlc_[0-9a-f]{32}$/u;
 const FX_RECEIPT = /^fxs_[0-9a-f]{32}$/u;
 const FX_FIXING = /^fxf_[0-9a-f]{32}$/u;
+const MARKET_BULLETIN = /^mnb_[0-9a-f]{64}$/u;
 const ROUTE_ID = /^rte_[a-z0-9_]+$/u;
 const LOCATION_ID = /^loc_[a-z0-9_]+$/u;
 const CASH_AMOUNT = /^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u;
@@ -20,7 +21,7 @@ const CURRENCY_CODE = /^[A-Z0-9]{3,16}$/u;
 const FX_CURRENCY_CODE = /^[A-Z]{3}$/u;
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 const TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/u;
-const CURSOR = /^[A-Za-z0-9_-]{1,175}$/u;
+const CURSOR = /^[A-Za-z0-9_-]{1,192}$/u;
 const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
 const ROUTE_STATUSES = new Set(["open", "restricted", "closed"]);
@@ -35,7 +36,8 @@ function invalidChroniclePage() {
 }
 
 function publicText(value, maxLength = 4000) {
-  if (typeof value !== "string" || Array.from(value).length > maxLength || INTERNAL_ID.test(value)) return null;
+  if (typeof value !== "string" || (Number.isFinite(maxLength) && Array.from(value).length > maxLength)
+    || INTERNAL_ID.test(value)) return null;
   return value.trim() || null;
 }
 
@@ -173,6 +175,16 @@ function normalizedFxReceipt(raw) {
 }
 
 const receiptIdentity = ({ receiptId }) => receiptId;
+
+function normalizedMarketBulletin(raw) {
+  const { receiptId, postedAt } = raw ?? {};
+  const headline = publicText(raw?.headline, Number.POSITIVE_INFINITY);
+  const explanation = publicText(raw?.explanation, Number.POSITIVE_INFINITY);
+  if (typeof receiptId !== "string" || !MARKET_BULLETIN.test(receiptId)
+    || !exactRecordInstant(postedAt) || !headline || !explanation) throw invalidChroniclePage();
+  return { receiptId, headline, explanation, postedAt };
+}
+
 const CHRONICLE_ROWS = Object.freeze({
   choices: { normalize: normalizedChoice, identify: choiceIdentity },
   deliveries: { normalize: normalizedDelivery, identify: ({ deliveryId }) => deliveryId },
@@ -181,6 +193,7 @@ const CHRONICLE_ROWS = Object.freeze({
   locations: { normalize: normalizedLocationReceipt, identify: receiptIdentity },
   linked: { normalize: normalizedLinkedChoice, identify: ({ storyContractRef }) => storyContractRef },
   fx: { normalize: normalizedFxReceipt, identify: receiptIdentity },
+  bulletins: { normalize: normalizedMarketBulletin, identify: receiptIdentity },
 });
 
 export function normalizeChroniclePage(raw, { section, filter } = {}) {

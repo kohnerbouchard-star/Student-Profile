@@ -24,6 +24,8 @@ const ROUTE_RECEIPT = `wrc_${"a".repeat(32)}`;
 const OLDER_ROUTE_RECEIPT = `wrc_${"b".repeat(32)}`;
 const LOCATION_RECEIPT = `wlc_${"f".repeat(32)}`;
 const OLDER_LOCATION_RECEIPT = `wlc_${"e".repeat(32)}`;
+const BULLETIN = `mnb_${"f".repeat(64)}`;
+const OLDER_BULLETIN = `mnb_${"e".repeat(64)}`;
 const FX_RECEIPT = `fxs_${"a".repeat(32)}`;
 const OLDER_FX_RECEIPT = `fxs_${"b".repeat(32)}`;
 const FX_FIXING = `fxf_${"c".repeat(32)}`;
@@ -53,7 +55,7 @@ function row(key = FIRST, decidedAt = TIME) {
 function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false,
   routesUnavailable = false, routeOverride = {} as Record<string, unknown>,
   linksUnavailable = false, linkOverride = {} as Record<string, unknown>, locationsUnavailable = false,
-  locationOverride = {} as Record<string, unknown>,
+  locationOverride = {} as Record<string, unknown>, bulletinOverride = {} as Record<string, unknown>,
   fxUnavailable = false, fxOverride = {} as Record<string, unknown> } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
@@ -87,6 +89,15 @@ function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malfo
         const earlier = { ...latest, receipt_id: OLDER_LOCATION_RECEIPT, public_location_id: "loc_bay",
           location_name: null, applied_availability: "shortage", effect_state: "unknown" };
         return { data: args.p_before_applied_at ? [earlier] : [latest, earlier], error: null };
+      }
+      if (name === "read_story_market_bulletin_chronicle_v1") {
+        if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
+        const first = { receipt_id: BULLETIN, headline: "Meridian Port Bulletin",
+          explanation: `Officials published cargo guidance. Internal reference ${OTHER}.`, posted_at: TIME,
+          shock_id: `story_market_news:${GAME}:${OTHER}:cargo`, magnitude: 0.08, ...bulletinOverride };
+        const second = { ...first, receipt_id: OLDER_BULLETIN, headline: "Meridian Exchange Bulletin",
+          explanation: "The exchange announced its public schedule." };
+        return { data: args.p_before_posted_at ? [second] : [first, second], error: null };
       }
       if (name === "read_story_route_chronicle_v1") {
         if (routesUnavailable) return { data: null, error: { code: "PGRST202" } };
@@ -159,6 +170,32 @@ function read(dependencies: PlayerRateLimitDispatchDependencies, token: string |
   ok(response);
   return response;
 }
+
+Deno.test("Story bulletin pages use public receipts and keep publication evidence separate from price movement", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=bulletins&delivery=${DELIVERY}&limit=1`;
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  equal(first.bulletins, [{ receiptId: BULLETIN, headline: "Meridian Port Bulletin",
+    explanation: "Officials published cargo guidance. Internal reference [reference omitted].", postedAt: TIME }]);
+  equal(first.nextCursor.length, 188);
+  const next = await (await read(dependencies, "second-session", `${query}&cursor=${first.nextCursor}`)).json();
+  equal(next, { ok: true, bulletins: [{ receiptId: OLDER_BULLETIN, headline: "Meridian Exchange Bulletin",
+    explanation: "The exchange announced its public schedule.", postedAt: TIME }], nextCursor: null });
+  equal(operations[1], { name: "read_story_market_bulletin_chronicle_v1", args: {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY, p_limit: 2,
+    p_before_posted_at: TIME, p_before_receipt_ref: BULLETIN,
+  } });
+  equal((await read(dependencies, "first-session", `?section=bulletins&delivery=${OLDER_DELIVERY}&cursor=${first.nextCursor}`)).status, 400);
+  equal((await read(dependencies, "first-session", `?section=locations&delivery=${DELIVERY}&cursor=${first.nextCursor}`)).status, 400);
+  equal((await (await read(dependencies, "other", query)).json()).bulletins, []);
+  equal((await (await read(dependencies, "first-session", `?section=bulletins&delivery=${OLDER_DELIVERY}`)).json()).bulletins, []);
+  const invalid = fixture({ bulletinOverride: { receipt_id: OTHER } });
+  equal((await read(invalid.dependencies, "first-session", query)).status, 503);
+  equal((await read(invalid.dependencies, "first-session", `?section=routes&delivery=${DELIVERY}`)).status, 200);
+});
 
 Deno.test("Story location history separates the recorded result from present status across tied receipt pages", async () => {
   const { dependencies, operations } = fixture();

@@ -135,6 +135,15 @@
   margin: 0 0 0.5rem;
 }
 
+[data-chronicle-effect="bulletins"] h4,
+.player-terminal-chronicle-bulletin-copy {
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-chronicle-bulletin-copy {
+  white-space: pre-line;
+}
+
 .player-terminal-chronicle-record .player-terminal-chronicle-route-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem 1rem;

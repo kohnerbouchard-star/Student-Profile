@@ -7,6 +7,7 @@ import {
   type StockHoldingRow,
 } from "./dashboardFinancialProjection.ts";
 import type {
+  PlayerGameDashboardMarketNewsDto,
   PlayerGameDashboardReadInput,
   PlayerGameDashboardRepository,
   PlayerGameDashboardSnapshot,
@@ -22,6 +23,7 @@ import {
   type StockMarketReadRepository,
   StockMarketReadError,
 } from "../../stocks/index.ts";
+import { marketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 import {
   DashboardStoreListingsReadError,
   type DashboardStoreListingsReadQuery,
@@ -48,6 +50,7 @@ import {
   TRADE_SELECT,
 } from "./dashboardReadRows.ts";
 import {
+  toMarketNewsDto,
   toOrderDto,
   toTradeDto,
 } from "./dashboardReadProjection.ts";
@@ -318,11 +321,12 @@ export class SupabasePlayerGameDashboardRepository
 
   private async readMarketNews(
     gameSessionId: string,
-  ): Promise<readonly StockMarketEventRow[]> {
+  ): Promise<readonly PlayerGameDashboardMarketNewsDto[]> {
     const response = await this.client
       .from("stock_market_events")
       .select(MARKET_NEWS_SELECT)
       .eq("game_session_id", gameSessionId)
+      .eq("visibility", "public")
       .eq("is_active", true)
       .order("created_tick", { ascending: false })
       .order("created_at", { ascending: false })
@@ -332,7 +336,11 @@ export class SupabasePlayerGameDashboardRepository
       throw readFailed();
     }
 
-    return (response.data ?? []) as StockMarketEventRow[];
+    return await Promise.all(
+      ((response.data ?? []) as StockMarketEventRow[]).map(async (row) =>
+        toMarketNewsDto(row, await marketBulletinReference(gameSessionId, row.id))
+      ),
+    );
   }
 }
 

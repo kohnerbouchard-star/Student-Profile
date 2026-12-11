@@ -13,6 +13,9 @@ const PLAYER = "00000000-0000-4000-8000-000000000011";
 const PROFILE = "00000000-0000-4000-8000-000000000021";
 const NOW = "2026-07-18T02:00:00.000Z";
 const SCOPE = { gameId: GAME, playerUuid: PLAYER, effectiveAt: NOW };
+const BULLETIN_A = `mnb_${"a".repeat(64)}`;
+const BULLETIN_B = `mnb_${"b".repeat(64)}`;
+const BULLETIN_C = `mnb_${"c".repeat(64)}`;
 
 Deno.test("world service returns deterministic country DTOs without UUIDs", async () => {
   const repository = fakeRepository({
@@ -50,9 +53,9 @@ Deno.test("country detail rejects missing, hidden, unavailable, and cross-game r
 Deno.test("world news is deterministic, paginated, empty-safe, and game-scoped", async () => {
   const repository = fakeRepository({
     news: [
-      news("event-a", 9),
-      news("event-c", 10),
-      news("event-b", 10),
+      news(BULLETIN_B, 10),
+      news(BULLETIN_C, 10),
+      news(BULLETIN_A, 9),
     ],
   });
   const result = await new PlayerWorldReadService(repository).listNews(SCOPE, {
@@ -61,8 +64,8 @@ Deno.test("world news is deterministic, paginated, empty-safe, and game-scoped",
     cursor: null,
   });
 
-  assertEquals(result.items.map((item) => item.id), ["event-c", "event-b"]);
-  assertEquals(result.nextCursor, { createdTick: 10, publicId: "event-b" });
+  assertEquals(result.items.map((item) => item.id), [BULLETIN_B, BULLETIN_C]);
+  assertEquals(result.nextCursor, { version: 2, createdTick: 10, bulletinRef: BULLETIN_C });
   assertNoUuid(JSON.stringify(result));
 
   const empty = await new PlayerWorldReadService(fakeRepository({ news: [] })).listNews(SCOPE, {
@@ -74,13 +77,20 @@ Deno.test("world news is deterministic, paginated, empty-safe, and game-scoped",
   assertEquals(empty.nextCursor, null);
 
   await assertWorldError(
-    () => new PlayerWorldReadService(fakeRepository({ news: [news("foreign", 4, OTHER_GAME)] })).listNews(SCOPE, {
+    () => new PlayerWorldReadService(fakeRepository({ news: [news(BULLETIN_A, 4, OTHER_GAME)] })).listNews(SCOPE, {
       limit: 10,
       category: null,
       cursor: null,
     }),
     500,
     "player_world_scope_violation",
+  );
+
+  await assertWorldError(
+    () => new PlayerWorldReadService(fakeRepository({ news: [news(`story_market_news:${GAME}`, 4)] }))
+      .listNews(SCOPE, { limit: 1, category: null, cursor: null }),
+    503,
+    "player_world_service_unavailable",
   );
 });
 

@@ -127,12 +127,12 @@ export function setup() {
     client,
     calls,
     dependencies,
-    read: () =>
+    read: (readInput = input) =>
       new SupabasePlayerGameDashboardRepository(
         client,
         dependencies,
         () => instant,
-      ).read(input),
+      ).read(readInput),
   };
 }
 export function countries(client: Client, assignments: Row[], profiles: Row[]) {

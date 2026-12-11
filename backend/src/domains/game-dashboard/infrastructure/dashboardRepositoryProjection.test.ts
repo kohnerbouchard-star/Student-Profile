@@ -1,13 +1,19 @@
 import {
   equal,
+  input,
   ok,
   setup,
 } from "./dashboardRepositoryCharacterizationFixture.ts";
+import { marketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
 };
 Deno.test("dashboard projects numeric/default rows and removes private fields from public listings", async () => {
   const s = setup();
+  const gameSessionId = "00000000-0000-4000-8000-000000000001";
+  const firstEventId = "00000000-0000-4000-8000-000000000701";
+  const secondEventId = "00000000-0000-4000-8000-000000000702";
+  s.client.rows("game_sessions", { id: gameSessionId, name: "Game", status: "active" });
   const item = {
     id: "item",
     gameSessionId: "game",
@@ -86,7 +92,7 @@ Deno.test("dashboard projects numeric/default rows and removes private fields fr
     gross_value: "10.125",
   }]);
   s.client.rows("stock_market_events", [{
-    id: "news",
+    id: firstEventId,
     shock_id: "shock",
     scope: "global",
     headline: "Headline",
@@ -94,9 +100,9 @@ Deno.test("dashboard projects numeric/default rows and removes private fields fr
     created_tick: "7.9",
     expires_tick: null,
     created_at: "now",
-    visibility: "private",
+    visibility: "public",
   }, {
-    id: "news2",
+    id: secondEventId,
     shock_id: "shock2",
     scope: "sector",
     target_key: "energy",
@@ -109,7 +115,7 @@ Deno.test("dashboard projects numeric/default rows and removes private fields fr
     expires_tick: "9.9",
     created_at: "then",
   }]);
-  const result = await s.read();
+  const result = await s.read({ ...input, gameSessionId });
   ok(
     result.me.store.listings[0] === item,
     "Private listings retain authoritative objects",
@@ -181,8 +187,7 @@ Deno.test("dashboard projects numeric/default rows and removes private fields fr
     createdAt: "now",
   });
   equal(result.public.market.news, [{
-    id: "news",
-    shockId: "shock",
+    id: await marketBulletinReference(gameSessionId, firstEventId),
     category: "sector",
     sentiment: "neutral",
     source: "runner",
@@ -194,8 +199,7 @@ Deno.test("dashboard projects numeric/default rows and removes private fields fr
     expiresTick: null,
     createdAt: "now",
   }, {
-    id: "news2",
-    shockId: "shock2",
+    id: await marketBulletinReference(gameSessionId, secondEventId),
     category: "custom",
     sentiment: "positive",
     source: "teacher",

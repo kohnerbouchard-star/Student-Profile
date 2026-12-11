@@ -9,6 +9,7 @@ import {
   storyCashEntry,
   storyFxEffect,
   storyLocationEffect,
+  storyMarketBulletin,
   storyRouteEffect,
 } from "./PlayerStoryChroniclePresentation.js";
 
@@ -90,6 +91,17 @@ const HISTORY_COPY = {
       staleEmpty: "Class location effects could not refresh. The last check found no recorded effects.",
     },
   },
+  bulletins: {
+    title: "Market bulletins", show: "Show Market bulletins", hide: "Hide Market bulletins",
+    older: "Load older bulletins", loading: "Loading Market bulletins…", retry: "Retry Market bulletins",
+    empty: "No public Market bulletins to show for this delivery.", list: "Posted class Market bulletins",
+    render: storyMarketBulletin, loadError: "Market bulletins couldn’t load.",
+    refresh: {
+      label: "Refresh Market bulletins", retry: "Retry bulletin refresh",
+      stale: "Market bulletins couldn’t refresh. Showing the last loaded bulletins.",
+      staleEmpty: "Market bulletins couldn’t refresh. The last read found no public bulletins.",
+    },
+  },
 };
 
 function recordedDate(value) {
@@ -166,7 +178,7 @@ function linkedStoryChoice(entry) {
 function storyDelivery(delivery, context) {
   const heading = createElement("h4", { text: safeText(delivery.title) || "Story delivery", attrs: { tabindex: "-1" } });
   const summary = safeText(delivery.summary);
-  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes", "fx", "locations"].map((section) =>
+  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes", "fx", "locations", "bulletins"].map((section) =>
     createHistorySection({ ...context, delivery: delivery.deliveryId }, section)) : [];
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",

@@ -1,4 +1,5 @@
 import { COUNTRY_PROFILE_SELECT, readVisibleCountryReference } from "./supabaseCountryReferenceReads.ts";
+import { marketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 import {
   type PlayerWorldCountryCollectionRecord,
   type PlayerWorldCountryDetailRecord,
@@ -9,6 +10,7 @@ import {
   type PlayerWorldNewsRecord,
   type PlayerWorldReadRepository,
   type PlayerWorldReadScope,
+  PlayerWorldReadError,
   PlayerWorldReadPersistenceError,
 } from "../contracts/playerWorldReadContracts.ts";
 
@@ -37,6 +39,7 @@ interface QueryBuilder {
 
 interface PlayerWorldReadClient {
   from(tableName: string): QueryBuilder;
+  rpc(functionName: string, args: Readonly<Record<string, unknown>>): PromiseLike<QueryResponse<unknown>>;
 }
 
 const MAX_COUNTRIES = 50;
@@ -61,8 +64,8 @@ const SNAPSHOT_RELATION = "latest_snapshot";
 const ASSIGNMENT_SELECT = "game_session_id,player_id,country_profile_id,status,assigned_at";
 
 const NEWS_SELECT = [
+  "id",
   "game_session_id",
-  "shock_id",
   "category",
   "sentiment",
   "source",
@@ -135,6 +138,10 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
     readonly category: string | null;
     readonly cursor: PlayerWorldNewsCursor | null;
   }): Promise<PlayerWorldNewsCollectionRecord> {
+    const anchor = input.cursor && {
+      createdTick: input.cursor.createdTick,
+      shockId: await this.resolveNewsAnchor(input.gameId, input.cursor),
+    };
     let query = this.client
       .from("stock_market_events")
       .select(NEWS_SELECT)
@@ -143,9 +150,12 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
       .eq("is_active", true);
 
     if (input.category) query = query.eq("category", input.category);
-    if (input.cursor) {
+    if (anchor) {
+      const { createdTick, shockId } = anchor;
+      // Keep the stored key literal inside PostgREST's nested logic filter.
+      const escapedShockId = shockId.replace(/["\\]/gu, "\\$&");
       query = query.or(
-        `created_tick.lt.${input.cursor.createdTick},and(created_tick.eq.${input.cursor.createdTick},shock_id.lt.${input.cursor.publicId})`,
+        `created_tick.lt.${createdTick},and(created_tick.eq.${createdTick},shock_id.lt."${escapedShockId}")`,
       );
     }
 
@@ -157,8 +167,22 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
 
     return {
       gameId: input.gameId,
-      news: ((response.data ?? []) as readonly Record<string, unknown>[]).map(toNewsRecord),
+      news: await Promise.all((response.data ?? []).map(toNewsRecord)),
     };
+  }
+
+  private async resolveNewsAnchor(gameId: string, cursor: PlayerWorldNewsCursor): Promise<string> {
+    if (cursor.version === 1) return cursor.shockId;
+
+    const result = await this.client.rpc("read_public_market_bulletin_cursor_v1", {
+      p_game_session_id: gameId,
+      p_bulletin_ref: cursor.bulletinRef,
+      p_created_tick: cursor.createdTick,
+    });
+    if (result.error) throw mapPersistenceError(result.error);
+    if (result.data === null) throw new PlayerWorldReadError("invalid_player_world_request", "cursor is invalid.", 400, false);
+    if (typeof result.data !== "string" || !result.data.trim()) throw readFailed();
+    return result.data;
   }
 
   private async readCountriesWithLatestSnapshot(
@@ -292,11 +316,14 @@ function toSnapshotRecord(row: Record<string, unknown>): PlayerWorldEconomicSnap
   };
 }
 
-function toNewsRecord(row: Record<string, unknown>): PlayerWorldNewsRecord {
+async function toNewsRecord(row: Record<string, unknown>): Promise<PlayerWorldNewsRecord> {
   const metadata = isRecord(row.metadata) ? row.metadata : {};
+  const gameId = requireUuid(row.game_session_id);
+  if (typeof row.id !== "string") throw readFailed();
+  const publicId = await marketBulletinReference(gameId, row.id).catch(() => { throw readFailed(); });
   return {
-    gameId: requireUuid(row.game_session_id),
-    publicId: requirePublicId(row.shock_id),
+    gameId,
+    publicId,
     category: requireText(row.category),
     sentiment: requireText(row.sentiment),
     source: requireText(row.source),
@@ -356,12 +383,6 @@ function requireCountryCode(value: unknown): string {
 function requireCurrencyCode(value: unknown): string {
   const text = requireText(value).toUpperCase();
   if (!/^[A-Z]{3,8}$/.test(text)) throw readFailed();
-  return text;
-}
-
-function requirePublicId(value: unknown): string {
-  const text = requireText(value);
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(text)) throw readFailed();
   return text;
 }
 

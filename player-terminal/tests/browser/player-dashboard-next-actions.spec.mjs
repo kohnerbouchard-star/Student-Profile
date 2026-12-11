@@ -5,8 +5,8 @@ const GAME = { name: "Dashboard action fixture class", status: "active" };
 const PLAYER = { playerIdentifier: "CARD-42", displayName: "Dashboard fixture student", currencyCode: "ECO", status: "active" };
 const EXPIRES = "2099-08-28T03:00:00.000Z";
 const DATE = "2026-12-10T04:45:12.000Z";
-const NEWS_ID = "fixture-classroom-supply-news";
-const OTHER_NEWS = "fixture-other-news";
+const NEWS_ID = `mnb_${"a".repeat(64)}`;
+const OTHER_NEWS = `mnb_${"b".repeat(64)}`;
 const HEADLINE = "International classroom supply planning and production exchange · 교실 국제 보급 계획과 생산 소식";
 const CONTRACT = "Classroom production report and market review · 교실 생산 보고서와 시장 검토";
 const END = "최종 점검 · Closing review complete.";
@@ -78,7 +78,7 @@ async function mountDashboard(page, baseURL, { newsAvailable = true } = {}) {
   return requests;
 }
 
-test("compact Dashboard next actions keep their text and open the referenced World signal", async ({ page, baseURL }, testInfo) => {
+test("compact Dashboard next actions keep their text and open the referenced World signal", async ({ page, baseURL, browserName }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
   const viewport = mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 };
   await page.setViewportSize(viewport);
@@ -148,7 +148,7 @@ test("compact Dashboard next actions keep their text and open the referenced Wor
   if (mobile) await news.tap();
   else {
     await contract.focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
     await expect(news).toBeFocused();
     await page.keyboard.press("Enter");
   }
@@ -163,7 +163,7 @@ test("compact Dashboard next actions keep their text and open the referenced Wor
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
 
-test("compact Dashboard distinguishes unavailable News without blocking other next actions", async ({ page, baseURL }, testInfo) => {
+test("compact Dashboard distinguishes unavailable News without blocking other next actions", async ({ page, baseURL, browserName }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
   await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const requests = await mountDashboard(page, baseURL, { newsAvailable: false });
@@ -183,7 +183,7 @@ test("compact Dashboard distinguishes unavailable News without blocking other ne
     await page.touchscreen.tap(x + width / 2, y + height / 2);
   } else {
     await contract.focus();
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
     await expect(messages).toBeFocused();
   }
   await expect(page).toHaveURL(/#dashboard$/);

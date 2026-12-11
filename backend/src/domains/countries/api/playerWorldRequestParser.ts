@@ -1,14 +1,16 @@
 import {
   PlayerWorldReadError,
   type PlayerWorldNewsCursor,
+  type PlayerWorldNewsCursorV2,
   type PlayerWorldParsedRequest,
   type PlayerWorldRoute,
 } from "../contracts/playerWorldReadContracts.ts";
+import { isMarketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 
 const DEFAULT_NEWS_LIMIT = 25;
 export const MAX_PLAYER_WORLD_NEWS_LIMIT = 50;
 const COUNTRY_CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,31}$/;
-const PUBLIC_NEWS_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const V1_SHOCK_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const GAME_QUERY_FIELDS = ["gameSessionId", "game_session_id", "gameId", "game_id"] as const;
 const GAME_HEADERS = ["x-econovaria-game-session-id", "x-econovaria-game-id"] as const;
 const NEWS_QUERY_FIELDS = new Set(["limit", "category", "cursor"]);
@@ -61,27 +63,33 @@ export function parsePlayerWorldReadRequest(
   };
 }
 
-export function encodePlayerWorldNewsCursor(cursor: PlayerWorldNewsCursor): string {
-  return `v1.${cursor.createdTick}.${encodeURIComponent(cursor.publicId)}`;
+export function encodePlayerWorldNewsCursor(cursor: PlayerWorldNewsCursorV2): string {
+  return `v2.${cursor.createdTick}.${cursor.bulletinRef}`;
 }
 
 export function decodePlayerWorldNewsCursor(value: string): PlayerWorldNewsCursor {
-  const match = /^v1\.(\d+)\.(.+)$/.exec(value.trim());
+  const match = /^v([12])\.(\d+)\.(.+)$/u.exec(value.trim());
   if (!match) throw invalidRequest("cursor is invalid.");
 
-  const createdTick = Number(match[1]);
-  let publicId = "";
+  const [, version, tick, reference] = match;
+  const createdTick = Number(tick);
+  if (!Number.isSafeInteger(createdTick) || createdTick < 0) throw invalidRequest("cursor is invalid.");
+  if (version === "2") {
+    if (!isMarketBulletinReference(reference)) throw invalidRequest("cursor is invalid.");
+    const cursor = { version: 2, createdTick, bulletinRef: reference } as const;
+    if (encodePlayerWorldNewsCursor(cursor) !== value) throw invalidRequest("cursor is invalid.");
+    return cursor;
+  }
+
+  let shockId: string;
   try {
-    publicId = decodeURIComponent(match[2] ?? "");
+    shockId = decodeURIComponent(reference ?? "");
   } catch {
     throw invalidRequest("cursor is invalid.");
   }
 
-  if (!Number.isSafeInteger(createdTick) || createdTick < 0 || !PUBLIC_NEWS_ID_PATTERN.test(publicId)) {
-    throw invalidRequest("cursor is invalid.");
-  }
-
-  return { createdTick, publicId };
+  if (!V1_SHOCK_ID_PATTERN.test(shockId) || shockId !== shockId.trim()) throw invalidRequest("cursor is invalid.");
+  return { version: 1, createdTick, shockId };
 }
 
 function rejectClientGameSelection(searchParams: URLSearchParams, headers: Headers): void {

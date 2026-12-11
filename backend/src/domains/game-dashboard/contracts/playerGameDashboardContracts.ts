@@ -105,7 +105,6 @@ export interface PlayerGameDashboardInventoryItemDto {
 
 export interface PlayerGameDashboardMarketNewsDto {
   readonly id: string;
-  readonly shockId: string;
   readonly category: string;
   readonly sentiment: "positive" | "negative" | "neutral" | "mixed" | string;
   readonly source: "runner" | "staff" | "admin" | "system" | string;

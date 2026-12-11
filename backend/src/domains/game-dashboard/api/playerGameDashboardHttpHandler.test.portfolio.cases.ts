@@ -1,4 +1,5 @@
 import { handlePlayerGameDashboardRequest } from "./playerGameDashboardHttpHandler.ts";
+import { marketBulletinReference } from "../../../shared/marketBulletinReference.ts";
 import {
   GAME_SESSION_ID,
   INVENTORY_ID,
@@ -253,10 +254,20 @@ Deno.test("player dashboard includes same-player stock history across sessions a
     ],
   );
   assertEquals(
-    body.public.market.news.map((news: { readonly id: string }) => news.id),
-    [
-      MARKET_EVENT_ID,
-    ],
+    body.public.market.news,
+    [{
+      id: await marketBulletinReference(GAME_SESSION_ID, MARKET_EVENT_ID),
+      category: "sector",
+      sentiment: "neutral",
+      source: "runner",
+      scope: "ticker",
+      targetKey: "AURA",
+      headline: "Aurora wins a launch contract",
+      explanation: "A game-public market event.",
+      createdTick: 7,
+      expiresTick: 12,
+      createdAt: "2026-06-24T00:05:00.000Z",
+    }],
   );
   assertEquals(body.public.contracts, []);
   assertEquals(body.public.storeListings, [{

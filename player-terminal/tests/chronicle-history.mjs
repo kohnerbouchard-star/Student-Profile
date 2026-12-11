@@ -263,3 +263,40 @@ test("class location effect history keeps its own scoped GET and retains the exa
     assert.equal(page([{ ...closed, appliedAvailability }]).locations[0].appliedAvailability, appliedAvailability);
   }
 });
+
+test("Market bulletins carry an exact public reference, scoped continuation and published wording", () => {
+  const bulletin = {
+    receiptId: `mnb_${"a".repeat(64)}`, headline: "Supply outlook · 교실 소식",
+    explanation: "The class exchanged its first supply estimates.\nConfirmed in the morning bulletin.", postedAt: instant,
+  };
+  const cursor = Buffer.from(JSON.stringify([bulletin.postedAt, bulletin.receiptId, delivery.deliveryId])).toString("base64url");
+  assert.equal(cursor.length, 188);
+  const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle", payload: {
+    section: "bulletins", delivery: delivery.deliveryId, cursor, limit: 12, filter: "required", playerId: "ignored",
+  } });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=bulletins&delivery=${delivery.deliveryId}&limit=12&cursor=${cursor}`);
+  assert.equal(route.payload, undefined);
+  assert.throws(() => resolvePlayerBackendRequest({ endpointKey: "storyChronicle", payload: { section: "bulletins" } }),
+    { message: "delivery is required for storyChronicle." });
+
+  const read = (bulletins, nextCursor = null) => normalizeApiResponse("storyChronicle",
+    { ok: true, bulletins, nextCursor }, { intent: { section: "bulletins", delivery: delivery.deliveryId } });
+  const next = { ...bulletin, receiptId: `mnb_${"b".repeat(64)}`, postedAt: "2026-12-11T00:25:34.123455Z" };
+  const internalId = "00000000-0000-4000-8000-000000000701";
+  const first = read([{ ...bulletin, shockId: internalId, sourceClaim: "unprojected" }], cursor);
+  assert.deepEqual(first, { bulletins: [bulletin], nextCursor: cursor });
+  assert.deepEqual(appendChroniclePage(first, read([bulletin, next])).bulletins, [bulletin, next]);
+  assert.throws(() => appendChroniclePage(first, read([next], cursor)), { code: "INVALID_RESPONSE" });
+  assert.throws(() => appendChroniclePage(first, deliveryPage([delivery])), { code: "INVALID_RESPONSE" });
+  assert.throws(() => read([bulletin, bulletin]), { code: "INVALID_RESPONSE" });
+  assert.throws(() => read([bulletin], "u".repeat(193)), { code: "INVALID_RESPONSE" });
+  assert.throws(() => read([], cursor), { code: "INVALID_RESPONSE" });
+  for (const changes of [
+    { receiptId: internalId }, { receiptId: "mnb_malformed" }, { receiptId: `mnb_${"A".repeat(64)}` },
+    { headline: "" }, { headline: `Private reference ${internalId}` }, { explanation: internalId },
+    { postedAt: "2026-12-11T00:25:34.123Z" }, { postedAt: "2026-02-30T00:25:34.123456Z" },
+  ]) {
+    assert.throws(() => read([{ ...bulletin, ...changes }]), { code: "INVALID_RESPONSE" });
+  }
+});

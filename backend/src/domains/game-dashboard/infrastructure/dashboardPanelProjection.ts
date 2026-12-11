@@ -1,8 +1,8 @@
 // Pure assembly of already-read Dashboard panels; no persistence or request ownership.
 import { balanceTotalForCurrency, round, summarizePortfolio, toCashDto, toHoldingDto, type AccountBalanceRow, type StockHoldingRow } from "./dashboardFinancialProjection.ts";
-import { toInventoryDto, toLeaderboard, toMarketNewsDto, toPublicPlayerDto, toPublicStoreListingDto, toPurchaseHistoryDto } from "./dashboardReadProjection.ts";
-import type { CountryInfo, GameSessionRow, PlayerRow, InventoryHoldingRow, StorePurchaseRow, StockMarketEventRow } from "./dashboardReadRows.ts";
-import type { PlayerGameDashboardReadInput, PlayerGameDashboardSnapshot } from "../contracts/playerGameDashboardContracts.ts";
+import { toInventoryDto, toLeaderboard, toPublicPlayerDto, toPublicStoreListingDto, toPurchaseHistoryDto } from "./dashboardReadProjection.ts";
+import type { CountryInfo, GameSessionRow, PlayerRow, InventoryHoldingRow, StorePurchaseRow } from "./dashboardReadRows.ts";
+import type { PlayerGameDashboardMarketNewsDto, PlayerGameDashboardReadInput, PlayerGameDashboardSnapshot } from "../contracts/playerGameDashboardContracts.ts";
 import type { StockMarketBoardStockDto, StockMarketPlayerOrderDto, StockMarketPlayerTradeDto } from "../../stocks/index.ts";
 import type { PlayerContractsReadQuery } from "../../contracts/index.ts";
 
@@ -21,7 +21,7 @@ interface DashboardPanelInputs {
   readonly storeListings: PlayerGameDashboardSnapshot["me"]["store"]["listings"];
   readonly inventory: readonly InventoryHoldingRow[];
   readonly purchases: readonly StorePurchaseRow[];
-  readonly marketNews: readonly StockMarketEventRow[];
+  readonly marketNews: readonly PlayerGameDashboardMarketNewsDto[];
   readonly playerContracts: Awaited<ReturnType<PlayerContractsReadQuery["read"]>>;
 }
 
@@ -138,7 +138,7 @@ export function projectDashboardPanels({ input, gameSession, marketOpen, publicM
         ),
         market: {
           stocks: publicMarket.stocks,
-          news: marketNews.map(toMarketNewsDto),
+          news: marketNews,
         },
         contracts: playerContracts.available,
         storeListings: storeListings.map(toPublicStoreListingDto),

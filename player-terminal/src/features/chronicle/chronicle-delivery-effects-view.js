@@ -22,6 +22,12 @@ function renderCashReceipt(receipt) {
   return `<strong>${escapeHtml(`${amount} ${receipt.currencyCode}`)}</strong>${renderExactTime(receipt.postedAt)}`;
 }
 
+function renderMarketBulletin({ headline, explanation, postedAt }) {
+  return `<h4>${escapeHtml(headline)}</h4>
+    <p class="player-terminal-chronicle-outcome">Posted ${renderExactTime(postedAt)}</p>
+    <p class="player-terminal-chronicle-bulletin-copy">${escapeHtml(explanation)}</p>`;
+}
+
 function multiplier(basisPoints) {
   return `×${(basisPoints / 10000).toFixed(4).replace(/\.?0+$/u, "")}`;
 }
@@ -114,6 +120,15 @@ export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
     moreUnavailable: "More class FX fixing effects could not be loaded.",
     moreLoaded: "More class FX fixing effects loaded.", end: "All class FX fixing effects are shown.",
     renderReceipt: renderFxReceipt,
+  },
+  bulletins: {
+    summary: "Market bulletins", list: "Posted Market bulletins", action: "Market bulletins",
+    loading: "Loading Market bulletins…",
+    empty: "No public Market bulletins to show for this delivery.",
+    unavailable: "Market bulletins couldn’t load.",
+    moreUnavailable: "Older Market bulletins couldn’t load.",
+    moreLoaded: "Older Market bulletins loaded.", end: "All Market bulletins are shown.",
+    renderReceipt: renderMarketBulletin,
   },
 });
 
