@@ -9,6 +9,7 @@ const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/u;
 const CASH_RECEIPT = /^schc_[0-9a-f]{32}$/u;
 const ROUTE_RECEIPT = /^wrc_[0-9a-f]{32}$/u;
+const LOCATION_RECEIPT = /^wlc_[0-9a-f]{32}$/u;
 const FX_RECEIPT = /^fxs_[0-9a-f]{32}$/u;
 const FX_FIXING = /^fxf_[0-9a-f]{32}$/u;
 const ROUTE_ID = /^rte_[a-z0-9_]+$/u;
@@ -24,6 +25,7 @@ const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
 const ROUTE_STATUSES = new Set(["open", "restricted", "closed"]);
 const ROUTE_REASONS = new Set(["normal", "shortage", "meridian_disruption", "war", "recovery"]);
+const LOCATION_AVAILABILITY = new Set(["normal", "shortage", "conflict", "closed"]);
 const EFFECT_STATES = new Set(["current", "superseded", "unknown"]);
 
 function invalidChroniclePage() {
@@ -115,6 +117,19 @@ function normalizedRouteReceipt(raw) {
   };
 }
 
+function normalizedLocationReceipt(raw) {
+  const { receiptId, locationId, locationName, appliedAvailability, appliedAt, effectState } = raw ?? {};
+  if (typeof receiptId !== "string" || !LOCATION_RECEIPT.test(receiptId) ||
+    typeof locationId !== "string" || !LOCATION_ID.test(locationId) ||
+    (locationName !== null && typeof locationName !== "string") ||
+    !LOCATION_AVAILABILITY.has(appliedAvailability) || !EFFECT_STATES.has(effectState) || !exactRecordInstant(appliedAt)) {
+    throw invalidChroniclePage();
+  }
+  const name = publicText(locationName, 180);
+  return { receiptId, locationId, locationName: name && !LOCATION_ID.test(name.toLowerCase()) ? name : null,
+    appliedAvailability, appliedAt, effectState };
+}
+
 function normalizedLinkedChoice(raw) {
   const { contractKey, state, deadlineAt, expiresAt } = raw ?? {};
   const title = publicText(raw?.title);
@@ -163,6 +178,7 @@ const CHRONICLE_ROWS = Object.freeze({
   deliveries: { normalize: normalizedDelivery, identify: ({ deliveryId }) => deliveryId },
   cash: { normalize: normalizedCashReceipt, identify: receiptIdentity },
   routes: { normalize: normalizedRouteReceipt, identify: receiptIdentity },
+  locations: { normalize: normalizedLocationReceipt, identify: receiptIdentity },
   linked: { normalize: normalizedLinkedChoice, identify: ({ storyContractRef }) => storyContractRef },
   fx: { normalize: normalizedFxReceipt, identify: receiptIdentity },
 });

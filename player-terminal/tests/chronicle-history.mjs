@@ -225,3 +225,41 @@ test("Story FX fixing history retains exact times, scope-safe fields and receipt
     assert.throws(() => page([{ ...included, ...changes }]), { code: "INVALID_RESPONSE" });
   }
 });
+
+test("class location effect history keeps its own scoped GET and retains the exact recorded availability", () => {
+  const request = (payload) => resolvePlayerBackendRequest({ endpointKey: "storyChronicle", payload });
+  const route = request({ section: "locations", delivery: delivery.deliveryId, limit: 12, cursor: "older_locations",
+    filter: "required", playerId: "ignored", gameSessionId: "ignored" });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=locations&delivery=${delivery.deliveryId}&limit=12&cursor=older_locations`);
+  assert.equal(route.payload, undefined);
+  assert.throws(() => request({ section: "locations" }), { message: "delivery is required for storyChronicle." });
+  assert.throws(() => request({ section: "locations", delivery: "ndl_malformed" }), { message: "delivery is invalid for storyChronicle." });
+
+  const page = (locations, nextCursor = null) => normalizeApiResponse("storyChronicle", { ok: true, locations, nextCursor },
+    { intent: { section: "locations", delivery: delivery.deliveryId } });
+  const closed = { receiptId: `wlc_${"a".repeat(32)}`, locationId: "loc_northreach_pier", locationName: "Northreach Pier",
+    appliedAvailability: "closed", appliedAt: instant, effectState: "current" };
+  const superseded = { ...closed, effectState: "superseded" };
+  const earlier = { ...closed, receiptId: `wlc_${"b".repeat(32)}`, locationName: null, appliedAvailability: "shortage",
+    appliedAt: "2026-12-11T00:25:34.123455Z", effectState: "unknown" };
+  assert.deepEqual(page([{ ...closed, currentAvailability: "normal", travelEligible: false, internalLocationId: "unprojected" }]).locations, [closed]);
+  assert.deepEqual(page([superseded]).locations, [superseded]);
+  const initial = page([superseded], "older_locations");
+  assert.deepEqual(appendChroniclePage(initial, page([earlier, superseded])).locations, [superseded, earlier]);
+  assert.throws(() => appendChroniclePage(initial, page([earlier], "older_locations")), { code: "INVALID_RESPONSE" });
+  assert.throws(() => appendChroniclePage(initial, deliveryPage([delivery])), { code: "INVALID_RESPONSE" });
+  assert.throws(() => page([closed, superseded]), { code: "INVALID_RESPONSE" });
+  for (const changes of [
+    { receiptId: "wrc_wrong_owner" }, { locationId: "unknown" }, { locationName: 61 }, { appliedAvailability: "restricted" },
+    { appliedAt: "2026-12-11T00:25:34.123Z" }, { appliedAt: "2026-02-30T00:25:34.123456Z" }, { effectState: "scheduled" },
+  ]) {
+    assert.throws(() => page([{ ...closed, ...changes }]), { code: "INVALID_RESPONSE" });
+  }
+  for (const locationName of [null, " ", "loc_northreach_pier", " LOC_ANOTHER_PIER ", "4750d739-442d-4fd6-a10b-e25d92e30754", "long".repeat(46)]) {
+    assert.equal(page([{ ...closed, locationName }]).locations[0].locationName, null);
+  }
+  for (const appliedAvailability of ["normal", "conflict"]) {
+    assert.equal(page([{ ...closed, appliedAvailability }]).locations[0].appliedAvailability, appliedAvailability);
+  }
+});

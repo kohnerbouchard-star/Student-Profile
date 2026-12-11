@@ -11,7 +11,7 @@ const REVIEW_STATE = new Map([
   ["approved", "Approved"],
   ["rejected", "Rejected"],
 ]);
-const ROUTE_EFFECT_STATE = new Map([
+const WORLD_EFFECT_STATE = new Map([
   ["current", "Still in effect at last check"],
   ["superseded", "Superseded at last check"],
 ]);
@@ -26,6 +26,12 @@ const ROUTE_REASON = new Map([
   ["meridian_disruption", "Meridian disruption"],
   ["war", "War"],
   ["recovery", "Recovery"],
+]);
+const LOCATION_AVAILABILITY = new Map([
+  ["normal", "Normal"],
+  ["shortage", "Shortage"],
+  ["conflict", "Conflict"],
+  ["closed", "Closed"],
 ]);
 const ROUTE_PERCENT = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 const HISTORY_COPY = {
@@ -87,6 +93,17 @@ const HISTORY_COPY = {
       label: "Refresh FX effects", retry: "Retry FX refresh",
       stale: "Class FX effects could not refresh. Showing the last successful check.",
       staleEmpty: "Class FX effects could not refresh. The last check found no recorded effects.",
+    },
+  },
+  locations: {
+    title: "Class location effects", show: "Show class location effects", hide: "Hide class location effects",
+    older: "Load older location effects", loading: "Loading class location effects…", retry: "Retry location effects",
+    empty: "No class location effects were recorded for this delivery.", list: "Recorded class location effects",
+    render: storyLocationEffect, loadError: "Class location effects could not load.",
+    refresh: {
+      label: "Refresh location effects", retry: "Retry location refresh",
+      stale: "Class location effects could not refresh. Status reflects the last successful check.",
+      staleEmpty: "Class location effects could not refresh. The last check found no recorded effects.",
     },
   },
 };
@@ -178,7 +195,7 @@ function deliveryTime(label, value) {
 function storyDelivery(delivery, context) {
   const heading = createElement("h4", { text: safeText(delivery.title) || "Story delivery", attrs: { tabindex: "-1" } });
   const summary = safeText(delivery.summary);
-  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes", "fx"].map((section) =>
+  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes", "fx", "locations"].map((section) =>
     createHistorySection({ ...context, delivery: delivery.deliveryId }, section)) : [];
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",
@@ -240,7 +257,7 @@ function storyRouteEffect(entry) {
       children: [
         heading,
         createElement("p", { children: [createElement("strong", {
-          text: ROUTE_EFFECT_STATE.get(entry.effectState) || "Current state unavailable",
+          text: WORLD_EFFECT_STATE.get(entry.effectState) || "Current state unavailable",
         })] }),
         createElement("p", { text: appliedStatus
           ? `${appliedStatus}${reason ? ` · ${reason}` : ""}` : "Applied status unavailable" }),
@@ -271,6 +288,27 @@ function storyFxEffect(entry) {
         fixing ? deliveryTime("Fixing effective", fixing.effectiveAt) : null,
         deliveryTime("Authorized", entry.authorizedAt),
         deliveryTime("Eligible from", entry.eligibleAt),
+      ],
+    }),
+  };
+}
+
+function storyLocationEffect(entry) {
+  const heading = createElement("h5", {
+    text: safeText(entry.locationName) || "Location name unavailable",
+    attrs: { tabindex: "-1" },
+  });
+  return {
+    heading,
+    element: createElement("li", {
+      className: "admin-player-chronicle__entry",
+      children: [
+        heading,
+        createElement("p", { children: [createElement("strong", {
+          text: WORLD_EFFECT_STATE.get(entry.effectState) || "Current state unavailable",
+        })] }),
+        createElement("p", { text: `Recorded availability · ${LOCATION_AVAILABILITY.get(entry.appliedAvailability)}` }),
+        deliveryTime("Applied", entry.appliedAt),
       ],
     }),
   };

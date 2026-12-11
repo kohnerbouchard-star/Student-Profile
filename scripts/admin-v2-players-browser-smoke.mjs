@@ -1525,9 +1525,143 @@ async function verifyStoryFxEffects(browser, fixture) {
   return results;
 }
 
+const LOCATION_EFFECT = {
+  receiptId: `wlc_${"1".repeat(32)}`,
+  locationId: "loc_meridian_supply_exchange_1",
+  locationName: "Meridian Maritime Supply Exchange and Regional Distribution Centre · 메리디언 해양 공급 거래소 및 국제 공동 물류 센터",
+  appliedAvailability: "shortage", appliedAt: "2026-12-10T08:02:03.000009Z", effectState: "current",
+};
+const LOCATION_OLDER = {
+  receiptId: `wlc_${"2".repeat(32)}`,
+  locationId: "loc_meridian_crossing_1",
+  locationName: "Meridian Port Crossing and Coastal Market · 메리디언 항만 국경 교차로와 해안 시장",
+  appliedAvailability: "conflict", appliedAt: "2026-12-10T08:02:03.000008Z", effectState: "unknown",
+};
+const LOCATION_UNNAMED = {
+  receiptId: `wlc_${"3".repeat(32)}`, locationId: "loc_meridian_junction_1", locationName: null,
+  appliedAvailability: "closed", appliedAt: "2026-12-10T08:02:03.000007Z", effectState: "superseded",
+};
+const locationEffectsPage = (locations, nextCursor = null) => envelope({ ok: true, locations, nextCursor });
+
+async function verifyStoryLocationEffects(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const reads = [];
+    let primaryReads = 0;
+    let emptyReads = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY, ACKNOWLEDGED_DELIVERY]));
+        assert.equal(scope.section, "locations");
+        reads.push(scope);
+        if (scope.delivery === ACKNOWLEDGED_DELIVERY.deliveryId) {
+          return ++emptyReads === 1 ? json(route, 200, locationEffectsPage([])) : json(route, 503, failed());
+        }
+        assert.equal(scope.delivery, OUTSTANDING_DELIVERY.deliveryId);
+        if (scope.cursor) {
+          assert.equal(scope.cursor, "older-locations");
+          return json(route, 200, locationEffectsPage([LOCATION_OLDER, LOCATION_UNNAMED]));
+        }
+        primaryReads += 1;
+        if ([1, 3].includes(primaryReads)) return json(route, 503, failed());
+        const effectState = primaryReads === 2 ? "current" : "superseded";
+        return json(route, 200, locationEffectsPage([{ ...LOCATION_EFFECT, effectState }], "older-locations"));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history } = await openStoryHistory(run);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      const detail = deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, "Class location effects");
+      const show = detail.getByRole("button", { name: "Show class location effects", exact: true });
+      assert.equal(await show.getAttribute("aria-expanded"), "false");
+      assert.equal(reads.length, 0);
+      await show.press("Enter");
+      await detail.getByRole("alert").getByText(/Class location effects could not load/).waitFor();
+      const empty = "No class location effects were recorded for this delivery.";
+      assert.equal(await detail.getByText(empty, { exact: true }).count(), 0);
+      const retry = detail.getByRole("button", { name: "Retry location effects", exact: true });
+      await retry.press("Enter");
+      const firstHeading = detail.getByRole("heading", { name: LOCATION_EFFECT.locationName, exact: true });
+      await firstHeading.waitFor();
+      await assertVisibleFocus(firstHeading);
+      const firstEntry = firstHeading.locator("..");
+      await firstEntry.getByText("Still in effect at last check", { exact: true }).waitFor();
+      await firstEntry.getByText("Recorded availability · Shortage", { exact: true }).waitFor();
+      const applied = firstEntry.getByText("Applied 2026-12-10 08:02:03.000009 UTC", { exact: true });
+      assert.equal(await applied.locator("time").getAttribute("datetime"), LOCATION_EFFECT.appliedAt);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      await shot(page, `story-locations-recorded-${viewport.width}x${viewport.height}`);
+
+      const older = detail.getByRole("button", { name: "Load older location effects", exact: true });
+      await older.press("Enter");
+      const olderHeading = detail.getByRole("heading", { name: LOCATION_OLDER.locationName, exact: true });
+      await olderHeading.waitFor();
+      await assertVisibleFocus(olderHeading);
+      const olderEntry = olderHeading.locator("..");
+      await olderEntry.getByText("Current state unavailable", { exact: true }).waitFor();
+      await olderEntry.getByText("Recorded availability · Conflict", { exact: true }).waitFor();
+      const olderApplied = olderEntry.getByText("Applied 2026-12-10 08:02:03.000008 UTC", { exact: true });
+      assert.equal(await olderApplied.locator("time").getAttribute("datetime"), LOCATION_OLDER.appliedAt);
+      const unnamed = detail.getByRole("heading", { name: "Location name unavailable", exact: true }).locator("..");
+      await unnamed.getByText("Recorded availability · Closed", { exact: true }).waitFor();
+      assert.equal(await older.count(), 0);
+      await shot(page, `story-locations-history-${viewport.width}x${viewport.height}`);
+
+      await detail.getByRole("button", { name: "Refresh location effects", exact: true }).press("Enter");
+      await detail.getByRole("alert").getByText("Class location effects could not refresh. Status reflects the last successful check.", { exact: true }).waitFor();
+      await firstEntry.getByText("Still in effect at last check", { exact: true }).waitFor();
+      await olderHeading.waitFor();
+      const refreshRetry = detail.getByRole("button", { name: "Retry location refresh", exact: true });
+      await assertVisibleFocus(refreshRetry);
+      await refreshRetry.press("Enter");
+      await firstEntry.getByText("Superseded at last check", { exact: true }).waitFor();
+      await firstEntry.getByText("Recorded availability · Shortage", { exact: true }).waitFor();
+      await applied.waitFor();
+      assert.equal(await olderHeading.count(), 0);
+      await older.press("Enter");
+      await olderHeading.waitFor();
+      await detail.getByRole("button", { name: "Hide class location effects", exact: true }).press("Enter");
+      await show.press("Enter");
+      await firstEntry.getByText("Superseded at last check", { exact: true }).waitFor();
+      assert.equal(await olderHeading.count(), 0);
+      assert.doesNotMatch(await detail.innerHTML(), /\b(?:wlc|loc|ndl)_|travel|price|per player/iu);
+
+      const other = deliveryDetailFor(deliveries, ACKNOWLEDGED_DELIVERY, "Class location effects");
+      await other.getByRole("button", { name: "Show class location effects", exact: true }).press("Enter");
+      await other.getByText(empty, { exact: true }).waitFor();
+      await other.getByRole("button", { name: "Refresh location effects", exact: true }).press("Enter");
+      await other.getByRole("alert").getByText(/The last check found no recorded effects/).waitFor();
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      await history.getByRole("button", { name: "Show history", exact: true }).waitFor();
+      for (const section of ["Related Story choices", "Posted cash activity", "Class route effects", "Class FX effects"]) {
+        assert.equal(await deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, section).getByRole("button").count(), 1);
+      }
+      assert.deepEqual(reads, [
+        null, null, "older-locations", null, null, "older-locations", null, null, null,
+      ].map((cursor, index) => ({
+        gameId: GAME, playerRef: CHRONICLE_PLAYER, section: "locations",
+        delivery: (index < 7 ? OUTSTANDING_DELIVERY : ACKNOWLEDGED_DELIVERY).deliveryId, cursor,
+      })));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, locationReads: reads.length, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-location-scoped-history-and-current-state-recovery");
+  return results;
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -1551,9 +1685,13 @@ try {
   await verifyClassEffectRetirement(browser, fixture, {
     section: "fx", title: "Class FX effects", pageFor: fxEffectsPage, effect: FX_QUEUED,
   });
+  storyLocationEffects = await verifyStoryLocationEffects(browser, fixture);
+  await verifyClassEffectRetirement(browser, fixture, {
+    section: "locations", title: "Class location effects", pageFor: locationEffectsPage, effect: LOCATION_EFFECT,
+  });
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

@@ -6,6 +6,7 @@ const ROUTE_STATUSES = Object.freeze({ open: "Open", restricted: "Restricted", c
 const ROUTE_REASONS = Object.freeze({
   normal: "Normal conditions", shortage: "Shortage", meridian_disruption: "Meridian disruption", war: "War", recovery: "Recovery",
 });
+const LOCATION_AVAILABILITY = Object.freeze({ normal: "Normal", shortage: "Shortage", conflict: "Conflict", closed: "Closed" });
 const EFFECT_STATES = Object.freeze({
   current: ["Still in effect when checked", "cyan"],
   superseded: ["Superseded", "neutral"],
@@ -37,6 +38,13 @@ function renderRouteReceipt(receipt) {
       <div><dt>Duration multiplier</dt><dd>${multiplier(receipt.durationMultiplierBasisPoints)}</dd></div>
     </dl>
     <p class="player-terminal-chronicle-route-applied">Applied ${renderExactTime(receipt.appliedAt)}</p>`;
+}
+
+function renderLocationReceipt({ locationName, appliedAvailability, appliedAt, effectState }) {
+  return `<h4>${escapeHtml(locationName || "Unknown location")}</h4>
+    ${renderStatusPill(...EFFECT_STATES[effectState])}
+    <p class="player-terminal-chronicle-outcome">Recorded availability <strong>${LOCATION_AVAILABILITY[appliedAvailability]}</strong></p>
+    <p class="player-terminal-chronicle-outcome">Applied ${renderExactTime(appliedAt)}</p>`;
 }
 
 function renderLinkedChoice(row, { canOpenContracts, receiptElementId }) {
@@ -81,6 +89,15 @@ export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
     moreUnavailable: "More class route effects could not be loaded.",
     moreLoaded: "More class route effects loaded.", end: "All class route effects are shown.",
     renderReceipt: renderRouteReceipt,
+  },
+  locations: {
+    summary: "Class location effects", list: "Recorded class location effects", action: "location effects",
+    loading: "Loading class location effects…",
+    empty: "No class location effects are recorded for this delivery.",
+    unavailable: "Class location effects are unavailable.",
+    moreUnavailable: "More class location effects could not be loaded.",
+    moreLoaded: "More class location effects loaded.", end: "All class location effects are shown.",
+    renderReceipt: renderLocationReceipt,
   },
   linked: {
     summary: "Related Story choices", list: "Related Story choices", action: "related choices",

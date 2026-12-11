@@ -133,7 +133,7 @@ export class PreviewTransport {
 
     if (method === "GET") {
       if (endpointKey === "storyChronicle") {
-        const section = ["deliveries", "cash", "routes", "linked", "fx"].includes(payload?.section) ? payload.section : "choices";
+        const section = ["deliveries", "cash", "routes", "linked", "fx", "locations"].includes(payload?.section) ? payload.section : "choices";
         return { ok: true, [section]: [], nextCursor: null };
       }
       if (endpointKey === "bankingFxHistory") {

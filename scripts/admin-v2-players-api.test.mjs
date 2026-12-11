@@ -283,6 +283,45 @@ test("Story FX receipts page only within the opaque selected Player and delivery
   }
 });
 
+test("Story location receipts page only within the opaque selected Player and delivery", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const entry = {
+    receiptId: `wlc_${"c".repeat(32)}`, locationId: "loc_meridian_market_1",
+    locationName: "Meridian Market · 메리디언 시장", appliedAvailability: "shortage",
+    appliedAt: "2026-12-10T08:02:03.000007Z", effectState: "superseded",
+  };
+  const unnamed = { ...entry, receiptId: `wlc_${"d".repeat(32)}`, locationName: null, effectState: "unknown" };
+  const result = { ok: true, locations: [entry, unnamed], nextCursor: "older-locations" };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "locations", delivery, cursor: "older-locations" };
+  assert.deepEqual(await api.readPlayerStoryChronicle(scope), result);
+  for (const invalid of [{ playerRef: PLAYER_ID }, { delivery: undefined }, { delivery: PLAYER_ID }, { cursor: "next?limit=99" }, { filter: "required" }]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=locations&delivery=${delivery}&cursor=older-locations`,
+    "GET", undefined, false,
+  ]]);
+  for (const badRow of [
+    { ...entry, receiptId: PLAYER_ID },
+    { ...entry, locationId: PLAYER_ID },
+    { ...entry, locationName: 7 },
+    { ...entry, appliedAvailability: "restricted" },
+    { ...entry, appliedAt: "2026-12-10T08:02:03.000Z" },
+    { ...entry, effectState: "expired" },
+  ]) {
+    const badResponse = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: { ...result, locations: [badRow] } }) });
+    await assert.rejects(badResponse.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+  }
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

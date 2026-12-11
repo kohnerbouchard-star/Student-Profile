@@ -118,7 +118,7 @@ export function isExactStoryTimestamp(value) {
 }
 
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
-  const deliveryDetail = section === "cash" || section === "routes" || section === "linked" || section === "fx";
+  const deliveryDetail = ["cash", "routes", "linked", "fx", "locations"].includes(section);
   const bounded = section === "pending" || section === "linked";
   if (!readStoryHistoryRef(playerRef) || (cursor != null && (bounded || !isStoryHistoryCursor(cursor)))
     || (!deliveryDetail && !bounded && section !== "choices" && section !== "deliveries")
@@ -267,6 +267,15 @@ function isStoryFxReceipt(record) {
     && /^[A-Za-z_][A-Za-z0-9_+/-]{0,63}$/u.test(fixing.timeZone));
 }
 
+function isStoryLocationReceipt({ receiptId, locationId, locationName, appliedAvailability, appliedAt, effectState }) {
+  return typeof receiptId === "string" && receiptId.length === 36 && /^wlc_[0-9a-f]{32}$/u.test(receiptId)
+    && typeof locationId === "string" && /^loc_[a-z0-9_]+$/u.test(locationId) && locationId === locationId.trim()
+    && (locationName === null || typeof locationName === "string")
+    && ["normal", "shortage", "conflict", "closed"].includes(appliedAvailability)
+    && isExactStoryTimestamp(appliedAt)
+    && ["current", "superseded", "unknown"].includes(effectState);
+}
+
 function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
   const records = data?.[section];
@@ -275,6 +284,7 @@ function validatePlayerStoryChronicle(payload, response, section = "choices") {
     || records.some((record) => !isRecord(record))
     || (section === "linked" && records.some((record) => !isLinkedStoryChoice(record)))
     || (section === "fx" && records.some((record) => !isStoryFxReceipt(record)))
+    || (section === "locations" && records.some((record) => !isStoryLocationReceipt(record)))
     || (data.nextCursor !== null && (bounded || !isStoryHistoryCursor(data.nextCursor)))) {
     throw invalidResponse(response);
   }

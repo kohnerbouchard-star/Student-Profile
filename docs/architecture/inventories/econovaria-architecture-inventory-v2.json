@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1737,
+    "sourceFiles": 1739,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 89,
@@ -16,7 +16,7 @@
     "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
-    "oversizedSourceFiles": 0,
+    "oversizedSourceFiles": 1,
     "capabilityStrings": 148
   },
   "domains": [
@@ -407,7 +407,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 28,
+      "sourceFiles": 30,
       "publicBoundaryFiles": []
     }
   ],
@@ -2760,7 +2760,12 @@
         ]
       }
     ],
-    "oversizedFiles": [],
+    "oversizedFiles": [
+      {
+        "file": "admin/v2/src/routes/players/PlayerStoryChronicle.js",
+        "lines": 512
+      }
+    ],
     "capabilityStrings": [
       {
         "capability": "account.balance",

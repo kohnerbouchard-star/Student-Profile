@@ -19,6 +19,7 @@ const FX_RECEIPT = `fxs_${"a".repeat(32)}`;
 const FX_FIXING = `fxf_${"a".repeat(32)}`;
 const RECEIPT = `schc_${"c".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"c".repeat(32)}`;
+const LOCATION_RECEIPT = `wlc_${"c".repeat(32)}`;
 
 function admin(gameId = GAME, permissions: AdminPermission[] = ["players.manage", "contracts.manage"]) {
   return createAdminRequestApplicationContext({
@@ -32,6 +33,11 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_location_chronicle_v1") return Promise.resolve({ data: [{
+        receipt_id: LOCATION_RECEIPT, public_location_id: "loc_bay", location_name: "South Bay",
+        applied_availability: "conflict", applied_at: TIME, effect_state: "current",
+        internal_player: PLAYER, location_revision: 3, command_key: `story_location:${STAFF}:0`,
+      }], error: null });
       if (name === "read_story_fx_chronicle_v1") return Promise.resolve({ data: [{
         receipt_id: FX_RECEIPT, authorized_at: TIME, eligible_at: TIME, currency_codes: ["ELD"],
         fixing_ref: FX_FIXING, fixing_effective_at: TIME, fixing_local_date: "2026-12-10",
@@ -97,6 +103,34 @@ Deno.test("authorized Staff roster read uses an opaque class-bound reference and
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
     ["read_story_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
       p_before_decided_at: null, p_before_decision_key: null, p_before_version: null }]]);
+});
+
+Deno.test("Staff location history uses the authorized class roster and returns the recorded location outcome", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=locations&delivery=${DELIVERY}`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(new Request(`${url}&gameId=${GAME}`), service, admin(), GAME, ref)).status, 400);
+  equal(calls, []);
+  const foreign = fixture(null);
+  equal((await handleStaffStoryChronicle(request, foreign.service, admin(), GAME, ref)).status, 404);
+  equal(foreign.calls.map(([name]) => name), ["resolve_story_chronicle_player_v1"]);
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  match(response?.headers.get("cache-control") ?? "", /no-store/);
+  equal(await response?.json(), { data: { ok: true, locations: [{
+    receiptId: LOCATION_RECEIPT, locationId: "loc_bay", locationName: "South Bay",
+    appliedAvailability: "conflict", appliedAt: TIME, effectState: "current",
+  }], nextCursor: null } });
+  equal(calls, [
+    ["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_location_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+      p_limit: 13, p_before_applied_at: null, p_before_receipt_ref: null }],
+  ]);
 });
 
 Deno.test("Staff FX fixing receipt requires permission and an exact authorized roster scope", async () => {

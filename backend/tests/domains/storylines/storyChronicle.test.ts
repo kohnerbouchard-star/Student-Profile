@@ -22,6 +22,8 @@ const CASH_RECEIPT = `schc_${"a".repeat(32)}`;
 const OLDER_CASH_RECEIPT = `schc_${"b".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"a".repeat(32)}`;
 const OLDER_ROUTE_RECEIPT = `wrc_${"b".repeat(32)}`;
+const LOCATION_RECEIPT = `wlc_${"f".repeat(32)}`;
+const OLDER_LOCATION_RECEIPT = `wlc_${"e".repeat(32)}`;
 const FX_RECEIPT = `fxs_${"a".repeat(32)}`;
 const OLDER_FX_RECEIPT = `fxs_${"b".repeat(32)}`;
 const FX_FIXING = `fxf_${"c".repeat(32)}`;
@@ -50,7 +52,8 @@ function row(key = FIRST, decidedAt = TIME) {
 
 function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false,
   routesUnavailable = false, routeOverride = {} as Record<string, unknown>,
-  linksUnavailable = false, linkOverride = {} as Record<string, unknown>,
+  linksUnavailable = false, linkOverride = {} as Record<string, unknown>, locationsUnavailable = false,
+  locationOverride = {} as Record<string, unknown>,
   fxUnavailable = false, fxOverride = {} as Record<string, unknown> } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
@@ -74,6 +77,16 @@ function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malfo
         const included = { ...queued, receipt_id: OLDER_FX_RECEIPT, authorized_at: OLDER_TIME, eligible_at: OLDER_TIME,
           fixing_ref: FX_FIXING, fixing_effective_at: TIME, fixing_local_date: "2026-12-10", fixing_time_zone: "Asia/Seoul" };
         return { data: args.p_before_eligible_at ? [included] : [queued, included], error: null };
+      }
+      if (name === "read_story_location_chronicle_v1") {
+        if (locationsUnavailable) return { data: null, error: { code: "PGRST202" } };
+        if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
+        const latest = { receipt_id: LOCATION_RECEIPT, public_location_id: "loc_harbour",
+          location_name: `East Harbour ${OTHER}`, applied_availability: "closed", applied_at: TIME,
+          effect_state: "superseded", command_key: `story_location:${OTHER}:0`, ...locationOverride };
+        const earlier = { ...latest, receipt_id: OLDER_LOCATION_RECEIPT, public_location_id: "loc_bay",
+          location_name: null, applied_availability: "shortage", effect_state: "unknown" };
+        return { data: args.p_before_applied_at ? [earlier] : [latest, earlier], error: null };
       }
       if (name === "read_story_route_chronicle_v1") {
         if (routesUnavailable) return { data: null, error: { code: "PGRST202" } };
@@ -146,6 +159,39 @@ function read(dependencies: PlayerRateLimitDispatchDependencies, token: string |
   ok(response);
   return response;
 }
+
+Deno.test("Story location history separates the recorded result from present status across tied receipt pages", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=locations&delivery=${DELIVERY}&limit=1`;
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  equal(first.locations, [{ receiptId: LOCATION_RECEIPT, locationId: "loc_harbour",
+    locationName: "East Harbour [reference omitted]", appliedAvailability: "closed", appliedAt: TIME,
+    effectState: "superseded" }]);
+  const next = await (await read(dependencies, "second-session", `${query}&cursor=${first.nextCursor}`)).json();
+  equal(next, { ok: true, locations: [{ receiptId: OLDER_LOCATION_RECEIPT, locationId: "loc_bay",
+    locationName: null, appliedAvailability: "shortage", appliedAt: TIME, effectState: "unknown" }], nextCursor: null });
+  equal(operations[1], { name: "read_story_location_chronicle_v1", args: {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY, p_limit: 2,
+    p_before_applied_at: TIME, p_before_receipt_ref: LOCATION_RECEIPT,
+  } });
+  equal((await read(dependencies, "first-session", `?section=locations&delivery=${OLDER_DELIVERY}&cursor=${first.nextCursor}`)).status, 400);
+  equal((await read(dependencies, "first-session", `?section=routes&delivery=${DELIVERY}&cursor=${first.nextCursor}`)).status, 400);
+  equal((await (await read(dependencies, "other", query)).json()).locations, []);
+  equal((await (await read(dependencies, "first-session", `?section=locations&delivery=${OLDER_DELIVERY}`)).json()).locations, []);
+  for (const unavailable of [
+    { locationsUnavailable: true },
+    { locationOverride: { applied_availability: "pending" } },
+    { locationOverride: { effect_state: "expired" } },
+    { locationOverride: { public_location_id: OTHER } },
+  ]) {
+    const invalid = fixture(unavailable);
+    equal((await read(invalid.dependencies, "first-session", query)).status, 503);
+    equal((await read(invalid.dependencies, "first-session", `?section=routes&delivery=${DELIVERY}`)).status, 200);
+  }
+});
 
 Deno.test("Story FX receipts page by exact eligibility and expose only queued or included fixing facts", async () => {
   const { dependencies, operations } = fixture();

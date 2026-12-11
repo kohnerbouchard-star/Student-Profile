@@ -35,6 +35,7 @@ const history = (choices, nextCursor = null) => ({ ok: true, choices, nextCursor
 const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveries, nextCursor });
 const cashHistory = (cash, nextCursor = null) => ({ ok: true, cash, nextCursor });
 const routeHistory = (routes, nextCursor = null) => ({ ok: true, routes, nextCursor });
+const locationHistory = (locations, nextCursor = null) => ({ ok: true, locations, nextCursor });
 const linkedHistory = (linked) => ({ ok: true, linked, nextCursor: null });
 const fxHistory = (fx, nextCursor = null) => ({ ok: true, fx, nextCursor });
 const recentDelivery = {
@@ -57,6 +58,10 @@ const currentRoute = {
   receiptId: `wrc_${"a".repeat(32)}`, routeId: "rte_harbour_pass", fromLocationId: "loc_harbour", toLocationId: "loc_pass",
   fromLocationName: "Harbour Landing", toLocationName: "Southridge Pass", appliedStatus: "restricted", reason: "meridian_disruption",
   costMultiplierBasisPoints: 12501, durationMultiplierBasisPoints: 20000, appliedAt: instant, effectState: "current",
+};
+const closedLocation = {
+  receiptId: `wlc_${"a".repeat(32)}`, locationId: "loc_northreach_pier", locationName: "Northreach Pier",
+  appliedAvailability: "closed", appliedAt: instant, effectState: "current",
 };
 const queuedFx = {
   receiptId: `fxs_${"a".repeat(32)}`, authorizedAt: instant, eligibleAt: "2026-12-11T23:59:00.000009Z",
@@ -107,7 +112,7 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
   const gameSession = { name: "Chronicle fixture", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const fixtureCookie = "v1.chronicle-fixture.http-only-envelope";
-  const observed = { history: [], requests: [], contracts: 0, methods: [], storyWrites: [] };
+  const observed = { history: [], requests: [], contracts: 0, methods: [], paths: [], storyWrites: [] };
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
     name: "econovaria_player_session", value: fixtureCookie, url: baseURL, httpOnly: true, sameSite: "Strict",
@@ -130,6 +135,7 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
     const url = new URL(request.url());
     const path = url.pathname.split("/proxy")[1];
     observed.methods.push(request.method());
+    observed.paths.push(path);
     if (path === "/players/me") return route.fulfill({ json: {
       ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [],
     } });
@@ -912,6 +918,159 @@ test("Chronicle shows recorded class route effects and distinguishes current, su
   expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
   expect(observed.requests.filter(({ section }) => section === "cash")).toHaveLength(1);
   expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle preserves recorded class location availability after a later change", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const labelWithMarkup = '<em data-location-probe>항구 창고</em> ' + "WarehouseAvailabilityReport".repeat(4);
+  const shortage = { ...closedLocation, receiptId: `wlc_${"b".repeat(32)}`, locationId: "loc_southridge_warehouse",
+    locationName: labelWithMarkup, appliedAvailability: "shortage", appliedAt: olderInstant, effectState: "current" };
+  const unverified = { ...closedLocation, receiptId: `wlc_${"c".repeat(32)}`, locationId: "loc_estuary",
+    locationName: "4750d739-442d-4fd6-a10b-e25d92e30754", appliedAvailability: "conflict",
+    appliedAt: oldestDelivery.deliveredAt, effectState: "unknown" };
+  let laterChange = false;
+  let failContinuation = true;
+  const observed = await fixture(page, baseURL, {
+    respond: (cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      expect(query).toEqual({ section: "locations", filter: null, cursor, delivery: recentDelivery.deliveryId });
+      if (cursor) {
+        expect(cursor).toBe("olderLocations");
+        return failContinuation ? failure : { json: locationHistory([shortage, unverified]) };
+      }
+      const receipt = laterChange ? { ...closedLocation, effectState: "superseded", currentAvailability: "normal" } : closedLocation;
+      return { json: locationHistory([receipt], "olderLocations") };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const effects = chronicle.locator('[data-chronicle-effect="locations"]');
+  const summary = effects.locator("summary");
+  await expect(summary).toHaveText("Class location effects");
+  expect(observed.requests.some(({ section }) => section === "locations")).toBe(false);
+  await summary.press("Enter");
+  const receipts = effects.getByRole("list", { name: "Recorded class location effects" }).getByRole("listitem");
+  const record = receipts.first();
+  await expect(record.getByRole("heading", { name: closedLocation.locationName })).toBeVisible();
+  await expect(record).toContainText("Still in effect when checked");
+  await expect(record).toContainText("Recorded availability Closed");
+  await expect(record.locator("time")).toHaveAttribute("datetime", closedLocation.appliedAt);
+  const originalElementId = await record.getAttribute("id");
+  await frameChronicleElement(effects, "li");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("chronicle-location-current.png"), animations: "disabled", scale: "css" });
+
+  await summary.press("Space");
+  laterChange = true;
+  await summary.press("Enter");
+  await expect(record).toContainText("Superseded");
+  await expect(record).toContainText("Recorded availability Closed");
+  await expect(record).not.toContainText(/normal|loc_northreach_pier/i);
+  await expect(record).toHaveAttribute("id", originalElementId);
+  await expect(record.locator("time")).toHaveAttribute("datetime", closedLocation.appliedAt);
+  await frameChronicleElement(effects, "li");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("chronicle-location-superseded.png"), animations: "disabled", scale: "css" });
+
+  await effects.getByRole("button", { name: "Load more location effects" }).press("Enter");
+  await expect(effects.getByRole("status")).toHaveText("More class location effects could not be loaded.");
+  const retry = effects.getByRole("button", { name: "Retry location effects" });
+  await expect(retry).toBeFocused();
+  await expect(record).toContainText("Recorded availability Closed");
+  failContinuation = false;
+  await retry.press("Enter");
+  await expect(receipts).toHaveCount(3);
+  const earlier = receipts.nth(1);
+  await expect(earlier).toBeFocused();
+  await expect(earlier.getByRole("heading", { name: labelWithMarkup, exact: true })).toBeVisible();
+  await expect(effects.locator("[data-location-probe]")).toHaveCount(0);
+  await expect(earlier).toContainText("Recorded availability Shortage");
+  await expect(earlier.locator("time")).toHaveAttribute("datetime", shortage.appliedAt);
+  const unknown = receipts.last();
+  await expect(unknown.getByRole("heading", { name: "Unknown location" })).toBeVisible();
+  await expect(unknown).toContainText("Recorded availability Conflict");
+  await expect(unknown).toContainText("Current state unavailable");
+  await expect(unknown.locator("time")).toHaveAttribute("datetime", unverified.appliedAt);
+  await expect(unknown).not.toContainText(unverified.locationName);
+  await expect(unknown).not.toContainText(unverified.locationId);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+  await frameChronicleElement(unknown);
+  await page.screenshot({ path: testInfo.outputPath("chronicle-location-unknown.png"), animations: "disabled", scale: "css" });
+
+  await chronicle.getByRole("button", { name: "Saved choices" }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.map(({ section }) => section).filter((section) => section !== "locations")).toEqual([null, "deliveries"]);
+  expect(observed.contracts).toBe(0);
+  const expectedPaths = new Set(["/players/me", "/players/me/capabilities", "/players/me/game/dashboard", "/players/me/story-chronicle"]);
+  expect(observed.paths.filter((path) => !expectedPaths.has(path))).toEqual([]);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle location effects retry and discard held reads from a closed disclosure or retired delivery", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const heldClose = hold();
+  const heldFilter = hold();
+  let phase = "close";
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([]) };
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      expect(query).toMatchObject({ section: "locations", filter: null, cursor: null });
+      if (query.delivery === requiredDelivery.deliveryId) return { json: locationHistory([]) };
+      expect(query.delivery).toBe(recentDelivery.deliveryId);
+      if (phase === "close") { await heldClose.result; return { json: locationHistory([closedLocation]) }; }
+      if (phase === "unavailable") return failure;
+      if (phase === "leaving") { await heldFilter.result; return { json: locationHistory([closedLocation]) }; }
+      return { json: locationHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const effects = chronicle.locator('[data-chronicle-effect="locations"]');
+  const summary = effects.locator("summary");
+  const reads = () => observed.requests.filter(({ section }) => section === "locations");
+  await summary.evaluate((node) => { node.click(); window.Econovaria.playerTerminal.requestRender(); });
+  await expect(effects.getByRole("status")).toHaveText("Loading class location effects…");
+  await expect.poll(() => reads().length).toBe(1);
+  await summary.press("Space");
+  heldClose.release();
+  await expect(summary).toBeFocused();
+  await expect(effects).not.toHaveAttribute("open");
+  await expect(effects.getByRole("listitem")).toHaveCount(0);
+
+  phase = "unavailable";
+  await summary.press("Enter");
+  await expect(effects.getByRole("status")).toHaveText("Class location effects are unavailable.");
+  const empty = effects.getByText("No class location effects are recorded for this delivery.");
+  await expect(empty).toHaveCount(0);
+  phase = "empty";
+  await effects.getByRole("button", { name: "Retry location effects" }).press("Enter");
+  await expect(empty).toBeVisible();
+  await expect(summary).toBeFocused();
+
+  await summary.press("Space");
+  phase = "leaving";
+  const beforeExit = reads().length;
+  await summary.press("Enter");
+  await expect.poll(() => reads().length).toBeGreaterThan(beforeExit);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.press("Enter");
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  heldFilter.release();
+  await expect(required).toBeFocused();
+  await expect(effects).not.toHaveAttribute("open");
+  await summary.press("Enter");
+  await expect(empty).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(effects.getByRole("listitem")).toHaveCount(0);
+  expect(reads().at(-1)).toEqual({ section: "locations", filter: null, cursor: null, delivery: requiredDelivery.deliveryId });
+  expect(observed.contracts).toBe(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
 test("Chronicle reads queued and included Story FX fixing effects without replacing the old receipt", async ({ page, baseURL }, testInfo) => {
