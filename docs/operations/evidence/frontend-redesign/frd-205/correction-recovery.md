@@ -26,4 +26,4 @@ All 64 [focused Node tests](../../../../../scripts/admin-v2-banking.test.mjs) an
 
 ## Next scoped work
 
-Mounted recovery is confined to the current authenticated class mount. An actual document reload retires the in-memory review. Durable recovery needs the existing Staff Banking owner to resolve a scoped prior receipt or restore the original request safely. Protected Staff and Player journeys and release acceptance remain open.
+The [reload receipt flow](reload-recovery.md) recovers the exact posting in the same authenticated tab and class after a full document reload. The original reviewed command remains available only in its current mount. Protected journeys and an authoritative terminal outcome for unresolved markers remain open.

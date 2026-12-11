@@ -39,4 +39,4 @@ An identical retry with the original key returned the original instant, a change
 
 ## Next scoped work
 
-The [mounted correction recovery](../frd-205/correction-recovery.md) retains the exact Student, account, reviewed terms and original idempotency key when the acknowledgement is lost. The existing Banking owner still needs durable recovery across a full reload and a protected journey. The separate posted-balance owner remains [PR #1129](https://github.com/kohnerbouchard-star/Student-Profile/pull/1129).
+The [mounted correction recovery](../frd-205/correction-recovery.md) retains the exact Student, account, reviewed terms and original idempotency key when the acknowledgement is lost. The [reload receipt flow](../frd-205/reload-recovery.md) checks the original posting after a full reload in the same tab. Protected verification remains open. The separate posted-balance owner remains [PR #1129](https://github.com/kohnerbouchard-star/Student-Profile/pull/1129).

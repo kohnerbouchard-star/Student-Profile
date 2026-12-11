@@ -56,4 +56,4 @@ The repository suite, full Player verification, Admin v2 tests, backend typechec
 
 ## Next scoped work
 
-Inventory’s active Contracts link requires the Contracts owner to project a typed reference from the stored same-class item identity. Historical acquisition requires the exact recorded issuance reference. The Store directory handoff advances browsing while broader acquisition coverage, the paid Crafting chain, and protected classroom qualification remain open.
+The [Contracts reward link](contract-reward-links.md) uses precisely typed references from the existing Contracts owner. Historical acquisition requires the exact recorded issuance reference. The Store directory handoff advances browsing while broader acquisition coverage, the paid Crafting chain, and protected classroom qualification remain open.
