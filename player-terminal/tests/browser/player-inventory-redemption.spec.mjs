@@ -101,13 +101,15 @@ test("installed Inventory inspects the exact holding from a scrolled filter and 
     workshop,
     { ...workshop, id: "7403d7fa-d271-404a-9f30-224ec8ddbfe2", name: "Invalid private identity", availableActions: [] },
   ].map((row) => ({ ...row, itemKey: row.id, storeItemId: row.id })) });
+  await expect(page.getByRole("heading", { name: "Studio stock 1", exact: true })).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
   const filter = page.getByRole("button", { name: "Other", exact: true });
-  await filter.click();
+  if (mobile) await filter.tap();
+  else await filter.press("Enter");
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Inspect Invalid private identity" })).toHaveCount(0);
   const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
   await expect(opener).toHaveAttribute("data-player-inventory-inspect", itemId);
-  await page.evaluate(async () => { await document.fonts.ready; });
   await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
   await expect(opener).toBeInViewport({ ratio: 1 });
   const scrollTop = () => page.evaluate(() => scrollY);
