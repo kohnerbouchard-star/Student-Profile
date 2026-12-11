@@ -93,6 +93,104 @@ Deno.test("Player Contract public list derives scope from the authenticated sess
   }
 });
 
+Deno.test("Player Contract list resolves only exact current listed reward items in one class-scoped batch", async () => {
+  const [store, genericId, malformed, foreign, hidden, otherContractItem, reservedKey] = Array.from({ length: 7 }, (_, index) =>
+    `00000000-0000-4000-8000-00000000070${index}`);
+  const canonicalId = "00000000-0000-4000-8000-000000000800";
+  const foreignGame = "00000000-0000-4000-8000-000000000002";
+  const base = contractRecord();
+  const contract: GameSessionContractRecord = {
+    ...base,
+    requirementsPayload: { requiredItemIds: [otherContractItem] },
+    rewardPayload: { items: [
+      { storeItemId: store, quantity: 1 },
+      { itemUuid: store, quantity: "2" },
+      { id: genericId, quantity: 1 },
+      { storeItemId: malformed, quantity: 1 },
+      { storeItemId: foreign, quantity: 1 },
+      { storeItemId: hidden, quantity: 1 },
+      { storeItemId: reservedKey, quantity: 1 },
+      { storeItemId: genericId, itemUuid: otherContractItem, quantity: 1 },
+      { itemId: otherContractItem, itemKey: "unverified-key", quantity: 1 },
+      { storeItemId: otherContractItem, quantity: 0 },
+    ] },
+  };
+  const protectedContract = { ...base, id: "00000000-0000-4000-8000-000000000102",
+    contractKey: "hidden-brief", visibility: "hidden", rewardPayload: { items: [{ id: otherContractItem, quantity: 1 }] } };
+  const unrelated = { ...protectedContract, gameSessionId: foreignGame, visibility: "public" };
+  const publicCash = { ...base, id: "00000000-0000-4000-8000-000000000103", contractKey: "cash-only" };
+  const repository = {
+    listPlayerAvailableContracts: async () => [contract, protectedContract, unrelated, publicCash],
+    listGameSessionContracts: async () => [],
+    listPlayerContractProgress: async () => [progressRecord()],
+  } as unknown as ContractRepository;
+  function row(id: string, alias: string, canonical: string) {
+    return { id, game_session_id: GAME_ID, item_key: alias, status: "active", visibility: "visible", game_item_id: canonicalId,
+      game_item: { id: canonicalId, game_session_id: GAME_ID, canonical_key: canonical, status: "active" } };
+  }
+  const query: unknown[] = [];
+  const data = [row(store, "trade-permit", "standard-permit"), row(genericId, "trade-license", "advanced-license"),
+    { ...row(malformed, "wrong-mapping", "mismatched"), game_item_id: otherContractItem },
+    { ...row(foreign, "foreign-listing", "foreign-canonical"), game_session_id: foreignGame },
+    { ...row(hidden, "hidden-listing", "hidden-canonical"), visibility: "hidden" },
+    row(reservedKey, canonicalId, "uuid-key"), row(otherContractItem, "unexpected-listing", "unexpected-canonical")];
+  const client = { from: (table: string) => {
+    query.push(table);
+    return { select: (fields: string) => {
+      query.push(fields);
+      const where = {
+        eq(column: string, value: string) { query.push([column, value]); return where; },
+        in(column: string, values: unknown) { query.push([column, values]); return Promise.resolve({ data, error: null }); },
+      };
+      return where;
+    } };
+  } };
+  const response = await handlePlayerContractPublicListRequest(request(), {
+    ...dependencies(repository), createServiceClient: () => client as never,
+  });
+  const body = await response.json();
+  assertEquals(response.status, 200);
+  assertEquals(body.contracts.map(({ contractKey, itemReferences }: Record<string, unknown>) => [contractKey, itemReferences]), [
+    [base.contractKey, [
+      { relationship: "listed_reward", canonicalItemKey: "standard-permit", storeItemKey: "trade-permit" },
+      { relationship: "listed_reward", canonicalItemKey: "advanced-license", storeItemKey: "trade-license" },
+    ]],
+    [publicCash.contractKey, []],
+  ]);
+  assertEquals(query.slice(2), [["game_session_id", GAME_ID], ["status", "active"], ["visibility", "visible"],
+    ["game_item.game_session_id", GAME_ID], ["game_item.status", "active"],
+    ["id", [store, genericId, malformed, foreign, hidden, reservedKey]]]);
+  assertEquals(query[0], "store_items");
+  assert(String(query[1]).includes("game_items!store_items_game_item_scope_fk!inner"), "Use the exact Store-to-item foreign key.");
+  assertEquals(body.progress[0].rewardIssuedAt, null);
+  for (const value of [store, genericId, canonicalId, foreignGame, otherContractItem, "foreign-canonical", "hidden-listing"]) {
+    assert(!JSON.stringify(body).includes(value), `Contract item lookup must not expose ${value}.`);
+  }
+});
+
+Deno.test("Item lookup errors and oversized references omit typed links while Contracts remains readable", async () => {
+  const items = Array.from({ length: 101 }, (_, index) => ({ quantity: 1,
+    storeItemId: `00000000-0000-4000-8000-${String(900 + index).padStart(12, "0")}` }));
+  for (const bounded of [true, false]) {
+    let reads = 0;
+    const contract = { ...contractRecord(), rewardPayload: { items: bounded ? items.slice(0, 1) : items } };
+    const repository = {
+      listPlayerAvailableContracts: async () => [contract],
+      listGameSessionContracts: async () => [],
+      listPlayerContractProgress: async () => [],
+    } as unknown as ContractRepository;
+    const response = await handlePlayerContractPublicListRequest(request(), {
+      ...dependencies(repository),
+      createServiceClient: () => ({ from() { reads++; throw new Error("fixture lookup failed"); } }) as never,
+    });
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(body.contracts[0].contractKey, contract.contractKey);
+    assertEquals(Object.hasOwn(body.contracts[0], "itemReferences"), false);
+    assertEquals(reads, bounded ? 1 : 0);
+  }
+});
+
 Deno.test("Player Contract list separates the current Story and its privately scoped recorded presentation", async () => {
   const current = storyPresentation("b", "Newly authored shared governance");
   const recorded = storyPresentation();

@@ -95,6 +95,35 @@
   flex: none;
 }
 
+.player-terminal-contract-inventory-context {
+  margin-block: var(--player-space-3);
+  padding: var(--player-space-3);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-surface-1);
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-contract-inventory-context p {
+  margin: var(--player-space-2) 0;
+}
+
+.player-terminal-contract-inventory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--player-space-2);
+}
+
+.player-terminal-contract-inventory-actions button {
+  min-height: var(--player-control-md);
+  max-width: 100%;
+  white-space: normal;
+}
+
+#inventoryLinkedContractHeading {
+  scroll-margin-block: var(--player-space-4);
+}
+
 .player-terminal-story-roleplay-reply {
   overflow-wrap: anywhere;
 }

@@ -11,6 +11,7 @@ import { createAttendanceApi } from "./routes/attendance/AttendanceApi.js";
 import { createAttendanceController } from "./routes/attendance/AttendanceController.js";
 import { createBankingApiClient } from "./routes/banking/BankingApi.js";
 import { createBankingController } from "./routes/banking/BankingController.js";
+import { createBankingCorrectionJournal } from "./routes/banking/BankingCorrectionJournal.js";
 import { createContractsController } from "./routes/contracts/ContractsController.js";
 import { createInventoryController } from "./routes/inventory/InventoryController.js";
 import { createLoansApiClient } from "./routes/loans/LoansApiClient.js";
@@ -38,7 +39,7 @@ import { createStoreController } from "./routes/store/StoreController.js";
 import { createWorldManagementController } from "./routes/world-management/WorldManagementController.js";
 
 export function createAppControllers({
-  transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell,
+  transport, selectedGameId, staffId, hasPermission, renderOverviewChange, updateOverviewShell,
   updateNotificationCount, renderControllerChange, notify,
 }) {
   const api = createAdminApiClient({ fetchImpl: transport });
@@ -114,6 +115,7 @@ export function createAppControllers({
   const banking = createBankingController({
     api: bankingApi,
     selectedGameId,
+    correctionJournal: createBankingCorrectionJournal({ staffId, gameId: selectedGameId }),
     hasPermission,
     onChange: () => renderControllerChange("banking"),
     notify: notify,

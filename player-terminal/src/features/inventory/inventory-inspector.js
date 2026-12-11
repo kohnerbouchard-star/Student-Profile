@@ -106,6 +106,24 @@ function renderStoreListing({ status, item } = {}) {
   </section>`;
 }
 
+function renderRelatedContracts({ status, items = [], incomplete = false } = {}) {
+  let content = "<p>No current Contracts list this item as a reward.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({ status, action: "data-player-inventory-contract-lookup", label: "Find related Contracts",
+      retryLabel: "Retry related Contracts", loadingLabel: "Checking Contracts…", unavailableLabel: "Related Contracts couldn’t be confirmed." });
+  } else if (items.length) {
+    content = `${incomplete ? "<p>Some current Contracts didn’t provide item reward details.</p>" : ""}
+    <ul class="player-terminal-inventory-related-contracts">${items.map((contract) => `<li>
+      <button type="button" class="player-terminal-secondary-button" data-player-inventory-contract="${escapeHtml(contract.contractKey)}">${escapeHtml(contract.title)}</button>
+      <small>Listed reward</small>
+    </li>`).join("")}</ul>`;
+  }
+  return `<section aria-labelledby="inventoryRelatedContractsHeading">
+    <h4 id="inventoryRelatedContractsHeading" tabindex="-1">Related Contracts</h4>
+    ${content}
+  </section>`;
+}
+
 function renderInventoryDetails(item, sources) {
   const description = item.detailDescriptionUnavailable || !item.description
     ? "No item description was provided."
@@ -126,6 +144,7 @@ function renderInventoryDetails(item, sources) {
     <p>${escapeHtml(inventoryAvailabilityGuidance(item))}</p>
   </section>
   ${sources.recipesSupported ? renderRelatedRecipes(sources.relatedRecipes) : ""}
+  ${sources.contractsSupported ? renderRelatedContracts(sources.relatedContracts) : ""}
   ${sources.storeListingSupported ? renderStoreListing(sources.relatedStoreListing) : ""}
   ${sources.acquisitionsSupported ? renderStoreAcquisitions(sources.storeAcquisitions) : ""}
   <section aria-labelledby="inventoryHoldingRecord">

@@ -6,7 +6,8 @@ import { isResourceReady, isResourceUnavailable } from "../src/api/resource-stat
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { mergeTerminalRead } from "../src/api/read-model.js";
 import { normalizePlayerInventory } from "../src/features/inventory/inventory-read-model.js";
-import { canReadInventoryStore, readRelatedRecipes, readStoreAcquisitions, readStoreListing } from "../src/features/inventory/inventory-relationship-read.js";
+import { canReadInventoryContracts, canReadInventoryStore, readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing } from "../src/features/inventory/inventory-relationship-read.js";
+import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
 import { renderInventoryPage } from "../src/pages/inventory-page.js";
 import { previewData } from "../src/data/preview-data.js";
 
@@ -161,6 +162,35 @@ assert.deepEqual(readRelatedRecipes({ recipes: [recipe, aliasRecipe] }, sourceIt
   [{ recipeKey: recipe.recipeKey, name: recipe.name, input: true, output: true }]);
 assert.deepEqual(readRelatedRecipes({ recipes: [recipe, recipe] }, sourceItem.canonicalItemKey), []);
 assert.equal(readRelatedRecipes({}, sourceItem.canonicalItemKey), null);
+
+const listedReward = {
+  relationship: "listed_reward",
+  canonicalItemKey: sourceItem.canonicalItemKey,
+  storeItemKey: sourceItem.sourceStoreItemKey,
+};
+const contract = { contractKey: "research-brief", title: "Research brief", status: "active",
+  itemReferences: [listedReward], rewardPayload: { items: [{ itemKey: sourceItem.canonicalItemKey }] } };
+const typedContractDirectory = (contracts) => normalizePlayerContracts({ contracts, progress: [] });
+assert.equal(canReadInventoryContracts({ capabilities: { routes: { contracts: true }, endpointKeys: { contracts: true } } }, sourceItem), true);
+assert.equal(canReadInventoryContracts({ capabilities: { routes: { contracts: true }, endpointKeys: {} } }, sourceItem), false);
+assert.deepEqual(readRelatedContracts(typedContractDirectory([contract]), { canonicalItemKey: sourceItem.canonicalItemKey }),
+  { status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationship: "listed_reward" }], incomplete: false });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, itemReferences: [{ ...listedReward, canonicalItemKey: "different-cell" }]
+}]), sourceItem), { status: "ready", items: [], incomplete: false });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{ ...contract, itemReferences: undefined }]), sourceItem),
+  { status: "unavailable", items: [], incomplete: true });
+const privateUUID = "00000000-0000-4000-8000-000000000001";
+assert.equal(typedContractDirectory([{ ...contract, itemReferences: [{
+  ...listedReward, storeItemKey: privateUUID
+}] }]).items[0].itemReferences, undefined);
+assert.deepEqual(readRelatedContracts(typedContractDirectory([contract, contract]), sourceItem),
+  { status: "unavailable", items: [], incomplete: true });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, contractKey: "older-contract", itemReferences: undefined,
+}, contract]), sourceItem),
+{ status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationship: "listed_reward" }], incomplete: true });
+
 
 const receipt = {
   receiptKey: `receipt_${"a".repeat(32)}`, itemKey: sourceItem.sourceStoreItemKey,

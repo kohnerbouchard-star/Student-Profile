@@ -31,6 +31,7 @@ export function BankingRoute({
   onRefreshHistory = async () => {},
   onAdjust = async () => ({ ok: false }),
   correctionRecords = [],
+  correctionStorageUnavailable = false,
   isCorrectionBlocked = () => false,
   onRevealCorrection = () => {},
 } = {}) {
@@ -200,6 +201,10 @@ export function BankingRoute({
     attrs: { "aria-busy": [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status) },
   });
   if (correctionRecords.length) content.append(correctionStatus(correctionRecords));
+  if (correctionStorageUnavailable) content.append(AdminErrorState({
+    title: "Balance corrections are unavailable",
+    message: "Banking needs tab storage to recover corrections after a reload. Check your browser settings and reload this page.",
+  }));
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     content.append(createElement("div", {

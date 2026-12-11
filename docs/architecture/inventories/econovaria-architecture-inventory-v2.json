@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1756,
+    "sourceFiles": 1760,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 90,
@@ -147,7 +147,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 70,
+      "sourceFiles": 71,
       "publicBoundaryFiles": [
         "backend/src/domains/contracts/index.ts"
       ]
@@ -2418,16 +2418,15 @@
         ]
       },
       {
-        "file": "backend/supabase/functions/admin-api/bankingOperations.test.ts",
-        "markers": [
-          "compatibility",
-          "legacy"
-        ]
-      },
-      {
         "file": "backend/supabase/functions/admin-api/bankingOperations.ts",
         "markers": [
           "fallback"
+        ]
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/bankingOperationsTestSupport.ts",
+        "markers": [
+          "legacy"
         ]
       },
       {

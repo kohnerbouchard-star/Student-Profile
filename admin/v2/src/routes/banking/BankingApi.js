@@ -1,6 +1,7 @@
 import { ADMIN_API_BASE_PATH } from "../../api/admin-api-client.js";
 import { normalizeAdminError } from "../../core/error-envelope.js";
-import { ledgerPostedAt } from "./BankingLedgerValues.js";
+import { BANKING_CORRECTION_MARKER } from "./BankingCorrectionJournal.js";
+import { ledgerPostedAt, normalizeBankingDecimal } from "./BankingLedgerValues.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -220,6 +221,16 @@ function validateAdjustment(payload, response, request) {
   return payload;
 }
 
+function validateCorrectionReceipt(payload, response, account) {
+  const data = payload?.data;
+  if (data?.status === "unconfirmed") return { status: "unconfirmed" };
+  const amountDecimal = normalizeBankingDecimal(data?.amountDecimal);
+  const postedAt = ledgerPostedAt(data?.postedAt);
+  if (data?.status !== "confirmed" || data.accountType !== account.accountType || data.currencyCode !== account.currencyCode
+      || !amountDecimal || !/[1-9]/u.test(amountDecimal) || !postedAt) throw invalidResponse(response);
+  return { status: "confirmed", amountDecimal, postedAt };
+}
+
 function asSafeRejection(error) {
   return Promise.reject(
     error && typeof error === "object" && "userMessage" in error
@@ -293,6 +304,22 @@ export function createBankingApiClient({
     return true;
   }
 
+  function readBankingCorrection({ gameId, playerId, marker, accountType, currencyCode, signal } = {}) {
+    try {
+      if (typeof marker !== "string" || !BANKING_CORRECTION_MARKER.test(marker)) {
+        throw new BankingTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
+      }
+      const account = { accountType: requireAccountType(accountType), currencyCode: requireCurrencyCode(currencyCode) };
+      return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/banking/players/${requirePlayerToken(playerId)}/ledger-adjustments/${marker}`, {
+        signal,
+        timeoutMs,
+        validate: (payload, response) => validateCorrectionReceipt(payload, response, account),
+      });
+    } catch (error) {
+      return asSafeRejection(error);
+    }
+  }
+
   function adjustBankingBalance({
     gameId,
     playerId,
@@ -347,6 +374,7 @@ export function createBankingApiClient({
     readBanking,
     cancelBankingRequest,
     readBankingHistory,
+    readBankingCorrection,
     cancelBankingHistoryRequest,
     adjustBankingBalance,
   });

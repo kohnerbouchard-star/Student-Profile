@@ -510,6 +510,7 @@
 }
 
 .player-terminal-inventory-related-recipes,
+.player-terminal-inventory-related-contracts,
 .player-terminal-inventory-acquisitions {
   display: grid;
   gap: var(--player-space-2);
@@ -517,7 +518,7 @@
   list-style: none;
 }
 
-.player-terminal-inventory-related-recipes li,
+:is(.player-terminal-inventory-related-recipes, .player-terminal-inventory-related-contracts) li,
 .player-terminal-inventory-acquisitions li,
 .player-terminal-crafting-inventory-context {
   display: flex;
@@ -527,8 +528,8 @@
   overflow-wrap: anywhere;
 }
 
-.player-terminal-inventory-related-recipes button,
-.player-terminal-inventory-inspector :is([data-player-inventory-recipes], [data-player-inventory-acquisitions]),
+:is(.player-terminal-inventory-related-recipes, .player-terminal-inventory-related-contracts) button,
+.player-terminal-inventory-inspector :is([data-player-inventory-recipes], [data-player-inventory-acquisitions], [data-player-inventory-contract-lookup]),
 .player-terminal-crafting-inventory-context button {
   max-width: 100%;
   min-height: var(--player-control-md);
@@ -556,7 +557,7 @@
     padding-block: var(--player-space-3);
   }
 
-  .player-terminal-inventory-related-recipes li {
+  :is(.player-terminal-inventory-related-recipes, .player-terminal-inventory-related-contracts) li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 5rem);
   }

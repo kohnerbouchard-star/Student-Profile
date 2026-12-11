@@ -1,224 +1,101 @@
 import { requiredAdminPermission } from "./adminSecurityGuard.ts";
 import { handlePersonalBankingAdminOperation } from "./bankingOperations.ts";
+import {
+  assert, assertEquals, request, service,
+  GAME_ID, STAFF_ID, PLAYER_ID, OTHER_GAME_ID, OTHER_PLAYER_ID, EXACT_BALANCE,
+} from "./bankingOperationsTestSupport.ts";
 
-function assertEquals(actual: unknown, expected: unknown): void {
-  const left = JSON.stringify(actual);
-  const right = JSON.stringify(expected);
-  if (left !== right) throw new Error(`Expected ${right}, received ${left}`);
-}
-
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-const GAME_ID = "00000000-0000-4000-8000-000000000001";
-const STAFF_ID = "00000000-0000-4000-8000-000000000002";
-const PLAYER_ID = "00000000-0000-4000-8000-000000000003";
-const COUNTRY_ID = "00000000-0000-4000-8000-000000000004";
-const OTHER_GAME_ID = "00000000-0000-4000-8000-000000000005";
-const OTHER_PLAYER_ID = "00000000-0000-4000-8000-000000000006";
-const EXACT_BALANCE = "999999999999999.012345678901234568";
-
-class Query {
-  rows: Record<string, any>[];
-  columns = "";
-  filters: [string, unknown][] = [];
-  limitCount: number | null = null;
-
-  constructor(rows: Record<string, any>[]) {
-    this.rows = rows.map((row) => ({ ...row }));
-  }
-
-  select(columns: string): Query {
-    this.columns = columns;
-    if (columns.split(",").includes("posted_balance_decimal:balance::text")) {
-      this.rows = this.rows.map((row) => ({
-        ...row,
-        balance: row.balance === null ? null : Number(row.balance),
-        posted_balance_decimal: row.balance === null ? null : String(row.balance),
-      }));
-    }
-    if (columns.split(",").includes("amount_decimal:amount::text")) {
-      this.rows = this.rows.map((row) => ({
-        ...row,
-        amount: row.amount === null ? null : Number(row.amount),
-        amount_decimal: Object.hasOwn(row, "amount_decimal")
-          ? row.amount_decimal
-          : row.amount === null ? null : String(row.amount),
-      }));
-    }
-    return this;
-  }
-
-  eq(column: string, value: unknown): Query {
-    this.filters.push([column, value]);
-    this.rows = this.rows.filter((row) => row[column] === value);
-    return this;
-  }
-
-  order(column: string, options: { ascending?: boolean } = {}): Query {
-    const direction = options.ascending === false ? -1 : 1;
-    this.rows.sort((left, right) =>
-      String(left[column] ?? "").localeCompare(String(right[column] ?? "")) *
-      direction
-    );
-    return this;
-  }
-
-  limit(count: number): Query {
-    this.limitCount = count;
-    this.rows = this.rows.slice(0, count);
-    return this;
-  }
-
-  maybeSingle(): Promise<{ data: Record<string, any> | null; error: null }> {
-    return Promise.resolve({ data: this.rows[0] || null, error: null });
-  }
-
-  then(resolve: (value: { data: Record<string, any>[]; error: null }) => unknown) {
-    return Promise.resolve({ data: this.rows, error: null }).then(resolve);
-  }
-}
-
-function request(method: string, path: string, body?: unknown): Request {
-  return new Request(`https://example.test${path}`, {
-    method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+const CORRECTION_KEY = `bcr_${"1".repeat(32)}`;
+const CORRECTION_LEDGER_ID = "00000000-0000-4000-8000-000000000020";
+const CORRECTION_POSTED_AT = "2026-12-11T14:48:02.122082+09:00";
+const receiptPath = (player = PLAYER_ID, key = CORRECTION_KEY) =>
+  `/banking/players/${player}/ledger-adjustments/${key}`;
+const correctionKeyRow = {
+  game_session_id: GAME_ID, player_id: PLAYER_ID,
+  route_key: "admin.banking.ledger_adjustment", idempotency_key: CORRECTION_KEY,
+  status: "COMPLETED", result_type: "ledger_entry", result_id: CORRECTION_LEDGER_ID,
+  response_body: { createdAt: "should use the exact ledger row" },
+};
+const postedCorrection = {
+  id: CORRECTION_LEDGER_ID, game_session_id: GAME_ID, player_id: PLAYER_ID,
+  created_by_type: "staff_user", created_by_id: STAFF_ID,
+  source_domain: "banking", source_action: "staff_player_balance_adjustment",
+  account_type: "checking", currency_code: "HWC",
+  amount: "-9999999999999999.123456789012345678", created_at: CORRECTION_POSTED_AT,
+};
+function correctionRead(
+  mock: ReturnType<typeof service>,
+  overrides: { suffix?: string; gameId?: string; staffUserId?: string } = {},
+) {
+  const suffix = overrides.suffix ?? receiptPath(), gameId = overrides.gameId ?? GAME_ID;
+  return handlePersonalBankingAdminOperation(mock, {
+    request: request("GET", `/games/${gameId}${suffix}`),
+    gameId, staffUserId: overrides.staffUserId ?? STAFF_ID, suffix,
   });
 }
 
-function service(ledgerEntries?: Record<string, unknown>[]) {
-  const rpcCalls: Array<{ functionName: string; args: Record<string, unknown> }> = [];
-  const queries: Array<{ table: string; query: Query }> = [];
-  const tables: Record<string, Record<string, any>[]> = {
-    players: [{
-      id: PLAYER_ID,
-      game_session_id: GAME_ID,
-      display_name: "Banking Player",
-      roster_label: "Y10-A-01",
-      status: "active",
-      created_at: "2026-08-08T00:00:00.000Z",
-    }],
-    account_balances: [
-      {
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "checking",
-        balance: EXACT_BALANCE,
-        currency_code: "HWC",
-        updated_at: "2026-08-08T01:00:00.000Z",
-      },
-      {
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "savings",
-        balance: "0.000000000000000000",
-        currency_code: "HWC",
-        updated_at: "2026-08-08T01:00:00.000Z",
-      },
-      {
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "savings",
-        balance: "NaN",
-        currency_code: "ECO",
-      },
-      {
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "cash",
-        balance: 999,
-        currency_code: "HWC",
-      },
-      {
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "credit",
-        balance: 5000,
-        currency_code: "ECO",
-      },
-      {
-        game_session_id: OTHER_GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "checking",
-        balance: "42",
-        currency_code: "ECO",
-      },
-    ],
-    player_country_assignments: [{
-      game_session_id: GAME_ID,
-      player_id: PLAYER_ID,
-      country_profile_id: COUNTRY_ID,
-      status: "active",
-      assigned_at: "2026-08-08T00:00:00.000Z",
-    }],
-    country_profiles: [{
-      id: COUNTRY_ID,
-      country_name: "Hanmin",
-      currency_code: "HWC",
-      status: "active",
-    }],
-    ledger_entries: ledgerEntries ?? [
-      {
-        id: "00000000-0000-4000-8000-000000000010",
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "checking",
-        amount: "-10.000000000000000000",
-        currency_code: "HWC",
-        entry_type: "debit",
-        source_domain: "banking",
-        source_action: "savings_transfer",
-        source_id: "00000000-0000-4000-8000-000000000011",
-        created_at: "2026-08-08T02:00:00.000Z",
-      },
-      {
-        id: "00000000-0000-4000-8000-000000000012",
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        account_type: "cash",
-        amount: 99,
-        currency_code: "HWC",
-        entry_type: "credit",
-        source_domain: "legacy",
-        source_action: "cash_credit",
-        created_at: "2026-08-08T01:00:00.000Z",
-      },
-    ],
-  };
+Deno.test("Banking receipt reads the exact posted line without writing or disclosing scope IDs", async () => {
+  const mock = service([postedCorrection], [correctionKeyRow]);
+  const result = await correctionRead(mock);
+  assertEquals(result, { handled: true, status: 200, body: { data: {
+    status: "confirmed", accountType: "checking", currencyCode: "HWC",
+    amountDecimal: postedCorrection.amount, postedAt: CORRECTION_POSTED_AT,
+  } } });
+  assertEquals(mock.rpcCalls, []);
+  assertEquals(mock.queries.map(({ table, query }) => [table, query.filters]), [
+    ["mutation_idempotency_keys", [
+      ["game_session_id", GAME_ID], ["player_id", PLAYER_ID],
+      ["route_key", correctionKeyRow.route_key], ["idempotency_key", CORRECTION_KEY],
+      ["status", "COMPLETED"], ["result_type", "ledger_entry"],
+    ]],
+    ["ledger_entries", [
+      ["id", CORRECTION_LEDGER_ID], ["game_session_id", GAME_ID], ["player_id", PLAYER_ID],
+      ["created_by_type", "staff_user"], ["created_by_id", STAFF_ID],
+      ["source_domain", "banking"], ["source_action", postedCorrection.source_action],
+    ]],
+  ]);
+});
 
-  return {
-    rpcCalls,
-    queries,
-    from(table: string) {
-      const query = new Query(tables[table] || []);
-      queries.push({ table, query });
-      return query;
-    },
-    rpc(functionName: string, args: Record<string, unknown>) {
-      rpcCalls.push({ functionName, args });
-      return Promise.resolve({
-        data: [{
-          outcome: "applied",
-          ledger_entry_id: "00000000-0000-4000-8000-000000000020",
-          account_balance_id: "00000000-0000-4000-8000-000000000021",
-          account_type: args.p_account_type,
-          balance: 55,
-          currency_code: args.p_currency_code,
-          created_at: "2026-08-08T03:00:00.000Z",
-        }],
-        error: null,
-      });
-    },
-  };
-}
+Deno.test("Banking receipt withholds missing, uncommitted, malformed and out-of-scope results", async () => {
+  const cases = [
+    { keys: [], ledger: [postedCorrection] },
+    { keys: [{ ...correctionKeyRow, status: "STARTED" }], ledger: [postedCorrection] },
+    { keys: [{ ...correctionKeyRow, result_type: "other" }], ledger: [postedCorrection] },
+    { keys: [{ ...correctionKeyRow, route_key: "different.ledger.adjustment" }], ledger: [postedCorrection] },
+    { keys: [correctionKeyRow], ledger: [{ ...postedCorrection, source_action: "savings_transfer" }] },
+    { keys: [correctionKeyRow], ledger: [{ ...postedCorrection, player_id: OTHER_PLAYER_ID }] },
+    { keys: [correctionKeyRow], ledger: [{ ...postedCorrection, game_session_id: OTHER_GAME_ID }] },
+    { keys: [correctionKeyRow], ledger: [{ ...postedCorrection, amount: "0.000000000000000000" }] },
+    { keys: [correctionKeyRow], ledger: [{ ...postedCorrection, created_at: "" }] },
+    { keys: [correctionKeyRow], ledger: [postedCorrection], scope: { suffix: receiptPath(OTHER_PLAYER_ID) } },
+    { keys: [correctionKeyRow], ledger: [postedCorrection], scope: { gameId: OTHER_GAME_ID } },
+    { keys: [correctionKeyRow], ledger: [postedCorrection], scope: { staffUserId: OTHER_PLAYER_ID } },
+  ];
+  for (const { keys, ledger, scope } of cases) {
+    const mock = service(ledger, keys);
+    assertEquals(await correctionRead(mock, scope), {
+      handled: true, status: 200, body: { data: { status: "unconfirmed" } },
+    });
+    assertEquals(mock.rpcCalls, []);
+  }
+});
+
+Deno.test("Banking receipt rejects bad route identifiers before querying", async () => {
+  for (const suffix of [receiptPath("private"), receiptPath(PLAYER_ID, "not-a-correction")]) {
+    const mock = service([postedCorrection], [correctionKeyRow]);
+    const result = await correctionRead(mock, { suffix });
+    assertEquals(result.status, 400);
+    assertEquals(mock.queries, []);
+    assertEquals(mock.rpcCalls, []);
+  }
+});
 
 Deno.test("personal Banking routes preserve economy.adjust without weakening Players", () => {
   assertEquals(
     requiredAdminPermission("GET", `/games/${GAME_ID}/banking/players`),
     "economy.adjust",
   );
+  assertEquals(requiredAdminPermission("GET", `/games/${GAME_ID}${receiptPath()}`), "economy.adjust");
   assertEquals(
     requiredAdminPermission("GET", `/games/${GAME_ID}/players`),
     "players.manage",
@@ -431,7 +308,7 @@ Deno.test("Banking adjustment rejects retired cash before persistence", async ()
         accountType: "cash",
         currencyCode: "HWC",
         amount: 5,
-        reason: "Legacy compatibility must not be accepted",
+        reason: "Unsupported cash accounts must be rejected",
         idempotencyKey: "admin-banking-adjustment-0002",
       },
     ),

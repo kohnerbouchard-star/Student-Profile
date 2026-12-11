@@ -221,6 +221,7 @@ export function createPlayerTerminalActions({
 
     const contractTab = event.target.closest("[data-player-contract-tab]");
     if (contractTab) {
+      inventoryRelated?.selectContract();
       updateUi({ contractTab: contractTab.dataset.playerContractTab, contractId: "", storyChoiceTarget: null });
       return;
     }
@@ -229,7 +230,10 @@ export function createPlayerTerminalActions({
     if (contractSelect) {
       const { playerContractSelect: contractKey } = contractSelect.dataset;
       if (stateAtClick.route === "chronicle") openPendingStoryContract(contractKey);
-      else updateUi({ contractId: contractKey, storyChoiceTarget: null });
+      else {
+        inventoryRelated?.selectContract();
+        updateUi({ contractId: contractKey, storyChoiceTarget: null });
+      }
       return;
     }
 
@@ -240,8 +244,11 @@ export function createPlayerTerminalActions({
     if (event.target.closest("[data-player-inventory-store-lookup]")) return inventoryRelated.load("catalog");
     const relatedStore = event.target.closest("[data-player-inventory-store-item]");
     if (relatedStore) return inventoryRelated.openDestination("store", relatedStore.dataset.playerInventoryStoreItem);
-    if (event.target.closest("[data-player-crafting-inventory-return], [data-player-store-inventory-return]")) return inventoryRelated.returnToItem();
-    if (event.target.closest("[data-player-store-inventory-browse]")) return inventoryRelated.browseStore();
+    if (event.target.closest("[data-player-inventory-contract-lookup]")) return inventoryRelated.load("contracts");
+    const relatedContract = event.target.closest("[data-player-inventory-contract]");
+    if (relatedContract) return inventoryRelated.openDestination("contracts", relatedContract.dataset.playerInventoryContract);
+    if (event.target.closest("[data-player-crafting-inventory-return], [data-player-store-inventory-return], [data-player-contract-inventory-return]")) return inventoryRelated.returnToItem();
+    if (event.target.closest("[data-player-store-inventory-browse], [data-player-contract-inventory-browse]")) return inventoryRelated.browseDestination();
 
     const inspectionButton = event.target.closest("[data-player-inventory-inspect]");
     if (inspectionButton) {
@@ -295,7 +302,7 @@ export function createPlayerTerminalActions({
 
     const craftingRecipe = event.target.closest("[data-player-crafting-recipe]");
     if (craftingRecipe) {
-      inventoryRelated.selectRecipe();
+      inventoryRelated?.selectRecipe();
       updateUi({ craftingRecipeId: craftingRecipe.dataset.playerCraftingRecipe });
       return;
     }
@@ -370,7 +377,7 @@ export function createPlayerTerminalActions({
       if (action === "load-older-news") return news.loadOlder();
       if (action === "retry-news-story") return news.retryStory();
       if (action === "retry-route" && actionButton.closest('[data-page="news"]')) return news.retryFeed(actionButton);
-      if (action === "retry-route" && inventoryRelated.retryDestination()) return;
+      if (action === "retry-route" && inventoryRelated?.retryDestination()) return;
       if (action === "refresh-data" || action === "retry-route") {
         const { route, status } = store.getState();
         const { ownerDocument } = mount;

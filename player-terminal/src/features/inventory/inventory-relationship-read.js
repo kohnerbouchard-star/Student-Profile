@@ -63,3 +63,24 @@ export function readStoreListing(directory, holding) {
   }
   return { status: "ready", item, catalogPartial: coverage.partial || !item.catalogItemKey };
 }
+
+
+export function canReadInventoryContracts(data, item) {
+  return isPublicInventoryItemId(item?.canonicalItemKey)
+    && isRouteEnabled(data?.capabilities, "contracts") && data.capabilities?.endpointKeys?.contracts === true;
+}
+
+export function readRelatedContracts(contracts, item) {
+  if (!Array.isArray(contracts?.items) || !isPublicInventoryItemId(item.canonicalItemKey)) {
+    return { status: "unavailable", items: [] };
+  }
+  const counts = new Map();
+  for (const { id } of contracts.items) counts.set(id, (counts.get(id) || 0) + 1);
+  const items = contracts.items.flatMap(({ id, title, itemReferences }) => {
+    if (counts.get(id) !== 1 || !itemReferences?.some((entry) =>
+      entry.relationship === "listed_reward" && entry.canonicalItemKey === item.canonicalItemKey)) return [];
+    return [{ contractKey: id, title, relationship: "listed_reward" }];
+  });
+  const incomplete = contracts.itemReferenceCoverage !== true || [...counts.values()].some((count) => count !== 1);
+  return { status: items.length || !incomplete ? "ready" : "unavailable", items, incomplete };
+}

@@ -4,6 +4,9 @@ import { contractInstant, formatContractInstant, readContractTiming } from "./co
 import { findRecordedStoryOption, readStoryContractRef, readStoryPresentation } from "./story-presentation.js";
 
 const PUBLIC_CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const PRIVATE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+const CANONICAL_ITEM_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/u;
+const STORE_ITEM_KEY = /^[a-z0-9_-]{1,64}$/u;
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -25,6 +28,21 @@ function number(value, fallback = 0) {
 function publicContractKey(contract) {
   const value = text(contract.contractKey || contract.publicKey || contract.key);
   return PUBLIC_CONTRACT_KEY.test(value) ? value : "";
+}
+
+function readContractItemReferences(contract, id) {
+  if (contract.contractKey !== id || PRIVATE_ID.test(id)
+    || !Array.isArray(contract.itemReferences) || contract.itemReferences.length > 100) return undefined;
+  const unique = new Map();
+  for (const item of contract.itemReferences) {
+    const { relationship, canonicalItemKey, storeItemKey } = object(item);
+    if (relationship !== "listed_reward" || typeof canonicalItemKey !== "string" || typeof storeItemKey !== "string"
+      || canonicalItemKey !== canonicalItemKey.trim() || storeItemKey !== storeItemKey.trim()
+      || !CANONICAL_ITEM_KEY.test(canonicalItemKey) || !STORE_ITEM_KEY.test(storeItemKey)
+      || PRIVATE_ID.test(canonicalItemKey) || PRIVATE_ID.test(storeItemKey)) return undefined;
+    unique.set(`${canonicalItemKey}:${storeItemKey}`, { relationship, canonicalItemKey, storeItemKey });
+  }
+  return [...unique.values()];
 }
 
 function internalContractId(contract) {
@@ -141,6 +159,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const contract = object(contractValue);
     const id = publicContractKey(contract);
     if (!id) return [];
+    const itemReferences = readContractItemReferences(contract, id);
     const progress = progressByContract.get(id) || progressByContract.get(internalContractId(contract)) || {};
     const reward = rewardFields(contract.rewardPayload);
     const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
@@ -163,6 +182,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       && (!hasEvidenceVersion || storyEvidence.presentationVersion === recordedStoryPresentation.presentationVersion));
     return [{
       id,
+      ...(itemReferences ? { itemReferences } : {}),
       ...(storyContractRef ? { storyContractRef } : {}),
       status,
       backendStatus: text(progress.status || contract.status),
@@ -217,6 +237,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
   return {
     tabs,
     lifecycle: ["Available", "Active", "Submitted", "Reviewed", "Completed"],
+    itemReferenceCoverage: Array.isArray(body.contracts) && items.length === body.contracts.length
+      && items.every((item) => Array.isArray(item.itemReferences)),
     items
   };
 }

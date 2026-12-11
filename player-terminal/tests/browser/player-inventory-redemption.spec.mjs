@@ -13,6 +13,7 @@ const requestPath = `/players/me/inventory/${itemId}/redemptions`;
 const craftingPath = "/players/me/crafting";
 const storeItemsPath = "/players/me/store/items";
 const purchasesPath = "/players/me/store/purchases";
+const contractsPath = "/players/me/contracts";
 
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
@@ -26,12 +27,13 @@ function observeInventoryActivation(opener) {
 }
 
 async function installInventory(page, baseURL, {
-  refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead, catalogRead,
+  refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead, catalogRead, contractsRead,
 } = {}) {
   const writes = [];
   let craftingReads = 0;
   let acquisitionsReads = 0;
   let catalogReads = 0;
+  let contractReads = 0;
   let inventoryReads = 0;
   let reserved = 1;
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -61,8 +63,9 @@ async function installInventory(page, baseURL, {
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "inventory-review-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, inventory: true, crafting: Boolean(craftingRead), store: Boolean(acquisitionsRead || catalogRead) },
-        actions: { inventoryUse: true, craftItem: Boolean(craftingRead) } },
+      capabilities: { routes: { dashboard: true, inventory: true, crafting: Boolean(craftingRead), store: Boolean(acquisitionsRead || catalogRead),
+        contracts: Boolean(contractsRead) }, actions: { inventoryUse: true, craftItem: Boolean(craftingRead),
+        contractAccept: Boolean(contractsRead), contractSubmit: Boolean(contractsRead) } },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
@@ -76,6 +79,11 @@ async function installInventory(page, baseURL, {
           ? [{ key: "store", operations: [{ method: "GET", pathTemplate: storeItemsPath }] }]
           : []),
         ...(acquisitionsRead ? [{ key: "storePurchase", operations: [{ method: "GET", pathTemplate: purchasesPath }] }] : []),
+        ...(contractsRead ? [
+          { key: "contracts", operations: [{ method: "GET", pathTemplate: contractsPath }] },
+          { key: "contractAccept", operations: [{ method: "POST", pathTemplate: `${contractsPath}/:contractKey/accept` }] },
+          { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: `${contractsPath}/:contractKey/submit` }] },
+        ] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
@@ -87,6 +95,9 @@ async function installInventory(page, baseURL, {
     }
     if (path === purchasesPath && request.method() === "GET" && acquisitionsRead) {
       return route.fulfill(await acquisitionsRead(++acquisitionsReads));
+    }
+    if (path === contractsPath && request.method() === "GET" && contractsRead) {
+      return route.fulfill(await contractsRead(++contractReads));
     }
     if (path === "/players/me/inventory" && request.method() === "GET") {
       inventoryReads++;
@@ -122,7 +133,7 @@ async function installInventory(page, baseURL, {
   await page.goto("/?api=1#inventory");
   return {
     writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads,
-    getAcquisitionsReads: () => acquisitionsReads, getCatalogReads: () => catalogReads,
+    getAcquisitionsReads: () => acquisitionsReads, getCatalogReads: () => catalogReads, getContractReads: () => contractReads,
   };
 }
 
@@ -174,7 +185,140 @@ const storeLookalike = {
 };
 const completeCatalog = { ok: true, items: [currentStoreItem], products: [storeLookalike, currentStoreProduct] };
 
+const relatedContract = {
+  contractKey: "contract.studio-workshop-evidence.v1", title: "Record the studio workshop results", status: "active",
+  category: "workshop", description: "Document the workshop’s measured results.",
+  requirementsPayload: { items: ["Describe the quantities used for each test."] },
+  rewardPayload: { items: [{ itemKey: itemId, name, quantity: 1 }] },
+  itemReferences: [{ relationship: "listed_reward", canonicalItemKey, storeItemKey: itemId }],
+};
+const decoyContract = { ...relatedContract, contractKey: "contract.other-workshop.v1", title: "Review the earlier workshop",
+  itemReferences: [] };
+const legacyContract = { contractKey: "contract.legacy-workshop.v1", title: "Legacy reward record", status: "active",
+  rewardPayload: relatedContract.rewardPayload };
+const activeContractProgress = { contractKey: relatedContract.contractKey, status: "in_progress", submittedAt: null };
+const contractBody = (contracts, progress = []) => ({ json: { ok: true, contracts, progress } });
+
 test.use({ locale: "en-US" });
+
+test("installed Inventory opens only the exact current Contract and preserves the active review and return", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(compactViewport(testInfo));
+  const held = Promise.withResolvers();
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [...Array.from({ length: 4 }, (_, index) => ({ ...workshop, ...ownedItemIdentity(`lab-stock-${index}`),
+      name: `Lab stock ${index + 1}`, availableActions: [] })), relatedHolding(workshop)],
+    contractsRead: async (read) => {
+      if (read === 2) await held.promise;
+      return contractBody([decoyContract, relatedContract, legacyContract],
+        [{ ...activeContractProgress, contractKey: decoyContract.contractKey }, activeContractProgress]);
+    },
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await expect(opener).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const filter = page.getByRole("button", { name: "Other", exact: true });
+  await filter.press("Enter");
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const observation = await observeInventoryActivation(opener);
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  const { atActivation } = await observation.jsonValue();
+  await observation.dispose();
+  expect(atActivation).toBeGreaterThan(0);
+  const related = dialog.getByRole("region", { name: "Related Contracts" });
+  expect(fixture.getContractReads()).toBe(0);
+  await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  await expect(related.getByRole("heading")).toBeFocused();
+  await expect(related.getByText("Listed reward", { exact: true })).toBeVisible();
+  await expect(related.getByText("Some current Contracts didn’t provide item reward details.")).toBeVisible();
+  await expect(related.getByText(decoyContract.title, { exact: true })).toHaveCount(0);
+  await expect(related.getByText(legacyContract.title, { exact: true })).toHaveCount(0);
+  const link = related.getByRole("button", { name: relatedContract.title, exact: true });
+  await expect(link).toHaveAttribute("data-player-inventory-contract", relatedContract.contractKey);
+  await link.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("inventory-related-contracts.png"), animations: "disabled", scale: "css" });
+  try {
+    if (mobile) await link.tap();
+    else await link.press("Enter");
+    await expect(page).toHaveURL(/#contracts$/);
+    await expect.poll(fixture.getContractReads).toBe(2);
+    await expect(page.locator('[data-skeleton-route="contracts"]')).toBeVisible();
+    await expect(page.locator('form[data-player-form="contract-submit"]')).toHaveCount(0);
+  } finally {
+    held.resolve();
+  }
+  const detail = page.locator(".player-terminal-contract-detail");
+  await expect(detail.getByRole("heading", { name: relatedContract.title })).toBeFocused();
+  await expect(detail.getByRole("heading", { name: relatedContract.title })).toBeInViewport();
+  await expect(page.locator('[data-player-contract-tab="Active"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.locator('form[data-player-form="contract-submit"]')).toHaveAttribute("data-contract-id", relatedContract.contractKey);
+  await expect(detail.getByRole("button", { name: "Submit for review" })).toBeEnabled();
+  await expect(detail.locator("[data-player-contract-accept]")).toHaveCount(0);
+  const back = detail.getByRole("button", { name: "Back to item details" });
+  await expect(back).toBeInViewport({ ratio: 0.99 });
+  await page.screenshot({ path: testInfo.outputPath("inventory-linked-contract.png"), animations: "disabled", scale: "css" });
+  await back.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(link).toBeFocused();
+  const restoredPosition = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(atActivation, 0);
+  await testInfo.attach("inventory-contract-return", { contentType: "application/json",
+    body: JSON.stringify({ atActivation, restoredPosition, afterClose: await page.evaluate(() => scrollY) }) });
+  expect(fixture.getContractReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory retires a same-key Contract when its fresh typed item reward reference is removed", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    contractsRead: (read) => contractBody([decoyContract, read === 1 ? relatedContract : { ...relatedContract, itemReferences: [] }],
+      [{ ...activeContractProgress, contractKey: decoyContract.contractKey }, activeContractProgress]),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const related = dialog.getByRole("region", { name: "Related Contracts" });
+  await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  await related.getByRole("button", { name: relatedContract.title, exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Contract unavailable" })).toBeFocused();
+  await expect(page.locator('form[data-player-form="contract-submit"], [data-player-contract-accept]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry Contract", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to item details" }).press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(related.getByRole("heading")).toBeFocused();
+  await expect(related.getByText("No current Contracts list this item as a reward.")).toBeVisible();
+  await expect(related.locator("[data-player-inventory-contract]")).toHaveCount(0);
+  expect(fixture.getContractReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory distinguishes unresolved Contract reward data from a confirmed empty list", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    contractsRead: (read) => contractBody([read === 1 ? legacyContract : { ...legacyContract, itemReferences: [] }]),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const related = page.getByRole("dialog", { name, exact: true }).getByRole("region", { name: "Related Contracts" });
+  await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  const retry = related.getByRole("button", { name: "Retry related Contracts" });
+  await expect(related.getByRole("status")).toHaveText("Related Contracts couldn’t be confirmed.");
+  await expect(retry).toBeFocused();
+  await expect(related.getByText("No current Contracts list this item as a reward.")).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(related.getByRole("heading")).toBeFocused();
+  await expect(related.getByText("No current Contracts list this item as a reward.")).toBeVisible();
+  await expect(related.locator("[data-player-inventory-contract]")).toHaveCount(0);
+  expect(fixture.getContractReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
 
 test("installed Inventory opens only the exact fresh Store listing and preserves its return position", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");

@@ -1,0 +1,132 @@
+import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
+import type { GameSessionContractRecord } from "../contracts/contractRepositoryContracts.ts";
+import type { PublicPlayerContractItemReferenceDto } from "../contracts/playerContractPublicListContracts.ts";
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+const PRIVATE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+const STORE_KEY = /^[a-z0-9_-]{1,64}$/u;
+const ITEM_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/u;
+const MAX_LOOKUP_ITEMS = 100;
+const REWARD_STORE_ID_FIELDS = ["storeItemId", "itemUuid", "id"] as const;
+
+export async function readPlayerContractItemReferences(
+  client: Pick<EdgeSupabaseClient, "from">,
+  gameSessionId: string,
+  contracts: readonly GameSessionContractRecord[],
+): Promise<
+  ReadonlyMap<string, readonly PublicPlayerContractItemReferenceDto[]>
+> {
+  const candidates = new Map<string, Set<string>>();
+  const ids = new Set<string>();
+  for (const contract of contracts) {
+    if (contract.gameSessionId !== gameSessionId) continue;
+    const items = new Set<string>();
+    if (Array.isArray(contract.rewardPayload.items)) {
+      for (const item of contract.rewardPayload.items) {
+        const id = listedRewardStoreId(item);
+        if (!id) continue;
+        items.add(id);
+        ids.add(id);
+        if (ids.size > MAX_LOOKUP_ITEMS) {
+          throw new Error(
+            "Contract item reference read exceeds the supported limit.",
+          );
+        }
+      }
+    }
+    candidates.set(contract.id, items);
+  }
+
+  const references = new Map<string, PublicPlayerContractItemReferenceDto>();
+  if (ids.size) {
+    const response = await client.from("store_items")
+      .select(
+        "id,game_session_id,game_item_id,item_key,status,visibility,game_item:game_items!store_items_game_item_scope_fk!inner(id,game_session_id,canonical_key,status)",
+      )
+      .eq("game_session_id", gameSessionId)
+      .eq("status", "active")
+      .eq("visibility", "visible")
+      .eq("game_item.game_session_id", gameSessionId)
+      .eq("game_item.status", "active")
+      .in("id", [...ids]);
+    if (response.error || !Array.isArray(response.data)) {
+      throw new Error("Contract item references could not be read.");
+    }
+    const seen = new Set<string>();
+    for (const value of response.data) {
+      const row = record(value);
+      const item = record(row.game_item);
+      const id = row.id;
+      if (
+        row.game_session_id !== gameSessionId || typeof id !== "string" ||
+        !ids.has(id)
+      ) continue;
+      if (seen.has(id)) {
+        throw new Error("Contract item reference is ambiguous.");
+      }
+      seen.add(id);
+      if (
+        row.status !== "active" || row.visibility !== "visible" ||
+        item.status !== "active" ||
+        item.game_session_id !== gameSessionId ||
+        typeof row.game_item_id !== "string" ||
+        item.id !== row.game_item_id || !UUID.test(row.game_item_id)
+      ) continue;
+      if (
+        !publicKey(row.item_key, STORE_KEY) ||
+        !publicKey(item.canonical_key, ITEM_KEY)
+      ) continue;
+      references.set(id, {
+        relationship: "listed_reward",
+        canonicalItemKey: item.canonical_key,
+        storeItemKey: row.item_key,
+      });
+    }
+  }
+
+  return new Map(
+    [...candidates].map((
+      [contractId, storeIds],
+    ) => [
+      contractId,
+      [...storeIds].flatMap((id) => {
+        const reference = references.get(id);
+        return reference ? [reference] : [];
+      }),
+    ]),
+  );
+}
+
+function listedRewardStoreId(value: unknown): string | null {
+  const item = record(value);
+  const quantity = item.quantity;
+  if (
+    (typeof quantity !== "number" && typeof quantity !== "string") ||
+    !/^\d+$/u.test(String(quantity)) || Number(quantity) < 1 ||
+    Number(quantity) > 2_147_483_647
+  ) return null;
+  const ids = REWARD_STORE_ID_FIELDS.map((field) => item[field]).filter((id) =>
+    id !== undefined && id !== null && id !== ""
+  );
+  const [id] = ids;
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  if (
+    ids.some((candidate) =>
+      typeof candidate !== "string" ||
+      candidate.toLowerCase() !== id.toLowerCase()
+    )
+  ) return null;
+  return id.toLowerCase();
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function publicKey(value: unknown, pattern: RegExp): value is string {
+  return typeof value === "string" && pattern.test(value) &&
+    !PRIVATE_ID.test(value);
+}

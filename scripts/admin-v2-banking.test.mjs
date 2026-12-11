@@ -3,6 +3,7 @@ import test from "node:test";
 import "./admin-v2-banking-route.test.mjs";
 
 import { createBankingApiClient } from "../admin/v2/src/routes/banking/BankingApi.js";
+import { createBankingCorrectionJournal } from "../admin/v2/src/routes/banking/BankingCorrectionJournal.js";
 import { ledgerAmountSortValue, ledgerPostedAt } from "../admin/v2/src/routes/banking/BankingLedgerValues.js";
 import { correctionBalanceDetail, displayLedgerAmount, displayPostedBalance } from "../admin/v2/src/routes/banking/BankingViewHelpers.js";
 import {
@@ -31,6 +32,72 @@ function adjustmentReceipt({ amount, accountType, currencyCode }, outcome = "app
     ledger: { outcome, accountType, currencyCode, balance: 5, createdAt: "2026-12-11T08:00:00.345678+09:00" },
   } };
 }
+
+test("Banking journal restores opaque markers only for the same staff and class", async () => {
+  const stored = new Map();
+  const storage = () => ({
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value),
+    removeItem: (key) => stored.delete(key),
+  });
+  const options = { staffId: OTHER_ID, gameId: GAME_ID, storage };
+  const target = { playerId: PLAYER_ID, accountKey: "checking:HWC" };
+  const roster = [{ resourceId: PLAYER_ID, accounts: [{ key: target.accountKey }] }];
+  const marker = await createBankingCorrectionJournal(options).record(target);
+  assert.match(marker, /^bcr_[0-9a-f]{32}$/);
+  assert.equal(stored.size, 1);
+  const [key, value] = [...stored][0];
+  const [entry] = JSON.parse(value);
+  assert.deepEqual(Object.keys(entry), ["marker", "tag"]);
+  assert.match(entry.tag, /^[0-9a-f]{64}$/);
+  for (const raw of [OTHER_ID, GAME_ID, PLAYER_ID, target.accountKey]) assert.equal((key + value).includes(raw), false);
+  const reloaded = createBankingCorrectionJournal(options);
+  assert.deepEqual(await reloaded.restore(roster), [{ marker, target }]);
+  assert.deepEqual(await reloaded.restore([]), [{ marker, target: null }]);
+  assert.deepEqual(await reloaded.restore([...roster, ...roster]), [{ marker, target: null }]);
+  assert.deepEqual(await createBankingCorrectionJournal({ ...options, staffId: PLAYER_ID }).restore(roster), []);
+  assert.deepEqual(await createBankingCorrectionJournal({ ...options, gameId: PLAYER_ID }).restore(roster), []);
+  await assert.rejects(reloaded.record(target));
+  reloaded.retire(marker);
+  assert.equal(stored.size, 0);
+  assert.deepEqual(await reloaded.restore(roster), []);
+  const blockedStorage = createBankingCorrectionJournal({ ...options, storage: () => ({
+    getItem: () => null, setItem() {},
+  }) });
+  await assert.rejects(blockedStorage.record(target), /marker was not saved/);
+});
+
+test("Banking restored correction adapter uses exact read-only scope and requires matching receipt terms", async () => {
+  const requests = [];
+  let data = { status: "unconfirmed", reason: "private detail" };
+  const api = createBankingApiClient({
+    fetchImpl: async (path, options) => {
+      requests.push({ path, options });
+      return jsonResponse({ data });
+    },
+  });
+  const marker = "bcr_0123456789abcdef0123456789abcdef";
+  const args = { gameId: GAME_ID, playerId: PLAYER_ID, marker, accountType: "checking", currencyCode: "HWC" };
+  assert.deepEqual(await api.readBankingCorrection(args), { status: "unconfirmed" });
+  data = {
+    status: "confirmed", accountType: "checking", currencyCode: "HWC",
+    amountDecimal: "-0.010000000000000000", postedAt: "2026-12-11T08:00:00.345678+09:00",
+  };
+  assert.deepEqual(await api.readBankingCorrection(args), {
+    status: "confirmed", amountDecimal: data.amountDecimal, postedAt: "2026-12-10T23:00:00.345678Z",
+  });
+  await assert.rejects(api.readBankingCorrection({ ...args, currencyCode: "LOC" }), { code: "INVALID_RESPONSE" });
+  data.amountDecimal = 0.01;
+  await assert.rejects(api.readBankingCorrection(args), { code: "INVALID_RESPONSE" });
+  await assert.rejects(api.readBankingCorrection({ ...args, marker: PLAYER_ID }), { code: "INVALID_REQUEST" });
+  assert.equal(requests.length, 4);
+  for (const { path, options } of requests) {
+    assert.ok(path.endsWith(`/games/${GAME_ID}/banking/players/${PLAYER_ID}/ledger-adjustments/${marker}`));
+    assert.equal(options.method, "GET");
+    assert.equal(Object.hasOwn(options, "body"), false);
+    assert.equal(Object.hasOwn(options.headers, "Idempotency-Key"), false);
+  }
+});
 
 function player({
   id = PLAYER_ID,

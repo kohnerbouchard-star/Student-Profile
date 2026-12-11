@@ -76,7 +76,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     overview, attendance, store, inventory, market, business, crafting, marketplace, banking, loans,
     players, contracts, worldManagement, newsEvents, messages, progression, settings, logs,
   } = createAppControllers({
-    transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell, updateNotificationCount,
+    transport, selectedGameId, staffId: session.user?.id, hasPermission, renderOverviewChange, updateOverviewShell, updateNotificationCount,
     renderControllerChange,
     notify: (notification) => toast?.push(notification),
   });

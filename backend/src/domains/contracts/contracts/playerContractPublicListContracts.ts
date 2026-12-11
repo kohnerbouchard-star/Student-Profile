@@ -35,6 +35,12 @@ const PRIVATE_IDENTIFIER_EXACT = new Set([
   "itemIds",
 ]);
 
+export interface PublicPlayerContractItemReferenceDto {
+  readonly relationship: "listed_reward";
+  readonly canonicalItemKey: string;
+  readonly storeItemKey: string;
+}
+
 export interface PublicPlayerContractListItemDto {
   readonly contractKey: string;
   readonly sourceType: string;
@@ -47,6 +53,7 @@ export interface PublicPlayerContractListItemDto {
   readonly targetingPayload: Record<string, unknown>;
   readonly requirementsPayload: Record<string, unknown>;
   readonly rewardPayload: Record<string, unknown>;
+  readonly itemReferences?: readonly PublicPlayerContractItemReferenceDto[];
   readonly completionMode: string;
   readonly publishedAt: string | null;
   readonly deadlineAt: string | null;
@@ -80,6 +87,7 @@ export interface PublicPlayerContractListResponseBody {
 export function toPublicPlayerContractListItemDto(
   contract: GameSessionContractRecord,
   storyPresentation?: PublicStoryPresentation,
+  itemReferences?: readonly PublicPlayerContractItemReferenceDto[],
 ): PublicPlayerContractListItemDto {
   const presentation = readPublicStoryPresentation(storyPresentation);
   return {
@@ -94,6 +102,7 @@ export function toPublicPlayerContractListItemDto(
     targetingPayload: publicTargetingPayload(contract.targetingPayload),
     requirementsPayload: publicObject(contract.requirementsPayload),
     rewardPayload: publicObject(contract.rewardPayload),
+    ...(itemReferences ? { itemReferences } : {}),
     completionMode: contract.completionMode,
     publishedAt: contract.publishedAt,
     deadlineAt: contract.deadlineAt,

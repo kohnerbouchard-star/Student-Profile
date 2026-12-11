@@ -2,11 +2,20 @@ import { navigate } from "../../core/router.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { readInventoryInspection, readInventoryItem } from "./inventory-inspection.js";
 import {
-  canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
-  readRelatedRecipes, readStoreAcquisitions, readStoreListing,
+  canReadInventoryContracts, canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
+  readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing,
 } from "./inventory-relationship-read.js";
 
 const lanes = {
+  contracts: {
+    endpoint: "contracts",
+    key: "canonicalItemKey",
+    supported: canReadInventoryContracts,
+    read: readRelatedContracts,
+    heading: "#inventoryRelatedContractsHeading",
+    action: "[data-player-inventory-contract-lookup]",
+    resource: "contracts",
+  },
   recipes: {
     endpoint: "crafting",
     key: "canonicalItemKey",
@@ -37,21 +46,21 @@ const lanes = {
 };
 
 const noRead = Object.freeze({ status: "idle", items: [] });
-const storeFocusSelectors = [
-  "#inventoryLinkedStoreHeading", "[data-player-store-inventory-return]",
-  "[data-player-store-inventory-browse]", '[data-player-action="retry-route"]',
-];
 const destinations = {
+  contracts: { lane: "contracts", heading: "#inventoryLinkedContractHeading", ui: "contractInventoryContext",
+    opener: "data-player-inventory-contract",
+    routeFocus: ["[data-player-contract-inventory-return]", "[data-player-contract-inventory-browse]"] },
   crafting: { lane: "recipes", heading: "#inventoryLinkedRecipeHeading", ui: "craftingInventoryContext",
     opener: "data-player-inventory-recipe" },
   store: { lane: "catalog", heading: "#inventoryLinkedStoreHeading", ui: "storeInventoryContext",
-    opener: "data-player-inventory-store-item" },
+    opener: "data-player-inventory-store-item",
+    routeFocus: ["[data-player-store-inventory-return]", "[data-player-store-inventory-browse]"] },
 };
 
 export function createInventoryRelationships({ mount, store, api, lifecycle, inventoryInspection, render }) {
   const { capture, current, queueFrame, handleInvalidSession, obsolete } = lifecycle;
   const reads = new Map();
-  let origin = null, focus = "", retainedStoreFocus = "", destroyed = false;
+  let origin = null, focus = "", retainedDestinationFocus = "", destroyed = false;
 
   function itemInInspection(state) {
     return state.modal?.type === "inventoryInspection" ? readInventoryInspection(state, state.modal.itemId).item : null;
@@ -66,7 +75,7 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     reads.forEach((_, kind) => clear(kind));
     origin = null;
     focus = "";
-    retainedStoreFocus = "";
+    retainedDestinationFocus = "";
   }
 
   function matchesItem(item, read, kind) {
@@ -106,9 +115,11 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     return {
       ...state.modal, ...readInventoryInspection(state, state.modal.itemId),
       recipesSupported: Boolean(item && canReadInventoryRecipes(state.data, item)),
+      contractsSupported: Boolean(item && canReadInventoryContracts(state.data, item)),
       acquisitionsSupported: Boolean(item && canReadStoreAcquisitions(state.data, item)),
       storeListingSupported: Boolean(item && canReadInventoryStore(state.data, item)),
       relatedRecipes: reads.get("recipes") || noRead,
+      relatedContracts: reads.get("contracts") || noRead,
       storeAcquisitions: reads.get("acquisitions") || noRead,
       relatedStoreListing: reads.get("catalog") || noRead,
     };
@@ -131,7 +142,7 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     try {
       const response = await api.request(lane.endpoint, { force: true, signal: read.controller.signal });
       if (!active()) return;
-      if (kind === "catalog") Object.assign(read, lane.read(response, item));
+      if (kind === "catalog" || kind === "contracts") Object.assign(read, lane.read(response, item));
       else {
         const items = lane.read(response, read.key);
         if (items === null) throw new Error("Incomplete related item response.");
@@ -158,8 +169,8 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     const state = store.getState(), item = sync(state);
     const { lane: kind } = destinations[destination], read = reads.get(kind);
     if (!item || !lanes[kind].supported(state.data, item) || read?.status !== "ready") return;
-    const proven = destination === "crafting" ? read.items.some(({ recipeKey }) => recipeKey === targetKey)
-      : read.item.storeItemKey === targetKey;
+    const proven = destination === "store" ? read.item.storeItemKey === targetKey
+      : read.items.some((entry) => (entry.recipeKey || entry.contractKey) === targetKey);
     if (!proven) return;
     origin = {
       destination, targetKey, itemId: item.id, itemName: item.name,
@@ -201,7 +212,7 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
 
   function routeContext(state) {
     if (!origin || state.route !== origin.destination || !current(origin.ticket)) return null;
-    const route = origin.destination, { lane: kind, ui: uiKey } = destinations[route], lane = lanes[kind];
+    const route = origin.destination, destination = destinations[route], lane = lanes[destination.lane];
     const { itemId, itemName, targetKey } = origin;
     const loading = state.routeLoading[route];
     const fresh = state.data?.[route] !== origin.previousRouteRead && isResourceReady(state.data, route);
@@ -216,6 +227,16 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
           status: recipes === null ? "unavailable" : "ready", items: recipes || [] };
         if (!recipes?.some(({ recipeKey }) => recipeKey === targetKey)) context.status = "unavailable";
       }
+    } else if (route === "contracts") {
+      const directory = supported && !readFailed ? readRelatedContracts(state.data.contracts, origin)
+        : { status: "unavailable", items: [] };
+      if (!loading) {
+        origin.latestRead = { itemId, key: origin.canonicalItemKey, ticket: capture(["contracts"]), ...directory };
+      }
+      const exact = directory.items.some(({ contractKey }) => contractKey === targetKey);
+      const status = exact ? "ready" : directory.incomplete ? "unavailable" : directory.status === "ready" ? "missing" : "unavailable";
+      Object.assign(context, { status, contractKey: targetKey });
+      context.retry ||= supported && !loading && status === "unavailable";
     } else {
       const ownership = readInventoryItem(state.data, itemId);
       const inventoryRefreshed = state.data?.inventory !== origin.previousInventory && ownership.status !== "unavailable";
@@ -230,25 +251,30 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
           ticket: capture(["store"]), ...listing };
       }
       Object.assign(context, listing, { storeItemKey: targetKey });
-      const active = mount.ownerDocument?.activeElement;
-      if (active?.closest("[data-page=store]") && mount.contains(active)) {
-        retainedStoreFocus = storeFocusSelectors.find((selector) => active.matches(selector)) || retainedStoreFocus;
-      }
     }
-    return { ui: { [uiKey]: context }, retry: context.retry };
+    const active = mount.ownerDocument?.activeElement;
+    if (destination.routeFocus && active?.closest(`[data-page="${route}"]`) && mount.contains(active)) {
+      const selectors = [destination.heading, ...destination.routeFocus, '[data-player-action="retry-route"]'];
+      retainedDestinationFocus = selectors.find((selector) => active.matches(selector)) || retainedDestinationFocus;
+    }
+    return { ui: { [destination.ui]: context }, retry: context.retry };
   }
 
   function selectRecipe() {
     if (origin?.destination === "crafting") origin.normalRecipe = true;
   }
 
-  function browseStore() {
-    const state = store.getState();
-    if (state.route !== "store" || origin?.destination !== "store") return;
-    const retry = routeContext(state)?.retry;
+  function selectContract() {
+    if (origin?.destination === "contracts") reset();
+  }
+
+  function browseDestination() {
+    const state = store.getState(), { route } = state;
+    if (route !== origin?.destination) return;
+    const needsRead = Boolean(state.routeErrors[route]) || !isResourceReady(state.data, route);
     reset();
-    focus = '[data-page="store"] h2';
-    if (retry) void lifecycle.loadRouteData("store", { force: true });
+    focus = `[data-page="${route}"] h2`;
+    if (needsRead) void lifecycle.loadRouteData(route, { force: true });
     else render();
   }
 
@@ -264,30 +290,31 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
 
   function afterRender() {
     const { route, routeLoading } = store.getState();
-    if (!(focus || retainedStoreFocus) || routeLoading[route]) return;
+    if (!(focus || retainedDestinationFocus) || routeLoading[route]) return;
     queueFrame(() => {
       const latest = store.getState();
       if (route !== latest.route || latest.routeLoading[route]) return;
       const requested = focus;
-      const selector = requested || retainedStoreFocus;
+      const selector = requested || retainedDestinationFocus;
       if (!selector || (route !== "inventory" && (latest.modal || latest.ui.mobileMenuOpen || latest.ui.notificationsOpen))) return;
       focus = "";
-      retainedStoreFocus = "";
+      retainedDestinationFocus = "";
       const active = mount.ownerDocument?.activeElement;
       if (!requested && active && mount.contains(active)) return;
       const inventoryRecipe = selector.startsWith("[data-player-inventory-recipe=");
       const inventoryStore = selector.startsWith("[data-player-inventory-store-item=");
+      const inventoryContract = selector.startsWith("[data-player-inventory-contract=");
       const heading = inventoryRecipe ? lanes.recipes.heading : inventoryStore ? lanes.catalog.heading
-        : !requested && route === "store" ? destinations.store.heading : "";
+        : inventoryContract ? lanes.contracts.heading : !requested ? destinations[route]?.heading : "";
       const target = mount.querySelector(selector) || (heading ? mount.querySelector(heading) : null);
       if (target?.matches("h2")) target.setAttribute("tabindex", "-1");
       target?.focus({ preventScroll: true });
-      if (requested && (route === "crafting" || route === "store")) target?.scrollIntoView({ block: "start", behavior: "instant" });
+      if (requested && destinations[route]) target?.scrollIntoView({ block: "start", behavior: "instant" });
     });
   }
 
   return { modal, load, openDestination, returnToItem, transition, routeContext, retryDestination,
-    selectRecipe, browseStore, afterRender,
+    selectRecipe, selectContract, browseDestination, afterRender,
     destroy() { destroyed = true; reset(); },
   };
 }

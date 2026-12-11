@@ -12,6 +12,7 @@ import {
 } from "../../core/error-envelope.js";
 import { BankingRoute } from "./BankingRoute.js";
 import { ledgerPostedAt } from "./BankingLedgerValues.js";
+import { createBankingRestoredCorrections } from "./BankingRestoredCorrections.js";
 import { normalizeBankingReadModel, normalizeBankingHistory, UUID_PATTERN, CURRENCY_CODE_PATTERN, safeFinite, safeText } from "./BankingReadModel.js";
 export { normalizeBankingReadModel, normalizeBankingHistory } from "./BankingReadModel.js";
 
@@ -31,6 +32,7 @@ export function createBankingController({
   onChange = () => {},
   notify = () => {},
   cryptoObject = globalThis.crypto,
+  correctionJournal = null,
 } = {}) {
   for (const method of ["readBanking", "readBankingHistory", "adjustBankingBalance"]) {
     if (typeof api?.[method] !== "function") throw new TypeError(`Banking API ${method} is unavailable.`);
@@ -48,6 +50,17 @@ export function createBankingController({
   let correctionFocus = null;
   const corrections = new Map();
   const refreshTimers = new Set();
+  const restored = createBankingRestoredCorrections({
+    journal: correctionJournal, api, gameId: selectedGameId,
+    canRead: () => !destroyed && Boolean(currentView) && hasPermission("economy.adjust"),
+    resolveTarget: readSelectedAccount,
+    onChange(marker, opener) {
+      if (marker) correctionFocus = marker;
+      publish();
+      if (opener) focusCatalog(currentView, readSelectedAccount(opener));
+    },
+    onConfirmed: refreshAfterCorrection,
+  });
 
   function publish() {
     if (!destroyed) onChange(state);
@@ -64,6 +77,10 @@ export function createBankingController({
       const result = await api.readBanking({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeBankingReadModel(result);
+      if (correctionJournal) {
+        await restored.restore(model.players, () => !destroyed && version === requestVersion);
+        if (destroyed || version !== requestVersion) return state;
+      }
       state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
       if (selection && !readSelectedAccount()) retireSelection();
     } catch (error) {
@@ -71,6 +88,7 @@ export function createBankingController({
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
     }
     publish();
+    restored.checkNew();
     return state;
   }
 
@@ -159,6 +177,13 @@ export function createBankingController({
     refreshTimers.add(timer);
   }
 
+  function refreshAfterCorrection(target) {
+    scheduleChange(() => {
+      void load();
+      if (selection?.playerId === target.playerId) void loadHistory();
+    });
+  }
+
   function correctionKey(target) {
     return JSON.stringify([selectedGameId, target.playerId, target.accountKey]);
   }
@@ -168,8 +193,9 @@ export function createBankingController({
   }
 
   function isCorrectionBlocked(player, account) {
-    const correction = corrections.get(correctionKey(correctionTarget(player, account)));
-    return Boolean(correction && correction.status !== "confirmed");
+    const target = correctionTarget(player, account);
+    const correction = corrections.get(correctionKey(target));
+    return Boolean(correction && correction.status !== "confirmed") || restored.blocked(target);
   }
 
   function revealCorrection(target) {
@@ -207,24 +233,32 @@ export function createBankingController({
       };
     }
 
+    if (restored.blocked(target)) return { ok: false, error: createAdminErrorEnvelope({ code: "CONFLICT" }) };
+    const terms = { target, playerName: resolved.player.displayName, command: {
+      gameId: selectedGameId, playerId: target.playerId, accountType: resolved.account.accountType,
+      currencyCode: resolved.account.currencyCode, amount, reason,
+    } };
     let idempotencyKey;
     try {
-      idempotencyKey = nextIdempotencyKey();
+      if (correctionJournal) {
+        corrections.set(key, { ...terms, status: "submitting" });
+        idempotencyKey = await restored.reserve(target);
+      } else {
+        idempotencyKey = nextIdempotencyKey();
+      }
     } catch (error) {
-      return { ok: false, error: safeError(error) };
+      corrections.delete(key);
+      return { ok: false, error: correctionJournal ? {
+        userMessage: "This browser could not save the correction reference. Allow tab storage and reload Banking before trying again.",
+      } : safeError(error) };
+    }
+    if (!actionableCorrectionTarget(target)) {
+      restored.retire(idempotencyKey);
+      corrections.delete(key);
+      return { ok: false, error: createAdminErrorEnvelope({ code: "INVALID_REQUEST" }) };
     }
     return submitCorrection({
-      target,
-      playerName: resolved.player.displayName,
-      command: Object.freeze({
-        gameId: selectedGameId,
-        playerId: target.playerId,
-        accountType: resolved.account.accountType,
-        currencyCode: resolved.account.currencyCode,
-        amount,
-        reason,
-        idempotencyKey,
-      }),
+      ...terms, command: Object.freeze({ ...terms.command, idempotencyKey }),
     });
   }
 
@@ -237,6 +271,7 @@ export function createBankingController({
     try {
       const result = await api.adjustBankingBalance(command);
       if (!destroyed) {
+        restored.retire(command.idempotencyKey);
         if (recovering) {
           corrections.set(key, { ...correction, status: "confirmed", postedAt: ledgerPostedAt(result.data.ledger.createdAt) });
           revealCorrection(target);
@@ -247,10 +282,7 @@ export function createBankingController({
           tone: "success", title: recovering ? "Correction confirmed" : "Balance adjusted",
           message: `${correction.playerName}'s ${command.currencyCode} ${command.accountType === "savings" ? "Savings" : "Checking"} correction is recorded.`,
         });
-        scheduleChange(() => {
-          void load();
-          if (selection?.playerId === target.playerId) void loadHistory();
-        });
+        refreshAfterCorrection(target);
       }
       return { ok: true, result };
     } catch (error) {
@@ -262,6 +294,7 @@ export function createBankingController({
           if (recovering) revealCorrection(target);
         } else {
           corrections.delete(key);
+          restored.retire(command.idempotencyKey);
         }
         if (currentView && !unconfirmed) notify({
           tone: "error", title: "Correction rejected", message: envelope.userMessage,
@@ -309,7 +342,7 @@ export function createBankingController({
     const focused = globalThis.document?.activeElement;
     const activityFocused = focused?.closest(".admin-banking-route__activity-panel") && currentView?.element?.contains(focused);
     const focusAction = activityFocused ? focused.dataset.bankingAction : null;
-    const correctionEntries = [...corrections.entries()];
+    const correctionEntries = [...corrections.entries(), ...restored.entries()];
     const activeCorrectionRow = focused?.closest?.("[data-banking-correction-slot]");
     if (!correctionFocus && activeCorrectionRow && currentView?.element.contains(activeCorrectionRow)) {
       correctionFocus = correctionEntries[Number(activeCorrectionRow.dataset.bankingCorrectionSlot) - 1]?.[0] || null;
@@ -339,8 +372,10 @@ export function createBankingController({
       onRefreshHistory: loadHistory,
       onAdjust: adjustBalance,
       isCorrectionBlocked,
+      correctionStorageUnavailable: restored.unavailable(),
       onRevealCorrection: (player, account) => revealCorrection(correctionTarget(player, account)),
       correctionRecords: correctionEntries.map(([key, correction], index) => {
+        if (correction.restored) return { ...correction, slot: index + 1 };
         const { target, command, status, postedAt, playerName, error } = correction;
         const current = actionableCorrectionTarget(target);
         return {
@@ -419,6 +454,7 @@ export function createBankingController({
     retryCorrection,
     render,
     deactivate() {
+      restored.deactivate();
       cancelReadForDeactivation();
       currentView?.destroy?.();
       currentView = null;
@@ -427,6 +463,7 @@ export function createBankingController({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      restored.deactivate();
       requestVersion += 1;
       historyRequestVersion += 1;
       api.cancelBankingRequest?.();

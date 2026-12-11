@@ -114,7 +114,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
       "data-player-contract-accept", "data-player-inventory-use", "data-player-inventory-recipes",
       "data-player-inventory-recipe", "data-player-inventory-acquisitions", "data-player-crafting-inventory-return",
-      "data-player-inventory-store-lookup", "data-player-inventory-store-item", "data-player-store-inventory-return"
+      "data-player-inventory-store-lookup", "data-player-inventory-store-item", "data-player-store-inventory-return",
+      "data-player-inventory-contract-lookup", "data-player-inventory-contract", "data-player-contract-inventory-return"
     ];
     for (const attribute of attributes) {
       const value = element.getAttribute(attribute);

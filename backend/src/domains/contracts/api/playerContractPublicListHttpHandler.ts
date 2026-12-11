@@ -23,6 +23,7 @@ import {
   toPublicPlayerContractListItemDto,
   toPublicPlayerContractProgressDto,
 } from "../contracts/playerContractPublicListContracts.ts";
+import { readPlayerContractItemReferences } from "../infrastructure/supabasePlayerContractItemReferences.ts";
 import { SupabaseContractRepository } from "../infrastructure/supabaseContractRepository.ts";
 import { listPlayerContractsAvailableNow } from "../services/playerContractAvailabilityService.ts";
 import { resolveActivePlayerCountryCode } from "../infrastructure/supabaseContractAvailabilityReadRepository.ts";
@@ -134,7 +135,7 @@ export async function handlePlayerContractPublicListRequest(
     const storyContractIds = new Set(storyContracts.map((contract) => contract.id));
     const storyProgressIds = scopedProgress.filter((entry) => storyContractIds.has(entry.contractId))
       .map((entry) => entry.id);
-    const [current, recorded] = await Promise.allSettled([
+    const [current, recorded, linkedItems] = await Promise.allSettled([
       storyContracts.length
         ? repository.listCurrentStoryPresentations?.(storyContracts.map((contract) => contract.contractKey))
         : undefined,
@@ -143,6 +144,7 @@ export async function handlePlayerContractPublicListRequest(
           gameSessionId, playerId, contractIds: [...storyContractIds], progressIds: storyProgressIds,
         })
         : undefined,
+      readPlayerContractItemReferences(serviceClient, gameSessionId, scopedContracts),
     ]);
     const presentationByKey = new Map(
       current.status === "fulfilled" ? current.value?.map((entry) => [entry.contractKey, entry.presentation]) : [],
@@ -153,7 +155,8 @@ export async function handlePlayerContractPublicListRequest(
 
     const publicContracts = await Promise.all(scopedContracts.map(async (contract) => {
       const presentation = isStoryDecisionContract(contract.contractKey) ? presentationByKey.get(contract.contractKey) : undefined;
-      const dto = toPublicPlayerContractListItemDto(contract, presentation);
+      const references = linkedItems.status === "fulfilled" ? linkedItems.value.get(contract.id) : undefined;
+      const dto = toPublicPlayerContractListItemDto(contract, presentation, references);
       const reference = await storyContractReference(contract);
       return reference ? { ...dto, storyContractRef: reference } : dto;
     }));
