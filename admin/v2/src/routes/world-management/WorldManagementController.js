@@ -156,7 +156,10 @@ export function createWorldManagementController({
       && state.status === ADMIN_DATA_STATES.READY;
   }
 
-  async function mutate({ action, fingerprint, request, successTitle, successMessage, effectsOnly = false }) {
+  async function mutate({
+    action, fingerprint, request, successTitle, successMessage,
+    failureTitle = "World operation was not applied", effectsOnly = false,
+  }) {
     if (!canMutate()) return invalidMutation("CONFLICT");
     if (activeMutations.has(fingerprint)) return invalidMutation("CONFLICT");
 
@@ -180,7 +183,7 @@ export function createWorldManagementController({
       if (!destroyed) {
         notify({
           tone: "error",
-          title: "World operation was not applied",
+          title: failureTitle,
           message: envelope.userMessage,
         });
       }
@@ -190,10 +193,11 @@ export function createWorldManagementController({
     }
   }
 
-  function controlCampaign(action, target) {
+  function controlCampaign(action, target, { scheduledAt, reason } = {}) {
     const campaign = state.data?.campaign?.current;
     const normalized = String(action || "").trim().toLowerCase();
-    if (!campaign?.campaignId || !["pause", "resume", "emergency_disable"].includes(normalized)) {
+    const settingCheckpoint = normalized === "set_checkpoint";
+    if (!campaign?.campaignId || !["pause", "resume", "emergency_disable", "set_checkpoint"].includes(normalized)) {
       return Promise.resolve(invalidMutation());
     }
     if (
@@ -201,6 +205,7 @@ export function createWorldManagementController({
       || !["active", "paused"].includes(campaign.status)
       || (normalized === "pause" && campaign.status !== "active")
       || (normalized === "resume" && campaign.status !== "paused")
+      || (settingCheckpoint && (campaign.status !== "paused" || campaign.scheduledAt))
     ) {
       return Promise.resolve(invalidMutation("CONFLICT"));
     }
@@ -214,11 +219,16 @@ export function createWorldManagementController({
         campaignId: campaign.campaignId,
         action: normalized,
         expectedRevision: campaign.revision,
-        reason: `Administrator ${label.toLowerCase()} applied to the authoritative World campaign after review.`,
+        ...(settingCheckpoint ? { scheduledAt, reason } : {
+          reason: `Administrator ${label.toLowerCase()} applied to the authoritative World campaign after review.`,
+        }),
         idempotencyKey: requestId,
       }),
-      successTitle: `${label} committed`,
-      successMessage: "The authoritative campaign state was updated and will be refreshed.",
+      successTitle: settingCheckpoint ? "Checkpoint time saved" : `${label} committed`,
+      successMessage: settingCheckpoint
+        ? "The campaign is still paused. Resume it separately when you’re ready."
+        : "The authoritative campaign state was updated and will be refreshed.",
+      failureTitle: settingCheckpoint ? "Checkpoint time could not be confirmed" : undefined,
     });
   }
 
@@ -294,6 +304,7 @@ export function createWorldManagementController({
     currentView = WorldManagementRoute({
       state,
       selectedClassName,
+      canManageWorld: hasPermission("world.manage"),
       onRefresh: load,
       onCampaignAction: controlCampaign,
       onRecoverEffect: recoverEffect,

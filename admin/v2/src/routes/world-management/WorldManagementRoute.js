@@ -14,7 +14,7 @@ import { countrySection, currencySection, failedPanelNotice, summary, worldConfi
 import { arrivalsSection, campaignSection, effectsSection } from "./WorldCampaignPanels.js";
 import { geographySection, residencySection, travelSection } from "./WorldGeographyPanels.js";
 
-function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName }) {
+function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName, canManageWorld }) {
   let pendingAction = null;
   const confirm = AdminConfirmDialog({
     title: "Confirm World operation",
@@ -24,6 +24,7 @@ function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName
     failureMessage: "The World operation could not be applied. Refresh authoritative state and try again.",
     async onConfirm() {
       const result = await pendingAction?.();
+      if (result === false) return false;
       if (result?.ok !== true) throw new Error("WORLD_MUTATION_FAILED");
       pendingAction = null;
       return true;
@@ -31,16 +32,21 @@ function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName
   });
   confirm.element.classList.add("admin-world-confirm-dialog");
 
-  function onReviewedAction({ opener, title, message, detail, action, confirmLabel = "Apply change", tone = "neutral" }) {
+  function onReviewedAction({
+    opener, title, message, detail, action, confirmLabel = "Apply change", tone = "neutral", content, focus,
+  }) {
     pendingAction = action;
     confirm.setTitle(title);
     confirm.setMessage(message);
     confirm.setDetail(detail);
     confirm.setConfirmLabel(confirmLabel);
     confirm.setTone(tone);
+    if (content) confirm.setContent(content);
     void confirm.open(opener).then(() => {
       pendingAction = null;
+      if (content) confirm.setContent(null);
     });
+    if (focus) queueMicrotask(focus);
   }
   onReviewedAction.handlers = handlers;
 
@@ -63,7 +69,7 @@ function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName
       worldConfiguration(model),
       countrySection(model),
       currencySection(model),
-      campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName }),
+      campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName, canManageWorld }),
       effectsSection(model, { mutationsDisabled, onReviewedAction }),
       arrivalsSection(model, { mutationsDisabled, onReviewedAction }),
       geographySection(model, { mutationsDisabled, onReviewedAction }),
@@ -85,6 +91,7 @@ function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName
 export function WorldManagementRoute({
   state,
   selectedClassName = "",
+  canManageWorld = false,
   onRefresh = async () => {},
   onCampaignAction = async () => ({ ok: false }),
   onRecoverEffect = async () => ({ ok: false }),
@@ -138,7 +145,7 @@ export function WorldManagementRoute({
         onRecoverEffect,
         onCorrectArrival,
         onToggleRoute,
-      }, { mutationsDisabled, selectedClassName });
+      }, { mutationsDisabled, selectedClassName, canManageWorld });
       if (state.status === ADMIN_DATA_STATES.STALE) {
         route.append(AdminStaleState({
           message: state.error?.userMessage

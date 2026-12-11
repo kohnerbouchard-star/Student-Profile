@@ -34,6 +34,21 @@
   overflow-wrap: anywhere;
 }
 
+.admin-world-checkpoint-fields {
+  display: grid;
+  gap: var(--admin-space-3);
+}
+
+.admin-world-checkpoint-fields textarea.admin-field__control {
+  min-block-size: 5.5rem;
+}
+
+@media (max-width: 520px) {
+  .admin-world-confirm-dialog:has(.admin-world-checkpoint-fields) .admin-confirm-dialog__actions .admin-button {
+    flex: 1 1 7rem;
+  }
+}
+
 .admin-world-route,
 .admin-world-route__resolved,
 .admin-world-route__loading-layout,

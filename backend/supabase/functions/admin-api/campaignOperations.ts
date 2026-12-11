@@ -9,6 +9,7 @@ import {
 import {
   rejectQuery,
   databaseError,
+  errorResult,
   publicRecord,
   success,
   optionalPublicId,
@@ -141,13 +142,29 @@ export async function controlCampaign(
   service: WorldRuntimeAdminService,
   input: Input,
 ): Promise<OperationResult> {
-  const body = await strictBody(input.request, [
-    "action",
-    "campaignId",
-    "correctedPhase",
-    "expectedRevision",
-    "reason",
+  const body = await strictBody(input.request, ({ action }) => [
+    "action", "campaignId", "expectedRevision", "reason",
+    action === "set_checkpoint" ? "scheduledAt" : "correctedPhase",
   ]);
+  if (body.action === "set_checkpoint") {
+    const scheduledAt = nullableTimestamp(body.scheduledAt);
+    if (!scheduledAt || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/u.test(scheduledAt) ||
+      new Date(scheduledAt).toISOString().slice(0, 19) !== scheduledAt.slice(0, 19)) {
+      throw new Error("Checkpoint time must be a UTC timestamp.");
+    }
+    const result = await service.rpc("set_campaign_checkpoint_atomic_v1", {
+      p_game_session_id: input.gameId,
+      p_campaign_public_id: publicId(body.campaignId, CAMPAIGN_ID, "campaignId"),
+      p_expected_revision: nonnegativeInteger(body.expectedRevision),
+      p_scheduled_at: scheduledAt,
+      p_actor_staff_user_id: uuid(input.staffUserId),
+      p_reason: text(body.reason, 12, 1000),
+    });
+    if (result.error?.message === "CAMPAIGN_CHECKPOINT_FUTURE_REQUIRED") {
+      return errorResult(400, "campaign_checkpoint_future_required", "Choose a checkpoint time in the future.");
+    }
+    return rpcResult(result, "campaign checkpoint");
+  }
   const action = enumText(body.action, [
     "pause",
     "resume",

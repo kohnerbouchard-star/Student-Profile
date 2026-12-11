@@ -87,14 +87,14 @@ export function validateEffectPayload(
 
 export async function strictBody(
   request: Request,
-  keys: readonly string[],
+  keys: readonly string[] | ((body: Record<string, unknown>) => readonly string[]),
 ): Promise<Record<string, unknown>> {
   if (new URL(request.url).searchParams.size) {
     throw new Error("Mutation routes do not accept query parameters.");
   }
   const value = await request.clone().json().catch(() => null);
   if (!isRecord(value)) throw new Error("A JSON object is required.");
-  exactKeys(value, keys);
+  exactKeys(value, typeof keys === "function" ? keys(value) : keys);
   return value;
 }
 

@@ -1,11 +1,12 @@
 import { AdminDataTable, AdminEmptyState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { formatAdminDateTime } from "../../core/date-time.js";
+import { checkpointReview } from "./WorldCheckpointReview.js";
 import { WORLD_ARRIVAL_CLASS_IDS } from "./WorldManagementApi.js";
 import { safeText } from "./WorldReadValues.js";
 import { actionButton, displayNumber, displayTime, factGrid, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
-export function campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName }) {
+export function campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName, canManageWorld }) {
   const campaign = model.campaign.current;
   const checkpoint = campaign?.scheduledAt ? formatAdminDateTime(campaign.scheduledAt, { timeZone: "UTC", includeTimeZone: true }) : "";
   const actions = [];
@@ -32,6 +33,21 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
       }));
     }
     if (campaign.status === "paused") {
+      if (!campaign.scheduledAt && canManageWorld) {
+        actions.push(actionButton({
+          label: "Set checkpoint time",
+          quiet: true,
+          disabled: mutationsDisabled || !campaign.campaignId,
+          action: "campaign-set-checkpoint",
+          onClick(event) {
+            onReviewedAction(checkpointReview({
+              opener: event.currentTarget,
+              scope,
+              apply: (terms) => onReviewedAction.handlers.onCampaignAction("set_checkpoint", target, terms),
+            }));
+          },
+        }));
+      }
       actions.push(actionButton({
         label: "Resume",
         quiet: true,

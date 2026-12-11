@@ -10,6 +10,39 @@ const CAMPAIGN_ID = `cmp_${"a".repeat(32)}`;
 const EFFECT_ID = `cec_${"b".repeat(32)}`;
 const ASSIGNMENT_ID = `acl_${"c".repeat(32)}`;
 
+Deno.test("Admin Campaign sets a reviewed checkpoint through the class-scoped control command", async () => {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const suffix = "/world/campaign/control";
+  const scheduledAt = "2031-04-08T14:30:00.123456Z";
+  const reason = "Choose the next checkpoint after the class discussion.";
+  const body = { action: "set_checkpoint", campaignId: CAMPAIGN_ID, expectedRevision: 7, scheduledAt, reason };
+  const run = (value: unknown) => handleWorldRuntimeAdminOperation(service(calls), {
+    request: jsonRequest(suffix, value), gameId: GAME_ID, staffUserId: STAFF_ID, suffix,
+  });
+  assertEquals((await run(body)).status, 200);
+  assertEquals(calls, [{
+    name: "set_campaign_checkpoint_atomic_v1",
+    args: {
+      p_game_session_id: GAME_ID, p_campaign_public_id: CAMPAIGN_ID,
+      p_expected_revision: 7, p_scheduled_at: scheduledAt,
+      p_actor_staff_user_id: STAFF_ID, p_reason: reason,
+    },
+  }]);
+  calls.length = 0;
+  for (const invalid of [
+    { ...body, scheduledAt: null },
+    { ...body, scheduledAt: "2031-04-31T14:30:00Z" },
+    { ...body, scheduledAt: "2031-04-08T14:30:00" },
+    { ...body, scheduledAt: "2031-04-08T14:30:00+01:00" },
+    { ...body, reason: "Too short" },
+    { ...body, campaignId: GAME_ID },
+    { ...body, correctedPhase: null },
+    { ...body, gameId: GAME_ID },
+    { ...body, action: "resume" },
+  ]) assertEquals((await run(invalid)).status, 400);
+  assertEquals(calls, []);
+});
+
 Deno.test("Admin World loads the live Campaign before recent completed history in one class-scoped snapshot", async () => {
   const calls: unknown[][] = [];
   const live = { public_id: CAMPAIGN_ID, status: "paused", completed_at: null };

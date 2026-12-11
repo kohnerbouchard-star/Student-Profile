@@ -265,6 +265,40 @@ test("World API uses only the authoritative seven read contracts", async () => {
   assert.equal(api.updateExchangeRate, undefined);
 });
 
+test("World API confirms only the reviewed checkpoint receipt", async () => {
+  const request = {
+    action: "set_checkpoint", campaignId: CAMPAIGN_ID, expectedRevision: 7,
+    scheduledAt: "2031-04-08T14:30:00.000Z",
+    reason: "Choose the checkpoint after the class discussion.",
+  };
+  const confirmed = {
+    campaign_id: CAMPAIGN_ID, status: "paused", revision: 8,
+    scheduled_at: "2031-04-08T23:30:00+09:00",
+  };
+  let outcome = confirmed;
+  const api = createWorldManagementApi({
+    selectedGameId: GAME_ID,
+    fetchImpl: async (url, init) => {
+      assert.equal(url, `/api/admin/games/${GAME_ID}/world/campaign/control`);
+      assert.deepEqual(JSON.parse(init.body), request);
+      return jsonResponse({ data: { operation: "campaign checkpoint", outcome } });
+    },
+  });
+  const save = (key) => api.controlCampaign({ ...request, idempotencyKey: `${REQUEST_ID}.checkpoint.${key}` });
+  assert.deepEqual((await save("confirmed")).data.outcome, confirmed);
+  for (const [key, change] of [
+    ["active", { status: "active" }],
+    ["same_revision", { revision: 7 }],
+    ["wrong_campaign", { campaign_id: `cmp_${"e".repeat(32)}` }],
+    ["wrong_time", { scheduled_at: "2031-04-08T14:29:00.000Z" }],
+    ["wrong_microsecond", { scheduled_at: "2031-04-08T14:30:00.000001Z" }],
+    ["missing_time", { scheduled_at: null }],
+  ]) {
+    outcome = { ...confirmed, ...change };
+    await assert.rejects(save(key), (error) => error.code === "INVALID_RESPONSE");
+  }
+});
+
 test("World API sends exact reviewed mutation shapes and no invented controls", async () => {
   const calls = [];
   const api = createWorldManagementApi({

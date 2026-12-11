@@ -926,14 +926,16 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
   const worldPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world`;
   const current = `cmp_${"a".repeat(32)}`;
   const checkpointAt = "2026-08-07T08:00:00.123456Z";
+  const replacementAt = "2031-04-08T14:30:00.000Z";
+  const replacementReason = "다음 수업의 토론 이후로 조정합니다. Allow time to finish the class discussion.";
   const completed = {
     public_id: `cmp_${"b".repeat(32)}`, status: "completed", current_phase: "reconstruction",
     revision: 31, scheduled_at: null, completed_at: "2026-09-28T12:00:00Z",
   };
   let live = null;
   const writes = [];
-  const actions = ["pause", "resume", "emergency_disable"];
-  const statuses = ["paused", "active", "emergency_disabled"];
+  const actions = ["set_checkpoint", "pause", "resume", "emergency_disable"];
+  const statuses = ["paused", "paused", "active", "emergency_disabled"];
   const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
     hash: "world-management",
     async configureContext(context) {
@@ -957,13 +959,20 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
         assert.equal(body.action, actions[index]);
         assert.match(headers["idempotency-key"], new RegExp(`^admin\\.world\\.campaign\\.${actions[index]}\\.[0-9a-f-]{36}\\.${index + 1}$`, "u"));
         assert.equal(body.campaignId, current);
-        assert.equal(body.expectedRevision, 7 + index);
-        assert.equal(body.correctedPhase, null);
+        assert.equal(body.expectedRevision, 6 + index);
+        if (body.action === "set_checkpoint") {
+          assert.deepEqual(body, {
+            action: "set_checkpoint", campaignId: current, expectedRevision: 6,
+            scheduledAt: replacementAt, reason: replacementReason,
+          });
+        } else {
+          assert.equal(body.correctedPhase, null);
+        }
         writes.push(body.action);
-        live = { ...live, status: statuses[index], revision: 8 + index,
-          scheduled_at: body.action === "emergency_disable" ? null : live.scheduled_at };
+        live = { ...live, status: statuses[index], revision: 7 + index,
+          scheduled_at: body.action === "emergency_disable" ? null : body.scheduledAt || live.scheduled_at };
         await route.fulfill({ json: { data: { operation: "campaign control", outcome: {
-          campaign_id: current, revision: live.revision, status: live.status,
+          campaign_id: current, revision: live.revision, status: live.status, scheduled_at: live.scheduled_at,
         } } } });
       });
     },
@@ -972,6 +981,7 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
   try {
     const section = page.locator("#world-campaign");
     const refresh = page.locator('.admin-page-frame__actions [data-world-action="refresh"]');
+    const fact = async (label) => section.locator(".admin-world-route__facts > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd").innerText();
     const emergency = section.getByRole("button", { name: "Emergency disable", exact: true });
     await section.getByRole("heading", { name: "Reconstruction · Completed", exact: true }).waitFor();
     assert.equal(await section.getByRole("button").count(), 0);
@@ -987,10 +997,50 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
     await resume.waitFor({ state: "hidden" });
     assert.deepEqual(writes, []);
 
+    const setTime = section.getByRole("button", { name: "Set checkpoint time", exact: true });
+    await setTime.press("Enter");
+    const checkpoint = page.getByRole("alertdialog", { name: "Set checkpoint time", exact: true });
+    const time = checkpoint.getByLabel("Checkpoint time (UTC)", { exact: false });
+    const reason = checkpoint.getByLabel("Reason", { exact: false });
+    const save = checkpoint.getByRole("button", { name: "Save time", exact: true });
+    const selectedClass = checkpoint.getByText(`${ADMIN_V2_FIXTURE_LONG_GAME_NAME} · Shortage`, { exact: true });
+    await selectedClass.waitFor();
+    await checkpoint.getByText("The campaign stays paused until you resume it.", { exact: true }).waitFor();
+    assert.equal(await time.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await time.inputValue(), "");
+    for (let step = 0; step < 10 && !await reason.evaluate((element) => element === document.activeElement); step += 1) {
+      await page.keyboard.press("Tab");
+    }
+    assert.equal(await reason.evaluate((element) => element === document.activeElement), true);
+    await save.press("Enter");
+    await checkpoint.getByText("Enter a future date and time in UTC.", { exact: true }).waitFor();
+    await checkpoint.getByText("Enter a reason of 12–1,000 characters.", { exact: true }).waitFor();
+    assert.deepEqual(writes, []);
+    await page.keyboard.press("Escape");
+    await checkpoint.waitFor({ state: "hidden" });
+    assert.equal(await setTime.evaluate((element) => element === document.activeElement), true);
+    await setTime.press("Enter");
+    await time.fill(replacementAt.slice(0, 16));
+    await reason.fill(replacementReason);
+    assert.equal(await selectedClass.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }), true, "The class under review should remain visible alongside the completed form");
+    const checkpointScreenshot = await capture(page, screenshotName("campaign-set-checkpoint-time", viewport));
+    await reason.press("Tab");
+    assert.equal(await checkpoint.getByRole("button", { name: "Cancel", exact: true }).evaluate((element) => element === document.activeElement), true);
+    await page.keyboard.press("Tab");
+    assert.equal(await save.evaluate((element) => element === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    await setTime.waitFor({ state: "hidden" });
+    await section.getByRole("heading", { name: "Shortage · Paused", exact: true }).waitFor();
+    assert.match(await fact("Paused checkpoint"), /(?:02:30 PM|14:30).*UTC$/u);
+    assert.equal(await fact("Scheduler due"), "0");
+    assert.deepEqual(writes, ["set_checkpoint"]);
+
     live = { ...live, status: "active", revision: 7, scheduled_at: checkpointAt };
     await refresh.click();
     await section.getByRole("heading", { name: "Shortage · Active", exact: true }).waitFor();
-    const fact = async (label) => section.locator(".admin-world-route__facts > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd").innerText();
     const initialCheckpoint = await fact("Next checkpoint");
     assert.match(initialCheckpoint, /08:00.*UTC$/u);
     assert.equal(await fact("Scheduler due"), "1");
@@ -1029,7 +1079,7 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
     await page.keyboard.press("Enter");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await emergency.evaluate((control) => control === document.activeElement), true);
-    assert.deepEqual(writes, ["pause", "resume"]);
+    assert.deepEqual(writes, ["set_checkpoint", "pause", "resume"]);
 
     await emergency.press("Enter");
     await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Cancel");
@@ -1040,11 +1090,11 @@ async function verifyCompactCampaignReview(browser, fixture, viewport) {
     await section.getByRole("heading", { name: /Shortage · Emergency Disabled/i }).waitFor();
     assert.equal(await section.getByRole("button").count(), 0);
     await section.getByText("No time set", { exact: true }).waitFor();
-    assert.deepEqual(writes, ["pause", "resume", "emergency_disable"]);
+    assert.deepEqual(writes, actions);
     await assertNoDocumentHorizontalOverflow(page, "Campaign emergency review");
     await assertNoRawBackendDetails(page, "Campaign emergency review");
     await assertNoRuntimeErrors(runtime, "Campaign emergency review");
-    return { screenshot, pauseResumeScreenshot };
+    return { screenshot, pauseResumeScreenshot, checkpointScreenshot };
   } finally {
     await runtime.close();
   }
@@ -1678,10 +1728,13 @@ try {
     for (const viewport of [{ width: 320, height: 568 }, SHORT_DESKTOP_VIEWPORT]) {
       await verifyCompactWorldEffectRecovery(browser, fixture, viewport);
       checks.push({ scenario: "world-effect-recovery-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
-      const { screenshot, pauseResumeScreenshot } = await verifyCompactCampaignReview(browser, fixture, viewport);
-      evidence.push(path.relative(REPOSITORY_ROOT, screenshot), path.relative(REPOSITORY_ROOT, pauseResumeScreenshot));
+      const { screenshot, pauseResumeScreenshot, checkpointScreenshot } = await verifyCompactCampaignReview(browser, fixture, viewport);
+      for (const capturePath of [screenshot, pauseResumeScreenshot, checkpointScreenshot]) {
+        evidence.push(path.relative(REPOSITORY_ROOT, capturePath));
+      }
       checks.push({ scenario: "campaign-emergency-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
       checks.push({ scenario: "campaign-pause-resume-checkpoint", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+      checks.push({ scenario: "campaign-set-missing-checkpoint", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
     }
   }
 

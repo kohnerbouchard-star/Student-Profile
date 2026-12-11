@@ -141,6 +141,7 @@ for (const [status, action] of [["active", "pause"], ["paused", "resume"], ["eme
     });
     assert.equal(Boolean(h.button("campaign-pause")), status === "active");
     assert.equal(Boolean(h.button("campaign-resume")), status === "paused");
+    assert.equal(Boolean(h.button("campaign-set-checkpoint")), false, "World permission is required");
     assert.equal(Boolean(h.button("campaign-emergency-disable")), Boolean(action));
     if (action) {
       const opener = h.button(`campaign-${action}`);
@@ -172,6 +173,25 @@ test("World Resume shows the saved paused checkpoint and states that overdue tim
   assert.match(checkpoint.parent.children[1].textContent, /(?:12|00):30.+UTC$/u);
   await h.button("campaign-resume").dispatch("click");
   assert.match(h.reviews[0].message, /saved checkpoint can run when due.*next scheduler check if its time has passed/);
+});
+
+test("World checkpoint is available only to permitted ready staff with a paused missing time", () => {
+  for (const [status, saved, permission, stale, expected] of [
+    ["paused", false, true, false, true],
+    ["paused", false, true, true, "disabled"],
+    ["paused", false, false, false, false],
+    ["paused", true, true, false, false],
+    ["active", false, true, false, false],
+    ["emergency_disabled", false, true, false, false],
+    ["completed", false, true, false, false],
+  ]) {
+    const model = worldModel();
+    model.campaign.current.status = status;
+    if (!saved) model.campaign.current.scheduledAt = null;
+    const h = ready({ model, canManageWorld: permission, status: stale ? "stale" : "ready" });
+    const action = h.button("campaign-set-checkpoint");
+    assert.equal(action ? action.attrs.disabled ? "disabled" : true : false, expected);
+  }
 });
 
 test("World emergency disable and recovery preserve their review and callback identities", async () => {

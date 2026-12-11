@@ -71,7 +71,7 @@ export function createWorldManagementApi({
     return true;
   }
 
-  function mutation({ path, body, idempotencyKey, signal, timeoutMs: requestTimeoutMs }) {
+  function mutation({ path, body, idempotencyKey, signal, timeoutMs: requestTimeoutMs, validate = validateMutation }) {
     try {
       const key = requireIdempotencyKey(idempotencyKey);
       const fingerprint = JSON.stringify({ path, body });
@@ -94,7 +94,7 @@ export function createWorldManagementApi({
         },
         signal,
         timeoutMs: normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs)),
-        validate: validateMutation,
+        validate,
       });
       const entry = { fingerprint, promise };
       inFlightMutations.set(key, entry);
@@ -113,24 +113,47 @@ export function createWorldManagementApi({
     action,
     expectedRevision,
     reason,
+    scheduledAt,
     idempotencyKey,
     signal,
   } = {}) {
     try {
       const campaign = requirePublicId(campaignId, CAMPAIGN_ID_PATTERN);
       const normalizedAction = String(action || "").trim().toLowerCase();
-      if (!["pause", "resume", "emergency_disable"].includes(normalizedAction)) {
+      const settingCheckpoint = normalizedAction === "set_checkpoint";
+      if (!["pause", "resume", "emergency_disable", "set_checkpoint"].includes(normalizedAction)) {
         throw new WorldTransportDiagnostic({ status: 422, code: "VALIDATION_FAILED" });
       }
+      if (settingCheckpoint && (
+        typeof scheduledAt !== "string" || !Number.isFinite(Date.parse(scheduledAt))
+        || new Date(scheduledAt).toISOString() !== scheduledAt
+      )) {
+        throw new WorldTransportDiagnostic({ status: 422, code: "VALIDATION_FAILED" });
+      }
+      const revision = requireRevision(expectedRevision);
       return mutation({
         path: `${basePath(gameId)}/campaign/control`,
         body: {
           action: normalizedAction,
           campaignId: campaign,
-          correctedPhase: null,
-          expectedRevision: requireRevision(expectedRevision),
+          ...(settingCheckpoint ? { scheduledAt } : { correctedPhase: null }),
+          expectedRevision: revision,
           reason: requireReason(reason),
         },
+        validate: settingCheckpoint ? (payload, response) => {
+          validateMutation(payload, response);
+          const receipt = payload.data.outcome;
+          const recordedTime = typeof receipt?.scheduled_at === "string"
+            ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/u.exec(receipt.scheduled_at)
+            : null;
+          if (receipt?.campaign_id !== campaign || receipt.status !== "paused"
+            || receipt.revision !== revision + 1
+            || !recordedTime || /[1-9]/u.test(recordedTime[1]?.slice(3) || "")
+            || Date.parse(receipt.scheduled_at) !== Date.parse(scheduledAt)) {
+            throw new WorldTransportDiagnostic({ status: 502, code: "INVALID_RESPONSE" });
+          }
+          return payload;
+        } : validateMutation,
         idempotencyKey,
         signal,
       });
