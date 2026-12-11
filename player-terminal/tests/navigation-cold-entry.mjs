@@ -5,6 +5,9 @@ import { PlayerApi } from "../src/api/player-api.js";
 import { readPublicNewsPage } from "../src/api/public-news-contract.js";
 import { previewData } from "../src/data/preview-data.js";
 import { renderNewsPage } from "../src/pages/news-page.js";
+import { renderModal } from "../src/components/modal.js";
+import { canReadNewsEntity, hasRelatedNewsKey, publicRelatedNewsKey } from "../src/features/news/news-entity-reference.js";
+import { readNewsCountryDetail, readNewsTickerDetail, NEWS_ASSET_HISTORY_LIMIT } from "../src/features/news/news-entity-detail.js";
 import { renderLoansPage } from "../src/pages/loans-page.js";
 import { normalizeTerminalBootstrap, mergeTerminalRead } from "../src/api/read-model.js";
 import { resolveMessagingBackendRequest } from "../src/api/messaging-backend-routes.js";
@@ -105,6 +108,63 @@ test("A malformed typed World News head fails before publishing any internal row
   });
   await assert.rejects(api.request("news"), { code: "INVALID_RESPONSE" });
 });
+test("News related reads require manifest permission and the selected article's public reference", () => {
+  const capabilities = { routes: { market: true }, endpointKeys: { country: true, marketAsset: true } };
+  assert.equal(canReadNewsEntity({ capabilities }, "country"), true);
+  assert.equal(canReadNewsEntity({ capabilities }, "ticker"), true);
+  assert.equal(canReadNewsEntity({ capabilities: { ...capabilities, routes: { market: false } } }, "ticker"), false);
+  assert.equal(canReadNewsEntity({ capabilities: { routes: { market: true }, endpointKeys: null } }, "ticker"), false);
+  assert.equal(publicRelatedNewsKey("ticker", "arc.b"), "ARC.B");
+  assert.equal(publicRelatedNewsKey("country", "nrc/n"), "");
+  assert.equal(publicRelatedNewsKey("ticker", "ſTR"), "");
+  assert.equal(publicRelatedNewsKey("country", "nßc"), "");
+  assert.equal(hasRelatedNewsKey({ countryIds: ["nrc"], assetIds: ["ARC.B"] }, "ticker", "ARC.B"), false);
+  assert.equal(hasRelatedNewsKey({ assetSymbols: ["arc.b"] }, "ticker", "ARC.B"), true);
+});
+
+test("News country detail verifies the exact public code and keeps missing metrics unavailable", () => {
+  const response = { ok: true, availability: "available", country: {
+    id: "NRC", countryCode: "NRC", availability: "available", countryName: "Northreach",
+    economy: { inflationRate: 0, exchangeRateIndex: 1.0123, effectiveAt: "2026-12-11T09:01:42.123456+09:00" }
+  } };
+  const data = normalizeTerminalBootstrap({}, null), article = { id: bulletin, title: "Shipping assessment" };
+  assert.equal(readNewsCountryDetail(response, "ROC", data, article), null);
+  const modal = readNewsCountryDetail(response, "NRC", data, article);
+  assert.equal(modal.country.inflation, 0);
+  assert.equal(modal.country.index, null);
+  assert.equal(modal.country.unemployment, null);
+  assert.equal(modal.country.baseRate, null);
+  const html = renderModal(modal);
+  assert.match(html, /Northreach/);
+  assert.match(html, /Shipping assessment/);
+  assert.match(html, /Exchange rate index<\/small><strong>1\.0123/);
+  assert.doesNotMatch(html, /0\.0 INDEX|No listed assets/);
+});
+
+test("News instrument lookup uses the existing detail read without replacing the Market snapshot", async () => {
+  const calls = [];
+  const response = {
+    ok: true, availability: "available", generatedAt: "2026-12-11T04:00:00.000Z",
+    asset: { assetId: "ARC.B", ticker: "ARC.B", companyName: "Archive Storage", currentPrice: 0.0002,
+      currentPriceDecimal: "0.0002", listingCurrencyCode: "NRC" },
+    historyLimit: NEWS_ASSET_HISTORY_LIMIT, historyReturned: 1,
+    history: [{ tickIndex: 7, price: 0.0001, priceDecimal: "0.0001", createdAt: "2026-12-11T03:59:00.000Z" }],
+  };
+  const api = new PlayerApi({ usePreviewData: false, authenticated: true,
+    apiCall: createStudentProfileApiCall({ request: async ({ path }) => { calls.push(path); return response; } }),
+  });
+  const result = await api.request("marketAsset", { params: { assetId: "ARC.B", projection: "news-reference" },
+    payload: { historyLimit: NEWS_ASSET_HISTORY_LIMIT } });
+  assert.deepEqual(calls, ["/players/me/stocks/assets/ARC.B?historyLimit=8"]);
+  const detail = readNewsTickerDetail(result, "ARC.B");
+  assert.equal(detail.price, "NRC 0.0002");
+  assert.deepEqual(detail.history, [{ time: "2026-12-11T03:59:00.000Z", price: "NRC 0.0001" }]);
+  assert.equal(readNewsTickerDetail(result, "UNRELATED"), null);
+  assert.equal(readNewsTickerDetail({ ...result, historyReturned: 0 }, "ARC.B"), null);
+  const ordinary = await api.request("marketAsset", { params: { assetId: "ARC.B" } });
+  assert.deepEqual(ordinary.assets, []);
+});
+
 const cursor = `2026-11-14T12:30:00.000Z|thr_${"a".repeat(32)}`;
 for (const endpointKey of ["messages", "messageSearch"]) test(`${endpointKey} preserves cursor and page limits`, () => {
   const result = resolveMessagingBackendRequest({ endpointKey, payload: { query: "trade & schools", cursor, threadLimit: 7, messageLimit: 11 } });

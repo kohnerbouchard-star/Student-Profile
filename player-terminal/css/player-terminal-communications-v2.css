@@ -124,6 +124,27 @@
   margin: 0;
 }
 
+.player-terminal-news-entity {
+  display: grid;
+  gap: var(--player-space-2);
+  min-inline-size: 0;
+}
+
+.player-terminal-news-entity button {
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  min-block-size: 2.75rem;
+}
+
+.player-terminal-news-entity button[aria-disabled="true"] {
+  cursor: default;
+}
+
+.player-terminal-news-entity p {
+  color: var(--player-color-text-muted);
+  font-size: var(--player-text-meta);
+  margin: 0;
+}
+
 .player-terminal-news-paging p:empty {
   display: none;
 }
@@ -172,3 +193,70 @@
 .player-terminal-notice{border:1px solid rgba(148,182,197,.11);border-radius:var(--player-radius-sm);background:rgba(10,29,52,.55)}
 .player-terminal-modal[data-player-story-cutscene],.player-story-cutscene{border-color:rgba(168,85,247,.35);background:radial-gradient(circle at 50% 0,rgba(168,85,247,.12),transparent 40%),rgba(4,12,24,.98);box-shadow:0 2rem 7rem rgba(0,0,0,.7)}
 @media(prefers-reduced-motion:reduce){.player-terminal-message-log article{animation:none}.player-terminal-thread-row,.player-terminal-news-row{transition:none}}
+
+.player-terminal-modal-backdrop.player-terminal-news-inspector-backdrop {
+  place-items: stretch end;
+  padding: 0;
+}
+
+.player-terminal-modal.player-terminal-news-inspector {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(38rem, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  clip-path: none;
+  background: var(--player-color-canvas);
+}
+
+.player-terminal-news-inspector .player-terminal-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.player-terminal-news-inspector :is(h3, h4, strong, p) {
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-news-inspector .player-terminal-country-indicators {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.player-terminal-news-inspector .player-terminal-country-indicators small {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 38.75rem) {
+  .player-terminal-modal-backdrop.player-terminal-news-inspector-backdrop {
+    place-items: end stretch;
+  }
+
+  .player-terminal-news-inspector .player-terminal-country-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .player-terminal-modal.player-terminal-news-inspector {
+    width: 100%;
+    height: min(90dvh, 40rem);
+    max-height: 90dvh;
+    border-radius: var(--player-radius-md) var(--player-radius-md) 0 0;
+  }
+}
+
+.player-terminal-news-instrument-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.player-terminal-news-instrument-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .875rem;
+  padding-block: .5rem;
+  border-bottom: 1px solid var(--player-color-line);
+  overflow-wrap: anywhere;
+}

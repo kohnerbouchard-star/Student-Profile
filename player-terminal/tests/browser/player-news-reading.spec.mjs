@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 
 const newsPath = "/players/me/world/news";
 const dashboardPath = "/players/me/game/dashboard";
+const countriesPath = "/players/me/world/countries";
+const marketPath = "/players/me/stocks/assets";
 const proxy = "/functions/v1/player-web-session-api/proxy";
 const expiry = "2099-08-28T03:00:00.000Z";
 const instant = "2026-12-11T10:15:18.123456Z";
@@ -20,6 +22,31 @@ const missing = bulletin("e", "Previously published briefing");
 const retired = bulletin("f", "Retired class bulletin");
 const replacement = bulletin("0", "New class market briefing", "policy");
 const olderPolicy = bulletin("8", "Earlier classroom policy briefing", "policy");
+const countryStory = { ...bulletin("1", "Northreach artisan supply report", "country"), scope: "country", targetKey: "NORTHREACH" };
+const tickerStory = { ...bulletin("2", "Arcfield delivery and financing update"), scope: "ticker", targetKey: "ARC.B" };
+const missingTickerStory = { ...bulletin("3", "Earlier market announcement"), scope: "ticker", targetKey: "LAST" };
+const laterCountryStory = { ...countryStory, id: `mnb_${"4".repeat(64)}`, headline: "Later Northreach freight report" };
+const countryRecord = {
+  id: "NORTHREACH", countryCode: "NORTHREACH", countryName: "Northreach Assembly",
+  capitalName: "Frostwharf", currencyCode: "NRC", flagUrl: null, map: { region: null, color: "cyan" },
+  availability: "available", isPlayerCountry: false,
+  economy: {
+    sequence: 17, effectiveAt: instant, gdpGrowthRate: 0.0125, inflationRate: 0.025, unemploymentRate: 0.041,
+    interestRate: 0.012, consumerConfidenceIndex: 1.02, businessConfidenceIndex: 1.05, exchangeRateIndex: 1.01,
+    marketRiskIndex: 0.93, politicalStabilityIndex: 1.45,
+  },
+};
+const otherCountry = { ...countryRecord, id: "SOLVEND", countryCode: "SOLVEND", countryName: "Solvend", currencyCode: "SLV" };
+const instrument = {
+  ticker: "ARC.B", assetId: "ARC.B", companyName: "Arcfield Foundry · 아크필드 주조소", sector: "Industrial",
+  countryCode: "NORTHREACH", listingCurrencyCode: "NRC", currentPrice: 42.125, currentPriceDecimal: "42.1250",
+  previousClose: 41.875, changePct: 0.5969, openPrice: 42, dayHigh: 43, dayLow: 41.875,
+  volume: 231, currentVolatility: 0.01, longRunVolatility: 0.02, marketCap: null,
+  description: "An independently listed maker of classroom manufacturing equipment.", isWatchlisted: false,
+};
+const otherInstrument = { ...instrument, assetId: "AURA", ticker: "AURA", companyName: "Aurora Shipping" };
+const instrumentSnapshot = "2026-12-11T10:16:18.000Z";
+const observedPriceTime = "2026-12-11T10:10:00.000Z";
 const firstPage = [latest, ...Array.from({ length: 48 }, (_, index) => ({
   ...bulletin("9", `Classroom shipping update ${index + 1}`),
   id: `mnb_${(index + 1).toString(16).padStart(64, "0")}`,
@@ -31,6 +58,17 @@ function response(items, nextCursor = null, limit = 50) {
 }
 
 const unavailable = { status: 503, json: { error: { code: "fixture_unavailable", retryable: true } } };
+const countryResponse = { json: { ok: true, availability: "available", generatedAt: instant, country: countryRecord } };
+
+function instrumentResponse(limit) {
+  return {
+    json: { ok: true, availability: "available", generatedAt: instrumentSnapshot, tickIndex: 42, asset: instrument,
+      historyLimit: limit, historyReturned: 1, history: [{
+        tickIndex: 42, createdAt: observedPriceTime, price: 41.875, priceDecimal: "41.8750",
+        previousPrice: 41.75, changePct: 0.2994, volume: 231, resolution: "5m",
+      }] },
+  };
+}
 
 function hold() {
   const started = Promise.withResolvers();
@@ -46,7 +84,7 @@ function hold() {
   };
 }
 
-async function mountNews(page, baseURL, project, { route = "news", dashboardNews = [], read }) {
+async function mountNews(page, baseURL, project, { route = "news", dashboardNews = [], read, related = {} }) {
   await page.setViewportSize(project.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const requests = [];
   const cookie = (scope) => `v1.news-reading-${scope}.http-only-fixture`;
@@ -89,12 +127,30 @@ async function mountNews(page, baseURL, project, { route = "news", dashboardNews
     if (path === "/players/me") return json({ ok: true, player, gameSession, session: { status: "active", expiresAt: expiry }, balances: [] });
     if (path === "/players/me/capabilities") return json({
       ok: true, schemaVersion: 1, manifestVersion: "news-reading-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, news: true }, actions: {} },
-      endpoints: [["bootstrap", "/players/me"], ["dashboard", dashboardPath], ["news", newsPath], ["countries", "/players/me/world/countries"]]
+      capabilities: { routes: { dashboard: true, news: true, ...(related.market ? { market: true } : {}) }, actions: {} },
+      endpoints: [["bootstrap", "/players/me"], ["dashboard", dashboardPath], ["news", newsPath], ["countries", countriesPath],
+        ...(related.country ? [["country", `${countriesPath}/:countryCode`]] : []),
+        ...(related.market ? [["market", marketPath]] : []),
+        ...(related.ticker ? [["marketAsset", `${marketPath}/:ticker`]] : [])]
         .map(([key, pathTemplate]) => ({ key, operations: [{ method: "GET", pathTemplate }] })),
     });
     if (path === dashboardPath) return json({ gameSession, me: player, public: { market: { stocks: [], news: dashboardNews } } });
-    if (path === "/players/me/world/countries") return json({ items: [] });
+    if (path === countriesPath) return json({ ok: true, availability: "available", generatedAt: instant, items: related.countries || [] });
+    if (path === marketPath && related.market) return json({
+      ok: true, availability: "available", generatedAt: instant, tickIndex: 42, sectors: ["Industrial"], assets: [otherInstrument],
+      pagination: { limit: 100, offset: 0, returned: 1, hasMore: false, nextOffset: null }, emptyState: null,
+    });
+    if ((path.startsWith(`${countriesPath}/`) && related.country) || (path.startsWith(`${marketPath}/`) && related.ticker)) {
+      if (page.context().browser()?.browserType().name() !== "webkit") expect(headers.cookie).toContain(cookie(requestScope));
+      const reference = path.slice(path.lastIndexOf("/") + 1);
+      const params = [...url.searchParams.keys()];
+      const isCountry = path.startsWith(`${countriesPath}/`);
+      expect(params).toEqual(isCountry ? [] : ["historyLimit"]);
+      const result = isCountry ? await related.country(reference, requestScope)
+        : await related.ticker(reference, Number(url.searchParams.get("historyLimit")), requestScope);
+      const { finished, ...reply } = result;
+      try { return await route.fulfill(reply); } catch { return; } finally { finished?.(); }
+    }
     if (path === newsPath) {
       if (page.context().browser()?.browserType().name() !== "webkit") expect(headers.cookie).toContain(cookie(requestScope));
       const bulletinRef = url.searchParams.get("bulletinRef");
@@ -141,6 +197,39 @@ async function capture(page, element, testInfo, name) {
   const width = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(width[0]).toBe(width[1]);
   await page.screenshot({ path: testInfo.outputPath(name), animations: "disabled", scale: "css" });
+}
+
+async function expectRelatedPane(dialog, testInfo) {
+  const geometry = await dialog.evaluate((element) => {
+    const { top, left, right, bottom } = element.getBoundingClientRect();
+    const swatch = document.createElement("canvas");
+    const context = swatch.getContext("2d");
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const alpha = context.getImageData(0, 0, 1, 1).data[3];
+    return { top, left, right, bottom, alpha, width: innerWidth, height: innerHeight };
+  });
+  expect(geometry.alpha).toBe(255);
+  expect(geometry.right).toBeCloseTo(geometry.width, 0);
+  expect(geometry.bottom).toBeCloseTo(geometry.height, 0);
+  if (testInfo.project.name.includes("mobile")) {
+    expect(geometry.left).toBeCloseTo(0, 0);
+    expect(geometry.top).toBeGreaterThan(0);
+  } else {
+    expect(geometry.left).toBeGreaterThan(0);
+    expect(geometry.top).toBeCloseTo(0, 0);
+  }
+  await expect(dialog.getByRole("button", { name: "Close", exact: true }).first()).toBeInViewport({ ratio: 1 });
+  const metricsFit = await dialog.locator(".player-terminal-country-indicators > span").evaluateAll((cards) =>
+    cards.length > 0 && cards.every((card) => {
+      const bounds = card.getBoundingClientRect();
+      const range = document.createRange();
+      return [...card.querySelectorAll("small, strong")].every((text) => {
+        range.selectNodeContents(text);
+        return [...range.getClientRects()].every((rect) => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
+      });
+    }));
+  expect(metricsFit).toBe(true);
 }
 
 async function expireFeedCache(page) {
@@ -362,5 +451,165 @@ test("News scopes held continuation reads to the current filter and session", as
     filterRead.released.resolve();
     currentFilterRead.released.resolve();
     sessionRead.released.resolve();
+  }
+});
+
+test("News opens an out-of-list country and returns to the original article control", async ({ page, baseURL }, testInfo) => {
+  const waiting = hold();
+  let failRead = true;
+  const { requests } = await mountNews(page, baseURL, testInfo.project.name, {
+    read: () => response([latest, countryStory]),
+    related: {
+      countries: [otherCountry],
+      country: (code) => {
+        expect(code).toBe("NORTHREACH");
+        return failRead ? unavailable : waiting.reply(countryResponse);
+      },
+    },
+  });
+  const { detail, heading, row } = newsView(page);
+  await row(countryStory).press("Enter");
+  const action = detail.getByRole("button", { name: "Open NORTHREACH country details" });
+  await expect(action).toBeEnabled();
+  expect(requests.some(({ path }) => path.startsWith(`${countriesPath}/`))).toBe(false);
+  await action.press("Enter");
+  const retry = detail.getByRole("button", { name: "Retry NORTHREACH country details" });
+  await expect(retry).toBeEnabled();
+  await expect(detail.getByRole("status")).toHaveText("Country details couldn’t load.");
+  await expect(heading).toHaveText(countryStory.headline);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await capture(page, retry, testInfo, "news-related-country-retry.png");
+
+  try {
+    failRead = false;
+    await retry.press("Enter");
+    await waiting.started.promise;
+    await expect(action).toBeDisabled();
+    await expect(detail.getByRole("status")).toHaveText("Loading country details…");
+    const oldTop = await page.evaluate(() => scrollY);
+    waiting.released.resolve();
+    const dialog = page.getByRole("dialog", { name: countryRecord.countryName });
+    await expect(dialog).toBeVisible();
+    await expectRelatedPane(dialog, testInfo);
+    await expect(dialog).toContainText(countryRecord.capitalName);
+    await expect(dialog.locator("time")).toHaveAttribute("datetime", instant);
+    const exchange = dialog.getByText(/^Exchange rate index$/i).locator("..");
+    await expect(exchange).toContainText("1.01");
+    await expect(exchange).not.toContainText("%");
+    await expect(dialog).not.toContainText(/0\.0 INDEX|No listed assets/);
+    await expect(dialog).not.toContainText("Solvend");
+    await expect(page).toHaveURL(/#news$/);
+    await capture(page, dialog.getByRole("heading", { name: countryRecord.countryName, exact: true }), testInfo, "news-related-country-detail.png");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(action).toBeFocused();
+    await expect(action).toBeInViewport();
+    await expect(heading).toHaveText(countryStory.headline);
+    await expect(row(countryStory)).toHaveAttribute("aria-current", "true");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(oldTop, 0);
+    expect(requests.filter(({ path }) => path.startsWith(`${countriesPath}/`)).every(({ path, query }) =>
+      path === `${countriesPath}/NORTHREACH` && !Object.keys(query).length)).toBe(true);
+  } finally {
+    waiting.released.resolve();
+  }
+});
+
+test("News inspects the exact out-of-list ticker and reports a missing instrument inline", async ({ page, baseURL }, testInfo) => {
+  const { requests } = await mountNews(page, baseURL, testInfo.project.name, {
+    read: () => response([tickerStory, missingTickerStory]),
+    related: {
+      market: true,
+      ticker: (ticker, limit) => {
+        expect(limit).toBe(8);
+        if (ticker === "LAST") return { status: 404, json: { error: { code: "player_stock_asset_not_found", retryable: false } } };
+        expect(ticker).toBe(instrument.ticker);
+        return instrumentResponse(limit);
+      },
+    },
+  });
+  const { detail, heading, row } = newsView(page);
+  await expect(heading).toHaveText(tickerStory.headline);
+  const action = detail.getByRole("button", { name: "Open ARC.B market details" });
+  await expect(action).toBeEnabled();
+  expect(requests.some(({ path }) => path.startsWith(`${marketPath}/`))).toBe(false);
+  await action.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  if (testInfo.project.name.includes("mobile")) await action.tap();
+  else await action.press("Enter");
+  const dialog = page.getByRole("dialog", { name: instrument.companyName });
+  await expect(dialog).toBeVisible();
+  await expectRelatedPane(dialog, testInfo);
+  await expect(dialog).toContainText(instrument.ticker);
+  await expect(dialog).toContainText(/42\.125/);
+  await expect(dialog).toContainText("NRC");
+  await expect(dialog.locator("time").first()).toHaveAttribute("datetime", instrumentSnapshot);
+  await expect(dialog.locator("time").last()).toHaveAttribute("datetime", observedPriceTime);
+  const observation = dialog.getByRole("listitem");
+  await expect(observation).toHaveCount(1);
+  await expect(observation).toContainText("NRC 41.875");
+  await expect(dialog).not.toContainText(otherInstrument.companyName);
+  await expect(page).toHaveURL(/#news$/);
+  await capture(page, dialog.getByRole("heading", { name: instrument.companyName, exact: true }), testInfo, "news-related-ticker-detail.png");
+  await dialog.getByRole("button", { name: "Close", exact: true }).first().press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(action).toBeFocused();
+  await expect(action).toBeInViewport();
+  await expect(heading).toHaveText(tickerStory.headline);
+  await expect(row(tickerStory)).toHaveAttribute("aria-current", "true");
+
+  await row(missingTickerStory).press("Enter");
+  const missingAction = detail.getByRole("button", { name: "Open LAST market details" });
+  await missingAction.press("Enter");
+  await expect(detail.getByRole("status")).toHaveText("Market details aren’t available here.");
+  await expect(missingAction).toBeDisabled();
+  await expect(heading).toHaveText(missingTickerStory.headline);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await capture(page, missingAction, testInfo, "news-related-ticker-unavailable.png");
+  expect(requests.filter(({ path }) => path.startsWith(`${marketPath}/`)).map(({ path }) => path))
+    .toEqual([`${marketPath}/ARC.B`, `${marketPath}/LAST`]);
+});
+
+test("News requires exact detail capabilities and distinguishes missing from undeclared references", async ({ page, baseURL }, testInfo) => {
+  const { requests } = await mountNews(page, baseURL, testInfo.project.name, {
+    read: () => response([countryStory, tickerStory, latest]),
+    related: { market: true, countries: [otherCountry] },
+  });
+  const { detail, heading, row } = newsView(page);
+  await expect(heading).toHaveText(countryStory.headline);
+  await expect(detail.getByText("NORTHREACH · Country details aren’t available here")).toBeVisible();
+  await expect(detail.locator("[data-player-news-country]")).toHaveCount(0);
+  await row(tickerStory).press("Enter");
+  await expect(detail.getByText("ARC.B · Not in the loaded Market page")).toBeVisible();
+  await expect(detail.locator("[data-player-news-ticker]")).toHaveCount(0);
+  await row(latest).press("Enter");
+  await expect(detail.getByText("None listed", { exact: true })).toHaveCount(2);
+  expect(requests.some(({ path }) => path.startsWith(`${countriesPath}/`) || path.startsWith(`${marketPath}/`))).toBe(false);
+});
+
+test("News retires a held entity read when the article changes", async ({ page, baseURL }, testInfo) => {
+  const waiting = hold();
+  const { requests } = await mountNews(page, baseURL, testInfo.project.name, {
+    read: () => response([countryStory, laterCountryStory]),
+    related: { countries: [otherCountry], country: (code) => {
+      expect(code).toBe("NORTHREACH");
+      return waiting.reply(countryResponse);
+    } },
+  });
+  const { detail, heading, row } = newsView(page);
+  await expect(heading).toHaveText(countryStory.headline);
+  const action = detail.getByRole("button", { name: "Open NORTHREACH country details" });
+  try {
+    await action.press("Enter");
+    await waiting.started.promise;
+    await expect(action).toBeDisabled();
+    await row(laterCountryStory).press("Enter");
+    await expect(heading).toHaveText(laterCountryStory.headline);
+    await expect(action).toBeEnabled();
+    waiting.released.resolve();
+    await waiting.finished.promise;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(heading).toHaveText(laterCountryStory.headline);
+    expect(requests.filter(({ path }) => path === `${countriesPath}/NORTHREACH`)).toHaveLength(1);
+  } finally {
+    waiting.released.resolve();
   }
 });

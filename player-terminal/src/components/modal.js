@@ -247,11 +247,46 @@ function renderStoryCutsceneModal(modal, config) {
   </div>`;
 }
 
+function inspectorTime(value, { prefix = "", unavailable = "Time unavailable" } = {}) {
+  const label = formatPlayerUtcDateTime(value, { seconds: true });
+  return label ? `${prefix}<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>` : unavailable;
+}
+
+function renderNewsMarketInstrument(modal) {
+  return `<div class="player-terminal-modal-backdrop player-terminal-news-inspector-backdrop" data-player-modal-backdrop>
+    <section class="player-terminal-modal player-terminal-country-modal player-terminal-news-inspector" role="dialog" aria-modal="true" aria-labelledby="newsMarketInstrumentTitle">
+      <header class="player-terminal-modal-head">
+        <div><small>Market instrument</small><h3 id="newsMarketInstrumentTitle">${escapeHtml(modal.name)}</h3><p>${escapeHtml(modal.ticker)}${modal.sector ? ` · ${escapeHtml(modal.sector)}` : ""}</p></div>
+        <button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button>
+      </header>
+      <div class="player-terminal-modal-body">
+        <div class="player-terminal-country-indicators">
+          <span><small>Last reported price</small><strong>${escapeHtml(modal.price)}</strong></span>
+          <span><small>Listing currency</small><strong>${escapeHtml(modal.currency || "Unavailable")}</strong></span>
+        </div>
+        <p>${inspectorTime(modal.generatedAt, { prefix: "Market snapshot checked at ", unavailable: "Market snapshot time unavailable." })}</p>
+        <section aria-labelledby="newsInstrumentHistoryHeading">
+          <h4 id="newsInstrumentHistoryHeading">Recent recorded prices</h4>
+          ${modal.history.length ? `<ul class="player-terminal-news-instrument-history">${modal.history.map((point) =>
+            `<li>${inspectorTime(point.time)}<strong>${escapeHtml(point.price)}</strong></li>`).join("")}</ul>`
+            : `<p>${modal.historyUnavailable ? "Price history is unavailable here." : "No recorded prices were returned."}</p>`}
+        </section>
+      </div>
+      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
+    </section>
+  </div>`;
+}
+
+function inspectorNumber(value, digits, unit) {
+  return Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : "Unavailable";
+}
+
 export function renderModal(modal, config = {}) {
   if (!modal) return "";
 
   if (modal.type === "storePurchase") return renderStorePurchaseModal(modal);
   if (modal.type === "storyCutscene") return renderStoryCutsceneModal(modal, config);
+  if (modal.type === "newsMarketInstrument") return renderNewsMarketInstrument(modal);
 
   if (modal.type === "connection") {
     const diagnostics = modal.developerDiagnostics === true && config.environment === "development";
@@ -273,32 +308,38 @@ export function renderModal(modal, config = {}) {
     const relatedAssets = modal.relatedAssets || [];
     const relatedNews = modal.relatedNews || [];
     const relatedContracts = modal.relatedContracts || [];
-    return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
-      <section class="player-terminal-modal player-terminal-country-modal" role="dialog" aria-modal="true" aria-labelledby="countryModalTitle">
+    const relatedContext = modal.contextual === true;
+    const countrySummary = relatedContext
+      ? inspectorTime(country.effectiveAt, { prefix: "Economy snapshot from ", unavailable: "Economy snapshot time unavailable." })
+      : `${escapeHtml(country.market)} economy · ${escapeHtml(country.condition)} · ${escapeHtml(country.risk)} risk`;
+    return `<div class="player-terminal-modal-backdrop${relatedContext ? " player-terminal-news-inspector-backdrop" : ""}" data-player-modal-backdrop>
+      <section class="player-terminal-modal player-terminal-country-modal${relatedContext ? " player-terminal-news-inspector" : ""}" role="dialog" aria-modal="true" aria-labelledby="countryModalTitle">
         <header class="player-terminal-modal-head"><div><small>WORLD INTELLIGENCE</small><h3 id="countryModalTitle">${escapeHtml(country.name)}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
-          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4><p>${escapeHtml(country.market)} economy · ${escapeHtml(country.condition)} · ${escapeHtml(country.risk)} risk</p></div>${renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone)}</div>
+          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4><p>${countrySummary}</p></div>${Number.isFinite(country.index) ? renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone) : ""}</div>
           <div class="player-terminal-country-indicators">
             <span><small>GROWTH</small><strong class="${Number.isFinite(country.growth) ? (country.growth >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.growth) ? formatPercent(country.growth) : "Unavailable")}</strong></span>
             <span><small>INFLATION</small><strong>${escapeHtml(Number.isFinite(country.inflation) ? `${country.inflation.toFixed(1)}%` : "Unavailable")}</strong></span>
-            <span><small>UNEMPLOYMENT</small><strong>${escapeHtml(country.unemployment.toFixed(1))}%</strong></span>
-            <span><small>BASE RATE</small><strong>${escapeHtml(country.baseRate.toFixed(2))}%</strong></span>
-            <span><small>CURRENCY</small><strong class="${country.currencyTrend >= 0 ? "is-good" : "is-bad"}">${escapeHtml(formatPercent(country.currencyTrend))}</strong></span>
+            <span><small>UNEMPLOYMENT</small><strong>${escapeHtml(inspectorNumber(country.unemployment, 1, "%"))}</strong></span>
+            <span><small>BASE RATE</small><strong>${escapeHtml(inspectorNumber(country.baseRate, 2, "%"))}</strong></span>
+            ${relatedContext
+              ? `<span><small>Exchange rate index</small><strong>${escapeHtml(inspectorNumber(country.exchangeRateIndex, 4, ""))}</strong></span>`
+              : `<span><small>CURRENCY</small><strong class="${Number.isFinite(country.currencyTrend) ? (country.currencyTrend >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.currencyTrend) ? formatPercent(country.currencyTrend) : "Unavailable")}</strong></span>`}
             <span><small>STABILITY</small><strong>${escapeHtml(Number.isFinite(country.stability) ? `${country.stability}/100` : "Unavailable")}</strong></span>
           </div>
-          <div class="player-terminal-country-intel-grid">
+          ${relatedContext ? "" : `<div class="player-terminal-country-intel-grid">
             <section><small>POLICY SIGNAL</small><p>${escapeHtml(country.policy)}</p></section>
             <section><small>KEY RESOURCES</small><div>${country.resources.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
             <section><small>MAJOR EXPORTS</small><div>${country.exports.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
             <section><small>TRADE PARTNERS</small><div>${country.tradePartners.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
-          </div>
+          </div>`}
           <div class="player-terminal-country-related">
-            <section><small>RELATED ASSETS</small><div>${relatedAssets.map((asset) => `<button type="button" data-player-market-link="${escapeHtml(asset.id)}">${icon("market")}<span>${escapeHtml(asset.symbol)}</span><b>${escapeHtml(asset.change > 0 ? "+" : "")}${escapeHtml(asset.change.toFixed(2))}%</b></button>`).join("") || "<p>No listed assets.</p>"}</div></section>
-            <section><small>ACTIVE EVENTS</small><div>${relatedNews.map((item) => `<button type="button" data-player-news-link="${escapeHtml(item.id)}">${icon("news")}<span>${escapeHtml(item.title)}</span></button>`).join("") || "<p>No active country-specific events.</p>"}</div></section>
-            <section><small>ELIGIBLE CONTRACTS</small><div>${relatedContracts.map((item) => `<button type="button" data-route="contracts" data-player-local-action="close-modal">${icon("contracts")}<span>${escapeHtml(item.title)}</span><b>${escapeHtml(item.status)}</b></button>`).join("") || "<p>No current contracts.</p>"}</div></section>
+            <section><small>RELATED ASSETS</small><div>${relatedAssets.map((asset) => `<button type="button" data-player-market-link="${escapeHtml(asset.id)}">${icon("market")}<span>${escapeHtml(asset.symbol)}</span><b>${escapeHtml(asset.change > 0 ? "+" : "")}${escapeHtml(asset.change.toFixed(2))}%</b></button>`).join("") || (relatedContext ? "<p>Related Market details are unavailable here.</p>" : "<p>No listed assets.</p>")}</div></section>
+            <section><small>${relatedContext ? "Related bulletin" : "ACTIVE EVENTS"}</small><div>${relatedNews.map((item) => relatedContext ? `<p>${escapeHtml(item.title)}</p>` : `<button type="button" data-player-news-link="${escapeHtml(item.id)}">${icon("news")}<span>${escapeHtml(item.title)}</span></button>`).join("") || "<p>No active country-specific events.</p>"}</div></section>
+            <section><small>${relatedContext ? "Related contracts" : "ELIGIBLE CONTRACTS"}</small><div>${relatedContracts.map((item) => relatedContext ? `<p>${escapeHtml(item.title)} · ${escapeHtml(item.status)}</p>` : `<button type="button" data-route="contracts" data-player-local-action="close-modal">${icon("contracts")}<span>${escapeHtml(item.title)}</span><b>${escapeHtml(item.status)}</b></button>`).join("") || (relatedContext ? "<p>Related Contract details are unavailable here.</p>" : "<p>No current contracts.</p>")}</div></section>
           </div>
         </div>
-        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-route="news" data-player-local-action="close-modal">${icon("news")} Open intelligence</button><button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
+        <footer class="player-terminal-modal-footer">${relatedContext ? "" : `<button class="player-terminal-secondary-button" type="button" data-route="news" data-player-local-action="close-modal">${icon("news")} Open intelligence</button>`}<button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
       </section>
     </div>`;
   }

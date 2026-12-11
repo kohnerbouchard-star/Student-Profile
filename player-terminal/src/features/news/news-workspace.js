@@ -1,6 +1,8 @@
 import { normalizeWorldNewsRead } from "../../api/country-news-read-model.js";
 import { canReadPlayerNews, isPublicNewsReference, readPublicNewsPage } from "../../api/public-news-contract.js";
 import { isResourceReady } from "../../api/resource-status.js";
+import { canReadNewsEntity, hasRelatedNewsKey, publicRelatedNewsKey, selectNewsArticle } from "./news-entity-reference.js";
+import { NEWS_ASSET_HISTORY_LIMIT, readNewsCountryDetail, readNewsTickerDetail } from "./news-entity-detail.js";
 
 const ALL = "All";
 const OLDER = '[data-player-action="load-older-news"]';
@@ -19,12 +21,13 @@ function laneFrom(page, items, used = new Set()) {
   return { page, items, used: new Set(used), status: "idle", notice: "" };
 }
 
-export function createNewsWorkspace({ mount, store, api, lifecycle, render, selectorForElement }) {
+export function createNewsWorkspace({ mount, store, api, lifecycle, render, selectorForElement, openModal }) {
   const { capture, current, obsolete, queueFrame, handleInvalidSession } = lifecycle;
   const { ownerDocument } = mount;
   const lanes = new Map();
   const categories = new Map();
   let session = capture(), head = null, target = null, paging = null, exact = null;
+  let relatedRead = null, relatedLookup = null;
   let heldView = null, returnView = null, linkedFocus = "", nextFocus = null, destroyed = false;
 
   function eligible(state) {
@@ -46,7 +49,14 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
     target = null;
   }
 
+  function retireRelated() {
+    relatedRead?.controller.abort();
+    relatedRead = null;
+    relatedLookup = null;
+  }
+
   function clearHead() {
+    retireRelated();
     abortPaging();
     abortExact();
     lanes.clear();
@@ -85,6 +95,7 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
       nextFocus = null;
     }
     if (!eligible(state)) {
+      retireRelated();
       abortPaging();
       abortExact();
       target = null;
@@ -128,10 +139,17 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
     });
   }
 
+  function currentArticle(state) {
+    return selectNewsArticle({ target }, state.ui, activeLane(state)?.items);
+  }
+
   function view(state) {
     sync(state);
     if (!eligible(state)) return null;
     const lane = activeLane(state);
+    if (relatedLookup && (relatedLookup.storyId !== currentArticle(state)?.id
+      || !canReadNewsEntity(state.data, relatedLookup.kind) || state.routeLoading.news
+      || (relatedRead && (!current(relatedRead.ticket) || hasOverlay(state))))) retireRelated();
     return {
       ...head,
       categories: [ALL, ...categories.keys()],
@@ -139,6 +157,7 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
       page: lane?.page,
       paging: lane && { status: lane.status, notice: lane.notice },
       target,
+      relatedLookup,
       feedUnavailable: Boolean(state.routeErrors.news),
     };
   }
@@ -149,8 +168,50 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
       && current(operation.ticket) && eligible(state) && !state.routeLoading.news;
   }
 
-  function startOperation() {
-    return { ticket: capture(["news"]), controller: new AbortController() };
+  function startOperation(keys = ["news"]) {
+    return { ticket: capture(keys), controller: new AbortController() };
+  }
+
+  async function openRelated(kind, rawKey, button) {
+    const state = store.getState();
+    if (!eligible(state) || !canReadNewsEntity(state.data, kind) || hasOverlay(state) || state.routeLoading.news) return;
+    const story = currentArticle(state), key = publicRelatedNewsKey(kind, rawKey);
+    if (!hasRelatedNewsKey(story, kind, key)
+      || (relatedLookup?.kind === kind && relatedLookup.key === key
+        && ["loading", "unavailable"].includes(relatedLookup.status))) return;
+
+    retireRelated();
+    const selection = { kind, key, storyId: story.id };
+    const endpoint = kind === "country" ? "country" : "marketAsset";
+    const params = kind === "country" ? { countryId: key } : { assetId: key, projection: "news-reference" };
+    const payload = kind === "ticker" ? { historyLimit: NEWS_ASSET_HISTORY_LIMIT } : undefined;
+    const operation = startOperation(["news", endpoint]);
+    const active = () => operationCurrent(operation, relatedRead) && !hasOverlay(store.getState())
+      && currentArticle(store.getState())?.id === story.id && canReadNewsEntity(store.getState().data, kind);
+    relatedRead = operation;
+    relatedLookup = { ...selection, status: "loading" };
+    render();
+    try {
+      const response = await api.request(endpoint, { params, payload, force: true, signal: operation.controller.signal });
+      if (!active()) return;
+      const modal = kind === "country" ? readNewsCountryDetail(response, key, store.getState().data, story)
+        : readNewsTickerDetail(response, key);
+      if (!modal) throw new Error("Invalid related detail response.");
+      relatedRead = null;
+      relatedLookup = null;
+      openModal(modal, button);
+    } catch (error) {
+      if (!active() || obsolete(error)) return;
+      const status = Number(error?.status);
+      if (status === 401) { handleInvalidSession(error); return; }
+      relatedLookup = { ...selection, status: status === 403 || status === 404 ? "unavailable" : "error" };
+    } finally {
+      if (relatedRead === operation) {
+        relatedRead = null;
+        if (relatedLookup.status === "loading") relatedLookup = { ...selection, status: "error" };
+        render();
+      }
+    }
   }
 
   async function readExact(retry = false) {
@@ -308,7 +369,7 @@ export function createNewsWorkspace({ mount, store, api, lifecycle, render, sele
   }
 
   return {
-    view, beforeRender, afterRender, loadOlder, retryFeed,
+    view, beforeRender, afterRender, loadOlder, retryFeed, openRelated,
     retryStory() {
       const state = store.getState();
       if (!eligible(state) || hasOverlay(state) || target?.status !== "error") return;

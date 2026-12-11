@@ -152,6 +152,11 @@ export function createPlayerTerminalActions({
       return;
     }
 
+    const relatedCountry = event.target.closest("[data-player-news-country]");
+    if (relatedCountry) return news.openRelated("country", relatedCountry.dataset.playerNewsCountry, relatedCountry);
+    const relatedTicker = event.target.closest("[data-player-news-ticker]");
+    if (relatedTicker) return news.openRelated("ticker", relatedTicker.dataset.playerNewsTicker, relatedTicker);
+
     const countryButton = event.target.closest("[data-player-country]");
     if (countryButton) {
       const current = store.getState();

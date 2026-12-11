@@ -4,6 +4,7 @@ import { escapeHtml } from "../core/format.js";
 import { renderPlayerButton } from "../components/controls.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
+import { canReadNewsEntity, publicRelatedNewsKey, selectNewsArticle } from "../features/news/news-entity-reference.js";
 
 function severityTone(item) {
   if (item.severity === "High") return "red";
@@ -28,7 +29,12 @@ function referenceKey(value) {
 }
 
 function declaredReferences(values) {
-  return [...new Set((Array.isArray(values) ? values : []).map(referenceKey).filter(Boolean))];
+  const references = new Map();
+  for (const value of Array.isArray(values) ? values : []) {
+    const key = referenceKey(value);
+    if (key && !references.has(key)) references.set(key, { key, source: value.trim() });
+  }
+  return [...references.values()];
 }
 
 function canReadContext(data, key) {
@@ -47,26 +53,51 @@ function marketStatusView(data, config) {
   return { label: "Unavailable", detail: "No market status reported" };
 }
 
-function renderCountryReferences(data, story) {
+function renderExactEntity(data, story, kind, key) {
+  const lookup = data.news?.relatedLookup;
+  const status = lookup?.storyId === story.id && lookup.kind === kind && lookup.key === key ? lookup.status : null;
+  const country = kind === "country";
+  const type = country ? "country" : "market";
+  const title = country ? "Country details" : "Market details";
+  const message = status === "loading" ? `Loading ${type} details…`
+    : status === "error" ? `${title} couldn’t load.`
+    : status === "unavailable" ? `${title} aren’t available here.` : "";
+  const statusId = `news-related-${kind}-status`;
+  const retry = status === "error";
+  const disabled = status === "loading" || status === "unavailable";
+  return `<div class="player-terminal-news-entity">
+    <button type="button" data-player-news-${kind}="${escapeHtml(key)}" aria-haspopup="dialog"
+      aria-label="${retry ? "Retry" : "Open"} ${escapeHtml(key)} ${type} details"${disabled ? ' aria-disabled="true"' : ""}${message ? ` aria-describedby="${statusId}"` : ""}>
+      ${icon(country ? "globe" : "market")}<span>${retry ? "Retry " : ""}${escapeHtml(key)}</span>
+    </button>
+    ${message ? `<p id="${statusId}" role="status">${message}</p>` : ""}
+  </div>`;
+}
+
+function renderCountryReferences(data, story, config) {
   const references = declaredReferences(story.countryIds);
   const ready = canReadContext(data, "countries");
   const countries = ready && Array.isArray(data.countries) ? data.countries : [];
-  return references.map((code) => {
-    const country = countries.find((entry) => referenceKey(entry?.id) === code);
+  const exactAllowed = config?.usePreviewData !== true && canReadNewsEntity(data, "country");
+  return references.map(({ key, source }) => {
+    const country = countries.find((entry) => referenceKey(entry?.id) === key);
     if (country) return `<button type="button" data-player-country="${escapeHtml(country.id)}">${icon("globe")}<span>${escapeHtml(country.name)}</span></button>`;
-    const label = /^[a-z][a-z0-9_]{2,31}$/.test(code) ? code.toUpperCase() : "Country reference";
+    const code = publicRelatedNewsKey("country", source);
+    if (exactAllowed && code) return renderExactEntity(data, story, "country", code);
+    const label = code || "Country reference";
     return `<span>${escapeHtml(label)} · ${ready ? "Country details aren’t available here" : "Country details unavailable"}</span>`;
   }).join("") || "<span>None listed</span>";
 }
 
-function renderAssetReferences(data, story) {
+function renderAssetReferences(data, story, config) {
   const symbols = declaredReferences(story.assetSymbols);
   const bySymbol = symbols.length > 0;
   const references = bySymbol ? symbols : declaredReferences(story.assetIds);
   const ready = canReadContext(data, "market");
   const linkAllowed = data.capabilities?.routes?.market !== false;
+  const exactAllowed = config?.usePreviewData !== true && canReadNewsEntity(data, "ticker");
   const assets = ready && Array.isArray(data.market?.assets) ? data.market.assets : [];
-  return references.map((key) => {
+  return references.map(({ key, source }) => {
     const asset = assets.find((entry) => referenceKey(entry?.id)
       && referenceKey(bySymbol ? entry.symbol : entry.id) === key);
     if (asset && linkAllowed) {
@@ -75,7 +106,9 @@ function renderAssetReferences(data, story) {
         : "";
       return `<button type="button" data-player-market-link="${escapeHtml(asset.id)}">${icon("market")}<span>${escapeHtml(asset.symbol)}</span>${change}</button>`;
     }
-    const label = bySymbol && /^[a-z0-9][a-z0-9.-]{0,15}$/.test(key) ? key.toUpperCase() : "Asset reference";
+    const ticker = bySymbol ? publicRelatedNewsKey("ticker", source) : "";
+    if (exactAllowed && ticker) return renderExactEntity(data, story, "ticker", ticker);
+    const label = ticker || "Asset reference";
     const detail = !ready ? "Market details unavailable" : asset ? "Market link not enabled" : "Not in the loaded Market page";
     return `<span>${escapeHtml(label)} · ${detail}</span>`;
   }).join("") || "<span>None listed</span>";
@@ -118,7 +151,7 @@ function renderStoryState(title, detail, retry = false) {
   </div>`;
 }
 
-function renderArticle(data, story) {
+function renderArticle(data, story, config) {
   const effects = Array.isArray(story.effects) ? story.effects : [];
   return `<header><div><small>${escapeHtml(story.category)} · ${escapeHtml(story.time)}</small><h3 id="news-story-heading" tabindex="-1">${escapeHtml(story.title)}</h3></div>
     ${story.severity ? renderStatusPill(`${story.severity} impact`, severityTone(story)) : ""}</header>
@@ -126,8 +159,8 @@ function renderArticle(data, story) {
     ${story.analysis && story.analysis !== story.summary ? `<div class="player-terminal-news-analysis"><small>Analysis</small><p>${escapeHtml(story.analysis)}</p></div>` : ""}
     ${effects.length ? `<div class="player-terminal-news-effects"><small>Reported impact estimates</small><div>${effects.map((effect) => `<span>${icon("pulse")} ${escapeHtml(effect)}</span>`).join("")}</div></div>` : ""}
     <div class="player-terminal-news-links">
-      <section><small>Related countries</small><div>${renderCountryReferences(data, story)}</div></section>
-      <section><small>Related assets</small><div>${renderAssetReferences(data, story)}</div></section>
+      <section><small>Related countries</small><div>${renderCountryReferences(data, story, config)}</div></section>
+      <section><small>Related assets</small><div>${renderAssetReferences(data, story, config)}</div></section>
     </div>`;
 }
 
@@ -138,10 +171,9 @@ export function renderNewsPage(data, ui, config) {
   const category = ui.newsCategory || "All";
   const filtered = allItems.filter((item) => category === "All" || item.category === category);
   const target = news.target?.id && news.target.id === ui.newsId ? news.target : null;
-  const selected = target ? (target.status === "ready" ? target.item : null)
-    : filtered.find((item) => item.id === ui.newsId) ?? filtered[0];
+  const selected = selectNewsArticle(news, ui, allItems);
   const marketStatus = marketStatusView(data, config);
-  const story = selected ? renderArticle(data, selected)
+  const story = selected ? renderArticle(data, selected, config)
     : target?.status === "loading" ? renderStoryState("Loading linked story", "Checking whether this story is public in your class.")
     : target?.status === "error" ? renderStoryState("Linked story couldn’t load", "You can retry this story or choose another from the feed.", true)
     : target?.status === "unavailable" ? renderStoryState("Linked story unavailable", "This story is not available in your class. Choose another story from the feed.")

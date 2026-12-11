@@ -309,6 +309,7 @@ export function createStudentProfileApiCall({ request } = {}) {
     if (context.endpointKey === "bankingFxOrders") {
       return normalizeBankingFxOrders(raw);
     }
+    if (context.endpointKey === "marketAsset" && context.params?.projection === "news-reference") return raw;
     if (context.endpointKey === "marketAsset" && context.params?.projection === "history") {
       return {
         asset: {

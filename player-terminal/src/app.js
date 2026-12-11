@@ -85,7 +85,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
-  const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement });
+  const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement, openModal });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, news
@@ -101,6 +101,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const attributes = [
       "data-player-local-action", "data-player-action", "data-route", "data-player-country",
       "data-player-news-category", "data-player-news-select", "data-player-news-link",
+      "data-player-news-country", "data-player-news-ticker",
       "data-player-market-link", "data-player-market-select", "data-player-market-sector",
       "data-player-store-category", "data-player-contract-tab", "data-player-contract-select",
       "data-player-inventory-category", "data-player-marketplace-category", "data-player-marketplace-select",
@@ -135,6 +136,15 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (!restoreFocusSelector) return;
     pendingFocusSelector = restoreFocusSelector;
     restoreFocusSelector = "";
+  }
+
+  function openModal(modal, opener = null) {
+    if (opener) rememberFocus(opener);
+    store.setState((state) => ({
+      ...state,
+      ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false },
+      modal
+    }));
   }
 
   function focusAfterRender(state) {
@@ -428,14 +438,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     openLinkedStoryContract(contractKey, storyContractRef) {
       openPendingStoryContract(contractKey, { storyContractRef });
     },
-    openModal(modal, opener = null) {
-      if (opener) rememberFocus(opener);
-      store.setState((state) => ({
-        ...state,
-        ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false },
-        modal
-      }));
-    },
+    openModal,
     closeModal() {
       restoreFocus();
       store.setState({ modal: null });
