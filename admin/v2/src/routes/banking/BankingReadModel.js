@@ -1,4 +1,5 @@
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
+import { normalizeBankingDecimal } from "./BankingLedgerValues.js";
 import { readBankingResponseRows } from "./BankingResponse.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -63,9 +64,7 @@ function normalizeAccounts(rows) {
     const balance = safeFinite(row.balance);
     const hasExactBalance = Object.hasOwn(row, "postedBalanceDecimal");
     if (balance === null && !hasExactBalance) return;
-    const exactBalance = row.postedBalanceDecimal;
-    const postedBalanceDecimal = typeof exactBalance === "string" && /^-?\d{1,20}(?:\.\d{1,18})?$/u.test(exactBalance)
-      ? exactBalance : null;
+    const postedBalanceDecimal = normalizeBankingDecimal(row.postedBalanceDecimal);
     const currencyCode = safeCurrencyCode(row.currencyCode ?? row.currency_code);
     const key = `${accountType}:${currencyCode || "unknown"}`;
     const candidate = {
@@ -160,7 +159,8 @@ export function normalizeBankingHistory(result, account = null) {
     const currencyCode = safeCurrencyCode(row.currencyCode ?? row.currency_code);
     if (account && (accountType !== account.accountType || currencyCode !== account.currencyCode)) return null;
     const amount = safeFinite(row.amount);
-    if (amount === null) return null;
+    const hasExactAmount = Object.hasOwn(row, "amountDecimal");
+    if (amount === null && !hasExactAmount) return null;
     const sourceDomain = safeText(row.sourceDomain ?? row.source_domain, 100).toLowerCase();
     const sourceAction = safeText(row.sourceAction ?? row.source_action, 160).toLowerCase();
     const category = titleCase(sourceDomain, "Ledger");
@@ -168,6 +168,7 @@ export function normalizeBankingHistory(result, account = null) {
       rowKey: `banking-entry-${index + 1}`,
       accountType,
       amount,
+      ...(hasExactAmount ? { amountDecimal: normalizeBankingDecimal(row.amountDecimal) } : {}),
       currencyCode,
       entryType: safeText(row.entryType ?? row.entry_type, 40).toLowerCase(),
       sourceDomain,

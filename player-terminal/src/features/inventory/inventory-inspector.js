@@ -42,7 +42,51 @@ export function inventoryValueLabel(item) {
     : "Unavailable";
 }
 
-function renderInventoryDetails(item) {
+function renderItemReadAction({ status, action, label, retryLabel, loadingLabel, unavailableLabel }) {
+  const loading = status === "loading";
+  const unavailable = status === "unavailable";
+  let notice = "";
+  if (loading) notice = loadingLabel;
+  if (unavailable) notice = unavailableLabel;
+  return `${notice ? `<p role="status">${escapeHtml(notice)}</p>` : ""}
+    <button type="button" class="player-terminal-secondary-button" ${action}${loading ? ' aria-disabled="true"' : ""}>${escapeHtml(unavailable ? retryLabel : label)}</button>`;
+}
+
+function renderRelatedRecipes({ status, items = [] } = {}) {
+  let content = "<p>No Crafting recipes list this item as an ingredient or output.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({ status, action: "data-player-inventory-recipes", label: "Find related recipes",
+      retryLabel: "Retry recipes", loadingLabel: "Checking Crafting recipes…", unavailableLabel: "Related recipes are unavailable." });
+  } else if (items.length) {
+    content = `<ul class="player-terminal-inventory-related-recipes">${items.map((recipe) => `<li>
+      <button type="button" class="player-terminal-secondary-button" data-player-inventory-recipe="${escapeHtml(recipe.recipeKey)}">${escapeHtml(recipe.name)}</button>
+      <small>${recipe.input ? (recipe.output ? "Ingredient and output" : "Ingredient") : "Output"}</small>
+    </li>`).join("")}</ul>`;
+  }
+  return `<section aria-labelledby="inventoryRelatedRecipesHeading">
+    <h4 id="inventoryRelatedRecipesHeading" tabindex="-1">Related recipes</h4>
+    ${content}
+  </section>`;
+}
+
+function renderStoreAcquisitions({ status, items = [] } = {}) {
+  let content = "<p>No completed purchases for this item in the latest 25 Store records.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({ status, action: "data-player-inventory-acquisitions", label: "Find Store purchases",
+      retryLabel: "Retry purchases", loadingLabel: "Checking Store purchases…", unavailableLabel: "Recent Store purchases are unavailable." });
+  } else if (items.length) {
+    content = `<ul class="player-terminal-inventory-acquisitions">${items.map(({ quantity, purchasedAt }) => `<li>
+      <strong>${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"}</strong>
+      <span>Recorded ${detailTime(purchasedAt)}</span>
+    </li>`).join("")}</ul>`;
+  }
+  return `<section aria-labelledby="inventoryStoreAcquisitionsHeading">
+    <h4 id="inventoryStoreAcquisitionsHeading" tabindex="-1">Recent Store purchases</h4>
+    ${content}
+  </section>`;
+}
+
+function renderInventoryDetails(item, sources) {
   const description = item.detailDescriptionUnavailable || !item.description
     ? "No item description was provided."
     : item.description;
@@ -61,6 +105,8 @@ function renderInventoryDetails(item) {
     <h4 id="inventoryItemUses">Using this item</h4>
     <p>${escapeHtml(inventoryAvailabilityGuidance(item))}</p>
   </section>
+  ${sources.recipesSupported ? renderRelatedRecipes(sources.relatedRecipes) : ""}
+  ${sources.acquisitionsSupported ? renderStoreAcquisitions(sources.storeAcquisitions) : ""}
   <section aria-labelledby="inventoryHoldingRecord">
     <h4 id="inventoryHoldingRecord">Holding record</h4>
     <dl class="player-terminal-inventory-inspector-facts">
@@ -76,7 +122,7 @@ const holdingStates = {
   unavailable: "Item details are unavailable. Close this panel and refresh Inventory to try again."
 };
 
-export function renderInventoryInspector({ item, status }) {
+export function renderInventoryInspector({ item, status, ...sources }) {
   const ready = status === "ready" && item;
   return `<div class="player-terminal-modal-backdrop player-terminal-news-inspector-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-terminal-country-modal player-terminal-news-inspector player-terminal-inventory-inspector" role="dialog" aria-modal="true" aria-labelledby="inventoryItemTitle">
@@ -85,7 +131,7 @@ export function renderInventoryInspector({ item, status }) {
         <button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button>
       </header>
       <div class="player-terminal-modal-body">
-        ${ready ? renderInventoryDetails(item) : `<p role="status">${holdingStates[status] || holdingStates.unavailable}</p>`}
+        ${ready ? renderInventoryDetails(item, sources) : `<p role="status">${holdingStates[status] || holdingStates.unavailable}</p>`}
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
     </section>

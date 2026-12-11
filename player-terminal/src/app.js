@@ -1,4 +1,5 @@
-import { createInventoryInspectionView, readInventoryInspection } from "./features/inventory/inventory-inspection.js";
+import { createInventoryInspectionView } from "./features/inventory/inventory-inspection.js";
+import { createInventoryRelationships } from "./features/inventory/inventory-relationships.js";
 import { createNewsWorkspace } from "./features/news/news-workspace.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { captureMessageView } from "./features/messages/message-view-state.js";
@@ -86,11 +87,12 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
-  const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame });
+  const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame, selectorForElement });
+  const inventoryRelated = createInventoryRelationships({ mount, store, api, lifecycle, inventoryInspection, render: () => render() });
   const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement, openModal });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news
+    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
@@ -110,7 +112,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       "data-player-marketplace-cancel", "data-player-message-thread", "data-player-loan-offer",
       "data-player-crafting-recipe", "data-player-progression-tab", "data-player-skill-unlock",
       "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
-      "data-player-contract-accept", "data-player-inventory-use"
+      "data-player-contract-accept", "data-player-inventory-use", "data-player-inventory-recipes",
+      "data-player-inventory-recipe", "data-player-inventory-acquisitions", "data-player-crafting-inventory-return"
     ];
     for (const attribute of attributes) {
       const value = element.getAttribute(attribute);
@@ -160,7 +163,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
         if (state.modal.type === "inventoryInspection") {
-          modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+          if (!modal?.contains(document.activeElement)) modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
         } else focusCurrent(modal);
         return;
       }
@@ -189,6 +192,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     const newsView = news.view(state);
+    const inventoryModal = inventoryRelated.modal(state);
+    const craftingInventoryContext = inventoryRelated.craftingContext(state);
     const restoreInventoryView = inventoryInspection.beforeRender(state);
     news.beforeRender(state);
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
@@ -214,14 +219,16 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     let pageHtml;
     if (state.routeLoading[state.route]) {
       pageHtml = renderSkeletonPage();
-    } else if (state.routeErrors[state.route] && !newsView?.target) {
+    } else if (state.routeErrors[state.route] && !newsView?.target && !craftingInventoryContext) {
       pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>This section encountered a data problem. The rest of the terminal remains available.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
     } else {
       try {
         const target = state.ui.storyChoiceTarget;
-        const ui = target && !current(target.ticket)
+        const routeUi = target && !current(target.ticket)
           ? { ...state.ui, storyChoiceTarget: null, contractTab: "", contractId: "" } : state.ui;
-        const data = newsView ? { ...state.data, news: newsView } : state.data;
+        const ui = { ...routeUi, craftingInventoryContext };
+        const data = newsView ? { ...state.data, news: newsView } :
+          craftingInventoryContext?.retry ? { ...state.data, crafting: null } : state.data;
         pageHtml = renderPlayerRoute({ route: state.route, data, ui, config });
       } catch (error) {
         if (config.developerDiagnostics) console.error(`Failed to render player route ${state.route}`, error);
@@ -233,9 +240,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     const restoreMessageView = state.route === "messages" ? captureMessageView(mount) : null;
-    const itemInspection = state.modal?.type === "inventoryInspection";
-    const modal = itemInspection ? { ...state.modal, ...readInventoryInspection(state, state.modal.itemId) } : state.modal;
-    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(modal, config)}`;
+    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(inventoryModal, config)}`;
     if (openWorkforce) {
       const replacement = mount.querySelector("[data-player-workforce-disclosure]");
       if (replacement) {
@@ -263,6 +268,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     notifyShellRendered();
     focusAfterRender(state);
     restoreInventoryView?.();
+    inventoryRelated.afterRender();
     news.afterRender();
   }
 
@@ -400,17 +406,21 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return;
     }
     prepareRouteFocus();
-    const restoreNewsPosition = route === "news" && previous.route !== route && news.hasReturnPosition();
+    const inventory = inventoryRelated.transition(route, previous);
+    if (inventory.itemId) restoreFocusSelector = `[data-player-inventory-inspect="${CSS.escape(inventory.itemId)}"]`;
+    const preservePosition = inventory.ownsScroll || (route === "news" && previous.route !== route && news.hasReturnPosition());
+    const force = Boolean(target || inventory.force);
     const leavingPendingChoices = previous.route === "chronicle" && route !== "chronicle" && previous.data?.storyChronicleView?.section === "pending";
     store.setState((state) => ({
-      ...state, route, modal: null,
+      ...state, route, modal: inventory.modal || null,
       ...(leavingPendingChoices ? { data: { ...state.data, storyChronicleView: undefined } } : {}),
-      routeLoading: target ? { ...state.routeLoading, contracts: true } : state.routeLoading,
+      routeLoading: force ? { ...state.routeLoading, [route]: true } : state.routeLoading,
       ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false, storyChoiceTarget: target,
+        craftingInventoryContext: previous.route === route ? state.ui.craftingInventoryContext : null, ...inventory.ui,
         ...(target ? { contractTab: "Active", contractId: target.contractKey } : {}) },
     }));
-    if (previous.status === "ready") void loadRouteData(route, { force: Boolean(target) });
-    if (!restoreNewsPosition) queueFrame(() => {
+    if (previous.status === "ready") void loadRouteData(route, { force });
+    if (!preservePosition) queueFrame(() => {
       if (store.getState().route === route) globalThis.scrollTo?.({ top: 0, left: 0, behavior: "auto" });
     });
   }
@@ -467,6 +477,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     destroy() {
       friendControls.destroy();
       news.destroy();
+      inventoryRelated.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);
       mount.removeEventListener("click", handleClick);

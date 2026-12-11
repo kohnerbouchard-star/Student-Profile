@@ -59,6 +59,8 @@ function record(
     gameId: GAME,
     playerUuid: PLAYER,
     itemKey,
+    canonicalItemKey: itemKey,
+    sourceStoreItemKey: itemKey,
     name: itemKey,
     description: null,
     category: "test",

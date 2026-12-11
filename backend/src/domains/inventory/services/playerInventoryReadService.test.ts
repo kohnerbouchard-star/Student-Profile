@@ -32,6 +32,7 @@ Deno.test("inventory service returns deterministic canonical-item summaries with
       gameItemUuid: "00000000-0000-4000-8000-000000000151",
       storeItemUuid: "00000000-0000-4000-8000-000000000201",
       itemKey: "field-permit",
+      canonicalItemKey: "field_permit",
       category: "authorization",
       owned: 2,
       reserved: 1,
@@ -60,6 +61,8 @@ Deno.test("inventory service returns deterministic canonical-item summaries with
 
   assertSame(receivedContexts[0], APPLICATION_CONTEXT);
   assertEquals(body.items.map((item) => item.id), ["field-permit", "data-chip"]);
+  assertEquals(body.items[0]?.canonicalItemKey, "field_permit");
+  assertEquals(body.items[0]?.sourceStoreItemKey, "field-permit");
   assertEquals(body.items[0].quantityAvailable, 1);
   assertEquals(body.items[0].storeItemId, "field-permit");
   assertEquals(body.items[0].availableActions, ["inventory.use"]);
@@ -96,6 +99,8 @@ Deno.test("inventory service shows owned crafted outputs independently of Store 
 
   assertEquals(body.items[0]?.id, "field-repair-kit");
   assertEquals(body.items[0]?.storeItemId, "field-repair-kit");
+  assertEquals(body.items[0]?.canonicalItemKey, "field-repair-kit");
+  assertEquals(body.items[0]?.sourceStoreItemKey, null);
   assertEquals(body.items[0]?.availableActions, ["inventory.use"]);
 });
 
@@ -206,6 +211,7 @@ function record(options: {
   readonly gameItemUuid?: string;
   readonly storeItemUuid?: string | null;
   readonly itemKey?: string;
+  readonly canonicalItemKey?: string;
   readonly category?: string;
   readonly owned?: number;
   readonly reserved?: number;
@@ -222,6 +228,8 @@ function record(options: {
     gameId: GAME,
     playerUuid: PLAYER,
     itemKey: options.itemKey ?? "energy-cell-pack",
+    canonicalItemKey: options.canonicalItemKey ?? options.itemKey ?? "energy-cell-pack",
+    sourceStoreItemKey: options.storeItemUuid === null ? null : options.itemKey ?? "energy-cell-pack",
     name: "Energy Cell Pack",
     description: "Inventory item",
     category: options.category ?? "consumable",

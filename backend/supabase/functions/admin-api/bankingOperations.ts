@@ -14,6 +14,12 @@ function number(value: unknown, fallback = 0): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function exactBankingDecimal(value: unknown): string | null {
+  return typeof value === "string" && /^-?\d{1,20}(?:\.\d{1,18})?$/u.test(value)
+    ? value
+    : null;
+}
+
 function currencyCode(value: unknown): string {
   const normalized = text(value).toUpperCase();
   return /^[A-Z0-9]{3,16}$/u.test(normalized) ? normalized : "";
@@ -73,7 +79,6 @@ async function loadBankingPlayers(service: any, gameSessionId: string) {
     const code = currencyCode(row.currency_code);
     if (!playerId || !accountType || !code) continue;
     const rows = balancesByPlayer.get(playerId) || [];
-    const exactBalance = row.posted_balance_decimal;
     const numericBalance = typeof row.balance === "number" ||
         (typeof row.balance === "string" && row.balance.trim())
       ? Number(row.balance)
@@ -81,10 +86,7 @@ async function loadBankingPlayers(service: any, gameSessionId: string) {
     rows.push({
       accountType,
       balance: Number.isFinite(numericBalance) ? numericBalance : null,
-      postedBalanceDecimal: typeof exactBalance === "string" &&
-          /^-?\d{1,20}(?:\.\d{1,18})?$/u.test(exactBalance)
-        ? exactBalance
-        : null,
+      postedBalanceDecimal: exactBankingDecimal(row.posted_balance_decimal),
       currencyCode: code,
       updatedAt: text(row.updated_at) || null,
     });
@@ -127,7 +129,7 @@ async function loadBankingHistory(
 
   const result = await service.from("ledger_entries")
     .select(
-      "account_type,amount,currency_code,entry_type,source_domain,source_action,created_at",
+      "account_type,amount,amount_decimal:amount::text,currency_code,entry_type,source_domain,source_action,created_at",
     )
     .eq("game_session_id", gameSessionId)
     .eq("player_id", playerId)
@@ -142,6 +144,7 @@ async function loadBankingHistory(
     return [{
       accountType,
       amount: number(row.amount),
+      amountDecimal: exactBankingDecimal(row.amount_decimal),
       currencyCode: code,
       entryType: text(row.entry_type).toLowerCase(),
       sourceDomain: text(row.source_domain).toLowerCase(),

@@ -1,16 +1,29 @@
 import { AdminDataTable, AdminEmptyState, AdminErrorState, AdminIcon, AdminSkeleton, AdminStaleState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { button, displayAmount, displayDate, displayPostedBalance, titleCase } from "./BankingViewHelpers.js";
+import { ledgerAmountSortValue, ledgerPostedAt } from "./BankingLedgerValues.js";
+import { button, displayDate, displayLedgerAmount, displayPostedBalance, titleCase } from "./BankingViewHelpers.js";
 
 function activityTable(history, accountName) {
+  const multipleCurrencies = new Set(history.entries.map((entry) => entry.currencyCode)).size > 1;
   const table = AdminDataTable({
     caption: accountName ? `${accountName} recent activity` : "Checking and Savings activity",
     reflow: true,
     rowKey: (entry) => entry.rowKey,
     rows: history.entries,
     columns: [
-      { key: "createdAt", label: "Date", render: (value) => displayDate(value) },
+      {
+        key: "createdAt",
+        label: "Date",
+        sortValue: ledgerPostedAt,
+        render: (value) => {
+          const postedAt = ledgerPostedAt(value);
+          return postedAt ? createElement("time", {
+            attrs: { datetime: postedAt },
+            text: `${postedAt.slice(0, 10)} ${postedAt.slice(11, -1).replace(/\.000000$/, "")} UTC`,
+          }) : "Not available";
+        },
+      },
       {
         key: "description",
         label: "Activity",
@@ -26,13 +39,17 @@ function activityTable(history, accountName) {
       { key: "accountType", label: "Account", render: (value) => titleCase(value) },
       {
         key: "amount",
-        label: "Amount",
+        label: multipleCurrencies ? "Amount by currency" : "Amount",
         align: "end",
-        render: (value, entry) => createElement("span", {
-          className: "admin-banking-route__ledger-amount",
-          dataset: { direction: Number(value) < 0 ? "debit" : Number(value) > 0 ? "credit" : "neutral" },
-          text: displayAmount(value, entry.currencyCode, { signed: true }),
-        }),
+        sortValue: ledgerAmountSortValue,
+        render: (_value, entry) => {
+          const { direction, text } = displayLedgerAmount(entry);
+          return createElement("span", {
+            className: "admin-banking-route__ledger-amount",
+            dataset: { direction },
+            text,
+          });
+        },
       },
       { key: "entryType", label: "Type", render: (value) => titleCase(value) },
     ],

@@ -5,6 +5,7 @@ import { createResourceSupport } from "../src/api/resource-support.js";
 import { isResourceReady, isResourceUnavailable } from "../src/api/resource-status.js";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizePlayerInventory } from "../src/features/inventory/inventory-read-model.js";
+import { readRelatedRecipes, readStoreAcquisitions } from "../src/features/inventory/inventory-relationship-read.js";
 import { renderInventoryPage } from "../src/pages/inventory-page.js";
 import { previewData } from "../src/data/preview-data.js";
 
@@ -137,6 +138,45 @@ const route = resolvePlayerBackendRequest({
 assert.equal(route.method, "GET");
 assert.equal(route.path, "/players/me/inventory");
 assert.equal(route.payload, undefined);
+
+const sourceItem = normalizePlayerInventory({ ...response, items: [{
+  ...response.items[0],
+  canonicalItemKey: "energy-cell",
+  sourceStoreItemKey: "energy-cell-pack"
+}] }).items[0];
+assert.equal(sourceItem.itemKey, "energy-cell-pack");
+assert.equal(sourceItem.canonicalItemKey, "energy-cell");
+assert.equal(sourceItem.sourceStoreItemKey, "energy-cell-pack");
+assert.equal(inventory.items[0].canonicalItemKey, undefined);
+const recipe = {
+  id: "assemble-charger", recipeKey: "assemble-charger", name: "Assemble charger",
+  ingredients: [{ itemKey: sourceItem.canonicalItemKey }], outputs: [{ itemKey: sourceItem.canonicalItemKey }]
+};
+const aliasRecipe = {
+  id: "bundle-cell-pack", recipeKey: "bundle-cell-pack", name: sourceItem.name,
+  ingredients: [{ itemKey: sourceItem.sourceStoreItemKey }], outputs: []
+};
+assert.deepEqual(readRelatedRecipes({ recipes: [recipe, aliasRecipe] }, sourceItem.canonicalItemKey),
+  [{ recipeKey: recipe.recipeKey, name: recipe.name, input: true, output: true }]);
+assert.deepEqual(readRelatedRecipes({ recipes: [recipe, recipe] }, sourceItem.canonicalItemKey), []);
+assert.equal(readRelatedRecipes({}, sourceItem.canonicalItemKey), null);
+
+const receipt = {
+  receiptKey: `receipt_${"a".repeat(32)}`, itemKey: sourceItem.sourceStoreItemKey,
+  status: "COMPLETED", quantity: 2, createdAt: "2026-12-11T04:20:00.123456Z"
+};
+const storeRead = resolvePlayerBackendRequest({
+  endpointKey: "storePurchaseHistory", method: "GET", path: "/store/purchases", params: {},
+  session: { playerSessionToken: "token-1", gameSessionId: "game-1", playerSessionId: "session-1" }
+});
+assert.deepEqual([storeRead.method, storeRead.path, storeRead.payload], ["GET", "/players/me/store/purchases", undefined]);
+assert.deepEqual(readStoreAcquisitions({ ok: true, purchases: [
+  receipt, { ...receipt, status: "REVERSED" }, { ...receipt, itemKey: sourceItem.canonicalItemKey }
+] }, sourceItem.sourceStoreItemKey),
+[{ receiptKey: receipt.receiptKey, quantity: receipt.quantity, purchasedAt: receipt.createdAt }]);
+assert.equal(readStoreAcquisitions({ ok: true, purchases: [receipt, receipt] }, sourceItem.sourceStoreItemKey), null);
+assert.equal(readStoreAcquisitions({ ok: true, purchases: [{ ...receipt, quantity: 0 }] }, sourceItem.sourceStoreItemKey), null);
+
 
 console.log("Inventory read model passed: authoritative quantities, reservations, currencies, split item actions, and UUID privacy are valid.");
 

@@ -18,6 +18,10 @@ export interface PlayerInventoryRecord {
   readonly playerUuid: string;
   /** Existing Store public key when provenance exists; otherwise the canonical game-item key. */
   readonly itemKey: string;
+  /** Canonical game-item key used by recipe ingredients and outputs. */
+  readonly canonicalItemKey: string;
+  /** Public key of the class Store row recorded on this holding, when present. */
+  readonly sourceStoreItemKey: string | null;
   readonly name: string;
   readonly description: string | null;
   readonly category: string;
@@ -55,6 +59,10 @@ export interface PlayerInventoryItemDto {
   /** Compatibility alias retained for the Player Terminal read model and existing Store-key mutations. */
   readonly storeItemId: string;
   readonly itemKey: string;
+  /** Canonical game-item key used by recipe ingredients and outputs. */
+  readonly canonicalItemKey: string;
+  /** Public key of the class Store row recorded on this holding, when present. */
+  readonly sourceStoreItemKey: string | null;
   readonly name: string;
   readonly description: string | null;
   readonly category: string;

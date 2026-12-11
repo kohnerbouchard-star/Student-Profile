@@ -1,5 +1,6 @@
 import { AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
+import { ledgerAmountUnits } from "./BankingLedgerValues.js";
 
 const postedBalanceFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 18 });
 
@@ -23,10 +24,29 @@ export function displayAmount(value, currencyCode, { signed = false } = {}) {
   return `${sign}${amount}${code ? ` ${code}` : ""}`;
 }
 
-function displayPostedDecimal(value, currencyCode) {
+function displayPostedDecimal(value, currencyCode, { sign, retainScale = false } = {}) {
   const negative = value.startsWith("-");
   const magnitude = negative ? value.slice(1) : value;
-  return `${negative ? "−" : ""}${postedBalanceFormat.format(magnitude)}${currencyCode ? ` ${currencyCode}` : ""}`;
+  const fractionLength = magnitude.split(".")[1]?.length || 0;
+  const format = retainScale && fractionLength
+    ? new Intl.NumberFormat(undefined, { minimumFractionDigits: fractionLength, maximumFractionDigits: fractionLength })
+    : postedBalanceFormat;
+  return `${sign ?? (negative ? "−" : "")}${format.format(magnitude)}${currencyCode ? ` ${currencyCode}` : ""}`;
+}
+
+export function displayLedgerAmount(entry) {
+  const { amount, amountDecimal, currencyCode } = entry;
+  if (amountDecimal === null || (amountDecimal === undefined && !Number.isFinite(amount))) {
+    return { direction: "neutral", text: `${currencyCode ? `${currencyCode} · ` : ""}Unavailable` };
+  }
+  const units = ledgerAmountUnits(entry);
+  const polarity = amountDecimal === undefined ? Math.sign(amount) : units < 0n ? -1 : units > 0n ? 1 : 0;
+  const direction = polarity < 0 ? "debit" : polarity > 0 ? "credit" : "neutral";
+  const sign = polarity < 0 ? "−" : polarity > 0 ? "+" : "";
+  const value = amountDecimal === undefined
+    ? displayAmount(amount, currencyCode, { signed: true })
+    : displayPostedDecimal(amountDecimal, currencyCode, { sign, retainScale: true });
+  return { direction, text: currencyCode ? value : `${value} · Currency unavailable` };
 }
 
 export function displayPostedBalance(account) {

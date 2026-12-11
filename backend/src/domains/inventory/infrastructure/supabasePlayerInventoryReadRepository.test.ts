@@ -87,6 +87,8 @@ Deno.test("inventory repository preserves Store public metadata while joining ca
     gameId: GAME,
     playerUuid: PLAYER,
     itemKey: "beta-nort-sensor-board",
+    canonicalItemKey: "sensor-board",
+    sourceStoreItemKey: "beta-nort-sensor-board",
     name: "Northreach Sensor Board",
     description: "Store-facing catalog copy",
     category: "beta-components",

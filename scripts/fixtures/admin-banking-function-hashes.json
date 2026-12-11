@@ -10,12 +10,13 @@
   "playerCopy": "700c4dcf36a3f43bedb948215843bedf5d32ccdb3310ff292b3941a27362d4bf",
   "statusPill": "d994927d1d2b31580bc7cdaa671b641c6e2b9f10721d8a27a1f9f958b2dbc34e",
   "capabilityNote": "1123e95e0813e295b95fd77c9a7e18b4afece5c7867a808b01ea53c810143ba5",
-  "activityTable": "d56a3eeac4dd6b1f456ca963aea85388c0370aa4594b4cfbf6e9371a566fe6cc",
+  "activityTable": "cb6420bdba77e16add72981645b346e69c1816a262c9bba520e23b027a4f3ec4",
   "activityPanel": "bc80185bac74ee8c389fc7b6d038801407e5a2ee27393a4017d167c877be7334",
   "catalog": "e2177020ff8bfa8cd7d865435e6c4271dca548865dd1452d996e379684f58b43",
   "BankingRoute": "5dd09881fb79d5d148da22bc36485ced99280911e2f92c7d4122b19b94de8348",
-  "displayPostedDecimal": "2c288cf97a5344114519d6d9f6cd261a53b02a58b85b130d65b9110b2a64b7ed",
+  "displayPostedDecimal": "99ffeb9a5178ac6b5fd519df13f1bbfe0e59cea4df82bd3d504bac5b91d84df4",
   "displayPostedBalance": "51a21ad620967bef6c443db553f591a8e65a55b45d1241377094617298a932e7",
   "correctionCents": "719b05ef45614d554354c6c995bf3b2849b8153634237e40858cdba3737d7d9a",
-  "correctionBalanceDetail": "1a82f76a81fb45600c4550752cad5b2fdd7fefbaa66d4280f8b7b1e1e1e03eb7"
+  "correctionBalanceDetail": "1a82f76a81fb45600c4550752cad5b2fdd7fefbaa66d4280f8b7b1e1e1e03eb7",
+  "displayLedgerAmount": "c62d92a02134a6cde1216ee38c7cfe190cbb12390db813ba190e07f1f942b32d"
 }

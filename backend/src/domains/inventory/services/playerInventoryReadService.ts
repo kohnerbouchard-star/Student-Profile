@@ -94,6 +94,8 @@ function toItemDto(record: PlayerInventoryRecord): PlayerInventoryItemDto {
     id: publicItemId,
     storeItemId: publicItemId,
     itemKey: publicItemId,
+    canonicalItemKey: record.canonicalItemKey,
+    sourceStoreItemKey: record.sourceStoreItemKey,
     name: record.name,
     description: record.description,
     category: record.category,

@@ -10,12 +10,16 @@ const name = "국제 교실 워크숍 이용권 · InternationalClassroomWorksho
 const reference = `red_${"a".repeat(32)}`;
 const requestedAt = "2026-12-10T02:15:00.000Z";
 const requestPath = `/players/me/inventory/${itemId}/redemptions`;
+const craftingPath = "/players/me/crafting";
+const purchasesPath = "/players/me/store/purchases";
 
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
 
-async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings } = {}) {
+async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead } = {}) {
   const writes = [];
+  let craftingReads = 0;
+  let acquisitionsReads = 0;
   let inventoryReads = 0;
   let reserved = 1;
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -45,15 +49,30 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "inventory-review-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, inventory: true }, actions: { inventoryUse: true } },
+      capabilities: { routes: { dashboard: true, inventory: true, crafting: Boolean(craftingRead), store: Boolean(acquisitionsRead) },
+        actions: { inventoryUse: true, craftItem: Boolean(craftingRead) } },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
         { key: "inventory", operations: [{ method: "GET", pathTemplate: "/players/me/inventory" }] },
         { key: "inventoryRedemptions", operations: [{ method: "POST", pathTemplate: "/players/me/inventory/:itemId/redemptions" }] },
+        ...(craftingRead ? [{ key: "crafting", operations: [
+          { method: "GET", pathTemplate: craftingPath },
+          { method: "POST", pathTemplate: `${craftingPath}/jobs` },
+        ] }] : []),
+        ...(acquisitionsRead ? [
+          { key: "store", operations: [{ method: "GET", pathTemplate: "/players/me/store/items" }] },
+          { key: "storePurchase", operations: [{ method: "GET", pathTemplate: purchasesPath }] },
+        ] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
+    if (path === craftingPath && request.method() === "GET" && craftingRead) {
+      return route.fulfill(await craftingRead(++craftingReads));
+    }
+    if (path === purchasesPath && request.method() === "GET" && acquisitionsRead) {
+      return route.fulfill(await acquisitionsRead(++acquisitionsReads));
+    }
     if (path === "/players/me/inventory" && request.method() === "GET") {
       inventoryReads++;
       if (inventoryReads > 1 && refreshUnavailable) {
@@ -86,10 +105,227 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto("/?api=1#inventory");
-  return { writes, getInventoryReads: () => inventoryReads };
+  return { writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads, getAcquisitionsReads: () => acquisitionsReads };
 }
 
+const canonicalItemKey = "workshop_material";
+const craftingRecipeKey = "recipe.thermal_case";
+const craftingRecipeName = "Build a thermal transit case";
+const recipeOutputName = "Recover transit materials";
+const relatedHolding = (workshop) => ({ ...workshop, canonicalItemKey, sourceStoreItemKey: itemId });
+const ownedItemIdentity = (key) => ({ id: key, itemKey: key, storeItemId: key });
+
+const craftingRecipe = {
+  id: craftingRecipeKey, recipeKey: craftingRecipeKey, name: craftingRecipeName, category: "equipment", duration: "5 min",
+  description: "Assemble an insulated shipping case.", enabled: true, unlockStatus: "Unlocked", maxCraft: 4,
+  requiredWorkshop: "Tier 1", requiredTools: ["Insulated press"], requiredEntitlements: [],
+  ingredients: [{ itemKey: canonicalItemKey, name, owned: 3, required: 4 }],
+  outputs: [{ itemKey: "thermal_case", name: "Thermal case", quantity: 1, outputKind: "stackable" }],
+};
+const aliasDecoyRecipe = { ...craftingRecipe, id: "recipe.alias_decoy", recipeKey: "recipe.alias_decoy",
+  name: "Alias and display name decoy", ingredients: [{ ...craftingRecipe.ingredients[0], itemKey: itemId }] };
+const outputRecipe = { ...craftingRecipe, id: "recipe.recovery", recipeKey: "recipe.recovery", name: recipeOutputName,
+  ingredients: aliasDecoyRecipe.ingredients, outputs: [{ itemKey: canonicalItemKey, name, quantity: 3, outputKind: "stackable" }] };
+
+const craftingBody = (recipes) => ({ ok: true, generatedAt: requestedAt, data: {
+  schemaVersion: 2, packActive: true, workshopLevel: "Tier 1", workshopNote: "Approved class workshop",
+  materialSlotsUsed: 1, materialSlotsMax: 999, recipes, queue: [], equipment: [], effects: [], effectHistory: [],
+} });
+
 test.use({ locale: "en-US" });
+
+test("installed Inventory discovers exact Crafting relationships, opens the selected recipe and returns to the item", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(compactViewport(testInfo));
+  let craftingUnavailable = true;
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [
+      ...Array.from({ length: 4 }, (_, index) => ({ ...workshop, ...ownedItemIdentity(`nearby-stock-${index}`), name: `Nearby stock ${index + 1}`, availableActions: [] })),
+      relatedHolding(workshop),
+    ],
+    craftingRead: () => craftingUnavailable
+      ? { status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } }
+      : { json: craftingBody([aliasDecoyRecipe, craftingRecipe, outputRecipe]) },
+  });
+  const opener = page.locator(`[data-player-inventory-inspect="${itemId}"]`);
+  await expect(opener).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const filter = page.getByRole("button", { name: "Other", exact: true });
+  await filter.press("Enter");
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const returnPosition = await page.evaluate(() => scrollY);
+  expect(returnPosition).toBeGreaterThan(0);
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const recipes = dialog.getByRole("region", { name: "Related recipes" });
+  const discovery = recipes.getByRole("button", { name: "Find related recipes" });
+  await expect(discovery).toBeVisible();
+  expect(fixture.getCraftingReads()).toBe(0);
+  await discovery.press("Enter");
+  const retry = recipes.getByRole("button", { name: "Retry recipes" });
+  await expect(recipes.getByRole("status")).toHaveText("Related recipes are unavailable.", { timeout: 10000 });
+  await expect(dialog.getByText("ECO 20", { exact: true })).toBeVisible();
+  await expect(recipes.locator("[data-player-inventory-recipe]")).toHaveCount(0);
+  craftingUnavailable = false;
+  await retry.press("Enter");
+  const exact = recipes.getByRole("button", { name: craftingRecipeName, exact: true });
+  await expect(exact).toHaveAttribute("data-player-inventory-recipe", craftingRecipeKey);
+  await expect(recipes.getByRole("heading", { name: "Related recipes" })).toBeFocused();
+  await expect(recipes.getByText("Ingredient", { exact: true })).toBeVisible();
+  await expect(recipes.getByText("Output", { exact: true })).toBeVisible();
+  await expect(recipes.getByRole("button", { name: recipeOutputName, exact: true })).toBeVisible();
+  await expect(recipes.getByText(aliasDecoyRecipe.name, { exact: true })).toHaveCount(0);
+  await exact.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("inventory-related-recipes.png"), animations: "disabled", scale: "css" });
+  if (mobile) await exact.tap();
+  else await exact.press("Enter");
+
+  const target = page.getByRole("heading", { name: craftingRecipeName, exact: true });
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  await expect(page).toHaveURL(/#crafting$/);
+  const detail = page.locator(".player-terminal-recipe-detail");
+  await expect(detail.getByText(/3 available \/ 4 required/)).toBeVisible();
+  await expect(detail.getByText("Insulated press", { exact: false })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Craft item" })).toBeDisabled();
+  await expect(page.locator('form[data-recipe-id]')).toHaveAttribute("data-recipe-id", craftingRecipeKey);
+  const returnToItem = page.getByRole("button", { name: "Back to item details" });
+  await expect(returnToItem).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("inventory-linked-crafting-recipe.png"), animations: "disabled", scale: "css" });
+  await returnToItem.press("Enter");
+  await expect(page).toHaveURL(/#inventory$/);
+  await expect(dialog).toBeVisible();
+  await expect(exact).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect(opener).toBeFocused();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(returnPosition, 0);
+  expect(fixture.getCraftingReads()).toBeGreaterThanOrEqual(3);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory suppresses the linked Crafting form when a fresh same-key recipe loses the item relationship", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  let stillRelated = true;
+  let craftingUnavailable = false;
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    craftingRead: () => craftingUnavailable
+      ? { status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } }
+      : { json: craftingBody([aliasDecoyRecipe, stillRelated ? craftingRecipe
+        : { ...craftingRecipe, ingredients: aliasDecoyRecipe.ingredients }]) },
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await dialog.getByRole("button", { name: "Find related recipes" }).press("Enter");
+  const exact = dialog.getByRole("button", { name: craftingRecipeName, exact: true });
+  await expect(exact).toBeVisible();
+  stillRelated = false;
+  craftingUnavailable = true;
+  await exact.press("Enter");
+  await expect(page).toHaveURL(/#crafting$/);
+  const unavailable = page.getByRole("heading", { name: "Recipe unavailable" });
+  await expect(unavailable).toBeFocused({ timeout: 10000 });
+  await expect(page.locator('form[data-recipe-id]')).toHaveCount(0);
+  await expect(page.getByText("Opened from", { exact: false })).toContainText(name);
+  await expect(page.getByText("No recipes available", { exact: true })).toHaveCount(0);
+  const retry = page.getByRole("button", { name: "Retry recipe", exact: true });
+  await expect(retry).toBeVisible();
+  craftingUnavailable = false;
+  await retry.press("Enter");
+  await expect(retry).toHaveCount(0);
+  await expect(unavailable).toBeFocused();
+  await expect(page.locator('form[data-recipe-id]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Back to item details" }).press("Enter");
+  await expect(dialog).toBeVisible();
+  const related = dialog.getByRole("region", { name: "Related recipes" });
+  await expect(related.locator('[data-player-inventory-recipe]')).toHaveCount(0);
+  await expect(related).toContainText("No Crafting recipes list this item as an ingredient or output.");
+  expect(fixture.getCraftingReads()).toBeGreaterThanOrEqual(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory keeps recent completed Store records separate from owned stock and Crafting", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  let purchasesUnavailable = true;
+  const purchase = { receiptKey: `receipt_${"a".repeat(32)}`, quoteKey: null, itemKey: itemId, itemName: name,
+    quantity: 2, finalTotalPrice: 17, currencyCode: "ECO", status: "COMPLETED", createdAt: requestedAt };
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop), { ...workshop, canonicalItemKey: "some_other_item",
+      ...ownedItemIdentity("some-other-item"), name: "An unrelated holding", sourceStoreItemKey: "some-other-item" }],
+    craftingRead: () => ({ json: craftingBody([craftingRecipe]) }),
+    acquisitionsRead: () => purchasesUnavailable
+      ? { status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } }
+      : { json: { ok: true, purchases: [purchase,
+        { ...purchase, receiptKey: `receipt_${"b".repeat(32)}`, quantity: 8, status: "REVERSED" },
+        { ...purchase, receiptKey: `receipt_${"c".repeat(32)}`, quantity: 11, itemKey: canonicalItemKey },
+      ] } },
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const purchases = dialog.getByRole("region", { name: "Recent Store purchases" });
+  const findPurchases = purchases.getByRole("button", { name: "Find Store purchases" });
+  await expect(findPurchases).toBeVisible();
+  expect(fixture.getAcquisitionsReads()).toBe(0);
+  await findPurchases.press("Enter");
+  await expect(purchases.getByRole("status")).toHaveText("Recent Store purchases are unavailable.", { timeout: 10000 });
+  purchasesUnavailable = false;
+  const failedReadCount = fixture.getAcquisitionsReads();
+  await purchases.getByRole("button", { name: "Retry purchases" }).press("Enter");
+  await expect(purchases.getByRole("heading", { name: "Recent Store purchases" })).toBeFocused();
+  await expect(purchases.getByRole("listitem")).toHaveCount(1);
+  await expect(purchases.getByText("2 units", { exact: true })).toBeVisible();
+  await expect(purchases.locator(`time[datetime="${requestedAt}"]`)).toHaveText(/Dec 10.*2026.*UTC/);
+  await expect(purchases.getByText(purchase.receiptKey, { exact: true })).toHaveCount(0);
+  await expect(purchases.getByText("ECO 17", { exact: false })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Find related recipes" })).toBeVisible();
+  expect(fixture.getCraftingReads()).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("inventory-recent-store-purchases.png"), animations: "disabled", scale: "css" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Inspect An unrelated holding" }).press("Enter");
+  const unrelated = page.getByRole("dialog", { name: "An unrelated holding" });
+  await unrelated.getByRole("button", { name: "Find Store purchases" }).press("Enter");
+  await expect(unrelated.getByText("No completed purchases for this item in the latest 25 Store records.")).toBeVisible();
+  expect(fixture.getAcquisitionsReads()).toBe(failedReadCount + 2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory retires a held related recipe read when a different holding is inspected", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const held = Promise.withResolvers();
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop), { ...workshop, ...ownedItemIdentity("fiber-stock"),
+      name: "Fiber stock", canonicalItemKey: "fiber", sourceStoreItemKey: "fiber-stock" }],
+    craftingRead: async (read) => {
+      if (read === 1) await held.promise;
+      return { json: craftingBody([craftingRecipe]) };
+    },
+  });
+  try {
+    await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+    const oldDialog = page.getByRole("dialog", { name, exact: true });
+    await oldDialog.getByRole("button", { name: "Find related recipes" }).press("Enter");
+    await expect(oldDialog.getByRole("status")).toHaveText("Checking Crafting recipes…");
+    await expect.poll(fixture.getCraftingReads).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(oldDialog).toHaveCount(0);
+    await page.getByRole("button", { name: "Inspect Fiber stock" }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Fiber stock", exact: true });
+    await dialog.getByRole("button", { name: "Find related recipes" }).press("Enter");
+    await expect(dialog.getByText("No Crafting recipes list this item as an ingredient or output.")).toBeVisible();
+    held.resolve();
+    await expect(dialog.getByRole("button", { name: craftingRecipeName, exact: true })).toHaveCount(0);
+    expect(fixture.getCraftingReads()).toBe(2);
+    expect(fixture.writes).toHaveLength(0);
+  } finally {
+    held.resolve();
+  }
+});
 
 test("installed Inventory inspects the exact holding from a scrolled filter and restores its reading position", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
@@ -104,8 +340,11 @@ test("installed Inventory inspects the exact holding from a scrolled filter and 
   await expect(page.getByRole("heading", { name: "Studio stock 1", exact: true })).toBeVisible();
   await page.evaluate(async () => { await document.fonts.ready; });
   const filter = page.getByRole("button", { name: "Other", exact: true });
-  if (mobile) await filter.tap();
-  else await filter.press("Enter");
+  if (mobile) {
+    await filter.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(filter).toBeInViewport({ ratio: 1 });
+    await filter.tap();
+  } else await filter.press("Enter");
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Inspect Invalid private identity" })).toHaveCount(0);
   const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });

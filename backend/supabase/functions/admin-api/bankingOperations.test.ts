@@ -16,12 +16,14 @@ const STAFF_ID = "00000000-0000-4000-8000-000000000002";
 const PLAYER_ID = "00000000-0000-4000-8000-000000000003";
 const COUNTRY_ID = "00000000-0000-4000-8000-000000000004";
 const OTHER_GAME_ID = "00000000-0000-4000-8000-000000000005";
+const OTHER_PLAYER_ID = "00000000-0000-4000-8000-000000000006";
 const EXACT_BALANCE = "999999999999999.012345678901234568";
 
 class Query {
   rows: Record<string, any>[];
   columns = "";
   filters: [string, unknown][] = [];
+  limitCount: number | null = null;
 
   constructor(rows: Record<string, any>[]) {
     this.rows = rows.map((row) => ({ ...row }));
@@ -34,6 +36,15 @@ class Query {
         ...row,
         balance: row.balance === null ? null : Number(row.balance),
         posted_balance_decimal: row.balance === null ? null : String(row.balance),
+      }));
+    }
+    if (columns.split(",").includes("amount_decimal:amount::text")) {
+      this.rows = this.rows.map((row) => ({
+        ...row,
+        amount: row.amount === null ? null : Number(row.amount),
+        amount_decimal: Object.hasOwn(row, "amount_decimal")
+          ? row.amount_decimal
+          : row.amount === null ? null : String(row.amount),
       }));
     }
     return this;
@@ -55,6 +66,7 @@ class Query {
   }
 
   limit(count: number): Query {
+    this.limitCount = count;
     this.rows = this.rows.slice(0, count);
     return this;
   }
@@ -76,7 +88,7 @@ function request(method: string, path: string, body?: unknown): Request {
   });
 }
 
-function service() {
+function service(ledgerEntries?: Record<string, unknown>[]) {
   const rpcCalls: Array<{ functionName: string; args: Record<string, unknown> }> = [];
   const queries: Array<{ table: string; query: Query }> = [];
   const tables: Record<string, Record<string, any>[]> = {
@@ -147,13 +159,13 @@ function service() {
       currency_code: "HWC",
       status: "active",
     }],
-    ledger_entries: [
+    ledger_entries: ledgerEntries ?? [
       {
         id: "00000000-0000-4000-8000-000000000010",
         game_session_id: GAME_ID,
         player_id: PLAYER_ID,
         account_type: "checking",
-        amount: -10,
+        amount: "-10.000000000000000000",
         currency_code: "HWC",
         entry_type: "debit",
         source_domain: "banking",
@@ -271,6 +283,7 @@ Deno.test("Banking history is canonical and strips ledger/source ownership ident
   assertEquals(result.body.data.ledgerEntries, [{
     accountType: "checking",
     amount: -10,
+    amountDecimal: "-10.000000000000000000",
     currencyCode: "HWC",
     entryType: "debit",
     sourceDomain: "banking",
@@ -281,6 +294,85 @@ Deno.test("Banking history is canonical and strips ledger/source ownership ident
   assert(!serialized.includes(PLAYER_ID), "Banking history leaked the Player ownership UUID.");
   assert(!serialized.includes("00000000-0000-4000-8000-000000000010"), "Banking history leaked a ledger UUID.");
   assert(!serialized.includes("00000000-0000-4000-8000-000000000011"), "Banking history leaked a source UUID.");
+});
+
+Deno.test("Banking history carries exact signed decimals from the indexed scoped read", async () => {
+  const larger = "99999999999999999999.012345678901234569";
+  const adjacent = "99999999999999999999.012345678901234568";
+  const tinyDebit = "-0.000000000000000001";
+  const reportedZero = "0.000000000000000000";
+  const fixtureEntry = (sequence: number, amount: string, other = {}) => ({
+    game_session_id: GAME_ID,
+    player_id: PLAYER_ID,
+    account_type: "checking",
+    amount,
+    currency_code: "HWC",
+    entry_type: "credit",
+    source_domain: "banking",
+    source_action: "recorded_fixture",
+    created_at: `2026-08-08T02:00:${String(sequence).padStart(2, "0")}.123456Z`,
+    ...other,
+  });
+  const mock = service([
+    fixtureEntry(6, adjacent),
+    fixtureEntry(7, larger),
+    fixtureEntry(5, tinyDebit, { entry_type: "debit" }),
+    fixtureEntry(4, reportedZero),
+    fixtureEntry(3, "12.50", { amount_decimal: null }),
+    fixtureEntry(2, "24.25", { amount_decimal: undefined }),
+    fixtureEntry(1, "13.25", { amount_decimal: "1.325e1" }),
+    fixtureEntry(20, "19.50", { game_session_id: OTHER_GAME_ID }),
+    fixtureEntry(21, "17.75", { player_id: OTHER_PLAYER_ID }),
+  ]);
+  const suffix = `/banking/players/${PLAYER_ID}/history-audit`;
+  const result = await handlePersonalBankingAdminOperation(mock, {
+    request: request("GET", `/games/${GAME_ID}${suffix}`),
+    gameId: GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix,
+  });
+
+  assertEquals(result.status, 200);
+  const rows = result.body.data.ledgerEntries as Record<string, unknown>[];
+  assertEquals(rows.map((row) => row.amountDecimal), [
+    larger, adjacent, tinyDebit, reportedZero, null, null, null,
+  ]);
+  assertEquals(rows.map((row) => row.amount), [
+    Number(larger), Number(adjacent), Number(tinyDebit), 0, 12.5, 24.25, 13.25,
+  ]);
+  assertEquals(rows[0].amount, rows[1].amount);
+  assertEquals(rows[0].createdAt, "2026-08-08T02:00:07.123456Z");
+  assertEquals(rows.map((row) => row.currencyCode), Array(7).fill("HWC"));
+  assertEquals(rows[2].entryType, "debit");
+  assertEquals(mock.rpcCalls, []);
+  assertEquals(mock.queries.map(({ table, query }) => ({ table, filters: query.filters })), [
+    { table: "players", filters: [["game_session_id", GAME_ID], ["id", PLAYER_ID]] },
+    { table: "ledger_entries", filters: [["game_session_id", GAME_ID], ["player_id", PLAYER_ID]] },
+  ]);
+  const ledgerQuery = mock.queries[1].query;
+  assertEquals(
+    ledgerQuery.columns,
+    "account_type,amount,amount_decimal:amount::text,currency_code,entry_type,source_domain,source_action,created_at",
+  );
+  assertEquals(ledgerQuery.limitCount, 250);
+});
+
+Deno.test("Banking history rejects an out-of-class player before opening the ledger", async () => {
+  const mock = service();
+  const suffix = `/banking/players/${PLAYER_ID}/history-audit`;
+  const result = await handlePersonalBankingAdminOperation(mock, {
+    request: request("GET", `/games/${OTHER_GAME_ID}${suffix}`),
+    gameId: OTHER_GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix,
+  });
+
+  assertEquals(result.status, 404);
+  assertEquals(result.body.code, "player_not_found");
+  assertEquals(mock.queries.map(({ table, query }) => ({ table, filters: query.filters })), [
+    { table: "players", filters: [["game_session_id", OTHER_GAME_ID], ["id", PLAYER_ID]] },
+  ]);
+  assertEquals(mock.rpcCalls, []);
 });
 
 Deno.test("Banking adjustment uses canonical account, explicit currency, and Banking idempotency authority", async () => {

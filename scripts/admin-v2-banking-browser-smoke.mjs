@@ -82,6 +82,8 @@ const denseLedger = [
   { account_type: "checking", amount: 12345678901234.12, currency_code: "LUM", entry_type: "credit",
     source_domain: "classroom", source_action: `${recentActivity}${"InternationalClassroomLedger".repeat(4)}`, created_at: "2026-11-11T02:00:00Z" },
   { ...ledgerEntries[0], amount: -25.25 },
+  { ...ledgerEntries[0], amount: 100000000000000, amountDecimal: "99999999999999.9999", entry_type: "credit",
+    source_action: "local_credit", created_at: "2026-11-11T01:00:00Z" },
 ];
 
 async function assertFocusedAndVisible(control) {
@@ -160,6 +162,11 @@ async function verifyActivityLayout(browser, fixture, viewport) {
     await assertFocusedAndVisible(table.getByRole("button", { name: "Sort by Date, descending", exact: true }));
     assert.match(await table.locator("tbody tr").first().innerText(), /Account transfer/);
     await page.screenshot({ path: path.join(output, `banking-activity-sort-${viewport.width}.png`) });
+    await table.getByRole("button", { name: "Sort by Amount by currency, ascending", exact: true }).press("Enter");
+    await assertFocusedAndVisible(table.getByRole("button", { name: "Sort by Amount by currency, descending", exact: true }));
+    assert.deepEqual(await table.locator(".admin-banking-route__ledger-amount").allTextContents(), [
+      "−25.25 LOC", "+99,999,999,999,999.9999 LOC", "+12,345,678,901,234.12 LUM",
+    ]);
 
     await panel.getByRole("button", { name: "Close", exact: true }).press("Enter");
     await panel.waitFor({ state: "detached" });
@@ -210,12 +217,20 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
     const updatedPlayer = { ...originalPlayer, balances: originalPlayer.balances.map((account) =>
       account.currencyCode === "LUM" ? { ...account, postedBalanceDecimal: exactPostedDecimal.replace(/8$/, "9") } : account) };
     const otherPlayer = { ...players[1], balances: [{ accountType: "checking", currencyCode: "LUM", balance: 33 }] };
-    const refreshedLedger = [{
-      ...denseLedger[0], source_action: "reviewed_target_payment",
-    }, {
+    const exactLedger = [
+      { source_action: "reviewed_target_payment", amount: 1e20, amountDecimal: "99999999999999999999.999999999999999999",
+        created_at: "2026-11-11T11:04:32.654322+09:00" },
+      { source_action: "adjacent_payment", amount: 1e20, amountDecimal: "99999999999999999999.999999999999999998",
+        created_at: "2026-11-11T02:04:32.654321Z" },
+      { source_action: "subcent_entry", amount: -1e-18, amountDecimal: "-0.000000000000000001", entry_type: "debit" },
+      { source_action: "recorded_zero", amount: 0, amountDecimal: "0.0000" },
+      { source_action: "missing_exact_amount", amount: 0, amountDecimal: null },
+      { source_action: "legacy_entry", amount: 1.25 },
+    ].map((entry) => ({ ...denseLedger[0], ...entry }));
+    const refreshedLedger = [...exactLedger, {
       ...denseLedger[0], account_type: "savings", source_action: "unrelated_savings",
     }, {
-      ...denseLedger[0], currency_code: "LOC", source_action: "unrelated_local_currency",
+      ...denseLedger[0], currency_code: "LOC", source_action: "unrelated_local_currency", amountDecimal: "99999999999999.9999",
     }];
     let roster = [originalPlayer, otherPlayer];
     const calls = [];
@@ -227,8 +242,13 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
       calls.push(pathname);
       if (pathname === BASE) return route.fulfill({ json: { data: { players: roster } } });
       assert.equal(pathname, `${BASE}/${PLAYER}/history-audit`);
-      const gate = ++historyRequests === 1 ? first : retired;
-      await gate.promise;
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], GAME);
+      historyRequests += 1;
+      if (historyRequests === 1) await first.promise;
+      if (historyRequests === 2) {
+        return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE", retryable: true } });
+      }
+      if (historyRequests === 4) await retired.promise;
       try {
         await route.fulfill({ json: { data: { ledgerEntries: refreshedLedger } } });
       } catch (error) {
@@ -262,7 +282,44 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
     first.resolve();
     await table.getByText("Reviewed Target Payment", { exact: true }).waitFor();
     assert.doesNotMatch(await panel.innerText(), /Unrelated Savings|Unrelated Local Currency|Sample Student/);
-    assert.equal(await table.locator("tbody tr").count(), 1);
+    assert.equal(await table.locator("tbody tr").count(), exactLedger.length);
+    const amounts = table.locator(".admin-banking-route__ledger-amount");
+    const larger = "+99,999,999,999,999,999,999.999999999999999999 LUM";
+    const smaller = "+99,999,999,999,999,999,999.999999999999999998 LUM";
+    const debit = "−0.000000000000000001 LUM", zero = "0.0000 LUM", unavailable = "LUM · Unavailable", legacy = "+1.25 LUM";
+    assert.deepEqual(await amounts.allTextContents(), [larger, smaller, debit, zero, unavailable, legacy]);
+    assert.equal(await table.getByText(debit, { exact: true }).getAttribute("data-direction"), "debit");
+    assert.equal(await table.getByText(zero, { exact: true }).getAttribute("data-direction"), "neutral");
+    assert.equal(await table.getByText(unavailable, { exact: true }).getAttribute("data-direction"), "neutral");
+    const postedAt = table.getByRole("row").filter({ hasText: "Reviewed Target Payment" }).locator("time");
+    assert.equal(await postedAt.getAttribute("datetime"), "2026-11-11T02:04:32.654322Z");
+    assert.equal(await postedAt.textContent(), "2026-11-11 02:04:32.654322 UTC");
+    const nextAmountSort = (direction) => table.getByRole("button", { name: `Sort by Amount, ${direction}`, exact: true });
+    await nextAmountSort("ascending").press("Enter");
+    await assertFocusedAndVisible(nextAmountSort("descending"));
+    assert.deepEqual(await amounts.allTextContents(), [debit, zero, legacy, smaller, larger, unavailable]);
+    await nextAmountSort("descending").press("Enter");
+    await assertFocusedAndVisible(nextAmountSort("ascending"));
+    assert.deepEqual(await amounts.allTextContents(), [unavailable, larger, smaller, legacy, zero, debit]);
+    const ledgerLayout = await amounts.evaluateAll((elements) => elements.every((amount) => {
+      const range = document.createRange();
+      range.selectNodeContents(amount);
+      const bounds = amount.closest("td").getBoundingClientRect();
+      return [...range.getClientRects()].every((rect) => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
+    }));
+    assert.equal(ledgerLayout, true);
+    await table.getByText(smaller, { exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: path.join(output, `banking-exact-ledger-amount-${viewport.width}.png`) });
+    const activityRefresh = panel.getByRole("button", { name: "Refresh activity", exact: true });
+    await activityRefresh.press("Enter");
+    const stale = panel.getByText("Showing the latest loaded banking activity while refresh is unavailable.", { exact: true });
+    await stale.waitFor();
+    assert.deepEqual(await amounts.allTextContents(), [larger, smaller, debit, zero, unavailable, legacy]);
+    assert.equal(historyRequests, 2);
+    await activityRefresh.press("Enter");
+    await until(() => historyRequests === 3, "Retried the selected account history");
+    await stale.waitFor({ state: "detached" });
+    await table.getByText(larger, { exact: true }).waitFor();
     await assertPresentation(page, fixture);
     await accountHeading.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     const inspectionLayout = await panel.getByText(updatedLabel, { exact: true }).evaluate((balance) => {
@@ -290,14 +347,14 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
     await page.getByRole("heading", { level: 1, name: "Players", exact: true }).waitFor();
     await page.goBack();
     await table.getByText("Reviewed Target Payment", { exact: true }).waitFor();
-    assert.equal(historyRequests, 1);
+    assert.equal(historyRequests, 3);
     await panel.getByRole("button", { name: "Close", exact: true }).press("Enter");
     await panel.waitFor({ state: "detached" });
     await assertFocusedAndVisible(target);
 
     if (viewport.width === 320) await target.tap();
     else await target.press("Enter");
-    await until(() => historyRequests === 2, "Account refresh retirement response is held");
+    await until(() => historyRequests === 4, "Account refresh retirement response is held");
     roster = [otherPlayer, { ...updatedPlayer, balances: updatedPlayer.balances.filter((item) => item.currencyCode !== "LUM") }];
     await refresh.click();
     await panel.waitFor({ state: "detached" });
@@ -306,9 +363,13 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
     retired.resolve();
     await assertPresentation(page, fixture);
     assert.equal(await banking.getByText("Reviewed Target Payment", { exact: true }).count(), 0);
-    assert.equal(historyRequests, 2);
+    assert.equal(historyRequests, 4);
     assert.equal(await search.inputValue(), "");
-    return { viewport, ...inspectionLayout, reads: calls.length, historyRequests, sameClassBack: true, exactReturnFocus: true, removedAccountRetired: true, writes: 0 };
+    return {
+      viewport, ...inspectionLayout, reads: calls.length, historyRequests, sameClassBack: true,
+      exactReturnFocus: true, removedAccountRetired: true, exactLedgerAmountSort: true,
+      exactLedgerAmountFits: ledgerLayout, retainedAfterFailure: true, writes: 0,
+    };
   } finally {
     first.resolve();
     retired.resolve();

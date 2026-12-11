@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1752,
+    "sourceFiles": 1755,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 90,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 209,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -1702,6 +1702,14 @@
         "file": "admin/v2/src/routes/banking/BankingApi.js",
         "markers": [
           "fallback"
+        ]
+      },
+      {
+        "file": "admin/v2/src/routes/banking/BankingLedgerValues.js",
+        "markers": [
+          "legacy",
+          "legacy_maximum",
+          "legacydecimalformat"
         ]
       },
       {

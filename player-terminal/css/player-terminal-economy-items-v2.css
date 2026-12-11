@@ -459,9 +459,56 @@
   font-variant-numeric: tabular-nums;
 }
 
+.player-terminal-inventory-related-recipes,
+.player-terminal-inventory-acquisitions {
+  display: grid;
+  gap: var(--player-space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.player-terminal-inventory-related-recipes li,
+.player-terminal-inventory-acquisitions li,
+.player-terminal-crafting-inventory-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--player-space-2) var(--player-space-3);
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-inventory-related-recipes button,
+.player-terminal-inventory-inspector :is([data-player-inventory-recipes], [data-player-inventory-acquisitions]),
+.player-terminal-crafting-inventory-context button {
+  max-width: 100%;
+  min-height: var(--player-control-md);
+  white-space: normal;
+}
+
+.player-terminal-crafting-inventory-context {
+  justify-content: space-between;
+  padding: var(--player-space-3);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-surface-1);
+}
+
+.player-terminal-crafting-inventory-context :is(p, h3) {
+  margin: 0;
+}
+
+#inventoryLinkedRecipeHeading {
+  scroll-margin-block: var(--player-space-4);
+}
+
 @media (max-width: 460px) {
   .player-terminal-inventory-inspector .player-terminal-modal-head {
     padding-block: var(--player-space-3);
+  }
+
+  .player-terminal-inventory-related-recipes li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 5rem);
   }
 }
 

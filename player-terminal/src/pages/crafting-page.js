@@ -3,6 +3,7 @@ import { escapeHtml, formatNumber } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 import { ingredientAvailability, ingredientQuantityLabel, renderCraftingGuidance, renderCraftingOutputs } from "./crafting-guidance.js";
+import { isResourceReady } from "../api/resource-status.js";
 
 function ingredientLine(item) {
   const { enough } = ingredientAvailability(item);
@@ -43,16 +44,43 @@ function usableEffectItem(item) {
   return `<article><div><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(formatNumber(item.quantityAvailable))} available · ${escapeHtml(item.category)}</small></div><form data-player-form="item-effect-use" data-endpoint="itemEffectUse"><input type="hidden" name="itemKey" value="${itemKey}" /><button type="submit" class="player-terminal-secondary-button">Use effect item</button></form></article>`;
 }
 
+function renderInventoryContext(context, unavailable = false) {
+  if (!context) return "";
+  return `<section class="player-terminal-crafting-inventory-context" aria-label="Inventory item context">
+    <div>
+      ${unavailable ? '<h3 id="inventoryLinkedRecipeHeading" tabindex="-1">Recipe unavailable</h3><p>The linked recipe could not be confirmed for this item.</p>' : ""}
+      <p>Opened from <strong>${escapeHtml(context.itemName)}</strong> in Inventory.</p>
+    </div>
+    <div class="player-terminal-heading-actions">
+      ${unavailable && context.retry ? '<button type="button" class="player-terminal-secondary-button" data-player-action="retry-route">Retry recipe</button>' : ""}
+      <button type="button" class="player-terminal-secondary-button" data-player-crafting-inventory-return>Back to item details</button>
+    </div>
+  </section>`;
+}
+
+const craftingDescription = "Choose a recipe to see what materials you need.";
+
 export function renderCraftingPage(data, ui) {
   const crafting = data.crafting;
+  const inventoryContext = ui.craftingInventoryContext;
   const jobOutcome = renderCraftingJobOutcome(data, ui);
   if (!crafting) {
-    return `<section class="player-terminal-page player-terminal-crafting-page"><div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>Combine owned materials into approved workshop items.</p></div></div>${jobOutcome}${renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" })}</section>`;
+    const recipeState = inventoryContext
+      ? renderInventoryContext(inventoryContext, Boolean(inventoryContext.recipeKey))
+      : renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" });
+    return `<section class="player-terminal-page player-terminal-crafting-page"><div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>${craftingDescription}</p></div></div>${jobOutcome}${recipeState}</section>`;
   }
 
   const recipes = Array.isArray(crafting.recipes) ? crafting.recipes : [];
   const queue = Array.isArray(crafting.queue) ? crafting.queue : [];
-  const selected = recipes.find((item) => item.id === ui.craftingRecipeId) || recipes[0];
+  const linkedRecipeKey = inventoryContext?.recipeKey;
+  let selected;
+  if (linkedRecipeKey) {
+    const matches = recipes.filter(({ id, recipeKey }) => id === linkedRecipeKey && recipeKey === linkedRecipeKey);
+    if (matches.length === 1 && inventoryContext.status !== "unavailable") selected = matches[0];
+  } else {
+    selected = recipes.find((item) => item.id === ui.craftingRecipeId) || recipes[0];
+  }
   const ingredients = Array.isArray(selected?.ingredients) ? selected.ingredients : [];
   const craftable = selected && selected.enabled !== false && Array.isArray(selected.ingredients) && ingredients.every((item) => ingredientAvailability(item).enough) && selected.unlockStatus === "Unlocked";
   const effects = Array.isArray(crafting.effects) ? crafting.effects : [];
@@ -62,9 +90,14 @@ export function renderCraftingPage(data, ui) {
   const usableItems = inventoryItems.filter((item) =>
     item.itemKey && Number(item.quantityAvailable) > 0 && Array.isArray(item.availableActions) && item.availableActions.includes("inventory.use")
   );
+  const inventoryReady = isResourceReady(data, "inventory");
+  const usableItemsEmpty = inventoryReady
+    ? "You don’t have any items you can use right now."
+    : "Item availability couldn’t be checked.";
 
   return `<section class="player-terminal-page player-terminal-crafting-page">
-    <div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>Combine owned materials through authoritative, deterministic recipes.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${crafting.workshopLevel} WORKSHOP`, "purple")}</div></div>
+    <div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>${craftingDescription}</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${crafting.workshopLevel} WORKSHOP`, "purple")}</div></div>
+    ${selected ? "" : renderInventoryContext(inventoryContext, Boolean(linkedRecipeKey))}
 
     <div class="player-terminal-crafting-summary">
       <article><span>${icon("factory")}</span><div><small>WORKSHOP LEVEL</small><strong>${escapeHtml(crafting.workshopLevel)}</strong><p>${escapeHtml(crafting.workshopNote)}</p></div></article>
@@ -75,12 +108,13 @@ export function renderCraftingPage(data, ui) {
     <div class="player-terminal-crafting-layout">
       <section class="player-terminal-panel player-terminal-recipe-list">
         <header class="player-terminal-panel-header"><div><span>RECIPES</span><strong>${escapeHtml(recipes.length)} available</strong></div></header>
-        <div>${recipes.length ? recipes.map((recipe) => `<button class="player-terminal-recipe-row${recipe.id === selected.id ? " active" : ""}" type="button" data-player-crafting-recipe="${escapeHtml(recipe.id)}"><span>${media(recipe)}</span><div><small>${escapeHtml(recipe.category)} · ${escapeHtml(recipe.duration)}</small><strong>${escapeHtml(recipe.name)}</strong><p>${escapeHtml(recipe.description)}</p></div>${renderStatusPill(recipe.unlockStatus, recipe.unlockStatus === "Unlocked" ? "green" : "amber")}</button>`).join("") : renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" })}</div>
+        <div>${recipes.length ? recipes.map((recipe) => `<button class="player-terminal-recipe-row${recipe.id === selected?.id ? " active" : ""}" type="button" data-player-crafting-recipe="${escapeHtml(recipe.id)}"><span>${media(recipe)}</span><div><small>${escapeHtml(recipe.category)} · ${escapeHtml(recipe.duration)}</small><strong>${escapeHtml(recipe.name)}</strong><p>${escapeHtml(recipe.description)}</p></div>${renderStatusPill(recipe.unlockStatus, recipe.unlockStatus === "Unlocked" ? "green" : "amber")}</button>`).join("") : renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" })}</div>
       </section>
 
       ${selected ? `<section class="player-terminal-panel player-terminal-recipe-detail">
         <header class="player-terminal-panel-header"><div><span>RECIPE REVIEW</span><strong>${escapeHtml(selected.name)}</strong></div>${renderStatusPill(craftable ? "READY" : "BLOCKED", craftable ? "green" : "red")}</header>
-        <div class="player-terminal-recipe-hero"><span>${media(selected)}</span><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.duration)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.description)}</p></div></div>
+        <div class="player-terminal-recipe-hero"><span>${media(selected)}</span><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.duration)}</small><h3${linkedRecipeKey ? ' id="inventoryLinkedRecipeHeading" tabindex="-1"' : ""}>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.description)}</p></div></div>
+        ${renderInventoryContext(inventoryContext)}
         ${renderCraftingGuidance(selected)}
         <div class="player-terminal-recipe-grid"><section><small>INGREDIENTS</small><ul>${ingredients.map(ingredientLine).join("")}</ul></section><section><small>OUTPUT</small>${renderCraftingOutputs(selected)}<dl><div><dt>CRAFT TIME</dt><dd>${escapeHtml(selected.duration)}</dd></div><div><dt>WORKSHOP</dt><dd>${escapeHtml(selected.requiredWorkshop)}</dd></div></dl></section></div>
         <form data-player-form="craft-item" data-endpoint="craftItem" data-recipe-id="${escapeHtml(selected.id)}"><label>QUANTITY<input name="quantity" type="number" min="1" max="${escapeHtml(selected.maxCraft)}" value="1" required /></label><button class="player-terminal-primary-button" type="submit" ${craftable ? "" : "disabled"}>${icon("factory")} Craft item</button></form>
@@ -98,8 +132,8 @@ export function renderCraftingPage(data, ui) {
       </section>
 
       <section class="player-terminal-panel">
-        <header class="player-terminal-panel-header"><div><span>USABLE EFFECT ITEMS</span><strong>${escapeHtml(usableItems.length)} available</strong></div></header>
-        <div>${usableItems.length ? usableItems.map(usableEffectItem).join("") : "<p>No server-approved effect items are available.</p>"}</div>
+        <header class="player-terminal-panel-header"><div><span>USABLE EFFECT ITEMS</span><strong>${usableItems.length || inventoryReady ? `${escapeHtml(usableItems.length)} available` : "Unavailable"}</strong></div></header>
+        <div>${usableItems.length ? usableItems.map(usableEffectItem).join("") : `<p>${usableItemsEmpty}</p>`}</div>
       </section>
 
       <section class="player-terminal-panel">

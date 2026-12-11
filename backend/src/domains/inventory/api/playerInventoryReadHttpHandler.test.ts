@@ -228,6 +228,8 @@ function repository(): PlayerInventoryReadRepository {
         gameId: input.applicationContext.gameSessionId,
         playerUuid: input.applicationContext.actor.playerUuid,
         itemKey: "data_chip",
+        canonicalItemKey: "data_chip",
+        sourceStoreItemKey: "data_chip",
         name: "Data Chip",
         description: "Inventory item",
         category: "material",

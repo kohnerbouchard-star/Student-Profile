@@ -1,3 +1,5 @@
+import { isPublicInventoryItemId } from "./inventory-inspection.js";
+
 function list(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -90,6 +92,8 @@ export function normalizePlayerInventory(response) {
       id: text(item.id),
       storeItemId: text(item.storeItemId),
       itemKey: text(item.itemKey),
+      ...(isPublicInventoryItemId(item.canonicalItemKey) ? { canonicalItemKey: item.canonicalItemKey } : {}),
+      ...(isPublicInventoryItemId(item.sourceStoreItemKey) ? { sourceStoreItemKey: item.sourceStoreItemKey } : {}),
       name: text(item.name, "Unnamed item"),
       description: text(item.description, "Inventory item"),
       category: titleCase(item.category, "Other"),

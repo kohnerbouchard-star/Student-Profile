@@ -220,6 +220,8 @@ function toInventoryRecord(
     gameId,
     playerUuid,
     itemKey: publicItemKey,
+    canonicalItemKey,
+    sourceStoreItemKey: storeItem ? publicItemKey : null,
     name: storeItem ? requireText(storeItem.name) : requireText(item.name),
     description: storeItem
       ? optionalText(storeItem.description)

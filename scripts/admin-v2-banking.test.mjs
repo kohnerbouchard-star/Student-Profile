@@ -3,7 +3,8 @@ import test from "node:test";
 import "./admin-v2-banking-route.test.mjs";
 
 import { createBankingApiClient } from "../admin/v2/src/routes/banking/BankingApi.js";
-import { correctionBalanceDetail, displayPostedBalance } from "../admin/v2/src/routes/banking/BankingViewHelpers.js";
+import { ledgerAmountSortValue, ledgerPostedAt } from "../admin/v2/src/routes/banking/BankingLedgerValues.js";
+import { correctionBalanceDetail, displayLedgerAmount, displayPostedBalance } from "../admin/v2/src/routes/banking/BankingViewHelpers.js";
 import {
   createBankingController,
   normalizeBankingHistory,
@@ -364,6 +365,63 @@ const bankingEnvelopes = [
   (record) => ({ payload: record }),
 ];
 const ledgerRow = { accountType: "checking", amount: "-12.50", currencyCode: "HWC" };
+
+test("Banking history keeps exact signed amounts, recorded precision, and unavailable values", () => {
+  const readings = [
+    { amountDecimal: "99999999999999.9999", amount: 100000000000000 },
+    { amountDecimal: "99999999999999.9998", amount: 100000000000000 },
+    { amountDecimal: "-0.0001", amount: 0 },
+    { amountDecimal: "0.0000", amount: 0 },
+    { amountDecimal: null, amount: 0 },
+    { amountDecimal: "junk", amount: 1 },
+    { amount: 1.25 },
+    { amountDecimal: "0.1200", amount: null },
+    { amountDecimal: "-0.0000", amount: null },
+  ];
+  const history = normalizeBankingHistory({ ledgerEntries: readings.map((row) => ({ ...ledgerRow, ...row })) });
+  assert.equal(history.entries.length, readings.length);
+  assert.equal(Object.hasOwn(history.entries[6], "amountDecimal"), false);
+  assert.equal(history.entries[5].amountDecimal, null);
+  assert.deepEqual(history.entries.map((row) => displayLedgerAmount(row)), [
+    { direction: "credit", text: "+99,999,999,999,999.9999 HWC" },
+    { direction: "credit", text: "+99,999,999,999,999.9998 HWC" },
+    { direction: "debit", text: "−0.0001 HWC" },
+    { direction: "neutral", text: "0.0000 HWC" },
+    { direction: "neutral", text: "HWC · Unavailable" },
+    { direction: "neutral", text: "HWC · Unavailable" },
+    { direction: "credit", text: "+1.25 HWC" },
+    { direction: "credit", text: "+0.1200 HWC" },
+    { direction: "neutral", text: "0.0000 HWC" },
+  ]);
+});
+
+test("Banking ledger amount sort keys group currencies and order adjacent signed decimals exactly", () => {
+  const input = [
+    { amountDecimal: "99999999999999999999.999999999999999999" },
+    { amountDecimal: "-0.000000000000000009" },
+    { amountDecimal: "-99999999999999999999.999999999999999998" },
+    { amountDecimal: "99999999999999999999.999999999999999998" },
+    { amountDecimal: "-99999999999999999999.999999999999999999" },
+    { amountDecimal: "-0.000000000000000010" },
+    { amountDecimal: "0.0000" },
+    { amountDecimal: "1.1", currencyCode: "ALT" },
+    { amountDecimal: null, amount: 99 },
+    { amount: 1.25 },
+    { amount: 1e20 },
+    { amount: -1e20 },
+  ].map((row, index) => ({ currencyCode: "HWC", ...row, index }));
+  const key = (row) => ledgerAmountSortValue(row.amount, row);
+  assert.deepEqual(input.sort((left, right) => key(left).localeCompare(key(right), undefined, { numeric: true, sensitivity: "base" }))
+    .map(({ index }) => index), [7, 11, 4, 2, 5, 1, 6, 9, 3, 0, 10, 8]);
+});
+
+test("Banking ledger UTC projection retains stored microseconds and uses the recorded offset", () => {
+  assert.equal(ledgerPostedAt("2026-11-11T11:04:32.654321+09:00"), "2026-11-11T02:04:32.654321Z");
+  assert.equal(ledgerPostedAt("2026-11-11T02:04:32.654322Z"), "2026-11-11T02:04:32.654322Z");
+  assert.equal(ledgerPostedAt("2026-11-11T02:04:32Z"), "2026-11-11T02:04:32.000000Z");
+  assert.equal(ledgerPostedAt("2026-11-11T02:04:32"), "");
+  assert.equal(ledgerPostedAt(""), "");
+});
 
 test("Banking preserves every supported row envelope and rejects malformed containers", () => {
   for (const wrap of bankingEnvelopes) {

@@ -342,6 +342,7 @@ const ROUTE_BUILDERS = Object.freeze({
       idempotencyKey: idempotencyKey(payload, "storeQuote"),
     },
   }),
+  storePurchaseHistory: () => ({ method: "GET", path: "/players/me/store/purchases" }),
   storePurchase: ({ payload = {} }) => ({
     method: "POST",
     path: "/players/me/store/purchases",
