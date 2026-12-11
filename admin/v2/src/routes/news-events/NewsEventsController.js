@@ -11,6 +11,7 @@ import {
   isAdminErrorEnvelope,
   normalizeAdminError,
 } from "../../core/error-envelope.js";
+import { openDetail } from "./NewsEventsDetail.js";
 import { NewsEventsRoute } from "./NewsEventsRoute.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -261,7 +262,7 @@ export function createNewsEventsController({
   notify = () => {},
   now = () => Date.now(),
 } = {}) {
-  for (const method of ["readNewsEvents", "recoverNewsPublication"]) {
+  for (const method of ["readNewsEvents", "readNewsPublication", "recoverNewsPublication"]) {
     if (typeof api?.[method] !== "function") throw new TypeError(`News & Events API ${method} is unavailable.`);
   }
 
@@ -269,6 +270,7 @@ export function createNewsEventsController({
   let requestVersion = 0;
   let resourceIds = new Map();
   let filters = Object.freeze({ query: "", type: "all", status: "all", scope: "all" });
+  let openDrawer = null;
   let destroyed = false;
 
   function publish() {
@@ -329,6 +331,30 @@ export function createNewsEventsController({
     }
   }
 
+  function showDetail(row, trigger, reviewedResourceIds) {
+    if (destroyed || !hasPermission("world.manage")) return;
+    openDrawer?.close("news-scope-retired");
+    const target = reviewedResourceIds.get(row.rowKey);
+    const readPublication = row.type === "news" && row.publicationStatus === "completed" && target
+      ? (signal) => {
+        if (!hasPermission("world.manage")) throw createAdminErrorEnvelope({ code: "PERMISSION_DENIED" });
+        return api.readNewsPublication({ gameId: selectedGameId, effectId: target, signal });
+      }
+      : null;
+    openDrawer = openDetail(row, trigger, {
+      readPublication,
+      onRecover: (rowKey, reason) => recover(rowKey, reason, reviewedResourceIds),
+      onClose(reason) {
+        openDrawer = null;
+        if (!readPublication || reason === "news-scope-retired" || trigger.isConnected) return;
+        const scope = trigger.ownerDocument.querySelector(".admin-news-events");
+        const current = state.data?.news?.find((item) => resourceIds.get(item.rowKey) === target);
+        const opener = current && scope?.querySelector(`[data-news-events-detail-opener="${current.rowKey}"]`);
+        (opener || scope?.querySelector('[name="news-events-search"]'))?.focus();
+      },
+    });
+  }
+
   function setFilters(next = {}) {
     filters = Object.freeze({
       query: safeText(next.query, 160),
@@ -353,12 +379,13 @@ export function createNewsEventsController({
         filters,
         onFiltersChange: setFilters,
         onRefresh: load,
-        onRecover: (rowKey, reason) => recover(rowKey, reason, reviewedResourceIds),
+        onOpenDetail: (row, trigger) => showDetail(row, trigger, reviewedResourceIds),
       });
     },
     deactivate() {
       requestVersion += 1;
       api.cancelNewsEventsRequest?.();
+      openDrawer?.close("news-scope-retired");
       if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
         // Re-arm the shell's first-load gate without reusing a request generation.
         state = createAdminDataState();
@@ -369,6 +396,7 @@ export function createNewsEventsController({
     destroy() {
       destroyed = true;
       api.cancelNewsEventsRequest?.();
+      openDrawer?.close("news-scope-retired");
       resourceIds.clear();
     },
   });

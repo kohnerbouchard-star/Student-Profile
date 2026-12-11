@@ -11,6 +11,7 @@ import {
   manualTrigger,
   recoverEffect,
 } from "./campaignOperations.ts";
+import { readCampaignPublication } from "./campaignPublicationRead.ts";
 import {
   readArrivalClasses,
   correctArrivalClass,
@@ -22,6 +23,7 @@ import {
 import {
   methodOrRoute,
   invalid,
+  errorResult,
 } from "./worldRuntimeValidation.ts";
 
 
@@ -57,6 +59,16 @@ export async function handleWorldRuntimeAdminOperation(
       input.request.method === "POST"
     ) {
       return await manualTrigger(service, input);
+    }
+
+    const publication = input.suffix.match(
+      /^\/world\/campaign\/effects\/(cec_[0-9a-f]{32})\/publication$/u,
+    );
+    if (publication) {
+      if (input.request.method !== "GET") {
+        return errorResult(405, "method_not_allowed", "Use GET to read a recorded publication.");
+      }
+      return await readCampaignPublication(service, input, publication[1]!);
     }
 
     const recovery = input.suffix.match(

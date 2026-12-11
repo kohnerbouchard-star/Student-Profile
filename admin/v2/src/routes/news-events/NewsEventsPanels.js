@@ -127,7 +127,7 @@ function partialFeedWarnings(model, onRefresh) {
     : null;
 }
 
-export function resolvedContent(model, filters, onFiltersChange, onRefresh, onRecover) {
+export function resolvedContent(model, filters, onFiltersChange, onRefresh, onOpenDetail) {
   return createElement("div", {
     className: "admin-news-events__resolved",
     children: [
@@ -153,7 +153,7 @@ export function resolvedContent(model, filters, onFiltersChange, onRefresh, onRe
           scheduledPanel(model),
         ],
       }),
-      timeline(model, filters, onFiltersChange, onRecover),
+      timeline(model, filters, onFiltersChange, onOpenDetail),
     ],
   });
 }

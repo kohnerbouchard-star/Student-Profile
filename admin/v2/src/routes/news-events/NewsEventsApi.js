@@ -5,6 +5,8 @@ const EFFECT_ID_PATTERN = /^cec_[0-9a-f]{32}$/i;
 const GAME_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPAQUE_GAME_PATTERN = /^[a-z0-9][a-z0-9._~-]{15,127}$/i;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/;
+const BULLETIN_REFERENCE = /^mnb_[0-9a-f]{64}$/u;
+const PUBLICATION_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -20,7 +22,7 @@ function requireGameId(value) {
 
 function requireEffectId(value) {
   const effectId = String(value || "").trim().toLowerCase();
-  if (!EFFECT_ID_PATTERN.test(effectId)) throw new TypeError("News publication recovery target is invalid.");
+  if (!EFFECT_ID_PATTERN.test(effectId)) throw new TypeError("News publication target is invalid.");
   return effectId;
 }
 
@@ -45,6 +47,24 @@ function panelValidator(key, payload) {
   if (key === "history") return Array.isArray(data.history);
   if (key === "effects") return Array.isArray(data.effects) && isRecord(data.summary);
   return false;
+}
+
+function publicationText(value, maximum) {
+  return typeof value === "string" && value.trim() && [...value].length <= maximum;
+}
+
+function readPublicationData(body, effectId) {
+  const publication = body?.data?.publication;
+  if (body?.data?.ok !== true || !isRecord(publication) || publication.effectId !== effectId) return null;
+  if (publication.state === "unavailable") return Object.freeze({ state: "unavailable" });
+  const { bulletinRef, headline, explanation, postedAt, playerAvailable } = publication;
+  if (
+    publication.state !== "recorded" || typeof bulletinRef !== "string" || !BULLETIN_REFERENCE.test(bulletinRef) ||
+    !publicationText(headline, 300) || !publicationText(explanation, 4_000) ||
+    typeof postedAt !== "string" || !PUBLICATION_TIME.test(postedAt) || !Number.isFinite(Date.parse(postedAt)) ||
+    typeof playerAvailable !== "boolean"
+  ) return null;
+  return Object.freeze({ state: "recorded", bulletinRef, headline, explanation, postedAt, playerAvailable });
 }
 
 function headerRequestId(response) {
@@ -95,7 +115,7 @@ function linkedSignal(externalSignal, controller) {
   return () => externalSignal.removeEventListener("abort", abort);
 }
 
-async function readPanel(fetchImpl, key, path, { signal, timeoutMs }) {
+async function readCampaignResource(fetchImpl, path, { signal, timeoutMs, project }) {
   const controller = new AbortController();
   const unlink = linkedSignal(signal, controller);
   const timer = setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeoutMs);
@@ -110,12 +130,20 @@ async function readPanel(fetchImpl, key, path, { signal, timeoutMs }) {
     });
     const body = await safeJson(response);
     if (!response.ok) throw responseError(response, body);
-    if (!panelValidator(key, body)) throw invalidResponse(response);
-    return Object.freeze({ data: body.data, requestId: headerRequestId(response) });
+    const data = project(body);
+    if (!data) throw invalidResponse(response);
+    return Object.freeze({ data, requestId: headerRequestId(response) });
   } finally {
     clearTimeout(timer);
     unlink();
   }
+}
+
+function readPanel(fetchImpl, key, path, options) {
+  return readCampaignResource(fetchImpl, path, {
+    ...options,
+    project: (body) => panelValidator(key, body) ? body.data : null,
+  });
 }
 
 function safePanelFailure(error, context = {}) {
@@ -187,6 +215,24 @@ export function createNewsEventsApi({
     }
   }
 
+  async function readNewsPublication({ gameId, effectId, signal } = {}) {
+    const id = requireGameId(gameId);
+    const target = requireEffectId(effectId);
+    try {
+      const result = await readCampaignResource(fetchImpl, `/api/admin/games/${id}/world/campaign/effects/${target}/publication`, {
+        signal,
+        timeoutMs: boundedTimeout,
+        project: (body) => readPublicationData(body, target),
+      });
+      return result.data;
+    } catch (error) {
+      throw normalizeAdminError(error, {
+        timedOut: error?.name === "TimeoutError",
+        networkError: error instanceof TypeError && !Number(error?.status),
+      });
+    }
+  }
+
   async function recoverNewsPublication({ gameId, effectId, reason, requestId } = {}) {
     const id = requireGameId(gameId);
     const target = requireEffectId(effectId);
@@ -221,6 +267,7 @@ export function createNewsEventsApi({
 
   return Object.freeze({
     readNewsEvents,
+    readNewsPublication,
     recoverNewsPublication,
     cancelNewsEventsRequest: cancelRead,
   });

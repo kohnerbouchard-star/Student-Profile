@@ -194,6 +194,63 @@ Deno.test("affected Admin mutations consume the authorized user-action limit exa
   }
 });
 
+Deno.test("exact Campaign publication uses the selected class World read budget", async () => {
+  const path = `/games/${GAME_ID}/world/campaign/effects/cec_${"b".repeat(32)}/publication`;
+  const request = new Request(`https://example.test/admin-api${path}`);
+  let rateLimitCalls = 0;
+  const consumeRateLimit = (_service: unknown, input: {
+    gameId: string;
+    staffUserId: string;
+    action: string;
+    profile: string;
+  }) => {
+    rateLimitCalls++;
+    assertEquals(input.gameId, GAME_ID);
+    assertEquals(input.staffUserId, STAFF_ID);
+    assertEquals(input.action, "staff.admin.read.world");
+    assertEquals(input.profile, "read");
+    return Promise.resolve(allowedDecision());
+  };
+
+  const denied = await guardAdminRequest(
+    request,
+    contextWith({ aal: "aal1", permissions: ["game.read", "market.manage"] }),
+    path,
+    { consumeRateLimit },
+  );
+  assertEquals(denied.ok, false);
+  if (denied.ok === false) assertEquals(denied.code, "staff_permission_denied");
+  assertEquals(rateLimitCalls, 0);
+
+  const allowed = await guardAdminRequest(
+    request,
+    contextWith({ aal: "aal1", permissions: ["world.manage"] }),
+    path,
+    { consumeRateLimit },
+  );
+  assertEquals(allowed.ok, true);
+  if (allowed.ok === true) assertEquals(allowed.requiredPermission, "world.manage");
+  assertEquals(rateLimitCalls, 1);
+
+  const limited = await guardAdminRequest(
+    request,
+    contextWith({ aal: "aal1", permissions: ["world.manage"] }),
+    path,
+    {
+      consumeRateLimit: async () => ({
+        ...allowedDecision(),
+        allowed: false,
+        retryAfterSeconds: 7,
+      }),
+    },
+  );
+  assertEquals(limited.ok, false);
+  if (limited.ok === false) {
+    assertEquals(limited.status, 429);
+    assertEquals(limited.retryAfterSeconds, 7);
+  }
+});
+
 Deno.test("maps reviewed Admin resources to explicit grants", () => {
   assertEquals(requiredAdminPermission("GET", "/games"), "game.read");
   assertEquals(requiredAdminPermission("POST", "/games"), "game.create");

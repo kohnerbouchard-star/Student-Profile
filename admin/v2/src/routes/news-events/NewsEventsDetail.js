@@ -1,5 +1,6 @@
 import { AdminDrawer, AdminField } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
+import { createPublicationSection } from "./NewsEventsPublication.js";
 import { formatTime, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
 
 function detailPair(label, value) {
@@ -11,21 +12,24 @@ function detailPair(label, value) {
   });
 }
 
-export function openDetail(row, onRecover, trigger) {
+export function openDetail(row, trigger, { onRecover, readPublication, onClose } = {}) {
   const isNews = row.type === "news";
   const publicationStatus = isNews ? publicationStatusLabel(row.publicationStatus) : null;
+  const publication = readPublication ? createPublicationSection(readPublication) : null;
+  const newsDetails = isNews ? [
+    detailPair("Attempts", String(row.attemptCount ?? 0)),
+    detailPair("Last publication error", row.lastErrorCode ? titleCase(row.lastErrorCode) : "None reported"),
+    detailPair("Queued", formatTime(row.createdAt)),
+    detailPair("Attempt started", formatTime(row.claimedAt)),
+    detailPair("Publication effect completed", formatTime(row.completedAt)),
+    detailPair("Definition", row.newsDefinitionId),
+  ] : [];
   const pairs = isNews
     ? [
       detailPair("Publication status", publicationStatus),
       detailPair("Player delivery, acknowledgements and decisions", "Unavailable in this view"),
       detailPair("Intended audience", titleCase(row.audience)),
-      detailPair("Headline and story text", "Unavailable in this view"),
-      detailPair("Attempts", String(row.attemptCount ?? 0)),
-      detailPair("Last publication error", row.lastErrorCode ? titleCase(row.lastErrorCode) : "None reported"),
-      detailPair("Queued", formatTime(row.createdAt)),
-      detailPair("Attempt started", formatTime(row.claimedAt)),
-      detailPair("Publication recorded", formatTime(row.completedAt)),
-      detailPair("Definition", row.newsDefinitionId),
+      ...(publication ? [] : [detailPair("Headline and story text", "Unavailable in this view"), ...newsDetails]),
     ]
     : [
       detailPair("Event key", row.eventKey),
@@ -45,10 +49,12 @@ export function openDetail(row, onRecover, trigger) {
         children: [typeBadge(row.type), statusBadge(row.status, publicationStatus)],
       }),
       createElement("dl", { className: "admin-news-events__detail-grid", children: pairs }),
+      publication?.element,
+      publication ? createElement("dl", { className: "admin-news-events__detail-grid", children: newsDetails }) : null,
     ],
   });
 
-  if (isNews && row.status === "failed") {
+  if (isNews && row.status === "failed" && onRecover) {
     const reason = AdminField({
       name: `news-recovery-reason-${row.rowKey}`,
       label: "Recovery reason",
@@ -103,6 +109,12 @@ export function openDetail(row, onRecover, trigger) {
     className: "admin-news-events__drawer",
     content,
   });
-  drawer.element.addEventListener("admin-dialog-close", () => drawer.destroy(), { once: true });
+  drawer.element.addEventListener("admin-dialog-close", (event) => {
+    publication?.close();
+    drawer.destroy();
+    onClose?.(event.detail.reason);
+  }, { once: true });
   drawer.open(trigger);
+  publication?.load();
+  return drawer;
 }

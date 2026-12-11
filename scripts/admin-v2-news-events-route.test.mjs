@@ -5,9 +5,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { normalizeNewsEventsReadModel } from "../admin/v2/src/routes/news-events/NewsEventsController.js";
 import { createNewsEventsHarness, newsEventsModel } from "./fixtures/admin-news-events-route-harness.mjs";
 
-function ready({ model = newsEventsModel(), status = "ready", ...options } = {}) {
+function ready({ model = newsEventsModel(), status = "ready", onRecover = () => Promise.resolve(false), ...options } = {}) {
   const h = createNewsEventsHarness();
-  const route = h.NewsEventsRoute({ state: { status, data: model }, ...options });
+  const route = h.NewsEventsRoute({
+    state: { status, data: model },
+    onOpenDetail: (row, trigger) => h.openDetail(row, trigger, { onRecover }),
+    ...options,
+  });
   return { ...h, route, model };
 }
 function detail(h, index = 0) { return h.tables[0].cells[index].at(-1); }

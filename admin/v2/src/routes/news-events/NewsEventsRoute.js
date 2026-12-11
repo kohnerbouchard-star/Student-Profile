@@ -30,7 +30,7 @@ export function NewsEventsRoute({
   filters,
   onFiltersChange = () => {},
   onRefresh = () => {},
-  onRecover = () => Promise.resolve(false),
+  onOpenDetail = () => {},
 } = {}) {
   const status = state?.status || ADMIN_DATA_STATES.INITIAL_LOADING;
   let content;
@@ -45,7 +45,7 @@ export function NewsEventsRoute({
       retry: state.error?.retryable ? { label: "Retry monitor", onClick: onRefresh } : null,
     });
   } else {
-    const resolved = resolvedContent(state.data || {}, filters, onFiltersChange, onRefresh, onRecover);
+    const resolved = resolvedContent(state.data || {}, filters, onFiltersChange, onRefresh, onOpenDetail);
     content = status === ADMIN_DATA_STATES.STALE
       ? AdminStaleState({
         message: "Showing the most recently resolved News & Events data while the authoritative feeds reconnect.",

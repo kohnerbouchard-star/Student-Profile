@@ -12,7 +12,7 @@ export function createNewsEventsHarness() {
       attrs: { ...options.attrs }, dataset: { ...options.dataset }, children: [], listeners: {},
       append(...children) { this.children.push(...children.flat().filter((child) => child != null && child !== false)); },
       addEventListener(type, callback) { this.listeners[type] = callback; },
-      async dispatch(type) { return this.listeners[type]?.({ currentTarget: this }); },
+      async dispatch(type, detail) { return this.listeners[type]?.({ currentTarget: this, detail }); },
     };
     node.classList = { add(name) { node.className += ` ${name}`; } };
     node.append(options.children); nodes.push(node); return node;
@@ -32,7 +32,7 @@ export function createNewsEventsHarness() {
   function AdminDrawer(options) {
     const drawer = { options, element: createElement("drawer"), opens: [], closed: 0, destroyed: 0,
       open(opener) { this.opens.push(opener); },
-      close() { this.closed += 1; this.element.dispatch("admin-dialog-close"); },
+      close(reason = "programmatic") { this.closed += 1; this.element.dispatch("admin-dialog-close", { reason }); },
       destroy() { this.destroyed += 1; },
     };
     drawers.push(drawer); return drawer;
@@ -60,7 +60,11 @@ export function createNewsEventsHarness() {
     const loaded = new Function("load", `${executable}\nreturn { ${exports.join(", ")} };`)(load);
     modules.set(filename, loaded); return loaded;
   }
-  return { NewsEventsRoute: load(path.join(directory, "NewsEventsRoute.js")).NewsEventsRoute, nodes, fields, tables, drawers, frames };
+  return {
+    NewsEventsRoute: load(path.join(directory, "NewsEventsRoute.js")).NewsEventsRoute,
+    openDetail: load(path.join(directory, "NewsEventsDetail.js")).openDetail,
+    nodes, fields, tables, drawers, frames,
+  };
 }
 
 export function newsEventsModel() {

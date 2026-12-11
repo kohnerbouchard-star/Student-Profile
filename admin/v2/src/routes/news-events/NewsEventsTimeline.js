@@ -1,7 +1,6 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { formatTime, number, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
-import { openDetail } from "./NewsEventsDetail.js";
 
 function combinedRows(model) {
   const events = (model?.events || []).map((event) => ({
@@ -130,7 +129,7 @@ function controls({ rows, filters, onFiltersChange, table }) {
   });
 }
 
-export function timeline(model, filters, onFiltersChange, onRecover) {
+export function timeline(model, filters, onFiltersChange, onOpenDetail) {
   const rows = combinedRows(model);
   const historyAvailable = model?.panels?.history?.status === "ready";
   const effectsAvailable = model?.panels?.effects?.status === "ready";
@@ -166,9 +165,10 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
           const button = createElement("button", {
             className: "admin-button admin-button--quiet",
             attrs: { type: "button" },
+            dataset: { newsEventsDetailOpener: row.rowKey },
             children: ["View details", AdminIcon({ name: "chevronRight", size: 16 })],
           });
-          button.addEventListener("click", (event) => openDetail(row, onRecover, event.currentTarget));
+          button.addEventListener("click", (event) => onOpenDetail(row, event.currentTarget));
           return button;
         },
       },

@@ -154,6 +154,86 @@ test("News & Events API uses only authoritative campaign read contracts", async 
   assert.equal(api.triggerWorldEvent, undefined);
 });
 
+const storedPublication = Object.freeze({
+  effectId: COMPLETED_EFFECT_ID,
+  state: "recorded",
+  bulletinRef: `mnb_${"a".repeat(64)}`,
+  headline: "항만 운송 안내",
+  explanation: "First paragraph.\n\n기존에 발행된 공지를 확인합니다.",
+  postedAt: "2026-12-11T03:02:01.432109Z",
+  playerAvailable: false,
+});
+
+test("News publication reads its exact scoped effect and distinguishes recorded from unavailable", async () => {
+  const calls = [];
+  let publication = storedPublication;
+  const api = createNewsEventsApi({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return jsonResponse({ data: { ok: true, publication } });
+    },
+  });
+  const args = { gameId: GAME_ID, effectId: COMPLETED_EFFECT_ID };
+  const { effectId, ...result } = storedPublication;
+  assert.deepEqual(await api.readNewsPublication(args), result);
+  publication = { effectId, state: "unavailable", ignoredPrivateData: RAW_DIAGNOSTIC };
+  assert.deepEqual(await api.readNewsPublication(args), { state: "unavailable" });
+  for (const { url, init } of calls) {
+    assert.equal(url, `/api/admin/games/${GAME_ID}/world/campaign/effects/${COMPLETED_EFFECT_ID}/publication`);
+    assert.equal(init.method, "GET");
+    assert.equal(init.credentials, "include");
+    assert.equal(init.cache, "no-store");
+    assert.equal(init.redirect, "error");
+    assert.equal("body" in init, false);
+  }
+  await assert.rejects(api.readNewsPublication({ ...args, effectId: PRIVATE_UUID }), TypeError);
+  assert.equal(calls.length, 2);
+});
+
+test("News publication rejects mismatched and malformed readback and exposes only safe service errors", async () => {
+  let response;
+  const api = createNewsEventsApi({ fetchImpl: async () => response });
+  const args = { gameId: GAME_ID, effectId: COMPLETED_EFFECT_ID };
+  for (const invalid of [
+    { effectId: FAILED_EFFECT_ID },
+    { bulletinRef: PRIVATE_UUID },
+    { state: "published" },
+    { postedAt: "2026-12-11T03:02:01Z" },
+    { playerAvailable: 1 },
+    { headline: "공".repeat(301) },
+    { explanation: " " },
+    { explanation: "한".repeat(4_001) },
+  ]) {
+    response = jsonResponse({ data: { ok: true, publication: { ...storedPublication, ...invalid } } });
+    await assert.rejects(api.readNewsPublication(args), { code: "INVALID_RESPONSE", retryable: true });
+  }
+  response = jsonResponse({ code: "campaign_publication_unavailable", message: RAW_DIAGNOSTIC, retryable: true }, { status: 503 });
+  await assert.rejects(api.readNewsPublication(args), (error) =>
+    error.code === "SERVICE_UNAVAILABLE" && error.retryable && !JSON.stringify(error).includes(RAW_DIAGNOSTIC));
+});
+
+test("News publication read follows its own abort without affecting the monitor", async () => {
+  const calls = [];
+  const aborter = new AbortController();
+  const api = createNewsEventsApi({
+    fetchImpl: (url, { signal }) => {
+      calls.push({ url, signal });
+      if (url.endsWith("/publication")) {
+        return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      }
+      const data = url.includes("/effects") ? { effects: [], summary: {} }
+        : url.includes("/history") ? { history: [] } : { campaigns: [] };
+      return Promise.resolve(jsonResponse({ data }));
+    },
+  });
+  const drawerRead = api.readNewsPublication({ gameId: GAME_ID, effectId: COMPLETED_EFFECT_ID, signal: aborter.signal });
+  const monitorRead = api.readNewsEvents({ gameId: GAME_ID });
+  aborter.abort();
+  await assert.rejects(drawerRead, { code: "REQUEST_ABORTED" });
+  assert.equal((await monitorRead).current, true);
+  assert.deepEqual(calls.map(({ signal }) => signal.aborted), [true, false, false, false]);
+});
+
 test("News & Events read model covers past events and active/upcoming/past/failed publications", () => {
   const { model } = normalizeNewsEventsReadModel(batch(), Date.parse("2026-08-07T03:00:00.000Z"));
 
@@ -249,6 +329,7 @@ test("News & Events controller fails closed before protected reads", async () =>
   const controller = createNewsEventsController({
     api: {
       async readNewsEvents() { reads += 1; return batch(); },
+      async readNewsPublication() { throw new Error("should not run"); },
       async recoverNewsPublication() { throw new Error("should not run"); },
       cancelNewsEventsRequest() {},
     },
@@ -319,6 +400,7 @@ test("News & Events retains its resolved feed and filters when a refresh is canc
   const controller = createNewsEventsController({
     api: {
       async readNewsEvents() { return ++reads === 1 ? batch() : refresh.promise; },
+      async readNewsPublication() { throw new Error("should not run"); },
       async recoverNewsPublication() { throw new Error("should not run"); },
     },
     selectedGameId: GAME_ID,
@@ -350,6 +432,7 @@ test("News & Events recovery is limited to failed publish_news effects and sends
   let readCount = 0;
   const api = {
     async readNewsEvents() { readCount += 1; return batch(); },
+    async readNewsPublication() { throw new Error("should not run"); },
     async recoverNewsPublication(input) { calls.push(input); return { data: { outcome: [{ status: "pending" }] } }; },
     cancelNewsEventsRequest() {},
   };

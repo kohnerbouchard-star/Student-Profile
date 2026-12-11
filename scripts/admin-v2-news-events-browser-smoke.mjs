@@ -26,8 +26,15 @@ const RESULT_PATH = path.join(EVIDENCE_DIRECTORY, "admin-v2-news-events-browser-
 const SESSION_STORAGE_KEY = "econovaria.admin.auth.v1";
 const DEVICE_STORAGE_KEY = "econovaria.device.v1";
 const DEVICE_ID = "a0000000-0000-4000-8000-00000000000a";
+const OTHER_GAME_ID = "10000000-0000-4000-8000-000000000002";
 const DUE_CHECKPOINT = "2026-08-08T03:00:00.000Z";
 const FAILED_EFFECT_ID = "cec_0123456789abcdef0123456789abcdef";
+const COMPLETED_EFFECT_ID = "cec_11111111111111111111111111111111";
+const POSTED_AT = "2026-08-07T02:40:30.654321Z";
+const BULLETIN_HEADLINE = "Ports reopen for scheduled freight deliveries · 항만 화물 운송 안내";
+const BULLETIN_EXPLANATION = "Rail and truck services resume at published times after the regional port repairs.\n\n"
+  + "지역 항만 보수가 끝났습니다. 최신 운송 시간표와 화물 인수 일정을 확인하세요.\n\n"
+  + "Reference shipment label: " + "NorthreachRegionalLogistics".repeat(16);
 const LONG_FAILED_DEFINITION = "news.".padEnd(128, "crossregioneconomicsrecoveryreview");
 const PRIVATE_UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const VIEWPORTS = Object.freeze([
@@ -112,7 +119,7 @@ function dataForScenario(scenario) {
   const effects = [
     newsEffect("pending", "cec_33333333333333333333333333333333", 0),
     newsEffect("processing", "cec_44444444444444444444444444444444", 1),
-    newsEffect("completed", "cec_11111111111111111111111111111111", 2),
+    newsEffect("completed", COMPLETED_EFFECT_ID, 2),
     scenario === "compact-recovery"
       ? newsEffect("failed", FAILED_EFFECT_ID, 3, {
         payload: { newsDefinitionId: LONG_FAILED_DEFINITION, audience: "affected_locations" },
@@ -141,6 +148,44 @@ function jsonRoute(route, status, body, headers = {}) {
     headers,
     body: JSON.stringify(body),
   });
+}
+
+function recordedBulletin(effectId, overrides = {}) {
+  return {
+    effectId,
+    state: "recorded",
+    bulletinRef: `mnb_${"1".repeat(64)}`,
+    headline: BULLETIN_HEADLINE,
+    explanation: BULLETIN_EXPLANATION,
+    postedAt: POSTED_AT,
+    playerAvailable: true,
+    ...overrides,
+  };
+}
+
+async function installOtherClass(page, session) {
+  const otherGame = {
+    ...session.activeGameSessions[0],
+    id: OTHER_GAME_ID,
+    gameSessionId: OTHER_GAME_ID,
+    name: "Regional Trade Lab",
+    title: "Regional Trade Lab",
+    gameCode: "REGION2",
+  };
+  await page.route("**/functions/v1/web-session-api/status", async (route) => {
+    const response = await route.fetch();
+    const status = await response.json();
+    return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, otherGame] } });
+  });
+}
+
+async function selectOtherClass(page) {
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("button", { name: /Select game,/ }).click();
+  const selector = page.getByRole("dialog", { name: "Select game" });
+  await selector.getByRole("button", { name: "Regional Trade Lab · active" }).click();
+  await page.waitForURL((url) => url.searchParams.get("game") === OTHER_GAME_ID);
 }
 
 async function installWorldContract(page, scenario, mutationCalls) {
@@ -323,10 +368,33 @@ async function filtersAndRecoveryScenario(browser, fixture) {
 }
 
 async function publicationEvidenceScenario(browser, fixture, viewport) {
-  const runtime = await createRuntime(browser, fixture, "ready", viewport);
+  const reads = [];
+  const release = Promise.withResolvers();
+  let mode = "active";
+  const pathPrefix = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page) => {
+    await page.route(`**${pathPrefix}/*/publication`, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      assert.equal(url.pathname, `${pathPrefix}/${COMPLETED_EFFECT_ID}/publication`);
+      assert.equal(url.search, "");
+      assert.equal(request.method(), "GET");
+      assert.equal(request.postData(), null);
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+      reads.push(mode);
+      if (reads.length === 1) await release.promise;
+      if (mode === "failed") {
+        return jsonRoute(route, 503, { code: "campaign_publication_unavailable", message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC, retryable: true });
+      }
+      const publication = mode === "absent" ? { effectId: COMPLETED_EFFECT_ID, state: "unavailable" }
+        : recordedBulletin(COMPLETED_EFFECT_ID, { playerAvailable: mode === "active" });
+      return jsonRoute(route, 200, envelope({ ok: true, publication }));
+    });
+  });
   const { page } = runtime;
   try {
     await waitForState(page, "ready");
+    assert.deepEqual(reads, []);
     const records = page.locator(".admin-news-events__timeline");
     for (const [record, status] of [
       ["news.pending.regional_update_1", "Queued for publication"],
@@ -343,28 +411,199 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
     const publication = drawer.locator("dt").filter({ hasText: /^Publication status$/ }).locator("..");
     await publication.getByText("Published", { exact: true }).waitFor();
-    for (const label of ["Headline and story text", "Player delivery, acknowledgements and decisions"]) {
-      const entry = drawer.locator("dt").filter({ hasText: label }).locator("..");
-      assert.equal(await entry.locator("dd").textContent(), "Unavailable in this view");
-    }
     const delivery = drawer.locator("dt").filter({ hasText: "Player delivery, acknowledgements and decisions" }).locator("..");
+    assert.equal(await delivery.locator("dd").textContent(), "Unavailable in this view");
     assert.equal(await delivery.evaluate((node) => {
       const { top, bottom } = node.getBoundingClientRect();
       const body = node.closest(".admin-dialog__body").getBoundingClientRect();
       return top >= body.top && bottom <= body.bottom;
     }), true);
     assert.equal(await drawer.getByRole("button", { name: "Recover failed publication" }).count(), 0);
+    const bulletin = drawer.getByRole("region", { name: "Stored class bulletin" });
+    await bulletin.getByText("Loading stored bulletin…", { exact: true }).waitFor({ timeout: 10_000 });
+    release.resolve();
+    const headline = bulletin.getByRole("heading", { name: BULLETIN_HEADLINE, exact: true });
+    await headline.waitFor();
+    assert.equal(await bulletin.locator("time").getAttribute("datetime"), POSTED_AT);
+    assert.equal(await bulletin.locator("time").textContent(), "2026-08-07 02:40:30.654321 UTC");
+    assert.equal(await bulletin.locator(".admin-news-events__bulletin-body").textContent(), BULLETIN_EXPLANATION);
+    await bulletin.getByText("Available in Player News when checked.", { exact: true }).waitFor();
+    assert.equal(await drawer.locator(".admin-dialog__body").evaluate((body) => body.scrollWidth <= body.clientWidth + 1), true);
     await assertNoHorizontalOverflow(page, "published news detail");
     await assertNoPrivateIds(page, "published news detail");
-    const screenshot = `news-publication-status-${viewport.width}x${viewport.height}.png`;
-    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, screenshot), animations: "disabled" });
+    assert.doesNotMatch(await drawer.innerText(), /cec_[0-9a-f]{32}|mnb_[0-9a-f]{64}/);
+    const screenshots = [];
+    const capture = async (state, target) => {
+      const file = `news-publication-${state}-${viewport.width}x${viewport.height}.png`;
+      await target.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
+      screenshots.push(file);
+    };
+    await capture("recorded", headline);
+
+    mode = "failed";
+    await bulletin.getByRole("button", { name: "Check publication again" }).press("Enter");
+    const stale = bulletin.getByText("Couldn’t refresh the bulletin. Showing the last checked content and Player News availability.", { exact: true });
+    await stale.waitFor();
+    assert.equal(await headline.count(), 1);
+    const retry = bulletin.getByRole("button", { name: "Retry publication read" });
+    assert.equal(await retry.evaluate((button) => button === document.activeElement), true);
+    await capture("stale", stale);
+
+    mode = "inactive";
+    await retry.press("Enter");
+    await bulletin.getByText("Unavailable in Player News when checked.", { exact: true }).waitFor();
+    assert.equal(await headline.count(), 1);
+    await capture("inactive", bulletin.locator("time"));
+
+    mode = "absent";
+    await bulletin.getByRole("button", { name: "Check publication again" }).press("Enter");
+    await bulletin.getByText("The stored headline and story text are unavailable.", { exact: true }).waitFor();
+    assert.equal(await headline.count(), 0);
+    assert.equal(await bulletin.locator("time").count(), 0);
+    assert.equal(await retry.count(), 0);
+    assert.equal(await publication.getByText("Published", { exact: true }).count(), 1);
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "detached" });
     assert.equal(await opener.evaluate((control) => control === document.activeElement), true);
+
+    mode = "failed";
+    await opener.press("Enter");
+    await drawer.getByText("The administrator service is temporarily unavailable. Try again shortly.", { exact: true }).waitFor();
+    assert.equal(await headline.count(), 0);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await opener.evaluate((control) => control === document.activeElement), true);
+    assert.deepEqual(reads, ["active", "failed", "inactive", "absent", "failed"]);
+    assert.deepEqual(runtime.mutationCalls, []);
+    assert.deepEqual(runtime.browserErrors, Array(2).fill("console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"));
+    return { viewport, publication: "Published", deliveryAndDecisionDetails: "unavailable", reads, postedAt: POSTED_AT, writes: 0, screenshots };
+  } finally {
+    release.resolve();
+    await runtime.context.close();
+  }
+}
+
+async function publicationScopeScenario(browser, fixture, viewport) {
+  const originalTitle = "news.completed.reviewed";
+  const otherEffectId = "cec_55555555555555555555555555555555";
+  const otherClassEffectId = "cec_66666666666666666666666666666666";
+  const otherClassHeadline = "Regional Trade Lab freight update";
+  const effect = (id, title) => newsEffect("completed", id, 0, { payload: { newsDefinitionId: title, audience: "all_players" } });
+  const original = effect(COMPLETED_EFFECT_ID, originalTitle);
+  const other = effect(otherEffectId, "news.completed.other");
+  const otherClass = effect(otherClassEffectId, originalTitle);
+  const prefix = (gameId) => `/functions/v1/web-session-api/proxy/games/${gameId}/world/campaign`;
+  const effectsPath = `${prefix(ADMIN_V2_FIXTURE_GAME_ID)}/effects`;
+  const publicationPath = `${effectsPath}/${COMPLETED_EFFECT_ID}/publication`;
+  const reads = [];
+  const heldReads = [];
+  const refreshing = Promise.withResolvers();
+  const refreshStarted = Promise.withResolvers();
+  let effectsReads = 0;
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page, session) => {
+    await installOtherClass(page, session);
+    await page.route(`**${effectsPath}?*`, async (route) => {
+      effectsReads += 1;
+      if (effectsReads === 2) {
+        refreshStarted.resolve();
+        await refreshing.promise;
+      }
+      const effects = effectsReads === 1 ? [original, other] : [other, original];
+      return jsonRoute(route, 200, envelope({ effects, summary: {} }));
+    });
+    await page.route(`**${prefix(OTHER_GAME_ID)}**`, async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      assert.equal(request.method(), "GET");
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], OTHER_GAME_ID);
+      if (pathname === `${prefix(OTHER_GAME_ID)}/history`) return jsonRoute(route, 200, envelope({ history: [] }));
+      if (pathname === `${prefix(OTHER_GAME_ID)}/effects`) return jsonRoute(route, 200, envelope({ effects: [otherClass], summary: {} }));
+      if (pathname === prefix(OTHER_GAME_ID)) return jsonRoute(route, 200, envelope({ campaigns: [], scheduler: {} }));
+      assert.equal(pathname, `${prefix(OTHER_GAME_ID)}/effects/${otherClassEffectId}/publication`);
+      reads.push({ gameId: OTHER_GAME_ID, effectId: otherClassEffectId });
+      return jsonRoute(route, 200, envelope({ ok: true, publication: recordedBulletin(otherClassEffectId, { headline: otherClassHeadline }) }));
+    });
+    await page.route(`**${effectsPath}/*/publication`, async (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "GET");
+      assert.equal(new URL(request.url()).pathname, publicationPath, "retain the reviewed effect through reorder");
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+      reads.push({ gameId: ADMIN_V2_FIXTURE_GAME_ID, effectId: COMPLETED_EFFECT_ID });
+      const hold = heldReads.at(-1);
+      if (hold) {
+        hold.started.resolve();
+        await hold.release.promise;
+      }
+      return jsonRoute(route, 200, envelope({ ok: true, publication: recordedBulletin(COMPLETED_EFFECT_ID) }));
+    });
+  });
+  try {
+    const { page } = runtime;
+    const opener = page.getByRole("row").filter({ hasText: originalTitle }).getByRole("button", { name: "View details", exact: true });
+    const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
+    const focusRestored = () => opener.evaluate((button) => button === document.activeElement);
+    await waitForState(page, "ready");
+    const before = await opener.getAttribute("data-news-events-detail-opener");
+    await page.locator(".admin-news-events").getByRole("button", { name: "Refresh", exact: true }).click();
+    await refreshStarted.promise;
+    await opener.press("Enter");
+    const headline = drawer.getByRole("heading", { name: BULLETIN_HEADLINE, exact: true });
+    await headline.waitFor();
+    refreshing.resolve();
+    await page.locator('.admin-news-events[data-news-events-state="ready"]').waitFor({ state: "attached" });
+    const currentButton = page.locator(".admin-news-events .admin-data-table__row")
+      .filter({ hasText: originalTitle }).locator("[data-news-events-detail-opener]");
+    assert.notEqual(await currentButton.getAttribute("data-news-events-detail-opener"), before);
+    await drawer.getByRole("button", { name: "Check publication again" }).press("Enter");
+    await drawer.getByText("Stored bulletin checked.", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await focusRestored(), true);
+
+    const holdNextRead = () => {
+      const hold = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+      heldReads.push(hold);
+      return hold;
+    };
+    const waitForAbort = () => page.waitForEvent("requestfailed", {
+      predicate: (request) => new URL(request.url()).pathname === publicationPath && /ABORTED/i.test(request.failure()?.errorText),
+      timeout: 10_000,
+    });
+    const closeRead = holdNextRead();
+    await opener.press("Enter");
+    await closeRead.started.promise;
+    await drawer.getByText("Loading stored bulletin…", { exact: true }).waitFor();
+    const closeAbort = waitForAbort();
+    await page.keyboard.press("Escape");
+    await closeAbort;
+    closeRead.release.resolve();
+    assert.equal(await focusRestored(), true);
+
+    const routeRead = holdNextRead();
+    await opener.press("Enter");
+    await routeRead.started.promise;
+    const routeAbort = waitForAbort();
+    await page.evaluate(() => { window.location.hash = "#overview"; });
+    await routeAbort;
+    await drawer.waitFor({ state: "detached" });
+    await selectOtherClass(page);
+    routeRead.release.resolve();
+    await page.evaluate(() => { window.location.hash = "#news-events"; });
+    await waitForState(page, "ready");
+    await opener.press("Enter");
+    await drawer.getByRole("heading", { name: otherClassHeadline, exact: true }).waitFor();
+    assert.equal(await headline.count(), 0);
+    assert.deepEqual(reads, [
+      ...Array.from({ length: 4 }, () => ({ gameId: ADMIN_V2_FIXTURE_GAME_ID, effectId: COMPLETED_EFFECT_ID })),
+      { gameId: OTHER_GAME_ID, effectId: otherClassEffectId },
+    ]);
     assert.deepEqual(runtime.mutationCalls, []);
     assert.deepEqual(runtime.browserErrors, []);
-    return { viewport, publication: "Published", deliveryAndDecisionDetails: "unavailable", writes: 0, screenshot };
+    return { viewport, effectsReads, exactReads: reads.length, abortedReads: heldReads.length, writes: 0 };
   } finally {
+    refreshing.resolve();
+    heldReads.forEach(({ release }) => release.resolve());
     await runtime.context.close();
   }
 }
@@ -514,7 +753,7 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
 }
 
 async function selectedClassSwitchScenario(browser, fixture, viewport) {
-  const otherGameId = "10000000-0000-4000-8000-000000000002";
+  const otherGameId = OTHER_GAME_ID;
   const initialEvent = "Class one current fixture event";
   const retiredEvent = "Class one retired fixture event";
   const currentEvent = "Class two current fixture event";
@@ -529,19 +768,7 @@ async function selectedClassSwitchScenario(browser, fixture, viewport) {
   const refreshStarted = Promise.withResolvers();
   let refreshing = false;
   const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page, session) => {
-    const otherGame = {
-      ...session.activeGameSessions[0],
-      id: otherGameId,
-      gameSessionId: otherGameId,
-      name: "Regional Trade Lab",
-      title: "Regional Trade Lab",
-      gameCode: "REGION2",
-    };
-    await page.route("**/functions/v1/web-session-api/status", async (route) => {
-      const response = await route.fetch();
-      const status = await response.json();
-      return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, otherGame] } });
-    });
+    await installOtherClass(page, session);
     await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", async (route) => {
       const gameId = route.request().headers()["x-econovaria-game-id"];
       assert.ok([ADMIN_V2_FIXTURE_GAME_ID, otherGameId].includes(gameId));
@@ -602,11 +829,7 @@ async function selectedClassSwitchScenario(browser, fixture, viewport) {
     } finally {
       timeout.abort();
     }
-    const menu = page.getByRole("button", { name: "Open navigation" });
-    if (await menu.isVisible()) await menu.click();
-    await page.getByRole("button", { name: /Select game,/ }).click();
-    const selector = page.getByRole("dialog", { name: "Select game" });
-    await selector.getByRole("button", { name: "Regional Trade Lab · active" }).click();
+    await selectOtherClass(page);
     await page.waitForURL((url) => url.searchParams.get("game") === otherGameId && url.hash === "#news-events");
     await waitForState(page, "ready");
     await page.getByRole("row").filter({ hasText: currentEvent }).waitFor();
@@ -801,6 +1024,7 @@ const browser = await chromium.launch({ headless: true });
 const checks = [];
 const classSwitches = [];
 const publicationEvidence = [];
+const publicationScope = [];
 const recoveryTargets = [];
 const partialAvailability = [];
 try {
@@ -813,6 +1037,8 @@ try {
   for (const viewport of RECOVERY_VIEWPORTS) {
     publicationEvidence.push(await publicationEvidenceScenario(browser, fixture, viewport));
     checks.push(`publication-distinct-from-delivery-and-decision-${viewport.width}x${viewport.height}`);
+    publicationScope.push(await publicationScopeScenario(browser, fixture, viewport));
+    checks.push(`publication-exact-target-and-retirement-${viewport.width}x${viewport.height}`);
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
     for (const removed of [false, true]) {
@@ -846,6 +1072,7 @@ const result = {
   recoveryViewports: RECOVERY_VIEWPORTS,
   classSwitches,
   publicationEvidence,
+  publicationScope,
   recoveryTargets,
   partialAvailability,
   checks,
