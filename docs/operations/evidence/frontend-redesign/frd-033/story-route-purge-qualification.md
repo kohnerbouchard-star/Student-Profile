@@ -34,6 +34,6 @@ The final candidate passed root tests, Backend smoke and the 28 Edge entry point
 
 The exact 486-version migration tree `6cde94aef56e4462e424882388f77922ecb9cab5` and frozen Portfolio HTTP adapter prepared successfully. The Engine still refused the final isolated replay connection before starting any resources. A clean full replay, schema lint, Portfolio HTTP and the protected classroom journey remain open. Qualify the class-deletion migration and matching worker together on that release candidate.
 
-## Next scoped work
+## Follow-up
 
-FRD-033 and DEP-12 can qualify the class location outcomes that affect travel even when a route remains open. The existing Story command supplies an exact event and effect index, and the World location writer owns the applied revision and terms. Capture the supported location receipt on forward writes through that owner and verify a later revision of the same location. Preserve the audited deletion contract and treat older location commands as historical only where an exact receipt exists. [Story location write](../../../../../backend/src/domains/storylines/services/storyGameEffectExecutors.ts#L103) · [World location writer](../../../../../backend/supabase/migrations/20260812114500_fix_world_runtime_revision_ambiguity_v1.sql#L95) · [Travel endpoint eligibility](../../../../../backend/src/domains/world/services/worldRouteGraph.ts#L233)
+Class location history now stores the applied outcome on the World command and retains the exact 463-edge deletion graph. The isolated approval and deletion routines confirmed that only the target class’s inline history and route receipts were removed. [Location and deletion evidence](story-world-location-chronicle.md#connected-local-evidence)
