@@ -140,6 +140,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
     const metadata = object(contract.metadata);
     const evidence = object(progress.evidencePayload);
+    const storyDecision = publicSubmittedStoryDecision(evidence);
     return [{
       id,
       status,
@@ -170,7 +171,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
         url: text(evidence.submissionUrl || evidence.url),
         note: text(evidence.note || evidence.response || evidence.text),
         answers: publicSubmittedAnswers(evidence),
-        storyDecision: publicSubmittedStoryDecision(evidence)
+        storyDecision,
+        ...(storyDecision ? { recordedAt: text(progress.submittedAt) } : {})
       } : null,
       timeline: timeline(contract, progress, status, rewardState)
     }];

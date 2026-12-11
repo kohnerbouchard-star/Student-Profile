@@ -44,6 +44,8 @@ const LONG_REVIEW_EVIDENCE = [
   "The classroom report traces how steady household demand and a delayed production schedule changed available inventory.",
 ].join("\n").repeat(8);
 const LONG_REVIEW_FEEDBACK = "관찰 결과의 출처를 추가해 주세요. Please connect each classroom observation to a dated source. ".repeat(5).trim();
+const STORY_REASONING = "공동 감독을 선택했습니다. Shared oversight makes the slower decisions worthwhile when a policy affects several classes.";
+const STORY_FEEDBACK = "Explain how you would handle a delay if the participating groups disagree.";
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
@@ -80,6 +82,10 @@ function contractRecord(overrides = {}) {
 
 function contractsFor(mode) {
   if (mode === "empty") return [];
+  if (mode === "story-review") return [contractRecord({
+    title: "A Question of Priorities", contractKey: "contract.meridian.compare-financing-governance.v1",
+    sourceType: "story_event", progressCount: 1, completedCount: 0,
+  })];
   if (mode === "draft") return [contractRecord({ status: "draft", publishedAt: null, deadlineAt: null, expiresAt: null })];
   if (mode === "audience-draft" || mode === "audience-scheduled") {
     const scheduled = mode === "audience-scheduled";
@@ -193,7 +199,12 @@ function contractPath(pathname) {
 async function installContractRoutes(page, { mode = "many", failReads = false, permissionDenied = false, settingsDenied = false, detailMode = "default", failReview = false, timeZone = "Asia/Seoul" } = {}) {
   const progress = progressResponse();
   const submissions = submissionsResponse();
-  if (detailMode === "long-review" || detailMode === "no-evidence") {
+  const storyReview = mode === "story-review";
+  if (storyReview) {
+    progress.contract = contractsFor(mode)[0];
+    progress.progress[0].evidencePayload = { storyDecision: { optionKey: "multilateral", rationale: STORY_REASONING } };
+    submissions.data.submissions[0].evidence = "";
+  } else if (detailMode === "long-review" || detailMode === "no-evidence") {
     const hasEvidence = detailMode === "long-review";
     progress.progress[0].evidencePayload = {};
     const submission = submissions.data.submissions[0];
@@ -266,7 +277,9 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
 
     if (request.method() === "GET" && pathname.endsWith("/contracts")) {
-      return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ data: { contracts: contractsFor(mode), assignments: contractsFor(mode) } }) });
+      const contracts = contractsFor(mode);
+      if (storyReview && progress.progress[0].status === "in_progress") contracts[0].submittedCount = 0;
+      return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ data: { contracts, assignments: contracts } }) });
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/progress`)) {
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(progress) });
@@ -277,6 +290,13 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
 
     if (failReview && request.method() === "POST" && pathname.endsWith("/review")) {
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "CONFLICT", message: RAW_DIAGNOSTIC }) });
+    }
+    if (storyReview && request.method() === "POST" && pathname.endsWith(`/${PROGRESS_ID}/review`)) {
+      assert.deepEqual(body, { action: "request_revision", resultPayload: { feedback: STORY_FEEDBACK } });
+      progress.progress[0].status = "in_progress";
+      progress.progress[0].resultPayload = { feedback: STORY_FEEDBACK };
+      Object.assign(submissions.data.submissions[0], { status: "in_progress", resultPayload: { feedback: STORY_FEEDBACK } });
+      return route.fulfill({ json: { ok: true, contract: progress.contract, progress: progress.progress[0] } });
     }
 
     return route.fulfill({
@@ -905,6 +925,66 @@ try {
         assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
         assert.deepEqual(requestEvidence.slice(start).map(({ method }) => method), ["GET", "GET", "GET"]);
         return { viewport: `${width}x${height}`, hasEvidence, keyboardFocus: true, exactReadCount: 3 };
+      } finally { await close(); }
+    });
+  }
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`story-explanation-revision-${viewport.width}x${viewport.height}`, async () => {
+      const start = requestEvidence.length;
+      const { page, close } = await createRuntime(browser, fixture, { viewport, mode: "story-review" });
+      try {
+        await waitForState(page, "ready");
+        const writes = [];
+        page.on("request", (request) => {
+          if (new URL(request.url()).pathname.startsWith("/functions/v1/web-session-api/proxy/") && request.method() !== "GET") {
+            writes.push(request.method());
+          }
+        });
+        const opener = page.locator('[data-contracts-action="details"]').first();
+        const drawer = page.getByRole("dialog", { name: "A Question of Priorities", exact: true });
+        const revision = drawer.getByRole("button", { name: "Request revised explanation", exact: true });
+        await opener.press("Enter");
+        await drawer.getByText(STORY_REASONING, { exact: true }).waitFor();
+        assert.equal(await drawer.getByText("Choice details and Story outcome are unavailable here.", { exact: true }).isVisible(), true);
+        assert.doesNotMatch(await drawer.innerText(), /No submitted evidence|multilateral|Decision recorded/);
+        await revision.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Request revised explanation", exact: true });
+        await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted reasoning", exact: true }));
+        const description = dialog.locator(".admin-dialog__description");
+        assert.match(await description.textContent(), /The original choice and any recorded effects stay in place\./);
+        assert.equal(await dialog.getAttribute("aria-describedby"), await description.getAttribute("id"));
+        assert.equal(await description.evaluate((node) => {
+          const { top, bottom } = node.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight;
+        }), true);
+        await capture(page, "story-explanation-terms", viewport);
+        const feedback = dialog.getByRole("textbox", { name: /^Feedback/ });
+        await page.keyboard.press("Tab");
+        await assertVisibleReviewFocus(feedback);
+        await feedback.fill(STORY_FEEDBACK);
+        assert.deepEqual(writes, []);
+        await noOverflow(page, "Story explanation review");
+        await capture(page, "story-explanation", viewport);
+        await dialog.getByRole("button", { name: "Request revised explanation", exact: true }).press("Enter");
+        await dialog.waitFor({ state: "detached" });
+        await page.locator(".admin-contracts-route__progress").getByText("0 submitted", { exact: true }).waitFor();
+        await waitForState(page, "ready");
+        await opener.press("Enter");
+        await drawer.getByText(`Review: ${STORY_FEEDBACK}`, { exact: true }).waitFor();
+        assert.equal(await drawer.getByText(STORY_REASONING, { exact: true }).isVisible(), true);
+        assert.equal(await drawer.getByText("In Progress", { exact: true }).first().isVisible(), true);
+        assert.equal(await revision.count(), 0);
+        assert.equal(await drawer.getByRole("button", { name: "Issue rewards", exact: true }).count(), 0);
+        const [command] = requestEvidence.slice(start).filter(({ method }) => method !== "GET");
+        assert.ok(command.pathname.endsWith(`/games/${ADMIN_V2_FIXTURE_GAME_ID}/contracts/${CONTRACT_ID}/progress/${PROGRESS_ID}/review`));
+        assert.equal(command.gameId, ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(command.authorization, "");
+        assert.equal(command.csrf, ADMIN_V2_FIXTURE_CSRF);
+        assert.match(command.idempotencyKey, /^admin\.contracts\.review-request_revision\./);
+        assert.deepEqual(writes, ["POST"]);
+        await noUuidLeak(page, "Story explanation review");
+        return { viewport, writes, scopedReview: true, feedbackReadBack: true, retainedReasoning: true };
       } finally { await close(); }
     });
   }

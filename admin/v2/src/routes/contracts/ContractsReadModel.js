@@ -243,7 +243,7 @@ function normalizeEvidence(value) {
   }).filter(Boolean).join(" · ");
 }
 
-function normalizeProgress(progress, submission, index) {
+function normalizeProgress(progress, submission, index, sourceType) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
   const submissionRow = isRecord(submission) ? submission : {};
@@ -254,7 +254,11 @@ function normalizeProgress(progress, submission, index) {
   ) || "Player";
   const rosterLabel = safeText(submissionRow.rosterLabel, 120);
   const country = safeText(submissionRow.country || submissionRow.countryCode, 120);
-  const evidence = safeText(submissionRow.evidence || submissionRow.summary, 5_000)
+  const decision = progress.evidencePayload?.storyDecision;
+  const storyReasoning = sourceType === "story_event" && isRecord(decision)
+    && typeof decision.optionKey === "string" && /^[a-z0-9_]{2,80}$/u.test(decision.optionKey.trim())
+    && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
+  const evidence = storyReasoning || safeText(submissionRow.evidence || submissionRow.summary, 5_000)
     || normalizeEvidence(progress.evidencePayload)
     || "No submitted evidence";
   const feedback = safeText(
@@ -271,6 +275,7 @@ function normalizeProgress(progress, submission, index) {
     country,
     status,
     evidence,
+    storyReasoning,
     feedback,
     submittedAt: safeIso(progress.submittedAt || submissionRow.submittedAt),
     completedAt: safeIso(progress.completedAt || submissionRow.completedAt),
@@ -292,7 +297,7 @@ export function normalizeContractDetail(result, contract) {
   });
   const participants = progressRows.slice(0, 2_000).map((row, index) => {
     const key = safeResourceId(row?.progressId || row?.id);
-    return normalizeProgress(row, key ? submissionsById.get(key) : null, index);
+    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, contract.sourceType);
   }).filter(Boolean);
   return deepFreeze({
     contract,

@@ -590,6 +590,19 @@ test("Contracts evidence fallback retains answer limits, empty defaults and boun
   assert.equal(normalizeContractDetail({ progress: { progress: Array(2_001).fill({}) } }, row).participants.length, 2_000);
 });
 
+test("Contracts preserves submitted Story reasoning without projecting an option label or outcome", () => {
+  const [story, assignment] = normalizeContractsReadModel([contract({ sourceType: "story_event" }), contract()]).contracts;
+  const rationale = "Shared oversight makes the slower decision worthwhile here.";
+  const evidence = { progress: { progress: [{ id: PROGRESS_ID, status: "submitted", evidencePayload: {
+    storyDecision: { optionKey: "multilateral", rationale, outcome: "Unverified claim" },
+  } }] } };
+  const participant = normalizeContractDetail(evidence, story).participants[0];
+  assert.equal(participant.storyReasoning, rationale);
+  assert.equal(participant.evidence, rationale);
+  assert.doesNotMatch(JSON.stringify(participant), /multilateral|Unverified claim/);
+  assert.equal(normalizeContractDetail(evidence, assignment).participants[0].storyReasoning, "");
+});
+
 test("Contracts extracted read model retains controller exports without a controller dependency", async () => {
   const model = await import("../admin/v2/src/routes/contracts/ContractsReadModel.js");
   assert.equal(model.normalizeContractsReadModel, normalizeContractsReadModel);

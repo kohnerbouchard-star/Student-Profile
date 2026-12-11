@@ -250,7 +250,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       scheduleRender();
       return;
     }
-    if (detail.phase !== "failed") return;
+    if (detail.phase !== "failed" || detail.inlineRecovery) return;
     const error = detail.error || {};
     const kind = classifyPlayerRecovery(error, {
       idempotentWrite: detail.idempotentWrite === true,

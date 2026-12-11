@@ -138,7 +138,7 @@ async function mountStoreWithStory(page, baseURL, testInfo) {
     }
     if (path === storyStatePath) return route.fulfill({ json: {
       ok: true, action: body.action, delivery: {
-        deliveryId, seenAt: completedAt, dismissedAt: null,
+        deliveryId, notificationId: story.notificationId, seenAt: completedAt, dismissedAt: null,
         acknowledgedAt: body.action === "acknowledged" ? completedAt : null,
       },
     } });

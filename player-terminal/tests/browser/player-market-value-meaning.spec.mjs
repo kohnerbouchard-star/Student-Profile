@@ -98,6 +98,65 @@ async function mountMarket(page, baseURL, testInfo, {
   return requests;
 }
 
+test("installed Market rejects an unbound class hint and bounds cookie-session polling", async ({ page, baseURL }, testInfo) => {
+  await page.clock.install();
+  const directory = { assets, tickIndex: 42 };
+  const requests = await mountMarket(page, baseURL, testInfo, { directory });
+  const marketReads = () => requests.filter((request) => request.path === "/players/me/stocks/assets").length;
+  const market = page.locator('[data-page="market"]');
+  const price = market.locator(".player-terminal-selected-price strong");
+  const setPrice = (currentPrice) => {
+    directory.tickIndex += 1;
+    directory.assets = [{ ...assets[0], currentPrice }, assets[1]];
+  };
+  await page.goto("/?api=1#market");
+  await expect(price).toHaveText("ECO 0.0049");
+  const initialReads = marketReads();
+
+  const admittedForeignHint = await page.evaluate(() => {
+    let visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { get: () => visibility });
+    globalThis.setMarketFixtureVisibility = (next) => {
+      visibility = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    globalThis.signalMarketFixture = (gameSessionId) => dispatchEvent(new CustomEvent("econovaria:player-resources-invalidated", {
+      detail: { gameSessionId, resources: ["market", "market"] },
+    }));
+    signalMarketFixture("unbound-fixture-class");
+    return globalThis.Econovaria.playerTerminal.freshness.isPending("market");
+  });
+  expect(admittedForeignHint).toBe(false);
+  setPrice(0.005);
+  await page.clock.runFor(4_000);
+  expect(marketReads()).toBe(initialReads);
+  await page.clock.runFor(2_000);
+  await expect(price).toHaveText("ECO 0.005");
+  expect(marketReads()).toBe(initialReads + 1);
+
+  await page.evaluate(() => setMarketFixtureVisibility("hidden"));
+  setPrice(0.0051);
+  await page.clock.runFor(13_000);
+  expect(marketReads()).toBe(initialReads + 1);
+  await expect(price).toHaveText("ECO 0.005");
+  await page.evaluate(() => setMarketFixtureVisibility("visible"));
+  await page.clock.runFor(500);
+  await expect(price).toHaveText("ECO 0.0051");
+  expect(marketReads()).toBe(initialReads + 2);
+
+  setPrice(0.0052);
+  await page.evaluate(() => { signalMarketFixture(""); signalMarketFixture(""); });
+  await page.clock.runFor(500);
+  await expect(price).toHaveText("ECO 0.0052");
+  expect(marketReads()).toBe(initialReads + 3);
+
+  await page.evaluate(() => globalThis.Econovaria.playerTerminal.navigate("profile"));
+  await expect(page.locator('[data-page="profile"]')).toBeVisible();
+  await expect(market).toHaveCount(0);
+  await page.clock.runFor(13_000);
+  expect(marketReads()).toBe(initialReads + 3);
+});
+
 test("installed Market keeps a flat move, zero volume, and an unavailable capitalization distinct", async ({ page, baseURL }, testInfo) => {
   const requests = await mountMarket(page, baseURL, testInfo);
   await page.goto("/?api=1#market");

@@ -205,13 +205,17 @@ function renderStoryCutsceneModal(modal, config) {
   const media = videoUrl
     ? `<video class="player-story-cutscene-media" controls preload="metadata" playsinline aria-label="Story briefing video" ${posterUrl ? `poster="${escapeHtml(posterUrl)}"` : ""}><source src="${escapeHtml(videoUrl)}" /></video>`
     : `<div class="player-story-cutscene-fallback" aria-hidden="true">${icon("news")}</div>`;
-  const close = delivery.requiresAcknowledgement
+  const close = delivery.requiresAcknowledgement || modal.checkResponse
     ? ""
     : `<button class="player-terminal-icon-button" type="button" data-player-story-action="dismissed" aria-label="Dismiss story briefing" ${modal.processing ? "disabled" : ""}>${icon("close")}</button>`;
   const action = delivery.requiresAcknowledgement ? "acknowledged" : "dismissed";
   const actionLabel = delivery.requiresAcknowledgement ? "Acknowledge and continue" : "Continue";
+  const responseControl = modal.checkResponse ? "data-player-story-check-response" : `data-player-story-action="${action}"`;
+  const responseLabel = modal.checkResponse
+    ? (modal.processing ? "Checking status…" : "Check response status")
+    : (modal.processing ? "Saving…" : actionLabel);
   return `<div class="player-terminal-modal-backdrop player-story-cutscene-backdrop" data-player-modal-backdrop>
-    <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary">
+    <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary" aria-busy="${Boolean(modal.processing)}">
       <header class="player-terminal-modal-head"><div><small>${escapeHtml(chapter)}</small><h3 id="storyCutsceneTitle">${escapeHtml(delivery.title || "Story briefing")}</h3></div>${close}</header>
       <div class="player-terminal-modal-body" role="region" aria-label="Briefing content" tabindex="0">
         ${media}
@@ -219,7 +223,7 @@ function renderStoryCutsceneModal(modal, config) {
         ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
         ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-story-action="${action}" ${modal.processing ? "disabled" : ""}>${modal.processing ? "Saving…" : actionLabel}</button></footer>
+      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : ""}>${responseLabel}</button></footer>
     </section>
   </div>`;
 }

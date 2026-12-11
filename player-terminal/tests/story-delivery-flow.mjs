@@ -16,10 +16,12 @@ class FakeElement extends EventTarget {
     this.id = "";
     this.dataset = {};
     this.button = null;
+    this.statusButton = null;
     this.main = null;
   }
   closest(selector) {
     if (selector === "[data-player-story-action]") return this.button;
+    if (selector === "[data-player-story-check-response]") return this.statusButton;
     if (selector === ".player-terminal-modal") return null;
     return null;
   }
@@ -247,6 +249,52 @@ installStoryDeliveryFlow({
 await waitFor(() => invalidDetail !== null, "session expiry was not dispatched");
 assert.equal(invalidDetail.code, "player_session_expired");
 assert.equal(invalidTerminal.state.modal, null);
+
+const pendingMount = new FakeElement();
+pendingMount.main = new FakeElement();
+const pendingTerminal = terminalHarness();
+const pendingRuntime = runtimeHarness(pendingMount.main);
+let pendingReads = 0;
+const pendingWrites = [];
+const pendingController = installStoryDeliveryFlow({
+  mount: pendingMount,
+  terminal: pendingTerminal,
+  config,
+  runtime: pendingRuntime,
+  api: {
+    setSession() {},
+    async request(key) {
+      assert.equal(key, "storyDeliveries");
+      pendingReads++;
+      if (pendingReads === 1) return { items: [{
+        ...item({ deliveryId: DELIVERY_A, notificationId: NOTIFICATION_A, required: true }), seenAt: NOW,
+      }] };
+      if (pendingReads === 2) return { items: [] };
+      throw Object.assign(new Error("not available"), { status: 503 });
+    },
+    async execute(_key, { action }) {
+      pendingWrites.push(action);
+      throw Object.assign(new Error("unknown response"), { status: 503 });
+    },
+  },
+});
+await waitFor(() => pendingTerminal.state.modal, "pending recovery fixture Story did not open");
+pendingMount.button = { dataset: { playerStoryAction: "acknowledged" } };
+pendingMount.dispatchEvent(new Event("click"));
+const statusReady = () => pendingTerminal.state.modal?.checkResponse && !pendingTerminal.state.modal.processing;
+await waitFor(statusReady, "empty pending list incorrectly resolved the acknowledgement");
+assert.match(pendingTerminal.state.modal.error, /couldn’t confirm/);
+pendingMount.dispatchEvent(new Event("click"));
+pendingMount.dispatchEvent(new FakeCustomEvent("econovaria:player-story-close-request", {
+  detail: { deliveryId: DELIVERY_A, requiresAcknowledgement: true },
+}));
+assert.deepEqual(pendingWrites, ["acknowledged"]);
+pendingMount.statusButton = {};
+pendingMount.dispatchEvent(new Event("click"));
+await waitFor(() => pendingReads === 3 && statusReady(), "failed recovery read did not return to read-only status check");
+assert.deepEqual(pendingWrites, ["acknowledged"]);
+assert.equal(pendingTerminal.state.modal.delivery.deliveryId, DELIVERY_A);
+pendingController.destroy();
 
 const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/features/notifications/story-delivery-flow.js", import.meta.url), "utf8"));
 assert.doesNotMatch(source, /innerHTML\s*=\s*JSON\.stringify/);

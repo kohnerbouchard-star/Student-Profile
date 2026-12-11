@@ -32,6 +32,8 @@ assert.equal(resourceFreshnessMs("news", { news: 7 }), 7);
 assert.deepEqual(validInvalidationResources(["market", "unknown", "market", "banking"]), ["market", "banking"]);
 assert.deepEqual(normalizePlayerInvalidationEvent({ resources: ["contracts", "banking"], gameSessionId: "game-1" }, "game-1"), ["contracts", "banking"]);
 assert.deepEqual(normalizePlayerInvalidationEvent({ resources: ["contracts"], gameSessionId: "game-other" }, "game-1"), []);
+assert.deepEqual(normalizePlayerInvalidationEvent({ resources: ["market"], gameSessionId: "game-other" }), []);
+assert.deepEqual(normalizePlayerInvalidationEvent({ resources: ["market", "market"] }), ["market"]);
 assert.equal(shouldRefreshCurrentRoute("store", ["banking"]), true);
 assert.equal(shouldRefreshCurrentRoute("store", ["contracts"]), false);
 assert.equal(shouldRefreshCurrentRoute("market", ["dashboard"]), true, "Shell/dashboard invalidations affect every active route.");

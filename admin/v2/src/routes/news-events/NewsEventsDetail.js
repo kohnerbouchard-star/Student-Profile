@@ -1,6 +1,6 @@
 import { AdminDrawer, AdminField } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { formatTime, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
+import { formatTime, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
 
 function detailPair(label, value) {
   return createElement("div", {
@@ -13,17 +13,19 @@ function detailPair(label, value) {
 
 export function openDetail(row, onRecover, trigger) {
   const isNews = row.type === "news";
+  const publicationStatus = isNews ? publicationStatusLabel(row.publicationStatus) : null;
   const pairs = isNews
     ? [
-      detailPair("Definition", row.newsDefinitionId),
-      detailPair("Published content", "The current read model does not expose the rendered headline/body."),
-      detailPair("Audience", titleCase(row.audience)),
-      detailPair("Publication status", titleCase(row.status)),
+      detailPair("Publication status", publicationStatus),
+      detailPair("Player delivery, acknowledgements and decisions", "Unavailable in this view"),
+      detailPair("Intended audience", titleCase(row.audience)),
+      detailPair("Headline and story text", "Unavailable in this view"),
       detailPair("Attempts", String(row.attemptCount ?? 0)),
-      detailPair("Last delivery error", row.lastErrorCode ? titleCase(row.lastErrorCode) : "None reported"),
-      detailPair("Created", formatTime(row.createdAt)),
-      detailPair("Claimed", formatTime(row.claimedAt)),
-      detailPair("Completed", formatTime(row.completedAt)),
+      detailPair("Last publication error", row.lastErrorCode ? titleCase(row.lastErrorCode) : "None reported"),
+      detailPair("Queued", formatTime(row.createdAt)),
+      detailPair("Attempt started", formatTime(row.claimedAt)),
+      detailPair("Publication recorded", formatTime(row.completedAt)),
+      detailPair("Definition", row.newsDefinitionId),
     ]
     : [
       detailPair("Event key", row.eventKey),
@@ -40,7 +42,7 @@ export function openDetail(row, onRecover, trigger) {
     children: [
       createElement("div", {
         className: "admin-news-events__detail-badges",
-        children: [typeBadge(row.type), statusBadge(row.status)],
+        children: [typeBadge(row.type), statusBadge(row.status, publicationStatus)],
       }),
       createElement("dl", { className: "admin-news-events__detail-grid", children: pairs }),
     ],

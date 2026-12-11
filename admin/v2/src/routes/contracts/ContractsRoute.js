@@ -236,11 +236,18 @@ export function ContractsRoute({
   }
   function openReview(contract, progress, action, opener) {
     destroyLayer(reviewDialog);
-    const evidenceHeading = createElement("h3", { text: "Submitted evidence", attrs: { tabindex: "-1" } });
-    const feedback = AdminField({ name: "feedback", label: action === "approve" ? "Feedback (optional)" : "Feedback", type: "textarea", rows: 4, required: action !== "approve", hint: action === "request_revision" ? "Tell the participant what needs to change." : action === "reject" ? "Explain why this submission is rejected." : "Optional review note." });
+    const revisingReasoning = action === "request_revision" && Boolean(progress.storyReasoning);
+    const actionLabel = revisingReasoning ? "Request revised explanation"
+      : action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision";
+    const participantStatus = `${progress.playerName} · ${titleCase(progress.status)}`;
+    const evidenceHeading = createElement("h3", { text: progress.storyReasoning ? "Submitted reasoning" : "Submitted evidence", attrs: { tabindex: "-1" } });
+    const feedback = AdminField({ name: "feedback", label: action === "approve" ? "Feedback (optional)" : "Feedback", type: "textarea", rows: 4, required: action !== "approve",
+      hint: revisingReasoning ? "Tell the player what to clarify in their explanation."
+        : action === "request_revision" ? "Tell the participant what needs to change."
+        : action === "reject" ? "Explain why this submission is rejected." : "Optional review note." });
     let dialog;
     const submit = contractButton({
-      label: action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision",
+      label: actionLabel,
       icon: action === "approve" ? "success" : action === "reject" ? "warning" : "refresh", tone: action === "reject" ? "danger" : null, action: `confirm-${action}`,
       async onClick() {
         const note = feedback.getValue().trim();
@@ -252,12 +259,26 @@ export function ContractsRoute({
     });
     const cancel = contractButton({ label: "Cancel", quiet: true, action: "cancel-review", onClick: () => dialog.close("cancelled") });
     dialog = AdminDialog({
-      title: action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision",
-      description: `${progress.playerName} · ${titleCase(progress.status)}`,
-      content: createElement("div", { className: "admin-contracts-review", children: [createElement("div", { className: "admin-contracts-review__evidence", children: [evidenceHeading, createElement("p", { text: progress.evidence })] }), feedback.element] }),
+      title: actionLabel,
+      description: revisingReasoning
+        ? `${participantStatus}. The original choice and any recorded effects stay in place.`
+        : participantStatus,
+      content: createElement("div", { className: "admin-contracts-review", children: [
+        createElement("div", { className: "admin-contracts-review__evidence", children: [evidenceHeading, createElement("p", { text: progress.evidence })] }),
+        feedback.element,
+      ] }),
       footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: evidenceHeading,
       onClose: () => queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } }),
     });
+    if (revisingReasoning) {
+      feedback.control.addEventListener("focus", () => {
+        const field = feedback.control.getBoundingClientRect();
+        const body = dialog.body.getBoundingClientRect();
+        if (field.top < body.top || field.bottom > body.bottom) {
+          feedback.control.scrollIntoView({ block: "center" });
+        }
+      });
+    }
     reviewDialog = dialog; dialog.open(opener);
   }
   function openReward(contract, progress, opener) {

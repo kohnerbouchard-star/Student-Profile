@@ -1,6 +1,6 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { formatTime, number, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
+import { formatTime, number, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
 import { openDetail } from "./NewsEventsDetail.js";
 
 function combinedRows(model) {
@@ -18,9 +18,10 @@ function combinedRows(model) {
     type: "news",
     title: item.newsDefinitionId,
     detail: item.lastErrorCode
-      ? `Delivery error: ${titleCase(item.lastErrorCode)}`
+      ? `Publication error: ${titleCase(item.lastErrorCode)}`
       : `${titleCase(item.audience)} audience`,
     status: item.lifecycle,
+    publicationStatus: item.status,
     scope: item.audience,
     timestamp: item.completedAt || item.claimedAt || item.createdAt,
   }));
@@ -148,7 +149,8 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
           ],
         }),
       },
-      { key: "status", label: "Lifecycle", render: statusBadge },
+      { key: "status", label: "Lifecycle", render: (status, row) => statusBadge(status,
+        row.type === "news" ? publicationStatusLabel(row.publicationStatus) : undefined) },
       { key: "scope", label: "Scope / audience", render: (value) => titleCase(value) },
       { key: "timestamp", label: "Time", render: (value) => formatTime(value) },
       {

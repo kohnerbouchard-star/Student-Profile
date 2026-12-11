@@ -322,6 +322,53 @@ async function filtersAndRecoveryScenario(browser, fixture) {
   }
 }
 
+async function publicationEvidenceScenario(browser, fixture, viewport) {
+  const runtime = await createRuntime(browser, fixture, "ready", viewport);
+  const { page } = runtime;
+  try {
+    await waitForState(page, "ready");
+    const records = page.locator(".admin-news-events__timeline");
+    for (const [record, status] of [
+      ["news.pending.regional_update_1", "Queued for publication"],
+      ["news.processing.regional_update_2", "Publishing"],
+      ["news.completed.regional_update_3", "Published"],
+      ["news.failed.regional_update", "Publication attempt failed"],
+    ]) {
+      const row = records.getByRole("row").filter({ hasText: record });
+      assert.equal(await row.getByRole("cell", { name: status, exact: true }).count(), 1);
+    }
+    const published = records.getByRole("row").filter({ hasText: "news.completed.regional_update_3" });
+    const opener = published.getByRole("button", { name: "View details", exact: true });
+    await opener.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
+    const publication = drawer.locator("dt").filter({ hasText: /^Publication status$/ }).locator("..");
+    await publication.getByText("Published", { exact: true }).waitFor();
+    for (const label of ["Headline and story text", "Player delivery, acknowledgements and decisions"]) {
+      const entry = drawer.locator("dt").filter({ hasText: label }).locator("..");
+      assert.equal(await entry.locator("dd").textContent(), "Unavailable in this view");
+    }
+    const delivery = drawer.locator("dt").filter({ hasText: "Player delivery, acknowledgements and decisions" }).locator("..");
+    assert.equal(await delivery.evaluate((node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      const body = node.closest(".admin-dialog__body").getBoundingClientRect();
+      return top >= body.top && bottom <= body.bottom;
+    }), true);
+    assert.equal(await drawer.getByRole("button", { name: "Recover failed publication" }).count(), 0);
+    await assertNoHorizontalOverflow(page, "published news detail");
+    await assertNoPrivateIds(page, "published news detail");
+    const screenshot = `news-publication-status-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, screenshot), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await opener.evaluate((control) => control === document.activeElement), true);
+    assert.deepEqual(runtime.mutationCalls, []);
+    assert.deepEqual(runtime.browserErrors, []);
+    return { viewport, publication: "Published", deliveryAndDecisionDetails: "unavailable", writes: 0, screenshot };
+  } finally {
+    await runtime.context.close();
+  }
+}
+
 async function compactRecoveryScenario(browser, fixture, viewport) {
   for (const lifecycle of ["all", "failed"]) {
     const { page, context, mutationCalls, browserErrors } = await createRuntime(browser, fixture, "compact-recovery", viewport);
@@ -382,7 +429,7 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
       assert.equal(mutationCalls[0].effectId, FAILED_EFFECT_ID);
       assert.equal(mutationCalls[0].body.reason, reviewedReason);
       assert.equal(mutationCalls[0].headers.authorization, undefined);
-      if (lifecycle === "all") assert.match(await failedRow.innerText(), /upcoming/i, label);
+      if (lifecycle === "all") assert.match(await failedRow.innerText(), /Queued for publication/, label);
       else assert.equal(await failedRow.count(), 0, label);
       await assertNoHorizontalOverflow(page, label);
       await assertNoPrivateIds(page, label);
@@ -577,6 +624,7 @@ const fixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 const checks = [];
 const classSwitches = [];
+const publicationEvidence = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -585,6 +633,8 @@ try {
   await filtersAndRecoveryScenario(browser, fixture);
   checks.push("filters-detail-recovery");
   for (const viewport of RECOVERY_VIEWPORTS) {
+    publicationEvidence.push(await publicationEvidenceScenario(browser, fixture, viewport));
+    checks.push(`publication-distinct-from-delivery-and-decision-${viewport.width}x${viewport.height}`);
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
   }
@@ -611,6 +661,7 @@ const result = {
   viewports: VIEWPORTS,
   recoveryViewports: RECOVERY_VIEWPORTS,
   classSwitches,
+  publicationEvidence,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,

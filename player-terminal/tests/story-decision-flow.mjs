@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizeWritePayload } from "../src/api/payload-normalizer.js";
 import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
+import { confirmsStoryDecision, readRecordedStoryDecision, storyDecisionRejection } from "../src/features/contracts/story-decision-result.js";
 import { resolveContractInteraction } from "../src/features/contracts/contract-interaction-v2.js";
 import { renderContractsPage } from "../src/pages/contracts-page.js";
 import { previewData } from "../src/data/preview-data.js";
@@ -94,6 +95,35 @@ const model = normalizePlayerContracts(response, { now: Date.parse("2026-08-17T0
 const item = model.items[0];
 assert.equal(item.status, "Submitted");
 assert.deepEqual(item.submission.storyDecision, { optionKey: "multilateral", rationale });
+const currentResponse = normalized.evidencePayload.storyDecision;
+const recordedAt = response.progress[0].submittedAt;
+const freshModel = (updates) => normalizePlayerContracts({
+  ...response, progress: [{ ...response.progress[0], ...updates }],
+}, { now: Date.parse("2026-08-17T02:00:00.000Z") });
+assert.equal(item.submission.recordedAt, recordedAt);
+assert.equal(confirmsStoryDecision({ ok: true, progress: response.progress[0] }, CONTRACT_KEY, currentResponse), true);
+for (const progress of [
+  {},
+  { ...response.progress[0], contractKey: "another-contract" },
+  { ...response.progress[0], submittedAt: "not-an-instant" },
+  { ...response.progress[0], status: "accepted" },
+  { ...response.progress[0], evidencePayload: { storyDecision: { ...currentResponse, rationale: "Another explanation" } } },
+]) {
+  assert.equal(confirmsStoryDecision({ ok: true, progress }, CONTRACT_KEY, currentResponse), false);
+}
+const initial = { contractId: CONTRACT_KEY, response: currentResponse, revision: false };
+const revision = { ...initial, previousRecordedAt: recordedAt, revision: true };
+assert.equal(readRecordedStoryDecision(model, initial), "confirmed");
+assert.equal(readRecordedStoryDecision(model, revision), "", "An old record with the same wording is not revision confirmation.");
+assert.equal(readRecordedStoryDecision(model, { ...revision, previousRecordedAt: null }), "");
+assert.equal(readRecordedStoryDecision(freshModel({ submittedAt: "2026-08-17T01:00:01.000Z" }), revision), "confirmed");
+assert.equal(readRecordedStoryDecision(freshModel({
+  submittedAt: "2026-08-17T01:00:01.000Z",
+  evidencePayload: { storyDecision: { optionKey: "multilateral", rationale: "This authoritatively recorded explanation is different." } },
+}), revision), "different");
+assert.match(storyDecisionRejection({ status: 409, code: "contract_progress_locked" }), /no longer be changed/);
+assert.equal(storyDecisionRejection({ status: 504, code: "contract_progress_locked" }), "");
+assert.equal(storyDecisionRejection({ status: 400, code: "unrecognized_error" }), "");
 assert.ok(!JSON.stringify(item).includes(GAME_SESSION_ID));
 assert.ok(!JSON.stringify(item).includes(INTERNAL_CONTRACT_ID));
 assert.ok(!JSON.stringify(item).includes(PLAYER_ID));
@@ -108,4 +138,4 @@ assert.ok(!html.includes(GAME_SESSION_ID));
 assert.ok(!html.includes(INTERNAL_CONTRACT_ID));
 assert.ok(!html.includes(PLAYER_ID));
 
-console.log("Story decision flow passed: semantic choice, rationale, backend payload, committed read model, and UUID privacy are valid.");
+console.log("Story decision flow passed: semantic choice, rationale, backend payload, confirmed and unconfirmed recovery, revision chronology, and UUID privacy are valid.");

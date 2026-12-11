@@ -18,7 +18,7 @@ test("News & Events public module retains only the original route export", async
 });
 
 test("News & Events retained function digests and UUID text guard", () => {
-  // Record deliberate changes to checkpoint visibility and compact detail recovery.
+  // Record deliberate changes to checkpoint visibility, compact recovery and publication wording.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-news-events-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/news-events", actual = {}; let combined = "";
   for (const file of readdirSync(directory).filter((name) => /^NewsEvents(?:Route|Timeline|Detail|Panels|ViewHelpers)\.js$/.test(name))) {
@@ -187,7 +187,11 @@ test("News & Events event and publication detail preserve opener and close clean
   assert.equal(h.drawers[0].options.content.children[1].children[5].children[1].textContent, "가상 물류 소식");
   assert.equal(recovery(h), undefined); h.drawers[0].close(); assert.equal(h.drawers[0].destroyed, 1);
   await detail(h, 1).dispatch("click"); assert.equal(h.drawers[1].options.title, "News publication detail");
-  assert.match(h.drawers[1].options.content.children[1].children[1].children[1].textContent, /does not expose the rendered headline/);
+  const pairs = Object.fromEntries(h.drawers[1].options.content.children[1].children.map((pair) =>
+    pair.children.map((node) => node.textContent)));
+  assert.equal(pairs["Headline and story text"], "Unavailable in this view");
+  assert.equal(pairs["Publication status"], "Published");
+  assert.equal(pairs["Player delivery, acknowledgements and decisions"], "Unavailable in this view");
   assert.equal(recovery(h), undefined);
 });
 
@@ -199,7 +203,8 @@ test("News & Events private UUID-bearing text is suppressed in display and detai
   assert.equal(h.tables[0].cells[3][1].children[1].textContent, "No additional detail exposed");
   await detail(h).dispatch("click");
   assert.equal(h.drawers[0].options.description, "News publication");
-  assert.equal(h.drawers[0].options.content.children[1].children[0].children[1].textContent, "Not available");
+  const definition = h.drawers[0].options.content.children[1].children.find((pair) => pair.children[0].textContent === "Definition");
+  assert.equal(definition.children[1].textContent, "Not available");
 });
 
 test("News & Events recovery validates reason before controller action", async () => {

@@ -98,67 +98,83 @@ const storyKey = "contract.meridian.compare-financing-governance.v1";
 const bilingualCopy = "공동 의사 결정과 검토 자료 GovernanceEvidenceReferenceForMultilateralClassroomDecisions".repeat(6);
 const rationale = "공동 의사 결정이 적합합니다. Shared oversight gives the classroom a documented correction path.";
 
+const evidencePayload = { storyDecision: { optionKey: "multilateral", rationale } };
+const savedProgress = { contractKey: storyKey, status: "submitted", submittedAt: "2026-12-10T00:00:00.000Z", evidencePayload };
+
+async function mountStoryFixture(page, baseURL, options = {}) {
+  const contract = { contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
+    status: "active", requirementsPayload: { items: [{ label: bilingualCopy }] } };
+  const state = { contracts: [contract], record: { contractKey: storyKey, status: "accepted" }, reads: 0, writes: [] };
+  const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
+  const gameSession = { name: "Contract fixture", status: "active" };
+  const expiresAt = "2099-08-28T03:00:00.000Z";
+  const csrfToken = "C".repeat(43);
+
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.context().addCookies([{
+    name: "econovaria_player_session", value: "v1.contracts-fixture.http-only-envelope", url: baseURL, httpOnly: true, sameSite: "Strict",
+  }]);
+  await page.addInitScript(session => {
+    sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
+  }, { authenticated: true, csrfToken, player, gameSession, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt });
+  const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+  await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
+  await page.route("**/runtime-config.env.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
+      environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL,
+      supabasePublishableKey: "sb_publishable_player_contracts_fixture",
+    })};`,
+  }));
+  await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.split("/proxy")[1];
+    const respond = json => route.fulfill({ json });
+    if (path === "/players/me") return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [] });
+    if (path === "/players/me/capabilities") return respond({
+      ok: true, schemaVersion: 1, manifestVersion: "contract-review-fixture", service: "classroom-api",
+      capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractSubmit: true } },
+      endpoints: [
+        { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
+        { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
+        { key: "contracts", operations: [{ method: "GET", pathTemplate: "/players/me/contracts" }] },
+        { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: "/players/me/contracts/:contractKey/submit" }] },
+      ],
+    });
+    if (path === "/players/me/game/dashboard") return respond({ gameSession, me: player, public: {} });
+    if (path === "/players/me/contracts" && request.method() === "GET") {
+      state.reads += 1;
+      if (state.holdRead) await state.holdRead;
+      if (state.readError) return route.fulfill({ status: 503, json: { error: { code: "read_unavailable" } } });
+      return respond({
+        ok: true,
+        contracts: state.contracts,
+        progress: [state.record, ...(state.extraProgress || [])],
+      });
+    }
+    if (path === `/players/me/contracts/${storyKey}/submit` && request.method() === "POST") {
+      expect((await request.allHeaders())["x-econovaria-csrf-token"]).toBe(csrfToken);
+      state.writes.push(request.postDataJSON());
+      const reply = await options.submit?.(state);
+      if (reply) return route.fulfill(reply);
+      state.record = savedProgress;
+      return respond({
+        ok: true, progress: savedProgress,
+        storyRoleplay: { characterName: "Mera Dalen · 메라 달렌", dialogue: bilingualCopy },
+      });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto("/?api=1#contracts");
+  return state;
+}
+
 for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }, { width: 1440, height: 900 }]) {
   test(`mounted Contracts keeps the Story response readable and returns focus at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
     const mobile = testInfo.project.name.includes("mobile");
     test.skip(mobile !== (viewport.width === 320), "Use touch at 320px and keyboard on desktop");
     await page.setViewportSize(viewport);
-    const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
-    const gameSession = { name: "Contract fixture", status: "active" };
-    const expiresAt = "2099-08-28T03:00:00.000Z";
-    const csrfToken = "C".repeat(43);
-    const evidencePayload = { storyDecision: { optionKey: "multilateral", rationale } };
-    let committed = false;
-    const writes = [];
-    await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
-    await page.context().addCookies([{
-      name: "econovaria_player_session", value: "v1.contracts-fixture.http-only-envelope", url: baseURL, httpOnly: true, sameSite: "Strict",
-    }]);
-    await page.addInitScript(session => {
-      sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
-    }, { authenticated: true, csrfToken, player, gameSession, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt });
-    const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
-    await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
-    await page.route("**/runtime-config.env.js", route => route.fulfill({
-      contentType: "application/javascript",
-      body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
-        environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL,
-        supabasePublishableKey: "sb_publishable_player_contracts_fixture",
-      })};`,
-    }));
-    await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname.split("/proxy")[1];
-      const respond = json => route.fulfill({ json });
-      if (path === "/players/me") return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [] });
-      if (path === "/players/me/capabilities") return respond({
-        ok: true, schemaVersion: 1, manifestVersion: "contract-review-fixture", service: "classroom-api",
-        capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractSubmit: true } },
-        endpoints: [
-          { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
-          { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
-          { key: "contracts", operations: [{ method: "GET", pathTemplate: "/players/me/contracts" }] },
-          { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: "/players/me/contracts/:contractKey/submit" }] },
-        ],
-      });
-      if (path === "/players/me/game/dashboard") return respond({ gameSession, me: player, public: {} });
-      if (path === "/players/me/contracts" && request.method() === "GET") return respond({
-        ok: true,
-        contracts: [{ contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
-          status: "active", requirementsPayload: { items: [{ label: bilingualCopy }] } }],
-        progress: [{ contractKey: storyKey, status: committed ? "submitted" : "accepted",
-          submittedAt: committed ? "2026-12-10T00:00:00.000Z" : null, evidencePayload: committed ? evidencePayload : {} }],
-      });
-      if (path === `/players/me/contracts/${storyKey}/submit` && request.method() === "POST") {
-        expect((await request.allHeaders())["x-econovaria-csrf-token"]).toBe(csrfToken);
-        writes.push(request.postDataJSON());
-        committed = true;
-        return respond({ ok: true, storyRoleplay: { characterName: "Mera Dalen · 메라 달렌", dialogue: bilingualCopy } });
-      }
-      return route.fulfill({ status: 404, json: {} });
-    });
-
-    await page.goto("/?api=1#contracts");
+    const { writes } = await mountStoryFixture(page, baseURL);
     const detail = page.locator(".player-terminal-contract-detail");
     const option = detail.getByRole("radio", { name: /Multilateral governance/ });
     await expect(option).toBeVisible();
@@ -170,7 +186,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
       await page.keyboard.press("Space");
     }
     await detail.getByRole("textbox", { name: "Your explanation" }).fill(rationale);
-    const action = detail.getByRole("button", { name: "Commit decision" });
+    const action = detail.getByRole("button", { name: "Save choice" });
     if (mobile) await action.tap();
     else {
       await action.focus();
@@ -182,6 +198,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
     const close = dialog.getByRole("button", { name: "Close" });
     const continueButton = dialog.getByRole("button", { name: "Continue" });
     await expect(close).toBeFocused();
+    await expect(response).toContainText("Your choice was saved.");
     await expect(response).toContainText(bilingualCopy);
     expect(await response.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     await page.keyboard.press("Tab");
@@ -201,3 +218,132 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
     expect(writes).toEqual([{ evidencePayload }]);
   });
 }
+
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+  test(`mounted Story choice can be checked without another write at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
+    await page.setViewportSize(viewport);
+    const state = await mountStoryFixture(page, baseURL, {
+      submit: ({ writes }) => ({
+        status: writes.length === 1 ? 400 : 504,
+        json: { requestId: "story-synthetic-89", error: { code: "invalid_player_contract_submit_request", message: "internal handler text" } },
+      }),
+    });
+    const detail = page.locator(".player-terminal-contract-detail");
+    await page.locator('[data-player-contract-tab="Active"]').click();
+    await detail.getByRole("radio", { name: /Multilateral governance/ }).check();
+    const explanation = detail.getByRole("textbox", { name: "Your explanation" });
+    await explanation.fill(rationale);
+    const action = detail.getByRole("button", { name: "Save choice" });
+    const status = detail.getByRole("status");
+    const check = detail.getByRole("button", { name: "Check saved response" });
+    await action.click();
+    await expect(status).toHaveText("Your response wasn’t accepted. Choose an answer and check that your explanation is 20–4,000 characters.");
+    await expect(status).toBeFocused();
+    await expect(action).toBeEnabled();
+    await expect(explanation).toHaveValue(rationale);
+    await expect(check).toBeHidden();
+    await page.evaluate(() => window.Econovaria.playerTerminal.requestRender());
+    await expect(explanation).toHaveValue(rationale);
+    await expect(action).toBeEnabled();
+
+    await action.click();
+    await expect(status).toHaveText("We couldn’t confirm your response. Check what was saved in Contracts.");
+    await expect(check).toBeFocused();
+    await expect(action).toBeDisabled();
+    await expect(explanation).toHaveJSProperty("readOnly", true);
+    await expect(explanation).toHaveValue(rationale);
+    await expect(page.getByText(/INVALID_PLAYER_CONTRACT_SUBMIT_REQUEST/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Refresh and check result" })).toHaveCount(0);
+    await expect(detail).not.toContainText("internal handler text");
+    const viewportAction = await check.boundingBox();
+    expect(viewportAction.height).toBeGreaterThanOrEqual(44);
+    expect(viewportAction.y).toBeGreaterThan(0);
+    expect(viewportAction.y + viewportAction.height).toBeLessThanOrEqual(viewport.height);
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toHaveCount(0);
+    expect(await detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath("unconfirmed-story-choice.png") });
+
+    const reads = state.reads;
+    state.readError = true;
+    await check.click();
+    await expect(status).toHaveText("We couldn’t load your saved response. You can check again.");
+    expect(state.reads).toBeGreaterThan(reads);
+    state.readError = false;
+    await check.click();
+    await expect(status).toHaveText("Contracts hasn’t confirmed this response yet. You can check again.");
+    await expect(check).toBeFocused();
+    await expect(action).toBeDisabled();
+    state.record = savedProgress;
+    await check.click();
+    await expect(page.getByText("Your choice was saved.", { exact: true })).toBeVisible();
+    const submitted = page.locator('[data-player-contract-tab="Submitted"]');
+    await expect(submitted).toBeFocused();
+    await submitted.click();
+    await expect(detail).toContainText(rationale);
+    expect(state.writes).toEqual([{ evidencePayload }, { evidencePayload }]);
+  });
+
+  test(`mounted Story choice keeps confirmed success when Contracts cannot refresh at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
+    await page.setViewportSize(viewport);
+    const state = await mountStoryFixture(page, baseURL, {
+      submit: fixture => {
+        fixture.record = savedProgress;
+        fixture.readError = true;
+        return { json: { ok: true, progress: savedProgress } };
+      },
+    });
+    const detail = page.locator(".player-terminal-contract-detail");
+    await page.locator('[data-player-contract-tab="Active"]').click();
+    await detail.getByRole("radio", { name: /Multilateral governance/ }).check();
+    await detail.getByRole("textbox", { name: "Your explanation" }).fill(rationale);
+    await detail.getByRole("button", { name: "Save choice" }).click();
+    const dialog = page.getByRole("dialog", { name: "Story conversation" });
+    await expect(dialog).toContainText("Your choice was saved.");
+    await expect(dialog).toContainText("Contracts could not refresh yet.");
+    await page.screenshot({ path: testInfo.outputPath("confirmed-story-choice-refresh-failed.png") });
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    const check = page.getByRole("button", { name: "Check saved response" });
+    await expect(check).toBeFocused();
+    await expect(page.getByRole("button", { name: "Save choice" })).toBeDisabled();
+    let releaseRead;
+    state.holdRead = new Promise(resolve => { releaseRead = resolve; });
+    await check.press("Enter");
+    state.readError = false;
+    releaseRead();
+    await expect(page.locator('[data-player-contract-tab="Submitted"]')).toBeFocused();
+    expect(state.writes).toEqual([{ evidencePayload }]);
+  });
+}
+
+
+test("a delayed saved Story response does not open over a different Contract", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "Exercise this ordering once over the installed cookie BFF");
+  await page.setViewportSize({ width: 1024, height: 540 });
+  let finishWrite;
+  const hold = new Promise(resolve => { finishWrite = resolve; });
+  const state = await mountStoryFixture(page, baseURL, {
+    submit: async () => {
+      await hold;
+      return { json: { ok: true, progress: savedProgress } };
+    },
+  });
+  const detail = page.locator(".player-terminal-contract-detail");
+  await detail.getByRole("radio", { name: /Multilateral governance/ }).check();
+  await detail.getByRole("textbox", { name: "Your explanation" }).fill(rationale);
+  await detail.getByRole("button", { name: "Save choice" }).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  const alternate = { contractKey: "alternate-class-contract", title: "Alternate classroom Contract", status: "active" };
+  state.contracts = [alternate];
+  state.extraProgress = [{ contractKey: alternate.contractKey, status: "accepted" }];
+  await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["contracts"]));
+  await expect(detail).toContainText(alternate.title);
+  const reads = state.reads;
+  finishWrite();
+  await expect.poll(() => state.reads).toBeGreaterThan(reads);
+  await expect(detail).toContainText(alternate.title);
+  await expect(page.getByRole("dialog", { name: "Story conversation" })).toHaveCount(0);
+  expect(state.writes).toEqual([{ evidencePayload }]);
+});

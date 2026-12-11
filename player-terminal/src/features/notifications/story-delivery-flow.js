@@ -8,6 +8,8 @@ const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
 const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]:not(.player-story-cutscene-modal)';
+const RESPONSE_UNCONFIRMED = "We couldn’t confirm your response. Check its status before continuing.";
+const ACTION_TIMES = Object.freeze({ seen: "seenAt", dismissed: "dismissedAt", acknowledged: "acknowledgedAt" });
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -69,18 +71,32 @@ export function normalizeStoryDeliveryList(body) {
   return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, 10));
 }
 
-function normalizeCommittedState(body, expectedDeliveryId, expectedAction) {
+function normalizeCommittedState(body, target, expectedAction) {
   const delivery = body?.delivery;
   const action = text(body?.action, 32).toLowerCase();
   const deliveryId = text(delivery?.deliveryId, 64).toLowerCase();
-  if (!ACTIONS.has(action) || action !== expectedAction || deliveryId !== expectedDeliveryId) {
+  if (body?.ok !== true || action !== expectedAction || deliveryId !== target.deliveryId
+    || delivery.notificationId !== target.notificationId) {
     throw new TypeError("Story delivery state response is invalid.");
   }
-  return Object.freeze({
+  const state = {
     seenAt: optionalIso(delivery.seenAt),
     dismissedAt: optionalIso(delivery.dismissedAt),
     acknowledgedAt: optionalIso(delivery.acknowledgedAt),
-  });
+  };
+  if (!state[ACTION_TIMES[action]] || (state.dismissedAt && state.acknowledgedAt)) {
+    throw new TypeError("Story delivery response does not confirm the requested action.");
+  }
+  return Object.freeze(state);
+}
+
+function recordedResponse(items, target) {
+  const matches = items.filter((item) => item?.deliveryId === target.deliveryId && item.notificationId === target.notificationId);
+  if (matches.length !== 1) return "";
+  const acknowledged = Boolean(optionalIso(matches[0].acknowledgedAt));
+  const dismissed = Boolean(optionalIso(matches[0].dismissedAt));
+  if (acknowledged === dismissed) return "";
+  return acknowledged ? "acknowledged" : "dismissed";
 }
 
 function invalidSessionDetail(error) {
@@ -119,6 +135,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   let version = 0;
   let opener = null;
   let pendingDismissal = false;
+  let unconfirmed = null;
   let overlayObserver = null;
 
   function enabled() {
@@ -146,6 +163,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     loadingList = false;
     transitioning = false;
     pendingDismissal = false;
+    unconfirmed = null;
     stopWatchingOverlays();
     closeOwnedModal();
   }
@@ -171,12 +189,13 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     }
     if (rememberOpener && !opener) {
       const candidate = runtime.document?.activeElement;
-      opener = candidate instanceof HTMLElement && !candidate.closest?.(".player-terminal-modal")
+      opener = candidate instanceof HTMLElement && candidate !== runtime.document?.body
+        && !candidate.closest?.(".player-terminal-modal")
         ? candidate
         : mount.querySelector?.("#player-main-content");
     }
     terminal.openModal(
-      { type: "storyCutscene", delivery: current, error, processing },
+      { type: "storyCutscene", delivery: current, error, processing, checkResponse: Boolean(unconfirmed) },
       rememberOpener ? opener : null,
     );
   }
@@ -223,6 +242,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
 
   function removeCurrentAndContinue(message = "") {
     pendingDismissal = false;
+    unconfirmed = null;
     queue.shift();
     current = null;
     closeOwnedModal();
@@ -240,49 +260,85 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     await load({ force: true });
   }
 
+  function ownsResponse(target, transitionVersion) {
+    const state = terminal.getState();
+    return !destroyed && transitionVersion === version && state.modal?.type === "storyCutscene"
+      && state.modal.delivery?.deliveryId === target.deliveryId && sessionKey === cookieBoundSessionKey(config, state);
+  }
+
+  async function checkResponseStatus() {
+    if (!unconfirmed || transitioning) return;
+    const { target, transitionVersion } = unconfirmed;
+    if (!ownsResponse(target, transitionVersion)) return;
+    transitioning = true;
+    renderCurrent({ processing: true });
+    let resolved = "";
+    try {
+      api.setSession?.(config);
+      if (terminal.getState().data?.capabilities?.endpointKeys?.notifications === true) {
+        const body = await api.request("notificationsPage", { payload: { status: "all", limit: 50 }, force: true });
+        resolved = recordedResponse(body.items.filter((item) => item?.notificationType === "story_cutscene"), target);
+      } else {
+        const body = await api.request("storyDeliveries", { force: true });
+        resolved = recordedResponse(normalizeStoryDeliveryList(body), target);
+      }
+    } catch (error) {
+      if (!ownsResponse(target, transitionVersion) || dispatchInvalidSession(error)) return;
+    }
+    if (!ownsResponse(target, transitionVersion)) return;
+    transitioning = false;
+    // A bounded page can omit this delivery. Only a matched timestamp resolves the response.
+    if (!resolved) {
+      renderCurrent({ error: RESPONSE_UNCONFIRMED });
+      return;
+    }
+    const message = resolved === "acknowledged" ? "This briefing was acknowledged." : "This briefing was dismissed.";
+    removeCurrentAndContinue(message);
+  }
+
   async function updateState(action, { keepOpen = false } = {}) {
-    if (!ACTIONS.has(action) || !current || loadingList || transitioning || destroyed) return;
+    if (!ACTIONS.has(action) || !current || loadingList || transitioning || unconfirmed || destroyed) return;
     const target = current;
     const transitionVersion = version;
     transitioning = true;
     renderCurrent({ processing: true });
 
-    let operation;
+    let committed;
     try {
       api.setSession?.(config);
-      operation = await api.execute("storyDeliveryState", { action }, { deliveryId: target.deliveryId });
+      const operation = await api.execute("storyDeliveryState", { action }, { deliveryId: target.deliveryId });
+      committed = normalizeCommittedState(operation?.result, target, action);
     } catch (error) {
-      if (destroyed || transitionVersion !== version) return;
+      if (!ownsResponse(target, transitionVersion)) return;
       transitioning = false;
       pendingDismissal = false;
       if (dispatchInvalidSession(error)) return;
       const code = errorCode(error);
-      if (Number(error?.status) === 404 || code === "player_story_delivery_not_found") {
+      const status = Number(error?.status);
+      if (code === "player_story_delivery_not_found") {
         removeCurrentAndContinue("That story briefing is no longer available.");
         return;
       }
-      if (Number(error?.status) === 409 || code === "player_story_delivery_conflict") {
-        await reconcileConflict();
+      if (keepOpen) {
+        if (status === 409) await reconcileConflict();
+        else renderCurrent({ error: "We couldn’t confirm that this briefing was marked as seen." });
         return;
       }
-      renderCurrent({
-        error: keepOpen
-          ? "This briefing remains open, but its seen status could not be synchronized."
-          : "The story response could not be saved. Try again.",
-      });
+      if (action === "dismissed" && code === "player_story_delivery_acknowledgement_required") {
+        queue[0] = Object.freeze({ ...target, requiresAcknowledgement: true });
+        renderCurrent({ error: "Acknowledge this briefing before continuing." });
+      } else if (status >= 400 && status < 500 && status !== 408 && status !== 409) {
+        renderCurrent({ error: status === 403
+          ? "You don’t have permission to respond to this briefing."
+          : "Your response wasn’t accepted." });
+      } else {
+        unconfirmed = { target, transitionVersion };
+        await checkResponseStatus();
+      }
       return;
     }
 
-    if (destroyed || transitionVersion !== version) return;
-    let committed;
-    try {
-      committed = normalizeCommittedState(operation?.result, target.deliveryId, action);
-    } catch {
-      transitioning = false;
-      await reconcileConflict();
-      return;
-    }
-
+    if (!ownsResponse(target, transitionVersion)) return;
     transitioning = false;
     if (action === "seen" && keepOpen) {
       current = Object.freeze({ ...target, ...committed });
@@ -298,6 +354,11 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   }
 
   function handleClick(event) {
+    if (event.target.closest?.("[data-player-story-check-response]")) {
+      event.preventDefault();
+      void checkResponseStatus();
+      return;
+    }
     const button = event.target.closest?.("[data-player-story-action]");
     if (!button) return;
     event.preventDefault();
@@ -305,8 +366,9 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   }
 
   function handleCloseRequest(event) {
-    if (!current || event.detail?.deliveryId !== current.deliveryId) return;
+    if (!current || unconfirmed || event.detail?.deliveryId !== current.deliveryId) return;
     if (current.requiresAcknowledgement) {
+      if (transitioning) return;
       renderCurrent({
         error: "Acknowledge this briefing before continuing.",
         processing: transitioning,

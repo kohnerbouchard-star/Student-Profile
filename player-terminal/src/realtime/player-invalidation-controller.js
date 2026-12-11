@@ -17,7 +17,7 @@ export function normalizePlayerInvalidationEvent(detail, currentGameSessionId = 
   const body = detail && typeof detail === "object" && !Array.isArray(detail) ? detail : {};
   const targetGameSessionId = String(body.gameSessionId || "").trim();
   const activeGameSessionId = String(currentGameSessionId || "").trim();
-  if (targetGameSessionId && activeGameSessionId && targetGameSessionId !== activeGameSessionId) return [];
+  if (targetGameSessionId && targetGameSessionId !== activeGameSessionId) return [];
   const requested = Array.isArray(body.resources) ? body.resources : body.resource ? [body.resource] : [];
   return validInvalidationResources(requested).slice(0, 20);
 }

@@ -28,14 +28,22 @@ export function number(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : "0";
 }
 
-export function statusBadge(value) {
+export function publicationStatusLabel(status) {
+  if (status === "pending") return "Queued for publication";
+  if (status === "processing") return "Publishing";
+  if (status === "completed") return "Published";
+  if (status === "failed") return "Publication attempt failed";
+  return "Publication status unavailable";
+}
+
+export function statusBadge(value, label) {
   const status = ["active", "upcoming", "past", "failed", "paused"].includes(String(value))
     ? String(value)
     : "unknown";
   return createElement("span", {
     className: "admin-news-events__status",
     dataset: { status },
-    text: titleCase(status),
+    text: label || titleCase(status),
   });
 }
 

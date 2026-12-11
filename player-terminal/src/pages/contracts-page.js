@@ -70,18 +70,23 @@ function renderStoryDecisionSubmission(contract, revision = false) {
   const rationalePrompt = committedOption?.rationalePrompt || "Explain your reasoning.";
   const rationale = committed?.rationale || "";
   const modeCopy = hasCommittedOption
-    ? `<p class="player-terminal-story-decision-lock-note">Your original Story choice is already committed. The reviewer can request a stronger explanation, but this revision cannot rewrite the decision or award relationship trust again.</p>`
+    ? `<p class="player-terminal-story-decision-lock-note">Your Story choice stays the same. The reviewer asked for a new explanation.</p>`
     : "";
 
   return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit player-terminal-story-decision" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}">
     <div class="player-terminal-v2-panel player-terminal-contract-response-intro"><small>${escapeHtml(interaction.sceneTitle || "STORY CONVERSATION")}</small><h4>${escapeHtml(interaction.speakerRole || "Your contact")}</h4><p>${escapeHtml(interaction.question || "Choose how you want to respond.")}</p>${modeCopy}</div>
-    <fieldset class="player-terminal-story-decision-options"><legend>${hasCommittedOption ? "Your committed answer" : "How do you answer?"}</legend>${optionMarkup}</fieldset>
+    <fieldset class="player-terminal-story-decision-options"><legend>${hasCommittedOption ? "Your saved choice" : "How do you answer?"}</legend>${optionMarkup}</fieldset>
     <section class="player-terminal-v2-panel player-terminal-story-decision-followup" data-story-decision-followup ${hasCommittedOption ? "" : "hidden"}>
       <small>${escapeHtml(interaction.speakerRole || "Your contact")}</small><p data-story-decision-reaction>${escapeHtml(reaction)}</p><p><strong data-story-decision-rationale-prompt>${escapeHtml(rationalePrompt)}</strong></p>
       <label>YOUR EXPLANATION<textarea name="storyRationale" rows="5" minlength="20" maxlength="4000" ${hasCommittedOption ? "required" : "disabled"} placeholder="${escapeHtml(rationalePrompt)}">${escapeHtml(rationale)}</textarea></label>
     </section>
     <input type="hidden" name="contractId" value="${escapeHtml(contract.id)}" />
-    <div class="player-terminal-contract-submit-footer"><span>${icon("shield")} ${hasCommittedOption ? "Only your explanation can be revised; the Story choice and its trust consequence remain locked." : "Your selected answer drives Story mechanics. Your explanation is required and is kept with the decision."}</span><button class="player-terminal-primary-button" type="submit">${icon("send")} ${hasCommittedOption ? "Resubmit explanation" : "Commit decision"}</button></div>
+    <div class="player-terminal-contract-submit-footer"><span>${icon("shield")} ${hasCommittedOption ? "Your original outcome and trust stay the same." : "Your choice is final once saved. Your explanation is sent for review."}</span><button class="player-terminal-primary-button" type="submit">${icon("send")} ${hasCommittedOption ? "Send revised explanation" : "Save choice"}</button></div>
+    <div class="player-terminal-contract-section" data-player-story-decision-feedback hidden>
+      <p role="status" tabindex="-1" data-player-story-decision-message></p>
+      <button class="player-terminal-secondary-button" type="button" data-player-story-decision-check hidden>Check saved response</button>
+      <details hidden><summary>Support details</summary><p data-player-story-decision-reference></p></details>
+    </div>
   </form>`;
 }
 

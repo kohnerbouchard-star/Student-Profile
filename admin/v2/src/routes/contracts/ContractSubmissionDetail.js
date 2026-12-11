@@ -17,7 +17,7 @@ export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, con
     if (progress.canReview) {
       actions.append(
         contractButton({ label: "Approve", icon: "success", quiet: true, action: "approve", onClick: (event) => onReview(progress, "approve", event.currentTarget) }),
-        contractButton({ label: "Revision", icon: "refresh", quiet: true, action: "request-revision", onClick: (event) => onReview(progress, "request_revision", event.currentTarget) }),
+        contractButton({ label: progress.storyReasoning ? "Request revised explanation" : "Revision", icon: "refresh", quiet: true, action: "request-revision", onClick: (event) => onReview(progress, "request_revision", event.currentTarget) }),
         contractButton({ label: "Reject", icon: "warning", quiet: true, tone: "danger", action: "reject", onClick: (event) => onReview(progress, "reject", event.currentTarget) }),
       );
     } else if (progress.canIssueReward) {
@@ -34,7 +34,14 @@ export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, con
     columns: [
       { key: "playerName", label: "Participant", rowHeader: true, render: (_value, progress) => participantIdentity(progress) },
       { key: "status", label: "Status", render: (value) => statusBadge(value) },
-      { key: "evidence", label: "Evidence", sortable: false, render: (value, progress) => createElement("div", { className: "admin-contracts-detail__evidence", children: [createElement("span", { text: value }), progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null] }) },
+      { key: "evidence", label: "Evidence", sortable: false, render: (value, progress) => createElement("div", {
+        className: "admin-contracts-detail__evidence", children: [
+          progress.storyReasoning ? createElement("strong", { text: "Submitted reasoning" }) : null,
+          createElement("span", { text: value }),
+          progress.storyReasoning ? createElement("small", { text: "Choice details and Story outcome are unavailable here." }) : null,
+          progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null,
+        ],
+      }) },
       { key: "submittedAt", label: "Submitted", sortValue: (value) => Date.parse(value || "") || 0, render: (value) => displayDate(value) },
       { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, progress) => participantActions(progress) },
     ],
