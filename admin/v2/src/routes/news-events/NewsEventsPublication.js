@@ -14,7 +14,8 @@ function publicationContent(publication) {
         })],
       }),
       createElement("p", {
-        text: playerAvailable ? "Available in Player News when checked." : "Unavailable in Player News when checked.",
+        text: playerAvailable ? "Included in the active Player News feed when checked."
+          : "Outside the active Player News feed when checked.",
       }),
       createElement("p", {
         className: "admin-news-events__bulletin-body",
@@ -65,7 +66,7 @@ export function createPublicationSection(readPublication) {
       }
       status.dataset.state = hasPublication ? "stale" : "failed";
       status.textContent = hasPublication
-        ? "Couldn’t refresh the bulletin. Showing the last checked content and Player News availability."
+        ? "Couldn’t refresh the bulletin. Showing the last checked content and feed status."
         : error?.userMessage || "Couldn’t load the stored bulletin.";
       check.textContent = "Retry publication read";
     } finally {

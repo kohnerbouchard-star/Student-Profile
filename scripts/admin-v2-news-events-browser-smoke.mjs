@@ -411,6 +411,11 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
     const publication = drawer.locator("dt").filter({ hasText: /^Publication status$/ }).locator("..");
     await publication.getByText("Published", { exact: true }).waitFor();
+    assert.equal(await drawer.locator(".admin-dialog__description").isVisible(), false);
+    const reference = drawer.locator("details").filter({ hasText: "Reference details" });
+    const definition = reference.getByText("news.completed.regional_update_3", { exact: true });
+    assert.equal(await reference.evaluate((details) => details.open), false);
+    await definition.waitFor({ state: "hidden" });
     const delivery = drawer.locator("dt").filter({ hasText: "Player delivery, acknowledgements and decisions" }).locator("..");
     assert.equal(await delivery.locator("dd").textContent(), "Unavailable in this view");
     assert.equal(await delivery.evaluate((node) => {
@@ -427,7 +432,7 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     assert.equal(await bulletin.locator("time").getAttribute("datetime"), POSTED_AT);
     assert.equal(await bulletin.locator("time").textContent(), "2026-08-07 02:40:30.654321 UTC");
     assert.equal(await bulletin.locator(".admin-news-events__bulletin-body").textContent(), BULLETIN_EXPLANATION);
-    await bulletin.getByText("Available in Player News when checked.", { exact: true }).waitFor();
+    await bulletin.getByText("Included in the active Player News feed when checked.", { exact: true }).waitFor();
     assert.equal(await drawer.locator(".admin-dialog__body").evaluate((body) => body.scrollWidth <= body.clientWidth + 1), true);
     await assertNoHorizontalOverflow(page, "published news detail");
     await assertNoPrivateIds(page, "published news detail");
@@ -435,7 +440,7 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     const screenshots = [];
     const capture = async (state, target) => {
       const file = `news-publication-${state}-${viewport.width}x${viewport.height}.png`;
-      await target.scrollIntoViewIfNeeded();
+      await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
       screenshots.push(file);
     };
@@ -443,7 +448,7 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
 
     mode = "failed";
     await bulletin.getByRole("button", { name: "Check publication again" }).press("Enter");
-    const stale = bulletin.getByText("Couldn’t refresh the bulletin. Showing the last checked content and Player News availability.", { exact: true });
+    const stale = bulletin.getByText("Couldn’t refresh the bulletin. Showing the last checked content and feed status.", { exact: true });
     await stale.waitFor();
     assert.equal(await headline.count(), 1);
     const retry = bulletin.getByRole("button", { name: "Retry publication read" });
@@ -452,9 +457,16 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
 
     mode = "inactive";
     await retry.press("Enter");
-    await bulletin.getByText("Unavailable in Player News when checked.", { exact: true }).waitFor();
+    await bulletin.getByText("Outside the active Player News feed when checked.", { exact: true }).waitFor();
     assert.equal(await headline.count(), 1);
     await capture("inactive", bulletin.locator("time"));
+
+    const referenceSummary = reference.locator("summary");
+    await referenceSummary.press("Enter");
+    await definition.waitFor({ state: "visible" });
+    await referenceSummary.press("Enter");
+    await definition.waitFor({ state: "hidden" });
+    assert.doesNotMatch(await drawer.innerText(), /news\.completed\.regional_update_3/);
 
     mode = "absent";
     await bulletin.getByRole("button", { name: "Check publication again" }).press("Enter");
@@ -477,7 +489,7 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     assert.deepEqual(reads, ["active", "failed", "inactive", "absent", "failed"]);
     assert.deepEqual(runtime.mutationCalls, []);
     assert.deepEqual(runtime.browserErrors, Array(2).fill("console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"));
-    return { viewport, publication: "Published", deliveryAndDecisionDetails: "unavailable", reads, postedAt: POSTED_AT, writes: 0, screenshots };
+    return { viewport, publication: "Published", deliveryAndDecisionDetails: "unavailable", referenceDisclosure: true, reads, postedAt: POSTED_AT, writes: 0, screenshots };
   } finally {
     release.resolve();
     await runtime.context.close();
@@ -719,6 +731,7 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
       await page.keyboard.press("Enter");
       const reason = drawer.getByLabel("Recovery reason");
       const recover = drawer.getByRole("button", { name: "Recover failed publication" });
+      await drawer.getByText("Tell us why you’re retrying this event (12–1,000 characters).", { exact: true }).waitFor();
       await reason.fill("too short");
       await recover.press("Enter");
       await drawer.getByText("Enter at least 12 characters explaining the recovery.").waitFor();

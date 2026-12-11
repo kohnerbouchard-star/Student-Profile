@@ -316,6 +316,15 @@
   white-space: pre-wrap;
 }
 
+.admin-news-events__reference > summary {
+  min-block-size: 2.75rem;
+  padding: var(--admin-space-3);
+  border: 1px solid var(--admin-color-line);
+  cursor: pointer;
+}
+
+.admin-news-events__reference > .admin-news-events__detail-grid { margin-block-start: var(--admin-space-3); }
+
 .admin-news-events__recovery {
   display: grid;
   gap: var(--admin-space-3);

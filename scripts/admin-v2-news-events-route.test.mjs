@@ -234,6 +234,7 @@ test("News & Events private UUID-bearing text is suppressed in display and detai
 test("News & Events recovery validates reason before controller action", async () => {
   const calls = []; const h = ready({ onRecover: (...args) => calls.push(args) }); await detail(h).dispatch("click");
   const field = h.fields.get("news-recovery-reason-news-1");
+  assert.equal(field.options.hint, "Tell us why you’re retrying this event (12–1,000 characters).");
   assert.equal(field.control.minLength, 12); assert.equal(field.control.maxLength, 1000); assert.equal(field.control.rows, 5);
   field.value = "too short"; await recovery(h).dispatch("click");
   assert.match(field.error, /at least 12/); assert.equal(field.focused, 1); assert.deepEqual(calls, []);

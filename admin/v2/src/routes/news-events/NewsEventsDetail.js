@@ -50,7 +50,13 @@ export function openDetail(row, trigger, { onRecover, readPublication, onClose }
       }),
       createElement("dl", { className: "admin-news-events__detail-grid", children: pairs }),
       publication?.element,
-      publication ? createElement("dl", { className: "admin-news-events__detail-grid", children: newsDetails }) : null,
+      publication ? createElement("details", {
+        className: "admin-news-events__reference",
+        children: [
+          createElement("summary", { text: "Reference details" }),
+          createElement("dl", { className: "admin-news-events__detail-grid", children: newsDetails }),
+        ],
+      }) : null,
     ],
   });
 
@@ -60,7 +66,7 @@ export function openDetail(row, trigger, { onRecover, readPublication, onClose }
       label: "Recovery reason",
       type: "textarea",
       required: true,
-      hint: "Required by the authoritative recovery contract. Use 12–1,000 characters.",
+      hint: "Tell us why you’re retrying this event (12–1,000 characters).",
       placeholder: "Explain why this failed publication should be retried.",
       autocomplete: "off",
     });
@@ -105,7 +111,7 @@ export function openDetail(row, trigger, { onRecover, readPublication, onClose }
 
   const drawer = AdminDrawer({
     title: isNews ? "News publication detail" : "World event detail",
-    description: safeText(row.title, isNews ? "News publication" : "World event", 320),
+    description: publication ? undefined : safeText(row.title, isNews ? "News publication" : "World event", 320),
     className: "admin-news-events__drawer",
     content,
   });
