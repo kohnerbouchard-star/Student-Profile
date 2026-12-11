@@ -820,14 +820,17 @@ test("Chronicle cancels held delivery sections and continuations without disturb
     },
   });
   const chronicle = page.locator('[data-page="chronicle"]');
+  const deliveries = chronicle.getByRole("button", { name: "Story deliveries", exact: true });
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
   await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
-  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  await deliveries.click();
   await expect.poll(() => allReads).toBe(1);
-  await chronicle.getByRole("button", { name: "Acknowledgement required" }).click();
+  await required.press("Enter");
+  await expect(required).toHaveAttribute("aria-pressed", "true");
   await expect(chronicle.getByText("No Story deliveries await acknowledgement.")).toBeVisible();
   firstAll.release();
   await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toHaveCount(0);
-  await expect(chronicle.getByRole("button", { name: "Acknowledgement required" })).toHaveAttribute("aria-pressed", "true");
+  await expect(required).toHaveAttribute("aria-pressed", "true");
 
   await chronicle.getByRole("button", { name: "All deliveries" }).click();
   await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();

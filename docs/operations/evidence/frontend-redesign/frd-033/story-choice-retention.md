@@ -1,0 +1,32 @@
+# Saved Meridian choices through Contract archival and Seed rollback
+
+FRD-033 and DEP-12 keep committed Story choices available to Player and authorized Staff after an ordinary release rollback. This tranche started from `f4f8b617437c32dd96ee127b7ff89a9e2a28db29` on `feat/econovaria-frontend-redesign-freshness-20261210`. The tested application is `d02cc0f9cb71a4bbcc64dccfab7a59bb4837e00a`, tree `dd7856df30bafbfe5a0790b32a3592a5d062926e`, with migration tree `53e977b7523c9384a1efc026df51a8c1b8804147`. Main was `9ff263893ae5bdd4891c4f4f3539020e35bb2d4a`. The reconciled UI text audit remains blob `f7312441f3d95979e677751abe0afaf23b68e28d` from open draft #1132 at `da9220efaf7221ca34db11ad8a77ba7491a56339`. [Text audit](../../../../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md)
+
+## Scope and correction
+
+- The canonical Meridian event writer creates the two Story Contracts with `source_type='story_event'`. Ordinary Staff archival updates Contract status. The checked-in 30-template beta pack omits both keys, and the Seed owner rejects an attempt to claim an existing unowned Story Contract. A legitimate initial authorized release can own a same-key class Contract. The Story trigger captures a decision by that Contract's exact class/key. [Story ownership](../../../../../backend/src/domains/storylines/services/prepareStoryEffects.ts#L21) · [Ordinary archive](../../../../../backend/supabase/migrations/20260814010252_admin_v2_contract_edit_v1.sql#L185) · [Release ownership](../../../../../backend/supabase/migrations/20260721093000_add_transactional_seed_content_release_v1.sql#L419) · [Story capture](../../../../../backend/supabase/migrations/20261211011120_reviewed_story_decision_presentation_v1.sql#L182)
+- Previous Seed rollback deleted the release-owned Contract and cascaded through progress and saved choices. Since the cascade succeeded, the existing archival fallback never ran and rollback reported that it preserved history. The forward migration locks the same-class Contract, checks for any saved choice through a scoped index and uses the same release owner's soft or strict policy. Soft rollback archives and hides the Contract. Strict rollback returns `23503` and the transaction rolls back. The original RPC signature, role grant, journal and other rollback paths keep their existing owner. [Previous delete](../../../../../backend/supabase/migrations/20260903162000_seed_release_store_offer_rollback_compatibility_v1.sql#L178) · [Choice foreign keys](../../../../../backend/supabase/migrations/20260817130000_add_story_decision_microdetail_v1.sql#L18) · [Forward correction](../../../../../backend/supabase/migrations/20261211025903_preserve_story_choices_on_seed_rollback_v1.sql)
+- The guard lives in Seed rollback. Authorized class erasure continues through its existing confirmation, manifest and scoped purge. The native fixture verified the original direct scoped deletion and foreign keys independently of the deployed purge worker. Run the protected purge journey before claiming release acceptance. [Purge review manifest](../../../../../backend/supabase/migrations/20260920081300_phase15_reconcile_game_purge_internal_contracts_v1.sql#L351) · [Purge batch](../../../../../backend/supabase/migrations/20260920081600_phase15_reassert_current_purge_contract_v1.sql#L701)
+
+## Native comparison and role reads
+
+The isolated baseline and candidate used PostgreSQL 17.6, actual Seed apply and rollback routines, the Meridian choice trigger, the current Chronicle read and exact relevant schema excerpts. The disposable authorized release used the two actual Meridian keys as explicit test content. Store-specific prerequisites unrelated to this comparison were supplied by the fixture.
+
+Ordinary Story Contract archive and replay retained both recorded choices and trust adjustments. Both previous rollback modes deleted the two release-owned choices while reporting success. On candidate migration blob `86e7be67e0eb24858e754602433228f42cab8187`, strict rollback failed with the expected error and all 30 test Contracts and their history remained present. Soft rollback deleted the other 588 release records and archived the two choice-bearing Contracts. It preserved the exact Chronicle choices, review evidence, progress and trust adjustments. Repeating soft rollback deleted zero additional records and left the same history. The other class stayed scoped throughout.
+
+Four real two-connection cases preserved committed choices. A decision committed first survived the waiting rollback. A repeatable-read rollback with an older snapshot received `40001` and preserved the later committed history. When rollback won first, a competing submission failed its foreign-key check before committing. The preexisting progress-first lock cycle produced `40P01` on an uncommitted submission. Scoped erasure removed its intended fixture records through the existing foreign keys. These receipts cover the original transaction boundaries and the added guard.
+
+The current Player and Staff Chronicle handlers read identical archived choices over local PostgREST 14.14 via frozen SDK 2.108.2. The Player used two synthetic sign-ins. Wrong-class Staff and a foreign roster reference were denied. Five real RPC calls left a ten-table fingerprint unchanged. The role credentials and session resolution were isolated fixtures.
+
+| Native receipt | SHA-256 |
+| --- | --- |
+| Baseline | `bab75434e98a4e339925faf22446a9c4dbdbf55a5e1f4bdebc6923dac4ebbde6` |
+| Candidate | `164ed52bf52490a3f717ed7b3c594b54cd463b5e09c382d8ed18e9b0a32da2ae` |
+| Concurrency | `890fae441ad3186397204a02aaa438caebe07d2b6691f28639261431f78b1e6c` |
+| Connected handlers | `61090a92d41c3e4502438b1d113a4ce630b39347a7bed0461e33f4b5c18d7b05` |
+| Matching read fingerprints | `b8980580ad939f855419af20b8c66d1103f969d27534f6041081d014c23ff118` |
+| Exact source manifest | `9dab852f7c2fa2a946eb070a39158ee06a33724bed1f23815f051733097d9668` |
+
+## Replay gate
+
+The pinned Supabase CLI enumerated all 483 immutable inputs from the candidate migration tree. The frozen replay adapter passed type checking, preparation receipt `7b9556fe9626fbbb00a73ebf998407dd11df99f45bfa9463dd2a5304d2e6c4cf`. The Engine connection was refused, so the full clean replay, lint and protected purge verification remain pending. [Earlier Docker receipts](../frd-016/portfolio-values.md#engine-recovery-through-the-local-raw-socket)

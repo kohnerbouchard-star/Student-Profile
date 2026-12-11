@@ -1,0 +1,44 @@
+# Pending Story choices in Chronicle
+
+FRD-033 and DEP-12 give Players and authorized Staff a separate view of accepted Story Contracts that are awaiting a first choice. This tranche started from `f4f8b617437c32dd96ee127b7ff89a9e2a28db29`. The tested application is `d02cc0f9cb71a4bbcc64dccfab7a59bb4837e00a`, tree `dd7856df30bafbfe5a0790b32a3592a5d062926e`. The accepted UI text audit remains blob `f7312441f3d95979e677751abe0afaf23b68e28d` from registration draft #1132 at `da9220efaf7221ca34db11ad8a77ba7491a56339`. [UI text audit](../../../../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) · [Registration](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132)
+
+## Current authority
+
+- The Player view uses the existing scoped Contracts read and its current progress and Story presentation. It requires accepted first-choice progress and renderable Story wording. Offers awaiting acceptance, closed Contracts, existing choices and explanation revisions remain separate. Where the first-choice presentation cannot load, the status describes unavailable wording. The Chronicle link opens the matching Contract through the ordinary Contracts owner after a forced read. If the row is no longer pending, the view reports that state and requires an explicit selection before opening another Contract's form. [Player query and projection](../../../../../player-terminal/src/features/chronicle/chronicle-read-model.js) · [Contracts ownership](../../../../../player-terminal/src/pages/contracts-page.js) · [Scoped navigation](../../../../../player-terminal/src/app.js)
+- The Staff disclosure uses the existing roster Chronicle endpoint with `section=pending`. Its established scopes require both roster and Contracts permissions and an opaque Player reference resolved in the selected class. The read uses Contracts eligibility, the two recognized Story keys, exact scoped progress, the absence of a recorded choice, and a current renderable Story presentation. It limits the Contract row query to the supported keys and looks up each Player's progress by exact class, Player and Contract. Missing dependencies can return unavailable. Current title and optional deadlines stay read-only. [Staff entry point](../../../../../backend/supabase/functions/admin-api/storyChronicleReadOperation.ts) · [Pending Story reader](../../../../../backend/src/domains/contracts/infrastructure/supabasePendingStoryChoicesReader.ts) · [Shared availability](../../../../../backend/src/domains/contracts/services/playerContractAvailabilityService.ts)
+- Unsubmitted progress, required acknowledgement, and saved choices are independent facts. Pending status applies to the active scoped Contract at the time of the read. No delivery is attributed to a Contract through a label or key match. Saved choices remain governed by the Story record and the verified rollback guard. [Saved choice retention](story-choice-retention.md) · [Delivery journal](story-delivery-chronicle.md)
+
+Thirteen checked backend selection, availability and Player Chronicle cases passed, receipt `3504385765fb9f96b98e4f14d5d633ad774079165c17efd0efbe034813732ac6`. Six Staff Chronicle handler cases passed, receipt `a9451fc0630fdd9a18a8bed41ae25180938b876348c5c71dc4989c7994d37629`. The checks distinguish failed eligibility dependencies from empty results, exclude submitted revisions and prior saved choices without a snapshot, and reject a client-supplied scope or cursor. [Selection tests](../../../../../backend/tests/domains/contracts/supabasePendingStoryChoicesReader.test.ts) · [Staff scope tests](../../../../../backend/supabase/functions/admin-api/storyChronicleReadOperation.test.ts)
+
+## Installed Player qualification
+
+All eight new Pending choices cases passed across Chromium and supplemental WebKit at 320×568 and 1024×540. They verified exact keyboard navigation into the refreshed matching Contract, a choice that stopped being eligible between inspection and navigation, no form from an unrelated Contract, retiring held pending reads, and distinct empty and unavailable wording. Visible Pending choices and the scoped Contracts handoff issued zero writes. The compact screenshots were visually reviewed. Nine applicable existing Contracts review and recovery browser cases also passed. [Player installed cases](../../../../../player-terminal/tests/browser/player-chronicle.spec.mjs)
+
+The broad Chronicle run passed 55 cases, including the new Pending choices cases, and missed a simulated mobile WebKit filter activation in the existing held-delivery scenario. Instrumentation also showed an earlier continuation request reaching the browser before the fixture recorded its headers and cookies. The test-only correction observes the outbound GET before switching scope and uses keyboard activation for the held filter. Eight corrected cancellation cases passed across both browsers and widths with the same application source. Its spec blob is `fc1e0d6465e1825a01b92b22035b03f0ef04b75a`.
+
+The broad receipt SHA-256 is `4335f6fbee52733d61aabe9adf00890cd1c4062b6ccc7a7e2b3cfd5c73ba9f59`, the corrected cancellation receipt `1c407f55c0c4fa09fb4671e38ab5533c594f5e6fac5f1f9161c014c842e6b07a`, and the Contracts review receipt `bfcc100579b76031d3172d743ba1d7fe8f0ba606344a69fccb8c5259af254572`. The 320×568 capture is `80b1d44b804d5ebe3a8b8b8033cad69c916b7e3a957e832af81ec39d43867b4d`. The 1024×540 capture is `7dcd8db24a066d817520b55b6c1e62c88ae6a3cf91aa2bdfa82ec6d249a32ddf`. Browser sessions and responses were synthetic.
+
+## Installed Staff qualification
+
+Eleven Players API checks and fourteen mounted Chromium groups passed. At 320×568 and 1024×540 each transport fixture issued five pending GETs and zero writes. The drawer verified deadline and availability as distinct labels, absent times, lazy reopen, retry after a failed refresh, retention of the last result until a successful empty read, keyboard focus, and held-read retirement on selected Player and class changes. Saved history, delivery and cash remained independently reachable. The screenshots were visually reviewed. [Staff drawer](../../../../../admin/v2/src/routes/players/PlayerStoryChronicle.js) · [Mounted cases](../../../../../scripts/admin-v2-players-browser-smoke.mjs)
+
+The browser receipt SHA-256 is `60b65f78c7bdf287001ee04cf317d71033320440d8b433af8ae58ed9e3506e17`. The 320×568 capture is `9a28540bea1165048830eff1caebb70877ff6b63aa6e6151008ae6f64b7543f1`. The 1024×540 capture is `b1caa68ac35c6e7523e137174f1fb233c52b092c19639bad3479a2945afbfa0f`. These mount real Admin views with synthetic BFF responses.
+
+## Repository gates
+
+| Local gate | Receipt SHA-256 |
+| --- | --- |
+| Root `npm test` | `7b8c65676a39278d1af6d3a8accc24c8f867ca980921e0a1049a8cb8b275440a` |
+| Full Player `verify` | `57d79c9c3041372e3249b424bff05d7fe8f0ba606344a69fccb8c5259af254572` |
+| Admin `test:admin-v2`, 419 checks | `d9e038492b2238597e67d27191e5850e2a3085202e827bb4b5c41ecf55a4ac1f` |
+| Backend `smoke` | `21124759251de2e059c4a10e20560b2b76cbeac0d7eb2b207a8023162047f979` |
+| Admin API gate, 409 checks including pending eligibility | `ff7b9e249f53d89e2b3d9bd56b83b74299bb9f909e1765f8d5b288264c4f377c` |
+| Backend typecheck, 28 Edge entry points | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
+| Audit of 483 migration source files | `fa03617b4f87aaf4640abee35515e137fd75107a21804d6686500f29fdaa8ad5` |
+| Secret scan | `ca96391c18c078285284a8b05c683936a051f0c762f893ed1a7ec0eeecb0da4e` |
+
+Root skipped the GNU tar deterministic archive case and the dedicated PostgreSQL Marketplace case. Architecture inventory reports 1,732 sources, 210 compatibility markers, 68 cross-domain deep imports and zero oversized sources. The protected classroom journey and Docker-backed replay remain open. [Replay preparation](story-choice-retention.md#replay-gate)
+
+## Next scoped work
+
+Join a delivered Story to its own supported Contract and recorded choice only when the persisted event origin proves it. The notification writer and the Story Contract writer persist the same Story event ID. The delivery must belong to the selected class and Player, and the Contract must have the exact Story origin in that class. An active pending action still needs the current Contracts eligibility and the normal reviewed choice flow. An archived or superseded record should remain reachable through saved history where its durable scope proves the link. A release-owned same-key Contract can legitimately hold a saved choice but its key alone cannot associate it with a particular briefing. [Notification origin](../../../../../backend/src/domains/storylines/services/storyNotificationService.ts#L10) · [Story Contract origin](../../../../../backend/src/domains/storylines/services/prepareStoryEffects.ts#L29) · [Contract writer](../../../../../backend/src/domains/storylines/infrastructure/supabaseStoryContractWriter.ts#L53)
