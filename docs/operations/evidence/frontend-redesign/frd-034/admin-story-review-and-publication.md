@@ -57,3 +57,7 @@ The remaining FRD-034 and FRD-306 proof depends on an authorized read of the exi
 ## Recorded choice wording in Staff Contracts
 
 The existing authorized detail now shows the original Story scene, question and choice label, alongside the latest explanation. During a temporary Story lookup failure, the detail identifies the unavailable wording and preserves feedback review. Older submissions without an authored snapshot indicate that the original wording is unavailable. Compact Chromium exercised the feedback-only action, scoped readback and class changes. The connected cross-role journey and durable linked effects still need acceptance. [Exact Staff receipt](../frd-033/reviewed-story-presentation.md#installed-browser-and-copy-evidence)
+
+## Story history in the authorized roster drawer
+
+Staff with roster and Contracts permission can open saved decisions for the selected Player even when a Contract has expired. The same drawer keeps the latest explanation and verified review or outcome evidence reachable during pagination and retires held requests when the selection changes. The existing feedback operation stays with Contracts. [Admin Chronicle evidence](../frd-033/recorded-story-chronicle.md#installed-admin-qualification)
