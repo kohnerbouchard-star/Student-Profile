@@ -95,6 +95,27 @@ for (const privateValue of [GAME_SESSION_ID, PLAYER_ID, ...Object.values(idByKey
 }
 assert.ok(!JSON.stringify(model).includes("[object Object]"));
 
+const authoredRequirements = "Bring your field notes.\nUse the <ledger> template & include totals.";
+const requirementContracts = [
+  contract("teacher-requirements", 110, { requirementsPayload: { manualText: authoredRequirements } }),
+  contract("combined-requirements", 111, { requirementsPayload: {
+    manualText: ` ${authoredRequirements} `, items: [authoredRequirements, "Add citations."], requirements: ["Legacy lower priority"],
+  } }),
+  contract("unlisted-requirements", 112, { instructions: "", requirementsPayload: { manualText: { label: "Not author text" }, requiredItemIds: ["internal-item-reference"] } }),
+  contract("instructions-only", 113, { requirementsPayload: { manualText: "  " } }),
+];
+const scopedRequirements = normalizePlayerContracts({ contracts: requirementContracts }, { now });
+const fallbackRequirements = normalizeContracts({ me: { contracts: { available: requirementContracts } } }, { now });
+for (const { items } of [scopedRequirements, fallbackRequirements]) {
+  assert.deepEqual(items.map((item) => item.requirements), [[authoredRequirements], [authoredRequirements, "Add citations."], [], []]);
+}
+const requirementsView = (id) => renderContractsPage({ ...previewData, contracts: scopedRequirements }, { contractTab: "Available", contractId: id });
+assert.ok(requirementsView("teacher-requirements").includes("Bring your field notes.<br>Use the &lt;ledger&gt; template &amp; include totals."));
+assert.ok(requirementsView("unlisted-requirements").includes("No submission requirements are listed."));
+assert.ok(!requirementsView("unlisted-requirements").includes("internal-item-reference"));
+assert.ok(requirementsView("instructions-only").includes("Follow the contract instructions."));
+assert.ok(!requirementsView("instructions-only").includes("No submission requirements are listed."));
+
 const timingNow = Date.parse("2026-08-17T04:00:00.000Z");
 const dueInstant = "2026-08-17T02:00:00.000Z";
 const expiryInstant = "2026-08-18T03:00:00.000Z";

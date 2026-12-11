@@ -58,11 +58,11 @@ function readableRequirement(value) {
 function requirementList(value) {
   if (Array.isArray(value)) return value.map(readableRequirement).filter(Boolean);
   const body = object(value);
-  for (const key of ["items", "requirements", "submissionRequirements", "steps"]) {
-    if (Array.isArray(body[key])) return body[key].map(readableRequirement).filter(Boolean);
-  }
-  const single = readableRequirement(body);
-  return single ? [single] : [];
+  const structured = [body.items, body.requirements, body.submissionRequirements, body.steps].find(Array.isArray);
+  const requirements = (structured ?? [body]).map(readableRequirement).filter(Boolean);
+  const manualText = text(body.manualText);
+  if (manualText && !requirements.includes(manualText)) requirements.unshift(manualText);
+  return requirements;
 }
 
 function statusFrom(contract, progress, now, recordedStoryDecision) {

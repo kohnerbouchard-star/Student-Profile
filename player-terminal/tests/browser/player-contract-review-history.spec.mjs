@@ -103,7 +103,7 @@ const savedProgress = { contractKey: storyKey, status: "submitted", submittedAt:
   evidencePayload, recordedStoryPresentation: originalStoryPresentation };
 
 async function mountStoryFixture(page, baseURL, options = {}) {
-  const contract = { contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
+  const contract = options.contract ?? { contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
     status: "active", storyPresentation: options.presentation ?? originalStoryPresentation,
     requirementsPayload: { items: [{ label: bilingualCopy }] } };
   const state = { contracts: [contract], record: options.progress ?? { contractKey: storyKey, status: "accepted" }, reads: 0, writes: [] };
@@ -170,6 +170,32 @@ async function mountStoryFixture(page, baseURL, options = {}) {
   await page.goto("/?api=1#contracts");
   return state;
 }
+
+test("mounted Contracts shows Staff-authored submission requirements", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const contractKey = "workshop-observations";
+  const manualText = "1. 교실 관찰 기록을 제출하세요. Use the <ledger> label & include quantities.\n2. Include InternationalWorkshopObservationsReferenceForClassroomEvidence.";
+  const { writes } = await mountStoryFixture(page, baseURL, {
+    contract: { contractKey, title: "Workshop observations", status: "active", description: "Summarize the workshop’s results.", instructions: "Write a short report.",
+      requirementsPayload: { manualText } },
+    progress: { contractKey, status: "in_progress" },
+  });
+  const detail = page.locator(".player-terminal-contract-detail");
+  await expect(detail.getByRole("heading", { name: "Workshop observations" })).toBeVisible();
+  const requirements = detail.getByRole("region", { name: "Submission requirements" });
+  const requirement = requirements.getByRole("listitem");
+  await expect(requirement).toHaveCount(1);
+  expect(await requirement.locator("span").innerText()).toBe(manualText);
+  await expect(requirement.locator("br")).toHaveCount(1);
+  await expect(requirement.locator("ledger")).toHaveCount(0);
+  await expect(detail.getByText("Write a short report.")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Submit for review" })).toBeEnabled();
+  await requirements.scrollIntoViewIfNeeded();
+  await expect(requirements).toBeInViewport({ ratio: 0.99 });
+  expect(await requirements.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("staff-authored-contract-requirements.png"), animations: "disabled", scale: "css" });
+  expect(writes).toEqual([]);
+});
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }, { width: 1440, height: 900 }]) {
   test(`mounted Contracts keeps the Story response readable and returns focus at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
