@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1735,
+    "sourceFiles": 1737,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 89,
@@ -94,7 +94,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 21,
+      "sourceFiles": 23,
       "publicBoundaryFiles": [
         "backend/src/domains/banking-fx/index.ts"
       ]

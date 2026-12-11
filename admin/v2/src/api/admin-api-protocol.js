@@ -112,8 +112,13 @@ function isStoryDeliveryRef(value) {
   return typeof value === "string" && value.length === 36 && /^ndl_[0-9a-f]{32}$/u.test(value);
 }
 
+export function isExactStoryTimestamp(value) {
+  return typeof value === "string" && value.length === 27
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(value) && Number.isFinite(Date.parse(value));
+}
+
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
-  const deliveryDetail = section === "cash" || section === "routes" || section === "linked";
+  const deliveryDetail = section === "cash" || section === "routes" || section === "linked" || section === "fx";
   const bounded = section === "pending" || section === "linked";
   if (!readStoryHistoryRef(playerRef) || (cursor != null && (bounded || !isStoryHistoryCursor(cursor)))
     || (!deliveryDetail && !bounded && section !== "choices" && section !== "deliveries")
@@ -247,6 +252,21 @@ function isLinkedStoryChoice(record) {
   return record.state === "saved" && isRecord(record.choice) && record.choice.contractKey === record.contractKey;
 }
 
+function isStoryFxReceipt(record) {
+  const { receiptId, authorizedAt, eligibleAt, currencyCodes, fixing } = record;
+  if (typeof receiptId !== "string" || receiptId.length !== 36 || !/^fxs_[0-9a-f]{32}$/u.test(receiptId)
+    || !isExactStoryTimestamp(authorizedAt) || !isExactStoryTimestamp(eligibleAt)
+    || !Array.isArray(currencyCodes) || !currencyCodes.length || currencyCodes.length > 10
+    || !currencyCodes.every((code, index) => typeof code === "string" && code.length === 3 && /^[A-Z]{3}$/u.test(code) && code !== "ECO"
+      && (index === 0 || currencyCodes[index - 1] < code))) return false;
+  return fixing === null || (isRecord(fixing)
+    && typeof fixing.publicId === "string" && fixing.publicId.length === 36 && /^fxf_[0-9a-f]{32}$/u.test(fixing.publicId)
+    && isExactStoryTimestamp(fixing.effectiveAt)
+    && typeof fixing.localDate === "string" && fixing.localDate.length === 10 && /^\d{4}-\d{2}-\d{2}$/u.test(fixing.localDate)
+    && typeof fixing.timeZone === "string" && fixing.timeZone === fixing.timeZone.trim()
+    && /^[A-Za-z_][A-Za-z0-9_+/-]{0,63}$/u.test(fixing.timeZone));
+}
+
 function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
   const records = data?.[section];
@@ -254,6 +274,7 @@ function validatePlayerStoryChronicle(payload, response, section = "choices") {
   if (data?.ok !== true || !Array.isArray(records) || records.length > (bounded ? 2 : 12)
     || records.some((record) => !isRecord(record))
     || (section === "linked" && records.some((record) => !isLinkedStoryChoice(record)))
+    || (section === "fx" && records.some((record) => !isStoryFxReceipt(record)))
     || (data.nextCursor !== null && (bounded || !isStoryHistoryCursor(data.nextCursor)))) {
     throw invalidResponse(response);
   }

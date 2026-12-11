@@ -36,6 +36,7 @@ const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveri
 const cashHistory = (cash, nextCursor = null) => ({ ok: true, cash, nextCursor });
 const routeHistory = (routes, nextCursor = null) => ({ ok: true, routes, nextCursor });
 const linkedHistory = (linked) => ({ ok: true, linked, nextCursor: null });
+const fxHistory = (fx, nextCursor = null) => ({ ok: true, fx, nextCursor });
 const recentDelivery = {
   deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
   summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
@@ -56,6 +57,18 @@ const currentRoute = {
   receiptId: `wrc_${"a".repeat(32)}`, routeId: "rte_harbour_pass", fromLocationId: "loc_harbour", toLocationId: "loc_pass",
   fromLocationName: "Harbour Landing", toLocationName: "Southridge Pass", appliedStatus: "restricted", reason: "meridian_disruption",
   costMultiplierBasisPoints: 12501, durationMultiplierBasisPoints: 20000, appliedAt: instant, effectState: "current",
+};
+const queuedFx = {
+  receiptId: `fxs_${"a".repeat(32)}`, authorizedAt: instant, eligibleAt: "2026-12-11T23:59:00.000009Z",
+  currencyCodes: ["NRC", "YRC"], fixing: null,
+};
+const includedFx = {
+  ...queuedFx, fixing: { publicId: `fxf_${"a".repeat(32)}`, effectiveAt: "2026-12-11T23:59:00.000010Z",
+    localDate: "2026-12-12", timeZone: "Asia/Seoul" },
+};
+const newerFx = {
+  ...includedFx, receiptId: `fxs_${"b".repeat(32)}`, eligibleAt: "2026-12-12T23:59:00.000009Z", currencyCodes: ["SLV"],
+  fixing: { ...includedFx.fixing, publicId: `fxf_${"b".repeat(32)}`, effectiveAt: "2026-12-12T23:59:00.000010Z", localDate: "2026-12-13" },
 };
 const failure = { status: 500, json: { error: { code: "fixture_unavailable" } } };
 
@@ -899,6 +912,150 @@ test("Chronicle shows recorded class route effects and distinguishes current, su
   expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
   expect(observed.requests.filter(({ section }) => section === "cash")).toHaveLength(1);
   expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle reads queued and included Story FX fixing effects without replacing the old receipt", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  let phase = "queued";
+  let failureOnContinuation = true;
+  const observed = await fixture(page, baseURL, {
+    respond: (cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      expect(query).toEqual({ section: "fx", filter: null, delivery: recentDelivery.deliveryId, cursor });
+      if (cursor) {
+        expect(cursor).toBe("olderFx");
+        return failureOnContinuation ? failure : { json: fxHistory([includedFx]) };
+      }
+      if (phase === "queued") return { json: fxHistory([queuedFx]) };
+      if (phase === "included") return { json: fxHistory([{
+        ...includedFx, adjustmentsBasisPoints: { NRC: 250 }, fixing: { ...includedFx.fixing, rate: "9.87654321" },
+      }]) };
+      return { json: fxHistory([newerFx], "olderFx") };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const fx = chronicle.locator('[data-chronicle-effect="fx"]');
+  const summary = fx.locator("summary");
+  await expect(summary).toHaveText("Class FX fixing effects");
+  expect(observed.requests.some(({ section }) => section === "fx")).toBe(false);
+  await summary.press("Enter");
+  const list = fx.getByRole("list", { name: "Story FX fixing receipts" });
+  const first = list.getByRole("listitem").first();
+  await expect(first.getByRole("heading", { name: "Queued for an eligible FX fixing" })).toBeVisible();
+  const receiptElementId = await first.getAttribute("id");
+  await expect(first).toContainText("NRC, YRC");
+  await expect(first.locator("time").nth(0)).toHaveAttribute("datetime", queuedFx.authorizedAt);
+  await expect(first.locator("time").nth(1)).toHaveAttribute("datetime", queuedFx.eligibleAt);
+  await expect(first.locator("time")).toHaveCount(2);
+  await expect(first).not.toContainText("Class fixing date");
+  await frameChronicleElement(fx, "li");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("chronicle-fx-queued.png"), animations: "disabled", scale: "css" });
+
+  await summary.press("Space");
+  phase = "included";
+  await summary.press("Enter");
+  const includedHeading = "Included in the class FX fixing";
+  await expect(first.getByRole("heading", { name: includedHeading })).toBeVisible();
+  await expect(first).toHaveAttribute("id", receiptElementId);
+  await expect(first).toContainText("2026-12-12 · Asia/Seoul");
+  await expect(first.locator("time").nth(2)).toHaveAttribute("datetime", includedFx.fixing.localDate);
+  await expect(first.locator("time").nth(3)).toHaveAttribute("datetime", includedFx.fixing.effectiveAt);
+  await expect(first).toContainText("23:59:00.000010 UTC");
+  await expect(first).not.toContainText(/9\.87654321|\b250\b|\b(?:fxs|fxf)_/);
+  await frameChronicleElement(fx, "li");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("chronicle-fx-included.png"), animations: "disabled", scale: "css" });
+
+  await summary.press("Space");
+  phase = "newer";
+  await summary.press("Enter");
+  await expect(first).toContainText(newerFx.fixing.localDate);
+  await fx.getByRole("button", { name: "Load more FX fixing effects" }).press("Enter");
+  await expect(fx.getByRole("status")).toHaveText("More class FX fixing effects could not be loaded.");
+  await expect(first).toContainText(newerFx.fixing.localDate);
+  failureOnContinuation = false;
+  await fx.getByRole("button", { name: "Retry FX fixing effects" }).press("Enter");
+  const historical = list.getByRole("listitem").last();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(historical).toHaveAttribute("id", receiptElementId);
+  await expect(historical).toBeFocused();
+  await expect(historical.locator("time").last()).toHaveAttribute("datetime", includedFx.fixing.effectiveAt);
+  await expect(first.locator("time").last()).toHaveAttribute("datetime", newerFx.fixing.effectiveAt);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+
+  await chronicle.getByRole("button", { name: "Saved choices" }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  expect(observed.contracts).toBe(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle retires held FX fixing reads when a disclosure closes or its delivery view changes", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const closeRead = hold();
+  const filterRead = hold();
+  let phase = "held";
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([]) };
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      expect(query).toMatchObject({ section: "fx", cursor: null, filter: null });
+      if (query.delivery === requiredDelivery.deliveryId) return { json: fxHistory([]) };
+      expect(query.delivery).toBe(recentDelivery.deliveryId);
+      if (phase === "held") { await closeRead.result; return { json: fxHistory([queuedFx]) }; }
+      if (phase === "unavailable") return failure;
+      if (phase === "leaving") { await filterRead.result; return { json: fxHistory([includedFx]) }; }
+      return { json: fxHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  const fx = chronicle.locator('[data-chronicle-effect="fx"]');
+  const summary = fx.locator("summary");
+  const seenFx = () => observed.requests.filter(({ section }) => section === "fx");
+  await summary.evaluate((node) => { node.click(); window.Econovaria.playerTerminal.requestRender(); });
+  await expect(fx.getByRole("status")).toHaveText("Loading class FX fixing effects…");
+  await expect.poll(() => seenFx().length).toBe(1);
+  await summary.press("Space");
+  await expect(summary).toBeFocused();
+  closeRead.release();
+  await expect(fx).not.toHaveAttribute("open");
+  await expect(fx.getByRole("listitem")).toHaveCount(0);
+
+  phase = "unavailable";
+  await summary.press("Enter");
+  await expect(fx.getByRole("status")).toHaveText("Class FX fixing effects are unavailable.");
+  phase = "empty";
+  await fx.getByRole("button", { name: "Retry FX fixing effects" }).press("Enter");
+  const empty = fx.getByText("No class FX fixing effects are recorded for this delivery.");
+  await expect(empty).toBeVisible();
+  await expect(summary).toBeFocused();
+
+  await summary.press("Space");
+  phase = "leaving";
+  const beforeExit = seenFx().length;
+  await summary.press("Enter");
+  await expect.poll(() => seenFx().length).toBeGreaterThan(beforeExit);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.press("Enter");
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  filterRead.release();
+  await expect(required).toBeFocused();
+  await expect(fx).not.toHaveAttribute("open");
+  await summary.press("Enter");
+  await expect(empty).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(fx.getByRole("listitem")).toHaveCount(0);
+  expect(seenFx().at(-1)).toEqual({ section: "fx", delivery: requiredDelivery.deliveryId, cursor: null, filter: null });
+  expect(observed.contracts).toBe(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
 test("Chronicle keeps route activation through shell repaint and discards another delivery's late result", async ({ page, baseURL }) => {

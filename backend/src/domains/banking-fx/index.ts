@@ -8,3 +8,5 @@ export type {
   PlayerBankingFxRepository,
 } from "./contracts/playerBankingFxContracts.ts";
 export { PlayerBankingFxError } from "./contracts/playerBankingFxContracts.ts";
+export { readStoryFxChronicleQuery } from "./contracts/storyFxChronicle.ts";
+export { listStoryFxChronicle } from "./infrastructure/supabaseStoryFxChronicle.ts";

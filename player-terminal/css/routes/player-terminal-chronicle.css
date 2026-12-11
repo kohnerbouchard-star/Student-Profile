@@ -143,3 +143,12 @@
 .player-terminal-chronicle-route-applied {
   margin: 0.5rem 0 0;
 }
+
+.player-terminal-chronicle-record .player-terminal-chronicle-fx-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.625rem 1rem;
+}
+
+.player-terminal-chronicle-fx-facts dd {
+  margin-block-start: 0.125rem;
+}

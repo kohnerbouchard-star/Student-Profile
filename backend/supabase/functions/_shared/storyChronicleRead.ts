@@ -1,3 +1,4 @@
+import { listStoryFxChronicle, readStoryFxChronicleQuery } from "../../../src/domains/banking-fx/index.ts";
 import {
   readStoryDeliveryChronicleQuery,
   type StoryDeliveryChronicleQuery,
@@ -20,7 +21,7 @@ type StoryChronicleRead =
   | { readonly section: "decisions"; readonly query: StoryChronicleQuery }
   | { readonly section: "deliveries"; readonly query: StoryDeliveryChronicleQuery }
   | { readonly section: "linked"; readonly deliveryRef: string }
-  | { readonly section: "cash" | "routes"; readonly query: ChronicleDeliveryDetailQuery };
+  | { readonly section: "cash" | "routes" | "fx"; readonly query: ChronicleDeliveryDetailQuery };
 
 export function readStoryChronicleSelection(url: URL): StoryChronicleRead {
   switch (url.searchParams.get("section")) {
@@ -33,6 +34,8 @@ export function readStoryChronicleSelection(url: URL): StoryChronicleRead {
       return { section: "cash", query: readStoryCashChronicleQuery(url.searchParams) };
     case "routes":
       return { section: "routes", query: readStoryRouteChronicleQuery(url.searchParams) };
+    case "fx":
+      return { section: "fx", query: readStoryFxChronicleQuery(url.searchParams) };
     case "deliveries":
       return { section: "deliveries", query: readStoryDeliveryChronicleQuery(url.searchParams) };
     default:
@@ -52,6 +55,8 @@ export function readStoryChronicleSection(
       return listStoryCashChronicle(service, scope, selection.query);
     case "routes":
       return listStoryRouteChronicle(service, scope, selection.query);
+    case "fx":
+      return listStoryFxChronicle(service, scope, selection.query);
     case "deliveries":
       return listStoryDeliveryChronicle(service, scope, selection.query);
     case "decisions":

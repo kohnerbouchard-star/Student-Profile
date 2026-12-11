@@ -22,6 +22,9 @@ const CASH_RECEIPT = `schc_${"a".repeat(32)}`;
 const OLDER_CASH_RECEIPT = `schc_${"b".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"a".repeat(32)}`;
 const OLDER_ROUTE_RECEIPT = `wrc_${"b".repeat(32)}`;
+const FX_RECEIPT = `fxs_${"a".repeat(32)}`;
+const OLDER_FX_RECEIPT = `fxs_${"b".repeat(32)}`;
+const FX_FIXING = `fxf_${"c".repeat(32)}`;
 const OLDER_TIME = "2026-12-10T02:03:04.000006Z";
 const ACKNOWLEDGED = "2026-12-10T02:03:04.000008Z";
 const DISMISSED = "2026-12-10T02:03:04.000009Z";
@@ -47,7 +50,8 @@ function row(key = FIRST, decidedAt = TIME) {
 
 function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false,
   routesUnavailable = false, routeOverride = {} as Record<string, unknown>,
-  linksUnavailable = false, linkOverride = {} as Record<string, unknown> } = {}) {
+  linksUnavailable = false, linkOverride = {} as Record<string, unknown>,
+  fxUnavailable = false, fxOverride = {} as Record<string, unknown> } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
   const service = {
@@ -60,6 +64,16 @@ function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malfo
           contract_key: STORY_CONTRACT, story_contract_ref: STORY_CONTRACT_REF,
           saved_choice: { ...row(), contract_key: STORY_CONTRACT }, ...linkOverride,
         }] : [], error: null };
+      }
+      if (name === "read_story_fx_chronicle_v1") {
+        if (fxUnavailable) return { data: null, error: { code: "PGRST202" } };
+        if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
+        const queued = { receipt_id: FX_RECEIPT, authorized_at: ACKNOWLEDGED, eligible_at: TIME,
+          currency_codes: ["ELD", "VAL"], fixing_ref: null, fixing_effective_at: null, fixing_local_date: null,
+          fixing_time_zone: null, private_event: OTHER, ...fxOverride };
+        const included = { ...queued, receipt_id: OLDER_FX_RECEIPT, authorized_at: OLDER_TIME, eligible_at: OLDER_TIME,
+          fixing_ref: FX_FIXING, fixing_effective_at: TIME, fixing_local_date: "2026-12-10", fixing_time_zone: "Asia/Seoul" };
+        return { data: args.p_before_eligible_at ? [included] : [queued, included], error: null };
       }
       if (name === "read_story_route_chronicle_v1") {
         if (routesUnavailable) return { data: null, error: { code: "PGRST202" } };
@@ -132,6 +146,41 @@ function read(dependencies: PlayerRateLimitDispatchDependencies, token: string |
   ok(response);
   return response;
 }
+
+Deno.test("Story FX receipts page by exact eligibility and expose only queued or included fixing facts", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=fx&delivery=${DELIVERY}&limit=1`;
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  equal(first.fx, [{ receiptId: FX_RECEIPT, authorizedAt: ACKNOWLEDGED, eligibleAt: TIME,
+    currencyCodes: ["ELD", "VAL"], fixing: null }]);
+  const next = await (await read(dependencies, "other-session", `${query}&cursor=${first.nextCursor}`)).json();
+  equal(next, { ok: true, fx: [{ receiptId: OLDER_FX_RECEIPT, authorizedAt: OLDER_TIME, eligibleAt: OLDER_TIME,
+    currencyCodes: ["ELD", "VAL"], fixing: {
+      publicId: FX_FIXING, effectiveAt: TIME, localDate: "2026-12-10", timeZone: "Asia/Seoul",
+    } }], nextCursor: null });
+  equal(operations[1], { name: "read_story_fx_chronicle_v1", args: {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+    p_limit: 2, p_before_eligible_at: TIME, p_before_receipt_ref: FX_RECEIPT,
+  } });
+  equal((await read(dependencies, "first-session", `?section=fx&delivery=${OLDER_DELIVERY}&cursor=${first.nextCursor}`)).status, 400);
+  equal((await (await read(dependencies, "other", query)).json()).fx, []);
+  equal((await (await read(dependencies, "first-session", `?section=fx&delivery=${OLDER_DELIVERY}`)).json()).fx, []);
+  for (const bad of [
+    { fxUnavailable: true },
+    { fxOverride: { currency_codes: ["ECO"] } },
+    { fxOverride: { currency_codes: ["VAL", "ELD"] } },
+    { fxOverride: { fixing_ref: FX_FIXING } },
+    { fxOverride: { fixing_ref: FX_FIXING, fixing_effective_at: TIME,
+      fixing_local_date: "2026-12-10", fixing_time_zone: "Asia/Seoul" } },
+  ]) {
+    const invalid = fixture(bad);
+    equal((await read(invalid.dependencies, "first-session", query)).status, 503);
+    equal((await read(invalid.dependencies, "first-session", "")).status, 200);
+  }
+});
 
 Deno.test("Player briefing links preserve reviewed Story wording and require an exact scoped delivery selector", async () => {
   const { dependencies, operations } = fixture();

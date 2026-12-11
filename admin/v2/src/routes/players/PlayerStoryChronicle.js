@@ -1,4 +1,4 @@
-import { isStoryDeliveryRef } from "../../api/admin-api-protocol.js";
+import { isExactStoryTimestamp, isStoryDeliveryRef } from "../../api/admin-api-protocol.js";
 import { AdminField } from "../../components/AdminField.js";
 import { createElement, createId } from "../../components/dom.js";
 import { formatAdminDateTime } from "../../core/date-time.js";
@@ -77,6 +77,16 @@ const HISTORY_COPY = {
       label: "Refresh route effects", retry: "Retry route refresh",
       stale: "Class route effects could not refresh. Status reflects the last successful check.",
       staleEmpty: "Class route effects could not refresh. The last read found no recorded effects.",
+    },
+  },
+  fx: {
+    title: "Class FX effects", show: "Show class FX effects", hide: "Hide class FX effects", older: "Load older FX effects",
+    loading: "Loading class FX effects…", retry: "Retry FX effects", empty: "No class FX effects were recorded for this delivery.",
+    list: "Recorded class FX effects", render: storyFxEffect, loadError: "Class FX effects could not load.",
+    refresh: {
+      label: "Refresh FX effects", retry: "Retry FX refresh",
+      stale: "Class FX effects could not refresh. Showing the last successful check.",
+      staleEmpty: "Class FX effects could not refresh. The last check found no recorded effects.",
     },
   },
 };
@@ -158,8 +168,7 @@ function linkedStoryChoice(entry) {
 }
 
 function deliveryTime(label, value) {
-  if (typeof value !== "string" || value.length !== 27 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(value)
-    || !Number.isFinite(Date.parse(value))) return null;
+  if (!isExactStoryTimestamp(value)) return null;
   return createElement("p", { children: [
     `${label} `,
     createElement("time", { attrs: { datetime: value }, text: `${value.slice(0, 10)} ${value.slice(11, -1)} UTC` }),
@@ -169,7 +178,7 @@ function deliveryTime(label, value) {
 function storyDelivery(delivery, context) {
   const heading = createElement("h4", { text: safeText(delivery.title) || "Story delivery", attrs: { tabindex: "-1" } });
   const summary = safeText(delivery.summary);
-  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes"].map((section) =>
+  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes", "fx"].map((section) =>
     createHistorySection({ ...context, delivery: delivery.deliveryId }, section)) : [];
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",
@@ -243,9 +252,33 @@ function storyRouteEffect(entry) {
   };
 }
 
+function storyFxEffect(entry) {
+  const { fixing } = entry;
+  const heading = createElement("h5", {
+    attrs: { tabindex: "-1" },
+    text: fixing ? "Included in the class FX fixing" : "Queued for an eligible FX fixing",
+  });
+  return {
+    heading,
+    element: createElement("li", {
+      className: "admin-player-chronicle__entry",
+      children: [
+        heading,
+        createElement("p", { text: `Currencies ${entry.currencyCodes.join(", ")}` }),
+        fixing ? createElement("p", { children: [
+          "Fixing date ", createElement("time", { attrs: { datetime: fixing.localDate }, text: fixing.localDate }), ` · ${fixing.timeZone}`,
+        ] }) : null,
+        fixing ? deliveryTime("Fixing effective", fixing.effectiveAt) : null,
+        deliveryTime("Authorized", entry.authorizedAt),
+        deliveryTime("Eligible from", entry.eligibleAt),
+      ],
+    }),
+  };
+}
+
 function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   const deliveries = section === "deliveries";
-  const deliveryDetail = section === "cash" || section === "routes" || section === "linked";
+  const deliveryDetail = delivery != null;
   const copy = HISTORY_COPY[section];
   const renderContext = { allowed, playerRef, read };
   const titleId = createId("admin-player-chronicle");

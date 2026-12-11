@@ -864,8 +864,9 @@ const OLDER_ROUTE_EFFECT = {
   appliedAt: "2026-08-07T05:01:02.000005Z", effectState: "unknown",
 };
 const routeEffectsPage = (routes, nextCursor = null) => envelope({ ok: true, routes, nextCursor });
-const routeEffectsFor = (deliveries, delivery) => deliveries.getByRole("heading", { name: delivery.title, exact: true })
-  .locator("..").getByRole("region", { name: "Class route effects", exact: true });
+const deliveryDetailFor = (deliveries, delivery, name) => deliveries.getByRole("heading", { name: delivery.title, exact: true })
+  .locator("..").getByRole("region", { name, exact: true });
+const routeEffectsFor = (deliveries, delivery) => deliveryDetailFor(deliveries, delivery, "Class route effects");
 
 async function verifyStoryRouteEffects(browser, fixture) {
   const results = [];
@@ -976,9 +977,10 @@ async function verifyStoryRouteEffects(browser, fixture) {
   return results;
 }
 
-async function verifyStoryRouteEffectRetirement(browser, fixture) {
+async function verifyClassEffectRetirement(browser, fixture, { section, title, pageFor, effect }) {
   let hold;
   const reads = [];
+  const controlTitle = title[0].toLowerCase() + title.slice(1);
   const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
     twoClasses: true,
     async chronicle(route, scope) {
@@ -986,15 +988,15 @@ async function verifyStoryRouteEffectRetirement(browser, fixture) {
       const original = scope.gameId === GAME && scope.playerRef === CHRONICLE_PLAYER;
       const delivery = original ? ACKNOWLEDGED_DELIVERY : OUTSTANDING_DELIVERY;
       if (scope.section === "deliveries") return json(route, 200, deliveryPage([delivery]));
-      assert.equal(scope.section, "routes");
+      assert.equal(scope.section, section);
       assert.equal(scope.delivery, delivery.deliveryId);
       reads.push([scope.gameId, scope.playerRef, scope.delivery]);
-      if (!original) return json(route, 200, routeEffectsPage([]));
+      if (!original) return json(route, 200, pageFor([]));
       const gate = hold;
       gate.started.resolve();
       await gate.release.promise;
       try {
-        await json(route, 200, routeEffectsPage([ROUTE_EFFECT]));
+        await json(route, 200, pageFor([effect]));
       } catch (error) {
         if (!/closed|cancel|interception/i.test(error.message)) throw error;
       } finally {
@@ -1005,20 +1007,20 @@ async function verifyStoryRouteEffectRetirement(browser, fixture) {
   try {
     const { page } = run;
     await state(page, "ready");
-    const openRoutes = async (index, delivery) => {
+    const openDetail = async (index, delivery) => {
       const { drawer } = await openStoryHistory(run, index);
       const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
       await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
-      const routes = routeEffectsFor(deliveries, delivery);
-      await routes.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
-      return { drawer, routes };
+      const detail = deliveryDetailFor(deliveries, delivery, title);
+      await detail.getByRole("button", { name: `Show ${controlTitle}`, exact: true }).press("Enter");
+      return { drawer, detail };
     };
     for (const nextScope of ["player", "class"]) {
       hold = { started: Promise.withResolvers(), release: Promise.withResolvers(), retired: Promise.withResolvers() };
-      const old = await openRoutes(0, ACKNOWLEDGED_DELIVERY);
+      const old = await openDetail(0, ACKNOWLEDGED_DELIVERY);
       await hold.started.promise;
-      await old.routes.getByText("Loading class route effects…", { exact: true }).waitFor();
-      const cancelled = page.waitForEvent("requestfailed", (request) => request.url().includes("section=routes"));
+      await old.detail.getByText(`Loading ${controlTitle}…`, { exact: true }).waitFor();
+      const cancelled = page.waitForEvent("requestfailed", (request) => new URL(request.url()).searchParams.get("section") === section);
       if (nextScope === "player") {
         await page.keyboard.press("Escape");
         await old.drawer.waitFor({ state: "hidden" });
@@ -1027,11 +1029,11 @@ async function verifyStoryRouteEffectRetirement(browser, fixture) {
         await state(page, "ready");
       }
       assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
-      const current = await openRoutes(nextScope === "player" ? 1 : 0, OUTSTANDING_DELIVERY);
-      await current.routes.getByText("No class route effects were recorded for this delivery.", { exact: true }).waitFor();
+      const current = await openDetail(nextScope === "player" ? 1 : 0, OUTSTANDING_DELIVERY);
+      await current.detail.getByText(`No ${controlTitle} were recorded for this delivery.`, { exact: true }).waitFor();
       hold.release.resolve();
       await hold.retired.promise;
-      assert.equal(await current.routes.getByRole("listitem").count(), 0);
+      assert.equal(await current.detail.getByRole("listitem").count(), 0);
       await page.keyboard.press("Escape");
       await current.drawer.waitFor({ state: "hidden" });
     }
@@ -1046,7 +1048,7 @@ async function verifyStoryRouteEffectRetirement(browser, fixture) {
     hold?.release.resolve();
     await run.context.close();
   }
-  checks.push("story-routes-retire-held-reads-on-player-and-class-change");
+  checks.push(`story-${section}-retire-held-reads-on-player-and-class-change`);
 }
 
 const PENDING_CHOICE = {
@@ -1237,8 +1239,7 @@ const LINKED_SAVED = {
   },
 };
 const linkedChoicePage = (linked) => envelope({ ok: true, linked, nextCursor: null });
-const linkedChoicesFor = (deliveries, delivery) => deliveries.getByRole("heading", { name: delivery.title, exact: true })
-  .locator("..").getByRole("region", { name: "Related Story choices", exact: true });
+const linkedChoicesFor = (deliveries, delivery) => deliveryDetailFor(deliveries, delivery, "Related Story choices");
 
 async function verifyLinkedStoryChoices(browser, fixture) {
   const results = [];
@@ -1412,9 +1413,121 @@ async function verifyLinkedStoryChoiceRetirement(browser, fixture) {
   checks.push("linked-story-choices-retire-on-player-and-class-change");
 }
 
+const FX_QUEUED = {
+  receiptId: `fxs_${"1".repeat(32)}`, authorizedAt: "2026-12-10T08:02:03.000007Z", eligibleAt: "2026-12-10T08:02:03.000006Z",
+  currencyCodes: ["NRC", "YRC"], fixing: null,
+};
+const FX_OLDER = {
+  receiptId: `fxs_${"2".repeat(32)}`, authorizedAt: "2026-12-07T08:02:03.000002Z", eligibleAt: "2026-12-07T08:02:03.000001Z",
+  currencyCodes: ["DRV", "THD"],
+  fixing: { publicId: `fxf_${"3".repeat(32)}`, effectiveAt: "2026-12-07T23:00:00.000000Z", localDate: "2026-12-08", timeZone: "Asia/Seoul" },
+};
+const FX_LATER_FIXING = {
+  ...FX_QUEUED,
+  fixing: { publicId: `fxf_${"4".repeat(32)}`, effectiveAt: "2026-12-10T23:00:00.000000Z", localDate: "2026-12-11", timeZone: "Asia/Seoul" },
+};
+const fxEffectsPage = (fx, nextCursor = null) => envelope({ ok: true, fx, nextCursor });
+
+async function verifyStoryFxEffects(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const reads = [];
+    let firstPageReads = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY, ACKNOWLEDGED_DELIVERY]));
+        assert.equal(scope.section, "fx");
+        reads.push(scope);
+        if (scope.delivery === ACKNOWLEDGED_DELIVERY.deliveryId) return json(route, 200, fxEffectsPage([]));
+        assert.equal(scope.delivery, OUTSTANDING_DELIVERY.deliveryId);
+        if (scope.cursor) {
+          assert.equal(scope.cursor, "older-fx");
+          return json(route, 200, fxEffectsPage([FX_OLDER]));
+        }
+        firstPageReads += 1;
+        if (firstPageReads === 1) return json(route, 503, failed());
+        return json(route, 200, fxEffectsPage([firstPageReads === 2 ? FX_QUEUED : FX_LATER_FIXING], "older-fx"));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history } = await openStoryHistory(run);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      const fx = deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, "Class FX effects");
+      const show = fx.getByRole("button", { name: "Show class FX effects", exact: true });
+      assert.equal(await show.getAttribute("aria-expanded"), "false");
+      assert.equal(reads.length, 0);
+      await show.press("Enter");
+      await fx.getByRole("alert").getByText(/Class FX effects could not load/).waitFor();
+      const empty = "No class FX effects were recorded for this delivery.";
+      assert.equal(await fx.getByText(empty, { exact: true }).count(), 0);
+      await fx.getByRole("button", { name: "Retry FX effects", exact: true }).press("Enter");
+      const queueHeading = fx.getByRole("heading", { name: "Queued for an eligible FX fixing", exact: true });
+      await queueHeading.waitFor();
+      await assertVisibleFocus(queueHeading);
+      const queued = queueHeading.locator("..");
+      await queued.getByText("Currencies NRC, YRC", { exact: true }).waitFor();
+      for (const [label, value] of [["Authorized", FX_QUEUED.authorizedAt], ["Eligible from", FX_QUEUED.eligibleAt]]) {
+        const line = queued.getByText(`${label} ${value.slice(0, 10)} ${value.slice(11, -1)} UTC`, { exact: true });
+        assert.equal(await line.locator("time").getAttribute("datetime"), value);
+      }
+      assert.equal(await queued.getByText(/^Fixing date/u).count(), 0);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      await shot(page, `story-fx-queued-${viewport.width}x${viewport.height}`);
+
+      const olderButton = fx.getByRole("button", { name: "Load older FX effects", exact: true });
+      await olderButton.press("Enter");
+      const oldest = fx.getByRole("listitem").last();
+      const olderHeading = oldest.getByRole("heading", { name: "Included in the class FX fixing", exact: true });
+      await olderHeading.waitFor();
+      await assertVisibleFocus(olderHeading);
+      const historicDate = oldest.getByText("Fixing date 2026-12-08 · Asia/Seoul", { exact: true });
+      const historicInstant = oldest.getByText("Fixing effective 2026-12-07 23:00:00.000000 UTC", { exact: true });
+      assert.equal(await historicDate.locator("time").getAttribute("datetime"), FX_OLDER.fixing.localDate);
+      assert.equal(await historicInstant.locator("time").getAttribute("datetime"), FX_OLDER.fixing.effectiveAt);
+      await shot(page, `story-fx-included-${viewport.width}x${viewport.height}`);
+
+      await fx.getByRole("button", { name: "Refresh FX effects", exact: true }).press("Enter");
+      const latest = fx.getByRole("listitem").first();
+      await latest.getByText("Fixing date 2026-12-11 · Asia/Seoul", { exact: true }).waitFor();
+      assert.equal(await queueHeading.count(), 0);
+      await olderButton.press("Enter");
+      await historicDate.waitFor();
+      await historicInstant.waitFor();
+      assert.equal(await fx.getByRole("heading", { name: "Included in the class FX fixing", exact: true }).count(), 2);
+      assert.doesNotMatch(await fx.innerHTML(), /\b(?:fxs|fxf|ndl)_|current fixing|expired|your rate|benefit/iu);
+
+      const other = deliveryDetailFor(deliveries, ACKNOWLEDGED_DELIVERY, "Class FX effects");
+      await other.getByRole("button", { name: "Show class FX effects", exact: true }).press("Enter");
+      await other.getByText(empty, { exact: true }).waitFor();
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      await history.getByRole("button", { name: "Show history", exact: true }).waitFor();
+      for (const section of ["Related Story choices", "Posted cash activity", "Class route effects"]) {
+        assert.equal(await deliveryDetailFor(deliveries, OUTSTANDING_DELIVERY, section).getByRole("button").count(), 1);
+      }
+      assert.deepEqual(reads, [
+        [OUTSTANDING_DELIVERY, null], [OUTSTANDING_DELIVERY, null], [OUTSTANDING_DELIVERY, "older-fx"],
+        [OUTSTANDING_DELIVERY, null], [OUTSTANDING_DELIVERY, "older-fx"], [ACKNOWLEDGED_DELIVERY, null],
+      ].map(([delivery, cursor]) => ({ gameId: GAME, playerRef: CHRONICLE_PLAYER, section: "fx", delivery: delivery.deliveryId, cursor })));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, fxReads: reads.length, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-fx-scoped-queue-fixing-history-paging-and-retry");
+  return results;
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -1427,14 +1540,20 @@ try {
   await verifyStoryDeliveryFilterRetirement(browser, fixture);
   postedStoryCash = await verifyPostedStoryCash(browser, fixture);
   storyRouteEffects = await verifyStoryRouteEffects(browser, fixture);
-  await verifyStoryRouteEffectRetirement(browser, fixture);
+  await verifyClassEffectRetirement(browser, fixture, {
+    section: "routes", title: "Class route effects", pageFor: routeEffectsPage, effect: ROUTE_EFFECT,
+  });
   pendingStoryChoices = await verifyPendingStoryChoices(browser, fixture);
   await verifyPendingStoryChoiceRetirement(browser, fixture);
   linkedStoryChoices = await verifyLinkedStoryChoices(browser, fixture);
   await verifyLinkedStoryChoiceRetirement(browser, fixture);
+  storyFxEffects = await verifyStoryFxEffects(browser, fixture);
+  await verifyClassEffectRetirement(browser, fixture, {
+    section: "fx", title: "Class FX effects", pageFor: fxEffectsPage, effect: FX_QUEUED,
+  });
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

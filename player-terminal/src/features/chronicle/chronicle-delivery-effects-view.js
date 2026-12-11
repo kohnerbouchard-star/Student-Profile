@@ -52,6 +52,17 @@ function renderLinkedChoice(row, { canOpenContracts, receiptElementId }) {
       : "Contracts are unavailable for this session."}</p>`;
 }
 
+function renderFxReceipt({ authorizedAt, eligibleAt, currencyCodes, fixing }) {
+  return `<h4>${fixing ? "Included in the class FX fixing" : "Queued for an eligible FX fixing"}</h4>
+    <dl class="player-terminal-chronicle-fx-facts">
+      <div><dt>Currencies</dt><dd>${escapeHtml(currencyCodes.join(", "))}</dd></div>
+      <div><dt>Authorized</dt><dd>${renderExactTime(authorizedAt)}</dd></div>
+      <div><dt>Eligible from</dt><dd>${renderExactTime(eligibleAt)}</dd></div>
+      ${fixing ? `<div><dt>Class fixing date</dt><dd><time datetime="${escapeHtml(fixing.localDate)}">${escapeHtml(fixing.localDate)}</time> · ${escapeHtml(fixing.timeZone)}</dd></div>
+        <div><dt>Fixing effective time</dt><dd>${renderExactTime(fixing.effectiveAt)}</dd></div>` : ""}
+    </dl>`;
+}
+
 export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
   cash: {
     summary: "Posted Story cash", list: "Posted cash receipts", action: "posted cash",
@@ -77,6 +88,15 @@ export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
     empty: "No pending or saved Story choices are recorded for this delivery.",
     unavailable: "Related Story choices are unavailable.",
     renderReceipt: renderLinkedChoice,
+  },
+  fx: {
+    summary: "Class FX fixing effects", list: "Story FX fixing receipts", action: "FX fixing effects",
+    loading: "Loading class FX fixing effects…",
+    empty: "No class FX fixing effects are recorded for this delivery.",
+    unavailable: "Class FX fixing effects are unavailable.",
+    moreUnavailable: "More class FX fixing effects could not be loaded.",
+    moreLoaded: "More class FX fixing effects loaded.", end: "All class FX fixing effects are shown.",
+    renderReceipt: renderFxReceipt,
   },
 });
 

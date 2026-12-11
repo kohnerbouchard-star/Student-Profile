@@ -184,3 +184,44 @@ test("linked Story choices require the delivery and exact scoped Contract refere
   assert.equal(normalizePlayerContracts({ contracts: [{ ...contract, storyContractRef: ref }], progress }).items[0].storyContractRef, ref);
   assert.equal(normalizePlayerContracts({ contracts: [{ ...contract, storyContractRef: "invalid" }], progress }).items[0].storyContractRef, undefined);
 });
+
+test("Story FX fixing history carries only the delivery and continuation in a scoped read", () => {
+  const request = (payload) => resolvePlayerBackendRequest({ endpointKey: "storyChronicle", payload });
+  const route = request({ section: "fx", delivery: delivery.deliveryId, limit: 12, cursor: "older_fx",
+    filter: "required", playerId: "ignored", gameSessionId: "ignored" });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=fx&delivery=${delivery.deliveryId}&limit=12&cursor=older_fx`);
+  assert.equal(route.payload, undefined);
+  assert.throws(() => request({ section: "fx" }), { message: "delivery is required for storyChronicle." });
+  assert.throws(() => request({ section: "fx", delivery: "ndl_malformed" }), { message: "delivery is invalid for storyChronicle." });
+});
+
+test("Story FX fixing history retains exact times, scope-safe fields and receipt identity", () => {
+  const page = (fx, nextCursor = null) => normalizeApiResponse("storyChronicle", { ok: true, fx, nextCursor },
+    { intent: { section: "fx", delivery: delivery.deliveryId } });
+  const queued = { receiptId: `fxs_${"a".repeat(32)}`, authorizedAt: instant,
+    eligibleAt: "2026-12-11T23:59:00.000009Z", currencyCodes: ["NRC", "YRC"], fixing: null };
+  const fixing = { publicId: `fxf_${"b".repeat(32)}`, effectiveAt: "2026-12-11T23:59:00.000010Z",
+    localDate: "2026-12-12", timeZone: "Asia/Seoul" };
+  const included = { ...queued, fixing };
+  const newer = { ...queued, receiptId: `fxs_${"c".repeat(32)}`, eligibleAt: "2026-12-12T23:59:00.000009Z",
+    fixing: { ...fixing, publicId: `fxf_${"d".repeat(32)}`, effectiveAt: "2026-12-12T23:59:00.000010Z", localDate: "2026-12-13" } };
+  assert.deepEqual(page([queued]).fx, [queued]);
+  assert.deepEqual(page([{ ...included, adjustmentsBasisPoints: { NRC: 250 }, playerId: "unprojected",
+    fixing: { ...fixing, privateFixingId: "unprojected", rates: [] } }]).fx, [included]);
+  const first = page([newer], "older_fx");
+  assert.deepEqual(appendChroniclePage(first, page([included, newer])).fx, [newer, included]);
+  assert.throws(() => appendChroniclePage(first, page([included], "older_fx")), { code: "INVALID_RESPONSE" });
+  assert.throws(() => page([queued, included]), { code: "INVALID_RESPONSE" });
+  for (const changes of [
+    { receiptId: "fxs_missing" }, { eligibleAt: "2026-12-11T23:59:00.000Z" },
+    { currencyCodes: [] }, { currencyCodes: ["ECO", "NRC"] }, { currencyCodes: ["YRC", "NRC"] },
+    { currencyCodes: ["NRC", "NRC"] }, { fixing: undefined },
+    { fixing: { ...fixing, publicId: "fxf_missing" } }, { fixing: { ...fixing, timeZone: "Fake/Never" } },
+    { fixing: { ...fixing, localDate: "2026-02-30" } },
+    { fixing: { ...fixing, effectiveAt: "2026-12-11T23:59:00.000008Z" } },
+    { authorizedAt: "2026-12-11T23:59:00.000011Z" },
+  ]) {
+    assert.throws(() => page([{ ...included, ...changes }]), { code: "INVALID_RESPONSE" });
+  }
+});

@@ -9,11 +9,16 @@ const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/u;
 const CASH_RECEIPT = /^schc_[0-9a-f]{32}$/u;
 const ROUTE_RECEIPT = /^wrc_[0-9a-f]{32}$/u;
+const FX_RECEIPT = /^fxs_[0-9a-f]{32}$/u;
+const FX_FIXING = /^fxf_[0-9a-f]{32}$/u;
 const ROUTE_ID = /^rte_[a-z0-9_]+$/u;
 const LOCATION_ID = /^loc_[a-z0-9_]+$/u;
 const CASH_AMOUNT = /^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u;
 const ZERO_AMOUNT = /^-?0(?:\.0+)?$/u;
 const CURRENCY_CODE = /^[A-Z0-9]{3,16}$/u;
+const FX_CURRENCY_CODE = /^[A-Z]{3}$/u;
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+const TIME_ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/u;
 const CURSOR = /^[A-Za-z0-9_-]{1,175}$/u;
 const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
@@ -127,6 +132,31 @@ function normalizedLinkedChoice(raw) {
   return { contractKey, title, state, storyContractRef, deadlineAt, expiresAt, choice };
 }
 
+function isNamedTimeZone(value) {
+  if (typeof value !== "string" || value.length > 128 || !TIME_ZONE.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizedFxReceipt(raw) {
+  const { receiptId, authorizedAt, eligibleAt, currencyCodes, fixing } = raw ?? {};
+  if (typeof receiptId !== "string" || !FX_RECEIPT.test(receiptId) || !exactRecordInstant(authorizedAt) ||
+    !exactRecordInstant(eligibleAt) || !Array.isArray(currencyCodes) || !currencyCodes.length ||
+    !currencyCodes.every((code, index) => typeof code === "string" && FX_CURRENCY_CODE.test(code) && code !== "ECO" &&
+      (index === 0 || currencyCodes[index - 1] < code))) throw invalidChroniclePage();
+  if (fixing === null) return { receiptId, authorizedAt, eligibleAt, currencyCodes, fixing };
+  const { publicId, effectiveAt, localDate, timeZone } = fixing ?? {};
+  if (typeof publicId !== "string" || !FX_FIXING.test(publicId) || !exactRecordInstant(effectiveAt) ||
+    effectiveAt < authorizedAt || effectiveAt < eligibleAt ||
+    typeof localDate !== "string" || !LOCAL_DATE.test(localDate) || !exactRecordInstant(`${localDate}T00:00:00.000000Z`) ||
+    !isNamedTimeZone(timeZone)) throw invalidChroniclePage();
+  return { receiptId, authorizedAt, eligibleAt, currencyCodes, fixing: { publicId, effectiveAt, localDate, timeZone } };
+}
+
 const receiptIdentity = ({ receiptId }) => receiptId;
 const CHRONICLE_ROWS = Object.freeze({
   choices: { normalize: normalizedChoice, identify: choiceIdentity },
@@ -134,6 +164,7 @@ const CHRONICLE_ROWS = Object.freeze({
   cash: { normalize: normalizedCashReceipt, identify: receiptIdentity },
   routes: { normalize: normalizedRouteReceipt, identify: receiptIdentity },
   linked: { normalize: normalizedLinkedChoice, identify: ({ storyContractRef }) => storyContractRef },
+  fx: { normalize: normalizedFxReceipt, identify: receiptIdentity },
 });
 
 export function normalizeChroniclePage(raw, { section, filter } = {}) {

@@ -15,6 +15,8 @@ const TIME = "2026-12-10T02:03:04.100007Z";
 const DELIVERY = `ndl_${"a".repeat(32)}`;
 const STORY_CONTRACT = "contract.meridian.compare-financing-governance.v1";
 const STORY_CONTRACT_REF = `scl_${"f".repeat(64)}`;
+const FX_RECEIPT = `fxs_${"a".repeat(32)}`;
+const FX_FIXING = `fxf_${"a".repeat(32)}`;
 const RECEIPT = `schc_${"c".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"c".repeat(32)}`;
 
@@ -30,6 +32,11 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_fx_chronicle_v1") return Promise.resolve({ data: [{
+        receipt_id: FX_RECEIPT, authorized_at: TIME, eligible_at: TIME, currency_codes: ["ELD"],
+        fixing_ref: FX_FIXING, fixing_effective_at: TIME, fixing_local_date: "2026-12-10",
+        fixing_time_zone: "Asia/Seoul", internal_player: PLAYER, command_key: `story_fx:${STAFF}:0`,
+      }], error: null });
       if (name === "read_story_delivery_contract_links_v1") return Promise.resolve({ data: [{
         contract_key: STORY_CONTRACT, story_contract_ref: STORY_CONTRACT_REF,
         saved_choice: {
@@ -90,6 +97,34 @@ Deno.test("authorized Staff roster read uses an opaque class-bound reference and
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
     ["read_story_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
       p_before_decided_at: null, p_before_decision_key: null, p_before_version: null }]]);
+});
+
+Deno.test("Staff FX fixing receipt requires permission and an exact authorized roster scope", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=fx&delivery=${DELIVERY}`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(new Request(`${url}&playerId=${PLAYER}`), service, admin(), GAME, ref)).status, 400);
+  equal(calls, []);
+  const foreign = fixture(null);
+  equal((await handleStaffStoryChronicle(request, foreign.service, admin(), GAME, ref)).status, 404);
+  equal(foreign.calls.map(([name]) => name), ["resolve_story_chronicle_player_v1"]);
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  match(response?.headers.get("cache-control") ?? "", /no-store/);
+  equal(await response?.json(), { data: { ok: true, fx: [{
+    receiptId: FX_RECEIPT, authorizedAt: TIME, eligibleAt: TIME, currencyCodes: ["ELD"],
+    fixing: { publicId: FX_FIXING, effectiveAt: TIME, localDate: "2026-12-10", timeZone: "Asia/Seoul" },
+  }], nextCursor: null } });
+  equal(calls, [
+    ["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_fx_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+      p_limit: 13, p_before_eligible_at: null, p_before_receipt_ref: null }],
+  ]);
 });
 
 Deno.test("Staff linked briefing requires both permissions and the resolved class roster reference", async () => {

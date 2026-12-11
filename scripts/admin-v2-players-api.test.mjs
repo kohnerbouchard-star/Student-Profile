@@ -241,6 +241,48 @@ test("Related Story choices read a bounded list for the exact opaque delivery an
   }
 });
 
+test("Story FX receipts page only within the opaque selected Player and delivery", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const queued = {
+    receiptId: `fxs_${"c".repeat(32)}`, authorizedAt: "2026-12-10T08:02:03.000007Z", eligibleAt: "2026-12-10T08:02:03.000006Z",
+    currencyCodes: ["DRV", "NRC"], fixing: null,
+  };
+  const included = {
+    ...queued,
+    receiptId: `fxs_${"d".repeat(32)}`,
+    fixing: { publicId: `fxf_${"e".repeat(32)}`, effectiveAt: "2026-12-10T23:00:00.000000Z", localDate: "2026-12-11", timeZone: "Asia/Seoul" },
+  };
+  const result = { ok: true, fx: [queued, included], nextCursor: "older-fx" };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "fx", delivery, cursor: "older-fx" };
+  assert.deepEqual(await api.readPlayerStoryChronicle({ ...scope, filter: "all" }), result);
+  for (const invalid of [{ delivery: undefined }, { delivery: PLAYER_ID }, { cursor: "next?limit=99" }, { filter: "required" }]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=fx&delivery=${delivery}&cursor=older-fx`,
+    "GET", undefined, false,
+  ]]);
+  for (const badRow of [
+    { ...queued, receiptId: PLAYER_ID },
+    { ...queued, authorizedAt: "2026-12-10T08:02:03Z" },
+    { ...queued, currencyCodes: ["ECO", "NRC"] },
+    { ...queued, currencyCodes: ["NRC", "DRV"] },
+    { ...queued, fixing: undefined },
+    { ...included, fixing: { ...included.fixing, publicId: PLAYER_ID } },
+  ]) {
+    const badResponse = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: { ...result, fx: [badRow] } }) });
+    await assert.rejects(badResponse.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+  }
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({
