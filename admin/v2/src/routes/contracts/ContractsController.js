@@ -293,6 +293,12 @@ export function createContractsController({
       onFiltersChange: updateFilters,
       onRefresh: load,
       onLoadDetail: loadDetail,
+      onReadItemOptions: typeof api.readItemOptions === "function" ? (options) => {
+        if (destroyed || !hasPermission("contracts.manage")) {
+          throw createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false });
+        }
+        return api.readItemOptions({ ...options, gameId: selectedGameId });
+      } : undefined,
       onCreate: createContract,
       onEdit: updateContract,
       onPublish: publishContract,

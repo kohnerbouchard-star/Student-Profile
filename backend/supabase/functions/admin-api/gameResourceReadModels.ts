@@ -1,6 +1,7 @@
 import { nullableNumber, number, object, text, todayIsoDate } from "./common.ts";
 import type { GameSessionsStaffApplicationContext } from "../../../src/domains/game-sessions/contracts/gameSessionsStaffApplicationContext.ts";
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
+import { readStaffContractItemRequirements } from "../../../src/domains/contracts/contracts/adminContractItemRequirements.ts";
 import {
   readStockMarketAssetDecimals,
   STOCK_MARKET_ASSET_DECIMAL_SELECT,
@@ -36,6 +37,7 @@ export async function loadContracts(
 
   return ((contractsResult.data || []) as DbRow[]).map((row) => {
     const progress = progressByContract.get(String(row.id)) || [];
+    const itemRequirements = readStaffContractItemRequirements(row.manual_item_requirements);
     return {
       id: row.id,
       contractId: row.id,
@@ -51,6 +53,7 @@ export async function loadContracts(
       targetingPayload: row.targeting_payload || {},
       requirements: row.requirements_payload || {},
       requirementsPayload: row.requirements_payload || {},
+      ...(itemRequirements ? { itemRequirements } : {}),
       rewards: row.reward_payload || {},
       rewardPayload: row.reward_payload || {},
       materials: object(row.metadata).materials || [],

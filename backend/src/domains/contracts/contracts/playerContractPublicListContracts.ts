@@ -10,6 +10,7 @@ import type {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ANSWER_KEY_PATTERN = /^(?:correctAnswer|correctAnswers|correctChoice|correctChoices|answerKey|answerKeys|expectedAnswer|expectedAnswers|acceptedAnswer|acceptedAnswers)$/i;
+const RESERVED_REQUIREMENT_FIELD = /^(?:(?:manual[_-]?)?item[_-]?requirements|item[_-]?references|item[_-]?requirement[_-]?coverage)$/i;
 const PRIVATE_IDENTIFIER_EXACT = new Set([
   "id",
   "ids",
@@ -35,11 +36,19 @@ const PRIVATE_IDENTIFIER_EXACT = new Set([
   "itemIds",
 ]);
 
-export interface PublicPlayerContractItemReferenceDto {
-  readonly relationship: "listed_reward";
-  readonly canonicalItemKey: string;
-  readonly storeItemKey: string;
-}
+export type PublicPlayerContractItemReferenceDto =
+  | {
+    readonly relationship: "listed_reward";
+    readonly canonicalItemKey: string;
+    readonly storeItemKey: string;
+  }
+  | {
+    readonly relationship: "listed_requirement";
+    readonly canonicalItemKey: string | null;
+    readonly itemName: string | null;
+    readonly quantity: number;
+    readonly availability: "active" | "unavailable";
+  };
 
 export interface PublicPlayerContractListItemDto {
   readonly contractKey: string;
@@ -54,6 +63,7 @@ export interface PublicPlayerContractListItemDto {
   readonly requirementsPayload: Record<string, unknown>;
   readonly rewardPayload: Record<string, unknown>;
   readonly itemReferences?: readonly PublicPlayerContractItemReferenceDto[];
+  readonly itemRequirementCoverage?: "available" | "unavailable";
   readonly completionMode: string;
   readonly publishedAt: string | null;
   readonly deadlineAt: string | null;
@@ -88,6 +98,7 @@ export function toPublicPlayerContractListItemDto(
   contract: GameSessionContractRecord,
   storyPresentation?: PublicStoryPresentation,
   itemReferences?: readonly PublicPlayerContractItemReferenceDto[],
+  itemRequirementCoverage?: "available" | "unavailable",
 ): PublicPlayerContractListItemDto {
   const presentation = readPublicStoryPresentation(storyPresentation);
   return {
@@ -100,9 +111,10 @@ export function toPublicPlayerContractListItemDto(
     status: contract.status,
     visibility: contract.visibility,
     targetingPayload: publicTargetingPayload(contract.targetingPayload),
-    requirementsPayload: publicObject(contract.requirementsPayload),
+    requirementsPayload: publicObject(contract.requirementsPayload, RESERVED_REQUIREMENT_FIELD),
     rewardPayload: publicObject(contract.rewardPayload),
     ...(itemReferences ? { itemReferences } : {}),
+    ...(itemRequirementCoverage ? { itemRequirementCoverage } : {}),
     completionMode: contract.completionMode,
     publishedAt: contract.publishedAt,
     deadlineAt: contract.deadlineAt,
@@ -163,28 +175,28 @@ function publicMetadata(metadata: Record<string, unknown>): Record<string, unkno
   };
 }
 
-function publicObject(value: Record<string, unknown>): Record<string, unknown> {
-  const sanitized = publicValue(value);
+function publicObject(value: Record<string, unknown>, excludedField?: RegExp): Record<string, unknown> {
+  const sanitized = publicValue(value, excludedField);
   return sanitized && typeof sanitized === "object" && !Array.isArray(sanitized)
     ? sanitized as Record<string, unknown>
     : {};
 }
 
-function publicValue(value: unknown): unknown {
+function publicValue(value: unknown, excludedField?: RegExp): unknown {
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string") return UUID_PATTERN.test(value.trim()) ? undefined : value;
   if (Array.isArray(value)) {
     return value
-      .map(publicValue)
+      .map((item) => publicValue(item, excludedField))
       .filter((item) => item !== undefined);
   }
   if (!value || typeof value !== "object") return undefined;
 
   const output: Record<string, unknown> = {};
   for (const [key, nested] of Object.entries(value)) {
-    if (isPrivateIdentifierKey(key) || ANSWER_KEY_PATTERN.test(key)) continue;
-    const sanitized = publicValue(nested);
+    if (isPrivateIdentifierKey(key) || ANSWER_KEY_PATTERN.test(key) || excludedField?.test(key)) continue;
+    const sanitized = publicValue(nested, excludedField);
     if (sanitized !== undefined) output[key] = sanitized;
   }
   return output;

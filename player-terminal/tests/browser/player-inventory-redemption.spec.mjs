@@ -208,6 +208,14 @@ const legacyContract = { contractKey: "contract.legacy-workshop.v1", title: "Leg
   rewardPayload: relatedContract.rewardPayload };
 const activeContractProgress = { contractKey: relatedContract.contractKey, status: "in_progress", submittedAt: null };
 const contractBody = (contracts, progress = []) => ({ json: { ok: true, contracts, progress } });
+const listedRequirement = { relationship: "listed_requirement", canonicalItemKey, itemName: name, quantity: 4, availability: "active" };
+const requiredMaterialContract = {
+  ...relatedContract, title: "Document the workshop materials", rewardPayload: {},
+  requirementsPayload: { manualText: "Explain how you used the workshop materials.\nInclude your measurements." },
+  itemReferences: [listedRequirement, { relationship: "listed_requirement", canonicalItemKey: "old-material", itemName: "Retired workshop shelf", quantity: 1, availability: "unavailable" }],
+  itemRequirementCoverage: "available",
+};
+const canonicalHolding = (workshop) => ({ ...workshop, storeItemId: undefined, canonicalItemKey });
 const issuedRewardsBody = (coverage, receipts = []) => ({ json: { ok: true, coverage, receipts } });
 const awardedWorkshop = {
   receiptRef: `cir_${"a".repeat(32)}`, contractKey: "contract.published-workshop-materials.v1",
@@ -348,7 +356,7 @@ test("installed Inventory opens only the exact current Contract and preserves th
   await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
   await expect(related.getByRole("heading")).toBeFocused();
   await expect(related.getByText("Listed reward", { exact: true })).toBeVisible();
-  await expect(related.getByText("Some current Contracts didn’t provide item reward details.")).toBeVisible();
+  await expect(related.getByText("Some current Contracts didn’t provide item relationship details.")).toBeVisible();
   await expect(related.getByText(decoyContract.title, { exact: true })).toHaveCount(0);
   await expect(related.getByText(legacyContract.title, { exact: true })).toHaveCount(0);
   const link = related.getByRole("button", { name: relatedContract.title, exact: true });
@@ -408,17 +416,77 @@ test("installed Inventory retires a same-key Contract when its fresh typed item 
   await page.getByRole("button", { name: "Back to item details" }).press("Enter");
   await expect(dialog).toBeVisible();
   await expect(related.getByRole("heading")).toBeFocused();
-  await expect(related.getByText("No current Contracts list this item as a reward.")).toBeVisible();
+  await expect(related.getByText("No current Contract links are available for this item.")).toBeVisible();
   await expect(related.locator("[data-player-inventory-contract]")).toHaveCount(0);
   expect(fixture.getContractReads()).toBe(2);
   expect(fixture.writes).toHaveLength(0);
 });
 
-test("installed Inventory distinguishes unresolved Contract reward data from a confirmed empty list", async ({ page, baseURL }, testInfo) => {
+test("installed Inventory opens a typed item requirement without treating the holding as evidence", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [canonicalHolding(workshop)],
+    contractsRead: () => contractBody([requiredMaterialContract, { ...decoyContract,
+      itemReferences: [{ ...listedRequirement, canonicalItemKey: "similar-workshop-material" }], itemRequirementCoverage: "available" }], [activeContractProgress]),
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const related = dialog.getByRole("region", { name: "Related Contracts" });
+  await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  const link = related.getByRole("button", { name: requiredMaterialContract.title, exact: true });
+  await expect(related.getByText("Listed requirement · 4 units")).toBeVisible();
+  await expect(related.getByRole("button", { name: decoyContract.title })).toHaveCount(0);
+  await expect(dialog.getByRole("region", { name: "Issued Contract rewards" })).toHaveCount(0);
+  await link.press("Enter");
+  const detail = page.locator(".player-terminal-contract-detail");
+  await expect(detail.getByRole("heading", { name: requiredMaterialContract.title })).toBeFocused();
+  await expect(detail.getByRole("region", { name: "Inventory item context" })).toContainText("is a listed requirement.");
+  await expect(detail.getByRole("region", { name: "Submission requirements" })).toContainText("Explain how you used the workshop materials.");
+  const declarations = detail.getByRole("region", { name: "Listed item requirements" });
+  await expect(declarations.getByRole("listitem").nth(0)).toContainText(`${name} · 4 units`);
+  await expect(declarations.getByRole("listitem").nth(1)).toContainText("Retired workshop shelf · 1 unit · Item unavailable");
+  await expect(detail.getByRole("button", { name: "Submit for review" })).toBeEnabled();
+  await expect(declarations.getByRole("button")).toHaveCount(0);
+  await declarations.scrollIntoViewIfNeeded();
+  expect(await declarations.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("contract-listed-item-requirements.png"), animations: "disabled", scale: "css" });
+  await detail.getByRole("button", { name: "Back to item details" }).press("Enter");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  expect(fixture.getContractReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory cannot reopen a stale requirement through a new reward with the same Contract key", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [canonicalHolding(workshop)],
+    contractsRead: (read) => contractBody([read === 1 ? requiredMaterialContract : {
+      ...relatedContract, title: requiredMaterialContract.title, itemRequirementCoverage: "available",
+    }], [activeContractProgress]),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const related = page.getByRole("dialog", { name, exact: true }).getByRole("region", { name: "Related Contracts" });
+  await related.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  await related.getByRole("button", { name: requiredMaterialContract.title }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Contract unavailable" })).toBeFocused();
+  await expect(page.getByText("This Contract no longer has the item link you opened.")).toBeVisible();
+  await expect(page.locator('form[data-player-form="contract-submit"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to item details" }).press("Enter");
+  await expect(related.getByRole("button", { name: requiredMaterialContract.title })).toBeFocused();
+  await expect(related.getByText("Listed requirement", { exact: false })).toHaveCount(0);
+  await expect(related.getByText("Listed reward", { exact: true })).toBeVisible();
+  expect(fixture.getContractReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory distinguishes unreadable Contract relationships from a confirmed empty list", async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize(compactViewport(testInfo));
   const fixture = await installInventory(page, baseURL, {
     holdings: (workshop) => [relatedHolding(workshop)],
-    contractsRead: (read) => contractBody([read === 1 ? legacyContract : { ...legacyContract, itemReferences: [] }]),
+    contractsRead: (read) => contractBody([{ ...legacyContract, itemReferences: [], itemRequirementCoverage: read === 1 ? "unavailable" : "available" }]),
   });
   await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
   const related = page.getByRole("dialog", { name, exact: true }).getByRole("region", { name: "Related Contracts" });
@@ -426,10 +494,10 @@ test("installed Inventory distinguishes unresolved Contract reward data from a c
   const retry = related.getByRole("button", { name: "Retry related Contracts" });
   await expect(related.getByRole("status")).toHaveText("Related Contracts couldn’t be confirmed.");
   await expect(retry).toBeFocused();
-  await expect(related.getByText("No current Contracts list this item as a reward.")).toHaveCount(0);
+  await expect(related.getByText("No current Contract links are available for this item.")).toHaveCount(0);
   await retry.press("Enter");
   await expect(related.getByRole("heading")).toBeFocused();
-  await expect(related.getByText("No current Contracts list this item as a reward.")).toBeVisible();
+  await expect(related.getByText("No current Contract links are available for this item.")).toBeVisible();
   await expect(related.locator("[data-player-inventory-contract]")).toHaveCount(0);
   expect(fixture.getContractReads()).toBe(2);
   expect(fixture.writes).toHaveLength(0);

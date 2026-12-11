@@ -252,6 +252,21 @@
   gap: var(--admin-space-5);
 }
 
+.admin-contracts-create-dialog {
+  z-index: calc(var(--admin-z-toast) + 1);
+}
+
+.admin-contract-form__footer:has(.admin-contract-form__save-error:not([hidden])) {
+  flex-wrap: wrap;
+}
+
+.admin-contract-form__save-error {
+  order: -1;
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .admin-contracts-review__evidence h3 {
   margin-block-end: var(--admin-space-2);
   font-size: inherit;
@@ -290,6 +305,68 @@
 .admin-contract-form__grid .admin-field:has(textarea),
 .admin-contract-form__grid .admin-field:first-child:nth-last-child(1) {
   grid-column: 1 / -1;
+}
+
+.admin-contract-items,
+.admin-contract-items__picker,
+.admin-contract-items__rows {
+  min-inline-size: 0;
+}
+
+.admin-contract-items__picker,
+.admin-contract-items__rows {
+  display: grid;
+  gap: var(--admin-space-3);
+}
+
+.admin-contract-items__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-contract-items__rows:empty,
+.admin-contract-items__picker[hidden] {
+  display: none;
+}
+
+.admin-contract-items__search,
+.admin-contract-items__option,
+.admin-contract-items__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--admin-space-3);
+  align-items: end;
+}
+
+.admin-contract-items__row {
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 8rem) auto;
+}
+
+.admin-contract-items__option,
+.admin-contract-items__row {
+  padding-block: var(--admin-space-2);
+  border-block-start: 1px solid var(--admin-color-line);
+}
+
+.admin-contract-items__name {
+  display: grid;
+  gap: var(--admin-space-1);
+  overflow-wrap: anywhere;
+}
+
+.admin-contract-items__name small {
+  font-size: var(--admin-text-xs);
+}
+
+@media (max-width: 540px) {
+  .admin-contract-items__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .admin-contract-items__row .admin-contract-items__name {
+    grid-column: 1 / -1;
+  }
 }
 
 .admin-contracts-route__skeleton .admin-contracts-route__metric {

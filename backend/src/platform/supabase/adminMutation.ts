@@ -103,17 +103,19 @@ export async function executeAdminMutationRpc(
   client: AdminMutationRpcClient,
   rpcName: string,
   args: Record<string, unknown>,
-  fallback: { readonly code: string; readonly message: string },
+  fallback: {
+    readonly code: string;
+    readonly message: string;
+    readonly mapError?: (message: string) => AdminMutationError | undefined;
+  },
 ): Promise<AdminMutationResult> {
   const response = await client.rpc<
     readonly AdminMutationRpcRow[] | AdminMutationRpcRow
   >(rpcName, args);
 
   if (response.error) {
-    throw mapAdminMutationRpcError(
-      response.error.message ?? response.error.code ?? "",
-      fallback,
-    );
+    const message = response.error.message ?? response.error.code ?? "";
+    throw fallback.mapError?.(message) ?? mapAdminMutationRpcError(message, fallback);
   }
 
   const row = Array.isArray(response.data) ? response.data[0] : response.data;

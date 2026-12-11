@@ -78,11 +78,18 @@ export function readRelatedContracts(contracts, item) {
   const counts = new Map();
   for (const { id } of contracts.items) counts.set(id, (counts.get(id) || 0) + 1);
   const items = contracts.items.flatMap(({ id, title, itemReferences }) => {
-    if (counts.get(id) !== 1 || !itemReferences?.some((entry) =>
-      entry.relationship === "listed_reward" && entry.canonicalItemKey === item.canonicalItemKey)) return [];
-    return [{ contractKey: id, title, relationship: "listed_reward" }];
+    if (counts.get(id) !== 1 || !itemReferences) return [];
+    const relationships = [];
+    if (itemReferences.some((entry) => entry.relationship === "listed_reward" && entry.canonicalItemKey === item.canonicalItemKey)) {
+      relationships.push({ relationship: "listed_reward" });
+    }
+    const requirement = itemReferences.find((entry) => entry.relationship === "listed_requirement"
+      && entry.canonicalItemKey === item.canonicalItemKey && entry.availability === "active");
+    if (requirement) relationships.push({ relationship: "listed_requirement", quantity: requirement.quantity });
+    return relationships.length ? [{ contractKey: id, title, relationships }] : [];
   });
-  const incomplete = contracts.itemReferenceCoverage !== true || [...counts.values()].some((count) => count !== 1);
+  const incomplete = contracts.itemReferenceCoverage !== true || [...counts.values()].some((count) => count !== 1)
+    || contracts.items.some(({ itemRequirementCoverage }) => itemRequirementCoverage === "unavailable");
   return { status: items.length || !incomplete ? "ready" : "unavailable", items, incomplete };
 }
 

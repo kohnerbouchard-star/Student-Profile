@@ -37,6 +37,7 @@ function legacyContractDto(
     visibility: contract.visibility,
     targetingPayload: contract.targetingPayload,
     requirementsPayload: contract.requirementsPayload,
+    ...(contract.itemRequirements ? { itemRequirements: contract.itemRequirements } : {}),
     rewardPayload: contract.rewardPayload,
     completionMode: contract.completionMode,
     publishedAt: contract.publishedAt,

@@ -20,6 +20,8 @@ const STAFF_ID = "00000000-0000-4000-8000-000000000401";
 const NOW = "2026-07-18T12:00:00.000Z";
 
 Deno.test("public Player Contract DTOs expose stable public keys and remove UUID-bearing fields", () => {
+  const forgedItemKey = `itm_${"f".repeat(32)}`;
+  const spoofedRequirement = { itemKey: forgedItemKey, quantity: 1 };
   const contract: GameSessionContractRecord = {
     id: CONTRACT_ID,
     gameSessionId: GAME_ID,
@@ -40,7 +42,19 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
       rosterLabels: ["A-1"],
     },
     requirementsPayload: {
-      items: [{ label: "Attach evidence", requirementId: CONTRACT_ID }],
+      manualText: "Include two references.",
+      items: [{
+        label: "Attach evidence",
+        requirementId: CONTRACT_ID,
+        itemReferences: [spoofedRequirement],
+      }],
+      itemRequirements: [spoofedRequirement],
+      manual_item_requirements: [spoofedRequirement],
+      detail: {
+        material: "paper",
+        manualItemRequirements: [spoofedRequirement],
+        item_requirement_coverage: "available",
+      },
       answerKey: "private-answer",
     },
     rewardPayload: {
@@ -83,7 +97,16 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
     updatedAt: NOW,
   };
 
-  const item = toPublicPlayerContractListItemDto(contract);
+  const approved = {
+    relationship: "listed_requirement",
+    canonicalItemKey: "workshop-material",
+    itemName: "Workshop material",
+    quantity: 3,
+    availability: "active",
+  } as const;
+  const item = toPublicPlayerContractListItemDto(contract, undefined, [
+    approved,
+  ], "available");
   const publicProgress = toPublicPlayerContractProgressDto(
     progress,
     contract.contractKey,
@@ -95,6 +118,13 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
     countryCodes: ["ELD"],
     rosterLabels: ["A-1"],
   });
+  assertEquals(item.requirementsPayload, {
+    manualText: "Include two references.",
+    items: [{ label: "Attach evidence" }],
+    detail: { material: "paper" },
+  });
+  assertEquals(item.itemReferences, [approved]);
+  assertEquals(item.itemRequirementCoverage, "available");
   assertEquals(item.metadata, {
     issuer: "Trade Ministry",
     summary: "Introductory mission",
@@ -117,6 +147,7 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
       TEMPLATE_ID,
       STAFF_ID,
       "private-answer",
+      forgedItemKey,
     ]
   ) {
     assert(

@@ -7,6 +7,7 @@ import { normalizeContractTimeZone, resolveContractLocalDateTime } from "../../c
 import {
   toAdminDateTimeLocalValue,
 } from "../../core/date-time.js";
+import { ContractItemRequirements } from "./ContractItemRequirements.js";
 
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
 
@@ -38,6 +39,7 @@ export function ContractForm({
   mode = "create",
   contract = null,
   timeZone = null,
+  readItemOptions,
   onCancel = () => {},
   onSubmit = async () => ({ ok: false }),
 } = {}) {
@@ -133,11 +135,19 @@ export function ContractForm({
     reviewNote: field({ name: "reviewNote", label: "Reviewer note", type: "textarea", rows: 3, hint: "Staff-facing guidance stored with the contract.", value: contract?.metadata?.reviewNote || "" }),
   };
 
+  const itemRequirements = ContractItemRequirements({
+    initial: editing ? contract?.itemRequirements ?? null : [],
+    readOptions: readItemOptions,
+    focusCompletionMode: () => fields.completionMode.control.focus(),
+  });
   const validation = AdminValidationSummary({ title: "Review the contract fields", errors: [] });
   validation.element.hidden = true;
+  const saveError = createElement("p", { className: "admin-field__error admin-contract-form__save-error", attrs: { role: "alert" } });
+  saveError.hidden = true;
 
   function clearErrors() {
     Object.values(fields).forEach((entry) => entry.setError(""));
+    itemRequirements.clearErrors();
     validation.setErrors([]);
     validation.element.hidden = true;
   }
@@ -181,6 +191,10 @@ export function ContractForm({
     if (fields.expiresAt.getValue() && !expiresAt) addError("expiresAt", "Expiration time", dateError(expiry, "The expiration time is invalid."));
     if (deadlineAt && expiresAt && Date.parse(expiresAt) < Date.parse(deadlineAt)) addError("expiresAt", "Expiration time", "Expiration must be at or after the due time.");
     if (!Number.isFinite(rewardAmount) || rewardAmount < 0) addError("rewardAmount", "Cash reward", "Cash reward must be zero or greater.");
+    const itemRequirementPatch = itemRequirements.validate(errors);
+    if (itemRequirementPatch === null) {
+      addError("completionMode", "Completion mode", "Remove the listed items before using a different completion mode.");
+    }
 
     if (errors.length) {
       validation.setErrors(errors, { focus: true });
@@ -205,6 +219,7 @@ export function ContractForm({
           : { allPlayers: false, ...(codes.length ? { countryCodes: codes } : {}) },
       } : {}),
       requirementsPayload: requirementsText ? { manualText: requirementsText } : {},
+      ...(itemRequirementPatch === undefined ? {} : { itemRequirements: itemRequirementPatch }),
       rewardPayload: {
         cash: rewardAmount > 0 ? { amount: Math.round(rewardAmount * 100) / 100 } : null,
       },
@@ -242,6 +257,7 @@ export function ContractForm({
     fields.countryCodes.element.hidden = !targeted;
     fields.countryCodes.control.required = targeted && !advancedTargeting;
     if (!targeted) fields.countryCodes.setValue("");
+    itemRequirements.setCompletionMode(fields.completionMode.getValue());
   }
   if (advancedTargeting) {
     fields.visibility.setReadOnly(true, "This contract includes player, roster, or story targeting that is not safely exposed by this editor. Duplicate the contract to define a new target set.");
@@ -249,6 +265,7 @@ export function ContractForm({
   }
   fields.status.control.addEventListener("change", syncConditionalFields);
   fields.visibility.control.addEventListener("change", syncConditionalFields);
+  fields.completionMode.control.addEventListener("change", syncConditionalFields);
 
   const groups = [
     ["Core", fields.title, fields.description, fields.instructions, fields.category],
@@ -262,6 +279,7 @@ export function ContractForm({
       createElement("div", { className: "admin-contract-form__grid", children: entries.map((entry) => entry.element) }),
     ],
   }));
+  groups.splice(3, 0, itemRequirements.element);
 
   const element = createElement("form", {
     className: "admin-contract-form",
@@ -273,17 +291,26 @@ export function ContractForm({
   const submit = button(editing ? "Save changes" : "Create Contract", {
     action: "submit",
     async onClick() {
+      saveError.hidden = true;
+      saveError.textContent = "";
       const payload = validate();
       if (!payload) return;
       const result = await onSubmit(payload);
+      if (result?.ok !== true && result?.error?.userMessage) {
+        saveError.textContent = result.error.userMessage;
+        saveError.hidden = false;
+      }
       if (result?.ok !== true && result?.error?.fieldErrors) {
         const serverErrors = Object.entries(result.error.fieldErrors).map(([fieldName, message]) => ({
           field: fieldName,
-          fieldId: fields[fieldName]?.control?.id,
-          label: fields[fieldName]?.label?.textContent?.replace(/Required/g, "").trim() || fieldName,
+          fieldId: fieldName === "itemRequirements" ? itemRequirements.searchControl.id : fields[fieldName]?.control?.id,
+          label: fieldName === "itemRequirements" ? "Listed items" : fields[fieldName]?.label?.textContent?.replace(/Required/g, "").trim() || fieldName,
           message,
         }));
-        serverErrors.forEach(({ field: fieldName, message }) => fields[fieldName]?.setError(message));
+        serverErrors.forEach(({ field: fieldName, message }) => {
+          if (fieldName === "itemRequirements") itemRequirements.setError(message);
+          else fields[fieldName]?.setError(message);
+        });
         if (serverErrors.length) {
           validation.setErrors(serverErrors, { focus: true });
           validation.element.hidden = false;
@@ -296,7 +323,12 @@ export function ContractForm({
     submit.click();
   });
 
-  const footer = createElement("div", { className: "admin-contract-form__footer", children: [cancel, submit] });
+  const footer = createElement("div", { className: "admin-contract-form__footer", children: [cancel, submit, saveError] });
   syncConditionalFields();
-  return { element, footer, fields, validate, focus: () => fields.title.focus() };
+  return {
+    element, footer, fields, validate,
+    loadItemLabels: itemRequirements.start,
+    destroy: itemRequirements.destroy,
+    focus: () => fields.title.focus(),
+  };
 }

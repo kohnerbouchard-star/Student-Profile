@@ -1,6 +1,7 @@
 import type { EdgeSupabaseClient } from "../../../platform/supabase/edgeStaffSession.ts";
 import type { GameSessionContractRecord } from "../contracts/contractRepositoryContracts.ts";
 import type { PublicPlayerContractItemReferenceDto } from "../contracts/playerContractPublicListContracts.ts";
+import { readPlayerContractRequirements } from "./supabasePlayerContractRequirements.ts";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -11,6 +12,24 @@ const MAX_LOOKUP_ITEMS = 100;
 const REWARD_STORE_ID_FIELDS = ["storeItemId", "itemUuid", "id"] as const;
 
 export async function readPlayerContractItemReferences(
+  client: Pick<EdgeSupabaseClient, "from">,
+  gameSessionId: string,
+  contracts: readonly GameSessionContractRecord[],
+) {
+  const [rewards, requirements] = await Promise.all([
+    readPlayerContractRewards(client, gameSessionId, contracts),
+    readPlayerContractRequirements(client, gameSessionId, contracts).catch(() => null),
+  ]);
+  return new Map(contracts.filter((contract) => contract.gameSessionId === gameSessionId).map((contract) => {
+    const declared = requirements?.get(contract.id);
+    return [contract.id, {
+      references: [...(rewards.get(contract.id) ?? []), ...(declared?.references ?? [])],
+      requirementCoverage: contract.completionMode !== "manual_review" || declared?.complete ? "available" as const : "unavailable" as const,
+    }];
+  }));
+}
+
+async function readPlayerContractRewards(
   client: Pick<EdgeSupabaseClient, "from">,
   gameSessionId: string,
   contracts: readonly GameSessionContractRecord[],

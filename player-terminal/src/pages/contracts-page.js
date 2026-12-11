@@ -59,10 +59,26 @@ function renderRewardItems(contract) {
 function renderSubmissionRequirements(contract) {
   const requirements = contract.requirements.map((item) =>
     `<li>${icon("check")}<span>${escapeHtml(item).replace(/\r\n?|\n/g, "<br>")}</span></li>`).join("");
-  const guidance = contract.instructions ? "Follow the contract instructions." : "No submission requirements are listed.";
+  const hasItemRequirements = contract.itemReferences?.some(({ relationship }) => relationship === "listed_requirement");
+  const guidance = contract.instructions ? "Follow the contract instructions."
+    : hasItemRequirements || contract.itemRequirementCoverage === "unavailable" ? "No written submission requirements are listed."
+    : "No submission requirements are listed.";
   return `<section class="player-terminal-contract-section" aria-label="Submission requirements">
     <small>Submission requirements</small>
     ${requirements ? `<ul role="list">${requirements}</ul>` : `<p>${guidance}</p>`}
+  </section>`;
+}
+
+function renderListedItemRequirements(contract) {
+  const items = contract.itemReferences?.filter(({ relationship }) => relationship === "listed_requirement") || [];
+  const incomplete = contract.itemRequirementCoverage === "unavailable";
+  if (!items.length && !incomplete) return "";
+  const quantity = new Intl.NumberFormat();
+  const rows = items.map((item) => `<li><span><strong>${escapeHtml(item.itemName || "Item details unavailable")}</strong> · ${escapeHtml(quantity.format(item.quantity))} ${item.quantity === 1 ? "unit" : "units"}
+    ${item.availability === "unavailable" && item.itemName ? " · Item unavailable" : ""}</span></li>`).join("");
+  const notice = rows ? "Some item details couldn’t be confirmed." : "Item requirements couldn’t be loaded.";
+  return `<section class="player-terminal-contract-section" aria-label="Listed item requirements"><small>Listed item requirements</small>
+    ${rows ? `<ul role="list">${rows}</ul>` : ""}${incomplete ? `<p>${notice}</p>` : ""}
   </section>`;
 }
 
@@ -176,7 +192,7 @@ function renderInventoryContractActions(retry = false) {
 
 function renderUnavailableInventoryContract(context) {
   const message = context.status === "missing"
-    ? "The current Contracts response didn’t confirm this Contract’s item reward link."
+    ? "This Contract no longer has the item link you opened."
     : "This Contract link couldn’t be confirmed.";
   return `<section class="player-terminal-page player-terminal-contracts-page" data-page="contracts">
     <header class="player-terminal-page-heading"><div><h2 id="inventoryLinkedContractHeading" tabindex="-1">Contract unavailable</h2></div></header>
@@ -184,6 +200,13 @@ function renderUnavailableInventoryContract(context) {
       <p>${message}</p>${renderInventoryContractActions(context.retry)}
     </section>
   </section>`;
+}
+
+function renderInventoryContractNotice(context) {
+  const kinds = context.relationships.map(({ relationship }) => relationship);
+  const label = kinds.length > 1 ? "listed as a requirement and a reward"
+    : kinds.includes("listed_requirement") ? "a listed requirement" : "a listed reward";
+  return `<section class="player-terminal-contract-inventory-context" aria-label="Inventory item context">${renderInventoryContractActions()}<p><strong>${escapeHtml(context.itemName || "This inventory item")}</strong> is ${label}.</p></section>`;
 }
 
 export function renderContractsPage(data, ui) {
@@ -205,7 +228,7 @@ export function renderContractsPage(data, ui) {
     : ui.contractId && contracts.some((item) => item.id === ui.contractId) ? ui.contractId : contracts[0]?.id);
   const selected = data.contracts.items.find((item) => item.id === selectedId);
   const currencyCode = data.session.currencyCode;
-  const inventoryNotice = linked ? `<section class="player-terminal-contract-inventory-context" aria-label="Inventory item context">${renderInventoryContractActions()}<p><strong>${escapeHtml(inventoryContext.itemName || "This inventory item")}</strong> is a listed reward.</p></section>` : "";
+  const inventoryNotice = linked ? renderInventoryContractNotice(inventoryContext) : "";
   const interactionLabel = selected?.interaction?.type === "story_decision" ? "Story conversation" : selected?.interaction?.type === "multiple_choice" ? "Multiple choice" : selected?.interaction?.type === "evidence" ? "Evidence" : "Written response";
 
   const chronicleLink = isRouteEnabled(data.capabilities, "chronicle")
@@ -221,6 +244,6 @@ export function renderContractsPage(data, ui) {
     <div class="player-terminal-contract-tabs">${data.contracts.tabs.map((item) => `<button type="button" class="${item === tab ? "active" : ""}" data-player-contract-tab="${escapeHtml(item)}" aria-pressed="${item === tab}"><strong>${escapeHtml(item)}</strong><small>${data.contracts.items.filter((contract) => contract.status === item).length}</small></button>`).join("")}</div>
     <div class="player-terminal-contract-layout"><section class="player-terminal-panel player-terminal-contract-list"><header class="player-terminal-panel-header"><div><span>${escapeHtml(tab.toUpperCase())} CONTRACTS</span><strong>${escapeHtml(contracts.length)} records</strong></div></header><div>${contracts.map((contract) => renderContractRow(contract, selectedId, currencyCode)).join("") || `<p class="player-terminal-inline-empty">No contracts in this state.</p>`}</div></section>
       ${targetNotice}
-      ${selected ? `<section class="player-terminal-panel player-terminal-contract-detail"><header><div><small>${escapeHtml(selected.issuer)} · ${escapeHtml(selected.category || "General")}${selected.difficulty ? ` · ${escapeHtml(selected.difficulty)}` : ""}</small><h3${linked ? ' id="inventoryLinkedContractHeading" tabindex="-1"' : ""}>${escapeHtml(selected.title)}</h3><p>${escapeHtml(contractDetailTiming(selected))}</p></div>${renderStatusPill(selected.status, contractTone(selected))}</header>${inventoryNotice}${renderAttention(selected)}${renderLifecycle(selected, data.contracts.lifecycle)}<div class="player-terminal-contract-rewards"><span><small>LISTED CASH REWARD</small><strong>${escapeHtml(selected.rewardCash > 0 ? formatCurrency(selected.rewardCash, selected.rewardCurrencyCode || currencyCode) : "Not shown")}</strong></span><span><small>LISTED EXPERIENCE</small><strong>${selected.rewardXp > 0 ? `${escapeHtml(selected.rewardXp)} XP` : "Not shown"}</strong></span><span><small>INTERACTION</small><strong>${escapeHtml(interactionLabel)}</strong></span></div>${renderProgressRail({ value: selected.progress, label: "Contract progress", detail: selected.status })}<div class="player-terminal-contract-detail-grid"><div><div class="player-terminal-contract-section"><small>OBJECTIVE</small><p>${escapeHtml(selected.objective)}</p></div>${selected.instructions ? `<div class="player-terminal-contract-section"><small>INSTRUCTIONS</small><p>${escapeHtml(selected.instructions)}</p></div>` : ""}${renderSubmissionRequirements(selected)}${renderRewardItems(selected)}</div>${renderTimeline(selected)}</div>${renderContractAction(selected)}${renderReviewedSubmission(selected)}</section>` : ""}
+      ${selected ? `<section class="player-terminal-panel player-terminal-contract-detail"><header><div><small>${escapeHtml(selected.issuer)} · ${escapeHtml(selected.category || "General")}${selected.difficulty ? ` · ${escapeHtml(selected.difficulty)}` : ""}</small><h3${linked ? ' id="inventoryLinkedContractHeading" tabindex="-1"' : ""}>${escapeHtml(selected.title)}</h3><p>${escapeHtml(contractDetailTiming(selected))}</p></div>${renderStatusPill(selected.status, contractTone(selected))}</header>${inventoryNotice}${renderAttention(selected)}${renderLifecycle(selected, data.contracts.lifecycle)}<div class="player-terminal-contract-rewards"><span><small>LISTED CASH REWARD</small><strong>${escapeHtml(selected.rewardCash > 0 ? formatCurrency(selected.rewardCash, selected.rewardCurrencyCode || currencyCode) : "Not shown")}</strong></span><span><small>LISTED EXPERIENCE</small><strong>${selected.rewardXp > 0 ? `${escapeHtml(selected.rewardXp)} XP` : "Not shown"}</strong></span><span><small>INTERACTION</small><strong>${escapeHtml(interactionLabel)}</strong></span></div>${renderProgressRail({ value: selected.progress, label: "Contract progress", detail: selected.status })}<div class="player-terminal-contract-detail-grid"><div><div class="player-terminal-contract-section"><small>OBJECTIVE</small><p>${escapeHtml(selected.objective)}</p></div>${selected.instructions ? `<div class="player-terminal-contract-section"><small>INSTRUCTIONS</small><p>${escapeHtml(selected.instructions)}</p></div>` : ""}${renderSubmissionRequirements(selected)}${renderListedItemRequirements(selected)}${renderRewardItems(selected)}</div>${renderTimeline(selected)}</div>${renderContractAction(selected)}${renderReviewedSubmission(selected)}</section>` : ""}
     </div></section>`;
 }

@@ -14,6 +14,8 @@ const GAME_SESSION_ID = "00000000-0000-4000-8000-000000000001";
 const STAFF_USER_ID = "00000000-0000-4000-8000-000000000002";
 const CONTRACT_ID = "00000000-0000-4000-8000-000000000003";
 const NOW = "2026-08-05T12:30:00.000Z";
+const FIRST_ITEM = `itm_${"a".repeat(32)}`;
+const SECOND_ITEM = `itm_${"b".repeat(32)}`;
 const IDENTITY = {
   idempotencyKey: "contract-mutation-test-key",
   requestId: "contract-mutation-request",
@@ -99,6 +101,89 @@ Deno.test("admin Contract public create requires explicit All players targeting"
     "contract_targeting_ambiguous",
   );
   assertEquals(ambiguous.calls.length, 0);
+});
+
+Deno.test("Staff item requirements are normalized in the existing save and replay fingerprint", async () => {
+  const items = [{ itemKey: FIRST_ITEM, quantity: 2 }, { itemKey: SECOND_ITEM, quantity: 2_147_483_647 }];
+  const client = new FakeMutationClient(successRow(contractRow({ manual_item_requirements: items })));
+  const result = await mutateAdminContract(client, {
+    gameSessionId: GAME_SESSION_ID,
+    staffUserId: STAFF_USER_ID,
+    operation: "create",
+    identity: IDENTITY,
+    body: { ...createBody(), itemRequirements: [...items].reverse(), requirementsPayload: { manualText: "Submit evidence." } },
+  });
+  assertEquals(result.contract.itemRequirements, items);
+  const [call] = client.calls;
+  assertEquals(call?.name, "admin_mutate_contract_v1");
+  const payload = call?.args.p_contract_payload as Record<string, unknown>;
+  assertEquals(payload.itemRequirements, items);
+  assertEquals(payload.requirementsPayload, { manualText: "Submit evidence." });
+  assertEquals((call?.args.p_request_payload as { contract: unknown }).contract, payload);
+});
+
+Deno.test("Staff draft edits distinguish omitted item requirements from an explicit empty list", async () => {
+  const items = [{ itemKey: FIRST_ITEM, quantity: 2 }];
+  for (const supplied of [false, true]) {
+    const stored = supplied ? [] : items;
+    const client = new FakeMutationClient(successRow(contractRow({ manual_item_requirements: stored }), 200));
+    const result = await mutateAdminContract(client, {
+      gameSessionId: GAME_SESSION_ID,
+      staffUserId: STAFF_USER_ID,
+      operation: "update",
+      contractId: CONTRACT_ID,
+      identity: IDENTITY,
+      body: { ...createBody(), ...(supplied ? { itemRequirements: [] } : {}) },
+    });
+    assertEquals(result.contract.itemRequirements, stored);
+    assertEquals((client.calls[0]?.args.p_contract_payload as Record<string, unknown>).itemRequirements, supplied ? [] : undefined);
+  }
+});
+
+Deno.test("Malformed item declarations and nonmanual completion do not call the Staff write", async () => {
+  const client = new FakeMutationClient(successRow(contractRow()));
+  const save = (itemRequirements: unknown, completionMode = "manual_review") => mutateAdminContract(client, {
+    gameSessionId: GAME_SESSION_ID,
+    staffUserId: STAFF_USER_ID,
+    operation: "create",
+    identity: IDENTITY,
+    body: { ...createBody(), itemRequirements, completionMode },
+  });
+  const item = { itemKey: FIRST_ITEM, quantity: 1 };
+  for (const invalid of [
+    null,
+    [item, item],
+    [{ ...item, quantity: "1" }],
+    [{ ...item, quantity: 1.5 }],
+    [{ ...item, quantity: 0 }],
+    [{ ...item, quantity: 2_147_483_648 }],
+    [{ ...item, itemKey: "sensor-board" }],
+    [{ ...item, itemKey: "00000000-0000-4000-8000-000000000099" }],
+    [{ ...item, itemName: "Unvalidated display copy" }],
+    Array.from({ length: 21 }, (_, index) => ({ itemKey: `itm_${index.toString(16).padStart(32, "0")}`, quantity: 1 })),
+  ]) {
+    await assertMutationError(() => save(invalid), 400, "contract_item_requirements_invalid");
+  }
+  await assertMutationError(() => save([item], "auto_check"), 400, "contract_item_requirements_manual_review_only");
+  assertEquals(client.calls.length, 0);
+});
+
+Deno.test("Staff-facing item scope and completion failures use the verified SQL owner result", async () => {
+  for (const [message, status, code] of [
+    ["ADMIN_CONTRACT_ITEM_REQUIREMENT_UNAVAILABLE", 409, "contract_item_requirement_unavailable"],
+    ["ADMIN_CONTRACT_ITEM_REQUIREMENTS_MODE", 400, "contract_item_requirements_manual_review_only"],
+  ] as const) {
+    const client = new FakeMutationClient({ data: null, error: { message } });
+    await assertMutationError(() => mutateAdminContract(client, {
+      gameSessionId: GAME_SESSION_ID,
+      staffUserId: STAFF_USER_ID,
+      operation: "update",
+      contractId: CONTRACT_ID,
+      identity: IDENTITY,
+      body: { ...createBody(), itemRequirements: [{ itemKey: FIRST_ITEM, quantity: 1 }] },
+    }), status, code);
+    assertEquals(client.calls.length, 1);
+  }
 });
 
 Deno.test("admin Contract targeted create requires a concrete target", async () => {

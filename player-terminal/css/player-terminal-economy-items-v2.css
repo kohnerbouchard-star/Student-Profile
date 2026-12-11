@@ -547,6 +547,10 @@
   min-width: 0;
 }
 
+.player-terminal-inventory-contract-relationships small {
+  display: block;
+}
+
 .player-terminal-crafting-inventory-context {
   justify-content: space-between;
   padding: var(--player-space-3);

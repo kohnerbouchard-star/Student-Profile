@@ -155,8 +155,8 @@ export async function handlePlayerContractPublicListRequest(
 
     const publicContracts = await Promise.all(scopedContracts.map(async (contract) => {
       const presentation = isStoryDecisionContract(contract.contractKey) ? presentationByKey.get(contract.contractKey) : undefined;
-      const references = linkedItems.status === "fulfilled" ? linkedItems.value.get(contract.id) : undefined;
-      const dto = toPublicPlayerContractListItemDto(contract, presentation, references);
+      const items = linkedItems.status === "fulfilled" ? linkedItems.value.get(contract.id) : undefined;
+      const dto = toPublicPlayerContractListItemDto(contract, presentation, items?.references, items?.requirementCoverage ?? "unavailable");
       const reference = await storyContractReference(contract);
       return reference ? { ...dto, storyContractRef: reference } : dto;
     }));

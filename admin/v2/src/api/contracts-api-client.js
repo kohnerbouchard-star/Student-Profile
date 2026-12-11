@@ -1,5 +1,6 @@
 import { normalizeAdminError } from "../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../core/contract-time-zone.js";
+import { readContractItemOptions } from "../core/contract-item-requirements.js";
 
 const ADMIN_API_BASE_PATH = "/api/admin";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -296,6 +297,22 @@ export function createContractsApiClient({
     return true;
   }
 
+  async function readItemOptions({ gameId, query = "", after = "", itemKeys = [], signal } = {}) {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (after) params.set("after", after);
+    for (const itemKey of itemKeys) params.append("itemKey", itemKey);
+    return requestJson(fetchImpl, `${contractCollectionPath(gameId)}/item-options?${params}`, {
+      signal,
+      timeoutMs,
+      validate(payload, response) {
+        const options = readContractItemOptions(payload.data);
+        if (!options) throw invalidResponse(response);
+        return options;
+      },
+    });
+  }
+
   async function readContractDetail({ gameId, contractId, signal, timeoutMs: requestTimeoutMs } = {}) {
     detailController?.abort();
     const controller = new AbortController();
@@ -450,6 +467,7 @@ export function createContractsApiClient({
 
   return Object.freeze({
     readContracts,
+    readItemOptions,
     cancelContractsRequest,
     readContractDetail,
     cancelContractDetailRequest,

@@ -181,12 +181,13 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     const state = store.getState(), item = sync(state);
     const { lane: kind } = destinations[destination], read = reads.get(kind);
     if (!item || !lanes[kind].supported(state.data, item) || read?.status !== "ready") return;
-    const proven = destination === "store" ? read.item.storeItemKey === targetKey
-      : read.items.some((entry) => (entry.recipeKey || entry.contractKey) === targetKey);
+    const linked = read.items?.find((entry) => (entry.recipeKey || entry.contractKey) === targetKey);
+    const proven = destination === "store" ? read.item.storeItemKey === targetKey : Boolean(linked);
     if (!proven) return;
     origin = {
       destination, targetKey, itemId: item.id, itemName: item.name,
       canonicalItemKey: item.canonicalItemKey, sourceStoreItemKey: item.sourceStoreItemKey,
+      contractRelationships: linked?.relationships?.map(({ relationship }) => relationship),
       category: state.ui.inventoryCategory, position: inventoryInspection.capturePosition(), ticket: capture(),
       previousRouteRead: state.data?.[destination], previousInventory: state.data?.inventory,
     };
@@ -245,9 +246,13 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
       if (!loading) {
         origin.latestRead = { itemId, key: origin.canonicalItemKey, ticket: capture(["contracts"]), ...directory };
       }
-      const exact = directory.items.some(({ contractKey }) => contractKey === targetKey);
-      const status = exact ? "ready" : directory.incomplete ? "unavailable" : directory.status === "ready" ? "missing" : "unavailable";
-      Object.assign(context, { status, contractKey: targetKey });
+      const exact = directory.items.find(({ contractKey }) => contractKey === targetKey);
+      const relationships = exact?.relationships.filter(({ relationship }) => origin.contractRelationships.includes(relationship)) || [];
+      const target = state.data.contracts?.items?.find(({ id }) => id === targetKey);
+      const unknownRequirement = target && origin.contractRelationships.includes("listed_requirement") && target.itemRequirementCoverage !== "available";
+      const status = relationships.length ? "ready" : directory.incomplete || unknownRequirement ? "unavailable"
+        : directory.status === "ready" ? "missing" : "unavailable";
+      Object.assign(context, { status, contractKey: targetKey, relationships });
       context.retry ||= supported && !loading && status === "unavailable";
     } else {
       const ownership = readInventoryItem(state.data, itemId);

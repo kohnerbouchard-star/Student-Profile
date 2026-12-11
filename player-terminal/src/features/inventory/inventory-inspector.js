@@ -107,15 +107,16 @@ function renderStoreListing({ status, item } = {}) {
 }
 
 function renderRelatedContracts({ status, items = [], incomplete = false } = {}) {
-  let content = "<p>No current Contracts list this item as a reward.</p>";
+  let content = "<p>No current Contract links are available for this item.</p>";
   if (status !== "ready") {
     content = renderItemReadAction({ status, action: "data-player-inventory-contract-lookup", label: "Find related Contracts",
       retryLabel: "Retry related Contracts", loadingLabel: "Checking Contracts…", unavailableLabel: "Related Contracts couldn’t be confirmed." });
   } else if (items.length) {
-    content = `${incomplete ? "<p>Some current Contracts didn’t provide item reward details.</p>" : ""}
+    content = `${incomplete ? "<p>Some current Contracts didn’t provide item relationship details.</p>" : ""}
     <ul class="player-terminal-inventory-related-contracts">${items.map((contract) => `<li>
       <button type="button" class="player-terminal-secondary-button" data-player-inventory-contract="${escapeHtml(contract.contractKey)}">${escapeHtml(contract.title)}</button>
-      <small>Listed reward</small>
+      <div class="player-terminal-inventory-contract-relationships">${contract.relationships.map(({ relationship, quantity }) => `<small>${relationship === "listed_requirement"
+      ? `Listed requirement · ${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"}` : "Listed reward"}</small>`).join("")}</div>
     </li>`).join("")}</ul>`;
   }
   return `<section aria-labelledby="inventoryRelatedContractsHeading">

@@ -168,13 +168,17 @@ const listedReward = {
   canonicalItemKey: sourceItem.canonicalItemKey,
   storeItemKey: sourceItem.sourceStoreItemKey,
 };
+const listedRequirement = {
+  relationship: "listed_requirement", canonicalItemKey: sourceItem.canonicalItemKey,
+  itemName: "Workshop cell", quantity: 2, availability: "active",
+};
 const contract = { contractKey: "research-brief", title: "Research brief", status: "active",
   itemReferences: [listedReward], rewardPayload: { items: [{ itemKey: sourceItem.canonicalItemKey }] } };
 const typedContractDirectory = (contracts) => normalizePlayerContracts({ contracts, progress: [] });
 assert.equal(canReadInventoryContracts({ capabilities: { routes: { contracts: true }, endpointKeys: { contracts: true } } }, sourceItem), true);
 assert.equal(canReadInventoryContracts({ capabilities: { routes: { contracts: true }, endpointKeys: {} } }, sourceItem), false);
 assert.deepEqual(readRelatedContracts(typedContractDirectory([contract]), { canonicalItemKey: sourceItem.canonicalItemKey }),
-  { status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationship: "listed_reward" }], incomplete: false });
+  { status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationships: [{ relationship: "listed_reward" }] }], incomplete: false });
 assert.deepEqual(readRelatedContracts(typedContractDirectory([{
   ...contract, itemReferences: [{ ...listedReward, canonicalItemKey: "different-cell" }]
 }]), sourceItem), { status: "ready", items: [], incomplete: false });
@@ -189,7 +193,24 @@ assert.deepEqual(readRelatedContracts(typedContractDirectory([contract, contract
 assert.deepEqual(readRelatedContracts(typedContractDirectory([{
   ...contract, contractKey: "older-contract", itemReferences: undefined,
 }, contract]), sourceItem),
-{ status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationship: "listed_reward" }], incomplete: true });
+{ status: "ready", items: [{ contractKey: contract.contractKey, title: contract.title, relationships: [{ relationship: "listed_reward" }] }], incomplete: true });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, itemReferences: [listedReward, listedRequirement], itemRequirementCoverage: "available",
+}]), { canonicalItemKey: sourceItem.canonicalItemKey }), { status: "ready", incomplete: false, items: [{
+  contractKey: contract.contractKey, title: contract.title,
+  relationships: [{ relationship: "listed_reward" }, { relationship: "listed_requirement", quantity: 2 }],
+}] });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, itemReferences: [{ ...listedRequirement, availability: "unavailable" }], itemRequirementCoverage: "available",
+}]), sourceItem), { status: "ready", items: [], incomplete: false });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, itemReferences: [{ ...listedRequirement, quantity: 1.5 }], itemRequirementCoverage: "available",
+}]), sourceItem), { status: "unavailable", items: [], incomplete: true });
+assert.deepEqual(readRelatedContracts(typedContractDirectory([{
+  ...contract, itemReferences: [listedReward], itemRequirementCoverage: "unavailable",
+}]), sourceItem), { status: "ready", incomplete: true, items: [{
+  contractKey: contract.contractKey, title: contract.title, relationships: [{ relationship: "listed_reward" }],
+}] });
 
 
 const receipt = {

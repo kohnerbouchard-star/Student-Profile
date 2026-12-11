@@ -29,6 +29,10 @@ import {
 } from "./attendancePlayerOperations.ts";
 import { handleGameJoinCodeReadOperation } from "./gameJoinCodeOperations.ts";
 import { handleContractProgressReadOperation } from "./contractProgressReadOperation.ts";
+import {
+  parseStaffContractItemOptionsQuery,
+  readStaffContractItemOptions,
+} from "../../../src/domains/contracts/infrastructure/supabaseStaffContractItemOptions.ts";
 import { handleStaffStoryChronicle } from "./storyChronicleReadOperation.ts";
 import { storyChroniclePlayerReference } from "../../../src/domains/storylines/infrastructure/supabaseStoryChronicle.ts";
 import type { AdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
@@ -241,6 +245,21 @@ export async function handleGameRead(
     return json(request, 200, {
       data: { contracts, assignments: contracts },
     });
+  }
+
+  if (suffix === "/contracts/item-options") {
+    if (applicationContext.gameSessionId !== gameId ||
+      !applicationContext.permissions.includes("contracts.manage")) {
+      return json(request, 403, { code: "permission_denied" });
+    }
+    const query = parseStaffContractItemOptionsQuery(url.searchParams);
+    if (!query) return json(request, 400, { code: "invalid_request" });
+    try {
+      const data = await readStaffContractItemOptions(context.service, gameId, query);
+      return json(request, 200, { data });
+    } catch {
+      return json(request, 503, { code: "contract_item_options_unavailable", retryable: true });
+    }
   }
 
   if (suffix === "/contracts/reward-audit") {

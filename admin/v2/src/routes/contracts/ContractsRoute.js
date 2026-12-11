@@ -152,7 +152,7 @@ function catalog({ model, filters, onFiltersChange, onOpenDetail, onEdit, onPubl
   applyFilters();
   const root = createElement("div", { className: "admin-contracts-route__resolved", children: [summary(model), controls] });
   root.append(model.isEmpty
-    ? AdminEmptyState({ title: "No contracts yet", message: "Create the first game-scoped contract.", action: { label: "Create Contract", onClick: onAdd } })
+    ? AdminEmptyState({ title: "No contracts yet", message: "Create a contract for this class.", action: { label: "Create Contract", onClick: onAdd } })
     : createElement("section", { className: "admin-contracts-route__catalog", attrs: { "aria-label": "Contracts" }, children: table.element }));
   return root;
 }
@@ -165,6 +165,7 @@ export function ContractsRoute({
   onFiltersChange = () => {},
   onRefresh = async () => {},
   onLoadDetail = async () => null,
+  onReadItemOptions,
   onCreate = async () => ({ ok: false }),
   onEdit = async () => ({ ok: false }),
   onPublish = async () => ({ ok: false }),
@@ -176,6 +177,7 @@ export function ContractsRoute({
   const displayDate = (value) => formatContractDateTime(value, displayTimeZone);
   let destroyed = false;
   let formDialog = null;
+  let destroyItemEditor = null;
   let detailDrawer = null;
   let detailSequence = 0;
   let selectedContract = null;
@@ -186,10 +188,11 @@ export function ContractsRoute({
   const destroyLayer = (layer) => layer?.destroy?.();
 
   function openForm(mode, contract, opener) {
+    destroyItemEditor?.();
     destroyLayer(formDialog);
     let dialog;
     const form = ContractForm({
-      mode, contract, timeZone,
+      mode, contract, timeZone, readItemOptions: onReadItemOptions,
       onCancel: () => dialog.close("cancelled"),
       async onSubmit(payload) {
         dialog.setBusy(true);
@@ -202,14 +205,24 @@ export function ContractsRoute({
     dialog = AdminDialog({
       title: mode === "edit" ? `Edit ${contract.title}` : "Create Contract",
       description: mode === "edit"
-        ? "Draft and scheduled teacher contracts can be corrected before publication. Published contracts remain immutable through this editor."
-        : "Create a game-scoped contract. Conditional scheduling and targeting fields appear only when relevant.",
+        ? "You can edit a draft or scheduled contract before it’s published. Published contracts can’t be changed here."
+        : "Write the assignment and choose which players can see it.",
       content: form.element, footer: form.footer, size: "large", className: "admin-contracts-create-dialog",
       initialFocus: () => form.fields.title.control,
-      onClose: () => queueMicrotask(() => { if (formDialog === dialog) { formDialog = null; dialog.destroy(); } }),
+      onClose: () => {
+        form.destroy();
+        queueMicrotask(() => {
+          if (formDialog !== dialog) return;
+          formDialog = null;
+          destroyItemEditor = null;
+          dialog.destroy();
+        });
+      },
     });
     formDialog = dialog;
+    destroyItemEditor = form.destroy;
     dialog.open(opener instanceof HTMLElement ? opener : document.activeElement);
+    void form.loadItemLabels();
   }
   const openCreate = (opener) => openForm("create", null, opener);
   const openEdit = (contract, opener) => openForm("edit", contract, opener);
@@ -332,6 +345,7 @@ export function ContractsRoute({
     ...frame,
     destroy() {
       if (destroyed) return; destroyed = true; detailSequence += 1; selectedContract = null;
+      destroyItemEditor?.();
       [formDialog, detailDrawer, reviewDialog, archiveDialog, publishDialog, rewardDialog].forEach(destroyLayer);
       formDialog = detailDrawer = reviewDialog = archiveDialog = publishDialog = rewardDialog = null;
     },

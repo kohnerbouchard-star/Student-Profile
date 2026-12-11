@@ -29,6 +29,12 @@ const CONTRACT_ID = "60000000-0000-4000-8000-000000000006";
 const SECOND_CONTRACT_ID = "61000000-0000-4000-8000-000000000007";
 const THIRD_CONTRACT_ID = "62000000-0000-4000-8000-000000000008";
 const PROGRESS_ID = "63000000-0000-4000-8000-000000000009";
+const SAVED_ITEM = { itemKey: `itm_${"a".repeat(32)}`, catalogKey: "calibration-kit", name: "Calibration kit", available: true };
+const SEARCH_ITEM = {
+  itemKey: `itm_${"b".repeat(32)}`, catalogKey: "estuary-water-quality-sensor",
+  name: "하구 수질 측정기 — Long-range estuary water quality sensor with calibration housing",
+  available: true,
+};
 const AUDIENCE_COUNTRIES = Object.freeze(Array.from({ length: 25 }, (_, index) => `COUNTRY_${String(index + 1).padStart(2, "0")}`));
 const AUDIENCE_PUBLISH_AT = "2026-11-01T06:30:12.345Z";
 const AUDIENCE_DUE_AT = "2026-11-01T06:42:23.456Z";
@@ -103,7 +109,10 @@ function contractsFor(mode) {
     sourceType: "story_event", progressCount: 1, completedCount: 0,
     metadata: { storyPresentation: { options: [{ optionKey: "multilateral", label: CURRENT_AUTHOR_LABEL }] } },
   })];
-  if (mode === "draft") return [contractRecord({ status: "draft", publishedAt: null, deadlineAt: null, expiresAt: null })];
+  if (mode === "draft" || mode === "item-draft") return [contractRecord({
+    status: "draft", publishedAt: null, deadlineAt: null, expiresAt: null,
+    ...(mode === "item-draft" ? { itemRequirements: [{ itemKey: SAVED_ITEM.itemKey, quantity: 4 }] } : {}),
+  })];
   if (mode === "audience-draft" || mode === "audience-scheduled") {
     const scheduled = mode === "audience-scheduled";
     return [contractRecord({
@@ -300,6 +309,14 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
       if (storyReview && progress.progress[0].status === "in_progress") contracts[0].submittedCount = 0;
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ data: { contracts, assignments: contracts } }) });
     }
+    if (request.method() === "GET" && pathname.endsWith("/contracts/item-options")) {
+      const query = url.searchParams.get("q");
+      if (query === "paused read") return route.fulfill({ status: 503, json: { code: "contract_item_options_unavailable" } });
+      const keys = url.searchParams.getAll("itemKey");
+      const items = keys.length ? [SAVED_ITEM].filter(({ itemKey }) => keys.includes(itemKey))
+        : query === "sensor" ? [SEARCH_ITEM] : [];
+      return route.fulfill({ json: { data: { items, nextAfter: null } } });
+    }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/progress`)) {
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(progress) });
     }
@@ -309,6 +326,11 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
 
     if (failReview && request.method() === "POST" && pathname.endsWith("/review")) {
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "CONFLICT", message: RAW_DIAGNOSTIC }) });
+    }
+    if (mode === "item-draft" && request.method() === "PATCH" && body.title === "Check unavailable item") {
+      return route.fulfill({ status: 409, json: {
+        code: "contract_item_requirement_unavailable", message: RAW_DIAGNOSTIC,
+      } });
     }
     if (storyReview && request.method() === "POST" && pathname.endsWith(`/${PROGRESS_ID}/review`)) {
       assert.deepEqual(body, { action: "request_revision", resultPayload: { feedback: STORY_FEEDBACK } });
@@ -723,6 +745,90 @@ try {
       return { datelessCreate: true, datelessEdit: true, noBroadSettingsGrant: true };
     } finally { await runtime.close(); }
   });
+
+  for (const viewport of [{ width: 1024, height: 540 }, { width: 320, height: 568 }]) {
+    await runCheck(`typed-item-requirements-${viewport.width}`, async () => {
+      const before = requestEvidence.length;
+      const runtime = await createRuntime(browser, fixture, { mode: "item-draft", viewport });
+      try {
+        const page = runtime.page;
+        await waitForState(page, "ready");
+        const open = () => page.locator('[data-contracts-action="edit"]').click();
+        const form = page.locator(".admin-contract-form");
+        const dialog = page.getByRole("dialog", { name: "Edit Regional Supply Chain Resilience Briefing" });
+        const save = () => dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+        const finish = async () => {
+          await Promise.all([
+            page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith(`/contracts/${CONTRACT_ID}`)),
+            save(),
+          ]);
+          await form.waitFor({ state: "detached" });
+          await waitForState(page, "ready");
+        };
+        await open();
+        const field = form.getByLabel("Item name", { exact: true });
+        const find = async (query) => {
+          await field.fill(query);
+          await field.press("Enter");
+        };
+        const original = form.getByLabel("Quantity for Calibration kit");
+        await original.waitFor();
+        assert.equal(await original.inputValue(), "4");
+        await finish();
+
+        await open();
+        await find("paused read");
+        await form.getByText("We couldn’t load items. Try searching again.", { exact: true }).waitFor();
+        await find("absent");
+        await form.getByText("No items match that name.", { exact: true }).waitFor();
+        await find("sensor");
+        await form.getByRole("button", { name: `Add ${SEARCH_ITEM.name}` }).click();
+        const quantity = form.getByLabel(`Quantity for ${SEARCH_ITEM.name}`, { exact: true });
+        assert.equal(await quantity.evaluate((node) => document.activeElement === node), true);
+        await quantity.fill("2.5");
+        await save();
+        await form.getByText("Enter a positive whole number up to 2,147,483,647.").first().waitFor();
+        await quantity.fill("3");
+        const title = form.getByLabel("Title");
+        await title.fill("Check unavailable item");
+        await save();
+        await dialog.getByRole("alert").filter({
+          hasText: "A listed item is no longer available. Remove it or choose another item for this class.",
+        }).last().waitFor();
+        assert.equal(await quantity.inputValue(), "3");
+        await title.fill("Regional Supply Chain Resilience Briefing");
+        await quantity.scrollIntoViewIfNeeded();
+        await noOverflow(page, "typed Contract items");
+        await noUuidLeak(page, "typed Contract items");
+        assert.ok(await dialog.getByRole("heading", { level: 2 }).evaluate((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }), "The preceding success notification must leave the new edit dialog title readable");
+        await capture(page, "typed-items", viewport);
+        await finish();
+
+        await open();
+        await original.waitFor();
+        await form.getByLabel("Completion mode").selectOption("auto_check");
+        await save();
+        await form.getByText("Remove the listed items before using a different completion mode.").first().waitFor();
+        await form.getByRole("button", { name: "Remove Calibration kit", exact: true }).click();
+        assert.equal(await form.getByLabel("Completion mode").evaluate((node) => document.activeElement === node), true);
+        await finish();
+        const writes = requestEvidence.slice(before).filter(({ method }) => method === "PATCH");
+        assert.equal(writes.length, 4);
+        assert.equal(Object.hasOwn(writes[0].body, "itemRequirements"), false);
+        assert.deepEqual(writes[1].body.itemRequirements, writes[2].body.itemRequirements);
+        assert.deepEqual(writes[2].body.itemRequirements, [
+          { itemKey: SAVED_ITEM.itemKey, quantity: 4 }, { itemKey: SEARCH_ITEM.itemKey, quantity: 3 },
+        ]);
+        assert.deepEqual(writes[3].body.itemRequirements, []);
+        assert.equal(writes[3].body.completionMode, "auto_check");
+        assert.ok(writes.every(({ body }) => body.requirementsPayload.manualText === "Submit a written response with evidence."));
+        return { viewport, draftRead: true, validDeclaration: true, explicitClear: true, failedReadRecovery: true, keyboardFocus: true };
+      } finally { await runtime.close(); }
+    });
+  }
 
   for (const status of ["draft", "scheduled"]) {
     await runCheck(`title-only-edit-preserves-country-audience-${status}`, async () => {

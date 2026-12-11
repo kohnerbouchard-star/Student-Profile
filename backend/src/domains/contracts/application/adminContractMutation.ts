@@ -15,6 +15,10 @@ import {
   type StaffContractDto,
   toStaffContractDto,
 } from "../contracts/contractHttpContracts.ts";
+import {
+  readStaffContractItemRequirements,
+  type StaffContractItemRequirement,
+} from "../contracts/adminContractItemRequirements.ts";
 import type { CreateGameSessionContractInput } from "../contracts/contractRepositoryContracts.ts";
 import {
   type GameSessionContractRow,
@@ -23,6 +27,23 @@ import {
 
 const CREATE_CONTRACT_STATUSES = ["draft", "scheduled", "active"] as const;
 const EDITABLE_CONTRACT_STATUSES = ["draft", "scheduled"] as const;
+const ITEM_REQUIREMENT_ERRORS = {
+  ADMIN_CONTRACT_ITEM_REQUIREMENTS_INVALID: [
+    "contract_item_requirements_invalid",
+    "List at most 20 distinct items with a positive whole quantity for each.",
+    400,
+  ],
+  ADMIN_CONTRACT_ITEM_REQUIREMENTS_MODE: [
+    "contract_item_requirements_manual_review_only",
+    "Item requirements are available for manual review. Clear them to change the completion mode.",
+    400,
+  ],
+  ADMIN_CONTRACT_ITEM_REQUIREMENT_UNAVAILABLE: [
+    "contract_item_requirement_unavailable",
+    "A listed item is no longer available for this class. Choose an available item or remove it.",
+    409,
+  ],
+} as const;
 
 export type AdminContractMutationOperation =
   | "create"
@@ -78,14 +99,25 @@ export async function mutateAdminContract(
     {
       code: "contract_mutation_failed",
       message: "Contract could not be saved.",
+      mapError(message) {
+        if (hasOwn(ITEM_REQUIREMENT_ERRORS, message)) {
+          return contractItemRequirementsError(message as keyof typeof ITEM_REQUIREMENT_ERRORS);
+        }
+      },
     },
   );
 
-  const contract = readContractRecord(mutation.body.contract);
+  const row = mutation.body.contract;
+  if (!isRecord(row)) throw contractMutationFailed();
+  const contract = readContractRecord(row);
+  const itemRequirements = readStaffContractItemRequirements(row.manual_item_requirements);
   const metadata = readOperationMetadata(input.operation, mutation.body);
   return {
     status: mutation.status,
-    contract: toStaffContractDto(contract),
+    contract: {
+      ...toStaffContractDto(contract),
+      ...(itemRequirements ? { itemRequirements } : {}),
+    },
     replayed: mutation.replayed,
     ...metadata,
   };
@@ -95,7 +127,9 @@ export function normalizeAdminContractCreateInput(
   gameSessionId: string,
   staffUserId: string,
   body: Record<string, unknown>,
-): CreateGameSessionContractInput {
+): CreateGameSessionContractInput & {
+  readonly itemRequirements?: readonly StaffContractItemRequirement[];
+} {
   if (hasOwn(body, "createdByStaffId")) {
     throw new AdminMutationError(
       "created_by_staff_id_not_allowed",
@@ -134,7 +168,13 @@ export function normalizeAdminContractCreateInput(
     metadata: body.metadata as CreateGameSessionContractInput["metadata"],
   });
   validateAdminContractTargeting(parsed.visibility, parsed.targetingPayload);
-  return parsed;
+  if (!hasOwn(body, "itemRequirements")) return parsed;
+  const itemRequirements = readStaffContractItemRequirements(body.itemRequirements);
+  if (!itemRequirements) throw contractItemRequirementsError("ADMIN_CONTRACT_ITEM_REQUIREMENTS_INVALID");
+  if (itemRequirements.length > 0 && parsed.completionMode !== "manual_review") {
+    throw contractItemRequirementsError("ADMIN_CONTRACT_ITEM_REQUIREMENTS_MODE");
+  }
+  return { ...parsed, itemRequirements };
 }
 
 export function normalizeAdminContractUpdateInput(
@@ -272,8 +312,7 @@ function readOperationMetadata(
   return {};
 }
 
-function readContractRecord(value: unknown) {
-  if (!isRecord(value)) throw contractMutationFailed();
+function readContractRecord(value: Record<string, unknown>) {
   try {
     return toGameSessionContractRecord(value as unknown as GameSessionContractRow);
   } catch {
@@ -312,6 +351,11 @@ function contractMutationFailed(): AdminMutationError {
     "Contract could not be saved.",
     500,
   );
+}
+
+function contractItemRequirementsError(code: keyof typeof ITEM_REQUIREMENT_ERRORS): AdminMutationError {
+  const [publicCode, message, status] = ITEM_REQUIREMENT_ERRORS[code];
+  return new AdminMutationError(publicCode, message, status);
 }
 
 function hasOwn(record: Record<string, unknown>, key: string): boolean {

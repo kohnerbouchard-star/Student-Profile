@@ -32,17 +32,38 @@ function publicContractKey(contract) {
 
 function readContractItemReferences(contract, id) {
   if (contract.contractKey !== id || PRIVATE_ID.test(id)
-    || !Array.isArray(contract.itemReferences) || contract.itemReferences.length > 100) return undefined;
+    || !Array.isArray(contract.itemReferences) || contract.itemReferences.length > 120) return undefined;
   const unique = new Map();
+  const requirements = [];
+  const requirementKeys = new Set();
   for (const item of contract.itemReferences) {
     const { relationship, canonicalItemKey, storeItemKey } = object(item);
+    if (relationship === "listed_requirement") {
+      const requirement = readContractItemRequirement(item);
+      if (!requirement || requirements.length >= 20
+        || (canonicalItemKey !== null && requirementKeys.has(canonicalItemKey))) return undefined;
+      requirementKeys.add(canonicalItemKey);
+      requirements.push(requirement);
+      continue;
+    }
     if (relationship !== "listed_reward" || typeof canonicalItemKey !== "string" || typeof storeItemKey !== "string"
       || canonicalItemKey !== canonicalItemKey.trim() || storeItemKey !== storeItemKey.trim()
       || !CANONICAL_ITEM_KEY.test(canonicalItemKey) || !STORE_ITEM_KEY.test(storeItemKey)
       || PRIVATE_ID.test(canonicalItemKey) || PRIVATE_ID.test(storeItemKey)) return undefined;
     unique.set(`${canonicalItemKey}:${storeItemKey}`, { relationship, canonicalItemKey, storeItemKey });
+    if (unique.size > 100) return undefined;
   }
-  return [...unique.values()];
+  return [...unique.values(), ...requirements];
+}
+
+function readContractItemRequirement(item) {
+  const { relationship, canonicalItemKey, itemName, quantity, availability } = item;
+  const validKey = typeof canonicalItemKey === "string" && CANONICAL_ITEM_KEY.test(canonicalItemKey) && !PRIVATE_ID.test(canonicalItemKey);
+  const validName = typeof itemName === "string" && itemName.trim() === itemName && itemName.length > 0 && Array.from(itemName).length <= 160;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2_147_483_647 || !["active", "unavailable"].includes(availability)) return null;
+  if (availability === "active" && !(validKey && validName)) return null;
+  if ((!validKey && canonicalItemKey !== null) || (!validName && itemName !== null)) return null;
+  return { relationship, canonicalItemKey, itemName, quantity, availability };
 }
 
 function internalContractId(contract) {
@@ -160,6 +181,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const id = publicContractKey(contract);
     if (!id) return [];
     const itemReferences = readContractItemReferences(contract, id);
+    const itemRequirementCoverage = contract.itemRequirementCoverage === "available" && itemReferences ? "available"
+      : Object.hasOwn(contract, "itemRequirementCoverage") ? "unavailable" : undefined;
     const progress = progressByContract.get(id) || progressByContract.get(internalContractId(contract)) || {};
     const reward = rewardFields(contract.rewardPayload);
     const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
@@ -183,6 +206,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     return [{
       id,
       ...(itemReferences ? { itemReferences } : {}),
+      ...(itemRequirementCoverage ? { itemRequirementCoverage } : {}),
       ...(storyContractRef ? { storyContractRef } : {}),
       status,
       backendStatus: text(progress.status || contract.status),

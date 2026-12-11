@@ -3,6 +3,7 @@ import type {
   PlayerContractProgressRecord,
 } from "./contractRepositoryContracts.ts";
 import type { PublicStoryPresentation } from "../../storylines/index.ts";
+import type { StaffContractItemRequirement } from "./adminContractItemRequirements.ts";
 
 export interface StaffContractDto {
   readonly contractId: string;
@@ -19,6 +20,7 @@ export interface StaffContractDto {
   readonly visibility: string;
   readonly targetingPayload: Record<string, unknown>;
   readonly requirementsPayload: Record<string, unknown>;
+  readonly itemRequirements?: readonly StaffContractItemRequirement[];
   readonly rewardPayload: Record<string, unknown>;
   readonly completionMode: string;
   readonly publishedAt: string | null;

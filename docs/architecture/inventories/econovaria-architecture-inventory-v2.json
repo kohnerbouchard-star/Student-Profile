@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1772,
+    "sourceFiles": 1781,
     "edgeEntrypoints": 28,
     "handlerFiles": 62,
     "persistenceOutsideInfrastructure": 91,
@@ -147,7 +147,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 76,
+      "sourceFiles": 81,
       "publicBoundaryFiles": [
         "backend/src/domains/contracts/index.ts"
       ]
@@ -3115,6 +3115,7 @@
           "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
+          "backend/supabase/functions/admin-api/contractItemOptionsRoute.test.ts",
           "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
           "backend/supabase/functions/admin-api/contractProgressReadOperation.ts",
           "backend/supabase/functions/admin-api/contractReviewOperation.test.ts",
@@ -3345,6 +3346,7 @@
           "backend/supabase/functions/admin-api/adminResourcePermissionAuthority.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
+          "backend/supabase/functions/admin-api/contractItemOptionsRoute.test.ts",
           "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeOperations.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts",
