@@ -62,4 +62,4 @@ The 489-version migration tree `82bb2b7f4d5689c1580f1ebb7f4689edb5e63ce2` and ex
 
 ## Next scoped work
 
-Continue FRD-103 and FRD-017 with authoritative navigation for named country and ticker records outside the loaded World and Market lists. Reuse the existing scoped entity owners and retain the current article and feed position on return. Actual inclusion in a committed stock calculation remains separate FRD-033 evidence.
+Player News now opens exact related country and ticker details outside the loaded lists and returns to the same article. [Related entity proof](related-entity-inspectors.md). Actual inclusion in a committed stock calculation remains separate FRD-033 evidence.

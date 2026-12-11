@@ -17,4 +17,4 @@ The existing drawer still distinguishes published news from unavailable Player d
 
 ## Next scoped work
 
-The installed partial-feed fixture confirmed that a warning for unavailable publication data appears alongside zero counts for News publications, Publishing now and Needs attention. Upcoming can combine the remaining checkpoints with an incomplete publication feed. Carry the known availability into the [panel counts](../../../../../admin/v2/src/routes/news-events/NewsEventsPanels.js) and [timeline empty state](../../../../../admin/v2/src/routes/news-events/NewsEventsTimeline.js), preserving available checkpoint information and the retry. Exact publication content and the connected delivery journey remain with their current Campaign and Story owners.
+The partial-feed count and timeline follow-up is recorded with its own mounted checks. [Partial feed availability](partial-feed-availability.md). Exact publication content and the connected delivery journey remain with their current Campaign and Story owners.
