@@ -1,3 +1,4 @@
+import { createInventoryInspectionView, readInventoryInspection } from "./features/inventory/inventory-inspection.js";
 import { createNewsWorkspace } from "./features/news/news-workspace.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { captureMessageView } from "./features/messages/message-view-state.js";
@@ -85,10 +86,11 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
+  const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame });
   const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement, openModal });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, news
+    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
@@ -104,7 +106,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       "data-player-news-country", "data-player-news-ticker",
       "data-player-market-link", "data-player-market-select", "data-player-market-sector",
       "data-player-store-category", "data-player-contract-tab", "data-player-contract-select",
-      "data-player-inventory-category", "data-player-marketplace-category", "data-player-marketplace-select",
+      "data-player-inventory-category", "data-player-inventory-inspect", "data-player-marketplace-category", "data-player-marketplace-select",
       "data-player-marketplace-cancel", "data-player-message-thread", "data-player-loan-offer",
       "data-player-crafting-recipe", "data-player-progression-tab", "data-player-skill-unlock",
       "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
@@ -140,6 +142,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
 
   function openModal(modal, opener = null) {
     if (opener) rememberFocus(opener);
+    inventoryInspection.rememberOpeningPosition(modal);
     store.setState((state) => ({
       ...state,
       ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false },
@@ -156,7 +159,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       if (state.modal) {
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
-        focusCurrent(modal);
+        if (state.modal.type === "inventoryInspection") {
+          modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+        } else focusCurrent(modal);
         return;
       }
       if (state.ui.mobileMenuOpen) {
@@ -168,8 +173,13 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         return;
       }
       if (pendingFocusSelector) {
-        const target = mount.querySelector(pendingFocusSelector);
+        const selector = pendingFocusSelector;
         pendingFocusSelector = "";
+        let target = mount.querySelector(selector);
+        if (!target && selector.startsWith("[data-player-inventory-inspect=")) {
+          target = mount.querySelector('[data-page="inventory"] h2');
+          target?.setAttribute("tabindex", "-1");
+        }
         target?.focus({ preventScroll: true });
       }
     });
@@ -179,6 +189,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     const newsView = news.view(state);
+    const restoreInventoryView = inventoryInspection.beforeRender(state);
     news.beforeRender(state);
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
@@ -222,7 +233,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     const restoreMessageView = state.route === "messages" ? captureMessageView(mount) : null;
-    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
+    const itemInspection = state.modal?.type === "inventoryInspection";
+    const modal = itemInspection ? { ...state.modal, ...readInventoryInspection(state, state.modal.itemId) } : state.modal;
+    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(modal, config)}`;
     if (openWorkforce) {
       const replacement = mount.querySelector("[data-player-workforce-disclosure]");
       if (replacement) {
@@ -249,6 +262,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     updateClock();
     notifyShellRendered();
     focusAfterRender(state);
+    restoreInventoryView?.();
     news.afterRender();
   }
 

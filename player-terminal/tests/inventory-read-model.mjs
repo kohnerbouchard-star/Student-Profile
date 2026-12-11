@@ -123,7 +123,8 @@ assert.match(html, /data-player-inventory-effect-use="priority-processing-token"
 assert.match(html, /data-player-inventory-redeem="holding-equipment"(?![^>]*disabled)/, "Teacher-supervised items must expose a redemption request control.");
 assert.ok(html.includes("> Use</button>"), "Direct effect actions must be labeled Use.");
 assert.ok(html.includes("Request redemption</button>"), "Teacher-supervised actions must be labeled Request redemption.");
-assert.ok(html.includes("Item actions execute only when the backend publishes a supported policy"));
+assert.ok(html.includes("See what you own and what’s free to use or sell."));
+assert.match(html, /data-player-inventory-inspect="holding-consumable"/, "Holdings can be inspected without a published use policy.");
 
 const route = resolvePlayerBackendRequest({
   endpointKey: "inventory",

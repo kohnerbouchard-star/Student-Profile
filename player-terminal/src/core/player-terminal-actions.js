@@ -2,6 +2,7 @@ import { isRouteEnabled } from "../api/capabilities.js";
 import { canReadPlayerNews } from "../api/public-news-contract.js";
 import { dispatchHostEvent } from "../api/session-handoff.js";
 import { navigate } from "./router.js";
+import { readInventoryInspection } from "../features/inventory/inventory-inspection.js";
 
 function storeBoolean(key, value) {
   try { globalThis.localStorage?.setItem(key, String(Boolean(value))); } catch { /* Storage can be unavailable in restricted previews. */ }
@@ -11,7 +12,7 @@ function storeBoolean(key, value) {
 // Focus state and listener lifetime remain owned by the terminal shell.
 export function createPlayerTerminalActions({
   store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, news
+  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news
 }) {
   const { loadData, loadRouteData, executeEndpoint } = lifecycle;
 
@@ -229,6 +230,17 @@ export function createPlayerTerminalActions({
       const { playerContractSelect: contractKey } = contractSelect.dataset;
       if (stateAtClick.route === "chronicle") openPendingStoryContract(contractKey);
       else updateUi({ contractId: contractKey, storyChoiceTarget: null });
+      return;
+    }
+
+    const inspectionButton = event.target.closest("[data-player-inventory-inspect]");
+    if (inspectionButton) {
+      const itemId = inspectionButton.dataset.playerInventoryInspect;
+      const redemption = mount.ownerDocument?.querySelector("dialog.player-terminal-inventory-redemption-dialog[open]");
+      if (!stateAtClick.modal && !redemption && !stateAtClick.ui.mobileMenuOpen && !stateAtClick.ui.notificationsOpen
+        && readInventoryInspection(stateAtClick, itemId).status === "ready") {
+        openModal({ type: "inventoryInspection", itemId }, inspectionButton);
+      }
       return;
     }
 

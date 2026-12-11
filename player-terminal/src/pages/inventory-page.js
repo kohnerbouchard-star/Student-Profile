@@ -1,6 +1,8 @@
-import { escapeHtml, formatCurrency } from "../core/format.js";
+import { escapeHtml } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
+import { isInspectableInventoryItem } from "../features/inventory/inventory-inspection.js";
+import { inventoryAvailabilityGuidance, inventoryQuantityLabel, inventoryValueLabel } from "../features/inventory/inventory-inspector.js";
 
 function itemTone(item) {
   if (item.state === "Available") return "green";
@@ -26,38 +28,22 @@ function renderItemAction(item) {
   return renderStatusPill(item.state, itemTone(item));
 }
 
-// Explain the current projection without guessing which workflow owns a reservation.
-export function inventoryAvailabilityGuidance(item) {
-  const available = Number(item.quantityAvailable);
-  const reserved = Number(item.quantityReserved);
-  if (item.quantityAvailable == null || item.quantityReserved == null
-    || !Number.isFinite(available) || available < 0 || !Number.isFinite(reserved) || reserved < 0) {
-    return "Availability details are not available. Refresh before taking action.";
-  }
-  const reservation = reserved > 0
-    ? "Reserved units are committed to another action and cannot be used here. "
+function renderInventoryItem(item) {
+  const owned = inventoryQuantityLabel(item.quantityOwned ?? item.quantity, item.detailQuantitiesUnverified?.quantityOwned);
+  const inspect = isInspectableInventoryItem(item)
+    ? `<button class="player-terminal-compact-button player-terminal-inventory-inspect" type="button" aria-label="Inspect ${escapeHtml(item.name)}" aria-haspopup="dialog" data-player-inventory-inspect="${escapeHtml(item.id)}">${icon("eye")} Inspect</button>`
     : "";
-  if (available === 0) return `${reservation}No units are currently available to use or request for redemption.`;
-  const actions = Array.isArray(item.availableActions) ? item.availableActions : [];
-  if (actions.some((action) => ["use", "inventory.use"].includes(action))) {
-    return `${reservation}Use applies to available units only.`;
-  }
-  if (actions.includes("inventory.redeem")) {
-    return `${reservation}Request redemption for teacher review; a request is not confirmed fulfillment.`;
-  }
-  return `${reservation}Available units are unreserved, but no use or redemption action is offered here.`;
-}
-
-function renderInventoryItem(item, fallbackCurrencyCode) {
-  const currencyCode = item.currencyCode || fallbackCurrencyCode;
   return `<article class="player-terminal-inventory-card">
-    <div class="player-terminal-inventory-image"><img src="${escapeHtml(item.image)}" alt="" /><span>${escapeHtml(item.quantityOwned ?? item.quantity)}×</span></div>
+    <div class="player-terminal-inventory-image"><img src="${escapeHtml(item.image)}" alt="" />${owned === "Unavailable" ? "" : `<span>${escapeHtml(owned)}×</span>`}</div>
     <div class="player-terminal-inventory-copy"><small>${escapeHtml(item.category)} · ${escapeHtml(item.state)} · ${escapeHtml(item.itemVisibility || "player")}</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.description)}</p></div>
     <p class="player-terminal-inventory-guidance">${escapeHtml(inventoryAvailabilityGuidance(item))}</p>
     <div class="player-terminal-inventory-meta">
-      <span><small>AVAILABLE</small><strong>${escapeHtml(item.quantityAvailable ?? item.quantity ?? 0)}</strong></span>
-      <span><small>RESERVED</small><strong>${escapeHtml(item.quantityReserved ?? 0)}</strong></span>
-      <span><small>TOTAL VALUE</small><strong>${escapeHtml(formatCurrency(item.totalOwnedValue ?? item.value, currencyCode))}</strong></span>
+      <span><small>AVAILABLE</small><strong>${escapeHtml(inventoryQuantityLabel(item.quantityAvailable, item.availabilityQuantityUnverified))}</strong></span>
+      <span><small>RESERVED</small><strong>${escapeHtml(inventoryQuantityLabel(item.quantityReserved, item.detailQuantitiesUnverified?.quantityReserved))}</strong></span>
+      <span><small>TOTAL VALUE</small><strong>${escapeHtml(inventoryValueLabel(item))}</strong></span>
+    </div>
+    <div class="player-terminal-inventory-actions">
+      ${inspect}
       ${renderItemAction(item)}
     </div>
   </article>`;
@@ -85,18 +71,18 @@ export function renderInventoryPage(data, ui) {
 
   return `<section class="player-terminal-page player-terminal-inventory-page" data-page="inventory">
     <header class="player-terminal-page-heading">
-      <div><small>PLAYER ASSET STORAGE</small><h2>Inventory</h2><p>Inspect authoritative owned, reserved, and available quantities. Item actions execute only when the backend publishes a supported policy.</p></div>
+      <div><h2>Inventory</h2><p>See what you own and what’s free to use or sell.</p></div>
       ${renderCapacity(inventory)}
     </header>
 
     <div class="player-terminal-command-metrics">
       <article class="is-cyan"><span>${icon("inventory")}</span><div><small>ITEM TYPES</small><strong>${escapeHtml(itemTypes)}</strong><em>Distinct holdings</em></div></article>
       <article class="is-green"><span>${icon("check")}</span><div><small>AVAILABLE UNITS</small><strong>${escapeHtml(available)}</strong><em>Unreserved quantity</em></div></article>
-      <article class="is-amber"><span>${icon("lock")}</span><div><small>RESERVED UNITS</small><strong>${escapeHtml(reserved)}</strong><em>Committed to another workflow</em></div></article>
+      <article class="is-amber"><span>${icon("lock")}</span><div><small>RESERVED UNITS</small><strong>${escapeHtml(reserved)}</strong><em>Set aside</em></div></article>
     </div>
 
-    <div class="player-terminal-inventory-toolbar"><div class="player-terminal-filter-row">${inventory.categories.map((item) => `<button type="button" class="${item === category ? "active" : ""}" data-player-inventory-category="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}</div>${renderStatusPill(`${items.length} ITEM TYPES`, "cyan")}</div>
+    <div class="player-terminal-inventory-toolbar"><div class="player-terminal-filter-row">${inventory.categories.map((item) => `<button type="button" class="${item === category ? "active" : ""}" aria-pressed="${item === category}" data-player-inventory-category="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}</div>${renderStatusPill(`${items.length} ITEM TYPES`, "cyan")}</div>
 
-    <div class="player-terminal-inventory-grid">${items.length ? items.map((item) => renderInventoryItem(item, data.session.currencyCode)).join("") : renderEmptyState({ title: "No items in this category", detail: "Choose another category or acquire items through contracts, the store, or the marketplace.", iconName: "inventory" })}</div>
+    <div class="player-terminal-inventory-grid">${items.length ? items.map(renderInventoryItem).join("") : renderEmptyState({ title: "No items in this category", detail: "Choose another category or acquire items through contracts, the store, or the marketplace.", iconName: "inventory" })}</div>
   </section>`;
 }

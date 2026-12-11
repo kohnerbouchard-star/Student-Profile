@@ -14,7 +14,7 @@ const requestPath = `/players/me/inventory/${itemId}/redemptions`;
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
 
-async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt } = {}) {
+async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings } = {}) {
   const writes = [];
   let inventoryReads = 0;
   let reserved = 1;
@@ -59,11 +59,16 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
       if (inventoryReads > 1 && refreshUnavailable) {
         return route.fulfill({ status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } });
       }
-      return route.fulfill({ json: { ok: true, categories: ["All", "Other"], items: [{
-        id: itemId, name, category: "Other", description: "교실 승인 뒤 실물 이용권을 받아요.",
+      const workshop = {
+        id: itemId, itemKey: itemId, storeItemId: itemId,
+        name, category: "Other", description: "교실 승인 뒤 실물 이용권을 받아요.",
         quantityOwned: 4, quantityReserved: reserved, quantityAvailable: 4 - reserved,
-        totalOwnedValue: 20, currencyCode: "ECO", availableActions: ["inventory.redeem"],
-      }] } });
+        totalOwnedValue: 20, currencyCode: "ECO", itemStatus: "active", itemVisibility: "player",
+        availableActions: ["inventory.redeem"], createdAt: "2026-12-09T07:30:22.000Z", updatedAt: requestedAt,
+      };
+      return route.fulfill({ json: { ok: true, availability: "available", generatedAt: requestedAt,
+        items: holdings ? await holdings(workshop) : [workshop],
+      } });
     }
     if (request.method() === "POST") {
       const headers = await request.allHeaders();
@@ -85,6 +90,126 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
 }
 
 test.use({ locale: "en-US" });
+
+test("installed Inventory inspects the exact holding from a scrolled filter and restores its reading position", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, { holdings: (workshop) => [
+    ...Array.from({ length: 7 }, (_, index) => ({ ...workshop, id: `classroom-stock-${index}`,
+      name: `Studio stock ${index + 1}`, category: "Other", availableActions: [] })),
+    { ...workshop, id: "studio-workshop-pass", name, category: "Material", totalOwnedValue: 7, availableActions: [] },
+    workshop,
+    { ...workshop, id: "7403d7fa-d271-404a-9f30-224ec8ddbfe2", name: "Invalid private identity", availableActions: [] },
+  ].map((row) => ({ ...row, itemKey: row.id, storeItemId: row.id })) });
+  const filter = page.getByRole("button", { name: "Other", exact: true });
+  await filter.click();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Inspect Invalid private identity" })).toHaveCount(0);
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await expect(opener).toHaveAttribute("data-player-inventory-inspect", itemId);
+  await page.evaluate(async () => { await document.fonts.ready; });
+  await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(opener).toBeInViewport({ ratio: 1 });
+  const scrollTop = () => page.evaluate(() => scrollY);
+  const observation = await opener.evaluateHandle((node) => {
+    const position = { beforeTap: scrollY, atActivation: null };
+    node.addEventListener("click", () => { position.atActivation = scrollY; }, { capture: true, once: true });
+    return position;
+  });
+  if (mobile) await opener.tap();
+  else await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const close = dialog.getByRole("button", { name: "Close", exact: true }).first();
+  await expect(dialog).toBeVisible();
+  await expect(close).toBeFocused();
+  const { beforeTap, atActivation } = await observation.jsonValue();
+  await observation.dispose();
+  expect(atActivation).toBeGreaterThan(0);
+  const positionWhileOpen = await scrollTop();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText("교실 승인 뒤 실물 이용권을 받아요.")).toBeVisible();
+  await expect(dialog.getByText("ECO 20", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Reserved units are set aside and can’t be used or sold.", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("teacher review", { exact: false })).toBeVisible();
+  await expect(dialog.locator('time[datetime="2026-12-09T07:30:22.000Z"]')).toHaveText(/Dec 9.*2026.*07:30:22.*UTC/i);
+  await expect(dialog.getByRole("button", { name: /redemption|use/i })).toHaveCount(0);
+  const layout = await dialog.evaluate((node) => {
+    const { top, left, right, bottom } = node.getBoundingClientRect();
+    const bounds = node.querySelector("h3").getBoundingClientRect();
+    const title = document.createRange();
+    title.selectNodeContents(node.querySelector("h3"));
+    const swatch = document.createElement("canvas").getContext("2d");
+    swatch.fillStyle = getComputedStyle(node).backgroundColor;
+    swatch.fillRect(0, 0, 1, 1);
+    return { top, left, right, bottom, alpha: swatch.getImageData(0, 0, 1, 1).data[3],
+      bodyFits: node.scrollWidth <= node.clientWidth + 1,
+      titleFits: [...title.getClientRects()].every((box) => box.left >= bounds.left - 1 && box.right <= bounds.right + 1),
+      width: innerWidth, height: innerHeight };
+  });
+  expect(layout).toMatchObject({ alpha: 255, bodyFits: true, titleFits: true });
+  expect(layout.right).toBeCloseTo(layout.width, 0);
+  expect(layout.bottom).toBeCloseTo(layout.height, 0);
+  if (mobile) {
+    expect(layout.left).toBeCloseTo(0, 0);
+    expect(layout.top).toBeGreaterThan(0);
+  } else {
+    expect(layout.left).toBeGreaterThan(0);
+    expect(layout.top).toBeCloseTo(0, 0);
+  }
+  await testInfo.attach("inventory-inspector-layout", { body: JSON.stringify(layout), contentType: "application/json" });
+  await page.screenshot({ path: testInfo.outputPath("inventory-item-inspector.png"), animations: "disabled", scale: "css" });
+  if (mobile) await close.tap();
+  else await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await testInfo.attach("inventory-scroll-return", {
+    body: JSON.stringify({ beforeTap, atActivation, positionWhileOpen, afterClose: await scrollTop() }), contentType: "application/json",
+  });
+  expect(positionWhileOpen).toBeCloseTo(atActivation, 0);
+  await expect.poll(scrollTop).toBeCloseTo(atActivation, 0);
+  expect(fixture.getInventoryReads()).toBe(1);
+  expect(fixture.writes).toHaveLength(0);
+  if (mobile) {
+    // Exercise both the touch affordance and the compact keyboard return path.
+    await opener.press("Enter");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await expect.poll(scrollTop).toBeCloseTo(atActivation, 0);
+  }
+});
+
+test("installed Inventory keeps confirmed zero distinct from missing facts and retires a removed holding", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  let present = true;
+  const fixture = await installInventory(page, baseURL, { holdings: (workshop) => present ? [{
+    ...workshop, description: null, quantityOwned: undefined, quantityReserved: 4, quantityAvailable: 0,
+    totalOwnedValue: null, currencyCode: null, availableActions: [], updatedAt: null,
+  }] : [] });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName(name);
+  const fact = (label) => dialog.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+  await expect(fact("Owned")).toHaveText("Unavailable");
+  await expect(fact("Available")).toHaveText("0");
+  await expect(fact("Reserved")).toHaveText("4");
+  await expect(fact("Total owned value")).toHaveText("Unavailable");
+  await expect(fact("Last updated")).toHaveText("Unavailable");
+  await expect(dialog.getByText("No item description was provided.")).toBeVisible();
+
+  present = false;
+  await page.evaluate(() => globalThis.Econovaria.playerTerminal.refreshResources(["inventory"]));
+  await expect(dialog).toHaveAccessibleName("Item details");
+  await expect(dialog.getByRole("status")).toHaveText("This item no longer appears in your current Inventory.");
+  await expect(dialog.getByText(name, { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText("Reserved", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Inventory", exact: true })).toBeFocused();
+  expect(fixture.getInventoryReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
 
 test("installed Inventory opens a contained redemption review, cancels safely and shows the recorded receipt", async ({ page, baseURL, browserName }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
@@ -181,6 +306,12 @@ test("installed Inventory opens a contained redemption review, cancels safely an
   await receipt.getByRole("button", { name: "Close receipt" }).click();
   await expect(opener).toBeFocused();
   await expect(page.locator(".player-terminal-inventory-meta")).toContainText("AVAILABLE1");
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const itemInspector = page.getByRole("dialog", { name, exact: true });
+  await expect(itemInspector.locator("dl > div").filter({ has: page.getByText("Available", { exact: true }) }).locator("dd")).toHaveText("1");
+  await expect(itemInspector.locator("dl > div").filter({ has: page.getByText("Reserved", { exact: true }) }).locator("dd")).toHaveText("3");
+  expect(fixture.getInventoryReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(1);
 });
 
 test("an interrupted submission retains the draft and replays with the same key through a failed Inventory refresh", async ({ page, baseURL }, testInfo) => {

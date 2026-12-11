@@ -1,5 +1,6 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { formatStoreMoney } from "../features/store/store-money-display.js";
+import { renderInventoryInspector } from "../features/inventory/inventory-inspector.js";
 import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml, formatPercent } from "../core/format.js";
 import { icon } from "./icons.js";
@@ -287,6 +288,7 @@ export function renderModal(modal, config = {}) {
   if (modal.type === "storePurchase") return renderStorePurchaseModal(modal);
   if (modal.type === "storyCutscene") return renderStoryCutsceneModal(modal, config);
   if (modal.type === "newsMarketInstrument") return renderNewsMarketInstrument(modal);
+  if (modal.type === "inventoryInspection") return renderInventoryInspector(modal);
 
   if (modal.type === "connection") {
     const diagnostics = modal.developerDiagnostics === true && config.environment === "development";
