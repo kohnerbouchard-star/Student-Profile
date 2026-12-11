@@ -21,4 +21,4 @@ The focused Node suite passed 54 checks. The [installed Chromium Banking suite](
 
 ## Next scoped work
 
-Verify the exact transaction amounts through the existing [Staff Banking history owner](../../../../../backend/supabase/functions/admin-api/bankingOperations.ts), preserving the currency designation, recorded precision and the current selected account. The current mounted proof covers exact posted balances. Protected Staff qualification remains open.
+The [Staff ledger continuation](../frd-016/staff-banking-ledger-values.md) verifies exact transaction amounts, currency and recorded time through the existing Banking history owner. The native correction verifies the paired Player result after a lost acknowledgement. Mounted recovery and protected Staff qualification remain open.

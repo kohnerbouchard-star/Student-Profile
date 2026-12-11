@@ -22,4 +22,4 @@ The mounted fixture synchronization is pinned to `acaf8b4792ef30e67c1846a0cc547a
 
 ## Next scoped work
 
-Qualify the supported Inventory item’s related recipe and acquisition context with exact public identity through the existing Crafting, Store and Contract owners. Protected browser qualification still needs an authorized Player and Staff journey with actual redemption and fulfillment evidence.
+The [item relationships continuation](item-relationships.md) connects the exact item to supported Crafting recipes and recent completed Store purchases. Protected browser qualification still needs an authorized Player and Staff journey with actual redemption and fulfillment evidence.
