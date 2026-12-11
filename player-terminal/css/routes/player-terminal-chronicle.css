@@ -1,0 +1,72 @@
+.player-terminal-chronicle-page {
+  max-inline-size: 64rem;
+}
+
+.player-terminal-chronicle-records {
+  display: grid;
+  gap: 1rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.player-terminal-chronicle-record {
+  min-inline-size: 0;
+  padding: clamp(0.875rem, 2vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-chronicle-record-heading {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.player-terminal-chronicle-record h3 {
+  margin: 0;
+}
+
+.player-terminal-chronicle-record-heading p,
+.player-terminal-chronicle-outcome {
+  margin: 0.4rem 0 0;
+}
+
+.player-terminal-chronicle-choice {
+  margin: 0.875rem 0 0;
+}
+
+.player-terminal-chronicle-choice strong {
+  display: block;
+  margin-block-end: 0.25rem;
+}
+
+.player-terminal-chronicle-record details {
+  margin-block-start: 1rem;
+}
+
+.player-terminal-chronicle-record summary {
+  align-content: center;
+  cursor: pointer;
+  min-block-size: 2.75rem;
+}
+
+.player-terminal-chronicle-record dl {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0.75rem 0 0;
+}
+
+.player-terminal-chronicle-record dt {
+  font-weight: 700;
+}
+
+.player-terminal-chronicle-record dd {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+}
+
+.player-terminal-chronicle-pagination-message:empty {
+  margin: 0;
+}

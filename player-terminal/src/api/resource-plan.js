@@ -16,6 +16,7 @@ export const ROUTE_RESOURCE_PLAN = Object.freeze({
     dependent: Object.freeze(["businessTreasury", "businessStockroom", "businessRecipes", "businessEquipment"]),
   }),
   contracts: Object.freeze({ required: Object.freeze(["contracts"]), optional: Object.freeze([]) }),
+  chronicle: Object.freeze({ required: Object.freeze(["storyChronicle"]), optional: Object.freeze([]) }),
   store: Object.freeze({ required: Object.freeze(["store"]), optional: Object.freeze(["banking", "bankingFx", "inventory"]) }),
   marketplace: Object.freeze({ required: Object.freeze(["marketplace"]), optional: Object.freeze(["inventory", "banking", "bankingFx"]) }),
   inventory: Object.freeze({ required: Object.freeze(["inventory"]), optional: Object.freeze([]) }),

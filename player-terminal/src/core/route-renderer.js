@@ -10,6 +10,7 @@ import { renderPhase12BusinessPage } from "../pages/business-workspace.js";
 import { renderStorePage } from "../pages/store-page.js";
 import { renderMarketplacePage } from "../pages/marketplace-page.js";
 import { renderContractsPage } from "../pages/contracts-page.js";
+import { renderChroniclePage } from "../pages/chronicle-page.js";
 import { renderInventoryPage } from "../pages/inventory-page.js";
 import { renderCraftingPage } from "../pages/crafting-page.js";
 import { renderBankingPage } from "../pages/banking-page.js";
@@ -75,6 +76,7 @@ const PAGE_RENDERERS = Object.freeze({
   store: renderStorePage,
   marketplace: renderMarketplacePage,
   contracts: renderContractsPage,
+  chronicle: renderChroniclePage,
   inventory: renderInventoryPage,
   crafting: renderCraftingPage,
   banking: renderBankingPage,

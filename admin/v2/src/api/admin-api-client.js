@@ -6,6 +6,7 @@ import {
   PLAYER_PROFILE_SETTING_FIELDS, PLAYER_CREDENTIAL_FIELDS, AdminTransportDiagnostic, normalizeTimeout,
   requireGameToken, requireIdempotencyKey, storeCollectionPath, storeItemPath, playersCollectionPath,
   playerSettingsPath, playerCredentialPath, marketResourceSpecs, marketDetailResourceSpecs,
+  playerStoryChroniclePath, validatePlayerStoryChronicle,
   overviewResourceSpecs, linkAbortSignal, serializeJsonBody, requestAdminJson, storeMutationBody,
   playerMutationBody, validateStoreRead, validateStoreMutation, validatePlayersRead,
   validatePlayerCreate, validatePlayerSettings, validatePlayerCredentials, MARKET_PANEL_VALIDATORS,
@@ -146,6 +147,18 @@ export function createAdminApiClient({
     activePlayersController.abort();
     activePlayersController = null;
     return true;
+  }
+
+  function readPlayerStoryChronicle({ gameId, playerRef, cursor, signal } = {}) {
+    try {
+      return requestAdminJson(fetchImpl, playerStoryChroniclePath(gameId, playerRef, cursor), {
+        signal,
+        timeoutMs: normalizeTimeout(timeoutMs),
+        validate: validatePlayerStoryChronicle,
+      });
+    } catch (error) {
+      return asSafeRejection(error);
+    }
   }
 
   async function readMarket({ gameId, signal, timeoutMs: requestTimeoutMs } = {}) {
@@ -448,6 +461,7 @@ export function createAdminApiClient({
     cancelStoreRequest,
     readPlayers,
     cancelPlayersRequest,
+    readPlayerStoryChronicle,
     readMarket,
     cancelMarketRequest,
     readMarketDetail,

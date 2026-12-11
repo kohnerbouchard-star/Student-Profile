@@ -227,6 +227,9 @@ const REVIEWED_PLAYER_RATE_LIMIT_OPERATIONS: Readonly<
   storyDeliveries: byMethod({
     GET: operation("player.story.deliveries.read", "read"),
   }),
+  storyChronicle: byMethod({
+    GET: operation("player.story.chronicle.read", "read"),
+  }),
   storyDeliveryState: byMethod({
     POST: operation("player.story.deliveries.write", "write"),
   }),

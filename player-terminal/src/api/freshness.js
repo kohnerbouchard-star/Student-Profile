@@ -16,6 +16,7 @@ const DEFAULT_FRESHNESS_MS = Object.freeze({
   businessIpos: 10_000,
   businessTreasury: 10_000,
   contracts: 15_000,
+  storyChronicle: 0,
   store: 30_000,
   marketplace: 15_000,
   inventory: 15_000,

@@ -100,6 +100,23 @@ function playersCollectionPath(gameId) {
   return `/games/${requireGameToken(gameId)}/players`;
 }
 
+function readStoryHistoryRef(value) {
+  return typeof value === "string" && value.length === 68 && /^sch_[0-9a-f]{64}$/u.test(value) ? value : null;
+}
+
+function isStoryHistoryCursor(value) {
+  return typeof value === "string" && value === value.trim() && /^[A-Za-z0-9._~-]{1,512}$/u.test(value);
+}
+
+function playerStoryChroniclePath(gameId, playerRef, cursor) {
+  if (!readStoryHistoryRef(playerRef) || (cursor != null && !isStoryHistoryCursor(cursor))) {
+    throw new AdminTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
+  }
+  const query = new URLSearchParams({ limit: "12" });
+  if (cursor != null) query.set("cursor", cursor);
+  return `${playersCollectionPath(gameId)}/${playerRef}/story-chronicle?${query}`;
+}
+
 function playerPath(gameId, playerId) {
   return `${playersCollectionPath(gameId)}/${requirePlayerToken(playerId)}`;
 }
@@ -211,6 +228,16 @@ function validatePlayersRead(payload, response) {
   return payload;
 }
 
+function validatePlayerStoryChronicle(payload, response) {
+  const data = payload?.data;
+  if (data?.ok !== true || !Array.isArray(data.choices) || data.choices.length > 12
+    || data.choices.some((choice) => !isRecord(choice))
+    || (data.nextCursor !== null && !isStoryHistoryCursor(data.nextCursor))) {
+    throw invalidResponse(response);
+  }
+  return data;
+}
+
 function validatePlayerCreate(payload, response) {
   if (payload?.ok !== true || !isRecord(payload.player) || !isRecord(payload.accessCode)) {
     throw invalidResponse(response);
@@ -298,6 +325,9 @@ async function settlePanel(fetchImpl, pathFactory, options) {
 }
 
 export {
+  readStoryHistoryRef,
+  playerStoryChroniclePath,
+  validatePlayerStoryChronicle,
   ADMIN_API_BASE_PATH,
   ADMIN_OVERVIEW_RESOURCE_KEYS,
   ADMIN_MARKET_RESOURCE_KEYS,

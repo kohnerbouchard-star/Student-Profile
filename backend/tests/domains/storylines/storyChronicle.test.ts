@@ -1,0 +1,126 @@
+import { deepStrictEqual as equal, match, ok } from "node:assert/strict";
+import { dispatchPlayerStoryChronicle } from "../../../supabase/functions/_shared/dispatchPlayerStoryChronicle.ts";
+import { resolvePlayerRequestScope } from "../../../src/domains/players/api/playerRequestScope.ts";
+import type { PlayerRateLimitDispatchDependencies } from "../../../src/security/playerRateLimitDispatch.ts";
+import { readPlayerStoryChronicleRoute, readStoryChronicleQuery } from "../../../src/domains/storylines/contracts/storyChronicle.ts";
+
+const GAME = "10000000-0000-4000-8000-000000000001";
+const PLAYER = "10000000-0000-4000-8000-000000000002";
+const OTHER = "10000000-0000-4000-8000-000000000003";
+const TIME = "2026-12-10T02:03:04.000007Z";
+const FIRST = "meridian_priority";
+const SECOND = "meridian_belonging";
+const SELECTED = "shared_oversight";
+const CONTRACT = "contract.meridian.fixture.v1";
+const PATH = "/players/me/story-chronicle";
+const EXPLANATION = "The coalition should share oversight across institutions.";
+const OPTION = {
+  optionKey: SELECTED, label: "Share oversight", detail: "Bring multiple institutions in.",
+  characterReaction: "The council will consider this recommendation.", rationalePrompt: "Why this option?",
+};
+
+function row(key = FIRST, decidedAt = TIME) {
+  return {
+    decision_key: key, contract_key: CONTRACT, option_key: SELECTED, version: 1, decided_at: decidedAt,
+    rationale: EXPLANATION, progress_status: "in_progress", review_feedback: "Explain your timeline.",
+    reward_issued_at: null, trust_adjustment_recorded: true,
+    reviewed_presentation: {
+      presentationVersion: `stp_${"a".repeat(64)}`,
+      decisionKey: FIRST, sceneTitle: "The council gathers", speakerRole: "Trade commissioner",
+      question: "How should the coalition proceed?", options: [OPTION, { ...OPTION, optionKey: "move_quickly" }],
+      hidden_branch: { player_id: OTHER },
+    },
+    game_session_id: GAME, player_id: PLAYER,
+  };
+}
+
+function fixture() {
+  const operations: { name: string; args: Record<string, unknown> }[] = [];
+  const scopes: string[] = [];
+  const service = {
+    async rpc(name: string, args: Record<string, unknown>) {
+      operations.push({ name, args });
+      if (args.p_player_id !== PLAYER) return { data: [], error: null };
+      const second = { ...row(SECOND, "2026-12-10T02:03:04.000006Z"), reviewed_presentation: null,
+        progress_status: "completed", reward_issued_at: TIME, review_feedback: null };
+      return { data: args.p_before_decided_at ? [second] : [row(), second], error: null };
+    },
+  };
+  const dependencies: PlayerRateLimitDispatchDependencies = {
+    readEnvironment: () => ({ ok: true, value: { supabaseUrl: "https://chronicle.invalid", supabaseAnonKey: "test", supabaseServiceRoleKey: "test" } }),
+    createServiceClient: () => service as never,
+    resolveScope: (request) => resolvePlayerRequestScope(request, {
+      hashSessionToken: (token) => Promise.resolve(token),
+      resolvePlayerSession: (token) => Promise.resolve({
+        ok: true,
+        session: { id: token, player_id: token === "other" ? OTHER : PLAYER, game_session_id: GAME,
+          status: "active", expires_at: token === "expired" ? "2025-12-10T00:00:00Z" : "2099-12-10T00:00:00Z",
+          revoked_at: token === "revoked" ? TIME : null },
+        player: { id: token === "other" ? OTHER : PLAYER, game_session_id: GAME, status: "active" },
+        gameSession: { id: GAME, status: "active" },
+      } as never),
+      now: () => new Date(TIME),
+    }),
+    enforcePostAuth: (input) => {
+      equal(input.action, "player.story.chronicle.read");
+      equal(input.profile, "read");
+      scopes.push(input.scope.activeSessionId);
+      return Promise.resolve({ allowed: true, limit: 10, remaining: 9, resetAt: TIME, retryAfterSeconds: 0, limitingDimension: null });
+    },
+  };
+  return { dependencies, operations, scopes };
+}
+
+function read(dependencies: PlayerRateLimitDispatchDependencies, token: string | null, query = "", method = "GET") {
+  const response = dispatchPlayerStoryChronicle(new Request(`https://chronicle.invalid${PATH}${query}`, {
+    method, headers: token ? { "x-player-session-token": token } : {},
+  }), PATH, dependencies);
+  ok(response);
+  return response;
+}
+
+Deno.test("the scoped Story Chronicle preserves its first saved wording and exact cursor across independent sign-ins", async () => {
+  const { dependencies, operations, scopes } = fixture();
+  const response = await read(dependencies, "first-session", "?limit=1");
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  equal(first.choices[0].decidedAt, TIME);
+  equal(first.choices[0].presentation.options[0].label, "Share oversight");
+  equal(first.choices[0].reviewState, "revision_requested");
+  equal(first.choices[0].trustAdjustmentRecorded, true);
+  for (const excluded of [GAME, PLAYER, OTHER, "hidden_branch", "game_session_id", "player_id"]) {
+    ok(!JSON.stringify(first).includes(excluded));
+  }
+  const next = await read(dependencies, "separate-session", `?limit=1&cursor=${first.nextCursor}`);
+  const page = await next.json();
+  equal(next.status, 200);
+  equal(page.choices[0].presentation, null);
+  equal(page.choices[0].rewardIssuedAt, TIME);
+  equal(page.choices[0].reviewState, "approved");
+  equal(page.nextCursor, null);
+  equal(scopes, ["first-session", "separate-session"]);
+  equal(operations.map((operation) => operation.name), ["read_story_chronicle_v1", "read_story_chronicle_v1"]);
+  equal(operations[1].args, { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
+    p_before_decided_at: TIME, p_before_decision_key: FIRST, p_before_version: 1 });
+  equal((await (await read(dependencies, "other", `?cursor=${first.nextCursor}`)).json()).choices, []);
+  equal(operations[2].args.p_player_id, OTHER);
+});
+
+Deno.test("Story Chronicle denies invalid sessions and scope and validates repeated or malformed page inputs", async () => {
+  const { dependencies, operations } = fixture();
+  equal((await read(dependencies, null)).status, 401);
+  equal((await read(dependencies, "expired")).status, 401);
+  equal((await read(dependencies, "revoked")).status, 401);
+  equal((await read(dependencies, "first-session", `?gameSessionId=${OTHER}`)).status, 401);
+  for (const query of ["?limit=0", "?limit=51", "?limit=1&limit=2", "?cursor=x", "?cursor=", `?playerId=${OTHER}`]) {
+    equal((await read(dependencies, "first-session", query)).status, 400);
+  }
+  equal((await read(dependencies, "first-session", "", "POST")).status, 405);
+  equal(operations, []);
+  equal(readStoryChronicleQuery(new URLSearchParams()), { limit: 12, before: null });
+  equal(readPlayerStoryChronicleRoute("/functions/v1/player-api" + PATH), { kind: "list" });
+  equal(readPlayerStoryChronicleRoute("/functions/v1/classroom-api" + PATH), { kind: "list" });
+  equal(readPlayerStoryChronicleRoute("/spoof" + PATH), null);
+  equal(readPlayerStoryChronicleRoute(PATH + "/extra"), null);
+});

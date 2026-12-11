@@ -20,7 +20,11 @@ function storyKey(value) {
 }
 
 export function readStoryPresentation(value, contractKey) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || !isStoryDecisionContract(contractKey)) return null;
+  return isStoryDecisionContract(contractKey) ? readStoredStoryPresentation(value) : null;
+}
+
+export function readStoredStoryPresentation(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const { presentationVersion, decisionKey, sceneTitle, speakerRole, question, options } = value;
   if (typeof presentationVersion !== "string" || presentationVersion.length !== 68 || !PRESENTATION_VERSION.test(presentationVersion)
     || !storyKey(decisionKey)

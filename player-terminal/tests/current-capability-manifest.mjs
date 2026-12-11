@@ -30,6 +30,11 @@ assert.equal(manifest.servingService, "player-api");
 assert.equal(manifest.capabilities.routes.dashboard, true);
 assert.equal(manifest.capabilities.routes.crafting, true);
 assert.equal(manifest.capabilities.routes.progression, true);
+assert.equal(manifest.capabilities.routes.chronicle, true);
+assert.deepEqual(manifest.endpoints.find(({ key }) => key === "storyChronicle").operations, [{
+  method: "GET", pathTemplate: "/players/me/story-chronicle",
+}]);
+assert.equal("storyChronicle" in manifest.capabilities.actions, false);
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "dashboard"));
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "craftingJobClaim"));
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "progressionClaim"));
@@ -61,6 +66,7 @@ const resolved = resolveCapabilities({
   },
   dashboard: {},
 });
+assert.equal(resolved.routes.chronicle, true);
 assert.equal(resolved.actions.marketplaceActivate, true);
 assert.equal(resolved.actions.marketplaceDispute, true);
 assert.equal(resolved.actions.businessFormationPropose, true);

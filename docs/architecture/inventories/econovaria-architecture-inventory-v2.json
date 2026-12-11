@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1712,
+    "sourceFiles": 1721,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 88,
@@ -393,7 +393,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 115,
+      "sourceFiles": 117,
       "publicBoundaryFiles": [
         "backend/src/domains/storylines/index.ts"
       ]
@@ -3092,6 +3092,7 @@
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/contracts/ContractsController.js",
           "admin/v2/src/routes/overview/OverviewRoute.js",
+          "admin/v2/src/routes/players/PlayersController.js",
           "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
@@ -3101,7 +3102,10 @@
           "backend/supabase/functions/admin-api/contractReviewOperation.ts",
           "backend/supabase/functions/admin-api/contractRewardIssueOperation.test.ts",
           "backend/supabase/functions/admin-api/contractRewardIssueOperation.ts",
-          "backend/supabase/functions/admin-api/localGameMutations.test.ts"
+          "backend/supabase/functions/admin-api/gameRoutes.ts",
+          "backend/supabase/functions/admin-api/localGameMutations.test.ts",
+          "backend/supabase/functions/admin-api/storyChronicleReadOperation.test.ts",
+          "backend/supabase/functions/admin-api/storyChronicleReadOperation.ts"
         ]
       },
       {
@@ -3557,7 +3561,9 @@
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/bankingOperations.test.ts",
           "backend/supabase/functions/admin-api/localGameMutations.test.ts",
-          "backend/supabase/functions/admin-api/playerAccessCodeResetOperation.ts"
+          "backend/supabase/functions/admin-api/playerAccessCodeResetOperation.ts",
+          "backend/supabase/functions/admin-api/storyChronicleReadOperation.test.ts",
+          "backend/supabase/functions/admin-api/storyChronicleReadOperation.ts"
         ]
       },
       {

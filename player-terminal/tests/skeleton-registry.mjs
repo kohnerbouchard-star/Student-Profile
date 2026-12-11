@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { PLAYER_SKELETON_ROUTES, renderRouteSkeleton } from "../src/components/route-skeletons.js";
 
 const expectedRoutes = [
-  "dashboard", "news", "market", "portfolio", "store", "contracts", "inventory",
+  "dashboard", "news", "market", "portfolio", "store", "contracts", "chronicle", "inventory",
   "banking", "messages", "marketplace", "business", "crafting", "loans", "progression", "profile"
 ];
 

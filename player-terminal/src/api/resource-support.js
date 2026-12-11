@@ -17,6 +17,7 @@ const RESOURCE_ENDPOINT_KEYS = Object.freeze({
   businessIpos: "businessIpos",
   businessTreasury: "businessTreasury",
   contracts: "contracts",
+  storyChronicle: "storyChronicle",
   store: "store",
   marketplace: "marketplace",
   inventory: "inventory",

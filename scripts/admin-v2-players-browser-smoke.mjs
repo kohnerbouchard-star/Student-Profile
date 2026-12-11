@@ -17,7 +17,11 @@ const STATIC_ROOT = path.resolve(ROOT, process.env.ADMIN_V2_STATIC_ROOT || ".");
 const EVIDENCE = path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR || path.join(ROOT, "docs/operations/evidence/admin-ui-v2-players"));
 const RESULT = path.join(EVIDENCE, "admin-v2-players-browser-results.json");
 const GAME = ADMIN_V2_FIXTURE_GAME_ID;
+const SECOND_GAME = "10000000-0000-4000-8000-000000000002";
 const PLAYERS = `/games/${GAME}/players`;
+const CHRONICLE_PLAYER = `sch_${"a".repeat(64)}`;
+const CHRONICLE_SECOND_PLAYER = `sch_${"b".repeat(64)}`;
+const CHRONICLE_OTHER_CLASS = `sch_${"c".repeat(64)}`;
 const DEVICE = "a0000000-0000-4000-8000-00000000000a";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const RAW = "SELECT * FROM private.players; SUPABASE_SERVICE_ROLE_KEY; service_role";
@@ -62,16 +66,22 @@ function assertMutation(request) {
   assert.match(h["idempotency-key"] || "", /^admin\.players\./);
 }
 
-async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, { permission = true, noticeApplicationId } = {}) {
+async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, {
+  permission = true, noticeApplicationId, chronicle, contractsPermission = true, twoClasses = false,
+} = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   const session = createAdminV2FixtureSession("ready");
-  const storedSession = permission
-    ? session
-    : {
-        ...session,
-        permissions: session.permissions.filter((value) => value !== "players.manage"),
-      };
+  const permitted = (value) => (permission || value !== "players.manage") && (contractsPermission || value !== "contracts.manage");
+  const storedSession = { ...session, permissions: session.permissions.filter(permitted) };
+  if (twoClasses) storedSession.activeGameSessions = [
+    ...session.activeGameSessions,
+    { ...session.activeGameSessions[0], id: SECOND_GAME, name: "Second class", gameCode: "SECOND7" },
+  ];
   const roster = rosterFor(scenario);
+  if (chronicle) {
+    roster[0].storyHistoryRef = CHRONICLE_PLAYER;
+    roster[1].storyHistoryRef = CHRONICLE_SECOND_PLAYER;
+  }
   const calls = [];
   let reads = 0;
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin, sameSite: "Lax" }]);
@@ -82,15 +92,33 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
   await context.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
     const request = route.request();
     const upstream = upstreamPath(request.url());
-    if (!permission && upstream === "/session/bootstrap") {
+    if ((!permission || !contractsPermission || twoClasses) && upstream === "/session/bootstrap") {
       await json(route, 200, envelope({
-        admin: session.user, activeGame: session.activeGameSessions[0], games: session.activeGameSessions,
-        permissions: ADMIN_V2_FIXTURE_PERMISSIONS.filter((p) => p !== "players.manage"), roles: session.roles, adminRole: session.adminRole,
+        admin: session.user, activeGame: storedSession.activeGameSessions[0], games: storedSession.activeGameSessions,
+        permissions: ADMIN_V2_FIXTURE_PERMISSIONS.filter(permitted), roles: session.roles, adminRole: session.adminRole,
       }, "permission"));
       return;
     }
-    if (upstream !== PLAYERS && !upstream.startsWith(`${PLAYERS}/`)) return route.continue();
+    const secondRoster = twoClasses && upstream === `/games/${SECOND_GAME}/players`;
+    const chronicleMatch = upstream.match(/^\/games\/([^/]+)\/players\/(sch_[a-f0-9]{64})\/story-chronicle$/u);
+    if (upstream !== PLAYERS && !upstream.startsWith(`${PLAYERS}/`) && !secondRoster && !chronicleMatch) return route.continue();
     calls.push({ method: request.method(), upstream, body: request.postData() || "" });
+    if (secondRoster) {
+      return json(route, 200, envelope({ players: [{ ...player(1), displayName: "Second class player", storyHistoryRef: CHRONICLE_OTHER_CLASS }] }));
+    }
+    if (chronicleMatch && chronicle) {
+      const [, gameId, playerRef] = chronicleMatch;
+      const headers = request.headers();
+      const query = new URL(request.url()).searchParams;
+      assert.equal(request.method(), "GET");
+      assert.equal(request.postData(), null);
+      assert.equal(headers.authorization || "", "");
+      assert.equal(headers["x-econovaria-game-id"], gameId);
+      assert.equal(headers["x-econovaria-device-id"], DEVICE);
+      assert.equal(headers["idempotency-key"], undefined);
+      assert.equal(query.get("limit"), "12");
+      return chronicle(route, { gameId, playerRef, cursor: query.get("cursor") });
+    }
     if (request.method() === "GET" && upstream === PLAYERS) {
       reads += 1;
       if (scenario === "loading" && reads === 1) await new Promise((r) => setTimeout(r, 700));
@@ -378,18 +406,190 @@ async function lifecycle(browser, fixture) {
   checks.push("loading-refreshing-stale-failed-retry-permission-denied");
 }
 
+const CHOICE = {
+  decisionKey: "private_decision_key",
+  contractKey: "private_contract_key",
+  optionKey: "private_option_key",
+  version: 1,
+  decidedAt: "2026-08-07T05:01:02.987654Z",
+  explanation: "공급 변화와 공동체의 대응을 비교합니다. ".repeat(15) + "InternationalClassroomEvidence".repeat(7),
+  presentation: {
+    presentationVersion: `stp_${"d".repeat(64)}`,
+    decisionKey: "private_decision_key",
+    sceneTitle: "The classroom’s original decision",
+    question: "What should the class prioritize after the disruption?",
+    options: [{ optionKey: "private_option_key", label: "Improve cross-market coordination" }],
+  },
+  reviewState: "revision_requested",
+  feedback: "Compare the two dates. 두 날짜를 비교하세요.",
+  rewardIssuedAt: "2026-08-07T10:05:00Z",
+  trustAdjustmentRecorded: true,
+};
+const chroniclePage = (choices, nextCursor = null) => envelope({ ok: true, choices, nextCursor });
+
+async function openStoryHistory(run, index = 0) {
+  const opener = run.page.getByRole("button", { name: "View", exact: true }).nth(index);
+  await opener.press("Enter");
+  const drawer = run.page.locator(".admin-players-drawer[data-open='true']");
+  const history = drawer.getByRole("region", { name: "Story choice history" });
+  return { opener, drawer, history };
+}
+
+async function verifyStoryHistory(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const pages = [];
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        pages.push(scope);
+        if (!scope.cursor) return json(route, 200, chroniclePage([CHOICE], "story-page-older"));
+        if (pages.length === 2) return json(route, 503, failed());
+        return json(route, 200, chroniclePage([{
+          ...CHOICE, decisionKey: "legacy_decision", presentation: null,
+          feedback: null, rewardIssuedAt: null, trustAdjustmentRecorded: false, reviewState: "unknown",
+        }]));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history } = await openStoryHistory(run);
+      assert.equal(pages.length, 0);
+      await history.getByRole("button", { name: "Show history" }).press("Enter");
+      await history.getByText("Improve cross-market coordination", { exact: false }).waitFor();
+      await history.getByText("Trust adjustment recorded", { exact: true }).waitFor();
+      await history.getByText("Revision requested", { exact: true }).waitFor();
+      await drawer.getByRole("dialog", { name: run.roster[0].displayName, exact: true }).waitFor();
+      assert.equal(await history.locator('time').first().getAttribute("datetime"), CHOICE.decidedAt);
+      assert.match(await history.locator("time").first().innerText(), /UTC/);
+      const scroll = drawer.locator(".admin-dialog__body");
+      assert.equal(await scroll.evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), true);
+      assert.doesNotMatch(await history.innerText(), /private_(decision|contract|option)_key|sch_|stp_/u);
+      if (viewport.width === 320) {
+        await history.getByRole("heading", { name: "Story choice history" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+        await shot(page, "story-history-first-choice-320x568");
+      }
+      await history.getByRole("button", { name: "Load older choices" }).press("Enter");
+      await history.getByRole("alert").getByText(/temporarily unavailable/i).waitFor();
+      assert.equal(await history.getByRole("listitem").count(), 1);
+      await assertVisibleFocus(history.getByRole("button", { name: "Retry history" }));
+      await page.keyboard.press("Enter");
+      const legacy = history.getByRole("heading", { name: "Recorded Story choice", exact: true });
+      await legacy.waitFor();
+      await assertVisibleFocus(legacy);
+      await history.getByText("Original wording unavailable", { exact: true }).waitFor();
+      assert.equal(await history.getByRole("button", { name: "Load older choices" }).count(), 0);
+      await shot(page, `story-history-${viewport.width}x${viewport.height}`);
+      assert.deepEqual(pages, [null, "story-page-older", "story-page-older"]
+        .map((cursor) => ({ gameId: GAME, playerRef: CHRONICLE_PLAYER, cursor })));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      await safeDom(page);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, historyReads: pages.length, retainedOnFailure: true, focusRestored: true, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+
+  for (const contractsPermission of [false, true]) {
+    const run = await runtime(browser, fixture, "ready", undefined, {
+      contractsPermission,
+      chronicle(route) { return json(route, 200, chroniclePage([])); },
+    });
+    try {
+      await state(run.page, "ready");
+      const index = contractsPermission ? 2 : 0;
+      const { history } = await openStoryHistory(run, index);
+      await history.getByText(contractsPermission ? "Story choice history is unavailable for this player."
+        : "Contracts permission is required to view this history.", { exact: true }).waitFor();
+      assert.equal(await history.getByRole("button").count(), 0);
+      assert.equal(run.calls.filter(({ upstream }) => upstream.endsWith("/story-chronicle")).length, 0);
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-history-paging-retry-compact-keyboard-and-permission");
+  return results;
+}
+
+async function verifyStoryHistoryIsolation(browser, fixture) {
+  let hold;
+  const run = await runtime(browser, fixture, "ready", { width: 1024, height: 540 }, {
+    twoClasses: true,
+    async chronicle(route, scope) {
+      if (scope.gameId === GAME && scope.playerRef === CHRONICLE_PLAYER) {
+        const gate = hold;
+        gate.started.resolve();
+        await gate.release.promise;
+        try {
+          await json(route, 200, chroniclePage([CHOICE]));
+        } catch (error) {
+          if (!/closed|cancel|interception/i.test(error.message)) throw error;
+        } finally {
+          gate.finished.resolve();
+        }
+      } else {
+        assert.equal(scope.playerRef, scope.gameId === GAME ? CHRONICLE_SECOND_PLAYER : CHRONICLE_OTHER_CLASS);
+        await json(route, 200, chroniclePage([]));
+      }
+    },
+  });
+  try {
+    const { page } = run;
+    await state(page, "ready");
+    for (const scope of ["drawer", "route", "class"]) {
+      hold = { started: Promise.withResolvers(), release: Promise.withResolvers(), finished: Promise.withResolvers() };
+      const old = await openStoryHistory(run);
+      await old.history.getByRole("button", { name: "Show history" }).press("Enter");
+      await hold.started.promise;
+      const cancelled = page.waitForEvent("requestfailed", (request) =>
+        request.url().includes(`/players/${CHRONICLE_PLAYER}/story-chronicle`));
+      if (scope === "drawer") {
+        await page.keyboard.press("Escape");
+      } else if (scope === "route") {
+        await page.evaluate(() => { location.hash = "#overview"; });
+        await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+        await page.evaluate(() => { location.hash = "#players"; });
+      } else {
+        await page.goto(`${fixture.origin}/admin/v2.html?game=${SECOND_GAME}#players`);
+      }
+      assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
+      await old.drawer.waitFor({ state: "hidden" });
+      await state(page, "ready");
+      const current = await openStoryHistory(run, scope === "class" ? 0 : 1);
+      await current.history.getByRole("button", { name: "Show history" }).press("Enter");
+      await current.history.getByText("No Story choices have been recorded for this player.", { exact: true }).waitFor();
+      hold.release.resolve();
+      await hold.finished.promise;
+      assert.equal(await current.history.getByRole("listitem").count(), 0);
+      await page.keyboard.press("Escape");
+      await current.drawer.waitFor({ state: "hidden" });
+    }
+    assert.ok(run.calls.every(({ method }) => method === "GET"));
+    checks.push("story-history-aborts-when-drawer-route-or-class-changes");
+  } finally {
+    hold?.release.resolve();
+    await run.context.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace;
+let layouts, noticeWorkspace, storyHistory;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
   await lifecycle(browser, fixture);
+  storyHistory = await verifyStoryHistory(browser, fixture);
+  await verifyStoryHistoryIsolation(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

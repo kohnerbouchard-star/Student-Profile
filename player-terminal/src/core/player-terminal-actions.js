@@ -335,15 +335,15 @@ export function createPlayerTerminalActions({
       if (action === "refresh-data" || action === "retry-route") {
         const { route, status } = store.getState();
         const { ownerDocument } = mount;
-        const restoreProfileAction = route === "profile" && actionButton === ownerDocument.activeElement;
-        const ticket = restoreProfileAction ? lifecycle.capture() : null;
+        const restoreReadAction = (route === "profile" || route === "chronicle") && actionButton === ownerDocument.activeElement;
+        const ticket = restoreReadAction ? lifecycle.capture() : null;
         if (action === "retry-route" || status === "ready") await loadRouteData(route, { force: true });
         else await loadData();
         const currentState = store.getState();
-        if (restoreProfileAction && lifecycle.current(ticket) && currentState.route === "profile"
+        if (restoreReadAction && lifecycle.current(ticket) && currentState.route === route
           && !currentState.modal && !currentState.ui.mobileMenuOpen && !currentState.ui.notificationsOpen
           && ownerDocument.activeElement === ownerDocument.body) {
-          mount.querySelector('[data-page="profile"] [data-player-action="refresh-data"], .player-terminal-route-error [data-player-action="retry-route"]')?.focus();
+          mount.querySelector(`[data-page="${route}"] [data-player-action="refresh-data"], .player-terminal-route-error [data-player-action="retry-route"]`)?.focus();
         }
       }
       if (action === "logout") {

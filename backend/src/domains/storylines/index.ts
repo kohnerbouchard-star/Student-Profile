@@ -31,3 +31,4 @@ export {
   createStoryPresentationReader,
   type StoryPresentationClient,
 } from "./infrastructure/supabaseStoryPresentationReadRepository.ts";
+export { readPlayerStoryChronicleRoute } from "./contracts/storyChronicle.ts";

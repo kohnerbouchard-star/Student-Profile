@@ -98,7 +98,13 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
   let lastRoute = "";
   let lifecycle = freshness?.capture();
   const current = (ticket) => !freshness || (!destroyed && freshness.isCurrent(ticket));
-  const markPending = (resources) => freshness ? freshness.invalidate(resources) : resources.forEach((resource) => pending.add(resource));
+  function markPending(resources) {
+    // Chronicle owns its route-entry, explicit refresh and continuation reads.
+    // An ambient first-page refresh would discard the pages already opened.
+    const targets = resources.filter((resource) => resource !== "storyChronicle");
+    if (freshness) freshness.invalidate(targets);
+    else targets.forEach((resource) => pending.add(resource));
+  }
 
   function syncLifecycle() {
     if (!freshness || current(lifecycle)) return;
@@ -150,7 +156,7 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
   function dueResources(state, now = Date.now()) {
     const result = [];
     for (const resource of resourcesVisibleOnRoute(state.route, state.data)) {
-      if (SPECIALIZED_RUNTIME_RESOURCES.has(resource)) continue;
+      if (SPECIALIZED_RUNTIME_RESOURCES.has(resource) || resource === "storyChronicle") continue;
       if (!validInvalidationResources([resource]).length || isUnavailableResource(state, resource)) continue;
       if (freshness ? freshness.isPending(resource) : pending.has(resource) || isResourceInvalidated(resource)) { result.push(resource); continue; }
       const cadence = routeCadenceMs(state.route, resource, config);

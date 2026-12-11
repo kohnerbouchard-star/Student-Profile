@@ -6,6 +6,7 @@ import { resolvePlayerTerminalConfig } from "./config/player-terminal.config.js"
 import { installBankingReadFlow } from "./features/banking/banking-read-flow.js";
 import { installBusinessIpoFlow } from "./features/business-ipo/business-ipo-flow.js";
 import { installBusinessTreasuryFlow } from "./features/business-treasury/business-treasury-flow.js";
+import { installChroniclePagination } from "./features/chronicle/chronicle-pagination.js";
 import { installStoryDecisionFlow } from "./features/contracts/story-decision-flow.js";
 import { installInventoryActionFlow } from "./features/inventory/inventory-action-flow.js";
 import { installLocalControlsFlow } from "./features/local-controls/local-controls-flow.js";
@@ -39,6 +40,7 @@ const messageIntents = installMessageIntentAdapter({ mount, drafts: formDrafts, 
 
 const terminal = createPlayerTerminal({ mount, config });
 const storyDecisions = installStoryDecisionFlow({ mount, terminal, config });
+const chroniclePagination = installChroniclePagination({ mount, terminal, config });
 const messageReads = installMessageReadFlow({ mount, terminal, config });
 const sessionSafeExit = installPlayerSessionSafeExit({ terminal, config, mount });
 const logout = installPlayerLogoutController({ terminal, config, mount });
@@ -84,6 +86,7 @@ terminal.destroy = () => {
   inventoryActions.destroy();
   localControls.destroy();
   messageReads.destroy();
+  chroniclePagination.destroy();
   storyDecisions.destroy();
   messageIntents.destroy();
   formDrafts.destroy();

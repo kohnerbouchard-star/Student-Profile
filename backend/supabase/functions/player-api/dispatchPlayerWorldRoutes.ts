@@ -30,6 +30,7 @@ import {
   parsePlayerWorldRuntimeRoute,
 } from "../../../src/domains/world/api/playerWorldRuntimeRoutePaths.ts";
 import { dispatchPlayerCraftingRoute } from "../../../src/domains/crafting/server.ts";
+import { dispatchPlayerStoryChronicle } from "../_shared/dispatchPlayerStoryChronicle.ts";
 import {
   handlePlayerInventoryReadRequest,
 } from "../../../src/domains/inventory/api/playerInventoryReadHttpHandler.ts";
@@ -227,6 +228,9 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
       { createServiceClient },
     );
   }
+
+  const storyChronicle = dispatchPlayerStoryChronicle(request, url.pathname, { createServiceClient });
+  if (storyChronicle) return storyChronicle;
 
   const playerStoryDeliveryRoute = readPlayerStoryDeliveryRoutePath(
     url.pathname,

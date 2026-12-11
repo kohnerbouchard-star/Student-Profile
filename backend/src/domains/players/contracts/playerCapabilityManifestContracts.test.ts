@@ -22,6 +22,7 @@ import { readPlayerMessageThreadLifecycleRoutePath } from "../../messaging/api/p
 import { readPlayerMessagingRoutePath } from "../../messaging/api/playerMessagingRoutePaths.ts";
 import { readPlayerNotificationRoutePath } from "../../notifications/api/playerNotificationRoutePaths.ts";
 import { readPlayerStoryDeliveryRoutePath } from "../../notifications/api/playerStoryDeliveryRoutePaths.ts";
+import { readPlayerStoryChronicleRoute } from "../../storylines/index.ts";
 import { readPlayerStockAssetListRoutePath } from "../../stocks/api/playerStockAssetListRoutePaths.ts";
 import { readPlayerStockMarketPublicRoutePath } from "../../stocks/api/playerStockMarketPublicRoutePaths.ts";
 import { readPlayerStorePublicRoutePath } from "../../store/api/playerStorePublicRoutePaths.ts";
@@ -208,6 +209,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
     "storePurchase",
     "storyDeliveries",
     "storyDeliveryState",
+    "storyChronicle",
     "worldRuntime",
     "arrivalClass",
     "travelQuote",
@@ -356,6 +358,8 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
       : operation.key === "storyDeliveries" ||
           operation.key === "storyDeliveryState"
       ? readPlayerStoryDeliveryRoutePath(operation.path)
+      : operation.key === "storyChronicle"
+      ? readPlayerStoryChronicleRoute(operation.path)
       : operation.key === "logout"
       ? readPlayerSessionLogoutRoutePath(operation.path)
       : null;

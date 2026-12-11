@@ -29,7 +29,7 @@
     "contracts-public": "node tests/contracts-public-list.mjs",
     "contracts-connected": "node tests/contracts-connected-acceptance.mjs",
     "contracts-submit": "node tests/contracts-connected-submission.mjs",
-    "story-decisions": "node tests/story-decision-flow.mjs",
+    "story-decisions": "node tests/story-decision-flow.mjs && node --test tests/chronicle-history.mjs",
     "market-flow": "node tests/market-order-flow.mjs && node --test tests/market-directory-pagination.mjs",
     "market-holdings": "node tests/portfolio-market-holdings.mjs && node --test tests/portfolio-positions-disclosures.mjs",
     "banking-read": "node tests/banking-read-model.mjs && node --test tests/banking-availability.mjs tests/banking-freshness-ownership.mjs ../scripts/business-banking-readiness.test.mjs",

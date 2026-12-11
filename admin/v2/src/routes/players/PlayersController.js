@@ -1,3 +1,4 @@
+import { readStoryHistoryRef } from "../../api/admin-api-protocol.js";
 import {
   ADMIN_DATA_STATES,
   beginAdminDataLoad,
@@ -75,6 +76,7 @@ function normalizePlayer(row, index) {
   const displayName = safeText(row.displayName || row.name, 240) || "Unnamed Player";
   return Object.freeze({
     resourceId,
+    storyHistoryRef: readStoryHistoryRef(row.storyHistoryRef),
     rowKey: `player-row-${index + 1}`,
     displayName,
     rosterLabel: safeText(row.rosterLabel, 240),
@@ -360,6 +362,10 @@ export function createPlayersController({
       },
       onEditProfile: updateProfile,
       onUpdateCredentials: updateCredentials,
+      storyChronicleAllowed: hasPermission("players.manage") && hasPermission("contracts.manage"),
+      readStoryChronicle: typeof api.readPlayerStoryChronicle === "function"
+        ? ({ playerRef, cursor, signal }) => api.readPlayerStoryChronicle({ gameId: selectedGameId, playerRef, cursor, signal })
+        : undefined,
     });
     return currentView;
   }

@@ -16,6 +16,7 @@ export const PLAYER_ROUTE_CAPABILITY_KEYS = [
   "portfolio",
   "business",
   "contracts",
+  "chronicle",
   "store",
   "marketplace",
   "inventory",
@@ -183,6 +184,7 @@ export type PlayerCapabilityEndpointKey =
   | "storePurchase"
   | "storyDeliveries"
   | "storyDeliveryState"
+  | "storyChronicle"
   | "travelComplete"
   | "travelExecute"
   | "travelQuote"

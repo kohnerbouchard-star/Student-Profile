@@ -167,6 +167,55 @@
   font-size: var(--admin-text-lg);
 }
 
+.admin-player-chronicle__body,
+.admin-player-chronicle__entry {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-player-chronicle :is(h4, p) {
+  margin: 0;
+}
+
+.admin-player-chronicle__entry p {
+  white-space: pre-wrap;
+}
+
+.admin-player-chronicle :is(h3, h4) {
+  scroll-margin-block-start: var(--admin-space-4);
+}
+
+.admin-player-chronicle__entries {
+  display: grid;
+  gap: var(--admin-space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.admin-player-chronicle__entry {
+  display: grid;
+  gap: var(--admin-space-2);
+  padding: var(--admin-space-4);
+  border: 1px solid var(--admin-color-line);
+  background: var(--admin-color-surface-2);
+}
+
+.admin-player-chronicle__error:not(:empty) {
+  margin-block-start: var(--admin-space-3);
+  color: var(--admin-color-red);
+}
+
+.admin-player-chronicle__toggle,
+.admin-player-chronicle__next {
+  justify-self: start;
+  max-inline-size: 100%;
+}
+
+.admin-player-chronicle__next {
+  margin-block-start: var(--admin-space-3);
+}
+
 .admin-players-route__definitions {
   display: grid;
   gap: var(--admin-space-3);

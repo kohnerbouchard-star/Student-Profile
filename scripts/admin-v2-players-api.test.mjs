@@ -55,6 +55,33 @@ test("Players remains native V2 without constraining later route migrations", ()
   }
 });
 
+test("Story choice history uses an opaque player reference and a read-only page", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const cursor = "story_page-2";
+  const result = { ok: true, choices: [], nextCursor: null };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push({ url, method: options.method, body: options.body, headers: new Headers(options.headers) });
+      return jsonResponse({ data: result });
+    },
+  });
+  assert.deepEqual(await api.readPlayerStoryChronicle({ gameId: GAME_ID, playerRef, cursor }), result);
+  assert.equal(calls[0].url, `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&cursor=${cursor}`);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].body, undefined);
+  assert.equal(calls[0].headers.has("idempotency-key"), false);
+  for (const invalid of [PLAYER_ID, "slot-1", `${playerRef}\n`]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ gameId: GAME_ID, playerRef: invalid }), { code: "INVALID_REQUEST" });
+    assert.equal(normalizePlayersReadModel(roster([playerRow({ storyHistoryRef: invalid })])).players[0].storyHistoryRef, null);
+  }
+  await assert.rejects(api.readPlayerStoryChronicle({ gameId: GAME_ID, playerRef, cursor: "cursor?scope=elsewhere" }), { code: "INVALID_REQUEST" });
+  assert.equal(calls.length, 1);
+  assert.equal(normalizePlayersReadModel(roster([playerRow({ storyHistoryRef: playerRef })])).players[0].storyHistoryRef, playerRef);
+  const malformed = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: { ...result, nextCursor: {} } }) });
+  await assert.rejects(malformed.readPlayerStoryChronicle({ gameId: GAME_ID, playerRef }), { code: "INVALID_RESPONSE" });
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

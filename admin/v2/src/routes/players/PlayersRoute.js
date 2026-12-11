@@ -9,6 +9,7 @@ import {
 } from "./PlayerForms.js";
 import { PlayersSkeleton } from "./PlayersSkeleton.js";
 import { openRosterCsvReview } from "./RosterCsvReview.js";
+import { createPlayerStoryChronicle } from "./PlayerStoryChronicle.js";
 
 /** Renders the source-owned Players route from the shared Admin v2 six-state contract. */
 export function PlayersRoute({
@@ -22,9 +23,12 @@ export function PlayersRoute({
   onImportClose,
   onEditProfile = async () => ({ ok: false }),
   onUpdateCredentials = async () => ({ ok: false }),
+  storyChronicleAllowed = false,
+  readStoryChronicle,
 } = {}) {
   let destroyed = false;
   let detailDrawer = null;
+  let detailChronicle = null;
   let activeDialog = null;
 
   function destroyDialog() {
@@ -37,6 +41,8 @@ export function PlayersRoute({
   function destroyDetailDrawer() {
     const current = detailDrawer;
     detailDrawer = null;
+    detailChronicle?.destroy?.();
+    detailChronicle = null;
     current?.destroy?.();
   }
 
@@ -124,20 +130,27 @@ export function PlayersRoute({
       onClick(event) { editCredentials(player, event.currentTarget); },
     });
     actions.append(profileButton, credentialButton);
-    detailDrawer = AdminDrawer({
+    const chronicle = createPlayerStoryChronicle({
+      allowed: storyChronicleAllowed, playerRef: player.storyHistoryRef, read: readStoryChronicle,
+    });
+    const content = detailContent(player);
+    content.append(chronicle.element);
+    const drawer = AdminDrawer({
       title: player.displayName,
-      description: "Current authoritative roster identity plus supported administrative metadata.",
-      content: detailContent(player),
+      content,
       footer: actions,
       size: "large",
       className: "admin-players-drawer",
       onClose() {
+        chronicle.destroy?.();
         queueMicrotask(() => {
-          if (detailDrawer?.element?.dataset.open === "false") destroyDetailDrawer();
+          if (detailDrawer === drawer) destroyDetailDrawer();
         });
       },
     });
-    detailDrawer.open(opener);
+    detailDrawer = drawer;
+    detailChronicle = chronicle;
+    drawer.open(opener);
   }
 
   const addButton = routeButton({

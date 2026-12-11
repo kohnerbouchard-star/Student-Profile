@@ -84,6 +84,11 @@ export const SOCIAL_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDescr
     }],
   },
   {
+    key: "storyChronicle",
+    operations: [{ method: "GET", pathTemplate: "/players/me/story-chronicle" }],
+    routeCapabilities: ["chronicle"],
+  },
+  {
     key: "storyDeliveryState",
     operations: [{
       method: "POST",

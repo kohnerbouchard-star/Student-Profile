@@ -29,6 +29,8 @@ import {
 } from "./attendancePlayerOperations.ts";
 import { handleGameJoinCodeReadOperation } from "./gameJoinCodeOperations.ts";
 import { handleContractProgressReadOperation } from "./contractProgressReadOperation.ts";
+import { handleStaffStoryChronicle } from "./storyChronicleReadOperation.ts";
+import { storyChroniclePlayerReference } from "../../../src/domains/storylines/infrastructure/supabaseStoryChronicle.ts";
 import type { AdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
 import { readLoanReviewNotifications } from "./loanReviewNotifications.ts";
 import { createSupabaseGameSettingsReadRepository } from "../../../src/domains/game-sessions/infrastructure/supabaseGameSettingsReadRepository.ts";
@@ -121,8 +123,14 @@ export async function handleGameRead(
 
   if (suffix === "/players") {
     const players = await loadPlayersEnhanced(context.service, gameId);
+    const roster = applicationContext.permissions.includes("contracts.manage")
+      ? await Promise.all(players.map(async (player) => {
+        const storyHistoryRef = await storyChroniclePlayerReference(gameId, player.id);
+        return storyHistoryRef ? { ...player, storyHistoryRef } : player;
+      }))
+      : players;
     return json(request, 200, {
-      data: { players, roster: players, totalPlayers: players.length },
+      data: { players: roster, roster, totalPlayers: roster.length },
     });
   }
 
@@ -137,6 +145,11 @@ export async function handleGameRead(
         code: "player_not_found",
         message: "Player was not found for this game.",
       });
+  }
+
+  const storyChronicleMatch = suffix.match(/^\/players\/([^/]+)\/story-chronicle$/u);
+  if (storyChronicleMatch) {
+    return handleStaffStoryChronicle(request, context.service, applicationContext, gameId, storyChronicleMatch[1]);
   }
 
   const playerHistoryMatch = suffix.match(

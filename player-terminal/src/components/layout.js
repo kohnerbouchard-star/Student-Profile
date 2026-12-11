@@ -19,6 +19,7 @@ export const PLAYER_NAV_GROUPS = Object.freeze([
   ]},
   { id: "work", label: "Work", iconName: "contracts", defaultRoute: "contracts", routes: [
     { route: "contracts", label: "Contracts" },
+    { route: "chronicle", label: "Chronicle" },
     { route: "business", label: "Business" },
     { route: "crafting", label: "Crafting" }
   ]},

@@ -4,6 +4,7 @@ import { ApiRequestError } from "./errors.js";
 import { validateBusinessRead, validateBusinessStockroom, validateBusinessRecipes } from "./response-business-validator.js";
 import { validateStoreResponse } from "./response-store-validator.js";
 import { normalizeBusinessTreasurySnapshot } from "../features/business-treasury/business-treasury-read-model.js";
+import { normalizeChroniclePage } from "../features/chronicle/chronicle-read-model.js";
 const ARRAY_READS = new Set(["countries", "notifications"]);
 const READ_ENDPOINTS = new Set(["session", "dashboard", "countries", "country", "news", "worldRuntime", "market", "portfolio", "business", "businessWorkforce", "businessTreasury", "businessIpos", "businessStockroom", "businessRecipes", "businessEquipment", "store", "marketplace", "contracts", "inventory", "crafting", "banking", "bankingFx", "bankingFxHistory", "bankingFxOrders", "loans", "messages", "progression", "notifications", "notificationsPage", "storyDeliveries"]);
 const REQUIRED_ARRAY_FIELDS = Object.freeze({
@@ -202,6 +203,7 @@ function normalizeLoanCurrencies(projection) {
   return { version: 1, complete: projection.complete, unknownCurrencyRows: projection.unknownCurrencyRows, groups };
 }
 export function normalizeApiResponse(endpointKey, raw, context = {}) {
+  if (endpointKey === "storyChronicle") return normalizeChroniclePage(raw);
   let value = sanitizeValue(unwrap(endpointKey, raw), context.config || {});
   if (endpointKey === "businessIpos" || ["businessIpoPropose", "businessIpoVote", "businessIpoSubscribe"].includes(endpointKey)) return normalizeBusinessIpoResponse(endpointKey, value, context.intent);
   if (!READ_ENDPOINTS.has(endpointKey)) return value;

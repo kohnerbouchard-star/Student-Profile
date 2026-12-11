@@ -86,6 +86,7 @@ Deno.test("reviewed Player route mapping is server-owned and exhaustive", () => 
     "marketWatchlist:PUT": ["player.watchlist.write", "write"],
     "news:GET": ["player.news.read", "read"],
     "notifications:GET": ["player.notifications.read", "read"],
+    "storyChronicle:GET": ["player.story.chronicle.read", "read"],
     "notificationsRead:POST": ["player.notifications.write", "write"],
     "portfolio:GET": ["player.portfolio.read", "read"],
     "store:GET": ["player.store.read", "read"],

@@ -5,6 +5,7 @@ const ROUTE_META = Object.freeze({
   portfolio: ["WEALTH & PERFORMANCE CENTER", "Portfolio", "Loading portfolio data"],
   business: ["PLAYER ENTERPRISE", "Business", "Loading business data"],
   contracts: ["MISSION & WORKFLOW CENTER", "Contracts", "Loading contract data"],
+  chronicle: ["STORY HISTORY", "Chronicle", "Loading saved Story decisions"],
   store: ["PLAYER COMMERCE NETWORK", "Store", "Loading store inventory"],
   marketplace: ["PLAYER COMMERCE", "Marketplace", "Loading marketplace data"],
   inventory: ["PLAYER ASSET STORAGE", "Inventory", "Loading inventory data"],
@@ -88,6 +89,13 @@ function page(route, body) {
     ${body}
     <span class="player-terminal-skeleton-status">${loadingLabel} for ${title}.</span>
   </section>`;
+}
+
+function chronicleSkeleton() {
+  return page("chronicle", `<div class="player-terminal-chronicle-records">
+    ${panel("player-terminal-chronicle-record", "Saved Story decision", lines(3))}
+    ${panel("player-terminal-chronicle-record", "Older Story decision", lines(3))}
+  </div>`);
 }
 
 function dashboardSkeleton() {
@@ -227,7 +235,7 @@ function profileSkeleton() {
 }
 
 export const PLAYER_SKELETON_ROUTES = Object.freeze([
-  "dashboard", "news", "market", "portfolio", "store", "contracts", "inventory",
+  "dashboard", "news", "market", "portfolio", "store", "contracts", "chronicle", "inventory",
   "banking", "messages", "marketplace", "business", "crafting", "loans",
   "progression", "profile"
 ]);
@@ -241,6 +249,7 @@ export function renderRouteSkeleton(route = currentRoute()) {
     case "portfolio": return portfolioSkeleton();
     case "store": return storeSkeleton();
     case "contracts": return contractsSkeleton();
+    case "chronicle": return chronicleSkeleton();
     case "inventory": return inventorySkeleton();
     case "banking": return bankingSkeleton();
     case "messages": return messagesSkeleton();
