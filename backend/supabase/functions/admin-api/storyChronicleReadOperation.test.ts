@@ -1,4 +1,5 @@
 import { deepStrictEqual as equal, match, ok } from "node:assert/strict";
+import "../../../tests/domains/contracts/supabasePendingStoryChoicesReader.test.ts";
 import { createAdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
 import type { AdminPermission } from "./adminPermissions.ts";
 import { requiredAdminPermission } from "./adminSecurityGuard.ts";
