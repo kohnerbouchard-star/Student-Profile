@@ -98,6 +98,7 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
       && itemInInspection(store.getState())?.id === read.itemId;
     reads.set(kind, read);
     render();
+    mount.querySelector(lane.action)?.focus({ preventScroll: true });
     try {
       const response = await api.request(lane.endpoint, { force: true, signal: read.controller.signal });
       if (!active()) return;
@@ -112,7 +113,10 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     } finally {
       if (reads.get(kind) === read) {
         if (read.status === "loading") read.status = "unavailable";
-        if (mount.ownerDocument?.activeElement?.matches(lane.action)) focus = read.status === "ready" ? lane.heading : lane.action;
+        const owner = mount.ownerDocument, activeElement = owner?.activeElement;
+        if (!activeElement || activeElement === owner.body || activeElement.matches(lane.action)) {
+          focus = read.status === "ready" ? lane.heading : lane.action;
+        }
         render();
       }
     }

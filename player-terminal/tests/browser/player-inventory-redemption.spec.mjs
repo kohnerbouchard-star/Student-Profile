@@ -165,6 +165,7 @@ test("installed Inventory discovers exact Crafting relationships, opens the sele
   await discovery.press("Enter");
   const retry = recipes.getByRole("button", { name: "Retry recipes" });
   await expect(recipes.getByRole("status")).toHaveText("Related recipes are unavailable.", { timeout: 10000 });
+  await expect(retry).toBeFocused();
   await expect(dialog.getByText("ECO 20", { exact: true })).toBeVisible();
   await expect(recipes.locator("[data-player-inventory-recipe]")).toHaveCount(0);
   craftingUnavailable = false;
@@ -272,9 +273,11 @@ test("installed Inventory keeps recent completed Store records separate from own
   expect(fixture.getAcquisitionsReads()).toBe(0);
   await findPurchases.press("Enter");
   await expect(purchases.getByRole("status")).toHaveText("Recent Store purchases are unavailable.", { timeout: 10000 });
+  const retry = purchases.getByRole("button", { name: "Retry purchases" });
+  await expect(retry).toBeFocused();
   purchasesUnavailable = false;
   const failedReadCount = fixture.getAcquisitionsReads();
-  await purchases.getByRole("button", { name: "Retry purchases" }).press("Enter");
+  await retry.press("Enter");
   await expect(purchases.getByRole("heading", { name: "Recent Store purchases" })).toBeFocused();
   await expect(purchases.getByRole("listitem")).toHaveCount(1);
   await expect(purchases.getByText("2 units", { exact: true })).toBeVisible();
