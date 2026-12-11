@@ -52,6 +52,14 @@ export function parsePlayerWorldReadRequest(
     };
   }
 
+  if (url.searchParams.has("bulletinRef")) {
+    const bulletinRef = url.searchParams.get("bulletinRef");
+    if (url.searchParams.size !== 1 || !isMarketBulletinReference(bulletinRef)) {
+      throw invalidRequest("bulletinRef is invalid.");
+    }
+    return { kind: "news", news: { bulletinRef } };
+  }
+
   rejectUnexpectedQuery(url.searchParams, NEWS_QUERY_FIELDS);
   return {
     kind: "news",

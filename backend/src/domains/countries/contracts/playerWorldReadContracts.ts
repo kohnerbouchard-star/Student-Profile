@@ -24,7 +24,7 @@ export interface PlayerWorldNewsQuery {
 export interface PlayerWorldParsedRequest {
   readonly kind: PlayerWorldRoute["kind"];
   readonly countryCode?: string;
-  readonly news?: PlayerWorldNewsQuery;
+  readonly news?: PlayerWorldNewsQuery | { readonly bulletinRef: string };
 }
 
 export interface PlayerWorldReadScope {
@@ -118,6 +118,7 @@ export interface PlayerWorldReadRepository {
       readonly cursor: PlayerWorldNewsCursor | null;
     },
   ): Promise<PlayerWorldNewsCollectionRecord>;
+  readNewsBulletin(input: { readonly gameId: string; readonly bulletinRef: string }): Promise<PlayerWorldNewsRecord | null>;
 }
 
 export interface PlayerWorldEconomicSummaryDto {

@@ -1,5 +1,6 @@
 import { list, object, text, number, optionalNumber, shortDate } from "./read-model-values.js";
 import { parsePlayerInstant } from "../core/date-time.js";
+import { readPublicNewsPage } from "./public-news-contract.js";
 
 export function normalizeMarketNews(news, stocks = []) {
   const assetIdByTicker = new Map(list(stocks).map((stock) => [
@@ -44,7 +45,7 @@ function worldNewsSeverity(magnitude) {
   return "Low";
 }
 
-function normalizeWorldNewsItems(items, marketAssets) {
+function normalizeWorldNewsItems(items, marketAssets, hasPublicPage) {
   const assetIdByTicker = new Map(list(marketAssets).map((asset) => [
     text(asset.symbol).toLowerCase(),
     text(asset.id)
@@ -67,6 +68,7 @@ function normalizeWorldNewsItems(items, marketAssets) {
     return {
       id: text(item.id),
       category: titleCase(item.category, "World"),
+      ...(hasPublicPage ? { categoryKey: text(item.category) } : {}),
       time: shortDate(publishedAt, "Publication time unavailable"),
       title: text(item.headline, "World update"),
       summary: text(item.explanation),
@@ -163,8 +165,10 @@ export function normalizeCountriesRead(response, data) {
 }
 
 export function normalizeWorldNewsRead(response, data) {
-  const items = normalizeWorldNewsItems(object(response).items, data.market.assets);
+  const page = readPublicNewsPage(response);
+  const items = normalizeWorldNewsItems(object(response).items, data.market.assets, Boolean(page));
   return {
+    ...(page ? { page } : {}),
     categories: ["All", ...new Set(items.map((item) => item.category).filter(Boolean))],
     selectedId: items[0]?.id || "",
     items

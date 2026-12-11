@@ -400,7 +400,7 @@ test("mounted News retains declared topics while independently hiding failed Mar
   countriesAvailable = true;
   await f.terminal.refreshResources(["countries"]);
   assert.match(markup(), /data-player-country="eldoran"/);
-  assert.match(markup(), /OUTSIDE · No matching country details loaded/);
+  assert.match(markup(), /OUTSIDE · Country details aren’t available here/);
 
   marketAvailable = false;
   await f.terminal.refreshResources(["market"]);

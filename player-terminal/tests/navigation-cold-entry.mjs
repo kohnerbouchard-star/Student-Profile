@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createResourceFreshnessCoordinator } from "../src/api/resource-freshness-coordinator.js";
 import { PlayerApi } from "../src/api/player-api.js";
+import { readPublicNewsPage } from "../src/api/public-news-contract.js";
 import { previewData } from "../src/data/preview-data.js";
 import { renderNewsPage } from "../src/pages/news-page.js";
 import { renderLoansPage } from "../src/pages/loans-page.js";
@@ -41,7 +42,7 @@ test("News stale selection chooses the first story in the selected category", ()
   const item = previewData.news.items.at(-1);
   const html = renderNewsPage(previewData, { newsCategory: item.category, newsId: "missing" });
   const selected = previewData.news.items.find((entry) => entry.category === item.category);
-  assert.ok(html.includes(`<h3>${selected.title}</h3>`));
+  assert.ok(html.includes(`<h3 id="news-story-heading" tabindex="-1">${selected.title}</h3>`));
 });
 for (const marketFirst of [true, false]) test(`News ticker links survive ${marketFirst ? "Market" : "News"} completing first`, () => {
   let data = normalizeTerminalBootstrap({}, null);
@@ -49,6 +50,60 @@ for (const marketFirst of [true, false]) test(`News ticker links survive ${marke
   const market = { assets: [{ assetId: "public-asset", ticker: "TST", currentPrice: 10 }] };
   for (const key of marketFirst ? ["market", "news"] : ["news", "market"]) data = mergeTerminalRead(data, key, key === "news" ? news : market);
   assert.match(renderNewsPage(data, {}), /data-player-market-link="public-asset"/);
+});
+const bulletin = `mnb_${"a".repeat(64)}`;
+const newsCursor = `v2.104.${bulletin}`;
+
+test("Player News routes send a public cursor or exact reference with their own query shape", async () => {
+  const calls = [];
+  const api = new PlayerApi({
+    usePreviewData: false, authenticated: true,
+    apiCall: createStudentProfileApiCall({ request: async ({ path }) => {
+      const url = new URL(path, "https://fixture.invalid");
+      assert.equal(url.pathname, "/players/me/world/news");
+      calls.push(Object.fromEntries(url.searchParams));
+      return { ok: true, availability: "available", items: [], page: { limit: 1, returned: 0, nextCursor: null } };
+    } }),
+  });
+  const head = await api.request("news");
+  assert.deepEqual(head.page, { limit: 1, returned: 0, nextCursor: null });
+  assert.equal(head.ok, undefined);
+  const older = await api.request("news", { payload: { category: "supply_chain", cursor: newsCursor, limit: 12 } });
+  const exact = await api.request("news", { payload: { bulletinRef: bulletin } });
+  assert.equal(older.availability, "available");
+  assert.equal(exact.ok, true);
+  assert.deepEqual(calls, [{ limit: "50" }, { limit: "12", category: "supply_chain", cursor: newsCursor }, { bulletinRef: bulletin }]);
+  for (const payload of [
+    { bulletinRef: bulletin, limit: 1 },
+    { bulletinRef: `${bulletin}\n` },
+    { cursor: `v2.9007199254740992.${bulletin}` },
+    { cursor: `104.${bulletin}` },
+  ]) await assert.rejects(api.request("news", { payload }));
+  assert.equal(calls.length, 3);
+});
+
+test("Player News admits canonical page metadata and rejects unrelated, duplicate or incomplete anchors", () => {
+  const page = { limit: 1, returned: 1, nextCursor: newsCursor };
+  const response = { ok: true, availability: "available", items: [{ id: bulletin }], page };
+  assert.deepEqual(readPublicNewsPage(response), page);
+  for (const invalid of [
+    { ...response, availability: "unavailable" },
+    { ...response, page: { ...page, nextCursor: `v2.104.mnb_${"b".repeat(64)}` } },
+    { ...response, page: { ...page, limit: 2 } },
+    { ...response, items: [{ id: bulletin }, { id: bulletin }], page: { ...page, limit: 2, returned: 2 } },
+  ]) assert.equal(readPublicNewsPage(invalid), null);
+});
+
+test("A malformed typed World News head fails before publishing any internal row ID", async () => {
+  const api = new PlayerApi({
+    usePreviewData: false, authenticated: true,
+    apiCall: createStudentProfileApiCall({ request: async () => ({
+      ok: true, availability: "available",
+      items: [{ id: "15000400-0000-4000-8000-000000000062", headline: "Fixture article" }],
+      page: { limit: 50, returned: 1, nextCursor: null }
+    }) }),
+  });
+  await assert.rejects(api.request("news"), { code: "INVALID_RESPONSE" });
 });
 const cursor = `2026-11-14T12:30:00.000Z|thr_${"a".repeat(32)}`;
 for (const endpointKey of ["messages", "messageSearch"]) test(`${endpointKey} preserves cursor and page limits`, () => {

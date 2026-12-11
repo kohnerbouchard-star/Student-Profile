@@ -1,3 +1,4 @@
+import { createNewsWorkspace } from "./features/news/news-workspace.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { captureMessageView } from "./features/messages/message-view-state.js";
 import { PlayerApi } from "./api/player-api.js";
@@ -84,9 +85,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
+  const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract
+    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, news
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
@@ -166,6 +168,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   function render(previous, state = store.getState()) {
     if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
+    const newsView = news.view(state);
+    news.beforeRender(state);
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
     isEndpointEnabled(capabilities, "messageThreadCreate"));
@@ -189,14 +193,15 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     let pageHtml;
     if (state.routeLoading[state.route]) {
       pageHtml = renderSkeletonPage();
-    } else if (state.routeErrors[state.route]) {
+    } else if (state.routeErrors[state.route] && !newsView?.target) {
       pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>This section encountered a data problem. The rest of the terminal remains available.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
     } else {
       try {
         const target = state.ui.storyChoiceTarget;
         const ui = target && !current(target.ticket)
           ? { ...state.ui, storyChoiceTarget: null, contractTab: "", contractId: "" } : state.ui;
-        pageHtml = renderPlayerRoute({ route: state.route, data: state.data, ui, config });
+        const data = newsView ? { ...state.data, news: newsView } : state.data;
+        pageHtml = renderPlayerRoute({ route: state.route, data, ui, config });
       } catch (error) {
         if (config.developerDiagnostics) console.error(`Failed to render player route ${state.route}`, error);
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
@@ -234,6 +239,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     updateClock();
     notifyShellRendered();
     focusAfterRender(state);
+    news.afterRender();
   }
 
   function updateClock() {
@@ -370,6 +376,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return;
     }
     prepareRouteFocus();
+    const restoreNewsPosition = route === "news" && previous.route !== route && news.hasReturnPosition();
     const leavingPendingChoices = previous.route === "chronicle" && route !== "chronicle" && previous.data?.storyChronicleView?.section === "pending";
     store.setState((state) => ({
       ...state, route, modal: null,
@@ -379,7 +386,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         ...(target ? { contractTab: "Active", contractId: target.contractKey } : {}) },
     }));
     if (previous.status === "ready") void loadRouteData(route, { force: Boolean(target) });
-    queueFrame(() => globalThis.scrollTo?.({ top: 0, left: 0, behavior: "auto" }));
+    if (!restoreNewsPosition) queueFrame(() => {
+      if (store.getState().route === route) globalThis.scrollTo?.({ top: 0, left: 0, behavior: "auto" });
+    });
   }
 
   function handleOffline() { showToast("Connection lost. Read-only content remains available.", "red"); }
@@ -440,6 +449,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     },
     destroy() {
       friendControls.destroy();
+      news.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);
       mount.removeEventListener("click", handleClick);

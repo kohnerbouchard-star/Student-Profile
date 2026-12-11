@@ -3,6 +3,7 @@ import { resolvePlayerBackendRequest } from "../api/backend-routes.js";
 import { hasMarketplaceBackendRoute, resolveMarketplaceBackendRequest } from "../api/marketplace-backend-routes.js";
 import { ApiConnectionPendingError, ApiRequestError } from "../api/errors.js";
 import { mergeTerminalRead, normalizeTerminalBootstrap } from "../api/read-model.js";
+import { readPublicNewsPage } from "../api/public-news-contract.js";
 import { normalizeApiResponse } from "../api/response-normalizer.js";
 import { attachPortfolioHoldings } from "../api/portfolio-market-holdings.js";
 import { createEmptyReadModels } from "../data/empty-read-models.js";
@@ -317,6 +318,17 @@ export function createStudentProfileApiCall({ request } = {}) {
         },
         history: raw?.history,
       };
+    }
+    if (context.endpointKey === "news") {
+      if (context.signal?.aborted || currentFingerprint !== sessionFingerprint) {
+        throw new ApiRequestError("The news read was superseded.", { code: "REQUEST_SUPERSEDED", endpointKey: "news" });
+      }
+      // The News workspace consumes these bounded reads. Keep the shared
+      // Dashboard and World snapshot based on the ordinary first page.
+      if (payload?.cursor !== undefined || payload?.category !== undefined || payload?.bulletinRef !== undefined) return raw;
+      if (raw && Object.hasOwn(raw, "page") && !readPublicNewsPage(raw)) {
+        throw new ApiRequestError("The news feed response was incomplete.", { code: "INVALID_RESPONSE", endpointKey: "news" });
+      }
     }
     if (READ_MODEL_KEYS.has(context.endpointKey)) {
       const readResponse = context.endpointKey === "store"

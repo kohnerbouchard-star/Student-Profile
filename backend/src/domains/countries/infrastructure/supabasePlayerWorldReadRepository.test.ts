@@ -14,6 +14,7 @@ const SECOND_EVENT = "00000000-0000-4000-8000-000000000051";
 const FIRST_BULLETIN = "mnb_004bc18dfcb9063d06939768372f4cc3494fe7c08ff29408e99064e26bfaa44b";
 const SECOND_BULLETIN = "mnb_ab8ca1f2b3e8f8cd0c53528d8cec7c7e6291bb4f13809a20025d004be0f00b43";
 const CURSOR_RPC = "read_public_market_bulletin_cursor_v1";
+const BULLETIN_RPC = "resolve_public_market_bulletin_v1";
 
 Deno.test("Supabase world repository scopes countries to authenticated game snapshots", async () => {
   const client = scriptedClient({
@@ -141,6 +142,59 @@ Deno.test("unresolved or unavailable v2 news anchors fail before reading events"
       assertEquals((error as { code?: string })?.code, expected);
     }
     assertEquals(client.calls.map((call) => call.table), [CURSOR_RPC]);
+  }
+});
+
+Deno.test("exact World News resolves the opaque class key and reads only the still-public active row", async () => {
+  const rawKey = `story_market_news:${GAME}:${FIRST_EVENT}`;
+  const row = { ...news(FIRST_EVENT, rawKey, 12), visibility: "public", is_active: true };
+  const client = scriptedClient({ [BULLETIN_RPC]: [ok(FIRST_EVENT)], stock_market_events: [ok(row)] });
+  const repository = new SupabasePlayerWorldReadRepository(client as never);
+  const result = await repository.readNewsBulletin({ gameId: GAME, bulletinRef: FIRST_BULLETIN });
+  assertEquals(result?.publicId, FIRST_BULLETIN);
+  assertEquals(result?.headline, row.headline);
+  assertEquals(JSON.stringify(result).includes(rawKey), false);
+  assertEquals(JSON.stringify(result).includes(FIRST_EVENT), false);
+  assertEquals(client.calls[0], { table: BULLETIN_RPC, name: "rpc", args: [{
+    p_game_session_id: GAME, p_bulletin_ref: FIRST_BULLETIN,
+  }] });
+  assertCall(client.calls, "stock_market_events", "eq", ["id", FIRST_EVENT]);
+  assertCall(client.calls, "stock_market_events", "eq", ["game_session_id", GAME]);
+  assertCall(client.calls, "stock_market_events", "eq", ["visibility", "public"]);
+  assertCall(client.calls, "stock_market_events", "eq", ["is_active", true]);
+  assertCall(client.calls, "stock_market_events", "maybeSingle", []);
+  assertEquals(client.calls.some((call) => call.name === "order" || call.name === "or"), false);
+});
+
+Deno.test("exact World News returns empty for an absent scoped lookup or a removed row", async () => {
+  const absent = scriptedClient({ [BULLETIN_RPC]: [ok(null)] });
+  const withdrawn = scriptedClient({ [BULLETIN_RPC]: [ok(FIRST_EVENT)], stock_market_events: [ok(null)] });
+  for (const client of [absent, withdrawn]) {
+    const repository = new SupabasePlayerWorldReadRepository(client as never);
+    assertEquals(await repository.readNewsBulletin({ gameId: GAME, bulletinRef: FIRST_BULLETIN }), null);
+  }
+  assertEquals(absent.calls.map(({ table }) => table), [BULLETIN_RPC]);
+  assertCall(withdrawn.calls, "stock_market_events", "maybeSingle", []);
+});
+
+Deno.test("exact World News rejects malformed or mismatched data instead of reporting a miss", async () => {
+  const row = { ...news(FIRST_EVENT, "story-shock", 12), visibility: "public", is_active: true };
+  const failure = ok(null, { code: "XX000", message: "private fixture diagnostic" });
+  for (const client of [
+    ...[ok(SECOND_EVENT), ok("invalid-uuid"), ok({ id: FIRST_EVENT }), failure]
+      .map((invalid) => scriptedClient({ [BULLETIN_RPC]: [invalid] })),
+    ...[ok({ ...row, game_session_id: OTHER_GAME }), ok({ ...row, id: SECOND_EVENT }), ok({ ...row, is_active: false }),
+      ok({ ...row, visibility: "hidden" }), ok({ ...row, headline: null }), failure].map((invalid) => scriptedClient({
+      [BULLETIN_RPC]: [ok(FIRST_EVENT)], stock_market_events: [invalid],
+    })),
+  ]) {
+    const repository = new SupabasePlayerWorldReadRepository(client as never);
+    try {
+      await repository.readNewsBulletin({ gameId: GAME, bulletinRef: FIRST_BULLETIN });
+      throw new Error("Expected malformed World News data to fail closed.");
+    } catch (error) {
+      assertEquals((error as { code?: string })?.code, "player_world_read_failed");
+    }
   }
 });
 

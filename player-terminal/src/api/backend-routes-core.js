@@ -1,5 +1,6 @@
 import { resolveBusinessBankingBackendRequest } from "./business-banking-backend-routes.js";
 import { ApiRequestError } from "./errors.js";
+import { publicNewsQuery } from "./public-news-contract.js";
 import { BUSINESS_TREASURY_ROUTE_BUILDERS } from "./business-treasury-backend-routes.js";
 
 function requiredText(value, fieldName, endpointKey) {
@@ -197,9 +198,9 @@ const ROUTE_BUILDERS = Object.freeze({
     method: "GET",
     path: `/players/me/world/countries/${encodeURIComponent(requiredText(params.countryId || payload.countryId, "countryId", "country"))}`,
   }),
-  news: ({ payload = {} }) => ({
+  news: ({ payload }) => ({
     method: "GET",
-    path: queryPath("/players/me/world/news", { limit: payload.limit ?? 50, category: payload.category }),
+    path: queryPath("/players/me/world/news", publicNewsQuery(payload)),
   }),
   worldRuntime: () => ({ method: "GET", path: "/players/me/world-runtime" }),
   arrivalClass: ({ payload = {} }) => ({

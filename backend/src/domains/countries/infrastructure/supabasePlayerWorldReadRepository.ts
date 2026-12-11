@@ -142,13 +142,7 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
       createdTick: input.cursor.createdTick,
       shockId: await this.resolveNewsAnchor(input.gameId, input.cursor),
     };
-    let query = this.client
-      .from("stock_market_events")
-      .select(NEWS_SELECT)
-      .eq("game_session_id", input.gameId)
-      .eq("visibility", "public")
-      .eq("is_active", true);
-
+    let query = this.publicNewsQuery(input.gameId, NEWS_SELECT);
     if (input.category) query = query.eq("category", input.category);
     if (anchor) {
       const { createdTick, shockId } = anchor;
@@ -169,6 +163,34 @@ export class SupabasePlayerWorldReadRepository implements PlayerWorldReadReposit
       gameId: input.gameId,
       news: await Promise.all((response.data ?? []).map(toNewsRecord)),
     };
+  }
+
+  async readNewsBulletin({ gameId, bulletinRef }: { gameId: string; bulletinRef: string }): Promise<PlayerWorldNewsRecord | null> {
+    const resolved = await this.client.rpc("resolve_public_market_bulletin_v1", {
+      p_game_session_id: gameId,
+      p_bulletin_ref: bulletinRef,
+    });
+    if (resolved.error) throw mapPersistenceError(resolved.error);
+    const id = resolved.data;
+    if (id === null) return null;
+    if (await readNewsReference(gameId, id) !== bulletinRef) throw readFailed();
+
+    const { data: row, error } = await this.publicNewsQuery(gameId, `${NEWS_SELECT},visibility,is_active`)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw mapPersistenceError(error);
+    if (row === null) return null;
+    if (!isRecord(row) || row.id !== id || row.game_session_id !== gameId || row.visibility !== "public" || row.is_active !== true) {
+      throw readFailed();
+    }
+    return toNewsRecord(row);
+  }
+
+  private publicNewsQuery(gameId: string, columns: string): FilterBuilder {
+    return this.client.from("stock_market_events").select(columns)
+      .eq("game_session_id", gameId)
+      .eq("visibility", "public")
+      .eq("is_active", true);
   }
 
   private async resolveNewsAnchor(gameId: string, cursor: PlayerWorldNewsCursor): Promise<string> {
@@ -319,11 +341,9 @@ function toSnapshotRecord(row: Record<string, unknown>): PlayerWorldEconomicSnap
 async function toNewsRecord(row: Record<string, unknown>): Promise<PlayerWorldNewsRecord> {
   const metadata = isRecord(row.metadata) ? row.metadata : {};
   const gameId = requireUuid(row.game_session_id);
-  if (typeof row.id !== "string") throw readFailed();
-  const publicId = await marketBulletinReference(gameId, row.id).catch(() => { throw readFailed(); });
   return {
     gameId,
-    publicId,
+    publicId: await readNewsReference(gameId, row.id),
     category: requireText(row.category),
     sentiment: requireText(row.sentiment),
     source: requireText(row.source),
@@ -341,6 +361,11 @@ async function toNewsRecord(row: Record<string, unknown>): Promise<PlayerWorldNe
     updatedAt: requireTimestamp(row.updated_at),
     imageUrl: safeMediaUrl(metadata.imageUrl ?? metadata.image_url),
   };
+}
+
+async function readNewsReference(gameId: string, eventId: unknown): Promise<string> {
+  if (typeof eventId !== "string") throw readFailed();
+  return marketBulletinReference(gameId, eventId).catch(() => { throw readFailed(); });
 }
 
 function mapPersistenceError(error: QueryError): PlayerWorldReadPersistenceError {

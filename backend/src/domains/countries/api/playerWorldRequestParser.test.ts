@@ -66,6 +66,21 @@ Deno.test("news cursor rejects raw references in v2 and malformed versions witho
   }
 });
 
+Deno.test("exact World News selection requires one canonical bulletin ref and no paging fields", () => {
+  const bulletinRef = `mnb_${"f".repeat(64)}`;
+  const exact = (query: string) => parsePlayerWorldReadRequest(request(`/players/me/world/news?${query}`), { kind: "news" });
+  assertEquals(exact(`bulletinRef=${bulletinRef}`), { kind: "news", news: { bulletinRef } });
+  for (const query of [
+    "bulletinRef=", "bulletinRef=00000000-0000-4000-8000-000000000001", "bulletinRef=story_market_news%3Ashock",
+    `bulletinRef=${bulletinRef.toUpperCase()}`, `bulletinRef=${bulletinRef}%20`,
+    `bulletinRef=${bulletinRef}&bulletinRef=${bulletinRef}`, `bulletinRef=${bulletinRef}&limit=1`,
+    `bulletinRef=${bulletinRef}&category=macro`, `bulletinRef=${bulletinRef}&cursor=v2.1.${bulletinRef}`,
+    `bulletinRef=${bulletinRef}&gameSessionId=00000000-0000-4000-8000-000000000001`,
+  ]) {
+    assertWorldError(() => exact(query), "invalid_player_world_request");
+  }
+});
+
 Deno.test("world requests reject browser-selected game scope and unknown query fields", () => {
   assertWorldError(
     () => parsePlayerWorldReadRequest(

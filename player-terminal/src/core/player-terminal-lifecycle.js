@@ -58,6 +58,15 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
   }
 
 
+  function clearSessionNews(state) {
+    return { ...state.ui, newsCategory: "All", newsId: "" };
+  }
+
+  function startNewSession() {
+    retireEffects(false);
+    store.setState((state) => ({ ...state, status: "loading", data: null, ui: clearSessionNews(state) }));
+  }
+
   function handleInvalidSession(error) {
     retireEffects();
     terminalLoadVersion += 1;
@@ -71,7 +80,9 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     if (typeof config.onSessionInvalid === "function") config.onSessionInvalid(detail);
     dispatchHostEvent(config.sessionInvalidEvent, detail);
     if (!current(ticket)) return;
-    store.setState({ status: "waiting", error: null, modal: null, routeLoading: {}, routeErrors: {} });
+    store.setState((state) => ({
+      ...state, status: "waiting", error: null, modal: null, routeLoading: {}, routeErrors: {}, ui: clearSessionNews(state)
+    }));
   }
 
   async function loadRouteData(route, { force = false, retrySuperseded = true } = {}) {
@@ -153,7 +164,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       applyPlayerSessionHandoff(config, existingSession);
       const previousSession = capture();
       api.setSession(existingSession);
-      if (!current(previousSession)) { retireEffects(false); store.setState({ status: "loading", data: null }); }
+      if (!current(previousSession)) startNewSession();
     }
 
     store.setState({ status: "loading", error: null, modal: null, routeLoading: {}, routeErrors: {} });
@@ -198,7 +209,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     }
     const previousSession = capture();
     api.setSession(config);
-    if (!current(previousSession)) { retireEffects(false); store.setState({ status: "loading", data: null }); }
+    if (!current(previousSession)) startNewSession();
     return loadData();
   }
 
@@ -343,6 +354,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     deferEffect,
     queueFrame,
     focusCurrent,
+    handleInvalidSession,
     loadData,
     loadRouteData,
     connectSession,

@@ -102,6 +102,23 @@ export class PlayerWorldReadService {
       throw mapReadError(error);
     }
   }
+
+  async readNewsBulletin(scope: PlayerWorldReadScope, bulletinRef: string): Promise<PlayerWorldNewsServiceResult> {
+    try {
+      const record = await this.repository.readNewsBulletin({ gameId: scope.gameId, bulletinRef });
+      const items: PlayerWorldNewsDto[] = [];
+      if (record !== null) {
+        if (record.gameId !== scope.gameId) throw scopeViolation();
+        if (record.publicId !== bulletinRef) {
+          throw new PlayerWorldReadPersistenceError("player_world_read_failed", "Player world data could not be read.");
+        }
+        items.push(toNewsDto(record));
+      }
+      return { generatedAt: scope.effectiveAt, items, limit: 1, nextCursor: null };
+    } catch (error) {
+      throw mapReadError(error);
+    }
+  }
 }
 
 function assertOwnScope(

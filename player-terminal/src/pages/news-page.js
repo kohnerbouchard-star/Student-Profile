@@ -1,6 +1,7 @@
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { isResourceReady } from "../api/resource-status.js";
 import { escapeHtml } from "../core/format.js";
+import { renderPlayerButton } from "../components/controls.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 
@@ -13,10 +14,12 @@ function severityTone(item) {
 }
 
 function renderNewsRow(item, selectedId) {
-  return `<button class="player-terminal-news-row${item.id === selectedId ? " is-selected" : ""}" type="button" data-player-news-select="${escapeHtml(item.id)}">
-    <span class="player-terminal-news-signal is-${escapeHtml(severityTone(item))}">${icon("news")}</span>
-    <span><small>${escapeHtml(item.category)} · ${escapeHtml(item.time)}</small><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.summary)}</p></span>
-    ${renderStatusPill(item.severity, severityTone(item))}
+  const selected = item.id === selectedId;
+  return `<button class="player-terminal-news-row${selected ? " is-selected" : ""}" type="button"
+      data-player-news-select="${escapeHtml(item.id)}" aria-controls="news-story"${selected ? ' aria-current="true"' : ""}>
+    <span class="player-terminal-news-signal is-${escapeHtml(severityTone(item))}" aria-hidden="true">${icon("news")}</span>
+    <span><small>${escapeHtml(item.category)} · ${escapeHtml(item.time)}</small><strong>${escapeHtml(item.title)}</strong><span class="player-terminal-news-row-summary">${escapeHtml(item.summary)}</span></span>
+    ${item.severity ? renderStatusPill(`${item.severity} impact`, severityTone(item)) : ""}
   </button>`;
 }
 
@@ -36,10 +39,10 @@ function marketStatusView(data, config) {
   if (!canReadContext(data, "market")) return { label: "Unavailable", detail: "Market details unavailable" };
   const reported = reportedMarketStatus(data, config);
   const hasDashboardStatus = isResourceReady(data, "dashboard") && data.dashboard?.reportedMarketStatus === reported;
-  if (reported) return { label: reported, detail: hasDashboardStatus ? "Last reported by Dashboard" : "Events can move prices" };
+  if (reported) return { label: reported, detail: hasDashboardStatus ? "Last reported by Dashboard" : "Last reported market status" };
   const supplied = data.market?.status;
   if (data.resourceStatus == null && ["OPEN", "CLOSED"].includes(supplied)) {
-    return { label: supplied, detail: "Events can move prices" };
+    return { label: supplied, detail: "Last reported market status" };
   }
   return { label: "Unavailable", detail: "No market status reported" };
 }
@@ -52,7 +55,7 @@ function renderCountryReferences(data, story) {
     const country = countries.find((entry) => referenceKey(entry?.id) === code);
     if (country) return `<button type="button" data-player-country="${escapeHtml(country.id)}">${icon("globe")}<span>${escapeHtml(country.name)}</span></button>`;
     const label = /^[a-z][a-z0-9_]{2,31}$/.test(code) ? code.toUpperCase() : "Country reference";
-    return `<span>${escapeHtml(label)} · ${ready ? "No matching country details loaded" : "Country details unavailable"}</span>`;
+    return `<span>${escapeHtml(label)} · ${ready ? "Country details aren’t available here" : "Country details unavailable"}</span>`;
   }).join("") || "<span>None listed</span>";
 }
 
@@ -78,51 +81,96 @@ function renderAssetReferences(data, story) {
   }).join("") || "<span>None listed</span>";
 }
 
+function renderPaging(page, paging, hasStories) {
+  if (!page) return "";
+  const pending = paging?.status === "loading";
+  const failed = paging?.status === "error";
+  const canContinue = Boolean(page.nextCursor);
+  const exhausted = hasStories && !canContinue && !pending && !failed;
+  const status = pending ? "Loading older stories…" : failed ? "Older stories couldn’t load."
+    : paging?.notice ?? "";
+  if (!status && !canContinue && !exhausted) return "";
+  return `<footer class="player-terminal-news-paging">
+    <p id="news-paging-status" role="status">${escapeHtml(status)}</p>
+    ${exhausted ? "<p>You’ve reached the oldest available stories.</p>" : ""}
+    ${canContinue ? renderPlayerButton({
+      label: failed ? "Retry loading older stories" : "Load older stories",
+      ariaDisabled: pending,
+      controls: "news-feed-rows",
+      data: { "player-action": "load-older-news" },
+    }) : ""}
+  </footer>`;
+}
+
+function renderFeedUnavailable() {
+  return `<div class="player-terminal-news-story-state">
+    <p role="status">The news feed couldn’t load.</p>
+    ${renderPlayerButton({ label: "Retry news feed", controls: "news-feed-rows", data: { "player-action": "retry-route" } })}
+  </div>`;
+}
+
+function renderStoryState(title, detail, retry = false) {
+  return `<div class="player-terminal-news-story-state">
+    <h3 id="news-story-heading" tabindex="-1">${title}</h3>
+    <p role="status">${detail}</p>
+    ${retry ? renderPlayerButton({ label: "Retry this story", controls: "news-story",
+      data: { "player-action": "retry-news-story" } }) : ""}
+  </div>`;
+}
+
+function renderArticle(data, story) {
+  const effects = Array.isArray(story.effects) ? story.effects : [];
+  return `<header><div><small>${escapeHtml(story.category)} · ${escapeHtml(story.time)}</small><h3 id="news-story-heading" tabindex="-1">${escapeHtml(story.title)}</h3></div>
+    ${story.severity ? renderStatusPill(`${story.severity} impact`, severityTone(story)) : ""}</header>
+    ${story.summary ? `<p class="player-terminal-news-lead">${escapeHtml(story.summary)}</p>` : ""}
+    ${story.analysis && story.analysis !== story.summary ? `<div class="player-terminal-news-analysis"><small>Analysis</small><p>${escapeHtml(story.analysis)}</p></div>` : ""}
+    ${effects.length ? `<div class="player-terminal-news-effects"><small>Reported impact estimates</small><div>${effects.map((effect) => `<span>${icon("pulse")} ${escapeHtml(effect)}</span>`).join("")}</div></div>` : ""}
+    <div class="player-terminal-news-links">
+      <section><small>Related countries</small><div>${renderCountryReferences(data, story)}</div></section>
+      <section><small>Related assets</small><div>${renderAssetReferences(data, story)}</div></section>
+    </div>`;
+}
+
 export function renderNewsPage(data, ui, config) {
-  const allItems = Array.isArray(data.news?.items) ? data.news.items : [];
-  if (!allItems.length) {
-    return `<section class="player-terminal-page player-terminal-news-page" data-page="news"><header class="player-terminal-page-heading"><div><small>WORLD & MARKET INTELLIGENCE</small><h2>News Terminal</h2><p>Track events that can affect prices, contracts, and country conditions.</p></div></header>${renderEmptyState({ title: "No active intelligence", detail: "World and market updates will appear here when the game server publishes them.", iconName: "news" })}</section>`;
-  }
+  const news = data.news ?? {};
+  const allItems = Array.isArray(news.items) ? news.items : [];
+  const categories = Array.isArray(news.categories) && news.categories.length ? news.categories : ["All"];
   const category = ui.newsCategory || "All";
   const filtered = allItems.filter((item) => category === "All" || item.category === category);
-  const selectedId = ui.newsId && filtered.some((item) => item.id === ui.newsId) ? ui.newsId : filtered[0]?.id;
-  const selected = filtered.find((item) => item.id === selectedId);
+  const target = news.target?.id && news.target.id === ui.newsId ? news.target : null;
+  const selected = target ? (target.status === "ready" ? target.item : null)
+    : filtered.find((item) => item.id === ui.newsId) ?? filtered[0];
   const marketStatus = marketStatusView(data, config);
-  const highImpact = allItems.filter((item) => item.severity === "High").length;
+  const story = selected ? renderArticle(data, selected)
+    : target?.status === "loading" ? renderStoryState("Loading linked story", "Checking whether this story is public in your class.")
+    : target?.status === "error" ? renderStoryState("Linked story couldn’t load", "You can retry this story or choose another from the feed.", true)
+    : target?.status === "unavailable" ? renderStoryState("Linked story unavailable", "This story is not available in your class. Choose another story from the feed.")
+    : '<p id="news-story-heading" tabindex="-1">Choose a story from the feed.</p>';
 
   return `<section class="player-terminal-page player-terminal-news-page" data-page="news">
     <header class="player-terminal-page-heading">
-      <div><small>WORLD & MARKET INTELLIGENCE</small><h2>News Terminal</h2><p>Track the small set of events that can directly affect prices, contracts, and country conditions.</p></div>
-      <div class="player-terminal-heading-actions">${renderStatusPill(`${allItems.length} LIVE STORIES`, "cyan")}<button class="player-terminal-icon-button" type="button" data-player-action="refresh-data" aria-label="Refresh news">${icon("refresh")}</button></div>
+      <div><h2>News Terminal</h2><p>Read world and market updates published for your class.</p></div>
+      <div class="player-terminal-heading-actions">${renderPlayerButton({ label: "Refresh news", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}</div>
     </header>
 
-    <div class="player-terminal-news-summary">
-      <article><small>ACTIVE STORIES</small><strong>${escapeHtml(allItems.length)}</strong><span>Across the simulation</span></article>
-      <article><small>HIGH IMPACT</small><strong>${escapeHtml(highImpact)}</strong><span>Requires attention</span></article>
-      <article><small>YOUR COUNTRY</small><strong>${escapeHtml(data.session.countryName)}</strong><span>${escapeHtml(allItems.filter((item) => item.countryIds.includes(data.session.countryId)).length)} related stories</span></article>
-      <article><small>MARKET STATUS</small><strong>${escapeHtml(marketStatus.label)}</strong><span>${escapeHtml(marketStatus.detail)}</span></article>
-    </div>
-
-    <div class="player-terminal-news-filters" aria-label="News categories">
-      ${data.news.categories.map((item) => `<button type="button" class="${item === category ? "active" : ""}" data-player-news-category="${escapeHtml(item)}">${escapeHtml(item)}<small>${allItems.filter((story) => item === "All" || story.category === item).length}</small></button>`).join("")}
-    </div>
-
     <div class="player-terminal-news-layout">
-      <section class="player-terminal-panel player-terminal-news-list">
-        <header class="player-terminal-panel-header"><div><span>${escapeHtml(category.toUpperCase())} FEED</span><strong>${escapeHtml(filtered.length)} stories</strong></div></header>
-        <div>${filtered.length ? filtered.map((item) => renderNewsRow(item, selected.id)).join("") : renderEmptyState({ title: "No stories in this category", detail: "Choose another category or refresh the terminal.", iconName: "news" })}</div>
+      <section class="player-terminal-panel player-terminal-news-list" aria-labelledby="news-feed-heading">
+        <header class="player-terminal-panel-header"><div><h3 id="news-feed-heading" tabindex="-1">News feed</h3><p>${filtered.length} loaded ${filtered.length === 1 ? "story" : "stories"}</p></div></header>
+        ${allItems.length || news.page?.nextCursor ? `<div class="player-terminal-news-filters" role="group" aria-label="News categories">
+          ${categories.map((item) => `<button type="button" class="${item === category ? "active" : ""}" data-player-news-category="${escapeHtml(item)}" aria-pressed="${item === category}">${escapeHtml(item)}</button>`).join("")}
+        </div>` : ""}
+        ${news.page?.nextCursor ? '<p class="player-terminal-news-feed-help">Categories reflect the stories loaded so far.</p>' : ""}
+        <div class="player-terminal-news-rows" id="news-feed-rows" data-player-news-feed-scroll aria-busy="${news.paging?.status === "loading"}">${filtered.length
+          ? filtered.map((item) => renderNewsRow(item, selected?.id)).join("")
+          : news.feedUnavailable ? "" : renderEmptyState({ title: allItems.length ? "No stories in this category" : "No active intelligence",
+            detail: allItems.length ? "Choose another category or check for older stories." : "Public updates will appear here when they are available.", iconName: "news" })}</div>
+        ${news.feedUnavailable ? renderFeedUnavailable() : renderPaging(news.page, news.paging, filtered.length > 0)}
       </section>
 
-      <section class="player-terminal-panel player-terminal-news-detail">
-        ${selected ? `<header><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.time)}</small><h3>${escapeHtml(selected.title)}</h3></div>${renderStatusPill(selected.severity, severityTone(selected))}</header>
-        <p class="player-terminal-news-lead">${escapeHtml(selected.summary)}</p>
-        <div class="player-terminal-news-analysis"><small>PLAYER ANALYSIS</small><p>${escapeHtml(selected.analysis)}</p></div>
-        <div class="player-terminal-news-effects"><small>EXPECTED EFFECTS</small><div>${selected.effects.map((effect) => `<span>${icon("pulse")} ${escapeHtml(effect)}</span>`).join("")}</div></div>
-        <div class="player-terminal-news-links">
-          <section><small>AFFECTED COUNTRIES</small><div>${renderCountryReferences(data, selected)}</div></section>
-          <section><small>RELATED ASSETS</small><div>${renderAssetReferences(data, selected)}</div></section>
-        </div>` : renderEmptyState({ title: "No story selected", detail: "Choose a category with active stories.", iconName: "news" })}
-      </section>
+      <article class="player-terminal-panel player-terminal-news-detail" id="news-story" aria-labelledby="news-story-heading">
+        ${story}
+        ${selected ? `<footer class="player-terminal-news-market-context"><small>MARKET STATUS</small><strong>${escapeHtml(marketStatus.label)}</strong><span>${escapeHtml(marketStatus.detail)}</span></footer>` : ""}
+      </article>
     </div>
   </section>`;
 }

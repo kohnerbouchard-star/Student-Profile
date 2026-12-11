@@ -53,6 +53,14 @@ Deno.test("countries, country detail, and news use the authenticated scope", asy
   const v1Body = await v1Response.json();
   assertEquals(v1Body.page.nextCursor, `v2.4.${FIRST_BULLETIN}`);
   assertNoUuid(JSON.stringify(v1Body));
+
+  const exactRequest = request(`/players/me/world/news?bulletinRef=${SECOND_BULLETIN}`);
+  const exact = await handlePlayerWorldReadRequest(exactRequest, { kind: "news" }, dependencies(activeResolution(), repository));
+  assertEquals(exact.status, 200);
+  const exactBody = await exact.json();
+  assertEquals(exactBody.page, { limit: 1, returned: 1, nextCursor: null });
+  assertEquals(exactBody.items, [{ ...newsBody.items[0], id: SECOND_BULLETIN, tick: { created: 3, expires: null } }]);
+  assertNoUuid(JSON.stringify(exactBody));
 });
 
 Deno.test("world handlers distinguish empty feeds from unavailable services", async () => {
@@ -144,6 +152,7 @@ function dependencies(resolution: ReturnType<typeof activeResolution>, repositor
 
 function worldRepository(options: { readonly news?: readonly ReturnType<typeof newsRecord>[] } = {}): PlayerWorldReadRepository {
   const country = countryRecord();
+  const news = options.news ?? [newsRecord(FIRST_BULLETIN, 4), newsRecord(SECOND_BULLETIN, 3)];
   return {
     readCountries: (input) => Promise.resolve({
       gameId: input.gameId,
@@ -159,8 +168,9 @@ function worldRepository(options: { readonly news?: readonly ReturnType<typeof n
     }),
     readNews: (input) => Promise.resolve({
       gameId: input.gameId,
-      news: options.news ?? [newsRecord(FIRST_BULLETIN, 4), newsRecord(SECOND_BULLETIN, 3)],
+      news,
     }),
+    readNewsBulletin: ({ bulletinRef }) => Promise.resolve(news.find(({ publicId }) => publicId === bulletinRef) ?? null),
   };
 }
 

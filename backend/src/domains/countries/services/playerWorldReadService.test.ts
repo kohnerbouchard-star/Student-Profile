@@ -103,6 +103,24 @@ Deno.test("repository failure is distinct from an empty world feed", async () =>
   );
 });
 
+Deno.test("exact World News returns only the requested bulletin and distinguishes safe empty from failure", async () => {
+  const service = new PlayerWorldReadService(fakeRepository({ news: [news(BULLETIN_B, 10)] }));
+  const result = await service.readNewsBulletin(SCOPE, BULLETIN_B);
+  assertEquals(result.items.map(({ id }) => id), [BULLETIN_B]);
+  assertEquals([result.generatedAt, result.limit, result.nextCursor], [NOW, 1, null]);
+  assertNoUuid(JSON.stringify(result));
+
+  const missing = new PlayerWorldReadService(fakeRepository());
+  assertEquals(await missing.readNewsBulletin(SCOPE, BULLETIN_A), {
+    generatedAt: NOW, items: [], limit: 1, nextCursor: null,
+  });
+  await assertWorldError(() => service.readNewsBulletin(SCOPE, BULLETIN_A), 503, "player_world_service_unavailable");
+  const foreign = new PlayerWorldReadService(fakeRepository({ news: [news(BULLETIN_B, 10, OTHER_GAME)] }));
+  await assertWorldError(() => foreign.readNewsBulletin(SCOPE, BULLETIN_B), 500, "player_world_scope_violation");
+  const unavailable = new PlayerWorldReadService(fakeRepository({ unavailable: true }));
+  await assertWorldError(() => unavailable.readNewsBulletin(SCOPE, BULLETIN_A), 503, "player_world_service_unavailable");
+});
+
 function fakeRepository(options: {
   readonly countries?: readonly ReturnType<typeof country>[];
   readonly country?: ReturnType<typeof country> | null;
@@ -137,6 +155,10 @@ function fakeRepository(options: {
     readNews: (input) => {
       fail();
       return Promise.resolve({ gameId: input.gameId, news: options.news ?? [] });
+    },
+    readNewsBulletin: () => {
+      fail();
+      return Promise.resolve(options.news?.[0] ?? null);
     },
   };
 }

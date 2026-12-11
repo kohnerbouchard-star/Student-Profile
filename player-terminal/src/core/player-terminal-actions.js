@@ -1,4 +1,5 @@
 import { isRouteEnabled } from "../api/capabilities.js";
+import { canReadPlayerNews } from "../api/public-news-contract.js";
 import { dispatchHostEvent } from "../api/session-handoff.js";
 import { navigate } from "./router.js";
 
@@ -10,7 +11,7 @@ function storeBoolean(key, value) {
 // Focus state and listener lifetime remain owned by the terminal shell.
 export function createPlayerTerminalActions({
   store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract
+  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, news
 }) {
   const { loadData, loadRouteData, executeEndpoint } = lifecycle;
 
@@ -179,7 +180,10 @@ export function createPlayerTerminalActions({
 
     const newsLink = event.target.closest("[data-player-news-link]");
     if (newsLink) {
-      updateUi({ newsId: newsLink.dataset.playerNewsLink, newsCategory: "All" });
+      if (!canReadPlayerNews(stateAtClick.data?.capabilities)) return;
+      const id = newsLink.dataset.playerNewsLink;
+      news.openLinked(id);
+      updateUi({ newsId: id, newsCategory: "All" });
       navigate("news");
       return;
     }
@@ -335,6 +339,9 @@ export function createPlayerTerminalActions({
     const actionButton = event.target.closest("[data-player-action]");
     if (actionButton) {
       const action = actionButton.dataset.playerAction;
+      if (action === "load-older-news") return news.loadOlder();
+      if (action === "retry-news-story") return news.retryStory();
+      if (action === "retry-route" && actionButton.closest('[data-page="news"]')) return news.retryFeed(actionButton);
       if (action === "refresh-data" || action === "retry-route") {
         const { route, status } = store.getState();
         const { ownerDocument } = mount;

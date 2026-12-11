@@ -100,7 +100,10 @@ export async function handlePlayerWorldReadRequest(
       return jsonResponse<PlayerWorldCountryResponseBody>(200, body);
     }
 
-    const result = await service.listNews(readScope, parsed.news!);
+    const news = parsed.news!;
+    const result = "bulletinRef" in news
+      ? await service.readNewsBulletin(readScope, news.bulletinRef)
+      : await service.listNews(readScope, news);
     return jsonResponse<PlayerWorldNewsResponseBody>(200, {
       ok: true,
       generatedAt: result.generatedAt,
