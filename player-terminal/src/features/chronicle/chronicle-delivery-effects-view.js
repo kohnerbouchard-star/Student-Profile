@@ -1,5 +1,6 @@
 import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml } from "../../core/format.js";
+import { renderChronicleTime, renderRecordedStoryChoice } from "./chronicle-choice-view.js";
 
 const ROUTE_STATUSES = Object.freeze({ open: "Open", restricted: "Restricted", closed: "Closed" });
 const ROUTE_REASONS = Object.freeze({
@@ -38,6 +39,19 @@ function renderRouteReceipt(receipt) {
     <p class="player-terminal-chronicle-route-applied">Applied ${renderExactTime(receipt.appliedAt)}</p>`;
 }
 
+function renderLinkedChoice(row, { canOpenContracts, receiptElementId }) {
+  if (row.state === "saved") return renderRecordedStoryChoice(row.choice, { title: row.title });
+  return `<header class="player-terminal-chronicle-record-heading">
+      <h4>${escapeHtml(row.title)}</h4>${renderStatusPill("Awaiting first choice", "amber")}
+    </header>
+    ${row.deadlineAt ? `<p class="player-terminal-chronicle-outcome">Due ${renderChronicleTime(row.deadlineAt)}</p>` : ""}
+    ${row.expiresAt ? `<p class="player-terminal-chronicle-outcome">Expires ${renderChronicleTime(row.expiresAt)}</p>` : ""}
+    <p class="player-terminal-chronicle-outcome">${canOpenContracts
+      ? `<button class="player-terminal-secondary-button" type="button" id="${escapeHtml(`${receiptElementId}-continue`)}"
+          data-chronicle-linked-choice="${escapeHtml(row.storyContractRef)}" aria-label="${escapeHtml(`Continue ${row.title} in Contracts`)}">Continue in Contracts</button>`
+      : "Contracts are unavailable for this session."}</p>`;
+}
+
 export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
   cash: {
     summary: "Posted Story cash", list: "Posted cash receipts", action: "posted cash",
@@ -56,6 +70,13 @@ export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
     moreUnavailable: "More class route effects could not be loaded.",
     moreLoaded: "More class route effects loaded.", end: "All class route effects are shown.",
     renderReceipt: renderRouteReceipt,
+  },
+  linked: {
+    summary: "Related Story choices", list: "Related Story choices", action: "related choices",
+    loading: "Loading related Story choices…",
+    empty: "No pending or saved Story choices are recorded for this delivery.",
+    unavailable: "Related Story choices are unavailable.",
+    renderReceipt: renderLinkedChoice,
   },
 });
 

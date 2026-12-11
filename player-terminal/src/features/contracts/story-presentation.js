@@ -4,10 +4,15 @@ const STORY_CONTRACTS = new Set([
 ]);
 export const STORY_OPTION_KEY = /^[a-z0-9_]{2,80}$/;
 const PRESENTATION_VERSION = /^stp_[0-9a-f]{64}$/;
+const STORY_CONTRACT_REF = /^scl_[0-9a-f]{64}$/u;
 const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/iu;
 
 export function isStoryDecisionContract(contractKey) {
   return STORY_CONTRACTS.has(contractKey);
+}
+
+export function readStoryContractRef(value) {
+  return typeof value === "string" && STORY_CONTRACT_REF.test(value) ? value : null;
 }
 
 function publicText(value) {

@@ -4,6 +4,7 @@ import {
   createStoryPresentationReader,
   isStoryDecisionContract,
   STORY_DECISION_CONTRACT_KEYS,
+  storyContractReference,
   type StoryPresentationClient,
 } from "../../storylines/index.ts";
 import { listPlayerContractsAvailableNow } from "../services/playerContractAvailabilityService.ts";
@@ -31,7 +32,9 @@ export async function readPendingStoryChoices(
   client: PendingChoiceClient,
   scope: { readonly gameSessionId: string; readonly playerId: string },
   nowIso = new Date().toISOString(),
+  linkedContracts?: ReadonlyMap<string, string>,
 ): Promise<PendingStoryChoicesPage> {
+  if (linkedContracts?.size === 0) return EMPTY_PAGE;
   try {
     const player = await client.from("players")
       .select("status,roster_label")
@@ -45,13 +48,19 @@ export async function readPendingStoryChoices(
     const countryCode = await resolveActivePlayerCountryCode(client, scope.gameSessionId, scope.playerId, { requireRead: true });
     const available = await listPlayerContractsAvailableNow(repository, {
       ...scope, nowIso, countryCode: countryCode ?? undefined, rosterLabel: player.data.roster_label || undefined,
-      contractKeys: STORY_DECISION_CONTRACT_KEYS,
+      contractKeys: linkedContracts ? [...linkedContracts.keys()] : STORY_DECISION_CONTRACT_KEYS,
     });
     const storyContracts = available.filter((entry) => isStoryDecisionContract(entry.contractKey));
-    const progressRows = await Promise.all(storyContracts.map((entry) =>
+    const exactMatches = linkedContracts
+      ? await Promise.all(storyContracts.map((entry) => storyContractReference(entry)))
+      : null;
+    const eligible = exactMatches && linkedContracts
+      ? storyContracts.filter((entry, index) => exactMatches[index] === linkedContracts.get(entry.contractKey))
+      : storyContracts;
+    const progressRows = await Promise.all(eligible.map((entry) =>
       repository.getPlayerContractProgress({ ...scope, contractId: entry.id })
     ));
-    const candidates = storyContracts.filter((contract, index) => {
+    const candidates = eligible.filter((contract, index) => {
       const progress = progressRows[index];
       return progress?.gameSessionId === scope.gameSessionId && progress.playerId === scope.playerId &&
         progress.contractId === contract.id && progress.status === "in_progress" &&

@@ -1,7 +1,8 @@
-import { deepStrictEqual as equal, rejects } from "node:assert/strict";
+import { deepStrictEqual as equal, ok, rejects } from "node:assert/strict";
 import { readPendingStoryChoices } from "../../../src/domains/contracts/infrastructure/supabasePendingStoryChoicesReader.ts";
+import { storyContractReference } from "../../../src/domains/storylines/index.ts";
 
-const scope = { gameSessionId: "class-a", playerId: "player-a" };
+const scope = { gameSessionId: "10000000-0000-4000-8000-000000000001", playerId: "player-a" };
 const now = "2026-12-11T02:00:00.123456Z";
 const deadline = "2026-12-14T03:00:30.123456Z";
 const previous = "2026-12-10T02:00:00.123456Z";
@@ -90,7 +91,7 @@ function fixture({
       return Promise.resolve({ data: presentations.filter((row) => args.p_contract_keys.includes(row.contract_key)), error: null });
     },
   };
-  return { read: () => readPendingStoryChoices(client as never, scope, now), calls };
+  return { read: (linked?: ReadonlyMap<string, string>) => readPendingStoryChoices(client as never, scope, now, linked), calls };
 }
 
 Deno.test("Staff pending shows an accepted current first Story choice and excludes a prior saved choice without a snapshot", async () => {
@@ -120,6 +121,37 @@ Deno.test("Staff pending filters unavailable Contracts, unaccepted offers and su
   ]) equal(await fixture(options).read(), { ok: true, pending: [], nextCursor: null });
 
   equal((await fixture({ contracts: [targeted] }).read()).pending.map((entry) => entry.contractKey), [compare]);
+});
+
+Deno.test("Linked pending only reads progress and presents the exact Story event Contract", async () => {
+  const id = "10000000-0000-4000-8000-000000000002";
+  const event = "10000000-0000-4000-8000-000000000003";
+  const unrelated = "10000000-0000-4000-8000-000000000004";
+  const reference = await storyContractReference({
+    gameSessionId: scope.gameSessionId, id, sourceId: event, sourceType: "story_event", contractKey: compare,
+  });
+  equal(reference, "scl_c2130590f8cce27e86fe75ab7c4cc1ad09dae2abf7ad9b60faa55333fa11821e");
+  ok(reference);
+  const links = new Map([[compare, reference]]);
+  const origin = contract({ id, contract_key: compare, source_type: "story_event", source_id: event });
+  const { read, calls } = fixture({ contracts: [origin, contract(second)], progressRows: [progress(id)] });
+  equal((await read(links)).pending.map((entry) => entry.contractKey), [compare]);
+  equal(calls.filter(({ table }) => table === "game_session_contracts").map(({ filters }) => filters.contract_key),
+    [[compare], [compare]]);
+  equal(calls.filter(({ table }) => table === "player_contract_progress").map(({ filters }) => filters.contract_id), [id]);
+
+  for (const changed of [
+    { ...origin, source_type: "system" },
+    { ...origin, source_id: unrelated },
+    { ...origin, id: unrelated },
+  ]) {
+    const other = fixture({ contracts: [changed], progressRows: [progress(id)] });
+    equal((await other.read(links)).pending, []);
+    equal(other.calls.filter(({ table }) => table === "player_contract_progress"), []);
+  }
+  const noLinks = fixture();
+  equal((await noLinks.read(new Map())).pending, []);
+  equal(noLinks.calls, []);
 });
 
 Deno.test("Missing presentation or failed country or saved-choice lookup keeps Staff pending unavailable", async () => {

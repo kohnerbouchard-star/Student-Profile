@@ -161,7 +161,9 @@ export function renderContractsPage(data, ui) {
   const tab = data.contracts.tabs.includes(requestedTab) ? requestedTab : fallbackTab;
   const contracts = data.contracts.items.filter((item) => item.status === tab);
   const target = ui.storyChoiceTarget && contracts.find((item) => item.id === ui.storyChoiceTarget.contractKey);
-  const targetAvailable = isAwaitingFirstStoryChoice(target) && Boolean(target.interaction.presentation);
+  const targetRef = ui.storyChoiceTarget?.storyContractRef;
+  const referenceMatches = !targetRef || target?.storyContractRef === targetRef;
+  const targetAvailable = referenceMatches && isAwaitingFirstStoryChoice(target) && Boolean(target.interaction.presentation);
   const selectedId = ui.storyChoiceTarget ? (targetAvailable ? target.id : null)
     : ui.contractId && contracts.some((item) => item.id === ui.contractId) ? ui.contractId : contracts[0]?.id;
   const selected = data.contracts.items.find((item) => item.id === selectedId);
@@ -172,7 +174,8 @@ export function renderContractsPage(data, ui) {
     ? '<button class="player-terminal-secondary-button" type="button" data-route="chronicle">View Chronicle</button>' : "";
 
   const targetNotice = ui.storyChoiceTarget && !targetAvailable ? `<section class="player-terminal-panel player-terminal-contract-detail" role="status">
-    ${isAwaitingFirstStoryChoice(target) ? '<h3>Story choices are unavailable</h3><button class="player-terminal-secondary-button" type="button" data-player-action="retry-route">Refresh Contracts</button>'
+    ${!referenceMatches ? '<h3>This linked Story choice is no longer available</h3><p>Return to Chronicle to check the delivery’s related choices.</p>'
+      : isAwaitingFirstStoryChoice(target) ? '<h3>Story choices are unavailable</h3><button class="player-terminal-secondary-button" type="button" data-player-action="retry-route">Refresh Contracts</button>'
       : '<h3>This Story choice is no longer pending</h3><p>Choose another Contract to view its current details.</p>'}
   </section>` : "";
 

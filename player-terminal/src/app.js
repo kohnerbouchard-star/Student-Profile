@@ -19,6 +19,7 @@ import { createPlayerTerminalActions } from "./core/player-terminal-actions.js";
 import { createPlayerTerminalForms } from "./core/player-terminal-forms.js";
 import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
 import { canReadPendingStoryChoices } from "./features/chronicle/chronicle-read-model.js";
+import { isStoryDecisionContract, readStoryContractRef } from "./features/contracts/story-presentation.js";
 
 function readStoredBoolean(key, fallback = false) {
   try {
@@ -345,13 +346,15 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     }
   }
 
-  function openPendingStoryContract(contractKey) {
+  function openPendingStoryContract(contractKey, { storyContractRef } = {}) {
     const state = store.getState();
     const view = state.data?.storyChronicleView;
-    if (state.route !== "chronicle" || state.status !== "ready" || state.modal || view?.section !== "pending" ||
-      !canReadPendingStoryChoices(state.data?.capabilities) ||
-      !view.lanes.pending?.page?.pendingChoices.some((choice) => choice.contractKey === contractKey)) return;
-    pendingStoryContract = { contractKey, ticket: capture() };
+    if (state.route !== "chronicle" || state.status !== "ready" || state.modal || !canReadPendingStoryChoices(state.data?.capabilities)) return;
+    const linked = view?.section === "deliveries" && isStoryDecisionContract(contractKey) && readStoryContractRef(storyContractRef);
+    const listed = storyContractRef === undefined && view?.section === "pending" &&
+      view.lanes.pending?.page?.pendingChoices.some((choice) => choice.contractKey === contractKey);
+    if (!linked && !listed) return;
+    pendingStoryContract = { contractKey, ...(linked ? { storyContractRef } : {}), ticket: capture() };
     navigate("contracts");
   }
 
@@ -413,6 +416,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return () => shellRenderListeners.delete(listener);
     },
     requestRender: () => render(),
+    openLinkedStoryContract(contractKey, storyContractRef) {
+      openPendingStoryContract(contractKey, { storyContractRef });
+    },
     openModal(modal, opener = null) {
       if (opener) rememberFocus(opener);
       store.setState((state) => ({

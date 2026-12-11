@@ -15,6 +15,7 @@ const GAME_ID = "00000000-0000-4000-8000-000000000001";
 const PLAYER_ID = "00000000-0000-4000-8000-000000000021";
 const SESSION_ID = "00000000-0000-4000-8000-000000000011";
 const CONTRACT_ID = "00000000-0000-4000-8000-000000000101";
+const STORY_EVENT_ID = "00000000-0000-4000-8000-000000000301";
 const PROGRESS_ID = "00000000-0000-4000-8000-000000000201";
 const NOW = "2026-07-19T00:00:00.000Z";
 
@@ -102,8 +103,11 @@ Deno.test("Player Contract list separates the current Story and its privately sc
   const progress = { ...progressRecord(), evidencePayload: { storyDecision: {
     optionKey: "multilateral", rationale: "Give each class member a clear and fair way to participate.",
   } } };
+  const contract = {
+    ...contractRecord(), contractKey: REVIEWED_STORY_CONTRACT, sourceType: "story_event", sourceId: STORY_EVENT_ID,
+  };
   const repository = {
-    listPlayerAvailableContracts: async () => [{ ...contractRecord(), contractKey: REVIEWED_STORY_CONTRACT }],
+    listPlayerAvailableContracts: async () => [contract],
     listGameSessionContracts: async () => [],
     listPlayerContractProgress: async () => [
       progress,
@@ -127,9 +131,14 @@ Deno.test("Player Contract list separates the current Story and its privately sc
     { gameSessionId: GAME_ID, playerId: PLAYER_ID, contractIds: [CONTRACT_ID], progressIds: [PROGRESS_ID] },
   ]);
   assertEquals(body.contracts[0].storyPresentation, current);
+  assertEquals(body.contracts[0].storyContractRef, "scl_cfcfc334f57ccbfd287de1738b57c4400e1f763df7d2c88b6ad97578720536c0");
+  assert(!JSON.stringify(body).includes(STORY_EVENT_ID), "Story event IDs stay within the scoped read.");
   assertEquals(body.progress.length, 1);
   assertEquals(body.progress[0].recordedStoryPresentation, recorded);
 
+  const releaseOwned = { ...repository, listPlayerAvailableContracts: async () => [{ ...contract, sourceType: "system" }] };
+  const released = await handlePlayerContractPublicListRequest(request(), dependencies(releaseOwned));
+  assertEquals((await released.json()).contracts[0].storyContractRef, undefined);
   const wrongRecord = { ...repository, listRecordedStoryPresentations: async () => [{
     progressId: PROGRESS_ID, contractId: CONTRACT_ID, optionKey: "finance_first", presentation: recorded,
   }] };

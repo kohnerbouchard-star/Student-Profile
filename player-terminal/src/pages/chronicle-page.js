@@ -1,47 +1,14 @@
 import { renderChronicleHistorySkeleton } from "../components/route-skeletons.js";
 import { renderStatusPill } from "../components/ui.js";
-import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml } from "../core/format.js";
-import { findRecordedStoryOption } from "../features/contracts/story-presentation.js";
+import { renderChronicleTime, renderRecordedStoryChoice } from "../features/chronicle/chronicle-choice-view.js";
 import { renderDeliveryEffects } from "../features/chronicle/chronicle-delivery-effects-view.js";
 import { canReadPendingStoryChoices, chronicleLaneKey, INITIAL_CHRONICLE_VIEW } from "../features/chronicle/chronicle-read-model.js";
 
-const REVIEW_LABELS = Object.freeze({
-  submitted: ["Submitted for review", "cyan"],
-  revision_requested: ["Revision requested", "amber"],
-  approved: ["Approved", "green"],
-  rejected: ["Rejected", "red"],
-  unknown: ["Review status unavailable", "neutral"],
-});
-
-function renderTime(instant) {
-  return `<time datetime="${escapeHtml(instant)}">${escapeHtml(formatPlayerUtcDateTime(instant, { seconds: true }))}</time>`;
-}
-
 function renderChoice(choice, index) {
-  const presentation = choice.presentation;
-  const option = findRecordedStoryOption(presentation, choice);
-  const [reviewLabel, tone] = REVIEW_LABELS[choice.reviewState];
-  const title = presentation?.sceneTitle || "Saved Story decision";
-  const context = option ? `
-    <div><dt>Question as reviewed</dt><dd>${escapeHtml(presentation.question)}</dd></div>
-    <div><dt>Selected option details</dt><dd>${escapeHtml(option.detail)}</dd></div>` : "";
   return `<li>
     <article class="player-terminal-panel player-terminal-chronicle-record">
-      <header class="player-terminal-chronicle-record-heading">
-        <div><h3 tabindex="-1">${escapeHtml(title)}</h3><p>Decided ${renderTime(choice.decidedAt)}</p></div>
-        ${renderStatusPill(reviewLabel, tone)}
-      </header>
-      <p class="player-terminal-chronicle-choice">${option ? `<strong>Your choice</strong> ${escapeHtml(option.label)}` : "The original choice wording is unavailable. Your choice remains recorded."}</p>
-      ${choice.trustAdjustmentRecorded ? '<p class="player-terminal-chronicle-outcome">Trust adjustment recorded</p>' : ""}
-      ${choice.rewardIssuedAt ? `<p class="player-terminal-chronicle-outcome">Reward issued ${renderTime(choice.rewardIssuedAt)}</p>` : ""}
-      <details>
-        <summary id="chronicle-choice-details-${index}">Recorded details</summary>
-        <dl>${context}
-          <div><dt>Your saved explanation</dt><dd>${escapeHtml(choice.explanation || "Explanation unavailable.")}</dd></div>
-          ${choice.feedback ? `<div><dt>Review feedback</dt><dd>${escapeHtml(choice.feedback)}</dd></div>` : ""}
-        </dl>
-      </details>
+      ${renderRecordedStoryChoice(choice, { detailsId: `chronicle-choice-details-${index}` })}
     </article>
   </li>`;
 }
@@ -51,11 +18,11 @@ function renderDelivery(delivery) {
   return `<li>
     <article class="player-terminal-panel player-terminal-chronicle-record">
       <header class="player-terminal-chronicle-record-heading">
-        <div><h3 tabindex="-1">${escapeHtml(delivery.title)}</h3><p>Delivered ${renderTime(delivery.deliveredAt)}</p></div>
+        <div><h3 tabindex="-1">${escapeHtml(delivery.title)}</h3><p>Delivered ${renderChronicleTime(delivery.deliveredAt)}</p></div>
         ${delivery.awaitingAcknowledgement ? renderStatusPill("Awaiting acknowledgement", "amber") : ""}
       </header>
       ${delivery.summary ? `<p class="player-terminal-chronicle-summary">${escapeHtml(delivery.summary)}</p>` : ""}
-      ${recordTimes.map(([label, time]) => time ? `<p class="player-terminal-chronicle-outcome">${label} ${renderTime(time)}</p>` : "").join("")}
+      ${recordTimes.map(([label, time]) => time ? `<p class="player-terminal-chronicle-outcome">${label} ${renderChronicleTime(time)}</p>` : "").join("")}
       ${renderDeliveryEffects(delivery.deliveryId)}
     </article>
   </li>`;

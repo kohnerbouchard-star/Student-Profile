@@ -33,3 +33,4 @@ export {
   type StoryPresentationClient,
 } from "./infrastructure/supabaseStoryPresentationReadRepository.ts";
 export { readPlayerStoryChronicleRoute } from "./contracts/storyChronicle.ts";
+export { storyContractReference } from "./contracts/storyContractReference.ts";

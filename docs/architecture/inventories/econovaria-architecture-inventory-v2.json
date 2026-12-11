@@ -8,10 +8,10 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1732,
+    "sourceFiles": 1735,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 88,
+    "persistenceOutsideInfrastructure": 89,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
@@ -393,7 +393,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 119,
+      "sourceFiles": 120,
       "publicBoundaryFiles": [
         "backend/src/domains/storylines/index.ts"
       ]
@@ -626,6 +626,10 @@
       },
       {
         "file": "backend/supabase/functions/_shared/econovariaAuth.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/_shared/storyDeliveryContractLinks.ts",
         "layer": "outside-domain"
       },
       {

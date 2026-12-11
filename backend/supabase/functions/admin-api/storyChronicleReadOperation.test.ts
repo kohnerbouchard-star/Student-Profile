@@ -13,6 +13,8 @@ const PLAYER = "10000000-0000-4000-8000-000000000002";
 const STAFF = "10000000-0000-4000-8000-000000000003";
 const TIME = "2026-12-10T02:03:04.100007Z";
 const DELIVERY = `ndl_${"a".repeat(32)}`;
+const STORY_CONTRACT = "contract.meridian.compare-financing-governance.v1";
+const STORY_CONTRACT_REF = `scl_${"f".repeat(64)}`;
 const RECEIPT = `schc_${"c".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"c".repeat(32)}`;
 
@@ -28,6 +30,15 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_delivery_contract_links_v1") return Promise.resolve({ data: [{
+        contract_key: STORY_CONTRACT, story_contract_ref: STORY_CONTRACT_REF,
+        saved_choice: {
+          decision_key: "meridian_priority", contract_key: STORY_CONTRACT, option_key: "shared_oversight",
+          decided_at: TIME, version: 1, rationale: "The coalition should share oversight across institutions.",
+          reviewed_presentation: null, progress_status: "in_progress", review_feedback: "Compare the schedule.",
+          reward_issued_at: null, trust_adjustment_recorded: true, internal_player: PLAYER,
+        },
+      }], error: null });
       if (name === "read_story_route_chronicle_v1") return Promise.resolve({ data: [{
         receipt_id: ROUTE_RECEIPT, public_route_id: "rte_harbour", from_location_id: "loc_bridge",
         to_location_id: "loc_bay", from_location_name: "Long Bridge", to_location_name: "South Bay",
@@ -79,6 +90,38 @@ Deno.test("authorized Staff roster read uses an opaque class-bound reference and
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
     ["read_story_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
       p_before_decided_at: null, p_before_decision_key: null, p_before_version: null }]]);
+});
+
+Deno.test("Staff linked briefing requires both permissions and the resolved class roster reference", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=linked&delivery=${DELIVERY}`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(new Request(`${url}&cursor=extra`), service, admin(), GAME, ref)).status, 400);
+  equal(calls, []);
+  const foreign = fixture(null);
+  equal((await handleStaffStoryChronicle(request, foreign.service, admin(), GAME, ref)).status, 404);
+  equal(foreign.calls.map(([name]) => name), ["resolve_story_chronicle_player_v1"]);
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  match(response?.headers.get("cache-control") ?? "", /no-store/);
+  const body = await response?.json();
+  equal(body.data.linked[0].storyContractRef, STORY_CONTRACT_REF);
+  equal(body.data.linked[0].title, "Saved Story decision");
+  equal(body.data.linked[0].choice.presentation, null);
+  equal(body.data.linked[0].choice.reviewState, "revision_requested");
+  equal(body.data.linked[0].choice.feedback, "Compare the schedule.");
+  ok(!JSON.stringify(body).includes(PLAYER));
+  equal(calls, [
+    ["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_delivery_contract_links_v1", {
+      p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+    }],
+  ]);
 });
 
 Deno.test("Staff cash detail uses the authorized roster target and exposes only the posted receipt", async () => {

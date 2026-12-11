@@ -16,6 +16,8 @@ const PATH = "/players/me/story-chronicle";
 const EXPLANATION = "The coalition should share oversight across institutions.";
 const DELIVERY = `ndl_${"a".repeat(32)}`;
 const OLDER_DELIVERY = `ndl_${"b".repeat(32)}`;
+const STORY_CONTRACT = "contract.meridian.compare-financing-governance.v1";
+const STORY_CONTRACT_REF = `scl_${"f".repeat(64)}`;
 const CASH_RECEIPT = `schc_${"a".repeat(32)}`;
 const OLDER_CASH_RECEIPT = `schc_${"b".repeat(32)}`;
 const ROUTE_RECEIPT = `wrc_${"a".repeat(32)}`;
@@ -44,13 +46,21 @@ function row(key = FIRST, decidedAt = TIME) {
 }
 
 function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false,
-  routesUnavailable = false, routeOverride = {} as Record<string, unknown> } = {}) {
+  routesUnavailable = false, routeOverride = {} as Record<string, unknown>,
+  linksUnavailable = false, linkOverride = {} as Record<string, unknown> } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
   const service = {
     async rpc(name: string, args: Record<string, unknown>) {
       operations.push({ name, args });
       if (args.p_player_id !== PLAYER) return { data: [], error: null };
+      if (name === "read_story_delivery_contract_links_v1") {
+        if (linksUnavailable) return { data: null, error: { code: "PGRST202" } };
+        return { data: args.p_delivery_ref === DELIVERY ? [{
+          contract_key: STORY_CONTRACT, story_contract_ref: STORY_CONTRACT_REF,
+          saved_choice: { ...row(), contract_key: STORY_CONTRACT }, ...linkOverride,
+        }] : [], error: null };
+      }
       if (name === "read_story_route_chronicle_v1") {
         if (routesUnavailable) return { data: null, error: { code: "PGRST202" } };
         if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
@@ -122,6 +132,41 @@ function read(dependencies: PlayerRateLimitDispatchDependencies, token: string |
   ok(response);
   return response;
 }
+
+Deno.test("Player briefing links preserve reviewed Story wording and require an exact scoped delivery selector", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=linked&delivery=${DELIVERY}`;
+  for (const invalid of [
+    "?section=linked", `?section=linked&delivery=${PLAYER}`, `${query}&limit=1`,
+    `${query}&section=linked`, `${query}&delivery=${OLDER_DELIVERY}`, `${query}&playerId=${OTHER}`,
+  ]) equal((await read(dependencies, "first-session", invalid)).status, 400);
+  equal((await read(dependencies, null, query)).status, 401);
+  equal(operations, []);
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const body = await response.json();
+  equal(body.nextCursor, null);
+  equal(body.linked.length, 1);
+  equal(body.linked[0].storyContractRef, STORY_CONTRACT_REF);
+  equal(body.linked[0].state, "saved");
+  equal(body.linked[0].title, "The council gathers");
+  equal(body.linked[0].choice.decidedAt, TIME);
+  equal(body.linked[0].choice.presentation.options[0].label, "Share oversight");
+  equal(body.linked[0].choice.feedback, "Explain your timeline.");
+  for (const hidden of [GAME, PLAYER, OTHER, "hidden_branch", "game_session_id", "player_id"]) {
+    ok(!JSON.stringify(body).includes(hidden));
+  }
+  equal(operations, [{ name: "read_story_delivery_contract_links_v1",
+    args: { p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY } }]);
+  equal((await (await read(dependencies, "other", query)).json()).linked, []);
+  equal((await (await read(dependencies, "first-session", `?section=linked&delivery=${OLDER_DELIVERY}`)).json()).linked, []);
+  for (const invalid of [
+    fixture({ linksUnavailable: true }),
+    fixture({ linkOverride: { saved_choice: row() } }),
+    fixture({ linkOverride: { story_contract_ref: PLAYER } }),
+  ]) equal((await read(invalid.dependencies, "first-session", query)).status, 503);
+});
 
 Deno.test("the scoped Story Chronicle preserves its first saved wording and exact cursor across independent sign-ins", async () => {
   const { dependencies, operations, scopes } = fixture();

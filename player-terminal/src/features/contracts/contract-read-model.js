@@ -1,7 +1,7 @@
 import { contractRewardTimeline, readContractRewardState } from "./contract-reward-state.js";
 import { publicSubmittedAnswers, publicSubmittedStoryDecision, resolveContractInteraction } from "./contract-interaction-v2.js";
 import { contractInstant, formatContractInstant, readContractTiming } from "./contract-timing.js";
-import { findRecordedStoryOption, readStoryPresentation } from "./story-presentation.js";
+import { findRecordedStoryOption, readStoryContractRef, readStoryPresentation } from "./story-presentation.js";
 
 const PUBLIC_CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -148,6 +148,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const evidence = object(progress.evidencePayload);
     const storyDecision = publicSubmittedStoryDecision(evidence);
     const interaction = resolveContractInteraction(contract);
+    const storyContractRef = interaction.type === "story_decision" ? readStoryContractRef(contract.storyContractRef) : null;
     const storySubmissionRecorded = interaction.type === "story_decision"
       && Number.isFinite(contractInstant(progress.submittedAt));
     const status = statusFrom(contract, progress, now, storySubmissionRecorded && Boolean(storyDecision));
@@ -162,6 +163,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       && (!hasEvidenceVersion || storyEvidence.presentationVersion === recordedStoryPresentation.presentationVersion));
     return [{
       id,
+      ...(storyContractRef ? { storyContractRef } : {}),
       status,
       backendStatus: text(progress.status || contract.status),
       title: text(contract.title, "Untitled contract"),

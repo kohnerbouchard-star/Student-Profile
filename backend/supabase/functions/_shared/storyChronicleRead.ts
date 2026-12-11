@@ -9,15 +9,26 @@ import { listStoryCashChronicle } from "../../../src/domains/storylines/infrastr
 import { listStoryChronicle, type StoryChronicleClient } from "../../../src/domains/storylines/infrastructure/supabaseStoryChronicle.ts";
 import { readStoryRouteChronicleQuery } from "../../../src/domains/world/contracts/storyRouteChronicle.ts";
 import { listStoryRouteChronicle } from "../../../src/domains/world/infrastructure/supabaseStoryRouteChronicle.ts";
-import type { ChronicleDeliveryDetailQuery } from "../../../src/shared/chronicleRecordValues.ts";
+import {
+  type ChronicleDeliveryDetailQuery,
+  invalidChroniclePage,
+  isChronicleDeliveryReference,
+} from "../../../src/shared/chronicleRecordValues.ts";
+import { listStoryDeliveryContractLinks } from "./storyDeliveryContractLinks.ts";
 
 type StoryChronicleRead =
   | { readonly section: "decisions"; readonly query: StoryChronicleQuery }
   | { readonly section: "deliveries"; readonly query: StoryDeliveryChronicleQuery }
+  | { readonly section: "linked"; readonly deliveryRef: string }
   | { readonly section: "cash" | "routes"; readonly query: ChronicleDeliveryDetailQuery };
 
 export function readStoryChronicleSelection(url: URL): StoryChronicleRead {
   switch (url.searchParams.get("section")) {
+    case "linked": {
+      const deliveryRef = url.searchParams.get("delivery");
+      if (url.searchParams.size !== 2 || !isChronicleDeliveryReference(deliveryRef)) throw invalidChroniclePage();
+      return { section: "linked", deliveryRef };
+    }
     case "cash":
       return { section: "cash", query: readStoryCashChronicleQuery(url.searchParams) };
     case "routes":
@@ -35,6 +46,8 @@ export function readStoryChronicleSection(
   selection: StoryChronicleRead,
 ) {
   switch (selection.section) {
+    case "linked":
+      return listStoryDeliveryContractLinks(service, scope, selection.deliveryRef);
     case "cash":
       return listStoryCashChronicle(service, scope, selection.query);
     case "routes":

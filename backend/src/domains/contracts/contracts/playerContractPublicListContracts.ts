@@ -53,6 +53,7 @@ export interface PublicPlayerContractListItemDto {
   readonly expiresAt: string | null;
   readonly metadata: Record<string, unknown>;
   readonly storyPresentation?: PublicStoryPresentation;
+  readonly storyContractRef?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

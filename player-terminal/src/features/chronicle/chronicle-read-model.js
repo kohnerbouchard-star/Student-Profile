@@ -2,7 +2,7 @@ import { isRouteEnabled } from "../../api/capabilities.js";
 import { ApiRequestError } from "../../api/errors.js";
 import { parsePlayerInstant } from "../../core/date-time.js";
 import { isAwaitingFirstStoryChoice } from "../contracts/contract-read-model.js";
-import { readStoredStoryPresentation, STORY_OPTION_KEY } from "../contracts/story-presentation.js";
+import { isStoryDecisionContract, readStoredStoryPresentation, readStoryContractRef, STORY_OPTION_KEY } from "../contracts/story-presentation.js";
 
 const CONTRACT_KEY = /^[a-z0-9][a-z0-9._-]{1,127}$/u;
 const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/iu;
@@ -110,12 +110,30 @@ function normalizedRouteReceipt(raw) {
   };
 }
 
+function normalizedLinkedChoice(raw) {
+  const { contractKey, state, deadlineAt, expiresAt } = raw ?? {};
+  const title = publicText(raw?.title);
+  const storyContractRef = readStoryContractRef(raw?.storyContractRef);
+  if (!isStoryDecisionContract(contractKey) || !storyContractRef || !title ||
+    ![deadlineAt, expiresAt].every((value) => value === null || Number.isFinite(parsePlayerInstant(value)))) {
+    throw invalidChroniclePage();
+  }
+  if (state === "pending" && raw.choice === null) {
+    return { contractKey, title, state, storyContractRef, deadlineAt, expiresAt, choice: null };
+  }
+  if (state !== "saved") throw invalidChroniclePage();
+  const choice = normalizedChoice(raw.choice);
+  if (choice.contractKey !== contractKey) throw invalidChroniclePage();
+  return { contractKey, title, state, storyContractRef, deadlineAt, expiresAt, choice };
+}
+
 const receiptIdentity = ({ receiptId }) => receiptId;
 const CHRONICLE_ROWS = Object.freeze({
   choices: { normalize: normalizedChoice, identify: choiceIdentity },
   deliveries: { normalize: normalizedDelivery, identify: ({ deliveryId }) => deliveryId },
   cash: { normalize: normalizedCashReceipt, identify: receiptIdentity },
   routes: { normalize: normalizedRouteReceipt, identify: receiptIdentity },
+  linked: { normalize: normalizedLinkedChoice, identify: ({ storyContractRef }) => storyContractRef },
 });
 
 export function normalizeChroniclePage(raw, { section, filter } = {}) {
@@ -123,11 +141,13 @@ export function normalizeChroniclePage(raw, { section, filter } = {}) {
   const { normalize, identify } = CHRONICLE_ROWS[key];
   const rows = raw?.[key];
   if (raw?.ok !== true || !Array.isArray(rows) || rows.length > 50 ||
+    (key === "linked" && raw.nextCursor !== null) ||
     (raw.nextCursor !== null && (typeof raw.nextCursor !== "string" || !CURSOR.test(raw.nextCursor) || !rows.length))) {
     throw invalidChroniclePage();
   }
   const items = rows.map(normalize);
   if (new Set(items.map(identify)).size !== items.length ||
+    (key === "linked" && new Set(items.map(({ contractKey }) => contractKey)).size !== items.length) ||
     (key === "deliveries" && filter === "required" && items.some((item) => !item.awaitingAcknowledgement))) throw invalidChroniclePage();
   return { [key]: items, nextCursor: raw.nextCursor };
 }

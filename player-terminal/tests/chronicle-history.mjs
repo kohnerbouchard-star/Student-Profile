@@ -155,3 +155,32 @@ test("pending Story choices use accepted unsent progress and distinguish missing
   assert.deepEqual(read(story, [{ ...pending, status: "submitted" }]), { pendingChoices: [], unavailablePresentation: false });
   assert.deepEqual(read({ ...story, storyPresentation: null }, [pending]), { pendingChoices: [], unavailablePresentation: true });
 });
+
+test("linked Story choices require the delivery and exact scoped Contract reference", () => {
+  const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
+    payload: { section: "linked", delivery: delivery.deliveryId, filter: "ignored", limit: 50, cursor: "ignored", playerId: "ignored" },
+  });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=linked&delivery=${delivery.deliveryId}`);
+  assert.equal(route.payload, undefined);
+  const ref = `scl_${"a".repeat(64)}`;
+  const linked = { contractKey: storyContractKey, title: "Recorded Meridian choice", storyContractRef: ref,
+    state: "pending", choice: null, deadlineAt: instant, expiresAt: null };
+  const page = (rows, nextCursor = null) => normalizeApiResponse("storyChronicle", { ok: true, linked: rows, nextCursor }, { intent: { section: "linked" } });
+  const saved = { ...linked, state: "saved", choice };
+  assert.deepEqual(page([linked]).linked, [linked]);
+  assert.deepEqual(page([saved]).linked, [saved]);
+  assert.throws(() => page([saved], "opaqueCursor"), { code: "INVALID_RESPONSE" });
+  assert.throws(() => page([saved, linked]), { code: "INVALID_RESPONSE" });
+  for (const changes of [
+    { storyContractRef: "scl_other" }, { deadlineAt: "tomorrow" }, { choice },
+    { contractKey: "ordinary_contract", state: "pending" }, { state: "saved" },
+    { state: "saved", choice: { ...choice, contractKey: "another_saved_contract" } },
+  ]) {
+    assert.throws(() => page([{ ...linked, ...changes }]), { code: "INVALID_RESPONSE" });
+  }
+  const contract = { contractKey: storyContractKey, title: linked.title, status: "active", storyPresentation: originalStoryPresentation };
+  const progress = [{ contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {} }];
+  assert.equal(normalizePlayerContracts({ contracts: [{ ...contract, storyContractRef: ref }], progress }).items[0].storyContractRef, ref);
+  assert.equal(normalizePlayerContracts({ contracts: [{ ...contract, storyContractRef: "invalid" }], progress }).items[0].storyContractRef, undefined);
+});

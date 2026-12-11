@@ -62,7 +62,7 @@ export function readStoryChronicleQuery(params: URLSearchParams): StoryChronicle
 
 export function toStoryChroniclePage(rows: readonly unknown[], query: StoryChronicleQuery): StoryChroniclePage {
   if (rows.length > query.limit + 1) throw new Error("Invalid Story Chronicle page size.");
-  const choices = rows.slice(0, query.limit).map(readChoice);
+  const choices = rows.slice(0, query.limit).map(readStoryChronicleChoice);
   const lastChoice = choices.at(-1);
   return {
     ok: true,
@@ -71,7 +71,7 @@ export function toStoryChroniclePage(rows: readonly unknown[], query: StoryChron
   };
 }
 
-function readChoice(row: unknown): StoryChronicleChoice {
+export function readStoryChronicleChoice(row: unknown): StoryChronicleChoice {
   if (!isRecord(row)) throw new Error("Invalid Story Chronicle row.");
   const cursor = readCursor(row.decided_at, row.decision_key, row.version);
   const contractKey = row.contract_key;

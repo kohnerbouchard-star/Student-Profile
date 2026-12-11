@@ -113,15 +113,15 @@ function isStoryDeliveryRef(value) {
 }
 
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
-  const deliveryDetail = section === "cash" || section === "routes";
-  const pending = section === "pending";
-  if (!readStoryHistoryRef(playerRef) || (cursor != null && (pending || !isStoryHistoryCursor(cursor)))
-    || (!deliveryDetail && !pending && section !== "choices" && section !== "deliveries")
+  const deliveryDetail = section === "cash" || section === "routes" || section === "linked";
+  const bounded = section === "pending" || section === "linked";
+  if (!readStoryHistoryRef(playerRef) || (cursor != null && (bounded || !isStoryHistoryCursor(cursor)))
+    || (!deliveryDetail && !bounded && section !== "choices" && section !== "deliveries")
     || (deliveryDetail ? !isStoryDeliveryRef(delivery) : delivery != null)
     || (filter !== "all" && (section !== "deliveries" || filter !== "required"))) {
     throw new AdminTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
   }
-  const query = new URLSearchParams(pending ? {} : { limit: "12" });
+  const query = new URLSearchParams(bounded ? {} : { limit: "12" });
   if (section !== "choices") query.set("section", section);
   if (filter === "required") query.set("filter", filter);
   if (deliveryDetail) query.set("delivery", delivery);
@@ -240,13 +240,21 @@ function validatePlayersRead(payload, response) {
   return payload;
 }
 
+function isLinkedStoryChoice(record) {
+  if (typeof record.storyContractRef !== "string" || record.storyContractRef.length !== 68
+    || !/^scl_[0-9a-f]{64}$/u.test(record.storyContractRef) || typeof record.contractKey !== "string") return false;
+  if (record.state === "pending") return record.choice === null;
+  return record.state === "saved" && isRecord(record.choice) && record.choice.contractKey === record.contractKey;
+}
+
 function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
   const records = data?.[section];
-  const pending = section === "pending";
-  if (data?.ok !== true || !Array.isArray(records) || records.length > (pending ? 2 : 12)
+  const bounded = section === "pending" || section === "linked";
+  if (data?.ok !== true || !Array.isArray(records) || records.length > (bounded ? 2 : 12)
     || records.some((record) => !isRecord(record))
-    || (data.nextCursor !== null && (pending || !isStoryHistoryCursor(data.nextCursor)))) {
+    || (section === "linked" && records.some((record) => !isLinkedStoryChoice(record)))
+    || (data.nextCursor !== null && (bounded || !isStoryHistoryCursor(data.nextCursor)))) {
     throw invalidResponse(response);
   }
   return data;

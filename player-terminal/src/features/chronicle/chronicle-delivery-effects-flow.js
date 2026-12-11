@@ -1,7 +1,7 @@
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { escapeHtml } from "../../core/format.js";
 import { CHRONICLE_DELIVERY_EFFECTS } from "./chronicle-delivery-effects-view.js";
-import { appendChroniclePage } from "./chronicle-read-model.js";
+import { appendChroniclePage, canReadPendingStoryChoices } from "./chronicle-read-model.js";
 
 const DISCLOSURE = "[data-chronicle-effect][data-chronicle-delivery]";
 const ACTION = "[data-chronicle-effect-action]";
@@ -11,7 +11,7 @@ function disclosureKey(host) {
 }
 
 function receiptElementId(entry, receipt) {
-  return `chronicle-${entry.key}-${receipt.receiptId}`;
+  return `chronicle-${entry.key}-${receipt.receiptId ?? receipt.storyContractRef}`;
 }
 
 export function installChronicleDeliveryEffects({ mount, terminal, config, api, allowed }) {
@@ -46,12 +46,15 @@ export function installChronicleDeliveryEffects({ mount, terminal, config, api, 
     const status = host.querySelector("[data-chronicle-effect-status]");
     const active = content.contains(document.activeElement) ? document.activeElement : null;
     const rows = page?.[section] ?? [];
+    const canOpenContracts = section === "linked" && canReadPendingStoryChoices(terminal.getState().data?.capabilities);
     const notice = pending ? presentation.loading : error || message;
     if (status.textContent !== notice) status.textContent = notice;
     content.setAttribute("aria-busy", String(Boolean(pending)));
     content.innerHTML = `${rows.length
-      ? `<ul class="player-terminal-chronicle-effect-receipts" role="list" aria-label="${presentation.list}">${rows.map((row) =>
-        `<li id="${escapeHtml(receiptElementId(entry, row))}" tabindex="-1">${presentation.renderReceipt(row)}</li>`).join("")}</ul>`
+      ? `<ul class="player-terminal-chronicle-effect-receipts" role="list" aria-label="${presentation.list}">${rows.map((row) => {
+        const id = receiptElementId(entry, row);
+        return `<li id="${escapeHtml(id)}" tabindex="-1">${presentation.renderReceipt(row, { receiptElementId: id, canOpenContracts })}</li>`;
+      }).join("")}</ul>`
       : page ? `<p>${presentation.empty}</p>` : ""}
       ${error || page?.nextCursor ? `<button class="player-terminal-secondary-button" type="button"
         id="chronicle-effect-action-${escapeHtml(entry.key)}" data-chronicle-effect-action aria-disabled="${Boolean(pending)}">
@@ -135,6 +138,16 @@ export function installChronicleDeliveryEffects({ mount, terminal, config, api, 
       const host = summary.parentElement;
       host.open = !host.open;
       showDisclosure(host);
+      return;
+    }
+    const linkedButton = event.target.closest?.("[data-chronicle-linked-choice]");
+    if (linkedButton) {
+      const host = linkedButton.closest(DISCLOSURE);
+      const entry = host && disclosures.get(disclosureKey(host));
+      if (host?.open && entry?.section === "linked" && isCurrent(entry)) {
+        const choice = entry.page?.linked.find((row) => row.state === "pending" && row.storyContractRef === linkedButton.dataset.chronicleLinkedChoice);
+        if (choice) terminal.openLinkedStoryContract(choice.contractKey, choice.storyContractRef);
+      }
       return;
     }
     const button = event.target.closest?.(ACTION);

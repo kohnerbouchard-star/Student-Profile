@@ -35,6 +35,7 @@ const history = (choices, nextCursor = null) => ({ ok: true, choices, nextCursor
 const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveries, nextCursor });
 const cashHistory = (cash, nextCursor = null) => ({ ok: true, cash, nextCursor });
 const routeHistory = (routes, nextCursor = null) => ({ ok: true, routes, nextCursor });
+const linkedHistory = (linked) => ({ ok: true, linked, nextCursor: null });
 const recentDelivery = {
   deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
   summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
@@ -58,18 +59,19 @@ const currentRoute = {
 };
 const failure = { status: 500, json: { error: { code: "fixture_unavailable" } } };
 
-async function frameRouteReceipt(receipt) {
-  await receipt.evaluate((element) => {
+async function frameChronicleElement(host, selector) {
+  await host.evaluate((element, selector) => {
     element.scrollIntoView({ block: "center" });
-    const time = element.querySelector("time");
+    const target = selector ? element.querySelector(selector) : element;
     const nav = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
     const safeBottom = nav?.height ? nav.top : globalThis.innerHeight;
-    const excess = time.getBoundingClientRect().bottom - safeBottom + 12;
+    const excess = target.getBoundingClientRect().bottom - safeBottom + 12;
     if (excess > 0) globalThis.scrollBy({ top: excess, behavior: "instant" });
-  });
-  await expect.poll(() => receipt.locator("time").evaluate((time) => {
+  }, selector);
+  const target = selector ? host.locator(selector) : host;
+  await expect.poll(() => target.evaluate((element) => {
     const nav = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
-    return time.getBoundingClientRect().bottom <= (nav?.height ? nav.top : globalThis.innerHeight);
+    return element.getBoundingClientRect().bottom <= (nav?.height ? nav.top : globalThis.innerHeight);
   })).toBe(true);
 }
 
@@ -333,6 +335,16 @@ const unacceptedStory = { ...pendingStory, contractKey: "contract.meridian.belon
 const pendingProgress = { contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {} };
 const contractPage = (contracts, progress = []) => ({ json: { ok: true, contracts, progress } });
 
+const linkedPending = {
+  contractKey: storyContractKey, title: "Linked Meridian recommendation", state: "pending", choice: null,
+  storyContractRef: `scl_${"a".repeat(64)}`, deadlineAt: "2026-12-20T05:31:22.111111Z", expiresAt: "2026-12-21T05:31:22.222222Z",
+};
+const linkedSaved = {
+  contractKey: unacceptedStory.contractKey, title: "Recorded agreement on the river", state: "saved",
+  choice: { ...original, contractKey: unacceptedStory.contractKey, explanation: "The regions share authority and retain a record of the safeguards." },
+  storyContractRef: `scl_${"b".repeat(64)}`, deadlineAt: null, expiresAt: null,
+};
+
 test("Chronicle pending choices retry and open the exact Contract after a fresh GET", async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const jump = hold();
@@ -418,6 +430,146 @@ test("Chronicle retires a held pending read and distinguishes empty from unavail
   await chronicle.getByRole("button", { name: "Retry this section" }).click();
   await expect(chronicle.getByText("No accepted Story choices await a first response.")).toBeVisible();
   expect(observed.contracts).toBe(3);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle related Story choices keep the saved result and open only the same linked Contract", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const firstJump = hold();
+  const staleJump = hold();
+  const matching = { ...pendingStory, storyContractRef: linkedPending.storyContractRef };
+  const replacement = { ...matching, storyContractRef: `scl_${"f".repeat(64)}`,
+    title: "Same-key replacement from a different Story", storyPresentation: { ...originalStoryPresentation, question: "Replacement question must not be shown." } };
+  const ordinaryProgress = { contractKey: ordinaryContract.contractKey, status: "in_progress", submittedAt: null };
+  let contractResponse = firstJump.result;
+  const observed = await fixture(page, baseURL, {
+    contracts: () => contractResponse,
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      expect(query).toEqual({ section: "linked", filter: null, delivery: recentDelivery.deliveryId, cursor: null });
+      return { json: linkedHistory([linkedPending, linkedSaved]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const linked = chronicle.locator('[data-chronicle-effect="linked"]');
+  const open = linked.getByRole("button", { name: "Continue Linked Meridian recommendation in Contracts" });
+  const getLinkedRequests = () => observed.requests.filter(({ section }) => section === "linked");
+
+  async function showDelivery() {
+    await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+    await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+    await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  }
+
+  await showDelivery();
+  expect(getLinkedRequests()).toHaveLength(0);
+  expect(observed.contracts).toBe(0);
+  await linked.getByText("Related Story choices", { exact: true }).press("Enter");
+  const choices = linked.getByRole("list", { name: "Related Story choices" });
+  const saved = choices.getByRole("listitem").filter({ has: page.getByRole("heading", { name: linkedSaved.title }) });
+  await expect(choices.getByRole("listitem")).toHaveCount(2);
+  await expect(open).toBeVisible();
+  await expect(linked.getByText("Awaiting first choice")).toBeVisible();
+  await expect(linked.getByText(/^Due /).locator("time")).toHaveAttribute("datetime", linkedPending.deadlineAt);
+  await expect(linked.getByText(/^Expires /).locator("time")).toHaveAttribute("datetime", linkedPending.expiresAt);
+  await expect(saved).toContainText("Multilateral governance");
+  await expect(saved).toContainText(linkedSaved.choice.explanation);
+  await expect(saved).toContainText(linkedSaved.choice.feedback);
+  await expect(saved).toContainText("Trust adjustment recorded");
+  await expect(saved.getByText(/^Decided /).locator("time")).toHaveAttribute("datetime", instant);
+  await expect(saved.getByText(/^Reward issued /).locator("time")).toHaveAttribute("datetime", original.rewardIssuedAt);
+  await expect(saved.getByRole("button")).toHaveCount(0);
+  expect(await chronicle.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(await chronicle.evaluate((node) => node.clientWidth));
+  await frameChronicleElement(open);
+  await expect(open).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("chronicle-linked-pending.png"), animations: "disabled", scale: "css" });
+  await frameChronicleElement(saved.getByText("Multilateral governance"));
+  await page.screenshot({ path: testInfo.outputPath("chronicle-linked-saved.png"), animations: "disabled", scale: "css" });
+  await frameChronicleElement(saved.getByText(linkedSaved.choice.feedback, { exact: true }));
+  await page.screenshot({ path: testInfo.outputPath("chronicle-linked-review.png"), animations: "disabled", scale: "css" });
+
+  const detail = page.locator(".player-terminal-contract-detail");
+  await open.press("Enter");
+  await expect.poll(() => observed.contracts).toBeGreaterThan(0);
+  await expect(page).toHaveURL(/#contracts$/);
+  await expect(page.locator('[data-player-form="contract-submit"]')).toHaveCount(0);
+  firstJump.release(contractPage([ordinaryContract, matching], [ordinaryProgress, pendingProgress]));
+  await expect(detail.getByRole("heading", { name: matching.title })).toBeVisible();
+  await expect(detail.getByText(originalStoryPresentation.question, { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "View Chronicle" }).click();
+  await showDelivery();
+  await linked.getByText("Related Story choices", { exact: true }).press("Enter");
+  await expect(open).toBeVisible();
+  const beforeStaleJump = observed.contracts;
+  contractResponse = staleJump.result;
+  await open.press("Enter");
+  await expect.poll(() => observed.contracts).toBeGreaterThan(beforeStaleJump);
+  await expect(page.locator('[data-player-form="contract-submit"]')).toHaveCount(0);
+  staleJump.release(contractPage([ordinaryContract, replacement], [ordinaryProgress, pendingProgress]));
+  await expect(detail.getByRole("heading", { name: "This linked Story choice is no longer available" })).toBeVisible();
+  await expect(detail.getByText(replacement.storyPresentation.question)).toHaveCount(0);
+  await expect(detail.getByRole("heading", { name: ordinaryContract.title })).toHaveCount(0);
+  await expect(detail.locator("form")).toHaveCount(0);
+  expect(getLinkedRequests()).toHaveLength(2);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle related choices keep repaint focus, retire late reads, and distinguish retry from empty", async ({ page, baseURL }) => {
+  const first = hold();
+  const leaving = hold();
+  let phase = "held";
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([]) };
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      expect(query.section).toBe("linked");
+      if (query.delivery === requiredDelivery.deliveryId) return { json: linkedHistory([]) };
+      if (phase === "held") { await first.result; return { json: linkedHistory([linkedPending]) }; }
+      if (phase === "unavailable") return failure;
+      if (phase === "leaving") { await leaving.result; return { json: linkedHistory([linkedPending]) }; }
+      return { json: linkedHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).press("Enter");
+  const linked = chronicle.locator('[data-chronicle-effect="linked"]');
+  const summary = linked.locator("summary");
+  const seen = () => observed.requests.filter(({ section }) => section === "linked");
+  await summary.evaluate((node) => { node.click(); window.Econovaria.playerTerminal.requestRender(); });
+  await expect(linked.getByRole("status")).toHaveText("Loading related Story choices…");
+  await expect.poll(() => seen().length).toBe(1);
+  await summary.press("Space");
+  await expect(summary).toBeFocused();
+  first.release();
+  await expect(chronicle.getByText(linkedPending.title)).toHaveCount(0);
+
+  phase = "unavailable";
+  await summary.press("Enter");
+  await expect(linked.getByRole("status")).toHaveText("Related Story choices are unavailable.");
+  phase = "empty";
+  await linked.getByRole("button", { name: "Retry related choices" }).press("Enter");
+  await expect(linked.getByText("No pending or saved Story choices are recorded for this delivery.")).toBeVisible();
+  await expect(summary).toBeFocused();
+
+  await summary.press("Space");
+  phase = "leaving";
+  const beforeExit = seen().length;
+  await summary.press("Enter");
+  await expect.poll(() => seen().length).toBeGreaterThan(beforeExit);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.press("Enter");
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  leaving.release();
+  await expect(required).toBeFocused();
+  await summary.press("Enter");
+  await expect(linked.getByText("No pending or saved Story choices are recorded for this delivery.")).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(chronicle.getByText(linkedPending.title)).toHaveCount(0);
+  expect(seen().at(-1)).toMatchObject({ delivery: requiredDelivery.deliveryId, cursor: null, filter: null });
+  expect(observed.contracts).toBe(0);
   expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
@@ -716,7 +868,7 @@ test("Chronicle shows recorded class route effects and distinguishes current, su
   await expect(current).toContainText("×1.2501");
   await expect(current).toContainText("×2");
   await expect(current.locator("time")).toHaveAttribute("datetime", instant);
-  await frameRouteReceipt(current);
+  await frameChronicleElement(current, "time");
   await page.screenshot({ path: testInfo.outputPath("chronicle-route-current.png"), animations: "disabled", scale: "css" });
   await routes.getByRole("button", { name: "Load more route effects" }).click();
   await expect.poll(() => observed.requests.some(({ cursor }) => cursor === "olderRoute")).toBe(true);
@@ -737,7 +889,7 @@ test("Chronicle shows recorded class route effects and distinguishes current, su
   await expect(unavailable).not.toContainText(unknown.fromLocationId);
   await expect(unavailable.locator("time")).toHaveAttribute("datetime", unknown.appliedAt);
   expect(await chronicle.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await chronicle.evaluate((element) => element.clientWidth));
-  await frameRouteReceipt(unavailable);
+  await frameChronicleElement(unavailable, "time");
   await page.screenshot({ path: testInfo.outputPath("chronicle-route-unknown.png"), animations: "disabled", scale: "css" });
 
   await expect(cash.getByText("No posted Story cash activity for this delivery.")).toBeVisible();

@@ -200,6 +200,47 @@ test("Pending Story choices use one bounded read for the opaque selected Player"
   }
 });
 
+test("Related Story choices read a bounded list for the exact opaque delivery and Player", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const pending = {
+    contractKey: "contract.meridian.compare-financing-governance.v1", title: "Compare financing and governance",
+    storyContractRef: `scl_${"c".repeat(64)}`, state: "pending", deadlineAt: null, expiresAt: null, choice: null,
+  };
+  const saved = {
+    ...pending,
+    contractKey: "contract.meridian.belonging-long-term-status-decision.v1",
+    storyContractRef: `scl_${"d".repeat(64)}`, state: "saved",
+    choice: { contractKey: "contract.meridian.belonging-long-term-status-decision.v1", presentation: null },
+  };
+  const result = { ok: true, linked: [pending, saved], nextCursor: null };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "linked", delivery };
+  assert.deepEqual(await api.readPlayerStoryChronicle({ ...scope, filter: "all" }), result);
+  for (const invalid of [{ delivery: undefined }, { delivery: PLAYER_ID }, { cursor: "next" }, { filter: "required" }]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?section=linked&delivery=${delivery}`, "GET", undefined, false,
+  ]]);
+  for (const invalid of [
+    { ...result, nextCursor: "next" },
+    { ...result, linked: [pending, saved, pending] },
+    { ...result, linked: [{ ...pending, storyContractRef: PLAYER_ID }] },
+    { ...result, linked: [{ ...pending, state: "saved" }] },
+    { ...result, linked: [{ ...saved, choice: { ...saved.choice, contractKey: pending.contractKey } }] },
+  ]) {
+    const badResponse = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: invalid }) });
+    await assert.rejects(badResponse.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+  }
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

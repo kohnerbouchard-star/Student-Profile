@@ -118,6 +118,8 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       assert.equal(headers["idempotency-key"], undefined);
       if (query.get("section") === "pending") {
         assert.deepEqual([...query], [["section", "pending"]]);
+      } else if (query.get("section") === "linked") {
+        assert.deepEqual([...query], [["section", "linked"], ["delivery", query.get("delivery")]]);
       } else {
         assert.equal(query.get("limit"), "12");
       }
@@ -537,7 +539,7 @@ async function verifyStoryHistory(browser, fixture) {
       await history.getByText(contractsPermission ? "Story choice history is unavailable for this player."
         : "Contracts permission is required to view this history.", { exact: true }).waitFor();
       assert.equal(await history.getByRole("button").count(), 0);
-      assert.equal(await drawer.getByRole("region", { name: "Pending Story choices", exact: true }).count(), 0);
+      assert.equal(await drawer.getByRole("region", { name: /Pending Story choices|Story delivery history/u }).count(), 0);
       assert.equal(run.calls.filter(({ upstream }) => upstream.endsWith("/story-chronicle")).length, 0);
     } finally {
       await run.context.close();
@@ -1222,9 +1224,197 @@ async function verifyPendingStoryChoiceRetirement(browser, fixture) {
   checks.push("pending-story-choices-retire-held-reads-on-player-and-class-change");
 }
 
+const LINKED_PENDING = { ...PENDING_CHOICE, state: "pending", storyContractRef: `scl_${"1".repeat(64)}`, choice: null };
+const LINKED_SAVED = {
+  ...SECOND_PENDING_CHOICE,
+  title: "A newly authored scene title",
+  state: "saved",
+  storyContractRef: `scl_${"2".repeat(64)}`,
+  choice: {
+    ...CHOICE,
+    contractKey: SECOND_PENDING_CHOICE.contractKey,
+    explanation: "I chose coordinated aid to protect disrupted supply routes. 공급망을 보호하기 위해 공동 지원을 선택했습니다.",
+  },
+};
+const linkedChoicePage = (linked) => envelope({ ok: true, linked, nextCursor: null });
+const linkedChoicesFor = (deliveries, delivery) => deliveries.getByRole("heading", { name: delivery.title, exact: true })
+  .locator("..").getByRole("region", { name: "Related Story choices", exact: true });
+
+async function verifyLinkedStoryChoices(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const reads = [];
+    let attempts = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        reads.push(scope);
+        if (scope.section === "pending") return json(route, 200, pendingChoicePage([PENDING_CHOICE]));
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY, ACKNOWLEDGED_DELIVERY]));
+        if (scope.section === "cash") return json(route, 200, envelope({ ok: true, cash: [], nextCursor: null }));
+        if (scope.section === "routes") return json(route, 200, routeEffectsPage([ROUTE_EFFECT]));
+        if (scope.section === undefined) return json(route, 200, chroniclePage([LINKED_SAVED.choice]));
+        assert.equal(scope.section, "linked");
+        if (scope.delivery === ACKNOWLEDGED_DELIVERY.deliveryId) return json(route, 200, linkedChoicePage([]));
+        assert.equal(scope.delivery, OUTSTANDING_DELIVERY.deliveryId);
+        attempts += 1;
+        if (attempts === 1) return json(route, 503, failed());
+        return json(route, 200, linkedChoicePage([LINKED_PENDING, LINKED_SAVED]));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history } = await openStoryHistory(run);
+      const pending = pendingStoryRegion(drawer);
+      await pending.getByRole("button", { name: "Show pending choices", exact: true }).press("Enter");
+      await pending.getByRole("heading", { name: PENDING_CHOICE.title }).waitFor();
+      await history.getByRole("button", { name: "Show history", exact: true }).press("Enter");
+      await history.getByRole("heading", { name: CHOICE.presentation.sceneTitle }).waitFor();
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      const entry = deliveries.getByRole("heading", { name: OUTSTANDING_DELIVERY.title, exact: true }).locator("..");
+      await entry.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      const posted = entry.getByRole("region", { name: "Posted cash activity", exact: true });
+      await posted.getByRole("button", { name: "Show posted cash activity", exact: true }).press("Enter");
+      await posted.getByText("No posted cash activity was recorded for this delivery.", { exact: true }).waitFor();
+      const routes = routeEffectsFor(deliveries, OUTSTANDING_DELIVERY);
+      await routes.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
+      await routes.getByText("Still in effect at last check", { exact: true }).waitFor();
+      assert.equal(reads.filter(({ section }) => section === "linked").length, 0);
+
+      const linked = linkedChoicesFor(deliveries, OUTSTANDING_DELIVERY);
+      const show = linked.getByRole("button", { name: "Show related Story choices", exact: true });
+      assert.equal(await show.getAttribute("aria-expanded"), "false");
+      await show.press("Enter");
+      await linked.getByRole("alert").getByText(/Related Story choices could not load/).waitFor();
+      const empty = "No related choices to show for this delivery.";
+      assert.equal(await linked.getByText(empty, { exact: true }).count(), 0);
+      await linked.getByRole("button", { name: "Retry related choices", exact: true }).press("Enter");
+      const pendingRow = linked.getByRole("heading", { name: LINKED_PENDING.title, level: 5, exact: true }).locator("..");
+      await pendingRow.getByText("Awaiting first choice", { exact: true }).waitFor();
+      await assertVisibleFocus(linked.getByRole("button", { name: "Refresh related choices", exact: true }));
+      for (const [label, value] of [["Deadline", LINKED_PENDING.deadlineAt], ["Available until", LINKED_PENDING.expiresAt]]) {
+        const line = pendingRow.locator("p").filter({ hasText: new RegExp(`^${label} .+UTC$`, "u") });
+        assert.equal(await line.locator("time").getAttribute("datetime"), value);
+      }
+      const saved = linked.getByRole("heading", { name: LINKED_SAVED.choice.presentation.sceneTitle, level: 5, exact: true }).locator("..");
+      await saved.getByText("Recorded choice Improve cross-market coordination", { exact: true }).waitFor();
+      await saved.getByText("Revision requested", { exact: true }).waitFor();
+      await saved.getByText(`Saved explanation ${LINKED_SAVED.choice.explanation}`, { exact: true }).waitFor();
+      await saved.getByText(`Review feedback ${LINKED_SAVED.choice.feedback}`, { exact: true }).waitFor();
+      assert.equal(await saved.getByText(/Deadline|Available until/u).count(), 0);
+      assert.equal(await linked.getByRole("button").count(), 2);
+      assert.equal(await linked.getByRole("link").count(), 0);
+      assert.doesNotMatch(await linked.innerHTML(), /scl_|ndl_|contract\.meridian\.|private_option_key|A newly authored scene title/u);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      await linked.getByRole("button", { name: "Hide related Story choices", exact: true }).evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await shot(page, `story-linked-pending-${viewport.width}x${viewport.height}`);
+      await saved.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await shot(page, `story-linked-saved-${viewport.width}x${viewport.height}`);
+
+      const other = linkedChoicesFor(deliveries, ACKNOWLEDGED_DELIVERY);
+      await other.getByRole("button", { name: "Show related Story choices", exact: true }).press("Enter");
+      await other.getByText(empty, { exact: true }).waitFor();
+      assert.deepEqual(reads.map(({ section }) => section), ["pending", undefined, "deliveries", "cash", "routes", "linked", "linked", "linked"]);
+      assert.deepEqual(reads.filter(({ section }) => section === "linked"), [
+        OUTSTANDING_DELIVERY.deliveryId, OUTSTANDING_DELIVERY.deliveryId, ACKNOWLEDGED_DELIVERY.deliveryId,
+      ].map((delivery) => ({ gameId: GAME, playerRef: CHRONICLE_PLAYER, cursor: null, section: "linked", delivery })));
+      await entry.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      await pending.getByRole("heading", { name: PENDING_CHOICE.title }).waitFor();
+      await history.getByRole("heading", { name: CHOICE.presentation.sceneTitle }).waitFor();
+      await routes.getByText("Still in effect at last check", { exact: true }).waitFor();
+      await posted.getByText("No posted cash activity was recorded for this delivery.", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, linkedReads: 3, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("linked-story-choices-scoped-pending-recorded-wording-and-retry");
+  return results;
+}
+
+async function verifyLinkedStoryChoiceRetirement(browser, fixture) {
+  let hold;
+  const reads = [];
+  const legacy = { ...LINKED_SAVED, choice: { ...LINKED_SAVED.choice, presentation: null } };
+  const secondClassDelivery = { ...ACKNOWLEDGED_DELIVERY, deliveryId: `ndl_${"d".repeat(32)}`, title: "Second class briefing" };
+  const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
+    twoClasses: true,
+    async chronicle(route, scope) {
+      const original = scope.gameId === GAME && scope.playerRef === CHRONICLE_PLAYER;
+      const delivery = scope.gameId === SECOND_GAME ? secondClassDelivery : original ? OUTSTANDING_DELIVERY : ACKNOWLEDGED_DELIVERY;
+      if (scope.section === "deliveries") return json(route, 200, deliveryPage([delivery]));
+      assert.equal(scope.section, "linked");
+      assert.equal(scope.delivery, delivery.deliveryId);
+      reads.push([scope.gameId, scope.playerRef, scope.delivery]);
+      if (!original) return json(route, 200, linkedChoicePage([legacy]));
+      const gate = hold;
+      gate.started.resolve();
+      await gate.release.promise;
+      try {
+        await json(route, 200, linkedChoicePage([LINKED_PENDING]));
+      } catch (error) {
+        if (!/closed|cancel|interception/i.test(error.message)) throw error;
+      } finally {
+        gate.retired.resolve();
+      }
+    },
+  });
+  try {
+    const { page } = run;
+    await state(page, "ready");
+    async function openLinked(index, delivery) {
+      const { drawer } = await openStoryHistory(run, index);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      const linked = linkedChoicesFor(deliveries, delivery);
+      await linked.getByRole("button", { name: "Show related Story choices", exact: true }).press("Enter");
+      return { drawer, linked };
+    }
+    for (const nextScope of ["player", "class"]) {
+      hold = { started: Promise.withResolvers(), release: Promise.withResolvers(), retired: Promise.withResolvers() };
+      const old = await openLinked(0, OUTSTANDING_DELIVERY);
+      await hold.started.promise;
+      await old.linked.getByText("Loading related Story choices…", { exact: true }).waitFor();
+      const cancelled = page.waitForEvent("requestfailed", (request) => request.url().includes("section=linked"));
+      if (nextScope === "player") {
+        await page.keyboard.press("Escape");
+        await old.drawer.waitFor({ state: "hidden" });
+      } else {
+        await page.goto(`${fixture.origin}/admin/v2.html?game=${SECOND_GAME}#players`);
+        await state(page, "ready");
+      }
+      assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
+      const current = nextScope === "player" ? await openLinked(1, ACKNOWLEDGED_DELIVERY) : await openLinked(0, secondClassDelivery);
+      await current.linked.getByText("Original wording unavailable", { exact: true }).waitFor();
+      hold.release.resolve();
+      await hold.retired.promise;
+      assert.equal(await current.linked.getByRole("listitem").count(), 1);
+      assert.equal(await current.linked.getByText("Awaiting first choice", { exact: true }).count(), 0);
+      await page.keyboard.press("Escape");
+      await current.drawer.waitFor({ state: "hidden" });
+    }
+    assert.deepEqual(reads, [
+      [GAME, CHRONICLE_PLAYER, OUTSTANDING_DELIVERY.deliveryId],
+      [GAME, CHRONICLE_SECOND_PLAYER, ACKNOWLEDGED_DELIVERY.deliveryId],
+      [GAME, CHRONICLE_PLAYER, OUTSTANDING_DELIVERY.deliveryId],
+      [SECOND_GAME, CHRONICLE_OTHER_CLASS, secondClassDelivery.deliveryId],
+    ]);
+    assert.ok(run.calls.every(({ method }) => method === "GET"));
+  } finally {
+    hold?.release.resolve();
+    await run.context.close();
+  }
+  checks.push("linked-story-choices-retire-on-player-and-class-change");
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -1240,9 +1430,11 @@ try {
   await verifyStoryRouteEffectRetirement(browser, fixture);
   pendingStoryChoices = await verifyPendingStoryChoices(browser, fixture);
   await verifyPendingStoryChoiceRetirement(browser, fixture);
+  linkedStoryChoices = await verifyLinkedStoryChoices(browser, fixture);
+  await verifyLinkedStoryChoiceRetirement(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

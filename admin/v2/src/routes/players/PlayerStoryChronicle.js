@@ -54,6 +54,16 @@ const HISTORY_COPY = {
       staleEmpty: "Delivery history could not refresh. The last read found no matching deliveries.",
     },
   },
+  linked: {
+    title: "Related Story choices", show: "Show related Story choices", hide: "Hide related Story choices",
+    loading: "Loading related Story choices…", empty: "No related choices to show for this delivery.",
+    list: "Choices related to this delivery", render: linkedStoryChoice, loadError: "Related Story choices could not load.",
+    refresh: {
+      label: "Refresh related choices", retry: "Retry related choices",
+      stale: "Related Story choices could not refresh. Showing the last successful check.",
+      staleEmpty: "Related Story choices could not refresh. The last check found no related choices.",
+    },
+  },
   cash: {
     title: "Posted cash activity", show: "Show posted cash activity", hide: "Hide posted cash activity", older: "Load older cash entries",
     loading: "Loading posted cash activity…", retry: "Retry cash activity", empty: "No posted cash activity was recorded for this delivery.",
@@ -90,17 +100,18 @@ function timeField(label, value) {
   ] });
 }
 
-function pendingStoryChoice(choice) {
+function pendingStoryChoice(choice, { headingTag = "h4", showState = false } = {}) {
   const title = safeText(choice.title);
   const deadline = recordedDate(choice.deadlineAt);
   const expiry = recordedDate(choice.expiresAt);
-  const heading = createElement("h4", { text: title || "Story Contract", attrs: { tabindex: "-1" } });
+  const heading = createElement(headingTag, { text: title || "Story Contract", attrs: { tabindex: "-1" } });
   return {
     heading,
     element: createElement("li", {
       className: "admin-player-chronicle__entry",
       children: [
         heading,
+        showState ? createElement("p", { className: "admin-player-chronicle__pending", text: "Awaiting first choice" }) : null,
         deadline ? timeField("Deadline", deadline) : null,
         expiry ? timeField("Available until", expiry) : null,
       ],
@@ -108,7 +119,7 @@ function pendingStoryChoice(choice) {
   };
 }
 
-function storyChoice(choice) {
+function storyChoice(choice, { headingTag = "h4" } = {}) {
   const { presentation } = choice;
   const version = presentation?.presentationVersion;
   const hasSnapshot = typeof version === "string" && version.length === 68 && /^stp_[0-9a-f]{64}$/u.test(version);
@@ -122,7 +133,7 @@ function storyChoice(choice) {
   const feedback = safeText(choice.feedback);
   const decidedAt = recordedDate(choice.decidedAt);
   const rewardIssuedAt = recordedDate(choice.rewardIssuedAt);
-  const heading = createElement("h4", { text: title || "Recorded Story choice", attrs: { tabindex: "-1" } });
+  const heading = createElement(headingTag, { text: title || "Recorded Story choice", attrs: { tabindex: "-1" } });
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",
     children: [
@@ -140,6 +151,12 @@ function storyChoice(choice) {
   return { element, heading };
 }
 
+function linkedStoryChoice(entry) {
+  return entry.state === "pending"
+    ? pendingStoryChoice(entry, { headingTag: "h5", showState: true })
+    : storyChoice(entry.choice, { headingTag: "h5" });
+}
+
 function deliveryTime(label, value) {
   if (typeof value !== "string" || value.length !== 27 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(value)
     || !Number.isFinite(Date.parse(value))) return null;
@@ -152,7 +169,7 @@ function deliveryTime(label, value) {
 function storyDelivery(delivery, context) {
   const heading = createElement("h4", { text: safeText(delivery.title) || "Story delivery", attrs: { tabindex: "-1" } });
   const summary = safeText(delivery.summary);
-  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["cash", "routes"].map((section) =>
+  const related = isStoryDeliveryRef(delivery.deliveryId) ? ["linked", "cash", "routes"].map((section) =>
     createHistorySection({ ...context, delivery: delivery.deliveryId }, section)) : [];
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",
@@ -228,8 +245,7 @@ function storyRouteEffect(entry) {
 
 function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   const deliveries = section === "deliveries";
-  const pending = section === "pending";
-  const deliveryDetail = section === "cash" || section === "routes";
+  const deliveryDetail = section === "cash" || section === "routes" || section === "linked";
   const copy = HISTORY_COPY[section];
   const renderContext = { allowed, playerRef, read };
   const titleId = createId("admin-player-chronicle");
@@ -268,11 +284,11 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   }) : null;
   const status = createElement("p", { className: "admin-u-muted", attrs: { role: "status" } });
   const failure = createElement("p", { className: "admin-player-chronicle__error", attrs: { role: "alert" } });
-  const next = pending ? null : createElement("button", {
+  const next = copy.older ? createElement("button", {
     className: "admin-button admin-button--quiet admin-player-chronicle__next",
     attrs: { type: "button", hidden: true },
     text: copy.older,
-  });
+  }) : null;
   const body = createElement("div", {
     className: "admin-player-chronicle__body",
     attrs: { id: bodyId, hidden: true },
@@ -321,7 +337,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       const page = await read({ playerRef, section, filter: currentFilter, delivery, cursor: pageCursor, signal: request.signal });
       if (inFlight !== request) return;
       const records = page[section];
-      if (page.nextCursor !== null && (pending || page.nextCursor === pageCursor || !records.length)) {
+      if (page.nextCursor !== null && (!next || page.nextCursor === pageCursor || !records.length)) {
         throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
       }
       const entries = records.map((record) => copy.render(record, renderContext));
@@ -350,7 +366,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       if (inFlight !== request) return;
       const envelope = normalizeAdminError(error);
       status.textContent = "";
-      if ((deliveries || deliveryDetail || pending) && !envelope.retryable) {
+      if ((deliveries || deliveryDetail || !next) && !envelope.retryable) {
         clearEntries();
         hasLoaded = false;
       }
@@ -385,7 +401,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
     toggle.setAttribute("aria-expanded", String(opening));
     toggle.textContent = opening ? copy.hide : copy.show;
     if (opening) {
-      void load(pending);
+      void load(!next);
     } else {
       reset();
     }

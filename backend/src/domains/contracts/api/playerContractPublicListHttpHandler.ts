@@ -16,7 +16,7 @@ import {
   readPlayerSessionTokenFromRequest,
   resolveActivePlayerSession,
 } from "../../players/index.ts";
-import { isStoryDecisionContract } from "../../storylines/index.ts";
+import { isStoryDecisionContract, storyContractReference } from "../../storylines/index.ts";
 import { type ContractRepository, ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
   type PublicPlayerContractListResponseBody,
@@ -151,11 +151,15 @@ export async function handlePlayerContractPublicListRequest(
       recorded.status === "fulfilled" ? recorded.value?.map((entry) => [entry.progressId, entry]) : [],
     );
 
+    const publicContracts = await Promise.all(scopedContracts.map(async (contract) => {
+      const presentation = isStoryDecisionContract(contract.contractKey) ? presentationByKey.get(contract.contractKey) : undefined;
+      const dto = toPublicPlayerContractListItemDto(contract, presentation);
+      const reference = await storyContractReference(contract);
+      return reference ? { ...dto, storyContractRef: reference } : dto;
+    }));
     return jsonResponse<PublicPlayerContractListResponseBody>(200, {
       ok: true,
-      contracts: scopedContracts.map((contract) => toPublicPlayerContractListItemDto(
-        contract, isStoryDecisionContract(contract.contractKey) ? presentationByKey.get(contract.contractKey) : undefined,
-      )),
+      contracts: publicContracts,
       progress: scopedProgress.flatMap((entry) => {
         const contractKey = contractKeyById.get(entry.contractId);
         if (!contractKey) return [];
