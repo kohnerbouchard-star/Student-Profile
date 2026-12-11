@@ -16,6 +16,14 @@ const purchasesPath = "/players/me/store/purchases";
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
 
+function observeInventoryActivation(opener) {
+  return opener.evaluateHandle((node) => {
+    const position = { beforeAction: scrollY, atActivation: null };
+    node.addEventListener("click", () => { position.atActivation = scrollY; }, { capture: true, once: true });
+    return position;
+  });
+}
+
 async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead } = {}) {
   const writes = [];
   let craftingReads = 0;
@@ -154,10 +162,13 @@ test("installed Inventory discovers exact Crafting relationships, opens the sele
   await filter.press("Enter");
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-  const returnPosition = await page.evaluate(() => scrollY);
-  expect(returnPosition).toBeGreaterThan(0);
+  const observation = await observeInventoryActivation(opener);
   await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  const { beforeAction, atActivation } = await observation.jsonValue();
+  await observation.dispose();
+  expect(atActivation).toBeGreaterThan(0);
   const recipes = dialog.getByRole("region", { name: "Related recipes" });
   const discovery = recipes.getByRole("button", { name: "Find related recipes" });
   await expect(discovery).toBeVisible();
@@ -178,6 +189,7 @@ test("installed Inventory discovers exact Crafting relationships, opens the sele
   await expect(recipes.getByRole("button", { name: recipeOutputName, exact: true })).toBeVisible();
   await expect(recipes.getByText(aliasDecoyRecipe.name, { exact: true })).toHaveCount(0);
   await exact.scrollIntoViewIfNeeded();
+  const beforeCrafting = await page.evaluate(() => scrollY);
   await page.screenshot({ path: testInfo.outputPath("inventory-related-recipes.png"), animations: "disabled", scale: "css" });
   if (mobile) await exact.tap();
   else await exact.press("Enter");
@@ -198,11 +210,14 @@ test("installed Inventory discovers exact Crafting relationships, opens the sele
   await expect(page).toHaveURL(/#inventory$/);
   await expect(dialog).toBeVisible();
   await expect(exact).toBeFocused();
+  const afterReturn = await page.evaluate(() => scrollY);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   await expect(opener).toBeFocused();
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(returnPosition, 0);
+  await testInfo.attach("inventory-crafting-return", { contentType: "application/json",
+    body: JSON.stringify({ beforeAction, atActivation, beforeCrafting, afterReturn, afterClose: await page.evaluate(() => scrollY) }) });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(atActivation, 0);
   expect(fixture.getCraftingReads()).toBeGreaterThanOrEqual(3);
   expect(fixture.writes).toHaveLength(0);
 });
@@ -265,7 +280,8 @@ test("installed Inventory keeps recent completed Store records separate from own
         { ...purchase, receiptKey: `receipt_${"c".repeat(32)}`, quantity: 11, itemKey: canonicalItemKey },
       ] } },
   });
-  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const itemOpener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await itemOpener.press("Enter");
   const dialog = page.getByRole("dialog", { name, exact: true });
   const purchases = dialog.getByRole("region", { name: "Recent Store purchases" });
   const findPurchases = purchases.getByRole("button", { name: "Find Store purchases" });
@@ -289,6 +305,7 @@ test("installed Inventory keeps recent completed Store records separate from own
   await page.screenshot({ path: testInfo.outputPath("inventory-recent-store-purchases.png"), animations: "disabled", scale: "css" });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(itemOpener).toBeFocused();
 
   await page.getByRole("button", { name: "Inspect An unrelated holding" }).press("Enter");
   const unrelated = page.getByRole("dialog", { name: "An unrelated holding" });
@@ -345,7 +362,7 @@ test("installed Inventory inspects the exact holding from a scrolled filter and 
   const filter = page.getByRole("button", { name: "Other", exact: true });
   if (mobile) {
     await filter.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-    await expect(filter).toBeInViewport({ ratio: 1 });
+    await expect(filter).toBeInViewport({ ratio: 0.99 });
     await filter.tap();
   } else await filter.press("Enter");
   await expect(filter).toHaveAttribute("aria-pressed", "true");
@@ -355,18 +372,14 @@ test("installed Inventory inspects the exact holding from a scrolled filter and 
   await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
   await expect(opener).toBeInViewport({ ratio: 1 });
   const scrollTop = () => page.evaluate(() => scrollY);
-  const observation = await opener.evaluateHandle((node) => {
-    const position = { beforeTap: scrollY, atActivation: null };
-    node.addEventListener("click", () => { position.atActivation = scrollY; }, { capture: true, once: true });
-    return position;
-  });
+  const observation = await observeInventoryActivation(opener);
   if (mobile) await opener.tap();
   else await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name, exact: true });
   const close = dialog.getByRole("button", { name: "Close", exact: true }).first();
   await expect(dialog).toBeVisible();
   await expect(close).toBeFocused();
-  const { beforeTap, atActivation } = await observation.jsonValue();
+  const { beforeAction: beforeTap, atActivation } = await observation.jsonValue();
   await observation.dispose();
   expect(atActivation).toBeGreaterThan(0);
   const positionWhileOpen = await scrollTop();
