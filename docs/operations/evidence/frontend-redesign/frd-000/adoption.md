@@ -249,3 +249,9 @@ The final Story-only application `e6a311e156564bed38592c17978adb147d9813c3` chan
 | --- | --- |
 | `work/frd015-story-tab-stop-root.log` | `46c36d730ca4a1ab6c0886f9614d8606c6d84ae74a26cfa564fd772c05185b44` |
 | `work/frd015-story-tab-stop-player.log` | `794f821249a633331d6448be195bb57f513b6f82c984e64a549a2462ae79b879` |
+
+## Reviewed Story choices and Staff explanation review
+
+Application `15ce1d9266b00a9fb6dbad456a116fb37d8f53d0` (tree `9ab8f00d73de5f3a9f7a2efe5a55c3d719b605ae`) advances FRD-030/032/033 and FRD-034/207 under the existing Storylines and Contracts owners. Player uses the version served by the existing list, preserves the explanation through a necessary fresh choice, and recognizes a Staff-requested revision from the real stored status and saved submission. Admin uses its authorized Contracts detail to show saved wording and retain feedback review during temporary lookup failure. Real local PostgreSQL and PostgREST verified first capture, concurrent edits, immutable wording, explanation revision and one trust adjustment. Independent installed browsers verified both compact role views. [Application, runtime and copy evidence](../frd-033/reviewed-story-presentation.md)
+
+Main and registration #1132 retain the earlier confirmed refs. The active #1132 wording requirements are reflected in the mounted stale, unconfirmed and unavailable states. Three bounded Engine probes returned no bytes after the latest report that Docker was back up. The full 478-migration replay and lint remain open. Continue with FRD-033/DEP-12 scoped keyset history after a Story Contract leaves the available list. [Chronicle source contract](../frd-033/chronicle-source-contract.md) · [Replay status](../frd-033/reviewed-story-presentation.md#verification-and-remaining-work)

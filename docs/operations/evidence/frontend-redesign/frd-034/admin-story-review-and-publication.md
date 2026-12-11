@@ -53,3 +53,7 @@ Local result files were `work/frd034-admin-contract-reasoning/verified/admin-v2-
 | [`admin-news-events-route-harness.mjs`](../../../../../scripts/fixtures/admin-news-events-route-harness.mjs#L66) | `d25aee8da6114178d4d9ce500dbe0a3f3591b4eb` |
 
 The remaining FRD-034 and FRD-306 proof depends on an authorized read of the existing per-player delivery and decision owners, including a stable authored decision and effects snapshot, then the connected teacher-to-player journey and durable history. This receipt qualifies the local Admin presentation and feedback operation.
+
+## Recorded choice wording in Staff Contracts
+
+The existing authorized detail now shows the original Story scene, question and choice label, alongside the latest explanation. During a temporary Story lookup failure, the detail identifies the unavailable wording and preserves feedback review. Older submissions without an authored snapshot indicate that the original wording is unavailable. Compact Chromium exercised the feedback-only action, scoped readback and class changes. The connected cross-role journey and durable linked effects still need acceptance. [Exact Staff receipt](../frd-033/reviewed-story-presentation.md#installed-browser-and-copy-evidence)

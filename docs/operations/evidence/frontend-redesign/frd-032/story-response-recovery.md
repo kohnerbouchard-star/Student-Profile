@@ -76,3 +76,7 @@ Both engines passed all four unchanged Store and Story coexistence cases plus si
 | `work/frd031-story-footer-source.log` | `0f810e107d593e00ce12fcda9fc83c664a1f00e1137daf8a9f79906fe59fa73a` |
 | WebKit Story after Store settlement at 320×568 and 1024×540 | `297bab0e63e3b2e39fe8b1e4cf8c5ddedc21e2d1afb9d57a71e6408baebe1a97`, `35544f0fbec5ed4918837f571b79ee270825b28e50cad83f0df9248b326d245f` |
 | Chromium Story after Store settlement at 320×568 and 1024×540 | `fa5c9c86b17191e64605fffe8a190dc6a3e67d33ded9750b32ebd687365d6bbf`, `dbe165dc6324954ae45463f8e22ee431b976e9f3b23288153c2d68f5712a6296` |
+
+## Reviewed wording and explanation revision
+
+A first choice now uses the presentation returned by Contracts. When the Story changes, the Player retains the explanation and must explicitly choose from the updated options. Confirmation checks the stored choice and snapshot. Explanation revision uses the existing `in_progress` status with a recorded submission and retains the original choice. Compact Chromium and WebKit exercised the real status and temporary snapshot unavailability through installed Player fixtures. [Exact version and browser receipt](../frd-033/reviewed-story-presentation.md#installed-browser-and-copy-evidence)
