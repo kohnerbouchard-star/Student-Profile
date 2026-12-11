@@ -16,6 +16,8 @@ const PATH = "/players/me/story-chronicle";
 const EXPLANATION = "The coalition should share oversight across institutions.";
 const DELIVERY = `ndl_${"a".repeat(32)}`;
 const OLDER_DELIVERY = `ndl_${"b".repeat(32)}`;
+const CASH_RECEIPT = `schc_${"a".repeat(32)}`;
+const OLDER_CASH_RECEIPT = `schc_${"b".repeat(32)}`;
 const OLDER_TIME = "2026-12-10T02:03:04.000006Z";
 const ACKNOWLEDGED = "2026-12-10T02:03:04.000008Z";
 const DISMISSED = "2026-12-10T02:03:04.000009Z";
@@ -39,13 +41,22 @@ function row(key = FIRST, decidedAt = TIME) {
   };
 }
 
-function fixture({ deliveriesUnavailable = false } = {}) {
+function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
   const service = {
     async rpc(name: string, args: Record<string, unknown>) {
       operations.push({ name, args });
       if (args.p_player_id !== PLAYER) return { data: [], error: null };
+      if (name === "read_story_cash_chronicle_v1") {
+        if (cashUnavailable) return { data: null, error: { code: "PGRST202" } };
+        if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
+        const credit = { receipt_id: CASH_RECEIPT, signed_amount: malformedCash ? 25 : "99999999999999.9998",
+          currency_code: "NSV", posted_at: TIME, ledger_entry_id: OTHER, balance_after: "1024.0000" };
+        const debit = { receipt_id: OLDER_CASH_RECEIPT, signed_amount: "-0.0001",
+          currency_code: "MRD", posted_at: OLDER_TIME };
+        return { data: args.p_before_posted_at ? [debit] : [credit, debit], error: null };
+      }
       if (name === "read_story_delivery_chronicle_v1") {
         if (deliveriesUnavailable) return { data: null, error: { code: "PGRST202" } };
         const terminal = { delivery_ref: DELIVERY, title: "Council briefing", summary: `Recorded briefing ${OTHER}`,
@@ -119,6 +130,56 @@ Deno.test("the scoped Story Chronicle preserves its first saved wording and exac
     p_before_decided_at: TIME, p_before_decision_key: FIRST, p_before_version: 1 });
   equal((await (await read(dependencies, "other", `?cursor=${first.nextCursor}`)).json()).choices, []);
   equal(operations[2].args.p_player_id, OTHER);
+});
+
+Deno.test("Story cash history pages exact signed ledger receipts only within the requested delivery and active player", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=cash&delivery=${DELIVERY}&limit=1`;
+  equal((await read(dependencies, null, query)).status, 401);
+  equal((await read(dependencies, "expired", query)).status, 401);
+  equal((await read(dependencies, "first-session", query, "POST")).status, 405);
+  equal(operations, []);
+
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  equal(first.cash, [{ receiptId: CASH_RECEIPT, signedAmount: "99999999999999.9998", currencyCode: "NSV", postedAt: TIME }]);
+  const next = await read(dependencies, "separate-session", `${query}&cursor=${first.nextCursor}`);
+  equal(await next.json(), { ok: true, cash: [
+    { receiptId: OLDER_CASH_RECEIPT, signedAmount: "-0.0001", currencyCode: "MRD", postedAt: OLDER_TIME },
+  ], nextCursor: null });
+  equal(operations, [
+    { name: "read_story_cash_chronicle_v1", args: { p_game_session_id: GAME, p_player_id: PLAYER,
+      p_delivery_ref: DELIVERY, p_limit: 2, p_before_posted_at: null, p_before_receipt_ref: null } },
+    { name: "read_story_cash_chronicle_v1", args: { p_game_session_id: GAME, p_player_id: PLAYER,
+      p_delivery_ref: DELIVERY, p_limit: 2, p_before_posted_at: TIME, p_before_receipt_ref: CASH_RECEIPT } },
+  ]);
+  for (const invalid of [
+    `?section=cash&delivery=${OLDER_DELIVERY}&cursor=${first.nextCursor}`,
+    `?section=deliveries&cursor=${first.nextCursor}`, `?cursor=${first.nextCursor}`,
+    "?section=cash", `?section=cash&delivery=${PLAYER}`,
+    `${query}&delivery=${OLDER_DELIVERY}`, `${query}&filter=required`, `${query}&cursor=x`,
+  ]) {
+    equal((await read(dependencies, "first-session", invalid)).status, 400);
+  }
+  equal(operations.length, 2);
+  equal(await (await read(dependencies, "other", query)).json(), { ok: true, cash: [], nextCursor: null });
+  equal(await (await read(dependencies, "first-session", `?section=cash&delivery=${OLDER_DELIVERY}`)).json(),
+    { ok: true, cash: [], nextCursor: null });
+});
+
+Deno.test("Story cash read failures leave saved choices and delivery history available", async () => {
+  for (const options of [{ cashUnavailable: true }, { malformedCash: true }]) {
+    const { dependencies } = fixture(options);
+    const response = await read(dependencies, "first-session", `?section=cash&delivery=${DELIVERY}`);
+    equal(response.status, 503);
+    const { error } = await response.json();
+    equal(error.code, "story_cash_history_unavailable");
+    equal(error.retryable, true);
+    equal((await read(dependencies, "first-session")).status, 200);
+    equal((await read(dependencies, "first-session", "?section=deliveries&filter=required")).status, 200);
+  }
 });
 
 Deno.test("Story Chronicle denies invalid sessions and scope and validates repeated or malformed page inputs", async () => {

@@ -33,6 +33,7 @@ const older = {
 
 const history = (choices, nextCursor = null) => ({ ok: true, choices, nextCursor });
 const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveries, nextCursor });
+const cashHistory = (cash, nextCursor = null) => ({ ok: true, cash, nextCursor });
 const recentDelivery = {
   deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
   summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
@@ -131,12 +132,14 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
       const cursor = url.searchParams.get("cursor");
       const section = url.searchParams.get("section");
       const filter = url.searchParams.get("filter");
+      const delivery = url.searchParams.get("delivery");
       expect([...url.searchParams.keys()]).toEqual([
-        ...(section ? ["section"] : []), ...(filter ? ["filter"] : []), ...(cursor ? ["cursor"] : []),
+        ...(section ? ["section"] : []), ...(filter ? ["filter"] : []), ...(delivery ? ["delivery"] : []), ...(cursor ? ["cursor"] : []),
       ]);
+      const query = { section, filter, cursor, ...(delivery ? { delivery } : {}) };
       observed.history.push(cursor);
-      observed.requests.push({ section, filter, cursor });
-      const response = await respond(cursor, observed.history.length, { section, filter });
+      observed.requests.push(query);
+      const response = await respond(cursor, observed.history.length, query);
       // A late response can complete after the real fetch aborts on route exit.
       return route.fulfill(response).catch(() => {});
     }
@@ -380,6 +383,129 @@ test("Chronicle delivery history separates recorded receipt times from pending a
   }));
   expect(observed.requests.filter(({ section, filter, cursor }) => section && !filter && !cursor)).toHaveLength(1);
   expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle reads exact posted cash only when a delivery disclosure is opened", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const first = { receiptId: `schc_${"e".repeat(32)}`, signedAmount: "99999999999999.9999", currencyCode: "ECO", postedAt: instant };
+  const second = { receiptId: `schc_${"f".repeat(32)}`, signedAmount: "-0.0001", currencyCode: "WORLDCOIN10", postedAt: olderInstant };
+  const firstRead = hold();
+  const loadMore = hold();
+  let failInitial = true;
+  let failContinuation = true;
+  const observed = await fixture(page, baseURL, {
+    respond: async (cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery, requiredDelivery]) };
+      if (query.delivery === requiredDelivery.deliveryId) return { json: cashHistory([]) };
+      expect(query.delivery).toBe(recentDelivery.deliveryId);
+      if (cursor) {
+        expect(cursor).toBe("olderCash");
+        if (failContinuation) return failure;
+        await loadMore.result;
+        return { json: cashHistory([second]) };
+      }
+      if (failInitial) { await firstRead.result; return failure; }
+      return { json: cashHistory([first], "olderCash") };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const cashReads = () => observed.requests.filter(({ section }) => section === "cash");
+  const deliveries = chronicle.getByRole("button", { name: "Story deliveries", exact: true });
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await deliveries.click();
+  const card = chronicle.locator("article").filter({ has: page.getByRole("heading", { name: recentDelivery.title }) });
+  const secondCard = chronicle.locator("article").filter({ has: page.getByRole("heading", { name: requiredDelivery.title }) });
+  const summary = card.locator("summary");
+  await expect(summary).toHaveText("Posted Story cash");
+  expect(cashReads()).toEqual([]);
+  await summary.focus();
+  await summary.press("Enter");
+  await expect(card.getByRole("status")).toHaveText("Loading posted Story cash…");
+  await expect.poll(() => cashReads()).toEqual([{ section: "cash", filter: null, delivery: recentDelivery.deliveryId, cursor: null }]);
+  firstRead.release();
+  await expect(card.getByRole("status")).toHaveText("Posted Story cash is unavailable.");
+  failInitial = false;
+  const retry = card.getByRole("button", { name: "Retry posted cash" });
+  await retry.click();
+  const receipts = card.getByRole("list", { name: "Posted cash receipts" });
+  const positive = receipts.getByRole("listitem").first();
+  await expect(positive).toBeFocused();
+  await expect(positive).toContainText("+99999999999999.9999 ECO");
+  await expect(positive.locator("time")).toHaveAttribute("datetime", instant);
+  await expect(positive.locator("time")).toHaveText("2026-12-11 01:01:01.123456 UTC");
+
+  const more = card.getByRole("button", { name: "Load more posted cash" });
+  await more.click();
+  await expect(retry).toBeFocused();
+  await expect(card.getByRole("status")).toHaveText("More posted Story cash could not be loaded.");
+  await expect(receipts.getByRole("listitem")).toHaveCount(1);
+  failContinuation = false;
+  await retry.click();
+  await expect.poll(() => cashReads().filter(({ cursor }) => cursor === "olderCash").length).toBe(3);
+  await summary.focus();
+  loadMore.release();
+  const negative = receipts.getByRole("listitem").last();
+  await expect(negative).toContainText("-0.0001 WORLDCOIN10");
+  await expect(negative.locator("time")).toHaveAttribute("datetime", olderInstant);
+  await expect(summary).toBeFocused();
+  await expect(more).toHaveCount(0);
+  expect(await chronicle.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await chronicle.evaluate((element) => element.clientWidth));
+  await (mobile ? summary : card).evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await expect(positive).toBeInViewport();
+  await expect(negative).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("chronicle-posted-story-cash.png"), animations: "disabled", scale: "css" });
+
+  await secondCard.locator("summary").click();
+  await expect(secondCard.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  await expect(secondCard.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(receipts.getByRole("listitem")).toHaveCount(2);
+  await expect(card.getByText(/^Dismissed /).locator("time")).toHaveAttribute("datetime", recentDelivery.dismissedAt);
+  await chronicle.getByRole("button", { name: "Saved choices" }).click();
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  expect(cashReads().filter(({ delivery }) => delivery === requiredDelivery.deliveryId)).toHaveLength(1);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle retires held cash reads when their disclosure closes or the delivery view changes", async ({ page, baseURL }) => {
+  const first = hold();
+  const second = hold();
+  const receipt = { receiptId: `schc_${"e".repeat(32)}`, signedAmount: "1.2300", currencyCode: "ECO", postedAt: instant };
+  let cashReads = 0;
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      if (++cashReads === 1) await first.result;
+      else if (cashReads === 2) await second.result;
+      else return { json: cashHistory([]) };
+      return { json: cashHistory([receipt]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const summary = chronicle.getByText("Posted Story cash", { exact: true });
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  await summary.click();
+  await expect.poll(() => cashReads).toBe(1);
+  await summary.click();
+  await expect(chronicle.locator("details[open]")).toHaveCount(0);
+  first.release();
+  await expect(chronicle.getByText("+1.2300 ECO")).toHaveCount(0);
+  await summary.click();
+  await expect.poll(() => cashReads).toBe(2);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.click();
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  second.release();
+  await expect(chronicle.getByText("+1.2300 ECO")).toHaveCount(0);
+  await expect(required).toBeFocused();
+  await summary.click();
+  await expect(chronicle.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  expect(observed.requests.filter(({ section }) => section === "cash").map(({ delivery }) => delivery)).toEqual([
+    recentDelivery.deliveryId, recentDelivery.deliveryId, requiredDelivery.deliveryId,
+  ]);
 });
 
 test("Chronicle cancels held delivery sections and continuations without disturbing saved choices", async ({ page, baseURL }) => {

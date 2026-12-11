@@ -102,6 +102,33 @@ test("Story delivery history selects its own read projection, filter and cursor"
   await assert.rejects(api.readPlayerStoryChronicle({ ...scope, section: "choices" }), { code: "INVALID_RESPONSE" });
 });
 
+test("Posted Story cash uses the selected delivery and its own read-only cursor", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const row = {
+    receiptId: `schc_${"c".repeat(32)}`, signedAmount: "-0.0001",
+    currencyCode: "NRC", postedAt: "2026-08-07T05:01:02.000001Z",
+  };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body]);
+      return jsonResponse({ data: { ok: true, cash: [row], nextCursor: null } });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "cash", delivery, cursor: "older_cash" };
+  assert.deepEqual((await api.readPlayerStoryChronicle(scope)).cash, [row]);
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=cash&delivery=${delivery}&cursor=older_cash`,
+    "GET", undefined,
+  ]]);
+  for (const invalid of [undefined, PLAYER_ID, `${delivery}\n`]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, delivery: invalid }), { code: "INVALID_REQUEST" });
+  }
+  await assert.rejects(api.readPlayerStoryChronicle({ ...scope, section: "deliveries" }), { code: "INVALID_REQUEST" });
+  assert.equal(calls.length, 1);
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

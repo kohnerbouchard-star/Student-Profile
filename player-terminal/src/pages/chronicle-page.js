@@ -55,6 +55,11 @@ function renderDelivery(delivery) {
       </header>
       ${delivery.summary ? `<p class="player-terminal-chronicle-summary">${escapeHtml(delivery.summary)}</p>` : ""}
       ${recordTimes.map(([label, time]) => time ? `<p class="player-terminal-chronicle-outcome">${label} ${renderTime(time)}</p>` : "").join("")}
+      <details class="player-terminal-chronicle-cash" data-chronicle-cash="${escapeHtml(delivery.deliveryId)}">
+        <summary>Posted Story cash</summary>
+        <p class="player-terminal-chronicle-cash-status" data-chronicle-cash-status role="status"></p>
+        <div data-chronicle-cash-content></div>
+      </details>
     </article>
   </li>`;
 }

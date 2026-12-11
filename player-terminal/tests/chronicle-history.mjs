@@ -79,3 +79,36 @@ test("Delivery history preserves exact receipt timestamps and rejects unconfirme
   assert.throws(() => deliveryPage([{ ...received, awaitingAcknowledgement: true }]), { code: "INVALID_RESPONSE" });
   assert.throws(() => deliveryPage([{ ...delivery, seenAt: "2026-12-11T00:25:34.123Z" }]), { code: "INVALID_RESPONSE" });
 });
+
+test("Story cash keeps its delivery and cursor in a scoped GET", () => {
+  const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
+    payload: { section: "cash", delivery: delivery.deliveryId, cursor: "cash_page", playerId: "ignored", gameSessionId: "ignored" },
+  });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=cash&delivery=${delivery.deliveryId}&cursor=cash_page`);
+  assert.equal(route.payload, undefined);
+  assert.throws(() => resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
+    payload: { section: "cash", delivery: "invalid_delivery_reference" },
+  }), { name: "ApiRequestError", message: "delivery is invalid for storyChronicle." });
+});
+
+test("Story cash keeps ledger precision, rejects invalid rows and pages by receipt identity", () => {
+  const positive = { receiptId: `schc_${"e".repeat(32)}`, signedAmount: "99999999999999.9999", currencyCode: "ECO", postedAt: instant };
+  const negative = { ...positive, receiptId: `schc_${"f".repeat(32)}`, signedAmount: "-0.0001", currencyCode: "WORLDCOIN10" };
+  const cashPage = (cash, nextCursor = null) => normalizeApiResponse("storyChronicle",
+    { ok: true, cash, nextCursor }, { intent: { section: "cash", delivery: delivery.deliveryId } });
+  const first = cashPage([{ ...positive, ledgerId: "unprojected" }], "older_cash");
+  const combined = appendChroniclePage(first, cashPage([positive, negative]));
+  assert.deepEqual(first.cash, [positive]);
+  assert.deepEqual(combined.cash, [positive, negative]);
+  assert.throws(() => appendChroniclePage(first, cashPage([negative], "older_cash")), { code: "INVALID_RESPONSE" });
+  assert.throws(() => appendChroniclePage(first, deliveryPage([delivery])), { code: "INVALID_RESPONSE" });
+  assert.throws(() => cashPage([positive, positive]), { code: "INVALID_RESPONSE" });
+  for (const change of [
+    { signedAmount: 25 }, { signedAmount: "0.0000" }, { signedAmount: "1.00001" }, { signedAmount: "100000000000000" },
+    { currencyCode: "<ECO>" }, { postedAt: "2026-02-30T00:25:34.123456Z" }, { postedAt: "2026-12-11T00:25:34.123Z" },
+    { receiptId: "schc_other" },
+  ]) {
+    assert.throws(() => cashPage([{ ...positive, ...change }]), { code: "INVALID_RESPONSE" });
+  }
+});

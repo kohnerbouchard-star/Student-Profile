@@ -173,7 +173,7 @@
   overflow-wrap: anywhere;
 }
 
-.admin-player-chronicle :is(h4, p) {
+.admin-player-chronicle :is(h4, h5, p) {
   margin: 0;
 }
 
@@ -202,8 +202,22 @@
   margin-block-end: var(--admin-space-3);
 }
 
-.admin-player-chronicle :is(h3, h4) {
+.admin-player-chronicle :is(h3, h4, h5) {
   scroll-margin-block-start: var(--admin-space-4);
+}
+
+.admin-player-chronicle__cash {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--admin-space-2);
+  margin-block-start: var(--admin-space-2);
+}
+
+.admin-player-chronicle__cash-amount {
+  font-family: var(--admin-font-mono);
+  font-size: var(--admin-text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .admin-player-chronicle__entries {

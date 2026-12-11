@@ -4,6 +4,7 @@ import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { setButtonProcessing } from "../../core/dom.js";
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { STORY_DELIVERY_RESPONSE_RECORDED } from "../notifications/story-delivery-flow.js";
+import { installChronicleCash } from "./chronicle-cash-flow.js";
 import { appendChroniclePage, chronicleLaneKey, INITIAL_CHRONICLE_VIEW } from "./chronicle-read-model.js";
 
 const LOAD_MORE = "[data-chronicle-load-more]";
@@ -11,6 +12,7 @@ const REFRESH = "[data-chronicle-refresh]";
 const RETRY = "[data-chronicle-retry]";
 const MESSAGE = "[data-chronicle-pagination-message]";
 const RECORD = ".player-terminal-chronicle-record";
+const CHOICE_DETAILS = `${RECORD} details:not([data-chronicle-cash])`;
 
 // An append preserves existing card positions even when the shell replaces DOM nodes.
 function captureFocusPath(mount, target) {
@@ -108,12 +110,12 @@ export function installChroniclePagination({ mount, terminal, config }) {
   function publishAppend(read, previousPage, page) {
     const merged = appendChroniclePage(previousPage, page);
     const earlierCount = (previousPage.choices ?? previousPage.deliveries).length;
-    const expanded = [...mount.querySelectorAll(`${RECORD} details`)].map((detail) => detail.open);
+    const expanded = [...mount.querySelectorAll(CHOICE_DETAILS)].map((detail) => detail.open);
     const recoverFocus = ownsRecoveryFocus(read);
     const published = publishLane(read, { page: merged }, {
       preserveFocus: !recoverFocus,
       beforeFocus() {
-        mount.querySelectorAll(`${RECORD} details`).forEach((detail, index) => {
+        mount.querySelectorAll(CHOICE_DETAILS).forEach((detail, index) => {
           detail.open = expanded[index] === true;
         });
       },
@@ -266,6 +268,7 @@ export function installChroniclePagination({ mount, terminal, config }) {
     });
   }
 
+  const cash = installChronicleCash({ mount, terminal, config, api, allowed });
   const unsubscribe = terminal.subscribe(observe);
   observe(terminal.getState());
   mount.addEventListener("click", onClick);
@@ -280,6 +283,7 @@ export function installChroniclePagination({ mount, terminal, config }) {
       ownerDocument.removeEventListener("focusin", noteFocusMoved);
       ownerDocument.removeEventListener("pointerdown", noteFocusMoved);
       unsubscribe();
+      cash.destroy();
       retire();
     },
   };

@@ -5,6 +5,10 @@ import { readStoredStoryPresentation, STORY_OPTION_KEY } from "../contracts/stor
 const CONTRACT_KEY = /^[a-z0-9][a-z0-9._-]{1,127}$/u;
 const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/iu;
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/u;
+const CASH_RECEIPT = /^schc_[0-9a-f]{32}$/u;
+const CASH_AMOUNT = /^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u;
+const ZERO_AMOUNT = /^-?0(?:\.0+)?$/u;
+const CURRENCY_CODE = /^[A-Z0-9]{3,16}$/u;
 const CURSOR = /^[A-Za-z0-9_-]{1,175}$/u;
 const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
@@ -66,17 +70,34 @@ function choiceIdentity(choice) {
   return `${choice.decisionKey}:${choice.version}`;
 }
 
+function normalizedCashReceipt(raw) {
+  const { receiptId, signedAmount, currencyCode, postedAt } = raw ?? {};
+  if (typeof receiptId !== "string" || !CASH_RECEIPT.test(receiptId) ||
+    typeof signedAmount !== "string" || !CASH_AMOUNT.test(signedAmount) || ZERO_AMOUNT.test(signedAmount) ||
+    typeof currencyCode !== "string" || !CURRENCY_CODE.test(currencyCode) ||
+    !exactInstant(postedAt) || new Date(Date.parse(postedAt)).toISOString().slice(0, 23) !== postedAt.slice(0, 23)) {
+    throw invalidChroniclePage();
+  }
+  return { receiptId, signedAmount, currencyCode, postedAt };
+}
+
+const CHRONICLE_ROWS = Object.freeze({
+  choices: { normalize: normalizedChoice, identify: choiceIdentity },
+  deliveries: { normalize: normalizedDelivery, identify: ({ deliveryId }) => deliveryId },
+  cash: { normalize: normalizedCashReceipt, identify: ({ receiptId }) => receiptId },
+});
+
 export function normalizeChroniclePage(raw, { section, filter } = {}) {
-  const isDelivery = section === "deliveries";
-  const key = isDelivery ? "deliveries" : "choices";
+  const key = ["deliveries", "cash"].includes(section) ? section : "choices";
+  const { normalize, identify } = CHRONICLE_ROWS[key];
   const rows = raw?.[key];
   if (raw?.ok !== true || !Array.isArray(rows) || rows.length > 50 ||
     (raw.nextCursor !== null && (typeof raw.nextCursor !== "string" || !CURSOR.test(raw.nextCursor) || !rows.length))) {
     throw invalidChroniclePage();
   }
-  const items = rows.map(isDelivery ? normalizedDelivery : normalizedChoice);
-  if (new Set(items.map(isDelivery ? ({ deliveryId }) => deliveryId : choiceIdentity)).size !== items.length ||
-    (isDelivery && filter === "required" && items.some((item) => !item.awaitingAcknowledgement))) throw invalidChroniclePage();
+  const items = rows.map(normalize);
+  if (new Set(items.map(identify)).size !== items.length ||
+    (key === "deliveries" && filter === "required" && items.some((item) => !item.awaitingAcknowledgement))) throw invalidChroniclePage();
   return { [key]: items, nextCursor: raw.nextCursor };
 }
 
@@ -84,9 +105,9 @@ export function appendChroniclePage(current, page) {
   const requested = current.nextCursor;
   const consumedCursors = [...(current.consumedCursors || []), requested];
   if (page.nextCursor && consumedCursors.includes(page.nextCursor)) throw invalidChroniclePage();
-  const key = current.deliveries ? "deliveries" : "choices";
-  const identify = key === "deliveries" ? ({ deliveryId }) => deliveryId : choiceIdentity;
-  if (!Array.isArray(page[key])) throw invalidChroniclePage();
+  const key = Object.keys(CHRONICLE_ROWS).find((section) => Array.isArray(current[section]));
+  if (!key || !Array.isArray(page[key])) throw invalidChroniclePage();
+  const { identify } = CHRONICLE_ROWS[key];
   const seen = new Set(current[key].map(identify));
   const added = page[key].filter((item) => !seen.has(identify(item)));
   if (page.nextCursor && !added.length) throw invalidChroniclePage();

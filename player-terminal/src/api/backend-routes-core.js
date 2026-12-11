@@ -421,7 +421,9 @@ const ROUTE_BUILDERS = Object.freeze({
   storyChronicle: ({ payload = {} }) => ({
     method: "GET",
     path: queryPath("/players/me/story-chronicle", {
-      section: payload.section, filter: payload.filter, limit: payload.limit, cursor: payload.cursor,
+      section: payload.section, filter: payload.filter,
+      delivery: payload.section === "cash" ? requiredPublicKey(payload.delivery, /^ndl_[0-9a-f]{32}$/, "delivery", "storyChronicle") : undefined,
+      limit: payload.limit, cursor: payload.cursor,
     }),
   }),
   storyDeliveryState: ({ params = {}, payload = {} }) => ({

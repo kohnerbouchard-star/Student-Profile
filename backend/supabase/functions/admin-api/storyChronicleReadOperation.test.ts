@@ -11,6 +11,8 @@ const OTHER_GAME = "20000000-0000-4000-8000-000000000001";
 const PLAYER = "10000000-0000-4000-8000-000000000002";
 const STAFF = "10000000-0000-4000-8000-000000000003";
 const TIME = "2026-12-10T02:03:04.100007Z";
+const DELIVERY = `ndl_${"a".repeat(32)}`;
+const RECEIPT = `schc_${"c".repeat(32)}`;
 
 function admin(gameId = GAME, permissions: AdminPermission[] = ["players.manage", "contracts.manage"]) {
   return createAdminRequestApplicationContext({
@@ -24,6 +26,10 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_cash_chronicle_v1") return Promise.resolve({ data: [{
+        receipt_id: RECEIPT, posted_at: TIME, signed_amount: "-99999999999999.9999", currency_code: "MRD",
+        internal_player: PLAYER, balance_after: "123.0000",
+      }], error: null });
       if (name === "read_story_delivery_chronicle_v1") return Promise.resolve({ data: [{
         delivery_ref: `ndl_${"a".repeat(32)}`, title: "Council briefing", summary: "The council opened a briefing.",
         delivered_at: TIME, seen_at: TIME, acknowledged_at: null, dismissed_at: null,
@@ -64,6 +70,30 @@ Deno.test("authorized Staff roster read uses an opaque class-bound reference and
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
     ["read_story_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
       p_before_decided_at: null, p_before_decision_key: null, p_before_version: null }]]);
+});
+
+Deno.test("Staff cash detail uses the authorized roster target and exposes only the posted receipt", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=cash&delivery=${DELIVERY}`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal(calls, []);
+
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  match(response?.headers.get("cache-control") ?? "", /no-store/);
+  equal(await response?.json(), { data: { ok: true, cash: [
+    { receiptId: RECEIPT, postedAt: TIME, signedAmount: "-99999999999999.9999", currencyCode: "MRD" },
+  ], nextCursor: null } });
+  equal(calls, [
+    ["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_cash_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+      p_limit: 13, p_before_posted_at: null, p_before_receipt_ref: null }],
+  ]);
 });
 
 Deno.test("Staff Story history stops unauthorized class, role, target or method before reading history", async () => {

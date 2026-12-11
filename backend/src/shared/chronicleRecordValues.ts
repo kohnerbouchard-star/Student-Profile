@@ -2,6 +2,11 @@ import { EdgeActivationError } from "../platform/supabase/edgeResponse.ts";
 
 export const CHRONICLE_INTERNAL_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu;
 const EXACT_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
+const DELIVERY_REFERENCE = /^ndl_[0-9a-f]{32}$/u;
+
+export function isChronicleDeliveryReference(value: unknown): value is string {
+  return typeof value === "string" && DELIVERY_REFERENCE.test(value);
+}
 
 export function readChronicleTime(value: unknown): string | null {
   if (typeof value !== "string" || !EXACT_TIME.test(value)) return null;

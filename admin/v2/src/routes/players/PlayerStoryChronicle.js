@@ -1,3 +1,4 @@
+import { isStoryDeliveryRef } from "../../api/admin-api-protocol.js";
 import { AdminField } from "../../components/AdminField.js";
 import { createElement, createId } from "../../components/dom.js";
 import { formatAdminDateTime } from "../../core/date-time.js";
@@ -10,6 +11,20 @@ const REVIEW_STATE = new Map([
   ["approved", "Approved"],
   ["rejected", "Rejected"],
 ]);
+const HISTORY_COPY = {
+  choices: {
+    title: "Story choice history", show: "Show history", hide: "Hide history", older: "Load older choices",
+    loading: "Loading Story choices…", retry: "Retry history", empty: "No Story choices have been recorded for this player.",
+  },
+  deliveries: {
+    title: "Story delivery history", show: "Show deliveries", hide: "Hide deliveries", older: "Load older deliveries",
+    loading: "Loading Story deliveries…", retry: "Retry deliveries", empty: "No Story deliveries have been recorded for this player.",
+  },
+  cash: {
+    title: "Posted cash activity", show: "Show posted cash activity", hide: "Hide posted cash activity", older: "Load older cash entries",
+    loading: "Loading posted cash activity…", retry: "Retry cash activity", empty: "No posted cash activity was recorded for this delivery.",
+  },
+};
 
 function safeText(value) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -71,9 +86,12 @@ function deliveryTime(label, value) {
   ] });
 }
 
-function storyDelivery(delivery) {
+function storyDelivery(delivery, context) {
   const heading = createElement("h4", { text: safeText(delivery.title) || "Story delivery", attrs: { tabindex: "-1" } });
   const summary = safeText(delivery.summary);
+  const cash = isStoryDeliveryRef(delivery.deliveryId)
+    ? createHistorySection({ ...context, delivery: delivery.deliveryId }, "cash")
+    : null;
   const element = createElement("li", {
     className: "admin-player-chronicle__entry",
     children: [
@@ -86,26 +104,47 @@ function storyDelivery(delivery) {
       deliveryTime("Acknowledged", delivery.acknowledgedAt),
       deliveryTime("Dismissed", delivery.dismissedAt),
       summary ? createElement("p", { text: summary }) : null,
+      cash?.element,
     ],
   });
-  return { element, heading };
+  return { element, heading, destroy: cash?.destroy };
 }
 
-function createHistorySection({ allowed, playerRef, read }, section) {
+function storyCashEntry(entry) {
+  const amount = typeof entry.signedAmount === "string" && entry.signedAmount === entry.signedAmount.trim()
+    && /^[+-]?\d+(?:\.\d+)?$/u.test(entry.signedAmount) ? entry.signedAmount : "";
+  const currency = typeof entry.currencyCode === "string" && entry.currencyCode === entry.currencyCode.trim()
+    && /^[A-Z0-9]{3,16}$/u.test(entry.currencyCode) ? entry.currencyCode : "";
+  const sign = /^[0-9]/u.test(amount) && /[1-9]/u.test(amount) ? "+" : "";
+  const heading = createElement("h5", {
+    className: "admin-player-chronicle__cash-amount",
+    text: amount && currency ? `${sign}${amount} ${currency}` : "Posted amount unavailable",
+    attrs: { tabindex: "-1" },
+  });
+  return {
+    heading,
+    element: createElement("li", {
+      className: "admin-player-chronicle__entry",
+      children: [heading, deliveryTime("Posted", entry.postedAt) || createElement("p", { text: "Posting time unavailable" })],
+    }),
+  };
+}
+
+function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   const deliveries = section === "deliveries";
-  const title = deliveries ? "Story delivery history" : "Story choice history";
-  const loadLabel = deliveries ? "Load older deliveries" : "Load older choices";
-  const showLabel = deliveries ? "Show deliveries" : "Show history";
+  const cash = section === "cash";
+  const copy = HISTORY_COPY[section];
+  const renderEntry = deliveries ? (record) => storyDelivery(record, { allowed, playerRef, read }) : cash ? storyCashEntry : storyChoice;
   const titleId = createId("admin-player-chronicle");
   const root = createElement("section", {
-    className: "admin-players-route__detail-section admin-player-chronicle",
-    attrs: { "aria-labelledby": titleId },
-    children: createElement("h3", { attrs: { id: titleId }, text: title }),
+    className: cash ? "admin-player-chronicle__cash" : "admin-players-route__detail-section admin-player-chronicle",
+    attrs: cash ? { "aria-label": copy.title } : { "aria-labelledby": titleId },
+    children: cash ? null : createElement("h3", { attrs: { id: titleId }, text: copy.title }),
   });
   if (!allowed || !playerRef || typeof read !== "function") {
     root.append(createElement("p", {
       className: "admin-u-muted",
-      text: allowed ? `${title} is unavailable for this player.` : "Contracts permission is required to view this history.",
+      text: allowed ? `${copy.title} is unavailable for this player.` : "Contracts permission is required to view this history.",
     }));
     return { element: root };
   }
@@ -114,11 +153,11 @@ function createHistorySection({ allowed, playerRef, read }, section) {
   const toggle = createElement("button", {
     className: "admin-button admin-button--quiet admin-player-chronicle__toggle",
     attrs: { type: "button", "aria-controls": bodyId, "aria-expanded": "false" },
-    text: showLabel,
+    text: copy.show,
   });
   const list = createElement("ol", {
     className: "admin-player-chronicle__entries",
-    attrs: { role: "list", "aria-label": deliveries ? "Recorded Story deliveries" : "Recorded Story choices" },
+    attrs: { role: "list", "aria-label": cash ? "Posted cash entries" : deliveries ? "Recorded Story deliveries" : "Recorded Story choices" },
   });
   const filter = deliveries ? AdminField({
     name: "story-delivery-filter", label: "Delivery filter", type: "select", value: "all",
@@ -135,7 +174,7 @@ function createHistorySection({ allowed, playerRef, read }, section) {
   const next = createElement("button", {
     className: "admin-button admin-button--quiet admin-player-chronicle__next",
     attrs: { type: "button", hidden: true },
-    text: loadLabel,
+    text: copy.older,
   });
   const body = createElement("div", {
     className: "admin-player-chronicle__body",
@@ -148,6 +187,7 @@ function createHistorySection({ allowed, playerRef, read }, section) {
   let cursor = null;
   let hasLoaded = false;
   let disposed = false;
+  const renderedEntries = [];
 
   function cancel() {
     const active = inFlight;
@@ -160,8 +200,13 @@ function createHistorySection({ allowed, playerRef, read }, section) {
     cursor = null;
     hasLoaded = false;
     if (refresh) refresh.textContent = "Refresh deliveries";
-    list.replaceChildren();
+    clearEntries();
     next.hidden = true;
+  }
+
+  function clearEntries() {
+    renderedEntries.splice(0).forEach((entry) => entry.destroy?.());
+    list.replaceChildren();
   }
 
   async function load(replace = false) {
@@ -173,26 +218,24 @@ function createHistorySection({ allowed, playerRef, read }, section) {
     body.setAttribute("aria-busy", "true");
     next.setAttribute("aria-disabled", "true");
     refresh?.setAttribute("aria-disabled", "true");
-    status.textContent = deliveries ? "Loading Story deliveries…" : "Loading Story choices…";
+    status.textContent = copy.loading;
     failure.textContent = "";
     try {
-      const page = await read({ playerRef, section, filter: currentFilter, cursor: pageCursor, signal: request.signal });
+      const page = await read({ playerRef, section, filter: currentFilter, delivery, cursor: pageCursor, signal: request.signal });
       if (inFlight !== request) return;
-      const records = deliveries ? page.deliveries : page.choices;
+      const records = page[section];
       if (page.nextCursor !== null && (page.nextCursor === pageCursor || !records.length)) {
         throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
       }
-      const entries = records.map(deliveries ? storyDelivery : storyChoice);
-      if (replace) list.replaceChildren();
+      const entries = records.map(renderEntry);
+      if (replace) clearEntries();
+      renderedEntries.push(...entries);
       list.append(...entries.map(({ element }) => element));
       cursor = page.nextCursor;
       hasLoaded = true;
       if (refresh) refresh.textContent = "Refresh deliveries";
-      status.textContent = list.children.length ? "" : deliveries
-        ? currentFilter === "required"
-          ? "No deliveries are awaiting required acknowledgement."
-          : "No Story deliveries have been recorded for this player."
-        : "No Story choices have been recorded for this player.";
+      status.textContent = list.children.length ? "" : currentFilter === "required"
+        ? "No deliveries are awaiting required acknowledgement." : copy.empty;
       if (document.activeElement === next) {
         const firstAdded = entries[0]?.heading;
         if (firstAdded) {
@@ -202,27 +245,27 @@ function createHistorySection({ allowed, playerRef, read }, section) {
           toggle.focus();
         }
       }
-      next.textContent = loadLabel;
+      next.textContent = copy.older;
       next.hidden = cursor === null;
     } catch (error) {
       if (inFlight !== request) return;
       const envelope = normalizeAdminError(error);
       status.textContent = "";
-      if (deliveries && !envelope.retryable) {
-        list.replaceChildren();
+      if ((deliveries || cash) && !envelope.retryable) {
+        clearEntries();
         hasLoaded = false;
       }
       failure.textContent = replace && hasLoaded
         ? list.children.length
           ? "Delivery history could not refresh. Showing the last loaded deliveries."
           : "Delivery history could not refresh. The last read found no matching deliveries."
-        : envelope.userMessage;
+        : cash ? `Posted cash activity could not load. ${envelope.userMessage}` : envelope.userMessage;
       const nextFocused = document.activeElement === next;
       if (replace && refresh) {
         refresh.textContent = envelope.retryable ? "Retry deliveries" : "Refresh deliveries";
         next.hidden = true;
       } else {
-        next.textContent = deliveries ? "Retry deliveries" : "Retry history";
+        next.textContent = copy.retry;
         next.hidden = !envelope.retryable;
       }
       if (nextFocused) {
@@ -243,7 +286,7 @@ function createHistorySection({ allowed, playerRef, read }, section) {
     const opening = body.hidden;
     body.hidden = !opening;
     toggle.setAttribute("aria-expanded", String(opening));
-    toggle.textContent = opening ? (deliveries ? "Hide deliveries" : "Hide history") : showLabel;
+    toggle.textContent = opening ? copy.hide : copy.show;
     if (opening) {
       void load();
     } else {
@@ -261,6 +304,7 @@ function createHistorySection({ allowed, playerRef, read }, section) {
     destroy() {
       disposed = true;
       cancel();
+      clearEntries();
     },
   };
 }

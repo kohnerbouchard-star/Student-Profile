@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1725,
+    "sourceFiles": 1728,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 88,
@@ -393,7 +393,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 117,
+      "sourceFiles": 119,
       "publicBoundaryFiles": [
         "backend/src/domains/storylines/index.ts"
       ]

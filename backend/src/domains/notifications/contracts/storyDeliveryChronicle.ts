@@ -2,13 +2,12 @@ import { isRecord } from "../../../platform/supabase/edgeParsing.ts";
 import {
   decodeChronicleCursor,
   encodeChronicleCursor,
+  isChronicleDeliveryReference,
   invalidChroniclePage,
   readChronicleLimit,
   readChronicleText,
   readChronicleTime,
 } from "../../../shared/chronicleRecordValues.ts";
-
-const DELIVERY_REF = /^ndl_[0-9a-f]{32}$/u;
 
 interface StoryDeliveryChroniclePosition {
   readonly deliveredAt: string;
@@ -93,7 +92,7 @@ function readOptionalTime(value: unknown): string | null {
 
 function parsePosition(time: unknown, reference: unknown): StoryDeliveryChroniclePosition | null {
   const deliveredAt = readChronicleTime(time);
-  return deliveredAt && typeof reference === "string" && DELIVERY_REF.test(reference)
+  return deliveredAt && isChronicleDeliveryReference(reference)
     ? { deliveredAt, deliveryId: reference }
     : null;
 }

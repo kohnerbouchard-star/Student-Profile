@@ -108,15 +108,21 @@ function isStoryHistoryCursor(value) {
   return typeof value === "string" && value === value.trim() && /^[A-Za-z0-9._~-]{1,512}$/u.test(value);
 }
 
-function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", cursor } = {}) {
+function isStoryDeliveryRef(value) {
+  return typeof value === "string" && value.length === 36 && /^ndl_[0-9a-f]{32}$/u.test(value);
+}
+
+function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
   if (!readStoryHistoryRef(playerRef) || (cursor != null && !isStoryHistoryCursor(cursor))
-    || !["choices", "deliveries"].includes(section)
+    || !["choices", "deliveries", "cash"].includes(section)
+    || (section === "cash" ? !isStoryDeliveryRef(delivery) : delivery != null)
     || (filter !== "all" && (section !== "deliveries" || filter !== "required"))) {
     throw new AdminTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
   }
   const query = new URLSearchParams({ limit: "12" });
-  if (section === "deliveries") query.set("section", section);
+  if (section !== "choices") query.set("section", section);
   if (filter === "required") query.set("filter", filter);
+  if (section === "cash") query.set("delivery", delivery);
   if (cursor != null) query.set("cursor", cursor);
   return `${playersCollectionPath(gameId)}/${playerRef}/story-chronicle?${query}`;
 }
@@ -232,9 +238,9 @@ function validatePlayersRead(payload, response) {
   return payload;
 }
 
-function validatePlayerStoryChronicle(payload, response, section) {
+function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
-  const records = section === "deliveries" ? data?.deliveries : data?.choices;
+  const records = data?.[section];
   if (data?.ok !== true || !Array.isArray(records) || records.length > 12
     || records.some((record) => !isRecord(record))
     || (data.nextCursor !== null && !isStoryHistoryCursor(data.nextCursor))) {
@@ -330,6 +336,7 @@ async function settlePanel(fetchImpl, pathFactory, options) {
 }
 
 export {
+  isStoryDeliveryRef,
   readStoryHistoryRef,
   playerStoryChroniclePath,
   validatePlayerStoryChronicle,

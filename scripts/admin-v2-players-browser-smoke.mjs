@@ -120,6 +120,7 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       const scope = { gameId, playerRef, cursor: query.get("cursor") };
       if (query.has("section")) scope.section = query.get("section");
       if (query.has("filter")) scope.filter = query.get("filter");
+      if (query.has("delivery")) scope.delivery = query.get("delivery");
       return chronicle(route, scope);
     }
     if (request.method() === "GET" && upstream === PLAYERS) {
@@ -738,9 +739,115 @@ async function verifyStoryDeliveryFilterRetirement(browser, fixture) {
   checks.push("story-delivery-filter-retires-interrupted-page");
 }
 
+async function verifyPostedStoryCash(browser, fixture) {
+  const results = [];
+  const first = {
+    receiptId: `schc_${"1".repeat(32)}`, signedAmount: "99999999999999.9998",
+    currencyCode: "NRC", postedAt: "2026-08-07T05:01:02.000004Z",
+  };
+  const adjacent = {
+    receiptId: `schc_${"3".repeat(32)}`, signedAmount: "99999999999999.9999",
+    currencyCode: "NRC", postedAt: "2026-08-07T05:01:02.000003Z",
+  };
+  const older = {
+    receiptId: `schc_${"2".repeat(32)}`, signedAmount: "-0.0001",
+    currencyCode: "KRC", postedAt: "2026-08-07T05:01:02.000002Z",
+  };
+  const cashPage = (cash, nextCursor = null) => envelope({ ok: true, cash, nextCursor });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const held = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const retired = Promise.withResolvers();
+    const reads = [];
+    let otherReads = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      async chronicle(route, scope) {
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([ACKNOWLEDGED_DELIVERY, OUTSTANDING_DELIVERY]));
+        if (scope.section !== "cash") return json(route, 200, chroniclePage([CHOICE]));
+        reads.push(scope);
+        if (scope.delivery === ACKNOWLEDGED_DELIVERY.deliveryId) {
+          if (scope.cursor) return json(route, 200, cashPage([older]));
+          if (reads.length === 1) return json(route, 503, failed());
+          return json(route, 200, cashPage([first, adjacent], "older-cash"));
+        }
+        assert.equal(scope.delivery, OUTSTANDING_DELIVERY.deliveryId);
+        otherReads += 1;
+        if (otherReads > 1) return json(route, 200, cashPage([]));
+        held.resolve();
+        await release.promise;
+        try {
+          await json(route, 200, cashPage([older]));
+        } catch (error) {
+          if (!/closed|cancel|interception/i.test(error.message)) throw error;
+        } finally {
+          retired.resolve();
+        }
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history: choices } = await openStoryHistory(run);
+      await choices.getByRole("button", { name: "Show history" }).press("Enter");
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
+      await deliveries.getByRole("button", { name: "Show deliveries" }).press("Enter");
+      const cashFor = (delivery) => deliveries.getByRole("heading", { name: delivery.title, exact: true }).locator("..")
+        .getByRole("region", { name: "Posted cash activity", exact: true });
+      const posted = cashFor(ACKNOWLEDGED_DELIVERY);
+      assert.equal(reads.length, 0);
+      await posted.getByRole("button", { name: "Show posted cash activity" }).press("Enter");
+      await posted.getByRole("alert").getByText(/Posted cash activity could not load/).waitFor();
+      await posted.getByRole("button", { name: "Retry cash activity" }).press("Enter");
+      const credit = posted.getByRole("heading", { name: `+${first.signedAmount} ${first.currencyCode}`, exact: true });
+      await assertVisibleFocus(credit);
+      assert.equal(await credit.locator("..").locator("time").getAttribute("datetime"), first.postedAt);
+      await posted.getByRole("heading", { name: `+${adjacent.signedAmount} ${adjacent.currencyCode}`, exact: true }).waitFor();
+      await posted.getByText("Posted 2026-08-07 05:01:02.000003 UTC", { exact: true }).waitFor();
+      if (viewport.width === 320) await shot(page, "story-cash-adjacent-320x568");
+      await posted.getByRole("button", { name: "Load older cash entries" }).press("Enter");
+      await assertVisibleFocus(posted.getByRole("heading", { name: `${older.signedAmount} ${older.currencyCode}`, exact: true }));
+      assert.equal(await posted.getByRole("listitem").count(), 3);
+      assert.equal(await choices.getByRole("listitem").count(), 1);
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      assert.doesNotMatch(await posted.innerText(), /schc_|ndl_/u);
+      await shot(page, `story-cash-${viewport.width}x${viewport.height}`);
+
+      const unposted = cashFor(OUTSTANDING_DELIVERY);
+      await unposted.getByRole("button", { name: "Show posted cash activity" }).press("Enter");
+      await held.promise;
+      await unposted.getByText("Loading posted cash activity…", { exact: true }).waitFor();
+      const abort = page.waitForEvent("requestfailed", (request) => request.url().includes("section=cash"));
+      await deliveries.getByRole("button", { name: "Hide deliveries", exact: true }).press("Enter");
+      assert.equal((await abort).failure().errorText, "net::ERR_ABORTED");
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      await unposted.getByRole("button", { name: "Show posted cash activity" }).press("Enter");
+      await unposted.getByText("No posted cash activity was recorded for this delivery.", { exact: true }).waitFor();
+      release.resolve();
+      await retired.promise;
+      assert.equal(await unposted.getByRole("listitem").count(), 0);
+      assert.deepEqual(reads.map(({ delivery, cursor }) => [delivery, cursor]), [
+        [ACKNOWLEDGED_DELIVERY.deliveryId, null], [ACKNOWLEDGED_DELIVERY.deliveryId, null], [ACKNOWLEDGED_DELIVERY.deliveryId, "older-cash"],
+        [OUTSTANDING_DELIVERY.deliveryId, null], [OUTSTANDING_DELIVERY.deliveryId, null],
+      ]);
+      assert.ok(reads.every(({ gameId, playerRef, filter }) => gameId === GAME && playerRef === CHRONICLE_PLAYER && filter === undefined));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, cashReads: reads.length, retiredReads: 1, writes: 0 });
+    } finally {
+      release.resolve();
+      await run.context.close();
+    }
+  }
+  checks.push("story-cash-exact-scoped-paging-retry-and-retirement");
+  return results;
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -751,9 +858,10 @@ try {
   await verifyStoryHistoryIsolation(browser, fixture);
   storyDeliveries = await verifyStoryDeliveryHistory(browser, fixture);
   await verifyStoryDeliveryFilterRetirement(browser, fixture);
+  postedStoryCash = await verifyPostedStoryCash(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);
