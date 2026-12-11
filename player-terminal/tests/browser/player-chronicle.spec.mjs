@@ -90,7 +90,12 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
       const headers = await request.allHeaders();
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
-      expect(headers.cookie).toContain("econovaria_player_session=");
+      // WebKit can send HttpOnly cookies without exposing them to interception.
+      const sessionCookie = (await page.context().cookies(url.href)).find((cookie) => cookie.name === "econovaria_player_session");
+      expect(sessionCookie).toMatchObject({ value: fixtureCookie, httpOnly: true, sameSite: "Strict" });
+      if (page.context().browser()?.browserType().name() !== "webkit") {
+        expect(headers.cookie).toContain("econovaria_player_session=");
+      }
       const cursor = url.searchParams.get("cursor");
       expect([...url.searchParams.keys()]).toEqual(cursor ? ["cursor"] : []);
       observed.history.push(cursor);

@@ -69,6 +69,8 @@ export function installChroniclePagination({ mount, terminal, config }) {
     const model = state?.data?.storyChronicle;
     if (!button || pending || !model?.nextCursor || !currentView(state, { model })) return;
     api.setSession(config);
+    // WebKit can activate a button by pointer without moving focus to it.
+    button.focus({ preventScroll: true });
     const read = {
       model, button, startedFocused: ownerDocument.activeElement === button, focusMoved: false,
       controller: new AbortController(), ticket: freshness?.capture(["storyChronicle"]),
