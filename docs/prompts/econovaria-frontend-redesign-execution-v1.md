@@ -16,7 +16,7 @@ Do not replace the global roadmap, regenerate the redesign plan from scratch eac
 
 ## Begin and resume
 
-1. Read applicable `AGENTS.md`, `CONTRIBUTING.md`, the current global roadmap, the master’s current checkpoint, progress ledger affected task cards, the [UI text audit](../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) and this execution prompt. Read the current release handoff when release work is relevant.
+1. Read applicable `AGENTS.md`, `CONTRIBUTING.md`, the current global roadmap, the master’s current checkpoint, progress ledger, affected task cards, the [UI text audit](../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) and this execution prompt. Read the current release handoff when release work is relevant.
 2. Inspect the working tree before changing branches. Fetch current main, inspect related branches/open PRs, and verify old findings against current source. Reuse the branch/PR that already owns a capability. Do not discard other work or create a replacement owner.
 3. Reconcile the current planning documents before implementation. Inspect [#1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132) and its registration branch. Use canonical main documents if it has merged. Otherwise incorporate the relevant master, execution and text-audit changes while preserving the current branch, 82 task IDs, dependencies, progress and evidence.
 4. On first adoption, execute FRD-000: register/link this redesign in Scope Intake and retain its stable FRD task IDs. The owner explicitly requested visual redesign and explicitly included Admin and Player. Existing rules to preserve the previous appearance do not prohibit this requested redesign; existing security, economic authority and release rules still apply.
