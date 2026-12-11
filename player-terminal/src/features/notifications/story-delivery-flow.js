@@ -1,6 +1,8 @@
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 
+export const STORY_DELIVERY_RESPONSE_RECORDED = "econovaria:player-story-delivery-response-recorded";
+
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
 const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
 const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
@@ -251,6 +253,10 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     openQueuedBriefing();
   }
 
+  function notifyRecordedResponse() {
+    runtime.dispatchEvent?.(new runtime.CustomEvent(STORY_DELIVERY_RESPONSE_RECORDED));
+  }
+
   async function reconcileConflict() {
     pendingDismissal = false;
     queue = [];
@@ -294,6 +300,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     }
     const message = resolved === "acknowledged" ? "This briefing was acknowledged." : "This briefing was dismissed.";
     removeCurrentAndContinue(message);
+    notifyRecordedResponse();
   }
 
   async function updateState(action, { keepOpen = false } = {}) {
@@ -351,6 +358,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       return;
     }
     removeCurrentAndContinue();
+    if (action !== "seen") notifyRecordedResponse();
   }
 
   function handleClick(event) {

@@ -364,7 +364,7 @@ export function createPlayersController({
       onUpdateCredentials: updateCredentials,
       storyChronicleAllowed: hasPermission("players.manage") && hasPermission("contracts.manage"),
       readStoryChronicle: typeof api.readPlayerStoryChronicle === "function"
-        ? ({ playerRef, cursor, signal }) => api.readPlayerStoryChronicle({ gameId: selectedGameId, playerRef, cursor, signal })
+        ? (input) => api.readPlayerStoryChronicle({ ...input, gameId: selectedGameId })
         : undefined,
     });
     return currentView;

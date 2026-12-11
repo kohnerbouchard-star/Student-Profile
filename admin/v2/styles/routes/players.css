@@ -181,6 +181,27 @@
   white-space: pre-wrap;
 }
 
+.admin-player-chronicle__pending {
+  color: var(--admin-color-orange);
+}
+
+.admin-player-chronicle__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--admin-space-3);
+  margin-block-end: var(--admin-space-3);
+}
+
+.admin-player-chronicle__controls .admin-field {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+}
+
+.admin-player-chronicle__controls ~ .admin-player-chronicle__error:not(:empty) {
+  margin-block-end: var(--admin-space-3);
+}
+
 .admin-player-chronicle :is(h3, h4) {
   scroll-margin-block-start: var(--admin-space-4);
 }

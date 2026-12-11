@@ -14,6 +14,11 @@ const SELECTED = "shared_oversight";
 const CONTRACT = "contract.meridian.fixture.v1";
 const PATH = "/players/me/story-chronicle";
 const EXPLANATION = "The coalition should share oversight across institutions.";
+const DELIVERY = `ndl_${"a".repeat(32)}`;
+const OLDER_DELIVERY = `ndl_${"b".repeat(32)}`;
+const OLDER_TIME = "2026-12-10T02:03:04.000006Z";
+const ACKNOWLEDGED = "2026-12-10T02:03:04.000008Z";
+const DISMISSED = "2026-12-10T02:03:04.000009Z";
 const OPTION = {
   optionKey: SELECTED, label: "Share oversight", detail: "Bring multiple institutions in.",
   characterReaction: "The council will consider this recommendation.", rationalePrompt: "Why this option?",
@@ -34,13 +39,22 @@ function row(key = FIRST, decidedAt = TIME) {
   };
 }
 
-function fixture() {
+function fixture({ deliveriesUnavailable = false } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
   const service = {
     async rpc(name: string, args: Record<string, unknown>) {
       operations.push({ name, args });
       if (args.p_player_id !== PLAYER) return { data: [], error: null };
+      if (name === "read_story_delivery_chronicle_v1") {
+        if (deliveriesUnavailable) return { data: null, error: { code: "PGRST202" } };
+        const terminal = { delivery_ref: DELIVERY, title: "Council briefing", summary: `Recorded briefing ${OTHER}`,
+          delivered_at: TIME, seen_at: TIME, acknowledged_at: ACKNOWLEDGED, dismissed_at: DISMISSED,
+          requires_acknowledgement: true, awaiting_acknowledgement: false, storyline_event_id: OTHER };
+        const pending = { ...terminal, title: "Earlier briefing", delivery_ref: OLDER_DELIVERY, delivered_at: OLDER_TIME,
+          acknowledged_at: null, dismissed_at: null, awaiting_acknowledgement: true };
+        return { data: args.p_required_only || args.p_before_delivered_at ? [pending] : [terminal, pending], error: null };
+      }
       const second = { ...row(SECOND, "2026-12-10T02:03:04.000006Z"), reviewed_presentation: null,
         progress_status: "completed", reward_issued_at: TIME, review_feedback: null };
       return { data: args.p_before_decided_at ? [second] : [row(), second], error: null };
@@ -123,4 +137,49 @@ Deno.test("Story Chronicle denies invalid sessions and scope and validates repea
   equal(readPlayerStoryChronicleRoute("/functions/v1/classroom-api" + PATH), { kind: "list" });
   equal(readPlayerStoryChronicleRoute("/spoof" + PATH), null);
   equal(readPlayerStoryChronicleRoute(PATH + "/extra"), null);
+});
+
+Deno.test("Story delivery pages preserve independent terminal timestamps and scoped precise cursors", async () => {
+  const { dependencies, operations } = fixture();
+  const response = await read(dependencies, "first-session", "?section=deliveries&limit=1");
+  equal(response.status, 200);
+  const first = await response.json();
+  equal(first.deliveries[0], { deliveryId: DELIVERY, deliveredAt: TIME, title: "Council briefing",
+    summary: "Recorded briefing [reference omitted]", seenAt: TIME, acknowledgedAt: ACKNOWLEDGED,
+    dismissedAt: DISMISSED, requiresAcknowledgement: true, awaitingAcknowledgement: false });
+  match(first.nextCursor, /^[a-zA-Z0-9_-]+$/u);
+  ok(!JSON.stringify(first).includes(OTHER));
+
+  const next = await read(dependencies, "separate-session", `?section=deliveries&limit=1&cursor=${first.nextCursor}`);
+  equal(next.status, 200);
+  const second = await next.json();
+  equal(second.deliveries[0].deliveredAt, OLDER_TIME);
+  equal(second.deliveries[0].awaitingAcknowledgement, true);
+  equal(second.nextCursor, null);
+  equal(operations[1], { name: "read_story_delivery_chronicle_v1", args: {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2, p_before_delivered_at: TIME,
+    p_before_delivery_ref: DELIVERY, p_required_only: false,
+  } });
+
+  equal((await (await read(dependencies, "other", `?section=deliveries&cursor=${first.nextCursor}`)).json()).deliveries, []);
+  equal(operations[2].args.p_player_id, OTHER);
+  const required = await read(dependencies, "first-session", "?section=deliveries&filter=required");
+  equal((await required.json()).deliveries.map((entry: { deliveryId: string }) => entry.deliveryId), [OLDER_DELIVERY]);
+  equal(operations[3].args.p_required_only, true);
+
+  for (const query of [
+    `?section=deliveries&filter=required&cursor=${first.nextCursor}`, `?cursor=${first.nextCursor}`,
+    "?section=deliveries&section=deliveries", "?section=deliveries&filter=unread", "?filter=required",
+  ]) equal((await read(dependencies, "first-session", query)).status, 400);
+  equal(operations.length, 4);
+});
+
+Deno.test("Delivery history migration can be unavailable independently of saved Story choices", async () => {
+  const { dependencies } = fixture({ deliveriesUnavailable: true });
+  const deliveries = await read(dependencies, "first-session", "?section=deliveries");
+  equal(deliveries.status, 503);
+  equal((await deliveries.json()).error.code, "story_delivery_history_unavailable");
+  const choices = await read(dependencies, "first-session");
+  equal(choices.status, 200);
+  equal((await choices.json()).choices[0].contractKey, CONTRACT);
 });

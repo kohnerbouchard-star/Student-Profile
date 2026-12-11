@@ -36,6 +36,7 @@ globalThis.CustomEvent = FakeCustomEvent;
 const {
   installStoryDeliveryFlow,
   normalizeStoryDeliveryList,
+  STORY_DELIVERY_RESPONSE_RECORDED,
 } = await import("../src/features/notifications/story-delivery-flow.js");
 
 const exactManifest = validateStudentProfileCapabilityManifest({
@@ -173,6 +174,8 @@ mount.main = new FakeElement();
 mount.main.id = "player-main-content";
 const terminal = terminalHarness();
 const runtime = runtimeHarness(mount.main);
+let confirmedResponses = 0;
+runtime.addEventListener(STORY_DELIVERY_RESPONSE_RECORDED, () => { confirmedResponses++; });
 const writes = [];
 const api = {
   setSession() {},
@@ -208,6 +211,7 @@ const config = {
 };
 const controller = installStoryDeliveryFlow({ mount, terminal, config, api, runtime });
 await waitFor(() => writes.some((entry) => entry.action === "seen" && entry.deliveryId === DELIVERY_A), "required delivery was not marked seen");
+assert.equal(confirmedResponses, 0);
 assert.equal(terminal.state.modal.delivery.deliveryId, DELIVERY_A);
 assert.equal(terminal.opens[0].opener, mount.main);
 
@@ -221,6 +225,7 @@ mount.button = { dataset: { playerStoryAction: "acknowledged" } };
 mount.dispatchEvent(new Event("click"));
 await waitFor(() => writes.some((entry) => entry.action === "acknowledged" && entry.deliveryId === DELIVERY_A), "required delivery was not acknowledged");
 await waitFor(() => writes.some((entry) => entry.action === "seen" && entry.deliveryId === DELIVERY_B), "optional delivery was not marked seen");
+assert.equal(confirmedResponses, 1);
 assert.equal(terminal.state.modal.delivery.deliveryId, DELIVERY_B);
 
 mount.dispatchEvent(new FakeCustomEvent("econovaria:player-story-close-request", {
@@ -228,6 +233,7 @@ mount.dispatchEvent(new FakeCustomEvent("econovaria:player-story-close-request",
 }));
 await waitFor(() => writes.some((entry) => entry.action === "dismissed" && entry.deliveryId === DELIVERY_B), "optional delivery was not dismissed");
 await waitFor(() => terminal.state.modal === null, "story modal did not close after committed dismissal");
+assert.equal(confirmedResponses, 2);
 controller.destroy();
 
 const invalidMount = new FakeElement();
@@ -255,6 +261,8 @@ pendingMount.main = new FakeElement();
 const pendingTerminal = terminalHarness();
 const pendingRuntime = runtimeHarness(pendingMount.main);
 let pendingReads = 0;
+let reconciledResponses = 0;
+pendingRuntime.addEventListener(STORY_DELIVERY_RESPONSE_RECORDED, () => { reconciledResponses++; });
 const pendingWrites = [];
 const pendingController = installStoryDeliveryFlow({
   mount: pendingMount,
@@ -270,7 +278,8 @@ const pendingController = installStoryDeliveryFlow({
         ...item({ deliveryId: DELIVERY_A, notificationId: NOTIFICATION_A, required: true }), seenAt: NOW,
       }] };
       if (pendingReads === 2) return { items: [] };
-      throw Object.assign(new Error("not available"), { status: 503 });
+      if (pendingReads === 3) throw Object.assign(new Error("not available"), { status: 503 });
+      return { items: [{ ...item({ deliveryId: DELIVERY_A, notificationId: NOTIFICATION_A, required: true }), acknowledgedAt: NOW }] };
     },
     async execute(_key, { action }) {
       pendingWrites.push(action);
@@ -294,6 +303,11 @@ pendingMount.dispatchEvent(new Event("click"));
 await waitFor(() => pendingReads === 3 && statusReady(), "failed recovery read did not return to read-only status check");
 assert.deepEqual(pendingWrites, ["acknowledged"]);
 assert.equal(pendingTerminal.state.modal.delivery.deliveryId, DELIVERY_A);
+assert.equal(reconciledResponses, 0);
+pendingMount.dispatchEvent(new Event("click"));
+await waitFor(() => pendingTerminal.state.modal === null, "reconciled acknowledgement did not close Story");
+assert.equal(reconciledResponses, 1);
+assert.deepEqual(pendingWrites, ["acknowledged"]);
 pendingController.destroy();
 
 const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/features/notifications/story-delivery-flow.js", import.meta.url), "utf8"));

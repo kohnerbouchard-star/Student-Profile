@@ -4,12 +4,13 @@ import { readStoredStoryPresentation, STORY_OPTION_KEY } from "../contracts/stor
 
 const CONTRACT_KEY = /^[a-z0-9][a-z0-9._-]{1,127}$/u;
 const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/iu;
+const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/u;
 const CURSOR = /^[A-Za-z0-9_-]{1,175}$/u;
-const DECISION_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
+const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
 
 function invalidChroniclePage() {
-  return new ApiRequestError("The saved Story decisions could not be read safely.", {
+  return new ApiRequestError("The Story history could not be read safely.", {
     code: "INVALID_RESPONSE", endpointKey: "storyChronicle",
   });
 }
@@ -19,6 +20,10 @@ function publicText(value) {
   return value.trim() || null;
 }
 
+function exactInstant(value) {
+  return typeof value === "string" && EXACT_INSTANT.test(value) && Number.isFinite(parsePlayerInstant(value));
+}
+
 function normalizedChoice(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalidChroniclePage();
   const { decisionKey, contractKey, optionKey, version, decidedAt, reviewState, trustAdjustmentRecorded } = raw;
@@ -26,7 +31,7 @@ function normalizedChoice(raw) {
     typeof contractKey !== "string" || !CONTRACT_KEY.test(contractKey) || INTERNAL_ID.test(contractKey) ||
     typeof optionKey !== "string" || !STORY_OPTION_KEY.test(optionKey) ||
     !Number.isSafeInteger(version) || version < 1 ||
-    typeof decidedAt !== "string" || !DECISION_INSTANT.test(decidedAt) || !Number.isFinite(parsePlayerInstant(decidedAt)) ||
+    !exactInstant(decidedAt) ||
     !REVIEW_STATES.has(reviewState) || typeof trustAdjustmentRecorded !== "boolean") {
     throw invalidChroniclePage();
   }
@@ -41,26 +46,55 @@ function normalizedChoice(raw) {
   };
 }
 
+function normalizedDelivery(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalidChroniclePage();
+  const { deliveryId, deliveredAt, seenAt, acknowledgedAt, dismissedAt, requiresAcknowledgement, awaitingAcknowledgement } = raw;
+  const title = publicText(raw.title);
+  if (typeof deliveryId !== "string" || !DELIVERY_ID.test(deliveryId) || !title || !exactInstant(deliveredAt) ||
+    ![seenAt, acknowledgedAt, dismissedAt].every((value) => value === null || exactInstant(value)) ||
+    typeof requiresAcknowledgement !== "boolean" || typeof awaitingAcknowledgement !== "boolean" ||
+    (awaitingAcknowledgement && (!requiresAcknowledgement || acknowledgedAt !== null || dismissedAt !== null))) {
+    throw invalidChroniclePage();
+  }
+  return {
+    deliveryId, title, summary: publicText(raw.summary), deliveredAt, seenAt, acknowledgedAt, dismissedAt,
+    requiresAcknowledgement, awaitingAcknowledgement,
+  };
+}
+
 function choiceIdentity(choice) {
   return `${choice.decisionKey}:${choice.version}`;
 }
 
-export function normalizeChroniclePage(raw) {
-  if (raw?.ok !== true || !Array.isArray(raw.choices) || raw.choices.length > 50 ||
-    (raw.nextCursor !== null && (typeof raw.nextCursor !== "string" || !CURSOR.test(raw.nextCursor) || !raw.choices.length))) {
+export function normalizeChroniclePage(raw, { section, filter } = {}) {
+  const isDelivery = section === "deliveries";
+  const key = isDelivery ? "deliveries" : "choices";
+  const rows = raw?.[key];
+  if (raw?.ok !== true || !Array.isArray(rows) || rows.length > 50 ||
+    (raw.nextCursor !== null && (typeof raw.nextCursor !== "string" || !CURSOR.test(raw.nextCursor) || !rows.length))) {
     throw invalidChroniclePage();
   }
-  const choices = raw.choices.map(normalizedChoice);
-  if (new Set(choices.map(choiceIdentity)).size !== choices.length) throw invalidChroniclePage();
-  return { choices, nextCursor: raw.nextCursor };
+  const items = rows.map(isDelivery ? normalizedDelivery : normalizedChoice);
+  if (new Set(items.map(isDelivery ? ({ deliveryId }) => deliveryId : choiceIdentity)).size !== items.length ||
+    (isDelivery && filter === "required" && items.some((item) => !item.awaitingAcknowledgement))) throw invalidChroniclePage();
+  return { [key]: items, nextCursor: raw.nextCursor };
 }
 
 export function appendChroniclePage(current, page) {
   const requested = current.nextCursor;
   const consumedCursors = [...(current.consumedCursors || []), requested];
   if (page.nextCursor && consumedCursors.includes(page.nextCursor)) throw invalidChroniclePage();
-  const seen = new Set(current.choices.map(choiceIdentity));
-  const added = page.choices.filter((choice) => !seen.has(choiceIdentity(choice)));
+  const key = current.deliveries ? "deliveries" : "choices";
+  const identify = key === "deliveries" ? ({ deliveryId }) => deliveryId : choiceIdentity;
+  if (!Array.isArray(page[key])) throw invalidChroniclePage();
+  const seen = new Set(current[key].map(identify));
+  const added = page[key].filter((item) => !seen.has(identify(item)));
   if (page.nextCursor && !added.length) throw invalidChroniclePage();
-  return { choices: [...current.choices, ...added], nextCursor: page.nextCursor, consumedCursors };
+  return { [key]: [...current[key], ...added], nextCursor: page.nextCursor, consumedCursors };
+}
+
+export const INITIAL_CHRONICLE_VIEW = Object.freeze({ section: "choices", filter: "all", lanes: Object.freeze({}) });
+
+export function chronicleLaneKey({ section, filter }) {
+  return section === "deliveries" ? filter : "choices";
 }

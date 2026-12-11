@@ -20,6 +20,13 @@ const choice = {
   trustAdjustmentRecorded: true,
 };
 const page = (choices, nextCursor = null) => normalizeApiResponse("storyChronicle", { ok: true, choices, nextCursor });
+const delivery = {
+  deliveryId: `ndl_${"a".repeat(32)}`, title: "Harbour briefing", summary: "Storm preparations were announced.",
+  deliveredAt: instant, seenAt: "2026-12-11T00:25:34.123457Z", acknowledgedAt: null,
+  dismissedAt: null, requiresAcknowledgement: true, awaitingAcknowledgement: true,
+};
+const deliveryPage = (deliveries, nextCursor = null, filter) => normalizeApiResponse("storyChronicle",
+  { ok: true, deliveries, nextCursor }, { intent: { section: "deliveries", filter } });
 
 test("Chronicle transport sends only cursor and limit", () => {
   const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
@@ -49,4 +56,26 @@ test("Chronicle page continuation retains different versions and rejects cycles"
   assert.throws(() => appendChroniclePage(merged, page([choice], "pageB")), { code: "INVALID_RESPONSE" });
   assert.throws(() => page([choice, choice]), { code: "INVALID_RESPONSE" });
   assert.throws(() => page([], "pageC"), { code: "INVALID_RESPONSE" });
+});
+
+test("Chronicle delivery intent keeps view and filter with its independent cursor", () => {
+  const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
+    payload: { section: "deliveries", filter: "required", cursor: "delivery_page", playerId: "ignored" },
+  });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, "/players/me/story-chronicle?section=deliveries&filter=required&cursor=delivery_page");
+  assert.equal(route.payload, undefined);
+  assert.throws(() => normalizeApiResponse("storyChronicle", { ok: true, deliveries: [delivery], nextCursor: null }), { code: "INVALID_RESPONSE" });
+  const pending = deliveryPage([delivery], "older_deliveries", "required");
+  assert.throws(() => appendChroniclePage(pending, page([choice])), { code: "INVALID_RESPONSE" });
+  assert.deepEqual(appendChroniclePage(pending, deliveryPage([])), { deliveries: [delivery], nextCursor: null, consumedCursors: ["older_deliveries"] });
+});
+
+test("Delivery history preserves exact receipt timestamps and rejects unconfirmed required acknowledgements", () => {
+  const received = { ...delivery, awaitingAcknowledgement: false,
+    acknowledgedAt: "2026-12-11T00:25:34.123458Z", dismissedAt: "2026-12-11T00:25:34.123459Z" };
+  assert.deepEqual(deliveryPage([{ ...received, linkedEffect: "unprojected" }]).deliveries, [received]);
+  assert.throws(() => deliveryPage([received], null, "required"), { code: "INVALID_RESPONSE" });
+  assert.throws(() => deliveryPage([{ ...received, awaitingAcknowledgement: true }]), { code: "INVALID_RESPONSE" });
+  assert.throws(() => deliveryPage([{ ...delivery, seenAt: "2026-12-11T00:25:34.123Z" }]), { code: "INVALID_RESPONSE" });
 });

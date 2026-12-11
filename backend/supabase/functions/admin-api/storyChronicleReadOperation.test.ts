@@ -24,6 +24,11 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_delivery_chronicle_v1") return Promise.resolve({ data: [{
+        delivery_ref: `ndl_${"a".repeat(32)}`, title: "Council briefing", summary: "The council opened a briefing.",
+        delivered_at: TIME, seen_at: TIME, acknowledged_at: null, dismissed_at: null,
+        requires_acknowledgement: true, awaiting_acknowledgement: true, internal_player: PLAYER,
+      }], error: null });
       const data = name === "resolve_story_chronicle_player_v1" ? player : [{
         decision_key: "meridian_priority", contract_key: "contract.meridian.fixture.v1", option_key: "shared_oversight",
         decided_at: TIME, version: 1, rationale: "The coalition should share oversight across institutions.",
@@ -75,4 +80,29 @@ Deno.test("Staff Story history stops unauthorized class, role, target or method 
   equal(calls, []);
   equal((await handleStaffStoryChronicle(request, service, admin(), GAME, ref)).status, 404);
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }]]);
+});
+
+Deno.test("Staff delivery selection applies the same class and permissions before reading outstanding acknowledgements", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=deliveries&filter=required&limit=1`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  const foreign = fixture(null);
+  equal((await handleStaffStoryChronicle(request, foreign.service, admin(), GAME, ref)).status, 404);
+  equal(foreign.calls.map(([name]) => name), ["resolve_story_chronicle_player_v1"]);
+  equal(calls, []);
+
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  const { data } = await response?.json();
+  equal(data.deliveries[0].awaitingAcknowledgement, true);
+  equal(data.deliveries[0].seenAt, TIME);
+  ok(!JSON.stringify(data).includes(PLAYER));
+  equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_delivery_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_limit: 2,
+      p_before_delivered_at: null, p_before_delivery_ref: null, p_required_only: true }]]);
 });

@@ -82,6 +82,26 @@ test("Story choice history uses an opaque player reference and a read-only page"
   await assert.rejects(malformed.readPlayerStoryChronicle({ gameId: GAME_ID, playerRef }), { code: "INVALID_RESPONSE" });
 });
 
+test("Story delivery history selects its own read projection, filter and cursor", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const deliveries = { ok: true, deliveries: [], nextCursor: null };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([`${options.method} ${url}`, options.body]);
+      return jsonResponse({ data: deliveries });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "deliveries" };
+  assert.deepEqual(await api.readPlayerStoryChronicle(scope), deliveries);
+  await api.readPlayerStoryChronicle({ ...scope, filter: "required", cursor: "delivery_page-2" });
+  const base = `GET /api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=deliveries`;
+  assert.deepEqual(calls, [[base, undefined], [`${base}&filter=required&cursor=delivery_page-2`, undefined]]);
+  await assert.rejects(api.readPlayerStoryChronicle({ ...scope, section: "choices", filter: "required" }), { code: "INVALID_REQUEST" });
+  await assert.rejects(api.readPlayerStoryChronicle({ ...scope, filter: "read" }), { code: "INVALID_REQUEST" });
+  await assert.rejects(api.readPlayerStoryChronicle({ ...scope, section: "choices" }), { code: "INVALID_RESPONSE" });
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

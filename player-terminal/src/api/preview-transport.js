@@ -132,7 +132,9 @@ export class PreviewTransport {
     await delay(method === "GET" ? 80 : 180);
 
     if (method === "GET") {
-      if (endpointKey === "storyChronicle") return { ok: true, choices: [], nextCursor: null };
+      if (endpointKey === "storyChronicle") return payload?.section === "deliveries"
+        ? { ok: true, deliveries: [], nextCursor: null }
+        : { ok: true, choices: [], nextCursor: null };
       if (endpointKey === "bankingFxHistory") {
         return clone(previewData.bankingFx.history);
       }

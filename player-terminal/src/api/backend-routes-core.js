@@ -420,7 +420,9 @@ const ROUTE_BUILDERS = Object.freeze({
   storyDeliveries: () => ({ method: "GET", path: "/players/me/story-deliveries" }),
   storyChronicle: ({ payload = {} }) => ({
     method: "GET",
-    path: queryPath("/players/me/story-chronicle", { limit: payload.limit, cursor: payload.cursor }),
+    path: queryPath("/players/me/story-chronicle", {
+      section: payload.section, filter: payload.filter, limit: payload.limit, cursor: payload.cursor,
+    }),
   }),
   storyDeliveryState: ({ params = {}, payload = {} }) => ({
     method: "POST",

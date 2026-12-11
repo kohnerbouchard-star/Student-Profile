@@ -149,12 +149,12 @@ export function createAdminApiClient({
     return true;
   }
 
-  function readPlayerStoryChronicle({ gameId, playerRef, cursor, signal } = {}) {
+  function readPlayerStoryChronicle({ gameId, playerRef, section, filter, cursor, signal } = {}) {
     try {
-      return requestAdminJson(fetchImpl, playerStoryChroniclePath(gameId, playerRef, cursor), {
+      return requestAdminJson(fetchImpl, playerStoryChroniclePath(gameId, playerRef, { section, filter, cursor }), {
         signal,
         timeoutMs: normalizeTimeout(timeoutMs),
-        validate: validatePlayerStoryChronicle,
+        validate: (payload, response) => validatePlayerStoryChronicle(payload, response, section),
       });
     } catch (error) {
       return asSafeRejection(error);

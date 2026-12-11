@@ -91,11 +91,20 @@ function page(route, body) {
   </section>`;
 }
 
+function chronicleCards(label) {
+  return `<div class="player-terminal-chronicle-records">
+    ${panel("player-terminal-chronicle-record", label, lines(3))}
+    ${panel("player-terminal-chronicle-record", label, lines(3))}
+  </div>`;
+}
+
+export function renderChronicleHistorySkeleton(section) {
+  const label = section === "deliveries" ? "Story delivery" : "Saved Story decision";
+  return `<div data-skeleton-route="chronicle" role="status" aria-label="Loading ${label.toLowerCase()} history">${chronicleCards(label)}</div>`;
+}
+
 function chronicleSkeleton() {
-  return page("chronicle", `<div class="player-terminal-chronicle-records">
-    ${panel("player-terminal-chronicle-record", "Saved Story decision", lines(3))}
-    ${panel("player-terminal-chronicle-record", "Older Story decision", lines(3))}
-  </div>`);
+  return page("chronicle", chronicleCards("Saved Story decision"));
 }
 
 function dashboardSkeleton() {

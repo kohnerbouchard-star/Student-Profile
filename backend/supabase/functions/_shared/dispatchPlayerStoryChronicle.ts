@@ -1,6 +1,5 @@
-import { readPlayerStoryChronicleRoute, readStoryChronicleQuery } from "../../../src/domains/storylines/contracts/storyChronicle.ts";
+import { readPlayerStoryChronicleRoute } from "../../../src/domains/storylines/contracts/storyChronicle.ts";
 import {
-  listStoryChronicle,
   type StoryChronicleClient,
   storyChronicleUnavailable,
 } from "../../../src/domains/storylines/infrastructure/supabaseStoryChronicle.ts";
@@ -8,6 +7,7 @@ import { EdgeActivationError, jsonError, jsonResponse } from "../../../src/platf
 import { dispatchRateLimitedReviewedPlayerRequest } from "../../../src/security/playerRateLimitDispatch.ts";
 import type { PlayerRateLimitDispatchDependencies } from "../../../src/security/playerRateLimitDispatch.ts";
 import { readSupabaseEnv } from "../../../src/platform/supabase/edgeStaffSession.ts";
+import { readStoryChronicleSection, readStoryChronicleSelection } from "./storyChronicleRead.ts";
 
 export function dispatchPlayerStoryChronicle(
   request: Request,
@@ -31,11 +31,11 @@ export function dispatchPlayerStoryChronicle(
       });
     }
     try {
-      const query = readStoryChronicleQuery(new URL(request.url).searchParams);
+      const selection = readStoryChronicleSelection(new URL(request.url));
       const environment = (dependencies.readEnvironment ?? readSupabaseEnv)();
       if (!environment.ok) throw storyChronicleUnavailable();
       const client = dependencies.createServiceClient(environment.value) as unknown as StoryChronicleClient;
-      const page = await listStoryChronicle(client, { gameId: scope.gameId, playerId: scope.playerUuid }, query);
+      const page = await readStoryChronicleSection(client, { gameId: scope.gameId, playerId: scope.playerUuid }, selection);
       return jsonResponse(200, page);
     } catch (error) {
       const failure = error instanceof EdgeActivationError ? error : storyChronicleUnavailable();

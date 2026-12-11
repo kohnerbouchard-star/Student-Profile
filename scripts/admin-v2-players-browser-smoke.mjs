@@ -117,7 +117,10 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       assert.equal(headers["x-econovaria-device-id"], DEVICE);
       assert.equal(headers["idempotency-key"], undefined);
       assert.equal(query.get("limit"), "12");
-      return chronicle(route, { gameId, playerRef, cursor: query.get("cursor") });
+      const scope = { gameId, playerRef, cursor: query.get("cursor") };
+      if (query.has("section")) scope.section = query.get("section");
+      if (query.has("filter")) scope.filter = query.get("filter");
+      return chronicle(route, scope);
     }
     if (request.method() === "GET" && upstream === PLAYERS) {
       reads += 1;
@@ -426,6 +429,29 @@ const CHOICE = {
   trustAdjustmentRecorded: true,
 };
 const chroniclePage = (choices, nextCursor = null) => envelope({ ok: true, choices, nextCursor });
+const deliveryPage = (deliveries, nextCursor = null) => envelope({ ok: true, deliveries, nextCursor });
+const ACKNOWLEDGED_DELIVERY = {
+  deliveryId: `ndl_${"a".repeat(32)}`,
+  title: "Opening classroom briefing",
+  summary: "Review the class schedule. 새 수업 일정을 확인하세요.",
+  deliveredAt: "2026-08-07T05:01:02.000002Z",
+  seenAt: "2026-08-07T05:01:02.000003Z",
+  acknowledgedAt: "2026-08-07T05:01:02.000004Z",
+  dismissedAt: "2026-08-07T05:01:02.000005Z",
+  requiresAcknowledgement: true,
+  awaitingAcknowledgement: false,
+};
+const OUTSTANDING_DELIVERY = {
+  deliveryId: `ndl_${"b".repeat(32)}`,
+  title: "An older classroom briefing",
+  summary: "공급 변화와 공동체의 대응을 비교합니다. ".repeat(8) + "InternationalClassroomDelivery".repeat(5),
+  deliveredAt: "2026-08-07T05:01:02.000001Z",
+  seenAt: null,
+  acknowledgedAt: null,
+  dismissedAt: null,
+  requiresAcknowledgement: true,
+  awaitingAcknowledgement: true,
+};
 
 async function openStoryHistory(run, index = 0) {
   const opener = run.page.getByRole("button", { name: "View", exact: true }).nth(index);
@@ -576,9 +602,145 @@ async function verifyStoryHistoryIsolation(browser, fixture) {
   }
 }
 
+async function verifyStoryDeliveryHistory(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const pages = [];
+    let firstPageReads = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        pages.push(scope);
+        if (scope.section !== "deliveries") return json(route, 200, chroniclePage([CHOICE]));
+        if (scope.filter === "required") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY]));
+        if (scope.cursor === "older-delivery") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY]));
+        firstPageReads += 1;
+        if (firstPageReads === 2) return json(route, 503, failed());
+        return json(route, 200, deliveryPage([ACKNOWLEDGED_DELIVERY], "older-delivery"));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history: choices } = await openStoryHistory(run);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
+      assert.equal(pages.length, 0);
+      await choices.getByRole("button", { name: "Show history" }).press("Enter");
+      await choices.getByRole("heading", { name: CHOICE.presentation.sceneTitle }).waitFor();
+      await deliveries.getByRole("button", { name: "Show deliveries" }).press("Enter");
+      const entry = deliveries.getByRole("listitem").first();
+      await entry.getByRole("heading", { name: ACKNOWLEDGED_DELIVERY.title }).waitFor();
+      for (const [label, instant] of [
+        ["Delivered", ACKNOWLEDGED_DELIVERY.deliveredAt], ["Seen", ACKNOWLEDGED_DELIVERY.seenAt],
+        ["Acknowledged", ACKNOWLEDGED_DELIVERY.acknowledgedAt], ["Dismissed", ACKNOWLEDGED_DELIVERY.dismissedAt],
+      ]) {
+        const timestamp = entry.getByText(label + " " + instant.slice(0, 10) + " " + instant.slice(11, -1) + " UTC", { exact: true });
+        await timestamp.waitFor();
+        assert.equal(await timestamp.locator("time").getAttribute("datetime"), instant);
+      }
+      assert.doesNotMatch(await entry.innerText(), /Awaiting acknowledgement|Acknowledgement was required/u);
+      if (viewport.width === 320) {
+        await entry.evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await shot(page, "story-delivery-states-320x568");
+      }
+      await deliveries.getByRole("button", { name: "Load older deliveries" }).press("Enter");
+      const older = deliveries.getByRole("heading", { name: OUTSTANDING_DELIVERY.title, exact: true });
+      await assertVisibleFocus(older);
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      assert.equal(await deliveries.getByRole("listitem").count(), 2);
+
+      await deliveries.getByRole("button", { name: "Refresh deliveries" }).press("Enter");
+      await deliveries.getByText("Delivery history could not refresh. Showing the last loaded deliveries.", { exact: true }).waitFor();
+      assert.equal(await deliveries.getByRole("listitem").count(), 2);
+      assert.equal(await choices.getByRole("listitem").count(), 1);
+      await assertVisibleFocus(deliveries.getByRole("button", { name: "Retry deliveries" }));
+      await page.keyboard.press("Enter");
+      await deliveries.getByRole("button", { name: "Load older deliveries" }).waitFor();
+      assert.equal(await deliveries.getByRole("listitem").count(), 1);
+      const filter = deliveries.getByRole("combobox", { name: "Delivery filter", exact: true });
+      await filter.selectOption("required");
+      await older.waitFor();
+      assert.equal(await deliveries.getByRole("listitem").count(), 1);
+      assert.equal(await deliveries.getByRole("heading", { name: ACKNOWLEDGED_DELIVERY.title }).count(), 0);
+      assert.equal(await choices.getByRole("listitem").count(), 1);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), true);
+      assert.doesNotMatch(await deliveries.innerText(), /ndl_/u);
+      if (viewport.width === 1024) {
+        await deliveries.getByRole("heading", { name: "Story delivery history" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+        await shot(page, "story-delivery-required-1024x540");
+      }
+      assert.deepEqual(pages.map(({ section, filter, cursor }) => [section || "choices", filter || "all", cursor]), [
+        ["choices", "all", null], ["deliveries", "all", null], ["deliveries", "all", "older-delivery"],
+        ["deliveries", "all", null], ["deliveries", "all", null], ["deliveries", "required", null],
+      ]);
+      assert.ok(pages.every(({ gameId, playerRef }) => gameId === GAME && playerRef === CHRONICLE_PLAYER));
+      await filter.focus();
+      await page.keyboard.press("Tab");
+      await assertVisibleFocus(deliveries.getByRole("button", { name: "Refresh deliveries" }));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      await safeDom(page);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, deliveryReads: 5, choiceReads: 1, exactTimestamps: 4, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-delivery-exact-states-older-required-filter-and-stale-retry");
+  return results;
+}
+
+async function verifyStoryDeliveryFilterRetirement(browser, fixture) {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const retired = Promise.withResolvers();
+  let allReads = 0;
+  const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
+    async chronicle(route, scope) {
+      assert.equal(scope.section, "deliveries");
+      if (scope.filter === "required") return json(route, 200, deliveryPage([]));
+      allReads += 1;
+      if (allReads > 1) return json(route, 200, deliveryPage([]));
+      started.resolve();
+      await release.promise;
+      try {
+        await json(route, 200, deliveryPage([ACKNOWLEDGED_DELIVERY]));
+      } catch (error) {
+        if (!/closed|cancel|interception/i.test(error.message)) throw error;
+      } finally {
+        retired.resolve();
+      }
+    },
+  });
+  try {
+    const { page } = run;
+    await state(page, "ready");
+    const { drawer } = await openStoryHistory(run);
+    const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
+    await deliveries.getByRole("button", { name: "Show deliveries" }).press("Enter");
+    await started.promise;
+    const cancelled = page.waitForEvent("requestfailed", (request) => request.url().includes("section=deliveries"));
+    const filter = deliveries.getByRole("combobox", { name: "Delivery filter" });
+    await filter.selectOption("required");
+    assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
+    await deliveries.getByText("No deliveries are awaiting required acknowledgement.", { exact: true }).waitFor();
+    release.resolve();
+    await retired.promise;
+    assert.equal(await deliveries.getByRole("listitem").count(), 0);
+    await filter.selectOption("all");
+    await deliveries.getByText("No Story deliveries have been recorded for this player.", { exact: true }).waitFor();
+    assert.ok(run.calls.every(({ method }) => method === "GET"));
+  } finally {
+    release.resolve();
+    await run.context.close();
+  }
+  checks.push("story-delivery-filter-retires-interrupted-page");
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -587,9 +749,11 @@ try {
   await lifecycle(browser, fixture);
   storyHistory = await verifyStoryHistory(browser, fixture);
   await verifyStoryHistoryIsolation(browser, fixture);
+  storyDeliveries = await verifyStoryDeliveryHistory(browser, fixture);
+  await verifyStoryDeliveryFilterRetirement(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

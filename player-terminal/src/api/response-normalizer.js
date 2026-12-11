@@ -203,7 +203,7 @@ function normalizeLoanCurrencies(projection) {
   return { version: 1, complete: projection.complete, unknownCurrencyRows: projection.unknownCurrencyRows, groups };
 }
 export function normalizeApiResponse(endpointKey, raw, context = {}) {
-  if (endpointKey === "storyChronicle") return normalizeChroniclePage(raw);
+  if (endpointKey === "storyChronicle") return normalizeChroniclePage(raw, context.intent);
   let value = sanitizeValue(unwrap(endpointKey, raw), context.config || {});
   if (endpointKey === "businessIpos" || ["businessIpoPropose", "businessIpoVote", "businessIpoSubscribe"].includes(endpointKey)) return normalizeBusinessIpoResponse(endpointKey, value, context.intent);
   if (!READ_ENDPOINTS.has(endpointKey)) return value;

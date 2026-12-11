@@ -2,6 +2,22 @@
   max-inline-size: 64rem;
 }
 
+.player-terminal-chronicle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0 1rem;
+}
+
+.player-terminal-chronicle-controls [aria-pressed="true"] {
+  border-color: var(--player-control-accent);
+  color: var(--player-control-ink);
+}
+
+.player-terminal-chronicle-summary {
+  white-space: pre-wrap;
+}
+
 .player-terminal-chronicle-records {
   display: grid;
   gap: 1rem;

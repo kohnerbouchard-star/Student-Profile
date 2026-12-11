@@ -32,6 +32,23 @@ const older = {
 };
 
 const history = (choices, nextCursor = null) => ({ ok: true, choices, nextCursor });
+const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveries, nextCursor });
+const recentDelivery = {
+  deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
+  summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
+  acknowledgedAt: "2026-12-11T01:01:01.123458Z", dismissedAt: "2026-12-11T01:01:01.123459Z",
+  requiresAcknowledgement: true, awaitingAcknowledgement: false,
+};
+const requiredDelivery = {
+  deliveryId: `ndl_${"b".repeat(32)}`, title: "Earlier harbour safety briefing",
+  summary: "항구 안전 수칙을 확인해 주세요. " + "HarbourSafetyBriefingForAllClassroomTeams".repeat(8),
+  deliveredAt: olderInstant, seenAt: null, acknowledgedAt: null, dismissedAt: null,
+  requiresAcknowledgement: true, awaitingAcknowledgement: true,
+};
+const oldestDelivery = {
+  ...requiredDelivery, deliveryId: `ndl_${"c".repeat(32)}`, title: "Oldest decision briefing",
+  summary: "One briefing is still awaiting acknowledgement.", deliveredAt: "2026-12-10T23:15:30.000001Z",
+};
 const failure = { status: 500, json: { error: { code: "fixture_unavailable" } } };
 
 function hold() {
@@ -40,12 +57,12 @@ function hold() {
   return { result, release };
 }
 
-async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = false, contracts = [], respond }) {
+async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = false, contracts = [], respond, story = null }) {
   const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
   const gameSession = { name: "Chronicle fixture", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const fixtureCookie = "v1.chronicle-fixture.http-only-envelope";
-  const observed = { history: [], contracts: 0, methods: [] };
+  const observed = { history: [], requests: [], contracts: 0, methods: [], storyWrites: [] };
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
     name: "econovaria_player_session", value: fixtureCookie, url: baseURL, httpOnly: true, sameSite: "Strict",
@@ -73,18 +90,33 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "chronicle-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, profile: true, contracts: true, ...(!noChronicle && { chronicle: true }) }, actions: {} },
+      capabilities: { routes: { dashboard: true, profile: true, contracts: true, ...(!noChronicle && { chronicle: true }) },
+        actions: story ? { storyDeliveryState: true } : {} },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
         { key: "contracts", operations: [{ method: "GET", pathTemplate: "/players/me/contracts" }] },
         ...(!noChronicle ? [{ key: "storyChronicle", operations: [{ method: "GET", pathTemplate: "/players/me/story-chronicle" }] }] : []),
+        ...(story ? [
+          { key: "storyDeliveries", operations: [{ method: "GET", pathTemplate: "/players/me/story-deliveries" }] },
+          { key: "storyDeliveryState", operations: [{ method: "POST", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }] },
+        ] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
     if (path === "/players/me/contracts") {
       observed.contracts++;
       return route.fulfill(contracts[observed.contracts - 1] || failure);
+    }
+    if (story && path === "/players/me/story-deliveries") {
+      return route.fulfill({ json: { ok: true, items: await story.list() } });
+    }
+    if (story && path === `/players/me/story-deliveries/${story.deliveryId}/state`) {
+      expect(request.method()).toBe("POST");
+      expect((await request.allHeaders())["x-econovaria-csrf-token"]).toBe("C".repeat(43));
+      const body = request.postDataJSON();
+      observed.storyWrites.push(body);
+      return route.fulfill({ json: story.confirm(body) });
     }
     if (path === "/players/me/story-chronicle") {
       const headers = await request.allHeaders();
@@ -97,9 +129,14 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
         expect(headers.cookie).toContain("econovaria_player_session=");
       }
       const cursor = url.searchParams.get("cursor");
-      expect([...url.searchParams.keys()]).toEqual(cursor ? ["cursor"] : []);
+      const section = url.searchParams.get("section");
+      const filter = url.searchParams.get("filter");
+      expect([...url.searchParams.keys()]).toEqual([
+        ...(section ? ["section"] : []), ...(filter ? ["filter"] : []), ...(cursor ? ["cursor"] : []),
+      ]);
       observed.history.push(cursor);
-      const response = await respond(cursor, observed.history.length);
+      observed.requests.push({ section, filter, cursor });
+      const response = await respond(cursor, observed.history.length, { section, filter });
       // A late response can complete after the real fetch aborts on route exit.
       return route.fulfill(response).catch(() => {});
     }
@@ -249,4 +286,218 @@ test("older capability manifests do not call Chronicle", async ({ page, baseURL 
   const state = await fixture(page, baseURL, { noChronicle: true });
   await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
   expect(state.history).toEqual([]);
+});
+
+test("Chronicle delivery history separates recorded receipt times from pending acknowledgements", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  let failRequired = true;
+  let failAllContinuation = true;
+  const observed = await fixture(page, baseURL, {
+    respond: async (cursor, _count, query) => {
+      if (!query.section) return failure;
+      if (query.filter === "required") {
+        if (failRequired) return failure;
+        if (cursor === "olderRequired") return { json: deliveryHistory([oldestDelivery]) };
+        return { json: deliveryHistory([requiredDelivery], "olderRequired") };
+      }
+      if (cursor === "olderAll") return failAllContinuation ? failure : { json: deliveryHistory([requiredDelivery]) };
+      return { json: deliveryHistory([recentDelivery], "olderAll") };
+    },
+  });
+
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const choices = chronicle.getByRole("button", { name: "Saved choices" });
+  const deliveries = chronicle.getByRole("button", { name: "Story deliveries", exact: true });
+  const all = chronicle.getByRole("button", { name: "All deliveries" });
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  const loadMore = chronicle.getByRole("button", { name: "Load more deliveries" });
+  await expect(chronicle.getByRole("heading", { name: "This section could not be loaded" })).toBeVisible();
+  await deliveries.click();
+  const receiptCard = chronicle.getByRole("listitem").first();
+  await expect(receiptCard.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  for (const [label, field] of [
+    ["Delivered", "deliveredAt"], ["Seen", "seenAt"], ["Acknowledged", "acknowledgedAt"], ["Dismissed", "dismissedAt"],
+  ]) {
+    await expect(receiptCard.getByText(new RegExp(`^${label} `)).locator("time")).toHaveAttribute("datetime", recentDelivery[field]);
+  }
+  await expect(receiptCard.getByText("Awaiting acknowledgement")).toHaveCount(0);
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toHaveCount(0);
+  await receiptCard.scrollIntoViewIfNeeded();
+  const dismissal = receiptCard.getByText(/^Dismissed /);
+  await dismissal.evaluate((element) => {
+    const nav = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+    const viewportBottom = nav?.height ? nav.top : globalThis.innerHeight;
+    const excess = element.getBoundingClientRect().bottom - viewportBottom + 12;
+    if (excess > 0) globalThis.scrollBy({ top: excess, behavior: "instant" });
+  });
+  await expect.poll(() => dismissal.evaluate((element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("chronicle-delivery-times.png"), animations: "disabled", scale: "css" });
+
+  await required.click();
+  await expect(chronicle.getByRole("alert")).toContainText("Story deliveries could not be loaded.");
+  await choices.click();
+  await expect(chronicle.getByRole("alert")).toContainText("Story decisions could not be loaded.");
+  await deliveries.click();
+  await expect(required).toHaveAttribute("aria-pressed", "true");
+  failRequired = false;
+  await chronicle.getByRole("button", { name: "Retry this section" }).click();
+  const pendingTitle = chronicle.getByRole("heading", { name: requiredDelivery.title });
+  await expect(pendingTitle).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toHaveCount(1);
+  await expect(chronicle.locator("time")).toHaveCount(1);
+  await expect(chronicle.locator("time")).toHaveAttribute("datetime", requiredDelivery.deliveredAt);
+  await expect(chronicle.getByRole("button", { name: "Acknowledge", exact: true })).toHaveCount(0);
+  await expect(chronicle.locator("form")).toHaveCount(0);
+  expect(await chronicle.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await chronicle.evaluate((element) => element.clientWidth));
+  await pendingTitle.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("chronicle-required-delivery.png"), animations: "disabled", scale: "css" });
+  await loadMore.click();
+  const oldest = chronicle.getByRole("heading", { name: oldestDelivery.title });
+  await expect(oldest).toBeFocused();
+  await expect(chronicle.getByRole("listitem")).toHaveCount(2);
+
+  await all.click();
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  await expect(oldest).toHaveCount(0);
+  await loadMore.click();
+  await expect(chronicle.getByRole("status")).toHaveText("More deliveries could not be loaded. Try again.");
+  await expect(loadMore).toBeFocused();
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  failAllContinuation = false;
+  await loadMore.click();
+  await expect(pendingTitle).toBeFocused();
+  await expect(chronicle.getByRole("listitem")).toHaveCount(2);
+
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(2);
+  expect(observed.requests.filter(({ cursor }) => cursor === "olderRequired")).toEqual([
+    { section: "deliveries", filter: "required", cursor: "olderRequired" },
+  ]);
+  expect(observed.requests.filter(({ cursor }) => cursor === "olderAll")).toEqual(Array(3).fill({
+    section: "deliveries", filter: null, cursor: "olderAll",
+  }));
+  expect(observed.requests.filter(({ section, filter, cursor }) => section && !filter && !cursor)).toHaveLength(1);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle cancels held delivery sections and continuations without disturbing saved choices", async ({ page, baseURL }) => {
+  const firstAll = hold();
+  const continuation = hold();
+  let allReads = 0;
+  const observed = await fixture(page, baseURL, {
+    respond: async (cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.filter === "required") return { json: deliveryHistory([]) };
+      if (cursor) {
+        await continuation.result;
+        return { json: deliveryHistory([oldestDelivery]) };
+      }
+      if (++allReads === 1) {
+        await firstAll.result;
+        return { json: deliveryHistory([oldestDelivery]) };
+      }
+      return { json: deliveryHistory([recentDelivery], "olderAll") };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  await expect.poll(() => allReads).toBe(1);
+  await chronicle.getByRole("button", { name: "Acknowledgement required" }).click();
+  await expect(chronicle.getByText("No Story deliveries await acknowledgement.")).toBeVisible();
+  firstAll.release();
+  await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toHaveCount(0);
+  await expect(chronicle.getByRole("button", { name: "Acknowledgement required" })).toHaveAttribute("aria-pressed", "true");
+
+  await chronicle.getByRole("button", { name: "All deliveries" }).click();
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Load more deliveries" }).click();
+  await expect.poll(() => observed.requests.some(({ cursor }) => cursor === "olderAll")).toBe(true);
+  await chronicle.getByRole("button", { name: "Saved choices" }).click();
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  continuation.release();
+  await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toHaveCount(0);
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("a confirmed Story briefing response rereads Chronicle's selected delivery lane", async ({ page, baseURL }) => {
+  const openStory = hold();
+  const recordedHistory = hold();
+  const briefing = {
+    ...requiredDelivery, notificationId: `ntf_${"b".repeat(32)}`, displayMode: "modal_immediate",
+    publishedAt: requiredDelivery.deliveredAt, seenAt: requiredDelivery.deliveredAt,
+    content: { videoAssetKey: "fixture-text-briefing", posterAssetKey: null },
+  };
+  const accepted = {
+    ...requiredDelivery, seenAt: briefing.seenAt, acknowledgedAt: recentDelivery.acknowledgedAt, awaitingAcknowledgement: false,
+  };
+  let acknowledged = false;
+  let fromAnotherSession = false;
+  let confirmedReads = 0;
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (!acknowledged) return { json: deliveryHistory([requiredDelivery]) };
+      if (query.filter === "required") {
+        if (++confirmedReads === 1) await recordedHistory.result;
+        return { json: deliveryHistory(fromAnotherSession ? [oldestDelivery] : []) };
+      }
+      return { json: deliveryHistory(fromAnotherSession ? [accepted, oldestDelivery] : [accepted]) };
+    },
+    story: {
+      deliveryId: briefing.deliveryId,
+      async list() { await openStory.result; return [briefing]; },
+      confirm(body) {
+        expect(body).toEqual({ action: "acknowledged" });
+        acknowledged = true;
+        return { ok: true, action: "acknowledged", delivery: {
+          ...accepted, notificationId: briefing.notificationId,
+        } };
+      },
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const title = chronicle.getByRole("heading", { name: requiredDelivery.title });
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  await expect(title).toBeVisible();
+  await required.click();
+  await expect(required).toHaveAttribute("aria-pressed", "true");
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await required.focus();
+
+  openStory.release();
+  const overlay = page.getByRole("dialog");
+  await expect(overlay).toBeVisible();
+  const acknowledge = overlay.getByRole("button", { name: /acknowledge/i });
+  await acknowledge.click();
+  await expect(overlay).toHaveCount(0);
+  await expect(chronicle.getByRole("status")).toHaveText("Refreshing history…");
+  await expect(title).toBeVisible();
+  await expect(required).toBeFocused();
+  expect(observed.storyWrites).toEqual([{ action: "acknowledged" }]);
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+
+  recordedHistory.release();
+  await expect(chronicle.getByText("No Story deliveries await acknowledgement.")).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await chronicle.getByRole("button", { name: "All deliveries" }).click();
+  await expect(title).toBeVisible();
+  await expect(chronicle.getByText(/^Acknowledged /).locator("time")).toHaveAttribute("datetime", accepted.acknowledgedAt);
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toHaveCount(0);
+
+  fromAnotherSession = true;
+  await chronicle.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toBeVisible();
+  await required.click();
+  await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await chronicle.getByRole("button", { name: "Saved choices" }).click();
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  expect(observed.storyWrites).toEqual([{ action: "acknowledged" }]);
 });

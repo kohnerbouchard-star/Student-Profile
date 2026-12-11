@@ -1,7 +1,5 @@
 import { EdgeActivationError } from "../../../src/platform/supabase/edgeResponse.ts";
-import { readStoryChronicleQuery } from "../../../src/domains/storylines/contracts/storyChronicle.ts";
 import {
-  listStoryChronicle,
   resolveStoryChroniclePlayer,
   type StoryChronicleClient,
   storyChronicleUnavailable,
@@ -9,6 +7,7 @@ import {
 } from "../../../src/domains/storylines/infrastructure/supabaseStoryChronicle.ts";
 import type { AdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
 import { json } from "./common.ts";
+import { readStoryChronicleSection, readStoryChronicleSelection } from "../_shared/storyChronicleRead.ts";
 
 export async function handleStaffStoryChronicle(
   request: Request,
@@ -30,10 +29,10 @@ export async function handleStaffStoryChronicle(
   if (!STORY_CHRONICLE_PLAYER_REF.test(playerRef)) return playerNotFound(request);
 
   try {
-    const query = readStoryChronicleQuery(new URL(request.url).searchParams);
+    const selection = readStoryChronicleSelection(new URL(request.url));
     const playerId = await resolveStoryChroniclePlayer(service, context.gameSessionId, playerRef);
     if (!playerId) return playerNotFound(request);
-    const data = await listStoryChronicle(service, { gameId: context.gameSessionId, playerId }, query);
+    const data = await readStoryChronicleSection(service, { gameId: context.gameSessionId, playerId }, selection);
     return json(request, 200, { data });
   } catch (error) {
     const failure = error instanceof EdgeActivationError ? error : storyChronicleUnavailable();
