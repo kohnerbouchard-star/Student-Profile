@@ -8,16 +8,16 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1767,
+    "sourceFiles": 1772,
     "edgeEntrypoints": 28,
     "handlerFiles": 62,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 69,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 209,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 148
+    "capabilityStrings": 149
   },
   "domains": [
     {
@@ -407,7 +407,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 30,
+      "sourceFiles": 31,
       "publicBoundaryFiles": []
     }
   ],
@@ -2035,6 +2035,12 @@
         ]
       },
       {
+        "file": "backend/src/domains/campaign/services/campaignCoordinator.test.ts",
+        "markers": [
+          "legacy"
+        ]
+      },
+      {
         "file": "backend/src/domains/contracts/contracts/contractContracts.ts",
         "markers": [
           "fallback"
@@ -3622,6 +3628,13 @@
         "locations": [
           "player-terminal/src/features/business-treasury/business-procurement-read-model.js",
           "player-terminal/src/features/business-treasury/business-treasury-read-model.js"
+        ]
+      },
+      {
+        "capability": "quote.status",
+        "locations": [
+          "backend/src/domains/world/infrastructure/playerWorldTravelReceiptRead.ts",
+          "backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.read.test.ts"
         ]
       },
       {

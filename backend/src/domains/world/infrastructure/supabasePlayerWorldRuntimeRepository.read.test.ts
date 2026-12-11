@@ -17,7 +17,8 @@ Deno.test("World repository snapshot preserves exact mapping, scope, query order
   const rows = snapshotRows(), before = JSON.stringify(rows), fixture = harness(snapshotSteps(rows));
   frozen(fixture.repository);
   equal(Object.keys(fixture.repository), ["readSnapshot", "readArrivalInput", "assignArrivalClassAtomic",
-    "readTravelPlanningInput", "storeTravelQuote", "executeTravelAtomic", "completeTravelAtomic", "requestResidencyChange"]);
+    "readTravelPlanningInput", "storeTravelQuote", "executeTravelAtomic", "completeTravelAtomic", "readTravelReceipt",
+    "requestResidencyChange"]);
   const result = await fixture.repository.readSnapshot(SCOPE);
   equal(result, { campaign: null, arrivalAssignment: { assignmentId: "asg_public", ...scopeFields,
     countryId: "eldoran", classId: "analyst", source: "questionnaire", questionnaireId: "q_main",
@@ -111,6 +112,75 @@ Deno.test("World repository malformed joined quote preserves the existing TypeEr
   let caught: unknown;
   try { await fixture.repository.readSnapshot(SCOPE); } catch (error) { caught = error; }
   same(caught instanceof TypeError, true); fixture.done();
+});
+
+const RECEIPT_QUOTE = `trq_${"c".repeat(32)}`;
+const RECEIPT_JOURNEY = `trj_${"d".repeat(32)}`;
+const RECEIPT_ARRIVAL = "2026-07-21T00:13:00.000Z";
+const RECEIPT_ROW = journeyRow({
+  public_id: RECEIPT_JOURNEY,
+  game_session_id: GAME,
+  player_id: PLAYER,
+  quote_id: "private_quote",
+  quote: { id: "private_quote", game_session_id: GAME, player_id: PLAYER, public_id: RECEIPT_QUOTE, status: "consumed" },
+  status: "in_transit",
+  arrival_at: RECEIPT_ARRIVAL,
+  completed_at: null,
+});
+
+Deno.test("World repository reads only a scoped committed journey joined to the exact consumed quote", async () => {
+  const table = "player_travel_journeys";
+  const fixture = harness([
+    step(table, RECEIPT_ROW),
+    step(table, { ...RECEIPT_ROW, status: "completed", completed_at: RECEIPT_ARRIVAL }),
+    step(table, null),
+  ]);
+  const active = expectedJourney({ publicJourneyId: RECEIPT_JOURNEY, publicQuoteId: RECEIPT_QUOTE, arrivalAt: RECEIPT_ARRIVAL });
+  equal(await fixture.repository.readTravelReceipt(SCOPE, RECEIPT_QUOTE), active);
+  equal(await fixture.repository.readTravelReceipt(SCOPE, RECEIPT_QUOTE), {
+    ...active, status: "completed", completedAt: RECEIPT_ARRIVAL,
+  });
+  equal(await fixture.repository.readTravelReceipt(SCOPE, RECEIPT_QUOTE), null);
+  const expectedCall = readCall(table, {
+    player: true,
+    single: true,
+    select: "game_session_id,player_id,quote_id,public_id,from_location_id,to_location_id,currency_code,total_cost_minor," +
+      "total_duration_minutes,status,departed_at,arrival_at,completed_at," +
+      "quote:player_travel_quotes!inner(id,game_session_id,player_id,public_id,status)",
+    filters: [
+      ["eq", "quote.game_session_id", GAME], ["eq", "quote.player_id", PLAYER],
+      ["eq", "quote.public_id", RECEIPT_QUOTE], ["eq", "quote.status", "consumed"],
+    ],
+  });
+  equal(fixture.calls, [expectedCall, expectedCall, expectedCall]);
+  fixture.done();
+});
+
+Deno.test("World repository fails closed when the receipt or joined quote conflicts with the scoped lookup", async () => {
+  const table = "player_travel_journeys";
+  const fixture = harness([
+    step(table, { ...RECEIPT_ROW, player_id: "another-player" }),
+    step(table, { ...RECEIPT_ROW, game_session_id: "another-game" }),
+    step(table, { ...RECEIPT_ROW, quote_id: "different-quote" }),
+    step(table, { ...RECEIPT_ROW, quote: null }),
+    step(table, { ...RECEIPT_ROW, quote: { ...RECEIPT_ROW.quote, public_id: `trq_${"1".repeat(32)}` } }),
+    step(table, { ...RECEIPT_ROW, quote: { ...RECEIPT_ROW.quote, game_session_id: "another-game" } }),
+    step(table, { ...RECEIPT_ROW, quote: { ...RECEIPT_ROW.quote, player_id: "another-player" } }),
+    step(table, { ...RECEIPT_ROW, quote: { ...RECEIPT_ROW.quote, status: "created" } }),
+    step(table, { ...RECEIPT_ROW, status: "some-other-state" }),
+    step(table, { ...RECEIPT_ROW, status: "completed", completed_at: null }),
+    step(table, { ...RECEIPT_ROW, public_id: "private_journey" }),
+    step(table, { ...RECEIPT_ROW, arrival_at: "invalid time" }),
+    step(table, null, "PGRST116"),
+  ]);
+  for (let index = 0; index < 13; index++) {
+    let error: any;
+    try { await fixture.repository.readTravelReceipt(SCOPE, RECEIPT_QUOTE); } catch (caught) { error = caught; }
+    equal([error?.code, error?.message, error?.retryable], [
+      "world_travel_receipt_unavailable", "We couldn’t check the recorded trip. Try again.", true,
+    ]);
+  }
+  fixture.done();
 });
 
 const readLabels = ["arrival context", "travel context", "residency context", "world runtime", "world locations", "world routes", "campaign context"];

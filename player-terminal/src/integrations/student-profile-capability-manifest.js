@@ -14,6 +14,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   travelQuote: Object.freeze(["travelQuote"]),
   travelExecute: Object.freeze(["travelExecute"]),
   travelComplete: Object.freeze(["travelComplete"]),
+  travelReceipt: Object.freeze(["travelReceipt"]),
   residencyRequest: Object.freeze(["residencyRequest"]),
   banking: Object.freeze(["banking"]),
   bankingFx: Object.freeze(["bankingFx"]),

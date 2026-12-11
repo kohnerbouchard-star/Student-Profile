@@ -44,6 +44,9 @@ const REVIEWED_PLAYER_RATE_LIMIT_OPERATIONS: Readonly<
   travelComplete: byMethod({
     POST: operation("player.world.travel.complete", "write"),
   }),
+  travelReceipt: byMethod({
+    GET: operation("player.world.travel.receipt.read", "read"),
+  }),
   residencyRequest: byMethod({
     POST: operation("player.world.residency.request", "sensitive"),
   }),

@@ -94,6 +94,10 @@ export interface ExecuteTravelResponse {
   readonly journey: PlayerTravelJourney;
 }
 
+export interface ReadTravelReceiptResponse {
+  readonly receipt: PlayerTravelJourney | null;
+}
+
 export interface CompleteTravelRequest {
   readonly journeyId: string;
 }

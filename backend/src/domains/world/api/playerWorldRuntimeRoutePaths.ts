@@ -6,12 +6,19 @@ export type PlayerWorldRuntimeOperation =
   | "travelQuote"
   | "travelExecute"
   | "travelComplete"
+  | "travelReceipt"
   | "residencyRequest";
 
-export interface ParsedPlayerWorldRuntimeRoute {
-  readonly operation: PlayerWorldRuntimeOperation;
-  readonly journeyId: string | null;
-}
+export type ParsedPlayerWorldRuntimeRoute =
+  | {
+    readonly operation: Exclude<PlayerWorldRuntimeOperation, "travelReceipt">;
+    readonly journeyId: string | null;
+  }
+  | {
+    readonly operation: "travelReceipt";
+    readonly journeyId: null;
+    readonly quoteId: string;
+  };
 
 export function parsePlayerWorldRuntimeRoute(
   pathname: string,
@@ -37,6 +44,10 @@ export function parsePlayerWorldRuntimeRoute(
   if (routePath === "/players/me/residency") {
     return Object.freeze({ operation: "residencyRequest", journeyId: null });
   }
+  const receipt = routePath.match(/^\/players\/me\/travel\/receipts\/(trq_[0-9a-f]{32})$/u);
+  if (receipt?.[1]) {
+    return Object.freeze({ operation: "travelReceipt", journeyId: null, quoteId: receipt[1] });
+  }
   const completion = routePath.match(
     /^\/players\/me\/travel\/(trj_[0-9a-f]{32})\/complete$/,
   );
@@ -52,7 +63,9 @@ export function parsePlayerWorldRuntimeRoute(
 export function playerWorldRuntimeAllowedMethods(
   operation: PlayerWorldRuntimeOperation,
 ): readonly string[] {
-  return operation === "context" ? Object.freeze(["GET"]) : Object.freeze(["POST"]);
+  return operation === "context" || operation === "travelReceipt"
+    ? Object.freeze(["GET"])
+    : Object.freeze(["POST"]);
 }
 
 function normalize(pathname: string): string {

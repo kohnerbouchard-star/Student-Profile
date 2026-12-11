@@ -1,5 +1,7 @@
 export function residencyIdentity(session) {
-  return JSON.stringify([session?.gameSessionId, session?.playerId, session?.playerSessionId]);
+  const identity = [session?.gameSessionId, session?.playerId, session?.playerSessionId];
+  if (session?.travelRecoveryScopeRef) identity.push(session.travelRecoveryScopeRef);
+  return JSON.stringify(identity);
 }
 
 function usableResidency(value) {

@@ -41,6 +41,7 @@ function emptyTerminalData() {
       initials: "PL",
       gameSessionId: "",
       playerSessionId: "",
+      travelRecoveryScopeRef: "",
       gameName: "Econovaria",
       gameCode: "—",
       status: "LIVE",
@@ -176,6 +177,8 @@ function normalizeAttendanceToday(rawAttendance) {
 function normalizeSession(rawSession, rawDashboard, base) {
   const direct = object(rawSession);
   const attendanceToday = normalizeAttendanceToday(direct.attendance);
+  const scopeRef = direct.session?.travelRecoveryScopeRef ?? direct.travelRecoveryScopeRef;
+  const travelRecoveryScopeRef = typeof scopeRef === "string" && /^trs_[0-9a-f]{32}$/u.test(scopeRef) ? scopeRef : "";
   if (direct.playerId || direct.gameSessionId) {
     const displayName = text(direct.displayName, base.displayName);
     return {
@@ -184,7 +187,8 @@ function normalizeSession(rawSession, rawDashboard, base) {
       attendanceToday,
       displayName,
       initials: text(direct.initials, initials(displayName)),
-      playerSessionId: text(direct.playerSessionId, base.playerSessionId)
+      playerSessionId: text(direct.playerSessionId, base.playerSessionId),
+      travelRecoveryScopeRef
     };
   }
 
@@ -208,6 +212,7 @@ function normalizeSession(rawSession, rawDashboard, base) {
     initials: initials(displayName),
     gameSessionId: text(game.id || object(dashboard.gameSession).id),
     playerSessionId: text(session.id),
+    travelRecoveryScopeRef,
     gameName: text(game.name || object(dashboard.gameSession).name, base.gameName),
     gameCode: text(direct.gameCode, base.gameCode),
     status: text(game.status || session.status, base.status).toUpperCase(),

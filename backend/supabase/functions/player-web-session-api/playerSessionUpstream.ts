@@ -118,10 +118,14 @@ export function publicPlayerSessionBody(
   payload: WebPlayerSessionPayload,
   bootstrap: RequiredPlayerBootstrapBody,
 ) {
+  const scopeRef = bootstrap.session.travelRecoveryScopeRef;
   return {
     ok: true,
     session: {
       authenticated: true,
+      ...(typeof scopeRef === "string" && /^trs_[0-9a-f]{32}$/u.test(scopeRef)
+        ? { travelRecoveryScopeRef: scopeRef }
+        : {}),
       status: "active",
       expiresAt: new Date(payload.sessionExpiresAt * 1000).toISOString(),
       absoluteExpiresAt: new Date(payload.absoluteExpiresAt * 1000).toISOString(),

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { sha256Hex } from "../../../src/platform/supabase/edgeCrypto.ts";
 import { buildPlayerRateLimitBuckets } from "../../../src/security/rateLimitKeying.ts";
 
+import "../player-web-session-api/playerTravelRecoveryScope.test.ts";
+
 type Handler = (request: Request) => Response | Promise<Response>;
 type Root = "player-api" | "classroom-api";
 type FetchCall = {
@@ -24,6 +26,8 @@ const IP = "192.0.2.20";
 const ERA = "2026-12-08T01:00:00.000Z";
 const WORKFORCE = "/players/me/business/workforce/candidates";
 const STOCKS = "/players/me/stocks/orders";
+const TRAVEL_QUOTE = `trq_${"c".repeat(32)}`;
+const TRAVEL_RECEIPT = `/players/me/travel/receipts/${TRAVEL_QUOTE}`;
 const REWARD_HISTORY = "/players/me/contracts/item-rewards?storeItemKey=fixture_bundle";
 const MANUFACTURING = `/players/me/businesses/${BUSINESS}/manufacturing/jobs`;
 const SIMPLE_SCOPE = { p_game_session_id: GAME, p_player_id: PLAYER };
@@ -130,6 +134,11 @@ Deno.test("real Player and classroom economy roots preserve shared dispatch and 
           assert.equal(url.searchParams.get("game_session_id"), `eq.${GAME}`);
           assert.equal(url.searchParams.get("item_key"), "eq.fixture_bundle");
           return Response.json([]);
+        case "player_travel_journeys":
+          assert.equal(url.searchParams.get("game_session_id"), `eq.${GAME}`);
+          assert.equal(url.searchParams.get("player_id"), `eq.${PLAYER}`);
+          assert.ok([...url.searchParams.values()].includes(`eq.${TRAVEL_QUOTE}`));
+          return Response.json([]);
         case "stock_orders":
           assert.equal(url.searchParams.get("game_session_id"), `eq.${GAME}`);
           assert.equal(
@@ -231,6 +240,31 @@ Deno.test("real Player and classroom economy roots preserve shared dispatch and 
         const unsigned = await invoke(root, REWARD_HISTORY, { token: null });
         assert.equal(unsigned.response.status, 401);
         assert.ok(unsigned.calls.every(({ path }) => path !== "store_items"));
+      }
+    });
+
+    await t.step("both roots protect the read-only travel receipt and preserve an unknown outcome", async () => {
+      for (const root of ["player-api", "classroom-api"] as const) {
+        const read = await invoke(root, TRAVEL_RECEIPT);
+        assert.equal(read.response.status, 200, JSON.stringify({ root, body: read.json }));
+        assert.match(read.response.headers.get("cache-control") ?? "", /no-store/u);
+        assert.deepEqual(read.json, { receipt: null });
+        await assertRateLimit(read.calls, "player.world.travel.receipt.read", "read");
+        assert.equal(read.calls.filter(({ path }) => path === "player_travel_journeys").length, 1);
+        assert.ok(read.calls.every(({ method, path }) => method === "GET" || path === "rpc/consume_request_rate_limits_v1"));
+        const anonymous = await invoke(root, TRAVEL_RECEIPT, { token: null });
+        assert.equal(anonymous.response.status, 401);
+        assert.ok(anonymous.calls.every(({ path }) => path !== "player_travel_journeys"));
+        const limited = await (async () => {
+          rateState = "limited";
+          try {
+            return await invoke(root, TRAVEL_RECEIPT);
+          } finally {
+            rateState = "allowed";
+          }
+        })();
+        assert.equal(limited.response.status, 429);
+        assert.ok(limited.calls.every(({ path }) => path !== "player_travel_journeys"));
       }
     });
 

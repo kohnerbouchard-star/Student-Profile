@@ -119,6 +119,7 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
       travelQuote: "travelQuote",
       travelExecute: "travelExecute",
       travelComplete: "travelComplete",
+      travelReceipt: "travelReceipt",
       residencyRequest: "residencyRequest",
     } as const)[playerWorldRuntimeRoute.operation];
     return dispatchRateLimitedReviewedPlayerRequest(

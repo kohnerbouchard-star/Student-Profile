@@ -202,6 +202,59 @@ Deno.test("wrong methods, malformed JSON, and oversized bodies fail before servi
   assertEquals(calls, 0);
 });
 
+Deno.test("Travel receipt uses only the resolved Player scope and the exact public quote", async () => {
+  const calls: unknown[][] = [];
+  for (const receipt of [journey("in_transit"), journey("completed"), null]) {
+    const response = await request("GET", `/players/me/travel/receipts/${QUOTE}`, null, service({
+      readTravelReceipt: async (scope, quoteId) => {
+        calls.push([scope, quoteId]);
+        return { receipt };
+      },
+    }));
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get("cache-control"), "no-store, private");
+    assertEquals(await response.json(), { receipt });
+  }
+  assertEquals(calls, [[SCOPE, QUOTE], [SCOPE, QUOTE], [SCOPE, QUOTE]]);
+});
+
+Deno.test("Travel receipt rejects invalid, unauthorized, and failed reads without claiming an outcome", async () => {
+  let calls = 0;
+  const path = `/players/me/travel/receipts/${QUOTE}`;
+  const guarded = service({
+    readTravelReceipt: async () => {
+      calls++;
+      throw new WorldRuntimeError("world_travel_receipt_unavailable", "We couldn’t check the recorded trip. Try again.", true);
+    },
+  });
+  for (const [verb, url, status] of [
+    ["GET", `${path}?player=foreign`, 400],
+    ["GET", "/players/me/travel/receipts/private", 404],
+    ["POST", path, 405],
+  ] as const) {
+    const invalid = await request(verb, url, null, guarded);
+    assertEquals(invalid.status, status);
+  }
+  const unauthorized = await handlePlayerWorldRuntimeRequest(new Request(`https://example.test${path}`), {
+    resolveScope: async () => {
+      throw Object.assign(new Error("Player session is invalid or expired."), { code: "invalid_player_session", status: 401 });
+    },
+    service: guarded,
+  });
+  assertEquals(unauthorized.status, 401);
+  assertEquals(calls, 0);
+  const unavailable = await request("GET", path, null, guarded);
+  assertEquals(unavailable.status, 503);
+  assertEquals(await unavailable.json(), {
+    error: {
+      code: "world_travel_receipt_unavailable",
+      message: "We couldn’t check the recorded trip. Try again.",
+      retryable: true,
+    },
+  });
+  assertEquals(calls, 1);
+});
+
 function context() {
   return {
     campaign: {
@@ -296,6 +349,7 @@ function service(
     }),
     executeTravel: async () => ({ journey: journey("in_transit") }),
     completeTravel: async () => ({ journey: journey("completed") }),
+    readTravelReceipt: async () => ({ receipt: null }),
     requestResidencyChange: async () => context().residency,
     ...overrides,
   };

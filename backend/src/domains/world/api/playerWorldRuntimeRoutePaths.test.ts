@@ -60,6 +60,7 @@ Deno.test("Player world runtime routes expose only reviewed public paths", () =>
 
 Deno.test("route methods are bounded and operation-owned", () => {
   assertEquals(playerWorldRuntimeAllowedMethods("context"), ["GET"]);
+  assertEquals(playerWorldRuntimeAllowedMethods("travelReceipt"), ["GET"]);
   for (const operation of [
     "arrivalClass",
     "travelQuote",
@@ -68,6 +69,21 @@ Deno.test("route methods are bounded and operation-owned", () => {
     "residencyRequest",
   ] as const) {
     assertEquals(playerWorldRuntimeAllowedMethods(operation), ["POST"]);
+  }
+});
+
+Deno.test("Travel receipt route accepts only an exact public quote reference", () => {
+  const quoteId = `trq_${"a".repeat(32)}`;
+  for (const prefix of ["", "/functions/v1/player-api", "/functions/v1/classroom-api"]) {
+    assertEquals(parsePlayerWorldRuntimeRoute(`${prefix}/players/me/travel/receipts/${quoteId}`), {
+      operation: "travelReceipt",
+      journeyId: null,
+      quoteId,
+    });
+  }
+  for (const value of ["", "00000000-0000-4000-8000-000000000001", quoteId.toUpperCase(),
+    quoteId.slice(1), `${quoteId}/more`, `trj_${"a".repeat(32)}`]) {
+    assertEquals(parsePlayerWorldRuntimeRoute(`/players/me/travel/receipts/${value}`), null);
   }
 });
 

@@ -36,6 +36,8 @@ export interface PlayerSessionBootstrapBody {
   readonly session: {
     readonly status: "active";
     readonly expiresAt: string;
+    /** Opaque partition for same-session travel recovery, never an authorization credential. */
+    readonly travelRecoveryScopeRef?: string;
   };
   readonly balances: readonly {
     readonly accountType: string;

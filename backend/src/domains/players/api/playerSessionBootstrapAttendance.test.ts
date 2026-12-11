@@ -111,6 +111,28 @@ for (
   });
 }
 
+Deno.test("Player bootstrap binds travel recovery to the authenticated session scope", async () => {
+  async function read(overrides: Record<string, unknown> = {}) {
+    const fake = fakeClient({
+      ...attendanceBootstrapFixture(overrides),
+      player_attendance_records: [row(null), row(null)],
+    });
+    const response = await attendanceBootstrapRequest(fake.client);
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(/^trs_[0-9a-f]{32}$/u.test(body.session.travelRecoveryScopeRef), true);
+    assertEquals([GAME, PLAYER, SESSION].some((id) => JSON.stringify(body).includes(id)), false);
+    return body.session.travelRecoveryScopeRef;
+  }
+
+  const initial = await read();
+  assertEquals(await read(), initial);
+  for (const key of ["id", "game_session_id", "player_id"]) {
+    const changed = await read({ [key]: "00000000-0000-4000-8000-000000000071" });
+    assertEquals(changed === initial, false);
+  }
+});
+
 const recentCheckIn = {
   attendance_date: "2026-07-18",
   clocked_in_at: ATTENDANCE_INSTANT,

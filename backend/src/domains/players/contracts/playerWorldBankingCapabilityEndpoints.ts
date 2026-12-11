@@ -45,6 +45,13 @@ export const WORLD_BANKING_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpoi
     actionCapabilities: ["travelComplete"],
   },
   {
+    key: "travelReceipt",
+    operations: [{
+      method: "GET",
+      pathTemplate: "/players/me/travel/receipts/:quoteId",
+    }],
+  },
+  {
     key: "residencyRequest",
     operations: [{ method: "POST", pathTemplate: "/players/me/residency" }],
     routeCapabilities: ["world"],

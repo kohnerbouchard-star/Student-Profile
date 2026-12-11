@@ -189,6 +189,7 @@ export type PlayerCapabilityEndpointKey =
   | "travelComplete"
   | "travelExecute"
   | "travelQuote"
+  | "travelReceipt"
   | "worldRuntime";
 
 export type PlayerCapabilityHttpMethod = "DELETE" | "GET" | "POST" | "PUT";

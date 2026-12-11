@@ -216,6 +216,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
     "travelQuote",
     "travelExecute",
     "travelComplete",
+    "travelReceipt",
     "residencyRequest",
     "marketplace",
     "marketplaceListing",
@@ -270,6 +271,7 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
         .replace(":threadId", `thr_${"a".repeat(32)}`)
         .replace(":deliveryId", `ndl_${"a".repeat(32)}`)
         .replace(":journeyId", `trj_${"a".repeat(32)}`)
+        .replace(":quoteId", `trq_${"a".repeat(32)}`)
         .replace(":ipoKey", `bgp_${"a".repeat(32)}`)
         .replace(":formationKey", `bfp_${"f".repeat(32)}`)
         .replace(":businessKey", `biz_${"e".repeat(32)}`)
@@ -301,6 +303,7 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
           "travelQuote",
           "travelExecute",
           "travelComplete",
+          "travelReceipt",
           "residencyRequest",
         ].includes(operation.key)
       ? parsePlayerWorldRuntimeRoute(operation.path)

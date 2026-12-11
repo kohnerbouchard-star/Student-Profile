@@ -283,7 +283,11 @@ Deno.test("player bootstrap derives scope from token and returns no token or UUI
   const body = await response.json();
   assertEquals(body.gameSession, { name: "Period 2", status: "active" });
   assertEquals(body.player.playerIdentifier, "CARD-200");
-  assertEquals(body.session, { status: "active", expiresAt: EXPIRES_AT });
+  assertEquals(body.session, {
+    status: "active",
+    expiresAt: EXPIRES_AT,
+    travelRecoveryScopeRef: "trs_7e686e5c6f1eca20466074acb7e8aa93",
+  });
   assertEquals(body.balances[0].balance, 125.5);
   const serialized = JSON.stringify(body);
   assertNoUuid(serialized);

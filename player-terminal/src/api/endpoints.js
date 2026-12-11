@@ -10,6 +10,7 @@ export const PLAYER_ENDPOINTS = Object.freeze({
   travelQuote: { method: "POST", path: "/travel/quotes" },
   travelExecute: { method: "POST", path: "/travel" },
   travelComplete: { method: "POST", path: "/travel/:journeyId/complete" },
+  travelReceipt: { method: "GET", path: "/travel/receipts/:quoteId" },
   residencyRequest: { method: "POST", path: "/residency" },
   portfolio: { method: "GET", path: "/portfolio" },
   business: { method: "GET", path: "/business" },

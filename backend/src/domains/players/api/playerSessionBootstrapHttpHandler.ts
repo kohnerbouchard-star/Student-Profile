@@ -271,6 +271,9 @@ export async function handlePlayerSessionBootstrapRequest(
       session: {
         status: "active",
         expiresAt: session.expires_at,
+        travelRecoveryScopeRef: `trs_${(await sha256Hex(JSON.stringify([
+          "player.travel.recovery.v1", session.id, session.game_session_id, session.player_id,
+        ]))).slice(0, 32)}`,
       },
       balances: balances.map((balanceRow) => ({
         accountType: balanceRow.account_type,

@@ -13,6 +13,22 @@
   overflow-wrap: anywhere;
 }
 
+.player-world-travel-grid:has([data-world-form="travelQuote"][hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.player-world-trip-receipt {
+  overflow-wrap: anywhere;
+}
+
+.player-world-trip-receipt h3 {
+  margin-block-start: 0;
+}
+
+.player-world-trip-receipt .player-world-facts {
+  margin-inline: 0;
+}
+
 .player-world-journey strong {
   display: block;
 }

@@ -15,6 +15,7 @@ import type {
   CreateTravelQuoteResponse,
   ExecuteTravelResponse,
   PlayerWorldRuntimeContextPayload,
+  ReadTravelReceiptResponse,
   RequestResidencyChangeRequest,
   SubmitArrivalQuestionnaireRequest,
 } from "../api/playerWorldRuntimeContracts.ts";
@@ -84,6 +85,7 @@ export interface PlayerWorldRuntimeRepository {
     readonly publicJourneyId: string;
     readonly occurredAt: string;
   }): Promise<PlayerTravelJourney>;
+  readTravelReceipt(scope: PlayerRequestScope, publicQuoteId: string): Promise<PlayerTravelJourney | null>;
   requestResidencyChange(input: {
     readonly scope: PlayerRequestScope;
     readonly request: RequestResidencyChangeRequest;
@@ -202,6 +204,9 @@ export function createPlayerWorldRuntimeService(
         occurredAt: now(),
       }),
     }),
+
+    readTravelReceipt: async (scope: PlayerRequestScope, publicQuoteId: string): Promise<ReadTravelReceiptResponse> =>
+      Object.freeze({ receipt: await dependencies.repository.readTravelReceipt(scope, publicQuoteId) }),
 
     requestResidencyChange: async (input: {
       readonly scope: PlayerRequestScope;

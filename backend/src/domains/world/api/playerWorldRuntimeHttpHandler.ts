@@ -8,6 +8,7 @@ import type {
   ExecuteTravelRequest,
   ExecuteTravelResponse,
   PlayerWorldRuntimeContextPayload,
+  ReadTravelReceiptResponse,
   RequestResidencyChangeRequest,
   SubmitArrivalQuestionnaireRequest,
 } from "./playerWorldRuntimeContracts.ts";
@@ -39,6 +40,7 @@ export interface PlayerWorldRuntimeService {
     readonly scope: PlayerRequestScope;
     readonly request: CompleteTravelRequest;
   }): Promise<ExecuteTravelResponse>;
+  readTravelReceipt(scope: PlayerRequestScope, quoteId: string): Promise<ReadTravelReceiptResponse>;
   requestResidencyChange(input: {
     readonly scope: PlayerRequestScope;
     readonly request: RequestResidencyChangeRequest;
@@ -119,6 +121,8 @@ export async function handlePlayerWorldRuntimeRequest(
           request: { journeyId: route.journeyId },
         }));
       }
+      case "travelReceipt":
+        return jsonOk(await dependencies.service.readTravelReceipt(scope, route.quoteId));
       case "residencyRequest": {
         const body = await readStrictObject(request, ["countryId", "expectedRevision"]);
         const residency = await dependencies.service.requestResidencyChange({
@@ -256,7 +260,8 @@ function mapError(error: unknown): Response {
     return jsonError(status, error.code, error.message, error.retryable);
   }
   if (error instanceof WorldRuntimeError) {
-    const status = error.code === "world_travel_departure_unconfirmed"
+    const status = error.code === "world_travel_departure_unconfirmed" ||
+        error.code === "world_travel_receipt_unavailable"
       ? 503
       : error.code === "world_game_scope_mismatch"
       ? 403

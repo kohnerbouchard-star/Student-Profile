@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { PlayerApi } from "../src/api/player-api.js";
+import { resolveCapabilities } from "../src/api/capabilities.js";
 import { createStudentProfileApiCall } from "../src/integrations/student-profile-api-call.js";
 
 const CSRF_TOKEN = "C".repeat(43);
@@ -22,6 +23,7 @@ const browserSafeSession = {
   session: {
     status: "active",
     expiresAt: "2026-07-27T08:40:00.000Z",
+    travelRecoveryScopeRef: `trs_${"a".repeat(32)}`,
   },
   balances: [
     {
@@ -98,6 +100,7 @@ assert.equal(session.currencyCode, "SYN");
 assert.equal(session.currencyResolved, true);
 assert.equal(session.gameSessionId, "");
 assert.equal(session.playerSessionId, "");
+assert.equal(session.travelRecoveryScopeRef, browserSafeSession.session.travelRecoveryScopeRef);
 assert.equal(session.capabilityManifestVersion, "2026-07-23.2");
 assert.deepEqual(calls, [
   { endpointKey: "session", path: "/players/me" },
@@ -112,3 +115,33 @@ assert.equal("playerSessionToken" in api.config, false);
 assert.equal("accessToken" in api.config, false);
 
 console.log("Browser-safe Player session resolved assigned currency across multi-currency Checking balances.");
+
+const quoteId = `trq_${"b".repeat(32)}`;
+const receiptCalls = [];
+const recoveryApi = new PlayerApi({
+  authenticated: true,
+  usePreviewData: false,
+  csrfToken: CSRF_TOKEN,
+  publishableKey: "sb_publishable_browser_safe_fixture",
+  deviceId: DEVICE_ID,
+  apiCall: createStudentProfileApiCall({
+    request: async (request) => {
+      if (request.endpointKey === "session") return { ...browserSafeSession,
+        session: { ...browserSafeSession.session, travelRecoveryScopeRef: DEVICE_ID } };
+      if (request.endpointKey === "capabilities") return { ...capabilityManifest, endpoints: [
+        ...capabilityManifest.endpoints,
+        { key: "travelReceipt", operations: [{ method: "GET", pathTemplate: "/players/me/travel/receipts/:quoteId" }] },
+      ] };
+      receiptCalls.push({ method: request.method, path: request.path, payload: request.payload });
+      return { receipt: null };
+    },
+  }),
+});
+const recoverySession = await recoveryApi.request("session");
+assert.equal(recoverySession.travelRecoveryScopeRef, "");
+const recoveryCapabilities = resolveCapabilities({ config: recoveryApi.config, session: recoverySession });
+assert.equal(recoveryCapabilities.endpointKeys.travelReceipt, true);
+assert.equal(recoveryCapabilities.actions.travelReceipt, undefined);
+assert.deepEqual(await recoveryApi.request("travelReceipt", { params: { quoteId }, force: true }), { receipt: null });
+await assert.rejects(recoveryApi.request("travelReceipt", { params: { quoteId: DEVICE_ID }, force: true }));
+assert.deepEqual(receiptCalls, [{ method: "GET", path: `/players/me/travel/receipts/${quoteId}`, payload: undefined }]);

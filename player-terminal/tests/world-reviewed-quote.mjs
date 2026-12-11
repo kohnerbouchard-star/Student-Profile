@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { installWorldRuntimeFlow } from "../src/features/world/world-runtime-flow.js";
 import { getWorldRouteViewState, resetWorldRouteViewState, setWorldRouteViewState } from "../src/features/world/world-route-view-state.js";
 import { reviewTravelQuote } from "../src/features/world/travel-quote-review.js";
+import { createTravelReceiptRecovery } from "../src/features/world/travel-receipt-recovery.js";
 import { renderWorldPage } from "../src/pages/world-page.js";
 import { renderPlayerRoute } from "../src/core/route-renderer.js";
 import { PreviewTransport } from "../src/api/preview-transport.js";
@@ -239,6 +240,68 @@ test("installed World route drops retired departure messages, loading and freshn
   } finally {
     resetWorldRouteViewState();
   }
+});
+
+test("the scoped travel journal restores only an opaque quote and requires terminal confirmation for dismissal", async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage"), values = new Map();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key),
+  } });
+  t.after(() => previous ? Object.defineProperty(globalThis, "sessionStorage", previous) : delete globalThis.sessionStorage);
+  const ref = `trs_${"a".repeat(32)}`, switchedRef = `trs_${"b".repeat(32)}`;
+  const initialQuote = quote();
+  const activeJourney = { ...initialQuote, publicJourneyId: `trj_${"2".repeat(32)}`, status: "in_transit",
+    departedAt: "2026-12-11T03:00:00Z", arrivalAt: "2026-12-11T03:12:00Z", completedAt: null };
+  const terminalJourney = { ...activeJourney, status: "completed", completedAt: "2026-12-11T03:12:04.123456Z" };
+  const calls = [];
+  let resolveRetired;
+  let response = { receipt: null };
+  const api = { async request(endpoint, options) { calls.push({ endpoint, ...options }); return response; } };
+  const write = createTravelReceiptRecovery(api);
+  write.bind(ref, true);
+  write.remember(initialQuote.publicQuoteId);
+  write.remember(`trq_${"3".repeat(32)}`);
+  assert.deepEqual([...values], [[`econovaria.player.travel-recovery.v1.${ref}`, initialQuote.publicQuoteId]]);
+
+  const restored = createTravelReceiptRecovery(api);
+  restored.bind(switchedRef, true);
+  assert.equal(restored.held(), false);
+  restored.bind(ref, false);
+  assert.equal(restored.held(), true);
+  assert.equal(await restored.check(), false);
+  assert.equal(restored.view().status, "unavailable");
+  assert.equal(calls.length, 0);
+  restored.bind(ref, true);
+  assert.equal(await restored.check(), false);
+  assert.equal(restored.view().status, "missing");
+  assert.equal(restored.dismiss(), false);
+
+  response = new Promise(resolve => { resolveRetired = resolve; });
+  const retired = restored.check();
+  restored.retireRead();
+  assert.equal(calls.at(-1).signal.aborted, true);
+  resolveRetired({ receipt: terminalJourney });
+  assert.equal(await retired, false);
+  assert.equal(restored.dismiss(), false);
+
+  response = { receipt: { ...terminalJourney, publicQuoteId: `trq_${"9".repeat(32)}` } };
+  assert.equal(await restored.check(), false);
+  assert.equal(restored.view().status, "unavailable");
+  response = { receipt: { ...terminalJourney, completedAt: activeJourney.departedAt } };
+  assert.equal(await restored.check(), false);
+  response = { receipt: activeJourney };
+  assert.equal(await restored.check(), true);
+  assert.equal(restored.dismiss(), false);
+  response = { receipt: terminalJourney };
+  assert.equal(await restored.check(), true);
+  assert.equal(restored.view().receipt.completedAt, terminalJourney.completedAt);
+  response = { receipt: activeJourney };
+  assert.equal(await restored.check(), false);
+  assert.equal(restored.view().receipt.status, "completed");
+  assert.equal(restored.dismiss(), true);
+  assert.equal(restored.held(), false);
+  assert.equal(values.size, 0);
+  for (const { endpoint, params, force } of calls) assert.deepEqual({ endpoint, params, force }, { endpoint: "travelReceipt", params: { quoteId: initialQuote.publicQuoteId }, force: true });
 });
 
 test("existing preview onboarding travel contract retains the authoritative quote landmark and usable confirmation",async()=>{

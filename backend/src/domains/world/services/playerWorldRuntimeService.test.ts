@@ -433,6 +433,7 @@ function memoryRepository(): PlayerWorldRuntimeRepository & {
       return journey("in_transit");
     },
     completeTravelAtomic: async () => journey("completed"),
+    readTravelReceipt: async () => null,
     requestResidencyChange: async ({ request, occurredAt }) => ({
       ...residency,
       pendingCountryId: request.countryId,

@@ -40,6 +40,7 @@ export interface PlayerBootstrapBody {
   readonly session?: {
     readonly status?: unknown;
     readonly expiresAt?: unknown;
+    readonly travelRecoveryScopeRef?: unknown;
   };
   readonly balances?: unknown;
   readonly attendance?: unknown;
