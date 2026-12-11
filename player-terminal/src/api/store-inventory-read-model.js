@@ -115,6 +115,27 @@ function normalizedCatalogProduct(product, seededItem, inventoryByItem) {
   };
 }
 
+function storeAlias(item) {
+  return text(item.itemKey || item.id || item.itemId);
+}
+
+export function storeListingCoverage(response) {
+  if (response.ok === false) return null;
+  const seeded = list(response.items), products = list(response.products);
+  const ambiguousKeys = new Set();
+  for (const entries of [seeded.map(storeAlias), products.map((product) => text(product.storeItemKey))]) {
+    const seen = new Set();
+    for (const key of entries) {
+      if (!key) continue;
+      if (seen.has(key)) ambiguousKeys.add(key);
+      seen.add(key);
+    }
+  }
+  // The public directory has no cursor, and its source queries have a 1,000-row limit.
+  const partial = !Array.isArray(response.products) || seeded.length >= 1_000 || products.length >= 1_000;
+  return { ambiguousKeys: [...ambiguousKeys], partial };
+}
+
 function normalizedStoreItems(response, inventoryRows = []) {
   const body = object(response);
   const inventoryByItem = new Map();

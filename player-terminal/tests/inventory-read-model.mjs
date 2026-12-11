@@ -4,8 +4,9 @@ import { PlayerApi } from "../src/api/player-api.js";
 import { createResourceSupport } from "../src/api/resource-support.js";
 import { isResourceReady, isResourceUnavailable } from "../src/api/resource-status.js";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
+import { mergeTerminalRead } from "../src/api/read-model.js";
 import { normalizePlayerInventory } from "../src/features/inventory/inventory-read-model.js";
-import { readRelatedRecipes, readStoreAcquisitions } from "../src/features/inventory/inventory-relationship-read.js";
+import { canReadInventoryStore, readRelatedRecipes, readStoreAcquisitions, readStoreListing } from "../src/features/inventory/inventory-relationship-read.js";
 import { renderInventoryPage } from "../src/pages/inventory-page.js";
 import { previewData } from "../src/data/preview-data.js";
 
@@ -176,6 +177,36 @@ assert.deepEqual(readStoreAcquisitions({ ok: true, purchases: [
 [{ receiptKey: receipt.receiptKey, quantity: receipt.quantity, purchasedAt: receipt.createdAt }]);
 assert.equal(readStoreAcquisitions({ ok: true, purchases: [receipt, receipt] }, sourceItem.sourceStoreItemKey), null);
 assert.equal(readStoreAcquisitions({ ok: true, purchases: [{ ...receipt, quantity: 0 }] }, sourceItem.sourceStoreItemKey), null);
+
+const admittedStore = { capabilities: { routes: { store: true }, endpointKeys: { store: true } } };
+assert.equal(canReadInventoryStore(admittedStore, sourceItem), true, "Catalog inspection only needs Store read admission.");
+assert.equal(canReadInventoryStore({ capabilities: { routes: { store: true }, endpointKeys: { storePurchase: true } } }, sourceItem), false);
+const catalogRoute = resolvePlayerBackendRequest({
+  endpointKey: "store", method: "GET", path: "/store", params: {},
+  session: { playerSessionToken: "token-1", gameSessionId: "game-1", playerSessionId: "session-1" }
+});
+assert.deepEqual([catalogRoute.method, catalogRoute.path, catalogRoute.payload], ["GET", "/players/me/store/items", undefined]);
+
+const seededStoreItem = { itemKey: sourceItem.sourceStoreItemKey, name: "Energy Cell Store Pack", category: "material", price: 12, currencyCode: "ECO" };
+const catalogProduct = { storeItemKey: seededStoreItem.itemKey, catalogItemKey: `itm_${"c".repeat(32)}`,
+  canonicalItemKey: sourceItem.canonicalItemKey, name: seededStoreItem.name, category: "material", offers: [] };
+const storeDirectory = (items, products) => mergeTerminalRead({ inventory }, "store", { ok: true, items, products }).store;
+const matchingListing = readStoreListing(storeDirectory([seededStoreItem], [catalogProduct]), sourceItem);
+assert.equal(matchingListing.status, "ready");
+assert.equal(matchingListing.item.storeItemKey, sourceItem.sourceStoreItemKey);
+assert.equal(matchingListing.catalogPartial, false);
+assert.deepEqual(readStoreListing(storeDirectory([seededStoreItem, seededStoreItem], [catalogProduct]), sourceItem), { status: "unavailable" });
+assert.deepEqual(readStoreListing(storeDirectory([seededStoreItem], [catalogProduct, catalogProduct]), sourceItem), { status: "unavailable" });
+assert.deepEqual(readStoreListing(storeDirectory([seededStoreItem], [{ ...catalogProduct, canonicalItemKey: "another-cell" }]), sourceItem), { status: "unavailable" });
+assert.deepEqual(readStoreListing(storeDirectory([], [{ ...catalogProduct, storeItemKey: "another-store-alias" }]), sourceItem), { status: "missing" });
+const seededOnly = readStoreListing(storeDirectory([seededStoreItem], []), sourceItem);
+assert.equal(seededOnly.status, "ready");
+assert.equal(seededOnly.catalogPartial, true);
+assert.deepEqual(readStoreListing(storeDirectory([]), sourceItem), { status: "partial" });
+const boundedRows = Array.from({ length: 1000 }, (_, index) => ({ ...seededStoreItem, itemKey: `supplies-${index}` }));
+assert.deepEqual(readStoreListing(storeDirectory(boundedRows, []), sourceItem), { status: "partial" });
+assert.equal(readStoreListing(storeDirectory(boundedRows, [catalogProduct]), sourceItem).catalogPartial, true);
+
 
 
 console.log("Inventory read model passed: authoritative quantities, reservations, currencies, split item actions, and UUID privacy are valid.");

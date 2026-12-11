@@ -25,6 +25,13 @@ function jsonResponse(payload, init = {}) {
   });
 }
 
+function adjustmentReceipt({ amount, accountType, currencyCode }, outcome = "applied") {
+  return { data: {
+    adjusted: true, outcome, amount, accountType, currencyCode,
+    ledger: { outcome, accountType, currencyCode, balance: 5, createdAt: "2026-12-11T08:00:00.345678+09:00" },
+  } };
+}
+
 function player({
   id = PLAYER_ID,
   displayName = "김민준 학생",
@@ -216,7 +223,7 @@ test("Banking API uses only the economy.adjust-authorized personal Banking contr
       calls.push({ url, options });
       if (url.endsWith("/banking/players")) return jsonResponse({ data: { players: [] } });
       if (url.endsWith("/history-audit")) return jsonResponse({ data: { ledgerEntries: [] } });
-      return jsonResponse({ data: { adjusted: true, outcome: "applied" } });
+      return jsonResponse(adjustmentReceipt(JSON.parse(options.body)));
     },
     timeoutMs: 1_000,
   });
@@ -274,6 +281,26 @@ test("Banking API rejects adjustments without an authoritative currency", async 
     (error) => error?.code === "VALIDATION_FAILED",
   );
   assert.equal(called, false);
+});
+
+test("Banking API treats malformed or mismatched success as unconfirmed", async () => {
+  const args = {
+    gameId: GAME_ID, playerId: PLAYER_ID, accountType: "checking", currencyCode: "HWC",
+    amount: 5, reason: "Correction", idempotencyKey: "admin.banking.fixture.1234",
+  };
+  let reply;
+  const api = createBankingApiClient({ fetchImpl: async () => reply });
+  for (const change of [
+    { outcome: "pending" }, { currencyCode: "ALT" }, { accountType: "savings" }, { amount: 7 },
+    { ledger: {} }, { ledger: { ...adjustmentReceipt(args).data.ledger, createdAt: "not a time" } },
+  ]) {
+    reply = jsonResponse({ data: { ...adjustmentReceipt(args).data, ...change } });
+    await assert.rejects(api.adjustBankingBalance(args), { code: "INVALID_RESPONSE", retryable: true });
+  }
+  reply = jsonResponse({ code: "ledger_adjustment_in_progress" }, { status: 409 });
+  await assert.rejects(api.adjustBankingBalance(args), { code: "CONFLICT", unconfirmed: true });
+  reply = jsonResponse(adjustmentReceipt(args, "replayed"));
+  assert.equal((await api.adjustBankingBalance(args)).data.outcome, "replayed");
 });
 
 test("Banking controller posts adjustments only to an existing active account and retains stale data", async () => {
@@ -489,7 +516,7 @@ test("Banking retains slice-before-filter limits and immutable sanitized project
   assertFrozen(history);
 });
 
-function bankingControllerFixture(overrides = {}) {
+function bankingControllerFixture(overrides = {}, controllerOptions = {}) {
   return createBankingController({
     selectedGameId: GAME_ID,
     hasPermission: () => true,
@@ -502,6 +529,7 @@ function bankingControllerFixture(overrides = {}) {
       cancelBankingHistoryRequest: () => true,
       ...overrides,
     },
+    ...controllerOptions,
   });
 }
 
@@ -572,11 +600,111 @@ test("Banking duplicate adjustment clicks do not retry an ambiguous failure", as
   reject({ status: 503, code: "SERVICE_UNAVAILABLE", message: `private ${OTHER_ID}` });
   const result = await pending;
   assert.equal(result.ok, false);
+  assert.equal(result.unconfirmed, true);
   assert.equal(result.error.code, "SERVICE_UNAVAILABLE");
   assert.equal(JSON.stringify(result.error).includes(OTHER_ID), false);
   assert.equal(calls, 1);
   assert.equal(controller.getState().data.players[0].checking[0].balance, 10);
   controller.destroy();
+});
+
+test("Banking keeps an immutable uncertain correction through roster reorder and denied retry", async (t) => {
+  const balance = { accountType: "checking", balance: 10, currencyCode: "HWC" };
+  const original = player({ balances: [balance] });
+  const other = player({ id: OTHER_ID, displayName: "Another Student", balances: [balance] });
+  let roster = [original, other];
+  let allowed = true;
+  const sent = [];
+  const responses = [
+    { status: 500, code: "ledger_adjustment_failed" },
+    { status: 403, code: "MFA_REQUIRED" },
+    { status: 409, code: "ledger_idempotency_conflict" },
+  ];
+  const controller = bankingControllerFixture({
+    readBanking: async () => ({ players: roster }),
+    adjustBankingBalance: async (command) => {
+      sent.push(command);
+      if (responses.length) throw responses.shift();
+      return adjustmentReceipt(command, "replayed");
+    },
+  }, { hasPermission: () => allowed });
+  t.after(() => controller.destroy());
+  await controller.load();
+  let selected = controller.getState().data.players[0];
+  const target = { playerId: PLAYER_ID, accountKey: "checking:HWC" };
+  assert.equal((await controller.adjustBalance(selected, selected.checking[0], { amount: 5, reason: "Original reason" })).unconfirmed, true);
+  roster = [other, original];
+  await controller.load();
+  selected = controller.getState().data.players[1];
+  assert.equal((await controller.adjustBalance(selected, selected.checking[0], { amount: 7, reason: "Changed terms" })).unconfirmed, true);
+  assert.equal(sent.length, 1);
+  roster = [other];
+  await controller.load();
+  assert.equal(controller.retryCorrection(target), undefined);
+  roster = [other, original];
+  await controller.load();
+  allowed = false;
+  assert.equal(controller.retryCorrection(target), undefined);
+  allowed = true;
+  for (const code of ["MFA_REQUIRED", "CONFLICT"]) {
+    const blocked = await controller.retryCorrection(target);
+    assert.equal(blocked.unconfirmed, true);
+    assert.equal(blocked.error.code, code);
+  }
+  const replay = await controller.retryCorrection(target);
+  assert.equal(replay.result.data.outcome, "replayed");
+  assert.equal(sent.length, 4);
+  assert.ok(Object.isFrozen(sent[0]));
+  assert.ok(sent.every((command) => command === sent[0]));
+  assert.equal(sent[0].playerId, PLAYER_ID);
+  assert.equal(sent[0].currencyCode, "HWC");
+  assert.equal(sent[0].reason, "Original reason");
+  assert.equal(controller.retryCorrection(target), undefined);
+});
+
+test("Banking retires a held correction with its authenticated class mount", async (t) => {
+  let loseAcknowledgement;
+  const notifications = [];
+  const controller = bankingControllerFixture({
+    readBanking: async () => ({ data: { players: [player({ balances: [{ ...ledgerRow, balance: 10 }] })] } }),
+    adjustBankingBalance: () => new Promise((_resolve, reject) => { loseAcknowledgement = reject; }),
+  }, { notify: (notification) => notifications.push(notification) });
+  await controller.load();
+  const selected = controller.getState().data.players[0];
+  const account = selected.checking[0];
+  assert.ok(account);
+  const target = { playerId: selected.resourceId, accountKey: account.key };
+  const submitted = controller.adjustBalance(selected, account, { amount: 5, reason: "Class correction" });
+  controller.destroy();
+  loseAcknowledgement({ status: 503, code: "ledger_adjustment_failed" });
+  assert.equal((await submitted).unconfirmed, true);
+  assert.deepEqual(notifications, []);
+  assert.equal(controller.retryCorrection(target), undefined);
+
+  const switched = bankingControllerFixture({}, { selectedGameId: OTHER_ID });
+  t.after(() => switched.destroy());
+  await switched.load();
+  assert.equal(switched.retryCorrection(target), undefined);
+});
+
+test("Banking authoritative initial rejection leaves the account eligible for a fresh reviewed correction", async (t) => {
+  const sent = [];
+  const controller = bankingControllerFixture({
+    readBanking: async () => ({ players: [player({ balances: [{ ...ledgerRow, balance: 10 }] })] }),
+    adjustBankingBalance: async (command) => {
+      sent.push(command);
+      if (sent.length === 1) throw { status: 422, code: "VALIDATION_FAILED" };
+      return adjustmentReceipt(command);
+    },
+  });
+  t.after(() => controller.destroy());
+  await controller.load();
+  const selected = controller.getState().data.players[0];
+  const rejected = await controller.adjustBalance(selected, selected.checking[0], { amount: 2, reason: "First request" });
+  assert.equal(rejected.unconfirmed, false);
+  assert.equal(controller.retryCorrection({ playerId: PLAYER_ID, accountKey: "checking:HWC" }), undefined);
+  assert.equal((await controller.adjustBalance(selected, selected.checking[0], { amount: 3, reason: "New review" })).ok, true);
+  assert.notEqual(sent[0].idempotencyKey, sent[1].idempotencyKey);
 });
 
 test("Banking controller keeps the read-model facade and leaf ownership boundary", async () => {

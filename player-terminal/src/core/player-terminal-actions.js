@@ -236,8 +236,12 @@ export function createPlayerTerminalActions({
     if (event.target.closest("[data-player-inventory-recipes]")) return inventoryRelated.load("recipes");
     if (event.target.closest("[data-player-inventory-acquisitions]")) return inventoryRelated.load("acquisitions");
     const relatedRecipe = event.target.closest("[data-player-inventory-recipe]");
-    if (relatedRecipe) return inventoryRelated.openRecipe(relatedRecipe.dataset.playerInventoryRecipe);
-    if (event.target.closest("[data-player-crafting-inventory-return]")) return inventoryRelated.returnToItem();
+    if (relatedRecipe) return inventoryRelated.openDestination("crafting", relatedRecipe.dataset.playerInventoryRecipe);
+    if (event.target.closest("[data-player-inventory-store-lookup]")) return inventoryRelated.load("catalog");
+    const relatedStore = event.target.closest("[data-player-inventory-store-item]");
+    if (relatedStore) return inventoryRelated.openDestination("store", relatedStore.dataset.playerInventoryStoreItem);
+    if (event.target.closest("[data-player-crafting-inventory-return], [data-player-store-inventory-return]")) return inventoryRelated.returnToItem();
+    if (event.target.closest("[data-player-store-inventory-browse]")) return inventoryRelated.browseStore();
 
     const inspectionButton = event.target.closest("[data-player-inventory-inspect]");
     if (inspectionButton) {
@@ -291,9 +295,8 @@ export function createPlayerTerminalActions({
 
     const craftingRecipe = event.target.closest("[data-player-crafting-recipe]");
     if (craftingRecipe) {
-      const context = stateAtClick.ui.craftingInventoryContext;
-      updateUi({ craftingRecipeId: craftingRecipe.dataset.playerCraftingRecipe,
-        craftingInventoryContext: context ? { ...context, recipeKey: "" } : null });
+      inventoryRelated.selectRecipe();
+      updateUi({ craftingRecipeId: craftingRecipe.dataset.playerCraftingRecipe });
       return;
     }
 
@@ -367,7 +370,7 @@ export function createPlayerTerminalActions({
       if (action === "load-older-news") return news.loadOlder();
       if (action === "retry-news-story") return news.retryStory();
       if (action === "retry-route" && actionButton.closest('[data-page="news"]')) return news.retryFeed(actionButton);
-      if (action === "retry-route" && inventoryRelated.retryCrafting()) return;
+      if (action === "retry-route" && inventoryRelated.retryDestination()) return;
       if (action === "refresh-data" || action === "retry-route") {
         const { route, status } = store.getState();
         const { ownerDocument } = mount;

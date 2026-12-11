@@ -15,6 +15,7 @@ import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { button, capabilityNote, correctionBalanceDetail, displayAmount, displayPostedBalance } from "./BankingViewHelpers.js";
 import { catalog } from "./BankingAccountCatalog.js";
 import { activityPanel } from "./BankingActivityPanel.js";
+import { correctionStatus } from "./BankingCorrectionStatus.js";
 
 /** Renders the source-owned Admin V2 Banking route. */
 export function BankingRoute({
@@ -29,6 +30,9 @@ export function BankingRoute({
   onClosePlayer = () => {},
   onRefreshHistory = async () => {},
   onAdjust = async () => ({ ok: false }),
+  correctionRecords = [],
+  isCorrectionBlocked = () => false,
+  onRevealCorrection = () => {},
 } = {}) {
   let destroyed = false;
   let adjustmentDialog = null;
@@ -42,7 +46,8 @@ export function BankingRoute({
 
   function openAdjustmentDialog(player, opener) {
     destroyAdjustmentDialog();
-    const accounts = player.accounts.filter((account) => Boolean(account.currencyCode));
+    const accounts = player.accounts.filter((account) => account.currencyCode && !isCorrectionBlocked(player, account));
+    if (!accounts.length) return;
     const account = AdminField({
       name: "banking-account",
       label: "Account",
@@ -115,8 +120,9 @@ export function BankingRoute({
     async function reviewAdjustment() {
       const errors = [];
       const index = Number(account.getValue());
-      const selectedAccount = Number.isSafeInteger(index) ? accounts[index] : null;
-      const numericAmount = Number(amount.getValue());
+      const candidate = Number.isSafeInteger(index) ? accounts[index] : null;
+      const selectedAccount = candidate && !isCorrectionBlocked(player, candidate) ? candidate : null;
+      const numericAmount = Math.round(Number(amount.getValue()) * 100) / 100;
       const reasonText = reason.getValue().trim();
       account.setError(selectedAccount ? "" : "Select an existing account.");
       amount.setError(Number.isFinite(numericAmount) && numericAmount !== 0 ? "" : "Enter a non-zero amount.");
@@ -140,13 +146,22 @@ export function BankingRoute({
         detail: [balanceDetail, reasonText].filter(Boolean).join(" · "),
         confirmLabel: "Apply correction",
         tone: "danger",
-        failureMessage: "The balance correction could not be applied. Review the account and try again.",
+        failureMessage: "Banking could not confirm this correction.",
         async onConfirm() {
           const result = await onAdjust(player, selectedAccount, { amount: numericAmount, reason: reasonText });
+          if (destroyed) return true;
+          if (result?.unconfirmed) {
+            onRevealCorrection(player, selectedAccount);
+            dialog.close("unconfirmed");
+            return true;
+          }
           if (result?.ok === true) {
             dialog.close("saved");
             return true;
           }
+          if (result?.error?.userMessage) confirm.setContent(createElement("p", {
+            attrs: { role: "alert" }, text: result.error.userMessage,
+          }));
           return false;
         },
       });
@@ -184,6 +199,7 @@ export function BankingRoute({
     dataset: { adminV2State: state.status },
     attrs: { "aria-busy": [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status) },
   });
+  if (correctionRecords.length) content.append(correctionStatus(correctionRecords));
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     content.append(createElement("div", {
@@ -216,6 +232,7 @@ export function BankingRoute({
       onFiltersChange,
       onSelectPlayer,
       onAdjust: openAdjustmentDialog,
+      isCorrectionBlocked,
     });
     const withRefresh = state.status === ADMIN_DATA_STATES.REFRESHING
       ? createElement("div", {

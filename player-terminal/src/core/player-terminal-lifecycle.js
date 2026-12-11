@@ -12,7 +12,7 @@ import { navigate } from "./router.js";
 // One owner for request generations, session admission and delayed-effect retirement.
 // Presentation and DOM event routing stay in the terminal composition root.
 export function createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal }) {
-  const routeRequestVersions = new Map();
+  const routeRequestVersions = new Map(), forcedRouteReads = new Map();
   let terminalLoadVersion = 0;
   let destroyed = false, publishedSession = null;
   const deferredEffects = new Set(), pendingControls = new Set(), frames = new Set();
@@ -101,6 +101,8 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
 
     const version = (routeRequestVersions.get(route) || 0) + 1;
     routeRequestVersions.set(route, version);
+    if (force) forcedRouteReads.set(route, { version, lifecycle });
+    else forcedRouteReads.delete(route);
     store.setState((state) => ({
       ...state,
       routeLoading: { ...state.routeLoading, [route]: true },
@@ -142,6 +144,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
         routeErrors: { ...state.routeErrors, [route]: error }
       }));
     } finally {
+      if (forcedRouteReads.get(route)?.version === version) forcedRouteReads.delete(route);
       if (freshness && current(lifecycle) && terminalLoadVersion === loadVersion && routeRequestVersions.get(route) === version) {
         store.setState((state) => ({ ...state, routeLoading: { ...state.routeLoading, [route]: false } }));
       }
@@ -357,6 +360,10 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     handleInvalidSession,
     loadData,
     loadRouteData,
+    hasForcedRouteRead(route) {
+      const pending = forcedRouteReads.get(route);
+      return Boolean(pending && current(pending.lifecycle));
+    },
     connectSession,
     refreshResources,
     executeEndpoint,

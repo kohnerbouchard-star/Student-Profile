@@ -1,7 +1,7 @@
 import { marketPulseForAssets, normalizeMarket, normalizeMarketRead, normalizeMarketAssetRead } from "./market-read-model.js";
 import { projectBankingBalanceAmounts } from "./banking-balance-values.js";
 import { normalizeBankingRead } from "./banking-read-model.js";
-import { normalizeStore, normalizeInventory, normalizeInventoryRead } from "./store-inventory-read-model.js";
+import { normalizeStore, normalizeInventory, normalizeInventoryRead, storeListingCoverage } from "./store-inventory-read-model.js";
 import { normalizeContracts } from "./contracts-read-model.js";
 import { normalizePortfolio } from "./portfolio-read-model.js";
 import { list, object, text, number, optionalNumber } from "./read-model-values.js";
@@ -423,7 +423,7 @@ export function mergeTerminalRead(data, endpointKey, response) {
       quantityOwned: item.quantity,
       quantityReserved: item.state === "Reserved" ? item.quantity : 0
     })) } } };
-    next.store = normalizeStore(snapshot);
+    next.store = { ...normalizeStore(snapshot), listingCoverage: storeListingCoverage(body) };
   }
   if (endpointKey === "contracts") {
     next.contracts = normalizeContracts({ me: { contracts: { available: list(object(response).contracts), progress: list(object(response).progress) } } });

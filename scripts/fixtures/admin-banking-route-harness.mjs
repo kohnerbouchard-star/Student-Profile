@@ -46,6 +46,7 @@ export function createBankingRouteHarness() {
       open(opener) { this.opened = true; this.opens.push(opener); },
       close(reason) { this.opened = false; this.closes.push(reason); options.onClose?.(reason); },
       isOpen() { return this.opened; },
+      setContent(content) { this.content = content; },
       destroy() { this.destroyed += 1; this.opened = false; },
     };
     collection.push(dialog); return dialog;

@@ -73,7 +73,7 @@ function statusPill(status) {
   });
 }
 
-export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdjust }) {
+export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdjust, isCorrectionBlocked = () => false }) {
   const selectedCurrency = filters.currency === "all" || model.currencies.includes(filters.currency.toUpperCase())
     ? filters.currency
     : "all";
@@ -120,6 +120,7 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
         align: "end",
         render: (_value, player) => {
           const actionableAccounts = player.accounts.filter((account) => Boolean(account.currencyCode));
+          const canCorrect = actionableAccounts.some((account) => !isCorrectionBlocked(player, account));
           const group = createElement("div", { className: "admin-banking-route__row-actions" });
           group.append(
             button({
@@ -136,14 +137,14 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
               icon: "banking",
               quiet: true,
               action: "adjust",
-              disabled: !player.resourceId || player.status !== "active" || actionableAccounts.length === 0,
+              disabled: !player.resourceId || player.status !== "active" || !canCorrect,
               disabledReason: !player.resourceId
                 ? "Balance correction is unavailable because this player record has no public banking reference."
                 : player.status !== "active"
                   ? "Balance correction is available only for active players."
                   : actionableAccounts.length === 0
                     ? "This player has no Checking or Savings account that can be corrected."
-                    : "",
+                    : canCorrect ? "" : "These accounts have corrections awaiting confirmation.",
               onClick: (event) => onAdjust(player, event.currentTarget),
             }),
           );

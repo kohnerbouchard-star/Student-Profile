@@ -1,5 +1,6 @@
 import { ADMIN_API_BASE_PATH } from "../../api/admin-api-client.js";
 import { normalizeAdminError } from "../../core/error-envelope.js";
+import { ledgerPostedAt } from "./BankingLedgerValues.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -68,11 +69,11 @@ function requireCurrencyCode(value) {
 }
 
 function requireAmount(value) {
-  const amount = Number(value);
+  const amount = Math.round(Number(value) * 100) / 100;
   if (!Number.isFinite(amount) || amount === 0) {
     throw new BankingTransportDiagnostic({ status: 422, code: "VALIDATION_FAILED" });
   }
-  return Math.round(amount * 100) / 100;
+  return amount;
 }
 
 function requireReason(value) {
@@ -176,12 +177,16 @@ async function requestJson(fetchImpl, path, {
     if (error && typeof error === "object" && "userMessage" in error) throw error;
     const isNetworkError = !timedOut
       && !controller.signal.aborted
-      && !(error instanceof BankingTransportDiagnostic);
-    throw normalizeAdminError(error, {
+      && !(error instanceof BankingTransportDiagnostic)
+      && error?.name !== "AdminBffTransportError";
+    const envelope = normalizeAdminError(error, {
       timedOut,
       networkError: isNetworkError,
       code: !timedOut && controller.signal.aborted ? "REQUEST_ABORTED" : "",
     });
+    throw error?.code === "ledger_adjustment_in_progress"
+      ? Object.freeze({ ...envelope, unconfirmed: true })
+      : envelope;
   } finally {
     clearTimeout(timeout);
     unlinkAbort();
@@ -203,8 +208,15 @@ function validateBankingHistory(payload, response) {
   return payload;
 }
 
-function validateAdjustment(payload, response) {
-  if (payload?.data?.adjusted !== true) throw invalidResponse(response);
+function validateAdjustment(payload, response, request) {
+  const data = payload?.data;
+  const ledger = data?.ledger;
+  if (data?.adjusted !== true || !["applied", "replayed"].includes(data.outcome) ||
+      data.amount !== request.amount || data.accountType !== request.accountType || data.currencyCode !== request.currencyCode ||
+      ledger?.outcome !== data.outcome || ledger.accountType !== request.accountType || ledger.currencyCode !== request.currencyCode ||
+      !ledgerPostedAt(ledger.createdAt)) {
+    throw invalidResponse(response);
+  }
   return payload;
 }
 
@@ -317,7 +329,7 @@ export function createBankingApiClient({
         headers: { "Idempotency-Key": key },
         signal,
         timeoutMs: normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs)),
-        validate: validateAdjustment,
+        validate: (payload, response) => validateAdjustment(payload, response, body),
       });
       const entry = { fingerprint, promise };
       inFlightMutations.set(key, entry);

@@ -246,6 +246,58 @@ test("route loading keeps the shell ready and a current route error stays sectio
   assert.strictEqual(f.terminal.getState().data, before); assert.match(f.mount.innerHTML, /SECTION UNAVAILABLE/); assert.deepEqual(f.invalid, []);
 });
 
+test("linked Store withholds its prior listing after two supersessions and retries fresh", async (t) => {
+  const itemKey = "market-lens";
+  const f = fixture(t, {
+    config: { capabilities: { routes: { inventory: true, store: true } } },
+    readValue({ endpointKey }, value) {
+      if (endpointKey === "session") return { ...value, capabilityEndpointKeys: ["dashboard", "inventory", "store"] };
+      if (endpointKey === "inventory") return { ...value, items: [{ ...value.items[0], id: itemKey,
+        canonicalItemKey: itemKey, sourceStoreItemKey: itemKey }] };
+      if (endpointKey === "store") return { ...value, listingCoverage: { ambiguousKeys: [], partial: false },
+        items: [{ ...value.items[0], name: value.marker ? "Refreshed listing" : "Prior listing" }] };
+      return value;
+    },
+  });
+  const click = (selector, dataset = {}) => {
+    const button = new Element();
+    button.dataset = dataset;
+    button.closest = (candidate) => candidate === selector ? button : null;
+    const event = new Event("click", { cancelable: true });
+    Object.defineProperty(event, "target", { value: button });
+    f.mount.dispatchEvent(event);
+  };
+  await f.ready();
+  await f.terminal.refreshResources(["store"]);
+  const previous = f.terminal.getState().data.store;
+  f.terminal.openModal({ type: "inventoryInspection", itemId: itemKey });
+  click("[data-player-inventory-store-lookup]");
+  await until(() => f.mount.innerHTML.includes("View Prior listing in Store"));
+
+  const first = f.hold("store"), second = f.hold("store");
+  f.version(1);
+  click("[data-player-inventory-store-item]", { playerInventoryStoreItem: itemKey });
+  assert.equal(globalThis.location.hash, "store");
+  globalThis.location.hash = "#store";
+  f.events.dispatchEvent(new Event("hashchange"));
+  const storeReads = () => f.calls.filter(({ key }) => key === "store").length;
+  for (const [index, hold] of [first, second].entries()) {
+    await until(() => storeReads() === index + 3);
+    f.terminal.freshness.invalidate(["store"]);
+    hold.resolve();
+  }
+  await until(() => !f.terminal.getState().routeLoading.store);
+  assert.strictEqual(f.terminal.getState().data.store, previous);
+  assert.match(f.mount.innerHTML, /Retry Store listing/);
+  assert.doesNotMatch(f.mount.innerHTML, /Prior listing|Refreshed listing/);
+
+  click("[data-player-action]", { playerAction: "retry-route" });
+  await until(() => f.mount.innerHTML.includes("Refreshed listing"));
+  assert.doesNotMatch(f.mount.innerHTML, /Prior listing|Retry Store listing/);
+  assert.equal(storeReads(), 5);
+  assert.ok(f.calls.every(({ method }) => method === "GET"));
+});
+
 test("current bootstrap non-auth failure enters the connection error state", async (t) => {
   const f = fixture(t); await f.ready();
   const hold = f.hold("session", { status: 409, code: "FIXTURE_CONFLICT" });

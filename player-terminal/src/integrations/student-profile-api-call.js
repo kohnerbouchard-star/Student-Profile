@@ -201,6 +201,7 @@ export function createStudentProfileApiCall({ request } = {}) {
   let sessionFingerprint = "";
   let sessionReadVersion = 0;
   let marketReadVersion = 0;
+  let storeReadVersion = 0;
 
   function assertCurrentSessionRead(context, version) {
     if (context.signal?.aborted || version !== sessionReadVersion) {
@@ -244,6 +245,7 @@ export function createStudentProfileApiCall({ request } = {}) {
 
     const sessionVersion = context.endpointKey === "session" ? ++sessionReadVersion : null;
     const marketVersion = context.endpointKey === "market" ? ++marketReadVersion : null;
+    const storeVersion = context.endpointKey === "store" ? ++storeReadVersion : null;
     const raw = await request({
       endpointKey: context.endpointKey, method: backendRequest.method, path: backendRequest.path,
       payload: backendRequest.payload, headers: headersFor({ ...context, method: backendRequest.method }), signal: context.signal,
@@ -256,6 +258,10 @@ export function createStudentProfileApiCall({ request } = {}) {
       && (context.signal?.aborted || currentFingerprint !== sessionFingerprint
         || (context.endpointKey === "market" && marketVersion !== marketReadVersion))) {
       throw new ApiRequestError("The market read was superseded.", { code: "REQUEST_SUPERSEDED", endpointKey: context.endpointKey });
+    }
+    if (context.endpointKey === "store" &&
+      (context.signal?.aborted || currentFingerprint !== sessionFingerprint || storeVersion !== storeReadVersion)) {
+      throw new ApiRequestError("The Store read was superseded.", { code: "REQUEST_SUPERSEDED", endpointKey: "store" });
     }
     if (context.endpointKey === "session") {
       assertCurrentSessionRead(context, sessionVersion);

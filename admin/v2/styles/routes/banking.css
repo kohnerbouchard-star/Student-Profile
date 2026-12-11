@@ -253,6 +253,27 @@ button.admin-banking-route__account-balance strong {
 .admin-banking-route__ledger-amount[data-direction="credit"] { color: var(--admin-color-green); }
 .admin-banking-route__ledger-amount[data-direction="debit"] { color: var(--admin-color-orange); }
 
+.admin-banking-route__corrections,
+.admin-banking-route__correction-card {
+  display: grid;
+  gap: var(--admin-space-3);
+  min-inline-size: 0;
+}
+
+.admin-banking-route__correction-card {
+  padding: var(--admin-space-4);
+  border: 1px solid var(--admin-color-line);
+  border-inline-start: 3px solid var(--admin-color-yellow);
+  background: var(--admin-color-surface-1);
+  overflow-wrap: anywhere;
+}
+
+.admin-banking-route__correction-card[data-status="confirmed"] {
+  border-inline-start-color: var(--admin-color-green);
+}
+
+.admin-banking-route__correction-card .admin-button { justify-self: start; }
+
 .admin-banking-adjustment-panel {
   grid-template-columns: minmax(0, 1fr);
 }

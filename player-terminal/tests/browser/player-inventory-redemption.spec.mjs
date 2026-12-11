@@ -11,6 +11,7 @@ const reference = `red_${"a".repeat(32)}`;
 const requestedAt = "2026-12-10T02:15:00.000Z";
 const requestPath = `/players/me/inventory/${itemId}/redemptions`;
 const craftingPath = "/players/me/crafting";
+const storeItemsPath = "/players/me/store/items";
 const purchasesPath = "/players/me/store/purchases";
 
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
@@ -24,10 +25,13 @@ function observeInventoryActivation(opener) {
   });
 }
 
-async function installInventory(page, baseURL, { refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead } = {}) {
+async function installInventory(page, baseURL, {
+  refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead, catalogRead,
+} = {}) {
   const writes = [];
   let craftingReads = 0;
   let acquisitionsReads = 0;
+  let catalogReads = 0;
   let inventoryReads = 0;
   let reserved = 1;
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -57,7 +61,7 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "inventory-review-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, inventory: true, crafting: Boolean(craftingRead), store: Boolean(acquisitionsRead) },
+      capabilities: { routes: { dashboard: true, inventory: true, crafting: Boolean(craftingRead), store: Boolean(acquisitionsRead || catalogRead) },
         actions: { inventoryUse: true, craftItem: Boolean(craftingRead) } },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
@@ -68,15 +72,18 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
           { method: "GET", pathTemplate: craftingPath },
           { method: "POST", pathTemplate: `${craftingPath}/jobs` },
         ] }] : []),
-        ...(acquisitionsRead ? [
-          { key: "store", operations: [{ method: "GET", pathTemplate: "/players/me/store/items" }] },
-          { key: "storePurchase", operations: [{ method: "GET", pathTemplate: purchasesPath }] },
-        ] : []),
+        ...(acquisitionsRead || catalogRead
+          ? [{ key: "store", operations: [{ method: "GET", pathTemplate: storeItemsPath }] }]
+          : []),
+        ...(acquisitionsRead ? [{ key: "storePurchase", operations: [{ method: "GET", pathTemplate: purchasesPath }] }] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
     if (path === craftingPath && request.method() === "GET" && craftingRead) {
       return route.fulfill(await craftingRead(++craftingReads));
+    }
+    if (path === storeItemsPath && request.method() === "GET" && catalogRead) {
+      return route.fulfill(await catalogRead(++catalogReads));
     }
     if (path === purchasesPath && request.method() === "GET" && acquisitionsRead) {
       return route.fulfill(await acquisitionsRead(++acquisitionsReads));
@@ -113,7 +120,10 @@ async function installInventory(page, baseURL, { refreshUnavailable = false, int
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto("/?api=1#inventory");
-  return { writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads, getAcquisitionsReads: () => acquisitionsReads };
+  return {
+    writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads,
+    getAcquisitionsReads: () => acquisitionsReads, getCatalogReads: () => catalogReads,
+  };
 }
 
 const canonicalItemKey = "workshop_material";
@@ -140,7 +150,222 @@ const craftingBody = (recipes) => ({ ok: true, generatedAt: requestedAt, data: {
   materialSlotsUsed: 1, materialSlotsMax: 999, recipes, queue: [], equipment: [], effects: [], effectHistory: [],
 } });
 
+const currentStoreName = "Studio workshop starter kit";
+const currentStoreItem = {
+  itemKey: itemId, name: currentStoreName, description: "Materials and access for the scheduled workshop.",
+  category: "equipment", price: 19, currencyCode: "ECO", stockQuantity: 6,
+  status: "active", visibility: "visible", sortOrder: 1, updatedAt: requestedAt,
+};
+const currentStoreOffer = {
+  offerKey: `sof_${"b".repeat(32)}`, sellerKind: "seeded", sellerPartyKey: `pty_${"c".repeat(32)}`,
+  sellerName: "Classroom Supply Office", businessKey: null, businessName: null, unitPrice: 19,
+  currencyCode: "ECO", availableQuantity: 6, status: "active", purchasability: "system_offer", purchasable: true, version: 1,
+};
+const currentStoreProduct = {
+  catalogItemKey: `itm_${"a".repeat(32)}`, canonicalItemKey, storeItemKey: itemId,
+  name: currentStoreName, description: currentStoreItem.description, category: currentStoreItem.category,
+  currencyCode: "ECO", bestOfferKey: currentStoreOffer.offerKey, bestUnitPrice: 19,
+  totalAvailableQuantity: 6, sellerCount: 1, offerCount: 1, offers: [currentStoreOffer], updatedAt: requestedAt,
+};
+const storeLookalike = {
+  ...currentStoreProduct, catalogItemKey: `itm_${"d".repeat(32)}`, storeItemKey: "similar-workshop-kit",
+  name: "A similar workshop kit", bestOfferKey: null, bestUnitPrice: null, totalAvailableQuantity: 0,
+  sellerCount: 0, offerCount: 0, offers: [],
+};
+const completeCatalog = { ok: true, items: [currentStoreItem], products: [storeLookalike, currentStoreProduct] };
+
 test.use({ locale: "en-US" });
+
+test("installed Inventory opens only the exact fresh Store listing and preserves its return position", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(compactViewport(testInfo));
+  const revalidation = Promise.withResolvers();
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [
+      ...Array.from({ length: 4 }, (_, index) => ({ ...workshop, ...ownedItemIdentity(`shelf-stock-${index}`),
+        name: `Shelf stock ${index + 1}`, availableActions: [] })),
+      relatedHolding(workshop),
+    ],
+    catalogRead: async (read) => {
+      if (read === 2) await revalidation.promise;
+      return { json: completeCatalog };
+    },
+    acquisitionsRead: () => ({ json: { ok: true, purchases: [] } }),
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await expect(opener).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const filter = page.getByRole("button", { name: "Other", exact: true });
+  await filter.press("Enter");
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await opener.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const observation = await observeInventoryActivation(opener);
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  const { atActivation } = await observation.jsonValue();
+  await observation.dispose();
+  expect(atActivation).toBeGreaterThan(0);
+
+  const listing = dialog.getByRole("region", { name: "Store listing", exact: true });
+  expect(fixture.getCatalogReads()).toBe(0);
+  await listing.getByRole("button", { name: "Find Store listing" }).press("Enter");
+  await expect(listing.getByRole("heading", { name: "Store listing" })).toBeFocused();
+  const link = listing.getByRole("button", { name: `View ${currentStoreName} in Store`, exact: true });
+  await expect(link).toHaveAttribute("data-player-inventory-store-item", itemId);
+  await expect(listing.getByText(storeLookalike.name, { exact: false })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Find Store purchases" })).toBeVisible();
+  expect(fixture.getAcquisitionsReads()).toBe(0);
+  expect(fixture.getCatalogReads()).toBe(1);
+  await link.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("inventory-exact-store-discovery.png"), animations: "disabled", scale: "css" });
+  try {
+    if (mobile) await link.tap();
+    else await link.press("Enter");
+    await expect(page).toHaveURL(/#store$/);
+    await expect.poll(fixture.getCatalogReads).toBe(2);
+    await expect(page.locator('[data-skeleton-route="store"]')).toBeVisible();
+    await expect(page.locator('[data-page="store"]:not([data-skeleton-route]) .player-terminal-store-card')).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: currentStoreName, exact: true })).toHaveCount(0);
+  } finally {
+    revalidation.resolve();
+  }
+
+  const surface = page.locator('[data-page="store"]');
+  const selected = surface.getByRole("heading", { name: currentStoreName, exact: true });
+  await expect(selected).toBeFocused();
+  await expect(selected).toBeInViewport();
+  await expect(surface.locator(".player-terminal-store-card")).toHaveCount(1);
+  await expect(surface.getByText(storeLookalike.name, { exact: true })).toHaveCount(0);
+  await expect(surface.getByText("Classroom Supply Office", { exact: true })).toBeVisible();
+  await expect(surface.getByText("6 available", { exact: true })).toBeVisible();
+  await expect(surface.getByText("ECO 19", { exact: true })).toBeVisible();
+  await expect(surface.locator("[data-player-purchase]")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const back = surface.getByRole("button", { name: "Back to item details" });
+  await expect(back).toBeInViewport({ ratio: 0.99 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(compactViewport(testInfo).width);
+  await page.screenshot({ path: testInfo.outputPath("inventory-exact-store-listing.png"), animations: "disabled", scale: "css" });
+  expect(fixture.getCatalogReads()).toBe(2);
+
+  await back.press("Enter");
+  await expect(page).toHaveURL(/#inventory$/);
+  await expect(dialog).toBeVisible();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  const restoredPosition = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(atActivation, 0);
+  await testInfo.attach("inventory-store-return", { contentType: "application/json",
+    body: JSON.stringify({ atActivation, restoredPosition, afterClose: await page.evaluate(() => scrollY) }) });
+  expect(fixture.getCatalogReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory retires a Store link after the scoped catalog removes its exact item", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    catalogRead: (read) => ({ json: read === 1 ? completeCatalog : { ok: true, items: [], products: [storeLookalike] } }),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const listing = dialog.getByRole("region", { name: "Store listing", exact: true });
+  await listing.getByRole("button", { name: "Find Store listing" }).press("Enter");
+  await listing.getByRole("button", { name: `View ${currentStoreName} in Store` }).press("Enter");
+  await expect(page).toHaveURL(/#store$/);
+  await expect(page.getByRole("heading", { name: "Store listing unavailable" })).toBeFocused();
+  await expect(page.getByText("The current Store catalog didn’t return a listing for this item.")).toBeVisible();
+  await expect(page.locator(".player-terminal-store-card")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry Store listing" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to item details" }).press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(listing.getByRole("heading", { name: "Store listing" })).toBeFocused();
+  await expect(listing.getByText("This item wasn’t listed in the current Store catalog.")).toBeVisible();
+  await expect(listing.locator("[data-player-inventory-store-item]")).toHaveCount(0);
+  expect(fixture.getCatalogReads()).toBe(2);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory refuses a Store link after its holding is rebound under the same public key", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  let rebound = false;
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [{ ...relatedHolding(workshop), ...(rebound ? { canonicalItemKey: "rebound_workshop_asset" } : {}) }],
+    catalogRead: () => ({ json: completeCatalog }),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const listing = dialog.getByRole("region", { name: "Store listing", exact: true });
+  await listing.getByRole("button", { name: "Find Store listing" }).press("Enter");
+  const link = listing.getByRole("button", { name: `View ${currentStoreName} in Store`, exact: true });
+  await expect(link).toBeVisible();
+  rebound = true;
+  await link.press("Enter");
+  const surface = page.locator('[data-page="store"]:not([data-skeleton-route])');
+  await expect(surface.getByRole("heading", { name: "Store listing unavailable" })).toBeFocused();
+  await expect(surface.locator(".player-terminal-store-card")).toHaveCount(0);
+  expect(fixture.getCatalogReads()).toBe(2);
+  expect(fixture.getInventoryReads()).toBe(2);
+
+  const back = surface.getByRole("button", { name: "Back to item details" });
+  const browse = surface.getByRole("button", { name: "Browse Store" });
+  for (const action of [browse, back]) {
+    await action.focus();
+    await page.evaluate(() => globalThis.Econovaria.playerTerminal.refreshResources(["store"]));
+    await expect(action).toBeFocused();
+    await expect(surface.locator(".player-terminal-store-card")).toHaveCount(0);
+  }
+  expect(fixture.getCatalogReads()).toBe(4);
+  await back.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(listing.getByRole("heading", { name: "Store listing" })).toBeFocused();
+  await expect(listing.getByRole("button", { name: "Find Store listing" })).toBeVisible();
+  await expect(link).toHaveCount(0);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory refuses duplicate and partial Store matches and safely displays a confirmed legacy listing", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    catalogRead: (read) => {
+      if (read === 1) return { json: { ...completeCatalog, items: [currentStoreItem, { ...currentStoreItem, name: "Conflicting Store row" }] } };
+      if (read === 2) return { json: { ok: true, items: [{ ...currentStoreItem, itemKey: "similar-workshop-kit", name: storeLookalike.name }] } };
+      return { json: { ok: true, items: [currentStoreItem] } };
+    },
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const listing = dialog.getByRole("region", { name: "Store listing", exact: true });
+  await listing.getByRole("button", { name: "Find Store listing" }).press("Enter");
+  const retry = listing.getByRole("button", { name: "Retry Store listing" });
+  await expect(listing.getByRole("status")).toHaveText("Store listing details are unavailable.");
+  await expect(retry).toBeFocused();
+  await expect(listing.locator("[data-player-inventory-store-item]")).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(listing.getByRole("status")).toHaveText("The available part of the Store catalog didn’t confirm this listing.");
+  await expect(listing.getByText("This item wasn’t listed", { exact: false })).toHaveCount(0);
+  await expect(listing.locator("[data-player-inventory-store-item]")).toHaveCount(0);
+  await retry.press("Enter");
+  await listing.getByRole("button", { name: `View ${currentStoreName} in Store` }).press("Enter");
+  const selected = page.getByRole("heading", { name: currentStoreName, exact: true });
+  await expect(selected).toBeFocused();
+  const surface = page.locator('[data-page="store"]');
+  await expect(surface.getByText("Seller offers and stock couldn’t be confirmed from this catalog response.")).toBeVisible();
+  await expect(surface.getByText("AVAILABLE STOCK", { exact: false })).toHaveCount(0);
+  await expect(surface.getByText("BEST AVAILABLE", { exact: false })).toHaveCount(0);
+  await expect(surface.locator("[data-player-purchase]")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("inventory-store-listing-partial.png"), animations: "disabled", scale: "css" });
+  await surface.getByRole("button", { name: "Browse Store" }).press("Enter");
+  await expect(surface.locator(".player-terminal-store-toolbar")).toBeVisible();
+  await expect(surface.getByRole("button", { name: "Back to item details" })).toHaveCount(0);
+  expect(fixture.getCatalogReads()).toBeGreaterThanOrEqual(4);
+  expect(fixture.writes).toHaveLength(0);
+});
 
 test("installed Inventory discovers exact Crafting relationships, opens the selected recipe and returns to the item", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");

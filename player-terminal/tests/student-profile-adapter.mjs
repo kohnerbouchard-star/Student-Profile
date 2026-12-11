@@ -260,6 +260,34 @@ const store = await apiCall(context("store", "GET", "/store/items"));
 assert.equal(store.items[0].name, "Market Lens");
 assert.equal(calls.at(-1).path, "/players/me/store/items");
 
+const storeResponses = new Map();
+const storeRace = createStudentProfileApiCall({
+  request: async ({ requestId }) => {
+    if (storeResponses.has(requestId)) return storeResponses.get(requestId);
+    return { items: [{ ...responses.store.items[0], name: "Current title" }], products: [] };
+  },
+});
+const earlierStore = Promise.withResolvers();
+storeResponses.set("catalog-held", earlierStore.promise);
+const heldStoreRead = storeRace(context("store", "GET", "/store/items", undefined, { requestId: "catalog-held" }));
+const currentStoreRead = await storeRace(context("store", "GET", "/store/items", undefined, { requestId: "catalog-current" }));
+assert.equal(currentStoreRead.items[0].name, "Current title");
+assert.equal(currentStoreRead.listingCoverage.partial, false);
+const supersededStore = assert.rejects(heldStoreRead, { code: "REQUEST_SUPERSEDED" });
+earlierStore.resolve(responses.store);
+await supersededStore;
+
+const cancelledStore = new AbortController();
+const cancelledResponse = Promise.withResolvers();
+storeResponses.set("catalog-cancelled", cancelledResponse.promise);
+const cancelledRead = storeRace({
+  ...context("store", "GET", "/store/items", undefined, { requestId: "catalog-cancelled" }), signal: cancelledStore.signal
+});
+const supersededAbort = assert.rejects(cancelledRead, { code: "REQUEST_SUPERSEDED" });
+cancelledStore.abort();
+cancelledResponse.resolve(responses.store);
+await supersededAbort;
+
 const purchase = await apiCall(context("storePurchase", "POST", "/store/purchases", {
   quoteKey: "quote_11111111111111111111111111111111",
   clientSubmittedAt: "2026-07-27T04:00:00.000Z"

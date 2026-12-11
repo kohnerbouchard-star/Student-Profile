@@ -11,6 +11,7 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { BankingRoute } from "./BankingRoute.js";
+import { ledgerPostedAt } from "./BankingLedgerValues.js";
 import { normalizeBankingReadModel, normalizeBankingHistory, UUID_PATTERN, CURRENCY_CODE_PATTERN, safeFinite, safeText } from "./BankingReadModel.js";
 export { normalizeBankingReadModel, normalizeBankingHistory } from "./BankingReadModel.js";
 
@@ -18,11 +19,9 @@ function safeError(error) {
   return isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
 }
 
-function stableStringify(value) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
-}
+const UNCONFIRMED_ERRORS = new Set([
+  "INVALID_RESPONSE", "NETWORK_ERROR", "REQUEST_ABORTED", "REQUEST_FAILED", "REQUEST_TIMEOUT", "SERVICE_UNAVAILABLE",
+]);
 
 /** Owns the Banking route data lifecycle, history reads, and authoritative ledger adjustments. */
 export function createBankingController({
@@ -46,8 +45,8 @@ export function createBankingController({
   let mutationSequence = 0;
   let currentView = null;
   let destroyed = false;
-  const pendingIdempotency = new Map();
-  const activeMutations = new Set();
+  let correctionFocus = null;
+  const corrections = new Map();
   const refreshTimers = new Set();
 
   function publish() {
@@ -152,80 +151,132 @@ export function createBankingController({
     return `admin.banking.adjust.${uuid}.${mutationSequence}`.slice(0, 159);
   }
 
-  function scheduleRefresh(player) {
+  function scheduleChange(action) {
     const timer = globalThis.setTimeout(() => {
       refreshTimers.delete(timer);
-      if (destroyed) return;
-      void load();
-      if (selection?.playerId === player.resourceId) void loadHistory();
+      if (!destroyed) action();
     }, 0);
     refreshTimers.add(timer);
+  }
+
+  function correctionKey(target) {
+    return JSON.stringify([selectedGameId, target.playerId, target.accountKey]);
+  }
+
+  function correctionTarget(player, account) {
+    return { playerId: player?.resourceId, accountKey: account?.key };
+  }
+
+  function isCorrectionBlocked(player, account) {
+    const correction = corrections.get(correctionKey(correctionTarget(player, account)));
+    return Boolean(correction && correction.status !== "confirmed");
+  }
+
+  function revealCorrection(target) {
+    if (currentView) correctionFocus = correctionKey(target);
+  }
+
+  function actionableCorrectionTarget(target) {
+    if (destroyed || !hasPermission("economy.adjust")) return null;
+    const resolved = readSelectedAccount(target);
+    if (!resolved?.account?.currencyCode || resolved.player.status !== "active") return null;
+    return resolved;
   }
 
   async function adjustBalance(player, account, input = {}) {
     if (destroyed || !hasPermission("economy.adjust")) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }) };
     }
-    if (!player?.resourceId || player.status !== "active" || !player.accounts.includes(account)) {
+    const target = correctionTarget(player, account);
+    const resolved = actionableCorrectionTarget(target);
+    if (!resolved || !player?.accounts.includes(account)) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "INVALID_REQUEST", retryable: false }) };
     }
-    const amount = safeFinite(input.amount);
+    const amount = Math.round(safeFinite(input.amount) * 100) / 100;
     const reason = safeText(input.reason, 301);
-    if (amount === null || amount === 0 || !reason || reason.length > 300 || !account.currencyCode) {
+    if (!Number.isFinite(amount) || amount === 0 || !reason || reason.length > 300) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) };
     }
 
-    const fingerprint = stableStringify({
-      player: player.rowKey,
-      account: account.key,
-      amount: Math.round(amount * 100) / 100,
-      reason,
-    });
-    if (activeMutations.has(fingerprint)) {
-      return { ok: false, busy: true, error: createAdminErrorEnvelope({ code: "CONFLICT", retryable: false }) };
+    const key = correctionKey(target);
+    const existing = corrections.get(key);
+    if (existing && existing.status !== "confirmed") {
+      return {
+        ok: false, busy: existing.status === "submitting", unconfirmed: existing.status === "unconfirmed",
+        error: createAdminErrorEnvelope({ code: "CONFLICT", retryable: false }),
+      };
     }
 
-    let idempotencyKey = pendingIdempotency.get(fingerprint);
+    let idempotencyKey;
     try {
-      if (!idempotencyKey) {
-        idempotencyKey = nextIdempotencyKey();
-        pendingIdempotency.set(fingerprint, idempotencyKey);
-      }
+      idempotencyKey = nextIdempotencyKey();
     } catch (error) {
       return { ok: false, error: safeError(error) };
     }
-
-    activeMutations.add(fingerprint);
-    try {
-      const result = await api.adjustBankingBalance({
+    return submitCorrection({
+      target,
+      playerName: resolved.player.displayName,
+      command: Object.freeze({
         gameId: selectedGameId,
-        playerId: player.resourceId,
-        accountType: account.accountType,
-        currencyCode: account.currencyCode,
-        amount: Math.round(amount * 100) / 100,
+        playerId: target.playerId,
+        accountType: resolved.account.accountType,
+        currencyCode: resolved.account.currencyCode,
+        amount,
         reason,
         idempotencyKey,
-      });
-      pendingIdempotency.delete(fingerprint);
+      }),
+    });
+  }
+
+  async function submitCorrection(correction, recovering = false) {
+    const { target, command } = correction;
+    const key = correctionKey(target);
+    const submittingView = currentView;
+    corrections.set(key, { ...correction, status: "submitting" });
+    if (recovering) publish();
+    try {
+      const result = await api.adjustBankingBalance(command);
       if (!destroyed) {
-        notify({
-          tone: "success",
-          title: "Balance adjusted",
-          message: `${player.displayName}'s ${account.accountType === "savings" ? "Savings" : "Checking"} balance was adjusted.`,
+        if (recovering) {
+          corrections.set(key, { ...correction, status: "confirmed", postedAt: ledgerPostedAt(result.data.ledger.createdAt) });
+          revealCorrection(target);
+        } else {
+          corrections.delete(key);
+        }
+        if (currentView) notify({
+          tone: "success", title: recovering ? "Correction confirmed" : "Balance adjusted",
+          message: `${correction.playerName}'s ${command.currencyCode} ${command.accountType === "savings" ? "Savings" : "Checking"} correction is recorded.`,
         });
-        scheduleRefresh(player);
+        scheduleChange(() => {
+          void load();
+          if (selection?.playerId === target.playerId) void loadHistory();
+        });
       }
       return { ok: true, result };
     } catch (error) {
       const envelope = safeError(error);
-      if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
+      const unconfirmed = recovering || envelope.unconfirmed === true || UNCONFIRMED_ERRORS.has(envelope.code);
       if (!destroyed) {
-        notify({ tone: "error", title: "Balance was not adjusted", message: envelope.userMessage });
+        if (unconfirmed) {
+          corrections.set(key, { ...correction, status: "unconfirmed", error: recovering ? envelope : null });
+          if (recovering) revealCorrection(target);
+        } else {
+          corrections.delete(key);
+        }
+        if (currentView && !unconfirmed) notify({
+          tone: "error", title: "Correction rejected", message: envelope.userMessage,
+        });
+        if (unconfirmed || currentView !== submittingView) scheduleChange(publish);
       }
-      return { ok: false, error: envelope };
-    } finally {
-      activeMutations.delete(fingerprint);
+      return { ok: false, error: envelope, unconfirmed };
     }
+  }
+
+  function retryCorrection(target) {
+    const correction = corrections.get(correctionKey(target));
+    if (correction?.status !== "unconfirmed" || !actionableCorrectionTarget(target)) return;
+    revealCorrection(target);
+    return submitCorrection(correction, true);
   }
 
   function focusActivity(view, action) {
@@ -245,9 +296,11 @@ export function createBankingController({
     const control = opener?.account
       ? `[data-banking-account-key="${CSS.escape(opener.account.key)}"]`
       : '[data-banking-action="activity"]';
-    (row?.querySelector(control)
+    const target = row?.querySelector(control)
       || view?.element.querySelector('[name="banking-search"]')
-      || view?.element.querySelector('[data-banking-action="refresh"]'))?.focus();
+      || view?.element.querySelector('[data-banking-action="refresh"]');
+    target?.focus();
+    if (opener) target?.scrollIntoView({ block: "center", inline: "nearest" });
   }
 
   function render() {
@@ -256,6 +309,12 @@ export function createBankingController({
     const focused = globalThis.document?.activeElement;
     const activityFocused = focused?.closest(".admin-banking-route__activity-panel") && currentView?.element?.contains(focused);
     const focusAction = activityFocused ? focused.dataset.bankingAction : null;
+    const correctionEntries = [...corrections.entries()];
+    const activeCorrectionRow = focused?.closest?.("[data-banking-correction-slot]");
+    if (!correctionFocus && activeCorrectionRow && currentView?.element.contains(activeCorrectionRow)) {
+      correctionFocus = correctionEntries[Number(activeCorrectionRow.dataset.bankingCorrectionSlot) - 1]?.[0] || null;
+    }
+    const focusSlot = correctionEntries.findIndex(([key]) => key === correctionFocus) + 1;
     currentView?.destroy?.();
     const view = BankingRoute({
       state,
@@ -279,12 +338,36 @@ export function createBankingController({
       },
       onRefreshHistory: loadHistory,
       onAdjust: adjustBalance,
+      isCorrectionBlocked,
+      onRevealCorrection: (player, account) => revealCorrection(correctionTarget(player, account)),
+      correctionRecords: correctionEntries.map(([key, correction], index) => {
+        const { target, command, status, postedAt, playerName, error } = correction;
+        const current = actionableCorrectionTarget(target);
+        return {
+          slot: index + 1, playerName: current?.player.displayName || playerName,
+          accountType: command.accountType, currencyCode: command.currencyCode,
+          amount: command.amount, reason: command.reason, status, postedAt,
+          message: error?.userMessage,
+          onRetry: current && status === "unconfirmed" ? () => retryCorrection(target) : null,
+          onDismiss: status === "confirmed" ? () => {
+            corrections.delete(key);
+            publish();
+            focusCatalog(currentView, current);
+          } : null,
+        };
+      }),
     });
     currentView = view;
-    if (activityFocused) {
+    if (focusSlot || activityFocused) {
       queueMicrotask(() => {
-        if (view !== currentView || !view.element.isConnected || document.activeElement !== document.body) return;
-        if (selected) focusActivity(view, focusAction);
+        if (view !== currentView || !view.element.isConnected) return;
+        if (focusSlot) correctionFocus = null;
+        if (document.activeElement !== document.body) return;
+        if (focusSlot) {
+          const heading = view.element.querySelector(`[data-banking-correction-slot="${focusSlot}"] h3`);
+          heading?.focus();
+          heading?.scrollIntoView({ block: "center", inline: "nearest" });
+        } else if (selected) focusActivity(view, focusAction);
         else focusCatalog(view);
       });
     }
@@ -333,11 +416,13 @@ export function createBankingController({
     selectPlayer,
     clearPlayer,
     adjustBalance,
+    retryCorrection,
     render,
     deactivate() {
       cancelReadForDeactivation();
       currentView?.destroy?.();
       currentView = null;
+      correctionFocus = null;
     },
     destroy() {
       if (destroyed) return;
@@ -350,8 +435,7 @@ export function createBankingController({
       refreshTimers.clear();
       currentView?.destroy?.();
       currentView = null;
-      pendingIdempotency.clear();
-      activeMutations.clear();
+      corrections.clear();
     },
   });
 }

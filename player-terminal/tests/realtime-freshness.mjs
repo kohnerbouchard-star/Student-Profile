@@ -228,6 +228,23 @@ function sharedFixture() {
   };
 }
 {
+  const f = sharedFixture();
+  let forcedEntry = true;
+  f.terminal.hasForcedRouteRead = (route) => route === "inventory" && forcedEntry;
+  const routeRead = f.freshness.capture(["inventory"]);
+  f.target.dispatchEvent(new Event("hashchange"));
+  assert.equal(f.freshness.isCurrent(routeRead), true, "A forced route-entry read owns the current generation.");
+
+  f.controller.refreshNow(["inventory"]);
+  await delay(30);
+  assert.equal(f.requests.length, 0, "Ambient refresh must not race the in-flight forced read.");
+  assert.equal(f.freshness.isPending("inventory"), true, "An independent invalidation remains pending.");
+  forcedEntry = false;
+  f.target.dispatchEvent(new Event("hashchange"));
+  await until(() => f.requests.length === 1 && !f.freshness.isPending("inventory"));
+  f.close();
+}
+{
   const f = sharedFixture(), other = sharedFixture();
   const old = f.hold("inventory");
   f.controller.refreshNow(["inventory"]);

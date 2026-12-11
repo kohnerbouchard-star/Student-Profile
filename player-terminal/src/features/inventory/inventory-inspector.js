@@ -86,6 +86,26 @@ function renderStoreAcquisitions({ status, items = [] } = {}) {
   </section>`;
 }
 
+function renderStoreListing({ status, item } = {}) {
+  const label = status === "partial"
+    ? "The available part of the Store catalog didn’t confirm this listing."
+    : "Store listing details are unavailable.";
+  let content;
+  if (status === "ready" && item) {
+    content = `<button type="button" class="player-terminal-secondary-button" data-player-inventory-store-item="${escapeHtml(item.storeItemKey)}">View ${escapeHtml(item.name)} in Store</button>`;
+  } else if (status === "missing") {
+    content = "<p>This item wasn’t listed in the current Store catalog.</p>";
+  } else {
+    content = renderItemReadAction({ status: status === "partial" ? "unavailable" : status,
+      action: "data-player-inventory-store-lookup", label: "Find Store listing", retryLabel: "Retry Store listing",
+      loadingLabel: "Checking the Store catalog…", unavailableLabel: label });
+  }
+  return `<section aria-labelledby="inventoryStoreListingHeading">
+    <h4 id="inventoryStoreListingHeading" tabindex="-1">Store listing</h4>
+    ${content}
+  </section>`;
+}
+
 function renderInventoryDetails(item, sources) {
   const description = item.detailDescriptionUnavailable || !item.description
     ? "No item description was provided."
@@ -106,6 +126,7 @@ function renderInventoryDetails(item, sources) {
     <p>${escapeHtml(inventoryAvailabilityGuidance(item))}</p>
   </section>
   ${sources.recipesSupported ? renderRelatedRecipes(sources.relatedRecipes) : ""}
+  ${sources.storeListingSupported ? renderStoreListing(sources.relatedStoreListing) : ""}
   ${sources.acquisitionsSupported ? renderStoreAcquisitions(sources.storeAcquisitions) : ""}
   <section aria-labelledby="inventoryHoldingRecord">
     <h4 id="inventoryHoldingRecord">Holding record</h4>

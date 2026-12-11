@@ -171,6 +171,7 @@ test("Banking correction dialog preserves form constraints, opener, initial focu
 for (const [label, values, fields] of [
   ["empty", { amount: "", reason: "" }, ["Amount", "Reason"]],
   ["zero", { amount: "0" }, ["Amount"]],
+  ["rounds to zero", { amount: "0.001" }, ["Amount"]],
   ["nonfinite", { amount: "Infinity" }, ["Amount"]],
   ["invalid account", { account: "99" }, ["Account"]],
   ["fractional index", { account: "0.5" }, ["Account"]],
@@ -207,7 +208,24 @@ test("Banking correction rejection stays with shared confirmation and never clos
   await review(h);
   await assert.rejects(h.confirmations[0].options.onConfirm(), (value) => value === error);
   assert.deepEqual(h.dialogs[0].closes, []);
-  assert.match(h.confirmations[0].options.failureMessage, /could not be applied/);
+  assert.match(h.confirmations[0].options.failureMessage, /could not confirm/);
+});
+
+test("Banking unconfirmed correction closes the editor and hands the exact account to recovery", async () => {
+  const revealed = [];
+  const h = await correction({
+    onAdjust: async () => ({ ok: false, unconfirmed: true }),
+    onRevealCorrection: (...args) => revealed.push(args),
+  });
+  await review(h);
+  assert.equal(await h.confirmations[0].options.onConfirm(), true);
+  assert.deepEqual(h.dialogs[0].closes, ["unconfirmed"]);
+  assert.deepEqual(revealed, [[h.model.players[0], h.model.players[0].accounts[0]]]);
+});
+
+test("Banking only offers unaffected accounts while the original correction is unconfirmed", async () => {
+  const h = await correction({ isCorrectionBlocked: (_player, account) => account.accountType === "checking" });
+  assert.deepEqual(h.fields.get("banking-account").options.options.map(({ label }) => label), ["Savings · LOC · 0 LOC"]);
 });
 
 test("Banking cancellation, re-review, replacement and idempotent route destruction retain dialog ownership", async () => {

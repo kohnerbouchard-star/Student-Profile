@@ -42,3 +42,24 @@ export function readStoreAcquisitions(response, storeItemKey) {
   }
   return receipts.map(({ receiptKey, quantity, createdAt }) => ({ receiptKey, quantity, purchasedAt: createdAt }));
 }
+
+export function canReadInventoryStore(data, item) {
+  return isPublicInventoryItemId(item?.sourceStoreItemKey) && isPublicInventoryItemId(item?.canonicalItemKey)
+    && isRouteEnabled(data?.capabilities, "store") && data.capabilities?.endpointKeys?.store === true;
+}
+
+export function readStoreListing(directory, holding) {
+  const { sourceStoreItemKey, canonicalItemKey } = holding;
+  const coverage = directory?.listingCoverage;
+  if (!Array.isArray(coverage?.ambiguousKeys) || !Array.isArray(directory.items) || !isPublicInventoryItemId(sourceStoreItemKey)
+    || !isPublicInventoryItemId(canonicalItemKey) || coverage.ambiguousKeys.includes(sourceStoreItemKey)) {
+    return { status: "unavailable" };
+  }
+  const matches = directory.items.filter((item) => item.storeItemKey === sourceStoreItemKey);
+  if (matches.length === 0) return { status: coverage.partial ? "partial" : "missing" };
+  const [item] = matches;
+  if (matches.length !== 1 || (item.catalogItemKey && item.canonicalItemKey !== canonicalItemKey)) {
+    return { status: "unavailable" };
+  }
+  return { status: "ready", item, catalogPartial: coverage.partial || !item.catalogItemKey };
+}

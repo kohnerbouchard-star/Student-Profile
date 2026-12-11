@@ -155,7 +155,9 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
 
   function dueResources(state, now = Date.now()) {
     const result = [];
+    const routeReads = terminal.hasForcedRouteRead?.(state.route) ? resourcesForRoute(state.route).required : [];
     for (const resource of resourcesVisibleOnRoute(state.route, state.data)) {
+      if (routeReads.includes(resource)) continue;
       if (SPECIALIZED_RUNTIME_RESOURCES.has(resource) || resource === "storyChronicle") continue;
       if (!validInvalidationResources([resource]).length || isUnavailableResource(state, resource)) continue;
       if (freshness ? freshness.isPending(resource) : pending.has(resource) || isResourceInvalidated(resource)) { result.push(resource); continue; }
@@ -252,13 +254,14 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
     schedule(50);
   }
   function handleOffline() { setLiveState({ status: "offline" }); }
-  function handleResume() {
-    if (documentRef?.visibilityState === "visible") {
-      setLiveState({ status: "reconnecting" });
-      const state = terminal.getState();
-      if (state?.status === "ready") markPending(resourcesForRoute(state.route).required);
-      schedule(50);
-    }
+  function handleResume(event) {
+    if (documentRef?.visibilityState !== "visible") return;
+    const state = terminal.getState();
+    // A forced navigation read starts during the same hash event and already owns freshness.
+    if (event?.type === "hashchange" && terminal.hasForcedRouteRead?.(state?.route)) return;
+    setLiveState({ status: "reconnecting" });
+    if (state?.status === "ready") markPending(resourcesForRoute(state.route).required);
+    schedule(50);
   }
 
   const MutationObserverCtor = globalThis.MutationObserver;

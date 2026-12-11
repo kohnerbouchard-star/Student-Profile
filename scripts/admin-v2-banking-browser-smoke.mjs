@@ -29,6 +29,13 @@ const players = [
   ] },
 ];
 const ledgerEntries = [{ account_type: "checking", amount: -25, currency_code: "LOC", entry_type: "debit", source_domain: "banking", source_action: "savings_transfer", created_at: "2026-11-10T02:00:00Z" }];
+const correctionPostedAt = "2026-12-11T08:00:00.345678+09:00";
+function adjustmentReceipt({ amount, accountType, currencyCode }, outcome = "applied") {
+  return { data: {
+    adjusted: true, outcome, amount, accountType, currencyCode,
+    ledger: { outcome, accountType, currencyCode, balance: 1250.51, createdAt: correctionPostedAt },
+  } };
+}
 function deferred() { let resolve; const promise = new Promise((yes) => { resolve = yes; }); return { promise, resolve }; }
 async function until(predicate, message) {
   const end = Date.now() + 10_000;
@@ -377,6 +384,136 @@ async function verifyExactAccountInspector(browser, fixture, viewport) {
   }
 }
 
+async function verifyCorrectionRecovery(browser, fixture, viewport) {
+  const context = await browser.newContext({ viewport, locale: "en-US", colorScheme: "dark", reducedMotion: "reduce" });
+  let roster = players, posted = false;
+  const posts = [], reads = [], pageErrors = [];
+  const originalReason = "Recounted classroom deposit · 수업 잔액 확인";
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript(({ session, device }) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", device);
+    }, { session: createAdminV2FixtureSession("ready"), device: DEVICE });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.route(`${fixture.origin}${BASE}**`, (route) => {
+      const request = route.request();
+      const { pathname, search } = new URL(request.url());
+      assert.equal(search, "");
+      assert.equal(request.headers()["x-econovaria-game-id"], GAME);
+      if (request.method() === "GET") {
+        reads.push(pathname);
+        if (pathname === BASE) return route.fulfill({ json: { data: { players: roster } } });
+        assert.equal(pathname, `${BASE}/${PLAYER}/history-audit`);
+        const ledger = posted ? [{
+          accountType: "checking", amount: 0.01, amountDecimal: "0.010000000000000000", currencyCode: "LOC",
+          entryType: "credit", sourceDomain: "banking", sourceAction: "staff_player_balance_adjustment", createdAt: correctionPostedAt,
+        }, ...ledgerEntries] : ledgerEntries;
+        return route.fulfill({ json: { data: { ledgerEntries: ledger } } });
+      }
+      assert.equal(request.method(), "POST");
+      assert.equal(pathname, `${BASE}/${PLAYER}/ledger-adjustments`);
+      const body = request.postDataJSON();
+      assert.equal(body.idempotencyKey, request.headers()["idempotency-key"]);
+      assert.equal(request.headers().authorization, undefined);
+      assert.ok(request.headers()["x-econovaria-csrf-token"]);
+      posts.push(body);
+      if (posts.length === 1) {
+        posted = true;
+        return route.fulfill({ status: 500, json: { code: "ledger_adjustment_failed", message: "Internal diagnostic" } });
+      }
+      if (posts.length === 2) return route.fulfill({ status: 403, json: { code: "staff_mfa_required" } });
+      if (posts.length === 3) return route.fulfill({ json: adjustmentReceipt(body, "replayed") });
+      assert.equal(posts.length, 4);
+      return route.fulfill({ status: 400, json: { code: "ledger_currency_mismatch" } });
+    });
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#banking`);
+    await state(page, "ready");
+    const row = page.getByRole("row").filter({ hasText: "가상 학생" }).first();
+    const account = row.getByRole("button", { name: "Inspect 가상 학생 LOC Checking" });
+    await account.press("Enter");
+    const accountActivity = page.getByRole("region", { name: "가상 학생 LOC Checking account" });
+    await accountActivity.getByRole("table").waitFor();
+    const adjust = row.getByRole("button", { name: "Correct balance", exact: true });
+    await adjust.press("Enter");
+    const form = page.getByRole("dialog", { name: "Correct 가상 학생's balance" });
+    const openReview = async (amount, reason) => {
+      await form.locator('[name="banking-adjustment-amount"]').fill(amount);
+      await form.getByLabel("Teacher reason").fill(reason);
+      await form.getByRole("button", { name: "Review correction" }).press("Enter");
+      return page.getByRole("alertdialog", { name: "Confirm balance correction" });
+    };
+    const first = await openReview("0.01", originalReason);
+    await first.getByRole("button", { name: "Apply correction" }).press("Enter");
+    const recovery = page.getByRole("region", { name: "Balance correction status" });
+    const unconfirmed = recovery.getByRole("heading", { name: "Correction unconfirmed" });
+    const retry = recovery.getByRole("button", { name: "Retry original correction" });
+    await unconfirmed.waitFor();
+    await until(() => unconfirmed.evaluate((heading) => heading === document.activeElement), "Correction status gains focus");
+    await assertFocusedAndVisible(unconfirmed);
+    await recovery.getByText(originalReason, { exact: true }).waitFor();
+    await recovery.getByText("가상 학생 · LOC Checking · +0.01 LOC", { exact: true }).waitFor();
+    assert.equal(await form.count(), 0);
+    await retry.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(output, `banking-correction-unconfirmed-${viewport.width}.png`) });
+
+    roster = [players[1], { ...players[0], balances: players[0].balances.map((item) =>
+      item.accountType === "checking" && item.currencyCode === "LOC" ? { ...item, postedBalanceDecimal: "1250.510000000000000000" } : item) }];
+    await page.locator('[data-banking-action="refresh"]').press("Enter");
+    await state(page, "ready");
+    assert.equal(await row.getAttribute("data-row-key"), "banking-player-2");
+    await adjust.press("Enter");
+    const offered = await form.locator('[name="banking-account"] option').allTextContents();
+    assert.ok(offered.some((option) => option.includes("Checking · LUM")));
+    assert.ok(offered.some((option) => option.includes("Savings · LOC")));
+    assert.ok(offered.every((option) => !option.includes("Checking · LOC")));
+    await form.getByRole("button", { name: "Cancel" }).press("Enter");
+    await form.waitFor({ state: "hidden" });
+    assert.equal(posts.length, 1);
+    await page.evaluate(() => { location.hash = "players"; });
+    await page.getByRole("heading", { level: 1, name: "Players", exact: true }).waitFor();
+    assert.equal(await recovery.count(), 0);
+    await page.goBack();
+    await unconfirmed.waitFor();
+    assert.equal(posts.length, 1);
+
+    await retry.press("Enter");
+    await recovery.getByText("Additional administrator verification is required before continuing.", { exact: true }).waitFor();
+    await recovery.getByText(originalReason, { exact: true }).waitFor();
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[1], posts[0]);
+    await retry.press("Enter");
+    const confirmed = recovery.getByRole("heading", { name: "Correction confirmed" });
+    await confirmed.waitFor();
+    await until(() => confirmed.evaluate((heading) => heading === document.activeElement), "Confirmed correction focus is retained");
+    await assertFocusedAndVisible(confirmed);
+    assert.equal(await recovery.locator("time").getAttribute("datetime"), "2026-12-10T23:00:00.345678Z");
+    assert.deepEqual(posts[2], posts[0]);
+    await accountActivity.getByText("+0.010000000000000000 LOC", { exact: true }).waitFor();
+    await accountActivity.getByText("1,250.51 LOC", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(output, `banking-correction-confirmed-${viewport.width}.png`) });
+    await recovery.getByRole("button", { name: "Dismiss receipt" }).press("Enter");
+    await recovery.waitFor({ state: "detached" });
+    await assertFocusedAndVisible(account);
+
+    await adjust.press("Enter");
+    const rejected = await openReview("0.02", "A separate reviewed correction");
+    await rejected.getByRole("button", { name: "Apply correction" }).press("Enter");
+    await page.getByText("Correction rejected", { exact: true }).waitFor();
+    assert.ok(await rejected.isVisible(), "A conclusive rejection keeps the existing review open");
+    assert.equal(await recovery.count(), 0);
+    assert.equal(posts.length, 4);
+    assert.notEqual(posts[3].idempotencyKey, posts[0].idempotencyKey);
+    assert.notEqual(posts[3].reason, originalReason);
+    assert.deepEqual(pageErrors, []);
+    return { viewport, reads: reads.length, attempts: posts.length, committed: 1, originalKeyRetained: true,
+      deniedRetryRetained: true, stableAccount: true, focusedReceipt: true, authoritativeRejection: true };
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyActivityClassSwitch(browser, fixture, viewport) {
   const otherGameId = "10000000-0000-4000-8000-000000000002";
   const session = createAdminV2FixtureSession("ready");
@@ -554,7 +691,7 @@ try {
         if (mode.holdMutation) await mode.holdMutation.promise;
         return mode.failMutation
           ? respond({ error: { code: "UPSTREAM_UNAVAILABLE", retryable: true } }, 503)
-          : respond({ data: { adjusted: true, outcome: "applied" } });
+          : respond(adjustmentReceipt(record.body, "replayed"));
       }
       throw new Error(`Unexpected Banking request: ${record.method} ${record.pathname}`);
     });
@@ -665,11 +802,14 @@ try {
       await until(() => posts().length === 1, "One pending adjustment request");
       assert.equal(await confirm.getByRole("button", { name: "Apply correction", exact: true }).isDisabled(), true);
       mode.holdMutation.resolve(); mode.holdMutation = null;
-      await until(() => confirm.getByRole("button", { name: "Apply correction", exact: true }).isEnabled(), "Failed correction keeps review available");
-      assert.equal(posts().length, 1); assert.equal(await confirm.isVisible(), true);
+      const recovery = page.getByRole("region", { name: "Balance correction status", exact: true });
+      await recovery.getByRole("heading", { name: "Correction unconfirmed" }).waitFor();
+      assert.equal(posts().length, 1);
+      await confirm.waitFor({ state: "hidden" });
       mode.failMutation = false;
-      await confirm.getByRole("button", { name: "Apply correction", exact: true }).click();
-      await confirm.waitFor({ state: "hidden" }); await state(page, "ready");
+      await recovery.getByRole("button", { name: "Retry original correction", exact: true }).click();
+      await recovery.getByRole("heading", { name: "Correction confirmed" }).waitFor();
+      await state(page, "ready");
       assert.equal(posts().length, 2);
       assert.deepEqual(posts()[0].body, posts()[1].body, "Retry retains exact request/idempotency ownership");
       const { idempotencyKey, ...payload } = posts()[1].body;
@@ -717,7 +857,11 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     activityClassSwitches.push(await verifyActivityClassSwitch(browser, fixture, viewport));
   }
-  const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches, exactAccountInspectors };
+  const correctionRecoveries = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    correctionRecoveries.push(await verifyCorrectionRecovery(browser, fixture, viewport));
+  }
+  const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches, exactAccountInspectors, correctionRecoveries };
   writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify(receipt, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify(receipt)}\n`);
 } finally { await browser?.close(); await fixture.close(); }

@@ -16,9 +16,14 @@ export function readInventoryInspection(state, itemId) {
   if (state.status !== "ready" || state.route !== "inventory"
     || !isRouteEnabled(state.data?.capabilities, "inventory")) return { status: "unavailable" };
   if (state.routeLoading.inventory) return { status: "loading" };
-  if (state.routeErrors.inventory || !isResourceReady(state.data, "inventory")) return { status: "unavailable" };
+  if (state.routeErrors.inventory) return { status: "unavailable" };
+  return readInventoryItem(state.data, itemId);
+}
+
+export function readInventoryItem(data, itemId) {
+  if (!isResourceReady(data, "inventory")) return { status: "unavailable" };
   if (!isPublicInventoryItemId(itemId)) return { status: "missing" };
-  const items = state.data.inventory?.items;
+  const items = data.inventory?.items;
   if (!Array.isArray(items)) return { status: "unavailable" };
   const matches = items.filter((item) => item?.id === itemId);
   const item = matches.length === 1 ? matches[0] : null;

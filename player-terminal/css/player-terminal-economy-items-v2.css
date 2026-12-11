@@ -211,6 +211,56 @@
 .player-terminal-store-offer-action .player-terminal-compact-button { min-width: 7rem; min-height: 2.5rem; }
 .player-terminal-store-offer-action .player-terminal-compact-button:disabled { opacity: .52; }
 
+.player-terminal-store-linked-layout {
+  inline-size: min(100%, 40rem);
+}
+
+.player-terminal-store-linked-layout .player-terminal-store-card {
+  grid-template-columns: minmax(5rem, 24%) minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-store-linked-layout .player-terminal-store-image {
+  aspect-ratio: 1;
+  margin: var(--player-space-4) 0 var(--player-space-4) var(--player-space-4);
+}
+
+.player-terminal-store-linked-layout .player-terminal-store-image img {
+  object-fit: contain;
+}
+
+.player-terminal-store-linked-layout :is(.player-terminal-store-summary, .player-terminal-store-offer-list, .player-terminal-store-linked-notice) {
+  grid-column: 1 / -1;
+}
+
+.player-terminal-store-linked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--player-space-2);
+  margin-block-start: var(--player-space-3);
+}
+
+.player-terminal-store-linked-actions button,
+.player-terminal-inventory-inspector :is([data-player-inventory-store-lookup], [data-player-inventory-store-item]) {
+  min-height: var(--player-control-md);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-store-linked-notice {
+  margin: var(--player-space-4);
+  overflow-wrap: anywhere;
+  color: var(--player-color-text-muted);
+}
+
+#inventoryLinkedStoreHeading {
+  scroll-margin-block: var(--player-space-4);
+}
+
 .player-terminal-store-image,
 .player-terminal-inventory-image,
 .player-terminal-marketplace-image,
