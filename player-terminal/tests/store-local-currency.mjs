@@ -45,8 +45,8 @@ const data = {
 const html = renderStorePage(data, { storeCategory: "All" });
 assert.match(html, /CHECKING FUNDING/);
 assert.match(html, /3 Checking accounts/);
-assert.match(html, /Retail FX is disclosed before confirmation/);
-assert.match(html, /final account receives the exact server-derived remainder/i);
+assert.match(html, /review the price and any currency exchange before you pay from up to three checking accounts/);
+assert.match(html, /last account covers the remaining amount/i);
 assert.match(html, /LUM 10/);
 assert.match(html, /NRC 9/);
 assert.match(html, /PRICES BY SELLER/);
@@ -60,7 +60,7 @@ const unavailable = structuredClone(data);
 unavailable.resourceStatus.bankingFx.state = "unavailable";
 const unavailableHtml = renderStorePage(unavailable, { storeCategory: "All" });
 assert.match(unavailableHtml, /Cross-border scanner/, "The catalog must remain readable without Banking FX evidence.");
-assert.match(unavailableHtml, /Catalog remains available; checkout is disabled until Banking FX evidence loads/);
+assert.match(unavailableHtml, /Checkout needs an available checking account/);
 assert.equal((unavailableHtml.match(/data-player-store-offer="sof_[^"]+"[^>]*disabled/g) || []).length, 2, "Stale retained account data must not keep any offer enabled after the Banking FX read fails.");
 
 console.log("Store funding rendering passed: authored offer currency remains explicit, mixed-currency Checking evidence enables checkout, and missing Banking FX evidence fails closed without hiding the catalog.");

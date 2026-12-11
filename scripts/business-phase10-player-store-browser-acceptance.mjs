@@ -2046,6 +2046,19 @@ async function definitionRows(scope) {
   });
 }
 
+async function readStoreSupportDetails(modal, hiddenReference) {
+  const support = modal.locator("[data-player-store-support-details]");
+  assert(await support.count() === 1, "Store modal should have one support disclosure.");
+  const primaryText = await modal.innerText();
+  assert(!primaryText.includes(hiddenReference), "The default Store modal should keep support references collapsed.");
+  const summary = support.getByText("Support details", { exact: true });
+  await summary.click();
+  const text = await support.innerText();
+  const rows = await definitionRows(support);
+  await summary.click();
+  return { text, rows };
+}
+
 function assertReceipt(receipt, fixture, quote) {
   assert(receipt, "Business receipt response is missing.");
   assertPublic(receipt.receiptKey, PUBLIC.receipt, "Business receipt");
@@ -2387,8 +2400,8 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
   );
   evidence.browser.retainedSeededAllForeignFundingSelected = true;
   await modal.getByText("QUOTE READY", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-  const quoteText = await modal.innerText();
-  assert(quoteText.includes(fundingQuote.quoteKey) && quoteText.includes(fundingQuote.fixingKey), "Retained seeded quote omitted immutable funding evidence.");
+  const quoteSupport = await readStoreSupportDetails(modal, fundingQuote.quoteKey);
+  assert(quoteSupport.text.includes(fundingQuote.quoteKey) && quoteSupport.text.includes(fundingQuote.fixingKey), "Retained seeded quote omitted immutable funding evidence.");
 
   const purchaseResponsePromise = session.page.waitForResponse((response) => {
     const path = new URL(response.url()).pathname;
@@ -2419,8 +2432,8 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
     return dialog && dialog.getAttribute("aria-busy") === "false" &&
       /^(?:PURCHASE COMPLETE|ALREADY COMPLETED)/u.test(dialog.querySelector("#storePurchaseModalSummary")?.textContent || "");
   }, undefined, { timeout: 90_000 });
-  const receiptText = await modal.innerText();
-  assert(receiptText.includes(fundingReceipt.receiptKey) && receiptText.includes(fundingReceipt.bankTransactionKey), "Retained seeded receipt omitted immutable funding evidence.");
+  const receiptSupport = await readStoreSupportDetails(modal, fundingReceipt.receiptKey);
+  assert(receiptSupport.text.includes(fundingReceipt.receiptKey) && receiptSupport.text.includes(fundingReceipt.bankTransactionKey), "Retained seeded receipt omitted immutable funding evidence.");
   evidence.browser.retainedSeededStorePurchaseCompleted = true;
   await modal.locator('[data-player-local-action="close-modal"]').first().click();
   await modal.waitFor({ state: "detached", timeout: 30_000 });
@@ -2653,7 +2666,8 @@ async function main() {
     await modal.getByText("QUOTE READY", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await modal.getByText("You haven’t been charged.").waitFor({ state: "visible", timeout: 30_000 });
     const quoteModalText = await modal.innerText();
-    assert(quoteModalText.includes(quote.quoteKey) && quoteModalText.includes(fixture1.businessName), "Rendered quote did not retain exact seller and quote identity.");
+    const quoteSupport = await readStoreSupportDetails(modal, quote.quoteKey);
+    assert(quoteSupport.text.includes(quote.quoteKey) && quoteModalText.includes(fixture1.businessName), "Rendered quote did not retain exact seller and quote identity.");
     const quoteReviewRows = await definitionRows(modal);
     assert(quoteReviewRows.ITEM === fixture1.itemName, "Rendered quote review changed the canonical Store item.");
     assert(
@@ -2666,18 +2680,18 @@ async function main() {
       "Rendered quote review changed the authoritative seller stock at quote.",
     );
     assert(
-      quoteReviewRows["OFFER VERSION"] === String(quote.offerVersion),
+      quoteSupport.rows["OFFER VERSION"] === String(quote.offerVersion),
       "Rendered quote review changed the authoritative offer version.",
     );
     assert(sameAmount(uiAmount(quoteReviewRows["UNIT PRICE"]), quote.unitPrice), "Rendered quote review changed unit price.");
     assert(sameAmount(uiAmount(quoteReviewRows["FINAL TOTAL"]), quote.totalPrice), "Rendered quote review changed total price.");
-    assert(quoteReviewRows["QUOTE KEY"] === quote.quoteKey, "Rendered quote review changed quote identity.");
-    assert(quoteModalText.includes(fundingQuote.quoteKey), "Rendered quote omitted immutable funding identity.");
-    assert(quoteModalText.includes(fundingQuote.fixingKey), "Rendered quote omitted immutable fixing identity.");
-    assert(quoteModalText.includes(fundingQuote.policyVersion), "Rendered quote omitted funding policy evidence.");
+    assert(quoteSupport.rows["QUOTE KEY"] === quote.quoteKey, "Rendered quote review changed quote identity.");
+    assert(quoteSupport.text.includes(fundingQuote.quoteKey), "Rendered quote omitted immutable funding identity.");
+    assert(quoteSupport.text.includes(fundingQuote.fixingKey), "Rendered quote omitted immutable fixing identity.");
+    assert(quoteSupport.text.includes(fundingQuote.policyVersion), "Rendered quote omitted funding policy evidence.");
     for (const line of fundingQuote.lines) {
       assert(
-        quoteModalText.includes(line.sourceAccountKey) &&
+        quoteSupport.text.includes(line.sourceAccountKey) &&
           quoteModalText.includes(line.sourceDebit) &&
           quoteModalText.includes(line.targetContribution) &&
           quoteModalText.includes(line.referenceRate) &&
@@ -2925,10 +2939,8 @@ async function main() {
         /^(?:PURCHASE COMPLETE|ALREADY COMPLETED)/u.test(dialog.querySelector("#storePurchaseModalSummary")?.textContent || "");
     }, undefined, { timeout: 90_000 });
     const receiptModalText = await modal.innerText();
+    const receiptSupport = await readStoreSupportDetails(modal, receipt.receiptKey);
     for (const expected of [
-      receipt.receiptKey,
-      receipt.quoteKey,
-      receipt.offerKey,
       fixture1.businessName,
       String(receipt.quantity),
       String(receipt.remainingListedQuantity),
@@ -2943,23 +2955,23 @@ async function main() {
     assert(receiptRows.QUANTITY === String(receipt.quantity), "Rendered receipt changed quantity.");
     assert(sameAmount(uiAmount(receiptRows["UNIT PRICE"]), receipt.unitPrice), "Rendered receipt changed unit price.");
     assert(sameAmount(uiAmount(receiptRows["TOTAL PAID"]), receipt.totalPrice), "Rendered receipt changed total paid.");
-    assert(receiptRows["RECEIPT KEY"] === receipt.receiptKey, "Rendered receipt changed receipt identity.");
-    assert(receiptRows["QUOTE KEY"] === receipt.quoteKey, "Rendered receipt changed quote identity.");
-    assert(receiptRows["OFFER KEY"] === receipt.offerKey, "Rendered receipt changed offer identity.");
+    assert(receiptSupport.rows["RECEIPT KEY"] === receipt.receiptKey, "Rendered receipt changed receipt identity.");
+    assert(receiptSupport.rows["QUOTE KEY"] === receipt.quoteKey, "Rendered receipt changed quote identity.");
+    assert(receiptSupport.rows["OFFER KEY"] === receipt.offerKey, "Rendered receipt changed offer identity.");
     assert(
       receiptRows["SELLER STOCK LEFT"] === String(receipt.remainingListedQuantity),
       "Rendered receipt changed committed seller stock.",
     );
     assert(
-      receiptModalText.includes(fundingReceipt.receiptKey) &&
-        receiptModalText.includes(fundingReceipt.bankTransactionKey) &&
-        receiptModalText.includes(fundingReceipt.targetAccountKey) &&
+      receiptSupport.text.includes(fundingReceipt.receiptKey) &&
+        receiptSupport.text.includes(fundingReceipt.bankTransactionKey) &&
+        receiptSupport.text.includes(fundingReceipt.targetAccountKey) &&
         receiptModalText.includes(fundingReceipt.targetReserveDrawAmount),
       "Rendered receipt omitted immutable aggregate funding evidence.",
     );
     for (const line of fundingReceipt.lines) {
       assert(
-        receiptModalText.includes(line.sourceAccountKey) &&
+        receiptSupport.text.includes(line.sourceAccountKey) &&
           receiptModalText.includes(line.sourceDebit) &&
           receiptModalText.includes(line.targetContribution) &&
           receiptModalText.includes(line.referenceRate) &&

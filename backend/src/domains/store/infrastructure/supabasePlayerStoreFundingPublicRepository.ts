@@ -1,3 +1,4 @@
+import { parsePostgrestScalarJson } from "../../../platform/supabase/postgrestScalarJson.ts";
 import {
   type PlayerStoreBusinessFundingQuoteDto,
   type PlayerStoreBusinessFundingReceiptDto,
@@ -13,8 +14,14 @@ import {
 import {
   PlayerStorePublicError,
 } from "../contracts/playerStorePublicContracts.ts";
-import { parseBusinessStoreOfferFundingQuote } from "../contracts/storeOfferQuoteContracts.ts";
-import { parseBusinessStoreOfferReceipt } from "../contracts/storeOfferSettlementContracts.ts";
+import {
+  BUSINESS_STORE_QUOTE_AMOUNT_FIELDS,
+  parseBusinessStoreOfferFundingQuote,
+} from "../contracts/storeOfferQuoteContracts.ts";
+import {
+  BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS,
+  parseBusinessStoreOfferReceipt,
+} from "../contracts/storeOfferSettlementContracts.ts";
 import {
   type PlayerStoreOfferClient,
   PlayerStoreOfferPublicReadStore,
@@ -90,20 +97,19 @@ export class SupabasePlayerStoreFundingPublicRepository
     >[0],
   ): Promise<PlayerStoreBusinessFundingQuoteDto> {
     const scope = normalizeScope(input);
-    const row = publicRecord(
-      await this.callRpc(
-        "create_business_store_offer_funding_quote_v1",
-        {
-          p_game_session_id: scope.gameSessionId,
-          p_buyer_player_id: scope.playerId,
-          p_offer_key: input.offerKey,
-          p_quantity: input.quantity,
-          p_expected_offer_version: input.expectedVersion,
-          p_allocations: input.allocations,
-          p_idempotency_key: input.idempotencyKey,
-        },
-        "quote",
-      ),
+    const row = await this.callBusinessRpc(
+      "create_business_store_offer_funding_quote_v1",
+      {
+        p_game_session_id: scope.gameSessionId,
+        p_buyer_player_id: scope.playerId,
+        p_offer_key: input.offerKey,
+        p_quantity: input.quantity,
+        p_expected_offer_version: input.expectedVersion,
+        p_allocations: input.allocations,
+        p_idempotency_key: input.idempotencyKey,
+      },
+      "quote",
+      BUSINESS_STORE_QUOTE_AMOUNT_FIELDS,
     );
 
     const fundingQuote = parseFundingQuote(row.fundingQuote);
@@ -119,7 +125,7 @@ export class SupabasePlayerStoreFundingPublicRepository
       "store.business-offer",
       quote.quoteKey,
       quote.sellerCurrencyCode,
-      quote.sellerTotalPrice,
+      row.sellerTotalPrice,
     );
     const identity = await this.readStore.requireBusinessIdentity(
       scope.gameSessionId,
@@ -128,6 +134,8 @@ export class SupabasePlayerStoreFundingPublicRepository
     );
     return Object.freeze({
       ...projectPlayerStoreOfferQuote(quote, identity),
+      unitPriceExact: row.finalUnitPrice,
+      totalPriceExact: row.finalTotalPrice,
       contextDigest,
       fundingQuote,
     });
@@ -139,7 +147,7 @@ export class SupabasePlayerStoreFundingPublicRepository
     >[0],
   ): Promise<PlayerStoreBusinessFundingReceiptDto> {
     const scope = normalizeScope(input);
-    const raw = await this.callRpc(
+    const raw = await this.callBusinessRpc(
       "settle_business_store_offer_funding_v2",
       {
         p_game_session_id: scope.gameSessionId,
@@ -148,6 +156,7 @@ export class SupabasePlayerStoreFundingPublicRepository
         p_idempotency_key: input.idempotencyKey,
       },
       "purchase",
+      BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS,
     );
     return await this.parseBusinessReceipt(scope, raw);
   }
@@ -158,7 +167,7 @@ export class SupabasePlayerStoreFundingPublicRepository
     >[0],
   ): Promise<PlayerStoreBusinessFundingReceiptDto> {
     const scope = normalizeScope(input);
-    const raw = await this.callRpc(
+    const raw = await this.callBusinessRpc(
       "read_business_store_offer_funding_receipt_v1",
       {
         p_game_session_id: scope.gameSessionId,
@@ -166,15 +175,15 @@ export class SupabasePlayerStoreFundingPublicRepository
         p_receipt_key: input.receiptKey,
       },
       "receipt",
+      BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS,
     );
     return await this.parseBusinessReceipt(scope, raw);
   }
 
   private async parseBusinessReceipt(
     scope: PlayerStoreFundingPublicScope,
-    raw: unknown,
+    row: Record<string, unknown> & Record<(typeof BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS)[number], string>,
   ): Promise<PlayerStoreBusinessFundingReceiptDto> {
-    const row = publicRecord(raw);
     const fundingReceipt = parseFundingReceipt(
       row.fundingReceipt,
       "business_offer_purchase_funding",
@@ -191,7 +200,7 @@ export class SupabasePlayerStoreFundingPublicRepository
       "store.business-offer",
       receipt.quoteKey,
       receipt.currencyCode,
-      receipt.totalPrice,
+      row.totalPrice,
     );
     const identity = await this.readStore.requireBusinessIdentity(
       scope.gameSessionId,
@@ -201,10 +210,40 @@ export class SupabasePlayerStoreFundingPublicRepository
     );
     return Object.freeze({
       ...projectPlayerStoreOfferReceipt(receipt, identity),
+      unitPriceExact: row.unitPrice,
+      totalPriceExact: row.totalPrice,
+      sellerProceedsExact: row.businessCredit,
       ...storeReceiptCompletionEvidence(row.completedAt, receipt.completedAt),
       contextDigest,
       fundingReceipt,
     });
+  }
+
+  private async callBusinessRpc<Field extends string>(
+    functionName: string,
+    args: Record<string, unknown>,
+    phase: "quote" | "purchase" | "receipt",
+    fields: readonly Field[],
+  ): Promise<Record<string, unknown> & Record<Field, string>> {
+    const request = this.client.rpc(functionName, args);
+    if (!request.csv) throw invalidPublicResponse();
+    const response = await request.csv();
+    if (response.error) throw mapFundingRpcError(response.error, phase);
+
+    let parsed;
+    try {
+      parsed = parsePostgrestScalarJson(response.data);
+    } catch {
+      throw invalidPublicResponse();
+    }
+    const row = publicRecord(parsed.value);
+    const exact = {} as Record<Field, string>;
+    for (const field of fields) {
+      const text = parsed.decimalText(row, field);
+      if (text === undefined) throw invalidPublicResponse();
+      exact[field] = text;
+    }
+    return { ...row, ...exact };
   }
 
   private async callRpc(

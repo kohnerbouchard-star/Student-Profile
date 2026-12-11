@@ -106,9 +106,14 @@ export function projectPlayerStoreSeededFundingReceipt(
 
 export function projectPlayerStoreBusinessFundingQuote(
   quote: PlayerStoreBusinessFundingQuoteDto,
+  includeExactAmounts: boolean,
 ): PlayerStoreBusinessFundingQuoteDto {
   return {
     ...projectPlayerStorePublicOfferQuote(quote),
+    ...(includeExactAmounts ? {
+      unitPriceExact: quote.unitPriceExact,
+      totalPriceExact: quote.totalPriceExact,
+    } : {}),
     contextDigest: quote.contextDigest,
     fundingQuote: projectFundingQuote(quote.fundingQuote),
   };
@@ -117,10 +122,16 @@ export function projectPlayerStoreBusinessFundingQuote(
 export function projectPlayerStoreBusinessFundingReceipt(
   receipt: PlayerStoreBusinessFundingReceiptDto,
   includeExactCompletion: boolean,
+  includeExactAmounts: boolean,
 ): PlayerStoreBusinessFundingReceiptDto {
   return {
     ...projectPlayerStorePublicOfferReceipt(receipt),
-    ...(includeExactCompletion && receipt.completedAtExact !== undefined
+    ...(includeExactAmounts ? {
+      unitPriceExact: receipt.unitPriceExact,
+      totalPriceExact: receipt.totalPriceExact,
+      sellerProceedsExact: receipt.sellerProceedsExact,
+    } : {}),
+    ...((includeExactCompletion || includeExactAmounts) && receipt.completedAtExact !== undefined
       ? { completedAtExact: receipt.completedAtExact }
       : {}),
     contextDigest: receipt.contextDigest,

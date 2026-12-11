@@ -1,8 +1,11 @@
 import { recoverRetiredPlayerRead } from "./retiredWorkerReadRecovery.ts";
 import { readPlayerStorePublicRoutePath } from "../../../src/domains/store/api/playerStorePublicRoutePaths.ts";
 import {
+  acceptsExactBusinessStoreAmounts,
   acceptsExactStoreReceipt,
+  EXACT_BUSINESS_AMOUNTS_ACCEPT,
   EXACT_STORE_RECEIPT_ACCEPT,
+  isStoreBusinessAmountResponse,
   isStoreReceiptResponse,
 } from "../../../src/domains/store/api/playerStoreReceiptMedia.ts";
 import {
@@ -298,8 +301,12 @@ export async function handleProxy(
     Boolean(bodyResult.body),
     resolved.payload.sessionToken,
   );
-  const negotiatesReceipt = isStoreReceiptResponse(readPlayerStorePublicRoutePath(suffix), request.method);
-  if (negotiatesReceipt && acceptsExactStoreReceipt(request)) {
+  const storeRoute = readPlayerStorePublicRoutePath(suffix);
+  const negotiatesReceipt = isStoreReceiptResponse(storeRoute, request.method);
+  const negotiatesBusinessAmounts = isStoreBusinessAmountResponse(storeRoute, request.method);
+  if (negotiatesBusinessAmounts && acceptsExactBusinessStoreAmounts(request)) {
+    headers.set("Accept", EXACT_BUSINESS_AMOUNTS_ACCEPT);
+  } else if (negotiatesReceipt && acceptsExactStoreReceipt(request)) {
     headers.set("Accept", EXACT_STORE_RECEIPT_ACCEPT);
   }
   const recovered = await recoverRetiredPlayerRead(request.method, async () => {
@@ -343,6 +350,6 @@ export async function handleProxy(
     );
   }
   const response = forwardResponse(request, upstream, responseBody.body);
-  if (negotiatesReceipt) response.headers.append("vary", "Accept");
+  if (negotiatesReceipt || negotiatesBusinessAmounts) response.headers.append("vary", "Accept");
   return response;
 }

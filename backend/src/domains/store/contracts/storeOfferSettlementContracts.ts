@@ -1,3 +1,5 @@
+import { businessStoreMoneyUnits } from "./businessStoreMoney.ts";
+
 export interface SettleBusinessStoreOfferCommand {
   readonly gameSessionId: string;
   readonly buyerPlayerId: string;
@@ -68,6 +70,16 @@ const PUBLIC = {
   storeItem: /^[a-z0-9_-]{1,64}$/u,
   currency: /^[A-Z0-9_]{3,16}$/u,
 } as const;
+export const BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS = [
+  "unitPrice",
+  "totalPrice",
+  "buyerDebit",
+  "businessCredit",
+  "grossRevenue",
+  "costOfGoodsSold",
+  "grossMargin",
+  "sourceUnitCost",
+] as const;
 const RECEIPT_FIELDS = [
   "receiptKey",
   "quoteKey",
@@ -140,24 +152,31 @@ export function parseBusinessStoreOfferReceipt(
   ) {
     resultFail("Receipt fields must match the public contract exactly.");
   }
-  const nonnegativeMoneyFields = [
-    "unitPrice",
-    "totalPrice",
-    "buyerDebit",
-    "businessCredit",
-    "grossRevenue",
-    "costOfGoodsSold",
-    "sourceUnitCost",
-  ] as const;
   const amounts = Object.fromEntries(
-    nonnegativeMoneyFields.map((field) => [
-      field,
-      exactMoney(row[field], field),
-    ]),
-  ) as Record<(typeof nonnegativeMoneyFields)[number], number> & {
-    grossMargin: number;
-  };
-  amounts.grossMargin = exactMoney(row.grossMargin, "grossMargin", true);
+    BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS.map((field) => {
+      const raw = row[field];
+      const units = businessStoreMoneyUnits(raw, field === "grossMargin");
+      if (units === null) {
+        resultFail(
+          `${field} must be an exact value with at most four decimals.`,
+        );
+      }
+      return [field, { units, value: Number(raw) }];
+    }),
+  ) as Record<(typeof BUSINESS_STORE_RECEIPT_AMOUNT_FIELDS)[number], {
+    units: bigint;
+    value: number;
+  }>;
+  const {
+    unitPrice,
+    totalPrice,
+    buyerDebit,
+    businessCredit,
+    grossRevenue,
+    costOfGoodsSold,
+    grossMargin,
+    sourceUnitCost,
+  } = amounts;
   const quantity = positiveInteger(
     row.quantity,
     "quantity",
@@ -175,15 +194,14 @@ export function parseBusinessStoreOfferReceipt(
   );
   if (
     after !== before + 1 ||
-    amounts.unitPrice <= 0 || amounts.totalPrice <= 0 ||
-    amounts.totalPrice !== round4(amounts.unitPrice * quantity) ||
-    amounts.totalPrice !== round2(amounts.totalPrice) ||
-    amounts.costOfGoodsSold !== round4(amounts.sourceUnitCost * quantity) ||
-    amounts.totalPrice !== amounts.buyerDebit ||
-    amounts.totalPrice !== amounts.businessCredit ||
-    amounts.totalPrice !== amounts.grossRevenue ||
-    amounts.grossMargin !==
-      round4(amounts.grossRevenue - amounts.costOfGoodsSold)
+    unitPrice.units <= 0n || totalPrice.units <= 0n ||
+    totalPrice.units !== unitPrice.units * BigInt(quantity) ||
+    totalPrice.units % 100n !== 0n ||
+    costOfGoodsSold.units !== sourceUnitCost.units * BigInt(quantity) ||
+    totalPrice.units !== buyerDebit.units ||
+    totalPrice.units !== businessCredit.units ||
+    totalPrice.units !== grossRevenue.units ||
+    grossMargin.units !== grossRevenue.units - costOfGoodsSold.units
   ) resultFail("Receipt economic invariants are inconsistent.");
   const completedAt = typeof row.completedAt === "string" &&
       Number.isFinite(Date.parse(row.completedAt))
@@ -238,15 +256,15 @@ export function parseBusinessStoreOfferReceipt(
       "inventoryTransactionKey",
     ),
     quantity,
-    unitPrice: amounts.unitPrice,
-    totalPrice: amounts.totalPrice,
+    unitPrice: unitPrice.value,
+    totalPrice: totalPrice.value,
     currencyCode,
-    buyerDebit: amounts.buyerDebit,
-    businessCredit: amounts.businessCredit,
-    grossRevenue: amounts.grossRevenue,
-    costOfGoodsSold: amounts.costOfGoodsSold,
-    grossMargin: amounts.grossMargin,
-    sourceUnitCost: amounts.sourceUnitCost,
+    buyerDebit: buyerDebit.value,
+    businessCredit: businessCredit.value,
+    grossRevenue: grossRevenue.value,
+    costOfGoodsSold: costOfGoodsSold.value,
+    grossMargin: grossMargin.value,
+    sourceUnitCost: sourceUnitCost.value,
     costCurrencyCode,
     offerVersionBefore: before,
     offerVersionAfter: after,
@@ -295,21 +313,6 @@ function nonnegativeInteger(value: unknown, label: string): number {
     resultFail(`${label} must be a non-negative integer.`);
   }
   return value;
-}
-function exactMoney(value: unknown, label: string, negative = false): number {
-  if (
-    typeof value !== "number" || !Number.isFinite(value) ||
-    value !== round4(value) || (!negative && value < 0)
-  ) {
-    resultFail(`${label} must be an exact value with at most four decimals.`);
-  }
-  return value;
-}
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-function round4(value: number): number {
-  return Math.round((value + Number.EPSILON) * 10_000) / 10_000;
 }
 function commandFail(message: string): never {
   throw new StoreOfferSettlementContractError(

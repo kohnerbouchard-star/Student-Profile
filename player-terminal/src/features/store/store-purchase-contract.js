@@ -6,6 +6,8 @@ import {
 import {
   validateStoreFundingQuoteEvidence,
   validateStoreFundingReceiptEvidence,
+  canonicalStoreAmountFromScaled,
+  scaledStoreAmount,
 } from "./store-funding-intent.js";
 
 const PUBLIC = Object.freeze({
@@ -56,6 +58,12 @@ const SYSTEM_OFFER_RECEIPT_FIELDS = Object.freeze([
   "completedAt", "alreadyCompleted", "contextDigest", "fundingReceipt",
 ]);
 const OPTIONAL_RECEIPT_FIELDS = Object.freeze(["completedAtExact"]);
+const EXACT_BUSINESS_QUOTE_AMOUNTS = Object.freeze(["unitPriceExact", "totalPriceExact"]);
+const EXACT_BUSINESS_RECEIPT_AMOUNTS = Object.freeze([...EXACT_BUSINESS_QUOTE_AMOUNTS, "sellerProceedsExact"]);
+const OPTIONAL_BUSINESS_RECEIPT_FIELDS = Object.freeze([...OPTIONAL_RECEIPT_FIELDS, ...EXACT_BUSINESS_RECEIPT_AMOUNTS]);
+const BUSINESS_AMOUNT = /^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/u;
+const BUSINESS_SCALE = 4;
+
 const RESET_QUOTE_CODES = new Set([
   "STORE_INSUFFICIENT_STOCK",
   "STORE_ITEM_NOT_AVAILABLE",
@@ -151,6 +159,36 @@ function exactMoney(value) {
   return value;
 }
 
+function readBusinessExactAmounts(value, fields) {
+  if (!fields.some((field) => Object.hasOwn(value, field))) return null;
+  return Object.fromEntries(fields.map((field) => {
+    const decimal = value[field];
+    if (typeof decimal !== "string" || !BUSINESS_AMOUNT.test(decimal) ||
+      value[field.replace(/Exact$/u, "")] !== Number(decimal)) throw invalidStoreResponse();
+    const units = scaledStoreAmount(decimal, BUSINESS_SCALE, { allowZero: false });
+    if (units === null) throw invalidStoreResponse();
+    return [field, units];
+  }));
+}
+
+function reportedBusinessAmount(value) {
+  return typeof value === "number" ? scaledStoreAmount(value, BUSINESS_SCALE, { allowZero: false }) : null;
+}
+
+function matchesBusinessReceiptAmounts(receipt, quote, exactReceipt, exactQuote) {
+  if (!exactReceipt && !exactQuote) {
+    return exactMoney(receipt.unitPrice) === quote.unitPrice &&
+      exactMoney(receipt.totalPrice) === quote.totalPrice &&
+      exactMoney(receipt.sellerProceeds) === quote.totalPrice;
+  }
+  const quotedUnit = exactQuote?.unitPriceExact ?? reportedBusinessAmount(quote.unitPrice);
+  const quotedTotal = exactQuote?.totalPriceExact ?? reportedBusinessAmount(quote.totalPrice);
+  return quotedUnit !== null && quotedTotal !== null &&
+    (exactReceipt?.unitPriceExact ?? reportedBusinessAmount(receipt.unitPrice)) === quotedUnit &&
+    (exactReceipt?.totalPriceExact ?? reportedBusinessAmount(receipt.totalPrice)) === quotedTotal &&
+    (exactReceipt?.sellerProceedsExact ?? reportedBusinessAmount(receipt.sellerProceeds)) === quotedTotal;
+}
+
 function textMatches(value, expected, pattern) {
   const candidate = typeof value === "string" ? value.trim() : "";
   if (!pattern.test(candidate) || (expected && candidate !== expected)) throw invalidStoreResponse();
@@ -171,7 +209,7 @@ function storeReceiptFromOperation(result) {
 
 export function validateBusinessOfferQuote(result, { item, offer, quantity, allocationIntent = null, now = Date.now() }) {
   const quote = record(storeQuoteFromOperation(result));
-  exactPublicFields(quote, BUSINESS_QUOTE_FIELDS);
+  exactPublicFields(quote, BUSINESS_QUOTE_FIELDS, EXACT_BUSINESS_QUOTE_AMOUNTS);
   textMatches(quote.quoteKey, "", PUBLIC.quote);
   textMatches(quote.contextDigest, "", PUBLIC.contextDigest);
   if (quote.quoteStatus !== "created") throw invalidStoreResponse();
@@ -188,9 +226,12 @@ export function validateBusinessOfferQuote(result, { item, offer, quantity, allo
     !Number.isSafeInteger(quote.availableQuantityAtQuote) ||
     quote.availableQuantityAtQuote < quantity
   ) throw invalidStoreResponse();
-  const unitPrice = exactMoney(quote.unitPrice);
-  const totalPrice = exactMoney(quote.totalPrice);
-  if (unitPrice <= 0 || unitPrice !== offer.unitPrice || totalPrice !== exactMoney(unitPrice * quantity)) {
+  const exact = readBusinessExactAmounts(quote, EXACT_BUSINESS_QUOTE_AMOUNTS);
+  const unitPrice = exact ? quote.unitPrice : exactMoney(quote.unitPrice);
+  const validTotal = exact
+    ? exact.totalPriceExact === exact.unitPriceExact * BigInt(quantity) && exact.totalPriceExact % 100n === 0n
+    : exactMoney(quote.totalPrice) === exactMoney(unitPrice * quantity);
+  if (unitPrice <= 0 || unitPrice !== offer.unitPrice || !validTotal) {
     throw invalidStoreResponse();
   }
   textMatches(quote.currencyCode, offer.currencyCode, PUBLIC.currency);
@@ -205,17 +246,22 @@ export function validateBusinessOfferQuote(result, { item, offer, quantity, allo
   const fundingQuote = validateStoreFundingQuoteEvidence(quote.fundingQuote, {
     commercialQuoteKey: quote.quoteKey,
     targetCurrencyCode: quote.currencyCode,
-    targetAmount: quote.totalPrice,
+    targetAmount: exact ? canonicalStoreAmountFromScaled(exact.totalPriceExact, BUSINESS_SCALE) : quote.totalPrice,
     fundingContextKind: "store.business-offer",
     commercialExpiresAt: quote.expiresAt,
     allocationIntent,
   });
+  if (exact && scaledStoreAmount(
+    canonicalStoreAmountFromScaled(exact.unitPriceExact, BUSINESS_SCALE),
+    fundingQuote.targetMinorUnit,
+    { allowZero: false },
+  ) === null) throw invalidStoreResponse();
   return Object.freeze({ ...quote, fundingQuote });
 }
 
 export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
   const receipt = record(storeReceiptFromOperation(result));
-  exactPublicFields(receipt, BUSINESS_RECEIPT_FIELDS, OPTIONAL_RECEIPT_FIELDS);
+  exactPublicFields(receipt, BUSINESS_RECEIPT_FIELDS, OPTIONAL_BUSINESS_RECEIPT_FIELDS);
   textMatches(receipt.receiptKey, "", PUBLIC.receipt);
   textMatches(receipt.quoteKey, quote.quoteKey, PUBLIC.quote);
   textMatches(receipt.offerKey, quote.offerKey, PUBLIC.offer);
@@ -227,12 +273,11 @@ export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
   textMatches(receipt.storeItemKey, item.storeItemKey || item.itemKey || item.id, PUBLIC.storeItem);
   textMatches(receipt.inventoryTransactionKey, "", PUBLIC.inventoryTransaction);
   textMatches(receipt.contextDigest, quote.contextDigest, PUBLIC.contextDigest);
-  const unitPrice = exactMoney(receipt.unitPrice);
-  const totalPrice = exactMoney(receipt.totalPrice);
-  const sellerProceeds = exactMoney(receipt.sellerProceeds);
+  const exact = readBusinessExactAmounts(receipt, EXACT_BUSINESS_RECEIPT_AMOUNTS);
+  const quotedExact = readBusinessExactAmounts(quote, EXACT_BUSINESS_QUOTE_AMOUNTS);
   if (
     !Number.isSafeInteger(receipt.quantity) || receipt.quantity !== quote.quantity ||
-    unitPrice !== quote.unitPrice || totalPrice !== quote.totalPrice || sellerProceeds !== quote.totalPrice ||
+    !matchesBusinessReceiptAmounts(receipt, quote, exact, quotedExact) ||
     receipt.currencyCode !== quote.currencyCode ||
     receipt.offerVersionBefore !== quote.offerVersion ||
     receipt.offerVersionAfter !== receipt.offerVersionBefore + 1 ||
@@ -250,7 +295,7 @@ export function validateBusinessOfferReceipt(result, { item, offer, quote }) {
 
 export function validateImmutableBusinessOfferReceipt(result, { item, offer, quote, committedReceipt }) {
   const committed = record(committedReceipt);
-  exactPublicFields(committed, BUSINESS_RECEIPT_FIELDS, OPTIONAL_RECEIPT_FIELDS);
+  exactPublicFields(committed, BUSINESS_RECEIPT_FIELDS, OPTIONAL_BUSINESS_RECEIPT_FIELDS);
   const immutable = validateBusinessOfferReceipt(result, { item, offer, quote });
   for (const field of BUSINESS_RECEIPT_FIELDS) {
     if (field === "alreadyCompleted") continue;
@@ -260,7 +305,10 @@ export function validateImmutableBusinessOfferReceipt(result, { item, offer, quo
     }
     if (immutable[field] !== committed[field]) throw invalidStoreResponse();
   }
+  const committedExact = readBusinessExactAmounts(committed, EXACT_BUSINESS_RECEIPT_AMOUNTS);
+  const immutableExact = readBusinessExactAmounts(immutable, EXACT_BUSINESS_RECEIPT_AMOUNTS);
   if (
+    (committedExact && EXACT_BUSINESS_RECEIPT_AMOUNTS.some((field) => committedExact[field] !== immutableExact?.[field])) ||
     (Object.hasOwn(committed, "completedAtExact") && immutable.completedAtExact !== committed.completedAtExact) ||
     (immutable.alreadyCompleted !== committed.alreadyCompleted &&
       !(committed.alreadyCompleted === false && immutable.alreadyCompleted === true))

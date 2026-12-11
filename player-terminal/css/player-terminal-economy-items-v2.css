@@ -96,6 +96,9 @@
   justify-content: space-between;
   gap: var(--player-space-3);
 }
+.player-terminal-store-funding-evidence > header {
+  flex-wrap: wrap;
+}
 .player-terminal-store-funding-allocation > header > div,
 .player-terminal-store-funding-evidence > header > div {
   display: grid;
@@ -160,6 +163,18 @@
   overflow-wrap: anywhere;
 }
 .player-terminal-store-funding-evidence-lines dt { color: var(--player-color-text-muted); }
+.player-terminal-store-support {
+  border: 0.0625rem solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+  padding-inline: var(--player-space-3);
+}
+.player-terminal-store-support > summary {
+  min-block-size: 2.75rem;
+  padding-block: var(--player-space-3);
+  color: var(--player-color-text-muted);
+  cursor: pointer;
+}
+
 .player-terminal-store-seller,
 .player-terminal-store-offer-action,
 .player-terminal-store-offer-action > span { min-width: 0; }

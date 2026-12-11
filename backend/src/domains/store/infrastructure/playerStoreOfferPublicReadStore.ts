@@ -28,7 +28,9 @@ export interface PlayerStoreOfferClient {
   rpc<T = unknown>(
     functionName: string,
     args: Record<string, unknown>,
-  ): PromiseLike<PlayerStoreOfferQueryResponse<T>>;
+  ): PromiseLike<PlayerStoreOfferQueryResponse<T>> & {
+    csv?(): PromiseLike<PlayerStoreOfferQueryResponse<string>>;
+  };
 }
 
 interface BusinessIdentityRelationRow {

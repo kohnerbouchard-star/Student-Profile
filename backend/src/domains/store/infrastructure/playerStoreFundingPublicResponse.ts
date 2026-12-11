@@ -149,13 +149,16 @@ export function assertFundingBinding(
   expectedContextKind: "store.system-offer" | "store.business-offer",
   expectedContextKey: string,
   expectedCurrencyCode: string,
-  expectedAmount: number,
+  expectedAmount: number | string,
 ): void {
+  const amountMatches = typeof expectedAmount === "string"
+    ? decimalUnits(evidence.targetAmount, 4) === decimalUnits(expectedAmount, 4)
+    : Number(evidence.targetAmount) === expectedAmount;
   if (
     evidence.fundingContextKind !== expectedContextKind ||
     evidence.fundingContextKey !== expectedContextKey ||
     evidence.targetCurrencyCode !== expectedCurrencyCode ||
-    Number(evidence.targetAmount) !== expectedAmount
+    !amountMatches
   ) {
     throw invalidPublicResponse();
   }

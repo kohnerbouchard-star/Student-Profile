@@ -264,7 +264,7 @@ export function BusinessRoute({
     selectedBusiness = business;
     detailDrawer = AdminDrawer({
       title: business.legalName,
-      description: "Read-only, game-scoped authoritative Business detail.",
+      description: "Business details for this class. View only.",
       size: "large",
       protectUnsavedChanges: false,
       content: loadingDetail(business),
@@ -316,7 +316,7 @@ export function BusinessRoute({
   const page = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Business Oversight",
-    description: "Review authoritative Business identity and operational readiness. This supervision surface is read-only.",
+    description: "See which businesses are open and where they need attention. You can’t make changes here.",
     actions: [refreshButton],
     content: route,
   });

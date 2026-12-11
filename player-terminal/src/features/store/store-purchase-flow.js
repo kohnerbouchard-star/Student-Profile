@@ -426,8 +426,9 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
     const modal = backdrop.querySelector?.('[aria-labelledby="storePurchaseModalTitle"]');
     if (!modal) return;
 
-    event.preventDefault();
     event.stopImmediatePropagation();
+    if (event.target.closest("[data-player-store-support-details] > summary")) return;
+    event.preventDefault();
 
     if (event.target === backdrop) {
       closeModal();

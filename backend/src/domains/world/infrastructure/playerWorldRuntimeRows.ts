@@ -15,6 +15,7 @@ export interface QueryBuilder<T = unknown> extends PromiseLike<DatabaseResult<T[
   insert(values: unknown): QueryBuilder<T>;
   update(values: unknown): QueryBuilder<T>;
   eq(column: string, value: unknown): QueryBuilder<T>;
+  lte(column: string, value: number): QueryBuilder<T>;
   in(column: string, values: readonly unknown[]): QueryBuilder<T>;
   order(column: string, options?: { ascending?: boolean }): QueryBuilder<T>;
   limit(count: number): QueryBuilder<T>;

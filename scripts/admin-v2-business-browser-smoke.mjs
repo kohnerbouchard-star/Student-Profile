@@ -9,10 +9,27 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = process.env.ADMIN_V2_EVIDENCE_DIR || "/tmp/admin-business-supervision-evidence";
 const KEY = "biz_" + "a".repeat(32);
 const PRIVATE = "30000000-0000-4000-8000-000000000003";
+const EXACT_SALES_ROWS = [
+  {
+    public_key: `spr_${"a".repeat(32)}`, offer_key: "Current offer", canonical_item_key: "NRC precision component", quantity: "1",
+    unit_price: "99999999999999.9900", gross_revenue: "99999999999999.9900", cost_of_goods_sold: "99999999999999.9999",
+    gross_margin: "-0.0099", currency_code: "NRC", cost_currency_code: "NRC", completed_at: "2026-09-17T21:59:59.123456Z",
+  },
+  {
+    public_key: `spr_${"b".repeat(32)}`, offer_key: "Recorded comparison", canonical_item_key: "NRC comparison component", quantity: "1",
+    unit_price: "99999999999999.9800", gross_revenue: "99999999999999.9800", cost_of_goods_sold: "0.0000",
+    gross_margin: "99999999999999.9800", currency_code: "NRC", cost_currency_code: "NRC", completed_at: "2026-09-17T21:59:58.123456Z",
+  },
+  {
+    public_key: `spr_${"c".repeat(32)}`, offer_key: "Compatibility evidence", canonical_item_key: "LUM precision component", quantity: "1",
+    unit_price: null, gross_revenue: "5.0000", cost_of_goods_sold: null, gross_margin: "0.0000",
+    currency_code: "LUM", cost_currency_code: "LUM", completed_at: "2026-09-17T21:59:58.123456Z",
+  },
+];
 mkdirSync(OUT,{recursive:true});
 const business = { public_key:KEY, legal_name:"한강 Robotic Manufacturing Cooperative — "+ "Long name ".repeat(8), entity_type:"llc", country_code:"TST", currency_code:"ECO", status:"active", capitalization:"9007199254740993.123456789123456789", reputation_score:80, failure_count:0, operational_readiness:"unknown", owner_player_id:PRIVATE };
-function payload(empty=false) {
-  return { business, supervision: { schemaVersion:1, readOnly:true, businessKey:KEY, generatedAt:"2026-09-17T22:00:00Z", healthFlags:["unpaid-tax-evidence"],
+function payload(empty=false, exactSales=false) {
+  const result = { business, supervision: { schemaVersion:1, readOnly:true, businessKey:KEY, generatedAt:"2026-09-17T22:00:00Z", healthFlags:["unpaid-tax-evidence"],
     sections:Object.fromEntries(Object.entries(FIELDS).map(([name,fields])=>[name, {
       status:empty?"empty":"ready", truncated:name==="activity",
       rows:empty?[]:[{...Object.fromEntries(fields.map(key=>[key,key==="status"?"active":key.includes("amount")?"9007199254740993.123456789123456789":key.includes("currency")||key==="currencyCode"?"ECO":key.includes("name")||key.includes("Name")?"精密 "+ "Evidence ".repeat(12):"1"])),
@@ -20,6 +37,8 @@ function payload(empty=false) {
       }],
     }])),
   } };
+  if (exactSales) result.supervision.sections.sales.rows = EXACT_SALES_ROWS;
+  return result;
 }
 const fixture = await startAdminV2FixtureServer({repositoryRoot:ROOT});
 const browser = await chromium.launch({headless:true,...(process.env.PHASE13_CHROMIUM_PATH ? {executablePath:process.env.PHASE13_CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]}: {})});
@@ -51,6 +70,8 @@ async function runtime(viewport,scenario) {
     requests.push({method:request.method(),path:url.pathname});
     assert.equal(request.method(),"GET");
     assert.ok(url.pathname.includes("/games/"+GAME+"/businesses"));
+    assert.equal(request.headers()["x-econovaria-game-id"], GAME);
+    assert.equal(request.headers().authorization, undefined);
     const detail=url.pathname.endsWith("/"+KEY);
     if(detail) detailAttempts++; else listAttempts++;
     if (!detail && scenario === "reentry" && listAttempts === 1) {
@@ -63,7 +84,7 @@ async function runtime(viewport,scenario) {
       await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({code:"UPSTREAM_UNAVAILABLE",message:"SELECT service_role POISON "+PRIVATE})});return;
     }
     await route.fulfill({status:200,contentType:"application/json",headers:{"cache-control":"no-store"},body:JSON.stringify({
-      data:detail?payload(scenario==="emptySections"):{businesses:scenario==="empty"?[]:[business]},
+      data:detail?payload(scenario==="emptySections", scenario==="sales-precision"):{businesses:scenario==="empty"?[]:[business]},
     })});
   });
   await page.goto(fixture.origin+"/admin/v2.html?game="+GAME+"#business",{waitUntil:"domcontentloaded"});
@@ -76,7 +97,71 @@ async function privacy(page) {
   const text=await page.locator(".admin-business-route, .admin-drawer").evaluateAll(nodes=>nodes.map(n=>n.outerHTML).join("\n"));
   assert.doesNotMatch(text,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|POISON|service_role|owner_player_id|player_id/i);
 }
+
+async function verifySalesReceiptPrecision(viewport) {
+  const { page, context, requests, errors } = await runtime(viewport, "sales-precision");
+  try {
+    await page.getByText("See which businesses are open and where they need attention. You can’t make changes here.", { exact: true }).waitFor();
+    const opener = page.getByRole("button", { name: "Details", exact: true });
+    await opener.waitFor();
+    const directoryScreenshot = `business-directory-copy-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(OUT, directoryScreenshot), animations: "disabled" });
+    await opener.press("Enter");
+    const drawer = page.getByRole("dialog");
+    const description = "Business details for this class. View only.";
+    await drawer.getByText(description, { exact: true }).waitFor();
+    assert.equal(await drawer.evaluate((element) =>
+      document.getElementById(element.getAttribute("aria-describedby"))?.textContent), description);
+    await drawer.getByLabel("Supervision section", { exact: true }).selectOption("sales");
+    const salesNote = drawer.getByText("Sale and cost amounts appear in their recorded currencies.", { exact: true });
+    await salesNote.scrollIntoViewIfNeeded();
+    const copyScreenshot = `business-sales-copy-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(OUT, copyScreenshot), animations: "disabled" });
+    const table = drawer.getByRole("table", { name: "Store sales receipts", exact: true });
+    const rows = table.locator("tbody tr");
+    const measures = [];
+    for (const [index, fields] of [
+      { unit_price: "99999999999999.9900", gross_revenue: "99999999999999.9900", cost_of_goods_sold: "99999999999999.9999", gross_margin: "-0.0099", currency_code: "NRC", cost_currency_code: "NRC" },
+      { unit_price: "99999999999999.9800", gross_revenue: "99999999999999.9800", cost_of_goods_sold: "0.0000", gross_margin: "99999999999999.9800", currency_code: "NRC", cost_currency_code: "NRC" },
+      { unit_price: "Not available", gross_revenue: "5.0000", cost_of_goods_sold: "Not available", gross_margin: "0.0000", currency_code: "LUM", cost_currency_code: "LUM" },
+    ].entries()) {
+      for (const [key, text] of Object.entries(fields)) {
+        const cell = rows.nth(index).locator(`[data-column="${key}"]`);
+        assert.equal(await cell.textContent(), text);
+        await cell.scrollIntoViewIfNeeded();
+        const geometry = await cell.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const { left, right } = range.getBoundingClientRect();
+          const cellBox = element.getBoundingClientRect();
+          return { left, right, cellLeft: cellBox.left, cellRight: cellBox.right };
+        });
+        assert.ok(geometry.left >= 0 && geometry.right <= viewport.width + 1
+          && geometry.left >= geometry.cellLeft && geometry.right <= geometry.cellRight + 1, JSON.stringify({ key, geometry }));
+        measures.push({ row: index + 1, key, text, ...geometry });
+      }
+    }
+    await rows.first().locator('[data-column="gross_margin"]').scrollIntoViewIfNeeded();
+    const screenshot = `business-sales-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(OUT, screenshot), animations: "disabled" });
+    await overflow(page);
+    await privacy(page);
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
+    const listPath = `/functions/v1/web-session-api/proxy/games/${GAME}/businesses`;
+    assert.deepEqual(requests, [{ method: "GET", path: listPath }, { method: "GET", path: `${listPath}/${KEY}` }]);
+    assert.deepEqual(errors, []);
+    checks.push({ viewport: `${viewport.width}x${viewport.height}`, scenario: "sales-precision", status: "pass", requests, measures, screenshot, copyScreenshot, directoryScreenshot });
+  } finally {
+    await context.close();
+  }
+}
+
 try {
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await verifySalesReceiptPrecision(viewport);
+  }
   const returning = await runtime({ width: 1024, height: 540 }, "reentry");
   try {
     const { page, firstDirectory, requests, errors } = returning;

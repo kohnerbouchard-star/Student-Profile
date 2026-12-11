@@ -23,10 +23,14 @@ function emptyState(titleText, detail) {
 function renderCampaign(campaign) {
   if (!campaign) return emptyState("Campaign context unavailable", "No active campaign is published for this game.");
   const history = Array.isArray(campaign.history) ? campaign.history : [];
+  // The legacy field records locations named in Campaign commands.
+  const locationTargeting = campaign.currentLocationAffected === true
+    ? "Current location listed"
+    : campaign.currentLocationAffected === false ? "No match shown" : "Unavailable";
   return `<section class="player-world-panel" aria-labelledby="world-campaign-title">
     <header><div><small>LIVE CAMPAIGN</small><h2 id="world-campaign-title">${escapeHtml(title(campaign.phase, "Current campaign"))}</h2></div>${statusPill(title(campaign.status), campaign.status === "active" ? "good" : campaign.status === "paused" ? "warn" : "neutral")}</header>
-    <dl class="player-world-facts"><div><dt>Sequence</dt><dd>${escapeHtml(campaign.sequence ?? 0)}</dd></div><div><dt>Local impact</dt><dd>${campaign.currentLocationAffected ? "Affected" : "Not affected"}</dd></div><div><dt>Outcome</dt><dd>${escapeHtml(title(campaign.outcome, "Pending"))}</dd></div></dl>
-    <div class="player-world-history" aria-label="Campaign history">${history.length ? history.map((item) => `<article><small>${escapeHtml(item.occurredAt || item.createdAt || "Current")}</small><strong>${escapeHtml(title(item.eventKey || item.toPhase || "Campaign update"))}</strong><p>${escapeHtml(item.summary || item.reason || `${title(item.fromPhase, "Start")} to ${title(item.toPhase, "Current")}`)}</p></article>`).join("") : emptyState("No completed events", "Campaign history will appear after the first committed event.")}</div>
+    <dl class="player-world-facts"><div><dt>Sequence</dt><dd>${escapeHtml(campaign.sequence ?? 0)}</dd></div><div><dt>Location targeting</dt><dd>${locationTargeting}</dd></div><div><dt>Outcome</dt><dd>${escapeHtml(title(campaign.outcome, "Pending"))}</dd></div></dl>
+    <div class="player-world-history" aria-label="Campaign history">${history.length ? history.map((item) => `<article><small>${escapeHtml(item.occurredAt || item.createdAt || "Time unavailable")}</small><strong>${escapeHtml(title(item.eventKey || item.toPhase || "Campaign update"))}</strong><p>${escapeHtml(item.summary || item.reason || title(item.phase || item.toPhase, "Phase unavailable"))}</p></article>`).join("") : emptyState("No completed events", "Campaign history will appear after the first committed event.")}</div>
   </section>`;
 }
 

@@ -128,6 +128,29 @@ for (const required of [
 assert.match(html, new RegExp(formatCurrency(quoteResponse.quote.totalCostMinor / 100, quoteResponse.quote.currencyCode).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 assert.doesNotMatch(html, /playerUuid|gameSessionId|[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
 
+const campaignTargeting = (currentLocationAffected) => renderWorldPage({
+  ...completed,
+  campaign: { ...completed.campaign, currentLocationAffected },
+}, { state: "ready", capabilities: manifest.capabilities });
+assert.match(campaignTargeting(true), /<dt>Location targeting<\/dt><dd>Current location listed<\/dd>/);
+assert.match(campaignTargeting(false), /<dt>Location targeting<\/dt><dd>No match shown<\/dd>/);
+assert.match(campaignTargeting(undefined), /<dt>Location targeting<\/dt><dd>Unavailable<\/dd>/);
+assert.doesNotMatch(campaignTargeting(true), /Local impact|>Affected</);
+assert.doesNotMatch(campaignTargeting(false), />Not affected</);
+
+const campaignHistoryHtml = renderWorldPage({
+  ...completed,
+  campaign: {
+    ...completed.campaign,
+    history: [
+      { eventKey: "first retained event", phase: "opportunity", occurredAt: "2026-07-21T08:00:00.000Z" },
+      { eventKey: "second retained event", phase: "open_conflict", occurredAt: "2026-07-21T09:00:00.000Z" },
+    ],
+  },
+}, { state: "ready", capabilities: manifest.capabilities });
+assert.match(campaignHistoryHtml, /aria-label="Campaign history"><article><small>2026-07-21T08:00:00.000Z<\/small><strong>First Retained Event<\/strong><p>Opportunity<\/p><\/article><article><small>2026-07-21T09:00:00.000Z<\/small><strong>Second Retained Event<\/strong><p>Open Conflict<\/p>/);
+assert.doesNotMatch(campaignHistoryHtml, /Start to Current/);
+
 const fallbackHtml = renderWorldPage({
   runtimeAvailable: false,
   countries: [{

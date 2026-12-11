@@ -1,5 +1,11 @@
+import { businessStoreMoneyUnits } from "./businessStoreMoney.ts";
+
 export const BUSINESS_STORE_OFFER_QUOTE_PRICING_VERSION =
   "business-offer-fixed-price-v2" as const;
+
+export const BUSINESS_STORE_QUOTE_AMOUNT_FIELDS = [
+  "sellerUnitPrice", "finalUnitPrice", "sellerTotalPrice", "finalTotalPrice",
+] as const;
 
 export type StoreOfferQuoteStatus = "created" | "used" | "expired" | "cancelled";
 
@@ -119,13 +125,16 @@ function parseBusinessStoreOfferQuoteWithLifetime(
   const available = integer(row.availableQuantityAtQuote, "availableQuantityAtQuote");
   if (available < quantity) resultFail("availableQuantityAtQuote must cover quantity.");
 
-  const sellerUnit = money(row.sellerUnitPrice, "sellerUnitPrice");
-  const finalUnit = money(row.finalUnitPrice, "finalUnitPrice");
-  const sellerTotal = money(row.sellerTotalPrice, "sellerTotalPrice");
-  const finalTotal = money(row.finalTotalPrice, "finalTotalPrice");
+  const [sellerUnit, finalUnit, sellerTotal, finalTotal] = BUSINESS_STORE_QUOTE_AMOUNT_FIELDS
+    .map((field) => {
+      const amount = lifetimePolicy === "funded" ? row[field] : money(row[field], field);
+      const units = businessStoreMoneyUnits(amount);
+      if (units === null) resultFail(`${field} must be non-negative with at most four decimals.`);
+      return { units, value: Number(amount) };
+    });
   if (
-    sellerUnit <= 0 || sellerUnit !== finalUnit || sellerTotal !== finalTotal ||
-    sellerTotal !== round4(sellerUnit * quantity)
+    sellerUnit.units <= 0n || sellerUnit.units !== finalUnit.units || sellerTotal.units !== finalTotal.units ||
+    sellerTotal.units !== sellerUnit.units * BigInt(quantity)
   ) {
     resultFail("Quote prices must preserve the exact seller price and quantity total.");
   }
@@ -172,10 +181,10 @@ function parseBusinessStoreOfferQuoteWithLifetime(
     ),
     quantity,
     availableQuantityAtQuote: available,
-    sellerUnitPrice: sellerUnit,
-    finalUnitPrice: finalUnit,
-    sellerTotalPrice: sellerTotal,
-    finalTotalPrice: finalTotal,
+    sellerUnitPrice: sellerUnit.value,
+    finalUnitPrice: finalUnit.value,
+    sellerTotalPrice: sellerTotal.value,
+    finalTotalPrice: finalTotal.value,
     sellerCurrencyCode: sellerCurrency,
     buyerCurrencyCode: buyerCurrency,
     exchangeRate,

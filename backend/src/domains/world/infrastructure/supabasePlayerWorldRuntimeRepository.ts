@@ -1,7 +1,8 @@
 import type { PlayerRequestScope } from "../../players/index.ts";
-import type {
-  CampaignHistoryEntry,
-  PlayerCampaignProjectionSource,
+import {
+  type CampaignHistoryEntry,
+  PLAYER_CAMPAIGN_HISTORY_LIMIT,
+  type PlayerCampaignProjectionSource,
 } from "../../campaign/index.ts";
 import type {
   PlayerTravelJourney,
@@ -358,13 +359,15 @@ async function readCampaignContext(
   scope: PlayerRequestScope,
   row: CampaignRow,
 ): Promise<PlayerWorldRuntimeSnapshot["campaign"]> {
+  const eventSequence = requireNonnegativeInteger(row.event_sequence, "campaign event sequence");
   const [executionResult, commandResult] = await Promise.all([
     client.from<CampaignExecutionRow>("campaign_event_executions")
       .select("*")
       .eq("game_session_id", scope.gameId)
       .eq("campaign_instance_id", row.id)
-      .order("sequence", { ascending: true })
-      .limit(200),
+      .lte("sequence", eventSequence)
+      .order("sequence", { ascending: false })
+      .limit(PLAYER_CAMPAIGN_HISTORY_LIMIT),
     client.from<CampaignCommandRow>("campaign_effect_commands")
       .select("*")
       .eq("game_session_id", scope.gameId)
@@ -402,7 +405,7 @@ async function readCampaignContext(
     status: requireCampaignStatus(row.status),
     currentPhase: requirePhase(row.current_phase),
     revision: requireNonnegativeInteger(row.revision, "campaign revision"),
-    eventSequence: requireNonnegativeInteger(row.event_sequence, "campaign event sequence"),
+    eventSequence,
     executedEventKeys: Object.freeze(executions.map((execution) => execution.execution_key)),
     completedEffectKeys: Object.freeze(commands
       .filter((command) => command.status === "completed")

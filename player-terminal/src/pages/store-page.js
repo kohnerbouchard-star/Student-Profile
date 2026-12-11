@@ -99,8 +99,8 @@ export function renderStorePage(data, ui) {
 
   return `<section class="player-terminal-page player-terminal-store-page" data-page="store">
     <header class="player-terminal-page-heading">
-      <div><small>PLAYER COMMERCE NETWORK</small><h2>Store</h2><p>Compare each seller's exact price and stock, then fund the authoritative bill from one to three canonical Checking accounts. Retail FX is disclosed before confirmation.</p></div>
-      <div class="player-terminal-heading-balance"><small>CHECKING FUNDING</small><strong>${escapeHtml(fundingSummary)}</strong><small>${fundingUnavailable ? "Catalog remains available; checkout is disabled until Banking FX evidence loads." : "The final account receives the exact server-derived remainder."}</small>${renderStatusPill(fundingUnavailable ? "FUNDING UNAVAILABLE" : "FUNDING READY", fundingUnavailable ? "amber" : "purple")}</div>
+      <div><small>PLAYER COMMERCE NETWORK</small><h2>Store</h2><p>Compare prices and available stock. Get a quote to review the price and any currency exchange before you pay from up to three checking accounts.</p></div>
+      <div class="player-terminal-heading-balance"><small>CHECKING FUNDING</small><strong>${escapeHtml(fundingSummary)}</strong><small>${fundingUnavailable ? "Checkout needs an available checking account." : "The last account covers the remaining amount."}</small>${renderStatusPill(fundingUnavailable ? "FUNDING UNAVAILABLE" : "FUNDING READY", fundingUnavailable ? "amber" : "purple")}</div>
     </header>
 
     <div class="player-terminal-store-toolbar">

@@ -1,5 +1,7 @@
 import type { CampaignInstance, CampaignPhase } from "./contracts/campaignRuntimeContracts.ts";
 
+export const PLAYER_CAMPAIGN_HISTORY_LIMIT = 50;
+
 export type PlayerCampaignProjectionSource = Pick<
   CampaignInstance,
   "status" | "currentPhase" | "outcome" | "eventSequence"
@@ -38,6 +40,6 @@ export function buildPlayerCampaignContext(input: {
     history: Object.freeze([...input.history]
       .filter((entry) => entry.sequence <= input.instance.eventSequence)
       .sort((left, right) => left.sequence - right.sequence)
-      .slice(-50)),
+      .slice(-PLAYER_CAMPAIGN_HISTORY_LIMIT)),
   });
 }

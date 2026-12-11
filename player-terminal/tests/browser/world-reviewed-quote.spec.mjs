@@ -109,6 +109,14 @@ test("served World quote details and confirmation fit the travel panel", async (
   ]) {
     await page.setViewportSize(viewport);
     await page.goto(`/?preview=1&layout=${viewport.width}#world`);
+    const campaign = page.locator('section[aria-labelledby="world-campaign-title"]');
+    const targeting = campaign.locator(".player-world-facts > div")
+      .filter({ has: page.getByText("Location targeting", { exact: true }) });
+    await expect(targeting.locator("dd")).toHaveText("No match shown");
+    await expect(campaign.getByText("Local impact", { exact: true })).toHaveCount(0);
+    await expect(campaign.getByLabel("Campaign history")).toContainText("Arrival orientation completed.");
+    expect(await targeting.evaluate((item) => item.scrollWidth - item.clientWidth)).toBeLessThanOrEqual(1);
+
     const destination = page.getByRole("combobox", { name: "Destination", exact: true });
     await expect(destination).toBeEnabled();
     await destination.selectOption("loc_northreach_capital_v1");

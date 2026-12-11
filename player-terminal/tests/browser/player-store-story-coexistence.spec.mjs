@@ -238,8 +238,14 @@ async function checkStoreStoryCoexistence({ page, baseURL }, testInfo, { complet
   await activate(store.locator("[data-player-store-review]"));
   const confirm = store.locator("[data-player-store-confirm]");
   await expect(confirm).toBeEnabled();
+  const support = store.locator("[data-player-store-support-details]");
+  const summary = support.locator("summary");
+  await expect(store.getByText(quoteKey, { exact: true })).not.toBeVisible();
+  await activate(summary);
+  await expect(support.getByText(quoteKey, { exact: true })).toBeVisible();
+  await activate(summary);
+  await expect(support).not.toHaveAttribute("open", "");
   await confirm.focus();
-  await expect(store.getByText(quoteKey, { exact: true })).toBeVisible();
   await expect(store.getByText("NRC 100", { exact: true }).first()).toBeVisible();
   await expect(store.locator("#storePurchaseModalSummary")).toContainText("You haven’t been charged.");
   await expect(store.getByText(receiptKey, { exact: true })).toHaveCount(0);
@@ -292,10 +298,14 @@ async function checkStoreStoryCoexistence({ page, baseURL }, testInfo, { complet
     await page.screenshot({ path: testInfo.outputPath("store-settlement-pending.png"), scale: "css" });
 
     settlement.release();
-    await expect(store.getByText(receiptKey, { exact: true })).toBeVisible();
+    await expect(store.getByText("PURCHASE COMPLETE", { exact: true })).toBeVisible();
     await expect(store.getByText("NRC 100", { exact: true }).first()).toBeVisible();
     await expect(store).toHaveAttribute("aria-busy", "false");
-    await expect(store.getByText("PURCHASE COMPLETE", { exact: true })).toBeVisible();
+    await expect(store.getByText(receiptKey, { exact: true })).not.toBeVisible();
+    await activate(summary);
+    await expect(support.getByText(receiptKey, { exact: true })).toBeVisible();
+    await activate(summary);
+    await expect(support).not.toHaveAttribute("open", "");
     await expect(blocking).toHaveCount(1);
     await expect(storyDialog).toHaveCount(0);
     expect(writes().map(({ path }) => path)).toEqual(storeWrites);

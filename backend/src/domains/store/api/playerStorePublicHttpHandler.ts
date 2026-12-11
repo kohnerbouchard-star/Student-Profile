@@ -45,7 +45,7 @@ import {
   projectPlayerStoreSeededFundingReceipt,
 } from "./playerStorePublicResponseProjection.ts";
 import type { PlayerStorePublicRoute } from "./playerStorePublicRoutePaths.ts";
-import { acceptsExactStoreReceipt } from "./playerStoreReceiptMedia.ts";
+import { acceptsExactBusinessStoreAmounts, acceptsExactStoreReceipt } from "./playerStoreReceiptMedia.ts";
 
 export interface PlayerStorePublicHttpHandlerDependencies {
   readonly createServiceClient: (env: SupabaseEnv) => EdgeSupabaseClient;
@@ -172,8 +172,8 @@ export async function handlePlayerStorePublicRequest(
       });
       return playerStorePrivateJsonResponse(200, {
         ok: true,
-        quote: projectPlayerStoreBusinessFundingQuote(quote),
-      });
+        quote: projectPlayerStoreBusinessFundingQuote(quote, acceptsExactBusinessStoreAmounts(request)),
+      }, { variesByAccept: true });
     }
 
     if (route.kind === "offerPurchases") {
@@ -182,7 +182,9 @@ export async function handlePlayerStorePublicRequest(
         quoteKey: readPlayerStoreOfferQuoteKey(body.quoteKey),
         idempotencyKey: readPlayerStoreIdempotencyKey(body.idempotencyKey),
       });
-      const publicReceipt = projectPlayerStoreBusinessFundingReceipt(receipt, acceptsExactStoreReceipt(request));
+      const publicReceipt = projectPlayerStoreBusinessFundingReceipt(
+        receipt, acceptsExactStoreReceipt(request), acceptsExactBusinessStoreAmounts(request),
+      );
       return playerStorePrivateJsonResponse(200, {
         ok: true,
         message: publicReceipt.alreadyCompleted
@@ -199,7 +201,9 @@ export async function handlePlayerStorePublicRequest(
     });
     return playerStorePrivateJsonResponse(200, {
       ok: true,
-      receipt: projectPlayerStoreBusinessFundingReceipt(receipt, acceptsExactStoreReceipt(request)),
+      receipt: projectPlayerStoreBusinessFundingReceipt(
+        receipt, acceptsExactStoreReceipt(request), acceptsExactBusinessStoreAmounts(request),
+      ),
     }, { variesByAccept: true });
   } catch (error) {
     if (error instanceof PlayerStorePublicError) {

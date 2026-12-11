@@ -4,8 +4,8 @@ import {
 } from "./supabasePlayerWorldRuntimeRepository.fixtures.ts";
 
 declare const Deno: { test(name: string, run: () => void | Promise<void>): void };
-const historyCall = readCall("campaign_event_executions", { order: "sequence", limit: 200,
-  filters: [["eq", "campaign_instance_id", "private_campaign"]] });
+const historyCall = readCall("campaign_event_executions", { order: "sequence", ascending: false, limit: 50,
+  filters: [["eq", "campaign_instance_id", "private_campaign"], ["lte", "sequence", 3]] });
 const effectsCall = readCall("campaign_effect_commands", { order: "created_at", limit: 500,
   filters: [["eq", "campaign_instance_id", "private_campaign"]] });
 
@@ -64,7 +64,6 @@ const invalidCampaign: [string, unknown, string][] = [
   ["status", "unknown", "Stored campaign status is invalid."],
   ["current_phase", "unknown", "Stored campaign phase is invalid."],
   ["revision", -1, "campaign revision is invalid."],
-  ["event_sequence", 0.1, "campaign event sequence is invalid."],
   ["scheduled_at", "invalid", "timestamp is invalid."],
   ["paused_at", "invalid", "timestamp is invalid."],
   ["disabled_at", "invalid", "timestamp is invalid."],
@@ -76,6 +75,12 @@ for (const [field, value, message] of invalidCampaign) Deno.test(`World reposito
   const fixture = harness(campaignSteps(campaignRow({ [field]: value })));
   await unavailable(() => fixture.repository.readSnapshot(SCOPE), message);
   equal(fixture.calls, [...INITIAL_CALLS, historyCall, effectsCall]); fixture.done();
+});
+
+Deno.test("World repository rejects an invalid Campaign history upper bound before its scoped queries", async () => {
+  const fixture = harness(snapshotSteps({ ...snapshotRows(), campaign_instances: campaignRow({ event_sequence: 0.1 }) }));
+  await unavailable(() => fixture.repository.readSnapshot(SCOPE), "campaign event sequence is invalid.");
+  equal(fixture.calls, INITIAL_CALLS); fixture.done();
 });
 
 for (const [field, value, message] of [

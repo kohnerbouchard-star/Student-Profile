@@ -28,11 +28,10 @@ export function BusinessSupervisionView(model) {
       content.append(AdminEmptyState({ title: "No recorded evidence", message: "No records were returned for this Business and section. This is not a financial-health certification.", compact: true }));
       return;
     }
-    content.append(createElement("p", {
-      className: "admin-business-supervision__note",
-      text: section.truncated ? "Showing the first 100 records in source order. Additional records exist; these rows are not an aggregate total."
-        : section.window || "Canonical recorded evidence. Amounts retain source precision; currencies are not combined.",
-    }));
+    const note = section.truncated
+      ? "Showing the first 100 records in source order. Additional records exist; these rows are not an aggregate total."
+      : section.window || (name === "sales" ? "Sale and cost amounts appear in their recorded currencies." : "");
+    if (note) content.append(createElement("p", { className: "admin-business-supervision__note", text: note }));
     const table = AdminDataTable({
       caption: title,
       rowKey: (_row, index) => String(index),

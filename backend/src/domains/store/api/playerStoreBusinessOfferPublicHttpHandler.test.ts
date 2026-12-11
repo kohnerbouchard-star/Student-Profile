@@ -60,7 +60,7 @@ Deno.test("Player Store Business quote uses trusted scope and strips internal fi
   assertEquals(body.quote.fundingQuote.targetAmount, "90.00");
   assertNoUuid(body);
   assertNoInternalFields(body);
-  assertPrivateNoStore(response);
+  assertPrivateNoStore(response, { variesByAccept: true });
 });
 
 Deno.test("Player Store Business purchase and receipt read remain Buyer scoped", async () => {

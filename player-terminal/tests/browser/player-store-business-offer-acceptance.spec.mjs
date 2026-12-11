@@ -56,6 +56,24 @@ async function expectFocused(locator) {
   await expect.poll(() => locator.evaluate((element) => document.activeElement === element)).toBe(true);
 }
 
+async function verifyStoreSupport(dialog, references) {
+  const support = dialog.locator("[data-player-store-support-details]");
+  const summary = support.locator("summary");
+  await expect(support).toHaveCount(1);
+  await expect(summary).toHaveText("Support details");
+  await expect(support).not.toHaveAttribute("open", "");
+  for (const value of references) {
+    await expect(dialog.getByText(value, { exact: true })).not.toBeVisible();
+  }
+  await summary.press("Enter");
+  await expect(support).toHaveAttribute("open", "");
+  for (const value of references) {
+    await expect(support.getByText(value, { exact: true })).toBeVisible();
+  }
+  await summary.press("Enter");
+  await expect(support).not.toHaveAttribute("open", "");
+}
+
 async function expectVisibleKeyboardFocus(locator) {
   const indicator = await locator.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -378,14 +396,11 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expect(dialog).toContainText("SELLERCrescent Dynamics · Business seller");
   await expect(dialog).toContainText("QUANTITY2");
   await expect(dialog).toContainText("SELLER STOCK AT QUOTE3");
-  await expect(dialog).toContainText("OFFER VERSION4");
   await expect(dialog).toContainText("UNIT PRICEELD 2,280");
   await expect(dialog).toContainText("FINAL TOTALELD 4,560");
-  await expect(dialog).toContainText(BUSINESS_QUOTE_KEY);
   await expect(dialog).toContainText("PAYMENT QUOTE");
   await expect(dialog).toContainText("CURRENCY EXCHANGE");
   await expect(dialog).toContainText("ELD 4560");
-  await expect(dialog).toContainText("player-retail-funding-v1");
   await expect(dialog).toContainText("Source debit rounds up; target contribution is exact.");
 
   const reviewClose = dialog.getByRole("button", { name: "Close", exact: true });
@@ -395,12 +410,15 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expectFocused(confirm);
   await page.keyboard.press("Tab");
   await expectFocused(reviewClose);
+  await tabTo(page, dialog.locator("[data-player-store-support-details] summary"), 4);
+  await verifyStoreSupport(dialog, [BUSINESS_QUOTE_KEY, "OFFER VERSION", "player-retail-funding-v1"]);
   await tabTo(page, confirm, 4);
   await expectFocused(confirm);
   await page.keyboard.press("Enter");
 
   await expect(dialog).toHaveAttribute("aria-busy", "true");
   await expect(dialog).toContainText("CHECKING PURCHASE");
+  await expect(dialog.locator("[data-player-store-support-details]")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
   await expect(dialog.locator("[data-player-store-edit]")).toBeDisabled();
   await expect(dialog.locator("[data-player-store-confirm]")).toBeDisabled();
@@ -418,18 +436,16 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await expect(dialog).toContainText("QUANTITY2");
   await expect(dialog).toContainText("TOTAL PAIDELD 4,560");
   await expect(dialog.locator("time")).toHaveAttribute("datetime", /\.\d{3}Z$/u);
-  await expect(dialog).toContainText(BUSINESS_RECEIPT_KEY);
-  await expect(dialog).toContainText(BUSINESS_QUOTE_KEY);
-  await expect(dialog).toContainText(BUSINESS_OFFER_KEY);
   await expect(dialog).toContainText("SELLER STOCK LEFT1");
   await expect(dialog).toContainText("PAYMENT DETAILS");
   await expect(dialog).toContainText("RESERVE DRAWELD 0");
-  await expect(dialog).toContainText(`pfr_${"3".repeat(32)}`);
   await expect(dialog.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
   await expect(dialog).toHaveAttribute("aria-busy", "false");
 
   const receiptClose = dialog.getByRole("button", { name: "Close receipt" });
   await expectFocused(dialog.getByRole("button", { name: "Close", exact: true }));
+  await tabTo(page, dialog.locator("[data-player-store-support-details] summary"), 4);
+  await verifyStoreSupport(dialog, [BUSINESS_RECEIPT_KEY, BUSINESS_QUOTE_KEY, BUSINESS_OFFER_KEY, `pfr_${"3".repeat(32)}`]);
   await tabTo(page, receiptClose, 6);
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
@@ -506,7 +522,7 @@ test("NPC seller uses the same offer-bound funded Store checkout", async ({ page
 
   dialog = page.getByRole("dialog", { name: "Review Market Lens" });
   await expect(dialog).toContainText("SELLERCrescent Exchange · NPC seller");
-  await expect(dialog).toContainText("OFFER VERSION2");
+  await verifyStoreSupport(dialog, ["OFFER VERSION", NPC_OFFER_KEY]);
   await expect(dialog).toContainText("PAYMENT QUOTE");
   const quoteRequest = await page.evaluate(() => globalThis.__npcStoreFundingAudit
     .find((entry) => entry.endpointKey === "storeQuote"));
@@ -794,14 +810,14 @@ test("rendered Store states remain distinct, safe, and screen-reader legible", a
   await mountRenderedStoreState(page, { kind: "committed" });
   let receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(receiptDialog).toContainText("PURCHASE COMPLETE");
-  await expect(receiptDialog).toContainText(BUSINESS_RECEIPT_KEY);
+  await verifyStoreSupport(receiptDialog, [BUSINESS_RECEIPT_KEY]);
   await expect(receiptDialog.locator("[data-player-store-refresh-retry]")).toHaveCount(0);
 
   await mountRenderedStoreState(page, { kind: "replayed" });
   receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(receiptDialog).toContainText("ALREADY COMPLETED");
   await expect(receiptDialog).toContainText("This purchase was already completed. You weren’t charged again.");
-  await expect(receiptDialog).toContainText(BUSINESS_RECEIPT_KEY);
+  await verifyStoreSupport(receiptDialog, [BUSINESS_RECEIPT_KEY]);
 
   await mountRenderedStoreState(page, { kind: "refresh-pending" });
   receiptDialog = page.getByRole("dialog", { name: "Market Lens" });

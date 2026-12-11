@@ -32,9 +32,9 @@ globalThis.Deno = { env: { get: (name) => env[name] }, serve: (value) => { handl
 await import("../backend/supabase/functions/player-web-session-api/runtime.ts");
 const { handlePlayerStorePublicRequest } = await import("../backend/src/domains/store/api/playerStorePublicHttpHandler.ts");
 const { readPlayerStorePublicRoutePath } = await import("../backend/src/domains/store/api/playerStorePublicRoutePaths.ts");
-const { EXACT_STORE_RECEIPT_ACCEPT } = await import("../backend/src/domains/store/api/playerStoreReceiptMedia.ts");
+const { EXACT_BUSINESS_AMOUNTS_ACCEPT, EXACT_STORE_RECEIPT_ACCEPT } = await import("../backend/src/domains/store/api/playerStoreReceiptMedia.ts");
 const {
-  createPlayerStoreHandlerDependencies, OFFER_RECEIPT_KEY, QUOTE_KEY,
+  createPlayerStoreHandlerDependencies, OFFER_RECEIPT_KEY, QUOTE_KEY, validOfferQuoteBody,
 } = await import("../backend/src/domains/store/api/playerStorePublicHttpHandlerTestSupport.ts");
 hooks.deregister();
 after(() => { globalThis.Deno = originalDeno; globalThis.fetch = originalFetch; });
@@ -232,6 +232,49 @@ for (const { method, suffix, micros } of storeCommands) {
     } });
   });
 }
+
+for (const [method, suffix, group, input] of [
+  ["POST", "/offer-quotes", "quote", validOfferQuoteBody()],
+  ["POST", "/offer-purchases", "receipt", { quoteKey: QUOTE_KEY, idempotencyKey: "fixture.store.receipt" }],
+  ["GET", `/receipts/${OFFER_RECEIPT_KEY}`, "receipt"],
+]) {
+  test(`Business Store exact amounts cross both relays for ${method} ${suffix}`, async () => {
+    const request = { method, route: `/proxy/players/me/store${suffix}`, csrfToken: payload.csrfToken,
+      body: input ? JSON.stringify(input) : undefined };
+    const legacy = await runStoreThroughRelays({ ...request, accept: "application/json" });
+    const timeOnly = await runStoreThroughRelays({ ...request, accept: EXACT_STORE_RECEIPT_ACCEPT });
+    const exact = await runStoreThroughRelays({ ...request, accept: EXACT_BUSINESS_AMOUNTS_ACCEPT });
+    assert.deepEqual(exact.calls.map((upstream) => upstream.headers.get("accept")),
+      [EXACT_BUSINESS_AMOUNTS_ACCEPT, EXACT_BUSINESS_AMOUNTS_ACCEPT]);
+    assert.equal(exact.calls[0].headers.get("x-player-session-token"), null);
+    assert.equal(exact.calls[1].headers.get("x-player-session-token"), payload.sessionToken);
+    for (const response of [legacy.response, timeOnly.response, exact.response]) {
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("cache-control"), /private, no-store/u);
+      assert.match(response.headers.get("vary"), /Accept/u);
+    }
+    const baseline = await legacy.response.json();
+    const priorProfile = await timeOnly.response.json();
+    const current = await exact.response.json();
+    assert.equal(Object.hasOwn(baseline[group], "unitPriceExact"), false);
+    assert.equal(Object.hasOwn(priorProfile[group], "unitPriceExact"), false);
+    assert.deepEqual(current, { ...priorProfile, [group]: {
+      ...priorProfile[group], unitPriceExact: "45.0000", totalPriceExact: "90.0000",
+      ...(group === "receipt" ? { sellerProceedsExact: "90.0000" } : {}),
+    } });
+  });
+}
+
+test("Business Store exact amounts stay out of the System receipt route", async () => {
+  const result = await runStoreThroughRelays({
+    route: "/proxy/players/me/store/purchases", method: "POST", csrfToken: payload.csrfToken,
+    body: JSON.stringify({ quoteKey: QUOTE_KEY, idempotencyKey: "fixture.store.receipt" }),
+    accept: EXACT_BUSINESS_AMOUNTS_ACCEPT,
+  });
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.calls.map((upstream) => upstream.headers.get("accept")), [null, null]);
+  assert.equal(Object.hasOwn((await result.response.json()).receipt, "totalPriceExact"), false);
+});
 
 test("Store BFF keeps exact-time negotiation out of history and unauthenticated mutation forwarding", async () => {
   const route = "/proxy/players/me/store/purchases";

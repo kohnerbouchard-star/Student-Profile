@@ -59,6 +59,7 @@ export function harness(steps: Step[]) {
         insert(...args: unknown[]) { call.operations.push(["insert", ...args]); return query; },
         update(...args: unknown[]) { call.operations.push(["update", ...args]); return query; },
         eq(...args: unknown[]) { call.operations.push(["eq", ...args]); return query; },
+        lte(...args: unknown[]) { call.operations.push(["lte", ...args]); return query; },
         in(...args: unknown[]) { call.operations.push(["in", ...args]); return query; },
         order(...args: unknown[]) { call.operations.push(["order", ...args]); return query; },
         limit(...args: unknown[]) { call.operations.push(["limit", ...args]); return query; },
@@ -81,12 +82,12 @@ export function harness(steps: Step[]) {
 }
 
 export function readCall(target: string, options: {
-  player?: boolean; order?: string; limit?: number; single?: boolean; select?: string; filters?: unknown[][];
+  player?: boolean; order?: string; ascending?: boolean; limit?: number; single?: boolean; select?: string; filters?: unknown[][];
 } = {}): Call {
   return { target, operations: [
     ["select", options.select ?? "*"], ["eq", "game_session_id", GAME],
     ...(options.player ? [["eq", "player_id", PLAYER]] : []), ...(options.filters ?? []),
-    ...(options.order ? [["order", options.order, { ascending: true }]] : []),
+    ...(options.order ? [["order", options.order, { ascending: options.ascending ?? true }]] : []),
     ...(options.limit === undefined ? [] : [["limit", options.limit]]),
     ...(options.single ? [["maybeSingle"]] : []),
   ] };

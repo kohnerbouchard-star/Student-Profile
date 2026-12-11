@@ -341,8 +341,8 @@ assert.doesNotMatch(
 assert.match(storePage, /item\.currencyCode/);
 assert.match(storePage, /storeCheckingAccounts\(data\)/);
 assert.match(storePage, /storeFundingAvailability\(data, currencyCode\)\.ready/);
-assert.match(storePage, /one to three canonical Checking accounts/);
-assert.match(storePage, /Retail FX is disclosed before confirmation/);
+assert.match(storePage, /up to three checking accounts/u);
+assert.match(storePage, /review the price and any currency exchange before you pay/u);
 assert.match(storePage, /offerCurrencies\.size > 1/);
 assert.match(storePage, /compare offers/);
 assert.doesNotMatch(storePage, /checkingBalanceForCurrency/);

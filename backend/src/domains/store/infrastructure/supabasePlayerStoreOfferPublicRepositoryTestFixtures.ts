@@ -55,9 +55,10 @@ export class FakeClient {
   rpc<T = unknown>(functionName: string, args: Record<string, unknown>) {
     this.rpcCalls.push({ functionName, args });
     const message = this.options.rpcErrors?.[functionName];
-    return Promise.resolve({
-      data: message ? null : (this.options.rpc?.[functionName] ?? null) as T,
-      error: message ? { message } : null,
+    const data = this.options.rpc?.[functionName] ?? null;
+    const error = message ? { message } : null;
+    return Object.assign(Promise.resolve({ data: error ? null : data as T, error }), {
+      csv: () => Promise.resolve({ data: error ? null : scalarJsonCsv(data), error }),
     });
   }
 
@@ -119,6 +120,11 @@ export class FakeClient {
     }
     throw new Error(`Unexpected fake table ${table}`);
   }
+}
+
+export function scalarJsonCsv(value: unknown): string {
+  const json = typeof value === "string" ? value : JSON.stringify(value);
+  return `pgrst_scalar\n"${json.replaceAll('"', '""')}"\n`;
 }
 
 interface FakeQueryResponse {

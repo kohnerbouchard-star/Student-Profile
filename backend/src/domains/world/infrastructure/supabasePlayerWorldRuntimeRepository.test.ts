@@ -8,7 +8,7 @@ import "./supabasePlayerWorldRuntimeRepository.write.test.ts";
 
 declare const Deno: { test(name: string, run: () => void | Promise<void>): void };
 type Row = Record<string, any>;
-type Call = { table: string; filters: [string, unknown][]; orders: [string, boolean][]; limit?: number; select?: string };
+type Call = { table: string; filters: [string, unknown][]; upperBounds: [string, number][]; orders: [string, boolean][]; limit?: number; select?: string };
 const NOW = "2026-07-21T00:00:00.000Z";
 const GAME = "00000000-0000-4000-8000-000000000001";
 const OTHER_GAME = "00000000-0000-4000-8000-000000000002";
@@ -44,10 +44,11 @@ function clientFor(rows: Record<string, Row[]>, failure?: string) {
   const client = {
     calls, rpc: forbidden,
     from(table: string) {
-      const call: Call = { table, filters: [], orders: [] };
+      const call: Call = { table, filters: [], upperBounds: [], orders: [] };
       calls.push(call);
       const result = (single = false) => {
-        let data = (rows[table] ?? []).filter(row => call.filters.every(([key, value]) => row[key] === value));
+        let data = (rows[table] ?? []).filter(row => call.filters.every(([key, value]) => row[key] === value)
+          && call.upperBounds.every(([key, value]) => Number(row[key]) <= value));
         for (const [key, ascending] of [...call.orders].reverse()) data.sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (ascending ? 1 : -1));
         if (call.limit !== undefined) data = data.slice(0, call.limit);
         return { data: single ? data[0] ?? null : data, error: table === failure ? { code: "XX000", message: "fixture failure" } : null };
@@ -56,6 +57,7 @@ function clientFor(rows: Record<string, Row[]>, failure?: string) {
         insert: forbidden, update: forbidden,
         select(value: string) { call.select = value; return query; },
         eq(key: string, value: unknown) { call.filters.push([key, value]); return query; },
+        lte(key: string, value: number) { call.upperBounds.push([key, value]); return query; },
         order(key: string, options?: { ascending?: boolean }) { call.orders.push([key, options?.ascending !== false]); return query; },
         limit(value: number) { call.limit = value; return query; },
         maybeSingle() { return Promise.resolve(result(true)); },
@@ -116,14 +118,15 @@ Deno.test("REF032 optional journey and paused campaign retain ten-query scope an
     created_at: NOW, updated_at: NOW, paused_at: NOW, scheduled_at: null, disabled_at: null, completed_at: null }];
   rows.campaign_event_executions = [3, 2, 1].map(sequence => ({ game_session_id: GAME, campaign_instance_id: "private-campaign",
     public_id: `event_${sequence}`, event_key: `event.${sequence}`, execution_key: `execution.${sequence}`, to_phase: "arrival", sequence, occurred_at: NOW }));
-  rows.campaign_effect_commands = [{ game_session_id: GAME, campaign_instance_id: "private-campaign", idempotency_key: "command", status: "completed", payload: { targetLocationIds: ["loc_shared"] } }];
+  rows.campaign_effect_commands = [{ game_session_id: GAME, campaign_instance_id: "private-campaign", idempotency_key: "command", status: "pending", payload: { targetLocationIds: ["loc_shared"] } }];
   const client = clientFor(rows), result = await serviceFor(client).readContext(scope());
   equal(client.calls.map(c => c.table), [...initialTables, "player_travel_journeys", "campaign_event_executions", "campaign_effect_commands"]);
   scoped(client.calls, GAME, PLAYER);
   equal(result.travel.state?.activeJourneyId, "trj_public"); equal(result.campaign?.status, "paused");
   equal(result.campaign?.history.map(e => e.sequence), [1, 2]); equal(result.campaign?.currentLocationAffected, true);
-  equal(client.calls[8]?.limit, 200); equal(client.calls[9]?.limit, 500);
-  equal(client.calls[8]?.orders, [["sequence", true]]);
+  equal(client.calls[8]?.limit, 50); equal(client.calls[9]?.limit, 500);
+  equal(client.calls[8]?.orders, [["sequence", false]]);
+  equal(client.calls[8]?.upperBounds, [["sequence", 2]]);
   equal(client.calls[9]?.orders, [["created_at", true]]);
   for (const call of client.calls.slice(8)) equal(call.filters.some(([key, value]) => key === "campaign_instance_id" && value === "private-campaign"), true);
   for (const hidden of ["private-journey", "private-campaign", GAME, PLAYER]) equal(JSON.stringify(result).includes(hidden), false);
@@ -132,6 +135,44 @@ Deno.test("REF032 optional journey and paused campaign retain ten-query scope an
     try { await serviceFor(clientFor(rows, failedTable)).readContext(scope()); } catch (caught) { failure = caught; }
     equal(failure?.code, "world_travel_unavailable");
   }
+});
+Deno.test("Player World retains the latest 50 scoped Campaign executions at the selected revision", async () => {
+  const rows = fixture();
+  rows.campaign_instances = [{
+    id: "private-campaign", public_id: "cmp_public", game_session_id: GAME,
+    pack_id: "shared-pack", pack_version: "1", definition_id: "campaign",
+    definition_digest: "a".repeat(64), status: "active", current_phase: "arrival",
+    revision: 250, event_sequence: 250, created_at: NOW, updated_at: NOW,
+  }];
+  const historyRow = (sequence: number, game = GAME, campaignId = "private-campaign") => ({
+    game_session_id: game, campaign_instance_id: campaignId, public_id: `cev_${sequence.toString(16).padStart(32, "0")}`,
+    event_key: `event.${sequence}`, execution_key: `execution.${sequence}`, to_phase: "arrival", sequence, occurred_at: NOW,
+  });
+  rows.campaign_event_executions = Array.from({ length: 255 }, (_, index) => historyRow(index + 1))
+    .filter((entry) => entry.sequence !== 235);
+  rows.campaign_event_executions.splice(
+    210, 0,
+    { ...historyRow(248, OTHER_GAME), public_id: "foreign-game" },
+    { ...historyRow(248, GAME, "other-campaign"), public_id: "foreign-campaign" },
+  );
+
+  const before = JSON.stringify(rows);
+  const client = clientFor(rows);
+  const service = serviceFor(client);
+  const first = await service.readContext(scope());
+  const expected = Array.from({ length: 51 }, (_, index) => index + 200).filter((sequence) => sequence !== 235);
+  equal(first.campaign?.sequence, 250);
+  equal(first.campaign?.history.map((event) => [event.sequence, event.publicEventId]),
+    expected.map((sequence) => [sequence, historyRow(sequence).public_id]));
+  equal(JSON.stringify(rows), before);
+
+  rows.campaign_instances[0]!.event_sequence = 255;
+  rows.campaign_instances[0]!.revision = 255;
+  const next = await service.readContext(scope());
+  equal(next.campaign?.sequence, 255);
+  equal(next.campaign?.history.map((event) => [event.sequence, event.publicEventId]),
+    expected.slice(5).concat([251, 252, 253, 254, 255]).map((sequence) => [sequence, historyRow(sequence).public_id]));
+  equal(first.campaign?.history.at(-1)?.sequence, 250);
 });
 for (const table of initialTables) Deno.test(`REF032 ${table} failure rejects partial World context`, async () => {
   const client = clientFor(fixture(), table); let error: any;

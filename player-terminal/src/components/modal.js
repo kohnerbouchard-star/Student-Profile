@@ -28,7 +28,7 @@ function storeCompletion(value) {
 
 function renderStoreFundingLines(lines, kind) {
   return `<div class="player-terminal-store-funding-evidence-lines">${(Array.isArray(lines) ? lines : []).map((line) => `<article>
-    <small>ALLOCATION ${escapeHtml(line.lineNumber)} · ${escapeHtml(line.sourceAccountKey)}</small>
+    <small>CHECKING ACCOUNT ${escapeHtml(line.lineNumber)}${typeof line.sourceAccountKey === "string" && line.sourceAccountKey ? ` · …${escapeHtml(line.sourceAccountKey.slice(-4))}` : ""}</small>
     <strong>${exactStoreAmount(line.sourceCurrencyCode, line.sourceDebit)} → ${exactStoreAmount(line.targetCurrencyCode, line.targetContribution)}</strong>
     <dl><div><dt>REFERENCE RATE</dt><dd>${escapeHtml(line.referenceRate)}</dd></div><div><dt>CUSTOMER RATE</dt><dd>${escapeHtml(line.customerRate)}</dd></div><div><dt>EFFECTIVE RATE</dt><dd>${escapeHtml(line.effectiveRate)}</dd></div><div><dt>SPREAD</dt><dd>${escapeHtml(line.spreadRate)}</dd></div></dl>
     ${kind === "quote" ? `<p>${escapeHtml(line.roundingDisclosure)}</p>` : ""}
@@ -40,7 +40,7 @@ function renderStoreFundingQuote(quote) {
   const funding = quote.fundingQuote;
   return `<section class="player-terminal-store-funding-evidence" aria-label="Payment quote">
     <header><div><small>PAYMENT QUOTE</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill(funding.requiresFx ? "CURRENCY EXCHANGE" : "SAME CURRENCY", funding.requiresFx ? "purple" : "green")}</header>
-    <dl class="player-terminal-connector-meta"><div><dt>FUNDING QUOTE</dt><dd><code>${escapeHtml(funding.quoteKey)}</code></dd></div><div><dt>FIXING</dt><dd><code>${escapeHtml(funding.fixingKey)}</code></dd></div><div><dt>POLICY</dt><dd>${escapeHtml(funding.policyVersion)}</dd></div><div><dt>FUNDING EXPIRES</dt><dd>${escapeHtml(quoteExpiry(funding.expiresAt))}</dd></div></dl>
+    <dl class="player-terminal-connector-meta"><div><dt>FUNDING EXPIRES</dt><dd>${escapeHtml(quoteExpiry(funding.expiresAt))}</dd></div></dl>
     ${renderStoreFundingLines(funding.lines, "quote")}
   </section>`;
 }
@@ -50,9 +50,19 @@ function renderStoreFundingReceipt(receipt) {
   const funding = receipt.fundingReceipt;
   return `<section class="player-terminal-store-funding-evidence" aria-label="Payment details">
     <header><div><small>PAYMENT DETAILS</small><strong>${exactStoreAmount(funding.targetCurrencyCode, funding.targetAmount)}</strong></div>${renderStatusPill("PAID", "green")}</header>
-    <dl class="player-terminal-connector-meta"><div><dt>FUNDING RECEIPT</dt><dd><code>${escapeHtml(funding.receiptKey)}</code></dd></div><div><dt>BANK TRANSACTION</dt><dd><code>${escapeHtml(funding.bankTransactionKey)}</code></dd></div><div><dt>TARGET ACCOUNT</dt><dd><code>${escapeHtml(funding.targetAccountKey)}</code></dd></div><div><dt>RESERVE DRAW</dt><dd>${exactStoreAmount(funding.targetCurrencyCode, funding.targetReserveDrawAmount)}</dd></div></dl>
+    <dl class="player-terminal-connector-meta"><div><dt>RESERVE DRAW</dt><dd>${exactStoreAmount(funding.targetCurrencyCode, funding.targetReserveDrawAmount)}</dd></div></dl>
     ${renderStoreFundingLines(funding.lines, "receipt")}
   </section>`;
+}
+
+function renderStoreSupportDetails(references, funding) {
+  const accounts = Array.isArray(funding?.lines) ? funding.lines : [];
+  const rows = [...references, ...accounts.map((line) => [`CHECKING ACCOUNT ${line.lineNumber}`, line.sourceAccountKey])]
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd><code>${escapeHtml(value)}</code></dd></div>`);
+  return rows.length
+    ? `<details class="player-terminal-store-support" data-player-store-support-details><summary tabindex="0">Support details</summary><dl class="player-terminal-connector-meta">${rows.join("")}</dl></details>`
+    : "";
 }
 
 function renderStoreFundingAllocation(modal) {
@@ -82,10 +92,9 @@ function renderStorePurchaseModal(modal) {
   const sellerKind = offer.sellerKind === "business" ? "Business seller" : offer.sellerKind === "npc" ? "NPC seller" : "Seeded Store";
 
   if (stage === "receipt") {
-    const unitPrice = receipt.unitPrice ?? receipt.finalUnitPrice;
-    const total = receipt.fundingReceipt?.targetCurrencyCode === receipt.currencyCode
-      ? receipt.fundingReceipt?.targetAmount ?? receipt.totalPrice ?? receipt.finalTotalPrice
-      : receipt.totalPrice ?? receipt.finalTotalPrice;
+    const unitPrice = receipt.unitPriceExact ?? receipt.unitPrice ?? receipt.finalUnitPrice;
+    const fundingTotal = receipt.fundingReceipt?.targetCurrencyCode === receipt.currencyCode ? receipt.fundingReceipt?.targetAmount : undefined;
+    const total = receipt.totalPriceExact ?? fundingTotal ?? receipt.totalPrice ?? receipt.finalTotalPrice;
     const remainingSellerQuantity = Number.isSafeInteger(receipt.remainingListedQuantity)
       ? receipt.remainingListedQuantity
       : receipt.remainingSellerQuantity;
@@ -108,13 +117,18 @@ function renderStorePurchaseModal(modal) {
             <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(unitPrice, receipt.currencyCode))}</dd></div>
             <div><dt>TOTAL PAID</dt><dd>${escapeHtml(formatStoreMoney(total, receipt.currencyCode))}</dd></div>
             <div><dt>COMPLETED</dt><dd>${storeCompletion(receipt.completedAtExact ?? receipt.completedAt)}</dd></div>
-            <div><dt>RECEIPT KEY</dt><dd><code>${escapeHtml(receipt.receiptKey || "Recorded")}</code></dd></div>
-            <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(receipt.quoteKey || quote.quoteKey || "—")}</code></dd></div>
-            ${receipt.offerKey ? `<div><dt>OFFER KEY</dt><dd><code>${escapeHtml(receipt.offerKey)}</code></dd></div>` : ""}
-            ${receipt.inventoryTransactionKey ? `<div><dt>INVENTORY TRANSACTION</dt><dd><code>${escapeHtml(receipt.inventoryTransactionKey)}</code></dd></div>` : ""}
             ${Number.isSafeInteger(remainingSellerQuantity) ? `<div><dt>SELLER STOCK LEFT</dt><dd>${escapeHtml(remainingSellerQuantity)}</dd></div>` : ""}
           </dl>
           ${renderStoreFundingReceipt(receipt)}
+          ${renderStoreSupportDetails([
+            ["RECEIPT KEY", receipt.receiptKey],
+            ["QUOTE KEY", receipt.quoteKey || quote.quoteKey],
+            ["OFFER KEY", receipt.offerKey],
+            ["INVENTORY TRANSACTION", receipt.inventoryTransactionKey],
+            ["FUNDING RECEIPT", receipt.fundingReceipt?.receiptKey],
+            ["BANK TRANSACTION", receipt.fundingReceipt?.bankTransactionKey],
+            ["TARGET ACCOUNT", receipt.fundingReceipt?.targetAccountKey],
+          ], receipt.fundingReceipt)}
         </div>
         <footer class="player-terminal-modal-footer">${refreshRetry}<button class="player-terminal-secondary-button" type="button" data-route="inventory" data-player-local-action="close-modal">${icon("inventory")} Open inventory</button><button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close receipt</button></footer>
       </section>
@@ -137,9 +151,8 @@ function renderStorePurchaseModal(modal) {
           : "Review your price, quantity, and payment before you buy. This quote doesn’t reserve stock. You haven’t been charged.";
     const confirmLabel = processing ? "Checking purchase…" : sameRequest ? "Retry same purchase" : "Confirm purchase";
     const currencyCode = quote.currencyCode;
-    const total = quote.fundingQuote?.targetCurrencyCode === currencyCode
-      ? quote.fundingQuote?.targetAmount ?? quote.totalPrice ?? quote.finalTotalPrice
-      : quote.totalPrice ?? quote.finalTotalPrice;
+    const fundingTotal = quote.fundingQuote?.targetCurrencyCode === currencyCode ? quote.fundingQuote?.targetAmount : undefined;
+    const total = quote.totalPriceExact ?? fundingTotal ?? quote.totalPrice ?? quote.finalTotalPrice;
     return `<div class="player-terminal-modal-backdrop player-terminal-store-purchase-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal" role="dialog" aria-modal="true" aria-labelledby="storePurchaseModalTitle" aria-describedby="storePurchaseModalSummary" aria-busy="${processing ? "true" : "false"}" ${processing ? 'tabindex="-1"' : ""}>
         <header class="player-terminal-modal-head"><div><small>PURCHASE REVIEW</small><h3 id="storePurchaseModalTitle">Review ${escapeHtml(item.name || "purchase")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close" ${processing ? "disabled" : ""}>${icon("close")}</button></header>
@@ -150,14 +163,20 @@ function renderStorePurchaseModal(modal) {
             <div><dt>SELLER</dt><dd>${escapeHtml(sellerName)} · ${escapeHtml(sellerKind)}</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(quote.quantity || modal.quantity || 1)}</dd></div>
             ${Number.isSafeInteger(quote.availableQuantityAtQuote) ? `<div><dt>SELLER STOCK AT QUOTE</dt><dd>${escapeHtml(quote.availableQuantityAtQuote)}</dd></div>` : ""}
-            ${Number.isSafeInteger(quote.offerVersion) ? `<div><dt>OFFER VERSION</dt><dd>${escapeHtml(quote.offerVersion)}</dd></div>` : ""}
-            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(quote.unitPrice ?? quote.finalUnitPrice, currencyCode))}</dd></div>
+            <div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatStoreMoney(quote.unitPriceExact ?? quote.unitPrice ?? quote.finalUnitPrice, currencyCode))}</dd></div>
             <div><dt>FINAL TOTAL</dt><dd>${escapeHtml(formatStoreMoney(total, currencyCode))}</dd></div>
             <div><dt>QUOTE EXPIRES</dt><dd>${escapeHtml(quoteExpiry(quote.expiresAt))}</dd></div>
-            <div><dt>QUOTE KEY</dt><dd><code>${escapeHtml(quote.quoteKey || "—")}</code></dd></div>
           </dl>
           ${renderStoreFundingQuote(quote)}
           ${modal.error && !modal.settlementDeclined ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+          ${processing ? "" : renderStoreSupportDetails([
+            ["QUOTE KEY", quote.quoteKey],
+            ["OFFER KEY", quote.offerKey],
+            ["OFFER VERSION", Number.isSafeInteger(quote.offerVersion) ? quote.offerVersion : null],
+            ["FUNDING QUOTE", quote.fundingQuote?.quoteKey],
+            ["FIXING", quote.fundingQuote?.fixingKey],
+            ["POLICY", quote.fundingQuote?.policyVersion],
+          ], quote.fundingQuote)}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-store-edit ${processing || unconfirmed ? "disabled" : ""}>${icon("edit")} Change quantity</button>${unconfirmed === "no-retry" ? "" : `<button class="player-terminal-primary-button" type="button" data-player-store-confirm ${processing ? "disabled" : ""}>${icon("cart")} ${confirmLabel}</button>`}</footer>
       </section>

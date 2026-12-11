@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1705,
+    "sourceFiles": 1708,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 88,
@@ -378,7 +378,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 57,
+      "sourceFiles": 59,
       "publicBoundaryFiles": [
         "backend/src/domains/store/index.ts"
       ]
@@ -2739,7 +2739,8 @@
       {
         "file": "player-terminal/src/pages/world-page.js",
         "markers": [
-          "fallback"
+          "fallback",
+          "legacy"
         ]
       },
       {
@@ -3776,6 +3777,7 @@
           "backend/src/domains/store/infrastructure/playerStoreFundingPublicResponse.test.ts",
           "backend/src/domains/store/infrastructure/playerStoreFundingPublicResponse.ts",
           "backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepository.test.ts",
+          "backend/src/domains/store/infrastructure/supabasePlayerStoreFundingPublicRepositoryTestFixtures.ts",
           "backend/src/domains/store/tests/playerStoreFullLifecycleIntegration.test.ts",
           "backend/src/domains/store/tests/playerStoreNegativeStateIntegration.test.ts",
           "backend/src/domains/store/tests/playerStoreNegativeStateMatrix.test.ts",

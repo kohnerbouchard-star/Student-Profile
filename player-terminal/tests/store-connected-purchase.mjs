@@ -16,6 +16,7 @@ const TARGET_ACCOUNT_KEY = `bac_${"b".repeat(32)}`;
 const SEEDED_CONTEXT_DIGEST = "1".repeat(64);
 const BUSINESS_CONTEXT_DIGEST = "3".repeat(64);
 const EXACT_RECEIPT_ACCEPT = "application/vnd.econovaria.store-receipt-exact-time+json, application/json";
+const EXACT_BUSINESS_ACCEPT = "application/vnd.econovaria.store-business-exact-amounts+json, application/json";
 const EXACT_COMPLETED_AT = "2026-08-25T01:00:30.000123Z";
 const ALLOCATIONS = Object.freeze([{ sourceAccountKey: SOURCE_ACCOUNT_KEY, targetAmount: null }]);
 let purchased = false;
@@ -411,6 +412,7 @@ const businessApiCall = createStudentProfileApiCall({
       };
     }
     if (request.path === "/players/me/store/offer-quotes") {
+      assert.equal(request.headers.accept, EXACT_BUSINESS_ACCEPT);
       assert.deepEqual(request.payload, {
         offerKey: OFFER_KEY,
         quantity: 2,
@@ -436,7 +438,7 @@ const businessApiCall = createStudentProfileApiCall({
         idempotencyKey: request.payload.idempotencyKey
       });
       assert.match(request.payload.idempotencyKey, /^ptr_storeOfferPurchase_/);
-      assert.equal(request.headers.accept, EXACT_RECEIPT_ACCEPT);
+      assert.equal(request.headers.accept, EXACT_BUSINESS_ACCEPT);
       return { ok: true, receipt: {
         receiptKey: OFFER_RECEIPT_KEY, quoteKey: OFFER_QUOTE_KEY, offerKey: OFFER_KEY,
         businessKey: BUSINESS_KEY, businessName: "Northstar Optics", sellerPartyKey: SELLER_PARTY_KEY,
@@ -451,7 +453,7 @@ const businessApiCall = createStudentProfileApiCall({
       }, refreshRequired: true };
     }
     if (request.path === `/players/me/store/receipts/${OFFER_RECEIPT_KEY}`) {
-      assert.equal(request.headers.accept, EXACT_RECEIPT_ACCEPT);
+      assert.equal(request.headers.accept, EXACT_BUSINESS_ACCEPT);
       return { ok: true, receipt: {
         receiptKey: OFFER_RECEIPT_KEY, quoteKey: OFFER_QUOTE_KEY, offerKey: OFFER_KEY,
         businessKey: BUSINESS_KEY, businessName: "Northstar Optics", sellerPartyKey: SELLER_PARTY_KEY,

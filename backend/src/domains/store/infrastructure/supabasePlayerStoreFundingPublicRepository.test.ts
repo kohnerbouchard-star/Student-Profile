@@ -8,8 +8,10 @@ import {
   FakeClient,
   fundingReceiptPayload,
   quoteResult,
+  scalarJsonCsv,
   settlementResult,
 } from "./supabasePlayerStoreOfferPublicRepositoryTestFixtures.ts";
+import { seededQuotePayload } from "./supabasePlayerStoreFundingPublicRepositoryTestFixtures.ts";
 import { PlayerStorePublicError } from "../contracts/playerStorePublicContracts.ts";
 import { SupabasePlayerStoreFundingPublicRepository } from "./supabasePlayerStoreFundingPublicRepository.ts";
 
@@ -27,7 +29,7 @@ const COMPLETED_AT_EXACT = "2026-11-01T05:30:00.123456Z";
 const COMPLETED_AT_MILLISECONDS = "2026-11-01T05:30:00.123Z";
 
 Deno.test("funded Store repository preserves ordered final-null intent and omits caller pricing time", async () => {
-  const client = new CapturingRpcClient(seededQuotePayload());
+  const client = new CapturingRpcClient(seededQuotePayload({ quoteKey: QUOTE_KEY, offerKey: OFFER_KEY, accountKey: ACCOUNT_KEY }));
   const repository = new SupabasePlayerStoreFundingPublicRepository(
     client as never,
   );
@@ -58,7 +60,7 @@ Deno.test("funded Store repository preserves ordered final-null intent and omits
 });
 
 Deno.test("funded Store repository rejects commercial and funding evidence that are not bound to the same quote", async () => {
-  const payload = seededQuotePayload();
+  const payload = seededQuotePayload({ quoteKey: QUOTE_KEY, offerKey: OFFER_KEY, accountKey: ACCOUNT_KEY });
   payload.fundingQuote.funding_context_key =
     "quote_22222222222222222222222222222222";
   const repository = new SupabasePlayerStoreFundingPublicRepository(
@@ -154,7 +156,7 @@ Deno.test("funded Store settlement RPCs accept quote and idempotency intent only
 });
 
 Deno.test("System Store fresh and replay preserve the persisted completion alongside the millisecond field", async () => {
-  const base = seededQuotePayload();
+  const base = seededQuotePayload({ quoteKey: QUOTE_KEY, offerKey: OFFER_KEY, accountKey: ACCOUNT_KEY });
   for (const alreadyCompleted of [false, true]) {
     const payload = {
       receiptKey: `receipt_${"1".repeat(32)}`,
@@ -329,6 +331,83 @@ Deno.test("shortened funded Business quotes retain public privacy and immutable 
   await assertRejects(() => createBusinessQuote(client));
 });
 
+Deno.test("Business funding quote uses authoritative unit and total tokens before matching the target amount", async () => {
+  const payload = businessQuotePayload(60_000);
+  const unit = "33333333333333.3300";
+  const total = "99999999999999.9900";
+  const fund = payload.fundingQuote;
+  const clientFor = (target: string) => new FakeClient({
+    rpc: {
+      create_business_store_offer_funding_quote_v1: numericFields({
+        ...payload, quantity: 3,
+        fundingQuote: {
+          ...fund, target_amount: target,
+          lines: fund.lines.map((line) => ({
+            ...line, target_contribution: target, source_debit: target,
+            posted_amount: total, available_amount: total,
+          })),
+        },
+      }, { sellerUnitPrice: unit, finalUnitPrice: unit, sellerTotalPrice: total, finalTotalPrice: total }),
+    },
+    identities: [businessIdentity({ currencyCode: "NRC" })],
+  });
+  const goodClient = clientFor(total);
+  const result = await createBusinessQuote(goodClient, 3);
+  assertEquals(result.unitPriceExact, unit);
+  assertEquals(result.totalPriceExact, total);
+  assertEquals(result.totalPrice, Number(total));
+  assertEquals(result.fundingQuote.targetAmount, "99999999999999.99");
+  assertEquals(goodClient.rpcCalls.length, 1);
+
+  // Both adjacent cent amounts become the same Number. Only one is the quote total.
+  const wrongClient = clientFor("99999999999999.9800");
+  const error = await captureError(() => createBusinessQuote(wrongClient, 3));
+  if (!(error instanceof PlayerStorePublicError)) throw error;
+  assertEquals(wrongClient.rpcCalls.length, 1);
+  assertEquals(wrongClient.queries.length, 0);
+});
+
+Deno.test("Business funding preserves a signed margin without exposing it on purchase or receipt read", async () => {
+  const total = "99999999999999.9900";
+  const raw = settlementResult(false);
+  const money = {
+    unitPrice: total, totalPrice: total, buyerDebit: total, businessCredit: total, grossRevenue: total,
+    costOfGoodsSold: "99999999999999.9999", grossMargin: "-0.0099", sourceUnitCost: "99999999999999.9999",
+  };
+  const receipt = {
+    ...raw, quantity: 1, contextDigest: "c".repeat(64),
+    fundingReceipt: fundingReceiptPayload("business", raw.currencyCode, total, raw.quoteKey),
+  };
+  const client = new FakeClient({
+    rpc: {
+      settle_business_store_offer_funding_v2: numericFields(receipt, money),
+      read_business_store_offer_funding_receipt_v1: numericFields({ ...receipt, replayed: true }, money),
+    },
+    identities: [businessIdentity()],
+  });
+  const repository = new SupabasePlayerStoreFundingPublicRepository(client as never);
+  const scope = { gameSessionId: GAME_ID, playerId: PLAYER_ID };
+  const committed = await repository.settleBusinessOfferPurchase({
+    ...scope, quoteKey: raw.quoteKey, idempotencyKey: "store.offer.signed.12345678",
+  });
+  const read = await repository.readBusinessOfferReceipt({ ...scope, receiptKey: raw.receiptKey });
+  assertEquals(committed.totalPriceExact, total);
+  assertEquals(committed.sellerProceedsExact, total);
+  assertEquals(read, { ...committed, alreadyCompleted: true });
+  assertEquals(client.rpcCalls.length, 2);
+  for (const key of ["buyerDebit", "businessCredit", "grossRevenue", "costOfGoodsSold", "grossMargin", "sourceUnitCost"]) {
+    assertEquals(Object.hasOwn(read, key), false);
+  }
+});
+
+function numericFields(row: object, fields: Readonly<Record<string, string>>): string {
+  let json = JSON.stringify({ ...row, ...fields });
+  for (const [field, value] of Object.entries(fields)) {
+    json = json.replace(`"${field}":"${value}"`, `"${field}":${value}`);
+  }
+  return json;
+}
+
 function businessQuotePayload(duration: number) {
   const createdAt = "2026-11-10T22:59:00.000Z";
   const expiresAt = new Date(Date.parse(createdAt) + duration).toISOString();
@@ -344,7 +423,7 @@ function businessQuotePayload(duration: number) {
     expiresAt,
     contextDigest: "c".repeat(64),
     fundingQuote: {
-      ...seededQuotePayload().fundingQuote,
+      ...seededQuotePayload({ quoteKey: QUOTE_KEY, offerKey: OFFER_KEY, accountKey: ACCOUNT_KEY }).fundingQuote,
       funding_context_kind: "store.business-offer",
       generated_at: createdAt,
       expires_at: expiresAt,
@@ -352,13 +431,13 @@ function businessQuotePayload(duration: number) {
   };
 }
 
-function createBusinessQuote(client: FakeClient) {
+function createBusinessQuote(client: FakeClient, quantity = 2) {
   return new SupabasePlayerStoreFundingPublicRepository(client as never)
     .createBusinessOfferQuote({
       gameSessionId: GAME_ID,
       playerId: PLAYER_ID,
       offerKey: BUSINESS_OFFER_KEY,
-      quantity: 2,
+      quantity,
       expectedVersion: 3,
       allocations: [{ sourceAccountKey: ACCOUNT_KEY, targetAmount: null }],
       idempotencyKey: "store.business.quote.12345678",
@@ -378,80 +457,15 @@ class CapturingRpcClient {
 
   rpc(functionName: string, args: Record<string, unknown>) {
     this.calls.push({ functionName, args });
-    return Promise.resolve({
-      data: this.errorMessage ? null : this.result,
-      error: this.errorMessage ? { message: this.errorMessage } : null,
+    const error = this.errorMessage ? { message: this.errorMessage } : null;
+    return Object.assign(Promise.resolve({ data: error ? null : this.result, error }), {
+      csv: () => Promise.resolve({ data: error ? null : scalarJsonCsv(this.result), error }),
     });
   }
 
   from(): never {
     throw new Error("RPC seam test must not query tables.");
   }
-}
-
-function seededQuotePayload() {
-  return {
-    quoteKey: QUOTE_KEY,
-    quoteStatus: "created",
-    itemKey: "field_permit",
-    itemName: "Field Permit",
-    quantity: 2,
-    baseUnitPrice: 50,
-    inflationMultiplier: 1,
-    locationMultiplier: 1,
-    scarcityMultiplier: 1,
-    discountAmount: 0,
-    finalUnitPrice: 50,
-    finalTotalPrice: 100,
-    currencyCode: "NRC",
-    itemCurrencyCode: "NRC",
-    playerCurrencyCode: "NRC",
-    exchangeRate: 1,
-    itemLocalFinalUnitPrice: 50,
-    itemLocalFinalTotalPrice: 100,
-    expiresAt: "2026-08-31T01:02:00.000Z",
-    pricingVersion: "store-pricing-v1",
-    replayed: false,
-    offerKey: OFFER_KEY,
-    offerVersion: 3,
-    sellerKind: "seeded",
-    sellerPartyKey: "pty_11111111111111111111111111111111",
-    sellerName: "Econovaria Store",
-    availableQuantityAtQuote: 10,
-    contextDigest: "c".repeat(64),
-    fundingQuote: {
-      quote_key: "pfq_11111111111111111111111111111111",
-      funding_context_kind: "store.system-offer",
-      funding_context_key: QUOTE_KEY,
-      target_currency_code: "NRC",
-      target_minor_unit: 2,
-      target_amount: "100.00",
-      fixing_key: "fxf_11111111111111111111111111111111",
-      policy_version: "retail-fx-v1",
-      requires_fx: false,
-      expires_at: "2026-08-31T01:02:00.000Z",
-      generated_at: "2026-08-31T01:00:00.000Z",
-      lines: [{
-        line_number: 1,
-        source_account_key: ACCOUNT_KEY,
-        source_currency_code: "NRC",
-        source_minor_unit: 2,
-        target_currency_code: "NRC",
-        target_minor_unit: 2,
-        posted_amount: "500.00",
-        held_amount: "0.00",
-        available_amount: "500.00",
-        target_contribution: "100.00",
-        source_debit: "100.00",
-        reference_rate: "1.000000000000000000",
-        customer_rate: "1.000000000000000000",
-        effective_rate: "1.000000000000000000",
-        spread_rate: "0.000000000000000000",
-        requires_fx: false,
-        rounding_disclosure: "No FX conversion or rounding was required.",
-      }],
-    },
-  };
 }
 
 async function assertRejects(run: () => Promise<unknown>): Promise<void> {

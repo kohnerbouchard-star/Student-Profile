@@ -90,7 +90,7 @@ const review = renderModal({ type: "storePurchase", stage: "review", item, quant
 assert.ok(review.includes("QUOTE READY"));
 assert.ok(review.includes("You haven’t been charged."));
 assert.ok(review.includes("data-player-store-confirm"));
-assert.ok(review.includes("quote_11111111111111111111111111111111"));
+assert.match(review, /<details[^>]*data-player-store-support-details><summary tabindex="0">Support details<\/summary>[\s\S]*quote_11111111111111111111111111111111/);
 const processingReview = renderModal({
   type: "storePurchase",
   stage: "review",
@@ -106,6 +106,7 @@ assert.match(processingReview, /data-player-local-action="close-modal" aria-labe
 assert.match(processingReview, /data-player-store-edit disabled/);
 assert.match(processingReview, /data-player-store-confirm disabled/);
 assert.ok(processingReview.includes("Checking purchase…"));
+assert.doesNotMatch(processingReview, /data-player-store-support-details/);
 
 const receipt = renderModal({
   type: "storePurchase",
@@ -390,7 +391,8 @@ const businessReview = renderModal({
   quote: businessQuote
 });
 assert.match(businessReview, /SELLER STOCK AT QUOTE<\/dt><dd>3<\/dd>/);
-assert.match(businessReview, /OFFER VERSION<\/dt><dd>4<\/dd>/);
+assert.match(businessReview, /<details[^>]*data-player-store-support-details>[\s\S]*OFFER VERSION<\/dt><dd><code>4<\/code><\/dd>/);
+assert.doesNotMatch(businessReview.split("<details")[0], /OFFER VERSION|FUNDING QUOTE|FIXING|POLICY|QUOTE KEY/);
 assert.throws(
   () => validateBusinessOfferQuote({ quote: { ...businessQuote, sellerPartyKey: "pty_99999999999999999999999999999999" } }, { item: canonicalItem, offer: businessOffer, quantity: 2 }),
   (error) => error.code === "INVALID_RESPONSE",
@@ -495,6 +497,76 @@ assert.throws(
   (error) => error.code === "INVALID_RESPONSE",
   "The immutable reread must match every committed receipt identity and economics field."
 );
+
+const highUnit = "33333333333333.3300";
+const highTotal = "99999999999999.9900";
+const adjacentTotal = "99999999999999.9800";
+assert.equal(Number(highTotal), Number(adjacentTotal));
+
+const highQuoteFixture = {
+  ...businessQuote,
+  quantity: 3,
+  unitPrice: Number(highUnit),
+  totalPrice: Number(highTotal),
+  unitPriceExact: highUnit,
+  totalPriceExact: highTotal,
+  fundingQuote: fundingQuoteEvidence({
+    commercialQuoteKey: businessQuote.quoteKey, contextKind: "store.business-offer",
+    targetCurrencyCode: businessQuote.currencyCode, targetAmount: "99999999999999.99",
+    expiresAt: businessQuote.expiresAt,
+  }),
+};
+const highOffer = { ...businessOffer, unitPrice: highQuoteFixture.unitPrice };
+const highQuoteContext = { item: canonicalItem, offer: highOffer, quantity: 3 };
+const highQuote = validateBusinessOfferQuote({ quote: highQuoteFixture }, highQuoteContext);
+assert.equal(highQuote.totalPriceExact, highTotal, "Verify 33,333,333,333,333.33 × 3 in stored decimal units.");
+for (const invalid of [
+  { ...highQuoteFixture, unitPriceExact: undefined },
+  { ...highQuoteFixture, unitPriceExact: " 33333333333333.33" },
+  { ...highQuoteFixture, unitPriceExact: "1e0" },
+  { ...highQuoteFixture, totalPriceExact: adjacentTotal },
+  { ...highQuoteFixture, totalPrice: "99999999999999.99" },
+  { ...highQuoteFixture, fundingQuote: fundingQuoteEvidence({
+    commercialQuoteKey: businessQuote.quoteKey, contextKind: "store.business-offer",
+    targetCurrencyCode: businessQuote.currencyCode, targetAmount: "99999999999999.98",
+    expiresAt: businessQuote.expiresAt,
+  }) },
+]) {
+  assert.throws(() => validateBusinessOfferQuote({ quote: invalid }, highQuoteContext), (error) => error.code === "INVALID_RESPONSE");
+}
+const highReceipt = {
+  ...committedBusinessReceipt, completedAtExact: exactCompletion, quantity: 3,
+  unitPrice: Number(highUnit), totalPrice: Number(highTotal), sellerProceeds: Number(highTotal),
+  unitPriceExact: highUnit, totalPriceExact: highTotal, sellerProceedsExact: highTotal,
+  fundingReceipt: fundingReceiptEvidence(highQuote.fundingQuote, "business_offer_purchase_funding"),
+};
+const highReceiptContext = { item: canonicalItem, offer: highOffer, quote: highQuote, committedReceipt: highReceipt };
+assert.equal(validateImmutableBusinessOfferReceipt(
+  { receipt: { ...highReceipt, alreadyCompleted: true } }, highReceiptContext,
+).totalPriceExact, highTotal);
+const { unitPriceExact, totalPriceExact, sellerProceedsExact, ...oldHighReceipt } = highReceipt;
+for (const invalid of [
+  { ...highReceipt, sellerProceedsExact: adjacentTotal },
+  { ...highReceipt, sellerProceedsExact: null },
+  { ...highReceipt, grossMarginExact: "-0.0099" },
+  oldHighReceipt,
+  { ...oldHighReceipt, unitPrice: highUnit },
+]) {
+  assert.throws(() => validateImmutableBusinessOfferReceipt(
+    { receipt: { ...invalid, alreadyCompleted: true } }, highReceiptContext,
+  ), (error) => error.code === "INVALID_RESPONSE");
+}
+const safeMixedQuote = validateBusinessOfferQuote({
+  quote: { ...businessQuote, unitPriceExact: "50.0000", totalPriceExact: "100.0000" },
+}, { item: canonicalItem, offer: businessOffer, quantity: 2 });
+assert.equal(validateImmutableBusinessOfferReceipt(
+  { receipt: { ...committedBusinessReceipt, alreadyCompleted: true } },
+  { ...receiptContext, quote: safeMixedQuote, committedReceipt: committedBusinessReceipt },
+).alreadyCompleted, true, "A safely matching ordinary receipt still validates when an older worker omits amount companions.");
+assert.throws(() => validateImmutableBusinessOfferReceipt(
+  { receipt: { ...committedBusinessReceipt, unitPrice: "50", alreadyCompleted: true } },
+  { ...receiptContext, quote: safeMixedQuote, committedReceipt: committedBusinessReceipt },
+), (error) => error.code === "INVALID_RESPONSE", "Even mixed mode requires numerical compatibility fields.");
 
 let convergenceReceiptReads = 0;
 let convergenceSettlementSubmissions = 0;
