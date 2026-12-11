@@ -369,6 +369,79 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
   }
 }
 
+async function recoveryTargetAfterRefreshScenario(browser, fixture, viewport, removed) {
+  const original = newsEffect("failed", FAILED_EFFECT_ID, 0, {
+    payload: { newsDefinitionId: "news.failed.reviewed_bulletin", audience: "all_players" },
+  });
+  const other = newsEffect("failed", "cec_44444444444444444444444444444444", 0, {
+    payload: { newsDefinitionId: "news.failed.other_bulletin", audience: "all_players" },
+  });
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const posts = [];
+  let effectsReads = 0;
+  const prefix = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page) => {
+    await page.route(`**${prefix}?*`, async (route) => {
+      effectsReads += 1;
+      if (effectsReads === 2) {
+        started.resolve();
+        await release.promise;
+      }
+      const changed = posts.length ? { ...original, status: "pending" } : original;
+      const effects = effectsReads === 1 ? [original, other] : removed ? [other] : [other, changed];
+      return jsonRoute(route, 200, envelope({ effects, summary: {
+        pending: posts.length, processing: 0, completed: 0,
+        failed: effects.filter(({ status }) => status === "failed").length,
+      } }));
+    });
+    await page.route(`**${prefix}/*/recover`, async (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "POST");
+      const body = JSON.parse(request.postData());
+      const headers = await request.allHeaders();
+      assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      assert.equal(body.requestId, headers["idempotency-key"]);
+      posts.push({
+        effectId: new URL(request.url()).pathname.split("/").at(-2),
+        reason: body.reason,
+      });
+      return jsonRoute(route, 200, envelope({ outcome: [{ status: "pending" }], operation: "campaign effect recovery" }));
+    });
+  });
+  try {
+    const { page } = runtime;
+    await waitForState(page, "ready");
+    const monitor = page.locator(".admin-news-events");
+    await monitor.getByRole("button", { name: "Refresh", exact: true }).click();
+    await started.promise;
+    await waitForState(page, "refreshing");
+    const title = original.payload.newsDefinitionId;
+    await page.getByRole("row").filter({ hasText: title }).getByRole("button", { name: "View details" }).press("Enter");
+    const drawer = page.getByRole("dialog", { name: "News publication detail" });
+    await drawer.getByText(title, { exact: true }).first().waitFor();
+    const reason = "Reviewed the failed publication of the original class bulletin.";
+    await drawer.getByLabel("Recovery reason").fill(reason);
+    release.resolve();
+    await monitor.and(page.locator('[data-news-events-state="ready"]')).waitFor({ state: "attached" });
+    await drawer.getByText(title, { exact: true }).first().waitFor();
+    await drawer.getByRole("button", { name: "Recover failed publication" }).press("Enter");
+    if (removed) {
+      await page.getByText("Recovery unavailable", { exact: true }).waitFor();
+      assert.deepEqual(posts, []);
+      assert.equal(await drawer.getByLabel("Recovery reason").inputValue(), reason);
+    } else {
+      await page.getByText("Recovery queued", { exact: true }).waitFor();
+      await drawer.waitFor({ state: "detached" });
+      assert.deepEqual(posts, [{ effectId: FAILED_EFFECT_ID, reason }]);
+    }
+    return { viewport, removed, effectsReads, fixturePosts: posts.length };
+  } finally {
+    release.resolve();
+    await runtime.context.close();
+  }
+}
+
 async function compactRecoveryScenario(browser, fixture, viewport) {
   for (const lifecycle of ["all", "failed"]) {
     const { page, context, mutationCalls, browserErrors } = await createRuntime(browser, fixture, "compact-recovery", viewport);
@@ -625,6 +698,7 @@ const browser = await chromium.launch({ headless: true });
 const checks = [];
 const classSwitches = [];
 const publicationEvidence = [];
+const recoveryTargets = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -637,6 +711,10 @@ try {
     checks.push(`publication-distinct-from-delivery-and-decision-${viewport.width}x${viewport.height}`);
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
+    for (const removed of [false, true]) {
+      recoveryTargets.push(await recoveryTargetAfterRefreshScenario(browser, fixture, viewport, removed));
+      checks.push(`reviewed-recovery-${removed ? "removed" : "reordered"}-${viewport.width}x${viewport.height}`);
+    }
   }
   for (const viewport of RECOVERY_VIEWPORTS) {
     classSwitches.push(await selectedClassSwitchScenario(browser, fixture, viewport));
@@ -662,6 +740,7 @@ const result = {
   recoveryViewports: RECOVERY_VIEWPORTS,
   classSwitches,
   publicationEvidence,
+  recoveryTargets,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,

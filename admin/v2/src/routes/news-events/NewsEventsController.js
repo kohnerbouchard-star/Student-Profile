@@ -294,10 +294,10 @@ export function createNewsEventsController({
     return state;
   }
 
-  async function recover(rowKey, reason) {
+  async function recover(rowKey, reason, reviewedResourceIds = resourceIds) {
     if (destroyed || !hasPermission("world.manage")) return false;
-    const target = resourceIds.get(String(rowKey || ""));
-    const row = state.data?.news?.find?.((item) => item.rowKey === rowKey);
+    const target = reviewedResourceIds.get(String(rowKey || ""));
+    const row = target && state.data?.news?.find((item) => resourceIds.get(item.rowKey) === target);
     if (!target || row?.status !== "failed") {
       notify({ tone: "error", title: "Recovery unavailable", message: "Only failed authoritative news publication effects can be recovered." });
       return false;
@@ -341,12 +341,14 @@ export function createNewsEventsController({
     getState: () => state,
     getFilters: () => filters,
     render() {
+      // A drawer can outlast a refreshed timeline. Its row key belongs to this render.
+      const reviewedResourceIds = resourceIds;
       return NewsEventsRoute({
         state,
         filters,
         onFiltersChange: setFilters,
         onRefresh: load,
-        onRecover: recover,
+        onRecover: (rowKey, reason) => recover(rowKey, reason, reviewedResourceIds),
       });
     },
     deactivate() {
