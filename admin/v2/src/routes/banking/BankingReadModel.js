@@ -150,13 +150,15 @@ function historyDescription(sourceDomain, sourceAction) {
 }
 
 /** Normalize player ledger history to Checking/Savings-only, UUID-free presentation rows. */
-export function normalizeBankingHistory(result) {
+export function normalizeBankingHistory(result, account = null) {
   const rows = readBankingResponseRows(result, ["ledgerEntries"]);
   if (!rows) throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
   const entries = rows.slice(0, 250).map((row, index) => {
     if (!isRecord(row)) return null;
     const accountType = canonicalAccountType(row.accountType ?? row.account_type);
     if (!accountType) return null;
+    const currencyCode = safeCurrencyCode(row.currencyCode ?? row.currency_code);
+    if (account && (accountType !== account.accountType || currencyCode !== account.currencyCode)) return null;
     const amount = safeFinite(row.amount);
     if (amount === null) return null;
     const sourceDomain = safeText(row.sourceDomain ?? row.source_domain, 100).toLowerCase();
@@ -166,7 +168,7 @@ export function normalizeBankingHistory(result) {
       rowKey: `banking-entry-${index + 1}`,
       accountType,
       amount,
-      currencyCode: safeCurrencyCode(row.currencyCode ?? row.currency_code),
+      currencyCode,
       entryType: safeText(row.entryType ?? row.entry_type, 40).toLowerCase(),
       sourceDomain,
       sourceAction,

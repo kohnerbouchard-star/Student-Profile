@@ -8,16 +8,16 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1747,
+    "sourceFiles": 1752,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 89,
+    "persistenceOutsideInfrastructure": 90,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 147
+    "capabilityStrings": 148
   },
   "domains": [
     {
@@ -666,6 +666,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/campaignOperations.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/campaignPublicationRead.ts",
         "layer": "outside-domain"
       },
       {
@@ -2731,12 +2735,6 @@
         ]
       },
       {
-        "file": "player-terminal/src/pages/inventory-page.js",
-        "markers": [
-          "fallbackcurrencycode"
-        ]
-      },
-      {
         "file": "player-terminal/src/pages/marketplace-page.js",
         "markers": []
       },
@@ -3420,6 +3418,7 @@
           "backend/supabase/functions/admin-api/inventoryCraftingDispatch.test.ts",
           "backend/supabase/functions/admin-api/inventoryRedemptionOperations.test.ts",
           "player-terminal/src/features/inventory/inventory-action-flow.js",
+          "player-terminal/src/features/inventory/inventory-inspector.js",
           "player-terminal/src/pages/inventory-page.js"
         ]
       },
@@ -3429,6 +3428,7 @@
           "backend/src/domains/inventory/services/playerInventoryReadService.test.ts",
           "backend/src/domains/inventory/services/playerInventoryReadService.ts",
           "backend/src/domains/inventory/services/playerInventoryRedemptionPolicy.test.ts",
+          "player-terminal/src/features/inventory/inventory-inspector.js",
           "player-terminal/src/pages/crafting-page.js",
           "player-terminal/src/pages/inventory-page.js"
         ]
@@ -3472,6 +3472,7 @@
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/market/MarketController.js",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
+          "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts"
         ]
       },
@@ -3512,6 +3513,12 @@
         "capability": "news.arrival",
         "locations": [
           "backend/src/domains/campaign/services/campaignCoordinator.test.ts"
+        ]
+      },
+      {
+        "capability": "news.changed-definition",
+        "locations": [
+          "backend/supabase/functions/admin-api/campaignPublicationRead.test.ts"
         ]
       },
       {
@@ -3859,6 +3866,7 @@
           "admin/v2/src/routes/news-events/NewsEventsController.js",
           "admin/v2/src/routes/world-management/WorldManagementController.js",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
+          "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts"
         ]
       }

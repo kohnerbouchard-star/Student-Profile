@@ -554,3 +554,88 @@ test("Banking controller filter callback retains non-ECO, all, and invalid curre
   assert.deepEqual(controller.getFilters(), { query: "next", currency: "krw" });
   controller.destroy();
 });
+
+test("Banking binds a pending account inspection and retained history to the exact player through roster reorder", async () => {
+  const checking = { accountType: "checking", balance: 2, currencyCode: "HWC" };
+  const first = player({ balances: [checking] });
+  const second = player({ id: OTHER_ID, displayName: first.displayName, balances: [checking] });
+  let roster = [first, second];
+  let cancellationCount = 0;
+  const requests = [];
+  const response = Promise.withResolvers();
+  const controller = createBankingController({
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "economy.adjust",
+    api: {
+      readBanking: async () => ({ data: { players: roster } }),
+      readBankingHistory: (input) => { requests.push(input); return response.promise; },
+      cancelBankingHistoryRequest: () => { cancellationCount += 1; },
+      adjustBankingBalance: async () => assert.fail("Inspection must stay read-only"),
+    },
+  });
+  await controller.load();
+  const row = controller.getState().data.players[0];
+  const pending = controller.selectPlayer(row, row.accounts[0]);
+  roster = [second, { ...first, balances: [{ ...checking, balance: 5 }] }];
+  await controller.load();
+
+  assert.equal(controller.getSelectedPlayer().resourceId, PLAYER_ID);
+  assert.equal(controller.getSelectedPlayer().rowKey, "banking-player-2");
+  assert.equal(controller.getSelectedPlayer().accounts[0].balance, 5);
+  assert.equal(controller.getHistoryState().status, "initial-loading");
+  const matching = { accountType: "checking", currencyCode: "HWC", amount: 3, sourceAction: "posted_target_activity" };
+  response.resolve({ data: { ledgerEntries: [
+    { ...matching, accountType: "savings", sourceAction: "other_account" },
+    { ...matching, currencyCode: "ALT", sourceAction: "other_currency" },
+    matching,
+  ] } });
+  await pending;
+  assert.deepEqual(requests, [{ gameId: GAME_ID, playerId: PLAYER_ID }]);
+  assert.deepEqual(controller.getHistoryState().data.entries.map(({ sourceAction }) => sourceAction), ["posted_target_activity"]);
+
+  roster = [second, player({ balances: [{ ...checking, currencyCode: "ALT" }] })];
+  await controller.load();
+  assert.equal(controller.getSelectedPlayer(), null, "Missing exact currency retires the inspector");
+  assert.equal(controller.getHistoryState().data, null);
+  assert.ok(cancellationCount > 0);
+  controller.destroy();
+});
+
+test("Banking refuses duplicate player matches and retires a stale account response after a new selection", async () => {
+  const checking = { accountType: "checking", balance: 2, currencyCode: "HWC" };
+  const savings = { ...checking, accountType: "savings" };
+  const first = player({ balances: [checking, savings] });
+  let roster = [first, { ...first }];
+  const requests = [];
+  const responses = [Promise.withResolvers(), Promise.withResolvers()];
+  const controller = createBankingController({
+    selectedGameId: GAME_ID,
+    hasPermission: (permission) => permission === "economy.adjust",
+    api: {
+      readBanking: async () => ({ data: { players: roster } }),
+      readBankingHistory: (input) => responses[requests.push(input) - 1].promise,
+      adjustBankingBalance: async () => assert.fail("Inspection must stay read-only"),
+    },
+  });
+  await controller.load();
+  let row = controller.getState().data.players[0];
+  await controller.selectPlayer(row, row.accounts[0]);
+  assert.equal(controller.getSelectedPlayer(), null);
+  assert.deepEqual(requests, []);
+
+  roster = [first];
+  await controller.load();
+  row = controller.getState().data.players[0];
+  const before = controller.selectPlayer(row, row.checking[0]);
+  const after = controller.selectPlayer(row, row.savings[0]);
+  responses[1].resolve({ data: { ledgerEntries: [{ ...savings, amount: 5, sourceAction: "selected_savings" }] } });
+  await after;
+  responses[0].resolve({ data: { ledgerEntries: [{ ...checking, amount: 3, sourceAction: "retired_checking" }] } });
+  await before;
+  assert.deepEqual(requests, [{ gameId: GAME_ID, playerId: PLAYER_ID }, { gameId: GAME_ID, playerId: PLAYER_ID }]);
+  assert.deepEqual(controller.getHistoryState().data.entries.map(({ sourceAction }) => sourceAction), ["selected_savings"]);
+  controller.deactivate();
+  assert.equal(controller.getSelectedPlayer().resourceId, PLAYER_ID);
+  assert.deepEqual(controller.getHistoryState().data.entries.map(({ sourceAction }) => sourceAction), ["selected_savings"]);
+  controller.destroy();
+});

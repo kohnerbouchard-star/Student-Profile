@@ -40,7 +40,7 @@ export function createBankingController({
   let state = createAdminDataState();
   let historyState = createAdminDataState();
   let filters = Object.freeze({ query: "", currency: "all" });
-  let selectedPlayer = null;
+  let selection = null;
   let requestVersion = 0;
   let historyRequestVersion = 0;
   let mutationSequence = 0;
@@ -66,11 +66,7 @@ export function createBankingController({
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeBankingReadModel(result);
       state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
-      if (selectedPlayer) {
-        const replacement = model.players.find((player) => player.rowKey === selectedPlayer.rowKey);
-        selectedPlayer = replacement || null;
-        if (!selectedPlayer) historyState = createAdminDataState();
-      }
+      if (selection && !readSelectedAccount()) retireSelection();
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
@@ -79,53 +75,63 @@ export function createBankingController({
     return state;
   }
 
-  async function loadHistory(player = selectedPlayer) {
-    if (destroyed || !hasPermission("economy.adjust") || !player?.resourceId) return historyState;
-    selectedPlayer = player;
+  function readSelectedAccount(selected = selection) {
+    if (!selected) return null;
+    const players = state.data?.players.filter((player) => player.resourceId === selected.playerId) || [];
+    if (players.length !== 1) return null;
+    const [player] = players;
+    const account = player.accounts.find((item) => item.key === selected.accountKey) || null;
+    return selected.accountKey && !account ? null : { player, account };
+  }
+
+  function retireSelection() {
+    selection = null;
+    historyRequestVersion += 1;
+    api.cancelBankingHistoryRequest?.();
+    historyState = createAdminDataState();
+  }
+
+  async function loadHistory() {
+    if (destroyed || !hasPermission("economy.adjust") || !readSelectedAccount()) return historyState;
+    const requested = selection;
     api.cancelBankingHistoryRequest?.();
     historyRequestVersion += 1;
     const version = historyRequestVersion;
+    const isCurrent = () => !destroyed && hasPermission("economy.adjust") &&
+      version === historyRequestVersion && selection === requested && Boolean(readSelectedAccount());
     historyState = beginAdminDataLoad(historyState, { requestVersion: version });
     publish();
     try {
-      const result = await api.readBankingHistory({
-        gameId: selectedGameId,
-        playerId: player.resourceId,
-      });
-      if (destroyed || version !== historyRequestVersion || selectedPlayer?.rowKey !== player.rowKey) {
-        return historyState;
-      }
-      const history = normalizeBankingHistory(result);
+      const result = await api.readBankingHistory({ gameId: selectedGameId, playerId: requested.playerId });
+      if (!isCurrent()) return historyState;
+      const history = normalizeBankingHistory(result, readSelectedAccount().account);
       historyState = resolveAdminDataLoad(historyState, history, {
         empty: history.isEmpty,
         requestVersion: version,
       });
     } catch (error) {
-      if (destroyed || version !== historyRequestVersion) return historyState;
+      if (!isCurrent()) return historyState;
       historyState = rejectAdminDataLoad(historyState, safeError(error), { requestVersion: version });
     }
     publish();
     return historyState;
   }
 
-  function selectPlayer(player) {
-    if (!player?.resourceId) return Promise.resolve(historyState);
-    const changed = selectedPlayer?.rowKey !== player.rowKey;
-    selectedPlayer = player;
-    if (changed) {
-      historyRequestVersion += 1;
-      api.cancelBankingHistoryRequest?.();
-      historyState = createAdminDataState();
+  function selectPlayer(player, account = null) {
+    if (destroyed || !hasPermission("economy.adjust") || !player?.resourceId || (account && (!account.key || !account.currencyCode))) {
+      return Promise.resolve(historyState);
     }
-    publish();
-    return loadHistory(player);
+    const next = { playerId: player.resourceId, accountKey: account?.key || null };
+    if (!readSelectedAccount(next)) return Promise.resolve(historyState);
+    if (selection?.playerId !== next.playerId || selection.accountKey !== next.accountKey) {
+      retireSelection();
+      selection = next;
+    }
+    return loadHistory();
   }
 
   function clearPlayer() {
-    historyRequestVersion += 1;
-    api.cancelBankingHistoryRequest?.();
-    selectedPlayer = null;
-    historyState = createAdminDataState();
+    retireSelection();
     publish();
   }
 
@@ -151,7 +157,7 @@ export function createBankingController({
       refreshTimers.delete(timer);
       if (destroyed) return;
       void load();
-      if (selectedPlayer?.rowKey === player.rowKey) void loadHistory(player);
+      if (selection?.playerId === player.resourceId) void loadHistory();
     }, 0);
     refreshTimers.add(timer);
   }
@@ -234,8 +240,19 @@ export function createBankingController({
     }
   }
 
+  function focusCatalog(view, opener) {
+    const row = opener && view?.element.querySelector(`[data-row-key="${CSS.escape(opener.player.rowKey)}"]`);
+    const control = opener?.account
+      ? `[data-banking-account-key="${CSS.escape(opener.account.key)}"]`
+      : '[data-banking-action="activity"]';
+    (row?.querySelector(control)
+      || view?.element.querySelector('[name="banking-search"]')
+      || view?.element.querySelector('[data-banking-action="refresh"]'))?.focus();
+  }
+
   function render() {
     if (destroyed) throw new Error("Banking controller has been destroyed.");
+    const selected = readSelectedAccount();
     const focused = globalThis.document?.activeElement;
     const activityFocused = focused?.closest(".admin-banking-route__activity-panel") && currentView?.element?.contains(focused);
     const focusAction = activityFocused ? focused.dataset.bankingAction : null;
@@ -243,29 +260,32 @@ export function createBankingController({
     const view = BankingRoute({
       state,
       filters,
-      selectedPlayer,
+      selectedPlayer: selected?.player,
+      selectedAccount: selected?.account,
       historyState,
       onFiltersChange: updateFilters,
       onRefresh: load,
-      onSelectPlayer: (player) => {
-        const pending = selectPlayer(player);
-        focusActivity(currentView);
+      onSelectPlayer: (player, account) => {
+        const pending = selectPlayer(player, account);
+        if (selection?.playerId === player.resourceId && selection.accountKey === (account?.key || null)) {
+          focusActivity(currentView);
+        }
         return pending;
       },
       onClosePlayer: () => {
-        const rowKey = selectedPlayer?.rowKey;
+        const opener = readSelectedAccount();
         clearPlayer();
-        if (rowKey) currentView?.element?.querySelector(`[data-row-key="${CSS.escape(rowKey)}"] [data-banking-action="activity"]`)?.focus();
+        focusCatalog(currentView, opener);
       },
-      onRefreshHistory: () => loadHistory(selectedPlayer),
+      onRefreshHistory: loadHistory,
       onAdjust: adjustBalance,
     });
     currentView = view;
-    if (activityFocused && selectedPlayer) {
+    if (activityFocused) {
       queueMicrotask(() => {
-        if (view === currentView && view.element.isConnected && document.activeElement === document.body) {
-          focusActivity(view, focusAction);
-        }
+        if (view !== currentView || !view.element.isConnected || document.activeElement !== document.body) return;
+        if (selected) focusActivity(view, focusAction);
+        else focusCatalog(view);
       });
     }
     return view;
@@ -273,8 +293,19 @@ export function createBankingController({
 
   function cancelReadForDeactivation() {
     const cancelled = api.cancelBankingRequest?.() === true;
-    api.cancelBankingHistoryRequest?.();
-    historyRequestVersion += 1;
+    if (historyState.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
+      retireSelection();
+    } else {
+      api.cancelBankingHistoryRequest?.();
+      historyRequestVersion += 1;
+      if (historyState.status === ADMIN_DATA_STATES.REFRESHING) {
+        historyState = resolveAdminDataLoad(historyState, historyState.data, {
+          empty: historyState.data?.isEmpty === true,
+          requestVersion: historyRequestVersion,
+          updatedAt: historyState.updatedAt,
+        });
+      }
+    }
     if (!cancelled) return;
     requestVersion += 1;
     if (!state.hasResolved) {
@@ -296,7 +327,7 @@ export function createBankingController({
     getState: () => state,
     getHistoryState: () => historyState,
     getFilters: () => filters,
-    getSelectedPlayer: () => selectedPlayer,
+    getSelectedPlayer: () => readSelectedAccount()?.player || null,
     load,
     loadHistory,
     selectPlayer,

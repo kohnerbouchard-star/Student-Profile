@@ -192,6 +192,130 @@ async function verifyActivityLayout(browser, fixture, viewport) {
   }
 }
 
+async function verifyExactAccountInspector(browser, fixture, viewport) {
+  const context = await browser.newContext({
+    viewport, locale: "en-US", hasTouch: viewport.width === 320,
+    colorScheme: "dark", reducedMotion: "reduce",
+  });
+  const first = deferred(), retired = deferred();
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript(({ session, device }) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", device);
+    }, { session: createAdminV2FixtureSession("ready"), device: DEVICE });
+    const page = await context.newPage();
+    const updatedLabel = "999,999,999,999,999.012345678901234569 LUM";
+    const originalPlayer = { ...players[0], displayName: denseName };
+    const updatedPlayer = { ...originalPlayer, balances: originalPlayer.balances.map((account) =>
+      account.currencyCode === "LUM" ? { ...account, postedBalanceDecimal: exactPostedDecimal.replace(/8$/, "9") } : account) };
+    const otherPlayer = { ...players[1], balances: [{ accountType: "checking", currencyCode: "LUM", balance: 33 }] };
+    const refreshedLedger = [{
+      ...denseLedger[0], source_action: "reviewed_target_payment",
+    }, {
+      ...denseLedger[0], account_type: "savings", source_action: "unrelated_savings",
+    }, {
+      ...denseLedger[0], currency_code: "LOC", source_action: "unrelated_local_currency",
+    }];
+    let roster = [originalPlayer, otherPlayer];
+    const calls = [];
+    let historyRequests = 0;
+    await page.route(`${fixture.origin}${BASE}**`, async (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      assert.equal(request.method(), "GET");
+      calls.push(pathname);
+      if (pathname === BASE) return route.fulfill({ json: { data: { players: roster } } });
+      assert.equal(pathname, `${BASE}/${PLAYER}/history-audit`);
+      const gate = ++historyRequests === 1 ? first : retired;
+      await gate.promise;
+      try {
+        await route.fulfill({ json: { data: { ledgerEntries: refreshedLedger } } });
+      } catch (error) {
+        if (!/abort|cancel|interception|closed/i.test(error.message)) throw error;
+      }
+    });
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#banking`);
+    await state(page, "ready");
+
+    const banking = page.locator(".admin-banking-route");
+    const target = banking.getByRole("button", { name: `Inspect ${denseName} LUM Checking`, exact: true });
+    const other = banking.getByRole("button", { name: "Inspect Sample Student LUM Checking", exact: true });
+    const panel = banking.getByRole("region", { name: `${denseName} LUM Checking account` });
+    const accountHeading = panel.getByRole("heading", { name: denseName, exact: true });
+    const refresh = page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true });
+    const table = panel.getByRole("table", { name: "LUM Checking recent activity" });
+    const search = banking.getByLabel("Search students", { exact: true });
+
+    if (viewport.width === 320) await target.tap();
+    else await target.press("Enter");
+    await until(() => historyRequests === 1, "Exact account history reached its first response gate");
+    await accountHeading.waitFor();
+    await assertFocusedAndVisible(accountHeading);
+    assert.ok((await panel.innerText()).includes(exactPostedLabel));
+
+    roster = [otherPlayer, updatedPlayer];
+    await refresh.click();
+    await panel.getByText(updatedLabel, { exact: true }).waitFor();
+    assert.equal(await other.evaluate((button) => button.closest("[data-row-key]").dataset.rowKey), "banking-player-1");
+    assert.equal(await target.evaluate((button) => button.closest("[data-row-key]").dataset.rowKey), "banking-player-2");
+    first.resolve();
+    await table.getByText("Reviewed Target Payment", { exact: true }).waitFor();
+    assert.doesNotMatch(await panel.innerText(), /Unrelated Savings|Unrelated Local Currency|Sample Student/);
+    assert.equal(await table.locator("tbody tr").count(), 1);
+    await assertPresentation(page, fixture);
+    await accountHeading.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    const inspectionLayout = await panel.getByText(updatedLabel, { exact: true }).evaluate((balance) => {
+      const range = document.createRange();
+      range.selectNodeContents(balance);
+      const bounds = balance.closest(".admin-banking-route__activity-panel").getBoundingClientRect();
+      const heading = balance.closest("header").querySelector("h2").getBoundingClientRect();
+      return {
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+        balanceTextFits: [...range.getClientRects()].every((rect) =>
+          rect.left >= bounds.left && rect.right <= bounds.right && rect.top > 70 && rect.bottom <= innerHeight),
+        headingVisible: heading.top > 70 && heading.bottom <= innerHeight,
+      };
+    });
+    assert.equal(inspectionLayout.documentWidth, inspectionLayout.viewportWidth);
+    assert.equal(inspectionLayout.balanceTextFits, true);
+    assert.equal(inspectionLayout.headingVisible, true);
+    await page.screenshot({ path: path.join(output, `banking-account-inspector-${viewport.width}.png`) });
+    await table.getByText("Reviewed Target Payment", { exact: true })
+      .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.screenshot({ path: path.join(output, `banking-account-inspector-activity-${viewport.width}.png`) });
+
+    await page.evaluate(() => { location.hash = "players"; });
+    await page.getByRole("heading", { level: 1, name: "Players", exact: true }).waitFor();
+    await page.goBack();
+    await table.getByText("Reviewed Target Payment", { exact: true }).waitFor();
+    assert.equal(historyRequests, 1);
+    await panel.getByRole("button", { name: "Close", exact: true }).press("Enter");
+    await panel.waitFor({ state: "detached" });
+    await assertFocusedAndVisible(target);
+
+    if (viewport.width === 320) await target.tap();
+    else await target.press("Enter");
+    await until(() => historyRequests === 2, "Account refresh retirement response is held");
+    roster = [otherPlayer, { ...updatedPlayer, balances: updatedPlayer.balances.filter((item) => item.currencyCode !== "LUM") }];
+    await refresh.click();
+    await panel.waitFor({ state: "detached" });
+    assert.equal(await target.count(), 0);
+    await other.waitFor();
+    retired.resolve();
+    await assertPresentation(page, fixture);
+    assert.equal(await banking.getByText("Reviewed Target Payment", { exact: true }).count(), 0);
+    assert.equal(historyRequests, 2);
+    assert.equal(await search.inputValue(), "");
+    return { viewport, ...inspectionLayout, reads: calls.length, historyRequests, sameClassBack: true, exactReturnFocus: true, removedAccountRetired: true, writes: 0 };
+  } finally {
+    first.resolve();
+    retired.resolve();
+    await context.close();
+  }
+}
+
 async function verifyActivityClassSwitch(browser, fixture, viewport) {
   const otherGameId = "10000000-0000-4000-8000-000000000002";
   const session = createAdminV2FixtureSession("ready");
@@ -524,11 +648,15 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 540 }, { width: 320, height: 568 }]) {
     activityLayouts.push(await verifyActivityLayout(browser, fixture, viewport));
   }
+  const exactAccountInspectors = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    exactAccountInspectors.push(await verifyExactAccountInspector(browser, fixture, viewport));
+  }
   const activityClassSwitches = [];
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     activityClassSwitches.push(await verifyActivityClassSwitch(browser, fixture, viewport));
   }
-  const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches };
+  const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches, exactAccountInspectors };
   writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify(receipt, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify(receipt)}\n`);
 } finally { await browser?.close(); await fixture.close(); }

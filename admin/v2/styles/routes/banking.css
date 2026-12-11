@@ -111,6 +111,27 @@
   padding-block: var(--admin-space-1);
 }
 
+button.admin-banking-route__account-balance {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  justify-items: start;
+  text-align: start;
+  color: var(--admin-color-cyan);
+  background: transparent;
+  border: 1px solid transparent;
+  padding-inline: var(--admin-space-2);
+  cursor: pointer;
+}
+
+button.admin-banking-route__account-balance strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.admin-banking-route__activity-header strong {
+  overflow-wrap: anywhere;
+}
+
 .admin-banking-route__account-balance strong,
 .admin-banking-route__ledger-amount {
   font-family: var(--admin-font-mono);

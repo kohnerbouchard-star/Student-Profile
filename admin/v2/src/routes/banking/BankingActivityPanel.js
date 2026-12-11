@@ -1,11 +1,11 @@
 import { AdminDataTable, AdminEmptyState, AdminErrorState, AdminIcon, AdminSkeleton, AdminStaleState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { button, displayAmount, displayDate, titleCase } from "./BankingViewHelpers.js";
+import { button, displayAmount, displayDate, displayPostedBalance, titleCase } from "./BankingViewHelpers.js";
 
-function activityTable(history) {
+function activityTable(history, accountName) {
   const table = AdminDataTable({
-    caption: "Checking and Savings activity",
+    caption: accountName ? `${accountName} recent activity` : "Checking and Savings activity",
     reflow: true,
     rowKey: (entry) => entry.rowKey,
     rows: history.entries,
@@ -45,7 +45,11 @@ function activityTable(history) {
   return table.element;
 }
 
-export function activityPanel({ player, historyState, onClose, onRefresh }) {
+export function activityPanel({ player, account, historyState, onClose, onRefresh }) {
+  const accountName = account ? `${account.currencyCode} ${titleCase(account.accountType)}` : "";
+  const emptyMessage = account
+    ? "None of this student's latest ledger entries match this account."
+    : "No Checking or Savings activity is available for this student.";
   const actions = createElement("div", {
     className: "admin-banking-route__activity-actions",
     children: [
@@ -76,11 +80,11 @@ export function activityPanel({ player, historyState, onClose, onRefresh }) {
   } else if (historyState.status === ADMIN_DATA_STATES.EMPTY) {
     body.append(AdminEmptyState({
       title: "No banking activity yet",
-      message: "No Checking or Savings activity is available for this student.",
+      message: emptyMessage,
       compact: true,
     }));
   } else {
-    const table = activityTable(historyState.data);
+    const table = activityTable(historyState.data, accountName);
     const content = historyState.status === ADMIN_DATA_STATES.REFRESHING
       ? createElement("div", {
         className: "admin-banking-route__activity-resolved",
@@ -105,19 +109,25 @@ export function activityPanel({ player, historyState, onClose, onRefresh }) {
 
   return createElement("section", {
     className: "admin-banking-route__activity-panel",
-    attrs: { "aria-label": `${player.displayName} banking activity` },
+    attrs: {
+      "aria-label": account ? `${player.displayName} ${accountName} account` : `${player.displayName} banking activity`,
+    },
     children: [
       createElement("header", {
         className: "admin-banking-route__activity-header",
         children: [
           createElement("div", { children: [
-            createElement("span", { text: "Account activity" }),
+            createElement("span", { text: accountName || "Account activity" }),
             createElement("h2", {
               className: "admin-banking-route__activity-heading",
               attrs: { tabindex: "-1" },
               text: player.displayName,
             }),
-            createElement("p", { text: "Checking and Savings entries for this student." }),
+            account ? createElement("p", {
+              children: ["Posted balance ", createElement("strong", { text: displayPostedBalance(account) })],
+            }) : createElement("p", { text: "Checking and Savings entries for this student." }),
+            account?.updatedAt ? createElement("p", { text: `Balance updated ${displayDate(account.updatedAt)}` }) : null,
+            account ? createElement("p", { text: "Showing matching entries from this student's recent ledger activity." }) : null,
           ] }),
           actions,
         ],

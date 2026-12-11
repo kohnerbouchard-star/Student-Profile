@@ -26,7 +26,7 @@ function summary(model) {
   });
 }
 
-function accountList(accounts, label) {
+function accountList(accounts, label, player, onSelectPlayer) {
   if (!accounts.length) {
     return createElement("span", {
       className: "admin-banking-route__not-provisioned",
@@ -35,13 +35,23 @@ function accountList(accounts, label) {
   }
   return createElement("div", {
     className: "admin-banking-route__account-list",
-    children: accounts.map((account) => createElement("span", {
-      className: "admin-banking-route__account-balance",
-      children: [
-        createElement("strong", { text: displayPostedBalance(account) }),
-        account.updatedAt ? createElement("small", { text: `Updated ${displayDate(account.updatedAt)}` }) : null,
-      ],
-    })),
+    children: accounts.map((account) => {
+      const canInspect = Boolean(player.resourceId && account.currencyCode);
+      const entry = createElement(canInspect ? "button" : "span", {
+        className: "admin-banking-route__account-balance",
+        attrs: canInspect ? {
+          type: "button",
+          "aria-label": `Inspect ${player.displayName} ${account.currencyCode} ${label}`,
+        } : undefined,
+        dataset: canInspect ? { bankingAccountKey: account.key } : undefined,
+        children: [
+          createElement("strong", { text: displayPostedBalance(account) }),
+          account.updatedAt ? createElement("small", { text: `Updated ${displayDate(account.updatedAt)}` }) : null,
+        ],
+      });
+      if (canInspect) entry.addEventListener("click", () => onSelectPlayer(player, account));
+      return entry;
+    }),
   });
 }
 
@@ -102,8 +112,8 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
       { key: "displayName", label: "Student", rowHeader: true, render: (_value, player) => playerCopy(player) },
       { key: "countryName", label: "Country", render: (value) => value || "Unassigned" },
       { key: "status", label: "Status", render: (value) => statusPill(value) },
-      { key: "checking", label: "Checking posted balance", render: (value) => accountList(value, "Checking") },
-      { key: "savings", label: "Savings posted balance", render: (value) => accountList(value, "Savings") },
+      { key: "checking", label: "Checking posted balance", render: (value, player) => accountList(value, "Checking", player, onSelectPlayer) },
+      { key: "savings", label: "Savings posted balance", render: (value, player) => accountList(value, "Savings", player, onSelectPlayer) },
       {
         key: "actions",
         label: "Actions",

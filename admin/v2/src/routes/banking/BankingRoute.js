@@ -21,6 +21,7 @@ export function BankingRoute({
   state,
   filters = { query: "", currency: "all" },
   selectedPlayer = null,
+  selectedAccount = null,
   historyState,
   onFiltersChange = () => {},
   onRefresh = async () => {},
@@ -241,6 +242,7 @@ export function BankingRoute({
   if (selectedPlayer) {
     content.append(activityPanel({
       player: selectedPlayer,
+      account: selectedAccount,
       historyState,
       onClose: onClosePlayer,
       onRefresh: onRefreshHistory,
