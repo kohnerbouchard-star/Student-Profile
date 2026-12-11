@@ -30,7 +30,10 @@ function fixture() {
   const rows: Record<string, Row[]> = Object.fromEntries(initialTables.map(t => [t, []]));
   for (const [game, player, revision] of [[GAME, PLAYER, 1], [OTHER_GAME, OTHER_PLAYER, 8]] as const) {
     rows.world_runtime_instances.push({ game_session_id: game, pack_id: "shared-pack", pack_version: "1", definition_digest: "a".repeat(64), revision, updated_at: NOW });
-    rows.world_location_states.push({ game_session_id: game, public_location_id: "loc_shared", availability: revision === 1 ? "normal" : "closed", revision, updated_at: NOW });
+    rows.world_location_states.push({
+      game_session_id: game, public_location_id: "loc_shared",
+      display_name: game === GAME ? "  북부 항구 · North Harbor  " : "River Capital",
+      availability: revision === 1 ? "normal" : "closed", revision, updated_at: NOW });
     rows.world_route_states.push({ game_session_id: game, public_route_id: "route_shared", status: "open", reason: "normal", cost_multiplier_basis_points: 10000, duration_multiplier_basis_points: 10000, revision, updated_at: NOW });
     rows.player_travel_states.push({ game_session_id: game, player_id: player, current_location_id: "loc_shared", status: "available", active_journey_id: null, arrival_at: null, revision, updated_at: NOW });
     rows.player_residency_states.push({ game_session_id: game, player_id: player, current_country_id: "eldoran", currency_code: "ELD", eligible_country_ids: ["eldoran"], pending_country_id: null, revision, updated_at: NOW });
@@ -98,6 +101,7 @@ Deno.test("REF032 actual read isolates two games sharing reference definitions w
   const first = await service.readContext(scope()), second = await service.readContext(scope(OTHER_GAME, OTHER_PLAYER));
   equal([first.world?.revision, second.world?.revision], [1, 8]);
   equal([first.world?.locations[0]?.availability, second.world?.locations[0]?.availability], ["normal", "closed"]);
+  equal([first.world?.locations[0]?.name, second.world?.locations[0]?.name], ["북부 항구 · North Harbor", "River Capital"]);
   equal([first.residency?.revision, second.residency?.revision], [1, 8]);
   equal(client.calls.map(c => c.table), [...initialTables, ...initialTables]);
   scoped(client.calls.slice(0, 7), GAME, PLAYER); scoped(client.calls.slice(7), OTHER_GAME, OTHER_PLAYER);
@@ -107,6 +111,14 @@ Deno.test("REF032 actual read isolates two games sharing reference definitions w
   equal(client.calls[6]?.limit, 1);
   for (const hidden of [GAME, OTHER_GAME, PLAYER, OTHER_PLAYER, "private-session", "shared-pack"]) equal(JSON.stringify([first, second]).includes(hidden), false);
   equal(JSON.stringify(rows), before);
+});
+Deno.test("World public locations retain scope when a name is blank or contains an internal identifier", async () => {
+  for (const displayName of ["  ", `Location ${PLAYER}`]) {
+    const rows = fixture();
+    rows.world_location_states[0]!.display_name = displayName;
+    const world = (await serviceFor(clientFor(rows)).readContext(scope())).world;
+    equal(world?.locations[0], { publicLocationId: "loc_shared", availability: "normal", revision: 1 });
+  }
 });
 Deno.test("REF032 missing optional runtime remains absent with seven batched reads", async () => {
   const client = clientFor({}), result = await serviceFor(client).readContext(scope());

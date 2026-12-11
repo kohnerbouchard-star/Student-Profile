@@ -59,7 +59,7 @@ export interface PlayerWorldRuntimeContextPayload {
     readonly revision: number;
     readonly locations: readonly Pick<
       WorldLocationState,
-      "publicLocationId" | "availability" | "revision"
+      "publicLocationId" | "name" | "availability" | "revision"
     >[];
     readonly routes: readonly Pick<
       WorldRouteState,

@@ -288,6 +288,7 @@ function buildPublicContext(
         locations: Object.freeze(snapshot.world.locationStates.map((location) =>
           Object.freeze({
             publicLocationId: location.publicLocationId,
+            ...(location.name ? { name: location.name } : {}),
             availability: location.availability,
             revision: location.revision,
           })

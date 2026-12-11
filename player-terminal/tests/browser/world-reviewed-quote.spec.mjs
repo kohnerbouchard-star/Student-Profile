@@ -7,6 +7,9 @@ async function openConnectedDepartureFixture(page, baseURL) {
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const csrfToken = "W".repeat(43);
   const origin = "loc_start", destination = "loc_finish";
+  const originName = "엘도란 국제 수송 터미널 · Eldoran International Transport Terminal";
+  const destinationName = "노스리치 기후연구 환승항 · NorthreachClimateResearchTransferPortForClassroomTrading";
+  const arrivalAt = "2090-02-05T12:12:20.123456+09:00";
   const quoteId = `trq_${"1".repeat(32)}`, journeyId = `trj_${"2".repeat(32)}`;
   const quote = { publicQuoteId: quoteId, fromLocationId: origin, toLocationId: destination, currencyCode: "ELD",
     totalCostMinor: 125, totalDurationMinutes: 12, routeStateRevision: 7, status: "created",
@@ -16,15 +19,16 @@ async function openConnectedDepartureFixture(page, baseURL) {
   const runtime = {
     campaign: null, arrival: { required: false }, residency: null,
     travel: { state: { status: "available", currentLocationId: origin, activeJourneyId: null, arrivalAt: null, revision: 1 }, activeJourney: null },
-    world: { revision: 7, locations: [{ publicLocationId: origin, availability: "normal" }, { publicLocationId: destination, availability: "normal" }], routes: [{ publicRouteId: "rte_test", status: "open", revision: 3 }] },
+    world: { revision: 7, locations: [{ publicLocationId: origin, name: originName, availability: "normal" }, { publicLocationId: destination, name: destinationName, availability: "normal" }], routes: [{ publicRouteId: "rte_test", status: "open", revision: 3 }] },
   };
   const active = (publicQuoteId) => ({ ...runtime, travel: {
-    state: { status: "in_transit", currentLocationId: origin, activeJourneyId: journeyId, arrivalAt: "2090-02-05T03:12:00Z", revision: 2 },
+    state: { status: "in_transit", currentLocationId: origin, activeJourneyId: journeyId, arrivalAt, revision: 2 },
     activeJourney: { publicJourneyId: journeyId, publicQuoteId, fromLocationId: origin, toLocationId: destination,
-      currencyCode: "ELD", totalCostMinor: 125, totalDurationMinutes: 12, status: "in_transit", departedAt: "2090-02-05T03:00:00Z", arrivalAt: "2090-02-05T03:12:00Z", completedAt: null },
+      currencyCode: "ELD", totalCostMinor: 125, totalDurationMinutes: 12, status: "in_transit", departedAt: "2090-02-05T03:00:00Z", arrivalAt, completedAt: null },
   } });
   const state = { reads: 0, writes: [], result: () => ({ json: { ok: true, context: runtime } }),
-    missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId };
+    missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId,
+    quoteExpiry: quote.expiresAt, originName, destinationName, arrivalAt };
   const paths = { dashboard: "/players/me/game/dashboard", countries: "/players/me/world/countries",
     bootstrap: "/players/me", worldRuntime: "/players/me/world-runtime", travelQuote: "/players/me/travel/quotes", travelExecute: "/players/me/travel" };
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -70,12 +74,24 @@ test("installed World checks the original departure and confirms only the matchi
   const state = await openConnectedDepartureFixture(page, baseURL);
   const destination = page.getByRole("combobox", { name: "Destination", exact: true });
   const quote = page.locator('[data-world-form="travelExecute"]');
+  const travelPanel = page.locator('[aria-labelledby="world-travel-title"]');
   const active = page.locator(".player-world-journey");
   const check = quote.getByRole("button", { name: "Check your trip", exact: true });
   const status = page.locator(".player-world-page-status");
   await expect(destination).toBeEnabled();
+  await expect(travelPanel.getByRole("heading", { name: state.originName })).toBeVisible();
+  await expect(destination.locator('option[value="loc_finish"]')).toHaveText(`${state.destinationName} · Normal`);
   await destination.selectOption("loc_finish");
   await page.getByRole("button", { name: "Calculate authoritative quote" }).press("Enter");
+  const quoteExpiry = quote.locator("time");
+  await expect(quoteExpiry).toHaveAttribute("datetime", state.quoteExpiry);
+  await expect(quoteExpiry).toHaveText(/UTC$/u);
+  await expect(quoteExpiry).not.toHaveText(state.quoteExpiry);
+  await expect(quote.locator("ol li")).toContainText(`${state.originName} → ${state.destinationName}`);
+  await expect(travelPanel).not.toContainText(/\b(?:loc_|rte_)|world revision|route revision/iu);
+  expect(await quote.evaluate((form) => form.scrollWidth - form.clientWidth)).toBeLessThanOrEqual(1);
+  await quote.locator("ol").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("world-reviewed-named-travel.png"), animations: "disabled", scale: "css" });
   await quote.getByRole("button", { name: "Confirm travel" }).press("Enter");
   await expect(check).toBeEnabled();
   await expect(quote).toContainText("We couldn’t confirm your departure. Check your trip before trying again.");
@@ -101,14 +117,19 @@ test("installed World checks the original departure and confirms only the matchi
     await expect(check).toBeFocused();
     await expect(destination).toBeDisabled();
   }
-  await expect(active).toContainText("loc_start → loc_finish");
+  await expect(active).toContainText(`${state.originName} → ${state.destinationName}`);
   state.result = () => ({ json: { ok: true, context: state.matched } });
   await check.press("Enter");
   await expect(status).toHaveText("Departure confirmed. Your trip is in progress.");
   await expect(check).toHaveCount(0);
   const activeHeading = active.locator("#worldActiveJourneyHeading");
   await expect(activeHeading).toBeFocused();
-  await expect(activeHeading).toContainText("loc_start → loc_finish");
+  await expect(activeHeading).toContainText(`${state.originName} → ${state.destinationName}`);
+  const arrival = travelPanel.locator("time");
+  await expect(arrival).toHaveAttribute("datetime", state.arrivalAt);
+  await expect(arrival).toHaveText(/2090.*03:12:20.*UTC/u);
+  await expect(travelPanel).not.toContainText(/\b(?:loc_|rte_)|world revision|route revision/iu);
+  expect(await active.evaluate((trip) => trip.scrollWidth - trip.clientWidth)).toBeLessThanOrEqual(1);
   await expect(active).toContainText("ELD 1.25");
   await expect(destination).toBeDisabled();
   await expect(page.getByText("Finish this trip before requesting another quote.")).toBeVisible();
@@ -194,7 +215,9 @@ test("native World installer quote review and unchanged confirmation", async ({ 
   await destination.selectOption("loc_finish");
   await page.locator('[data-world-form="travelQuote"] button[type="submit"]').click();
   const quote=page.locator('[data-world-form="travelExecute"]');
-  await expect(quote).toContainText("Expires");await expect(quote).toContainText("route revision 3");
+  await expect(quote).toContainText("Expires");
+  await expect(quote.locator("ol li")).toContainText("Start → Finish");
+  await expect(quote).not.toContainText(/revision|loc_/iu);
   await expect(quote.getByRole("button",{name:"Confirm travel"})).toBeEnabled();
   await page.setViewportSize({width:320,height:800});
   expect(await quote.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBeTruthy();

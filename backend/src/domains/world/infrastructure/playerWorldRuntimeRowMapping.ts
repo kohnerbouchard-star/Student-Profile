@@ -277,8 +277,11 @@ function mapLocationState(row: LocationRow): WorldLocationState {
   if (!["normal", "shortage", "conflict", "closed"].includes(availability)) {
     throw unavailable(`Location ${row.public_location_id} has invalid state.`);
   }
+  const name = typeof row.display_name === "string" ? row.display_name.trim() : "";
+  const privateId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/iu;
   return Object.freeze({
     publicLocationId: row.public_location_id,
+    ...(name && name.length <= 120 && !privateId.test(name) ? { name } : {}),
     availability: availability as WorldLocationState["availability"],
     revision: requireNonnegativeInteger(row.revision, "location revision"),
     updatedAt: requireTimestamp(row.updated_at, "location update"),

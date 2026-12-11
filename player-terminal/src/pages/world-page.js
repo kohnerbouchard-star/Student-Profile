@@ -1,4 +1,5 @@
 import { canStartTravelQuote, reviewTravelQuote } from "../features/world/travel-quote-review.js";
+import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
 
 function title(value, fallback = "Unavailable") {
@@ -10,6 +11,25 @@ function title(value, fallback = "Unavailable") {
 
 function formatMinorCurrency(value, code) {
   return formatCurrency((Number(value) || 0) / 100, code);
+}
+
+function referenceLabel(value, pattern, fallback) {
+  const suffix = typeof value === "string" ? value.match(pattern)?.[1] : "";
+  return title(suffix?.replace(/_v\d+$/u, ""), fallback);
+}
+
+function locationLabeler(locations = []) {
+  const names = new Map();
+  for (const { publicLocationId, name } of locations) {
+    const label = typeof name === "string" ? name.trim() : "";
+    names.set(publicLocationId, !names.has(publicLocationId) && label !== publicLocationId ? label : "");
+  }
+  return (publicId) => names.get(publicId) || referenceLabel(publicId, /^loc_([a-z0-9_]+)$/u, "Location unavailable");
+}
+
+function travelTime(value, fallback) {
+  const label = formatPlayerUtcDateTime(value, { seconds: true });
+  return label ? `<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>` : escapeHtml(fallback);
 }
 
 function statusPill(label, tone = "neutral") {
@@ -58,12 +78,12 @@ function departureGuidance(recovery) {
     + (recovery.canRetry ? " You can also recover the result of your original request." : " If you still can’t confirm it, ask your teacher for help.");
 }
 
-function renderQuote(quote, model, canExecute, recovery) {
+function renderQuote(quote, model, canExecute, recovery, locationName = locationLabeler()) {
   if (recovery) quote = recovery.quote;
   if (!quote && model.travel?.state?.status === "in_transit") return emptyState("Trip in progress", "Finish this trip before requesting another quote.");
   if (!quote) return emptyState("No active quote", "Select a destination and eligible travel modes. Quotes expire and are revalidated at execution.");
   const review = reviewTravelQuote(quote, model);
-  const details = review.valid ? `<dl class="player-world-facts"><div><dt>From</dt><dd>${escapeHtml(quote.fromLocationId)}</dd></div><div><dt>To</dt><dd>${escapeHtml(quote.toLocationId)}</dd></div><div><dt>Quoted cost</dt><dd>${escapeHtml(formatMinorCurrency(quote.totalCostMinor, quote.currencyCode))}</dd></div><div><dt>Duration</dt><dd>${escapeHtml(quote.totalDurationMinutes)} minutes</dd></div><div><dt>Expires</dt><dd>${escapeHtml(quote.expiresAt)}</dd></div><div><dt>World revision at quote</dt><dd>${escapeHtml(quote.routeStateRevision)}</dd></div></dl><ol>${quote.legs.map(leg => `<li>${escapeHtml(leg.fromLocationId)} → ${escapeHtml(leg.toLocationId)} · ${escapeHtml(title(leg.mode))} · ${escapeHtml(formatMinorCurrency(leg.costMinor, quote.currencyCode))} · ${escapeHtml(leg.durationMinutes)} minutes · route revision ${escapeHtml(leg.routeRevision)}</li>`).join("")}</ol>` : "";
+  const details = review.valid ? `<dl class="player-world-facts"><div><dt>From</dt><dd>${escapeHtml(locationName(quote.fromLocationId))}</dd></div><div><dt>To</dt><dd>${escapeHtml(locationName(quote.toLocationId))}</dd></div><div><dt>Quoted cost</dt><dd>${escapeHtml(formatMinorCurrency(quote.totalCostMinor, quote.currencyCode))}</dd></div><div><dt>Duration</dt><dd>${escapeHtml(quote.totalDurationMinutes)} minutes</dd></div><div><dt>Expires</dt><dd>${travelTime(quote.expiresAt, "Expiry unavailable")}</dd></div></dl><ol>${quote.legs.map(leg => `<li>${escapeHtml(locationName(leg.fromLocationId))} → ${escapeHtml(locationName(leg.toLocationId))} · ${escapeHtml(title(leg.mode))} · ${escapeHtml(formatMinorCurrency(leg.costMinor, quote.currencyCode))} · ${escapeHtml(leg.durationMinutes)} minutes</li>`).join("")}</ol>` : "";
   const guidance = recovery ? departureGuidance(recovery) : review.message;
   const enabled = canExecute && (recovery ? recovery.canRetry && !recovery.checking : review.usable);
   const canCheck = recovery && recovery.status !== "pending";
@@ -75,19 +95,21 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery) {
   const travel = model.travel || {};
   const state = travel.state;
   const locations = Array.isArray(model.world?.locations) ? model.world.locations : [];
+  const locationName = locationLabeler(locations);
+  const currentLocation = locationName(state?.currentLocationId);
   const routes = Array.isArray(model.world?.routes) ? model.world.routes : [];
   const activeJourney = travel.activeJourney;
   const canQuote = capabilities?.actions?.travelQuote === true && !recovery && canStartTravelQuote(model);
   const canExecute = capabilities?.actions?.travelExecute === true;
   const canComplete = capabilities?.actions?.travelComplete === true;
   const destinationOptions = locations.filter((item) => item.publicLocationId !== state?.currentLocationId && item.availability !== "closed");
-  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title">${escapeHtml(title(state?.currentLocationId, "Location unavailable"))}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
-    <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(state?.currentLocationId || "Not assigned")}</dd></div><div><dt>World revision</dt><dd>${escapeHtml(model.world?.revision ?? 0)}</dd></div><div><dt>Arrival</dt><dd>${escapeHtml(state?.arrivalAt || "Not in transit")}</dd></div></dl>
-    ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(activeJourney.fromLocationId)} → ${escapeHtml(activeJourney.toLocationId)}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
-    <div class="player-world-travel-grid"><form data-world-form="travelQuote" class="player-world-travel-form"><label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Select an open location</option>${destinationOptions.map((item) => `<option value="${escapeHtml(item.publicLocationId)}">${escapeHtml(title(item.publicLocationId))} · ${escapeHtml(title(item.availability))}</option>`).join("")}</select></label><fieldset><legend>Eligible travel modes</legend>${["land", "sea", "air", "meridian"].map((mode) => `<label><input type="checkbox" name="allowedModes" value="${mode}" checked ${canQuote ? "" : "disabled"}><span>${escapeHtml(title(mode))}</span></label>`).join("")}</fieldset><button class="player-terminal-primary-button" type="submit" ${canQuote && destinationOptions.length ? "" : "disabled"}>Calculate authoritative quote</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>
-    <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery)}</div></div>
-    <details class="player-world-collection"><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(title(item.publicLocationId))}</strong><small>${escapeHtml(item.publicLocationId)}</small>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
-    <details class="player-world-collection"><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(title(item.publicRouteId))}</strong><small>${escapeHtml(item.publicRouteId)}</small>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
+  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title">${escapeHtml(currentLocation)}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
+    <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(currentLocation)}</dd></div><div><dt>Arrival</dt><dd>${travelTime(state?.arrivalAt, state?.status === "available" ? "Not in transit" : "Arrival time unavailable")}</dd></div></dl>
+    ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(locationName(activeJourney.fromLocationId))} → ${escapeHtml(locationName(activeJourney.toLocationId))}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
+    <div class="player-world-travel-grid"><form data-world-form="travelQuote" class="player-world-travel-form"><label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Select an open location</option>${destinationOptions.map((item) => `<option value="${escapeHtml(item.publicLocationId)}">${escapeHtml(locationName(item.publicLocationId))} · ${escapeHtml(title(item.availability))}</option>`).join("")}</select></label><fieldset><legend>Eligible travel modes</legend>${["land", "sea", "air", "meridian"].map((mode) => `<label><input type="checkbox" name="allowedModes" value="${mode}" checked ${canQuote ? "" : "disabled"}><span>${escapeHtml(title(mode))}</span></label>`).join("")}</fieldset><button class="player-terminal-primary-button" type="submit" ${canQuote && destinationOptions.length ? "" : "disabled"}>Calculate authoritative quote</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>
+    <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery, locationName)}</div></div>
+    <details class="player-world-collection"><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
+    <details class="player-world-collection"><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(referenceLabel(item.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable"))}</strong>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
   </section>`;
 }
 

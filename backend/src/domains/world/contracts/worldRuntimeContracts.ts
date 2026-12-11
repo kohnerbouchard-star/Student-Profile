@@ -33,6 +33,7 @@ export interface WorldDefinitionBundle {
 
 export interface WorldLocationState {
   readonly publicLocationId: string;
+  readonly name?: string;
   readonly availability: "normal" | "shortage" | "conflict" | "closed";
   readonly revision: number;
   readonly updatedAt: string;

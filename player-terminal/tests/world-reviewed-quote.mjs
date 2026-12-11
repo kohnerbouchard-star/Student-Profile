@@ -67,11 +67,35 @@ test("actual World installer creates, reviews and executes only the owned quote 
  const f=await fixture(t);f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);
  const q=f.flow.getState().quote, html=renderWorldPage(f.runtime,{quote:q,capabilities:f.capabilities});
  assert.match(html,/<small>AUTHORITATIVE QUOTE<\/small>/);
- assert.match(html,/Expires/);assert.match(html,/route revision 3/);assert.match(html,/Quoted cost/);assert.match(html,/0\.00/);
+ assert.match(html,/Expires/);assert.match(html,/Start → Finish/);assert.match(html,/Quoted cost/);assert.match(html,/0\.00/);
+ assert.doesNotMatch(html,/>[^<>]*(?:loc_|rte_|world revision|route revision)/iu);
  f.submit("travelExecute",{quoteId:"trq_"+"3".repeat(32)});await tick();assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,0);
  f.submit("travelExecute",{quoteId:q.publicQuoteId});await f.until(()=>f.calls.some(c=>c.endpointKey==="travelExecute"));
  assert.deepEqual(f.calls.find(c=>c.endpointKey==="travelExecute").payload,{quoteId:q.publicQuoteId});
  await f.until(()=>f.flow.getState().quote===null);
+});
+
+test("World travel labels exact names, readable public suffixes and localized recorded times", async () => {
+  const runtime = await model();
+  const current = "loc_start";
+  const destination = "loc_west_market_v2";
+  const arrivalAt = "2026-12-15T16:12:38.123456+09:00";
+  const named = "엘도란 연구관 & Market Hall";
+  runtime.world.locations = [{ publicLocationId: current, name: named, availability: "normal" }, { publicLocationId: destination, availability: "normal" }];
+  const reviewed = quote();
+  reviewed.toLocationId = destination;
+  reviewed.legs[0].toLocationId = destination;
+  assert.equal(reviewTravelQuote(reviewed, runtime).usable, true);
+  const preview = renderWorldPage(runtime, { quote: reviewed });
+  assert.match(preview, /엘도란 연구관 &amp; Market Hall → West Market/u);
+  assert.ok(preview.includes(`<time datetime="${reviewed.expiresAt}">`));
+  assert.match(preview, / UTC<\/time>/u);
+  assert.doesNotMatch(preview, />[^<>]*loc_west_market_v2/u);
+  runtime.travel.state = { ...runtime.travel.state, status: "in_transit", arrivalAt };
+  const arrived = renderWorldPage(runtime);
+  assert.ok(arrived.includes(`<time datetime="${arrivalAt}">`));
+  assert.doesNotMatch(arrived, />2026-12-15T16:12:38/u);
+  assert.match(renderWorldPage({ ...runtime, travel: { state: { ...runtime.travel.state, arrivalAt: "unknown" } } }), /Arrival time unavailable/u);
 });
 
 test("expiry and changed loaded routes require a new quote without execute",async t=>{

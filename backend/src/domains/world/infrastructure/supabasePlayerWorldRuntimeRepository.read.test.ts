@@ -9,7 +9,7 @@ const scopeFields = { gameId: GAME, gameSessionId: GAME, playerUuid: PLAYER };
 const expectedResidency = { ...scopeFields, currentCountryId: "eldoran", currencyCode: "ELD",
   eligibleCountryIds: ["eldoran", "", "eldoran", "meridian"], pendingCountryId: null, revision: 4, updatedAt: NOW };
 const expectedWorld = { gameId: GAME, definition: { packId: "pack", packVersion: "v1", definitionDigest: "digest" },
-  locationStates: [{ publicLocationId: "loc_home", availability: "normal", revision: 6, updatedAt: NOW }],
+  locationStates: [{ publicLocationId: "loc_home", name: "Home", availability: "normal", revision: 6, updatedAt: NOW }],
   routeStates: [{ publicRouteId: "route_road", status: "restricted", reason: "shortage", costMultiplierBasisPoints: 9000,
     durationMultiplierBasisPoints: 11000, revision: 9, updatedAt: NOW }], executedCommandKeys: [], revision: 5, updatedAt: NOW };
 
