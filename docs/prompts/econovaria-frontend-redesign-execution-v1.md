@@ -16,11 +16,12 @@ Do not replace the global roadmap, regenerate the redesign plan from scratch eac
 
 ## Begin and resume
 
-1. Read applicable `AGENTS.md`, `CONTRIBUTING.md`, the current global roadmap, the master’s current checkpoint, progress ledger and affected task cards. Read the current release handoff when release work is relevant.
+1. Read applicable `AGENTS.md`, `CONTRIBUTING.md`, the current global roadmap, the master’s current checkpoint, progress ledger affected task cards, the [UI text audit](../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) and this execution prompt. Read the current release handoff when release work is relevant.
 2. Inspect the working tree before changing branches. Fetch current main, inspect related branches/open PRs, and verify old findings against current source. Reuse the branch/PR that already owns a capability. Do not discard other work or create a replacement owner.
-3. On first adoption, execute FRD-000: register/link this redesign in Scope Intake and retain its stable FRD task IDs. The owner explicitly requested visual redesign and explicitly included Admin and Player. Existing rules to preserve the previous appearance do not prohibit this requested redesign; existing security, economic authority and release rules still apply.
-4. Reconcile the named existing paid Crafting identity, Admin loan-notification, freshness and other dependency owners. Keep the previously verified six December corrective scopes closed. Historical PR numbers and heads are observations to refresh, not permanent assignments.
-5. Continue valid active work, then select the next dependency-ready task. Name task IDs, owner branch/PR, dependencies and exact shared files being claimed. Advance Player and Admin in parallel after shared foundations when ownership does not overlap.
+3. Reconcile the current planning documents before implementation. Inspect [#1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132) and its registration branch. Use canonical main documents if it has merged. Otherwise incorporate the relevant master, execution and text-audit changes while preserving the current branch, 82 task IDs, dependencies, progress and evidence.
+4. On first adoption, execute FRD-000: register/link this redesign in Scope Intake and retain its stable FRD task IDs. The owner explicitly requested visual redesign and explicitly included Admin and Player. Existing rules to preserve the previous appearance do not prohibit this requested redesign; existing security, economic authority and release rules still apply.
+5. Reconcile the named existing paid Crafting identity, Admin loan-notification, freshness and other dependency owners. Keep the previously verified six December corrective scopes closed. Historical PR numbers and heads are observations to refresh, not permanent assignments.
+6. Continue valid active work, then select the next dependency-ready task. Name task IDs, owner branch/PR, dependencies and exact shared files being claimed. Advance Player and Admin in parallel after shared foundations when ownership does not overlap.
 
 ## Deliver the agreed experience
 
@@ -36,15 +37,23 @@ Reuse the existing publisher and real Story/Contracts/Campaign owners. Qualify r
 
 Record missing required contracts as explicit dependencies with the smallest owning backend task. Continue independent unblocked work while preserving the dependent feature’s incomplete status. Do not silently remove required scope, create deferred AI NPC systems or expand into unrelated game mechanics.
 
+## UI text acceptance
+
+Apply the [UI text audit](../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) to the existing Player and Admin route, component and release tasks. Confirm the current strings and actual rendered states before rewriting them. Use clear in-game consequences for Player and the current class, affected player and action for Admin. Keep the route's existing presentation owner and supported actions.
+
+Review navigation, headings, controls, hints, confirmations, validation, notifications, dialogs, chart units, accessible names and announcements, and loading, empty, unavailable, stale and failure states. Include sign-in, class selection, recovery, MFA, session expiry and first use. Distinguish pending, confirmed, rejected and unconfirmed writes. Recovery must match the real supported action and must not invite another charge or repeat an uncertain choice.
+
+Retain valid evidence for already implemented screens. Record specific remaining wording or evidence under the owning task. Verify exact rendered text and safe next actions in relevant browser, accessibility and responsive states before closure. Protected Player and Admin flows must verify the exact candidate before release.
+
 ## Verify and maintain continuity
 
 Implement in bounded, reviewable tranches. Split a large task into named children before work when necessary, preserving its parent and acceptance. Coordinate shared shell, token, render, state, overlay, API and migration files through one integration owner.
 
 Run meaningful focused checks during development and all applicable required repository gates on the final candidate. Use real browser/layout checks and visually inspect rendered screens with realistic difficult content. Keep functional, browser, visual, integration, staging and production evidence distinct. Source tests cannot substitute for a missing browser or hosted acceptance.
 
-Use only the current repository statuses: PLANNED, IN_PROGRESS, IMPLEMENTED_NOT_MERGED, BLOCKED, RE_AUDIT_REQUIRED and VERIFIED_COMPLETE. VERIFIED_COMPLETE requires merge into main, required passing checks and required visual/runtime evidence. Keep exact source/environment identity in the evidence record.
+Use only the current repository statuses: PLANNED, IN_PROGRESS, IMPLEMENTED_NOT_MERGED, BLOCKED, RE_AUDIT_REQUIRED and VERIFIED_COMPLETE. VERIFIED_COMPLETE requires merge into main, required passing checks and required visual/runtime evidence. Affected frontend tasks must also pass UI text acceptance. Keep exact source/environment identity in the evidence record.
 
-Update the master’s checkpoint, ledger, decision/dependency records and next exact task in the same changeset as work, and synchronize the global parent. Do this after each meaningful tranche and before handoff. Report separate Player, Admin and cross-role progress. Avoid conflicting independent task spreadsheets.
+Update the master’s checkpoint, ledger, decision/dependency records and next exact task in the same changeset as work, and synchronize the global parent. Do this after each meaningful tranche and before handoff. Record the audit revision, before-and-after text, covered states and residual copy work. Report separate Player, Admin and cross-role progress. Avoid conflicting independent task spreadsheets.
 
 If a task is blocked, state the specific dependency or enforced access/evidence constraint and continue eligible work. Do not ask for routine permission already supplied. Do not claim a missing, skipped, cancelled or unavailable check passed.
 

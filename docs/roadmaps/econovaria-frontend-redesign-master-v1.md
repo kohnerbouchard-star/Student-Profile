@@ -15,6 +15,8 @@ This is the single detailed execution reference for the Econovaria frontend rede
 
 The repository-wide authority remains `docs/roadmaps/econovaria-beta-completion-roadmap-v1.md`. Register this redesign there and link this master; do not replace that roadmap or reopen its already verified corrective work. This master owns detailed redesign scope and execution evidence. Use the [execution handoff](../prompts/econovaria-frontend-redesign-execution-v1.md) when resuming. Keep global parent status synchronized in the same changeset. Do not maintain a second independent task-status spreadsheet.
 
+The [UI text audit](econovaria-frontend-redesign-ui-text-audit-v1.md) is required acceptance for affected Player and Admin tasks. Use the source locations and proposed wording to guide review of the current code and the actual rendered states.
+
 Codex must read the current checkpoint and progress ledger at the beginning of every session, select actual unblocked work, and update them after each meaningful implementation tranche. Do not regenerate the plan from scratch or treat a previous chat summary as current completion evidence.
 
 The owner's request explicitly permits redesign of the existing visual systems. Preserve working capabilities, authority and supported public contracts while changing presentation. The request to draft this plan is not a claim that implementation has started or a new authorization to deploy future redesign commits.
@@ -36,6 +38,7 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 | Relevant existing owners | #1114 paid Crafting, #1118 pending loans, merged #1119 CI, #1120 release preflight, #1121 timed services, #1122 FX/workforce, #1123 worker outcomes, #1124 Campaign audiences, #1126 funded Marketplace disputes, #1128 routine-context lint, #1129 exact Player Banking balances, #1131 Task 9 test ownership. [Current exact refs](../operations/evidence/frontend-redesign/frd-000/adoption.md#messages-inventory-world-and-market-integration). |
 | Known evidence limit | Mounted Chromium, sampled native enlargement and local WebKit evidence remain distinct from classroom fleet acceptance. DEP-16/17/18/19 have local native and HTTP receipts. The full DEP-19 migration replay is still gated on the Docker API. FRD-021 publisher admission and refresh cadence, protected web sessions, hosted worker/fulfillment journeys and physical RFID remain open. |
 | Production | `release/production` remains `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. #1120 records the separately authorized frozen December application candidate and its publication hold. The redesign is outside that candidate. |
+| UI text acceptance source | Open draft [#1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132) at `da9220efaf7221ca34db11ad8a77ba7491a56339` supplies the [audit](econovaria-frontend-redesign-ui-text-audit-v1.md) and base acceptance. The active branch incorporates its planning requirements and retains the existing 82 task IDs, dependency graph and progress. [Reconciliation evidence](../operations/evidence/frontend-redesign/frd-000/adoption.md#ui-text-acceptance-reconciliation). |
 | Decisions awaiting implementation evidence | Production component adoption, actual classroom device/version policy, selected-asset history, transport admission and durable Chronicle |
 | Files currently claimed | FRD-012/020 use the existing Player terminal subscription, Market chart, scoped marketAsset read and read-only route fixture owners. FRD-013 uses the existing Admin Players and Loans smoke fixtures with the #1118 notice publication. DEP-20 traced the current funded Business receipt owner. Integration owns both roadmaps and evidence. |
 
@@ -1790,6 +1793,19 @@ Every card inherits the common completion, state, responsiveness, authority and 
 
 ## 11. Verification and release acceptance
 
+### UI text acceptance for existing tasks
+
+Apply the [UI text audit](econovaria-frontend-redesign-ui-text-audit-v1.md) before closing affected route, shared-component and release tasks. It covers all 16 Player routes, all 18 Admin routes and shared entry, recovery, MFA, class selection, first use, navigation, help, dialogs, notices and session transitions. Reconcile each finding against the current presentation owner and review applicable states that the source audit did not capture.
+
+- FRD-002 and FRD-016 map wording to route, role, state and source. Use familiar in-game actions for Player and clear class, affected player and consequences for Admin. Keep accurate economics terms, amounts, currencies and timing.
+- FRD-010, FRD-015 and FRD-312 cover supported controls and feedback, including pending, completed, rejected and unconfirmed writes, loaded-empty and unavailable reads, permission and setup differences, and last-loaded values. Recovery text must point to a supported safe action and must never encourage repeating an uncertain economic effect.
+- FRD-030–035 and FRD-306 verify Story briefing, choice, confirmed result and Chronicle wording together. The copy must match actual consequences, costs, rewards and revision permissions.
+- FRD-100–117 and FRD-200–219 apply the same review to all rendered headings, navigation, controls, hints, validation, confirmations, chart units, tooltips, notices, dialogs, accessible names and announcements, and relevant empty, unavailable and recovery states.
+- FRD-300, FRD-310–312 and FRD-315 verify the exact rendered wording with a mounted route and consequential workflow per role, responsive and enlarged text, keyboard, focus and accessible names. Retain valid existing evidence. Record confirmed gaps under the owning task and prevent unresolved high-risk wording from closing the applicable task.
+- FRD-401 verifies the reviewed wording in the exact protected candidate with a signed-in Player flow and a signed-in Admin flow. A misleading action, outcome, permission, charge or class scope is a release acceptance failure.
+
+Record the audit revision, current source and task, before-and-after wording, rendered states and test or visual evidence. Keep internal IDs, event bindings, contracts and safe diagnostic references intact as presentation changes.
+
 ### 11.1 Common completion rule
 
 For each route/component/workflow:
@@ -1798,7 +1814,7 @@ For each route/component/workflow:
 - Loading, empty, partial, stale, unavailable, denied, pending, rejected, uncertain and successful states are handled where applicable.
 - Realistic content and required controls fit the supported size/enlargement cases; keyboard, focus, scroll and resize behavior work.
 - Data updates preserve unrelated nodes and UI/command state. Context changes reject retired responses/subscriptions.
-- Authoritative outcomes are shown accurately; retries cannot invent or repeat economic effects.
+- Authoritative outcomes are shown accurately. Retries cannot invent or repeat economic effects. Affected frontend text passes the rendered checks above.
 - Cross-view and cross-role dependents reconcile correctly.
 - Human or agent visual review actually inspects rendered hierarchy, typography, art, spacing, alignment and density; reviewer identity and limitations are recorded. Do not call an agent review user approval.
 - Relevant regression and required repository gates pass on the exact candidate, and required staging/runtime evidence exists.
@@ -1811,7 +1827,7 @@ For each route/component/workflow:
 | Source/contract | Current code and actual public read/command/permission mapping |
 | Functional | Supported action, rejection and relevant recovery produce authoritative state |
 | Browser/layout | Actual rendered behavior at required sizes; focus, overlays, scrolling, resizing and node/state preservation |
-| Visual | Reviewed composition, hierarchy, art, density, spacing and alignment with recorded corrections |
+| Visual and wording | Reviewed composition, hierarchy, art, density, spacing, precise copy and accessibility labels with recorded corrections |
 | Integration | Real related Player/Admin views agree after the operation |
 | Staging | Exact candidate/source/artifact/configuration against the intended integrated environment |
 | Production | Actual deployed identity and approved observation, only after a real release |
@@ -1931,6 +1947,7 @@ Queue labels identify the saved audit execution list, not necessarily existing r
 | DEC-31 | 2026-12-11 | Keep the selected chart read and mounted publication in the Player Market owner. | The existing manifest and scoped detail GET are sufficient for selection and explicit refresh. Preserve the directory tick and review prices when replacing a bounded chart window. FRD-021 qualifies publisher admission and production cadence separately. |
 | DEC-32 | 2026-12-11 | Qualify Admin notification publication through existing route-owned drawers and a decision. | Scoped notice updates preserve actual roster selection and a loan review with no write until explicit confirmation. Keep the hosted notice and corresponding Player outcome in the existing #1118 and cross-role acceptance. |
 | DEC-33 | 2026-12-11 | Keep full-range Business receipt precision at the current funded receipt authority. | The local native proof preserved PostgreSQL number tokens with the existing scalar CSV representation and established a signed-margin rejection in the current projection. Qualify the hosted parser before adoption and preserve the default published receipt shapes. See DEP-20. |
+| DEC-34 | 2026-12-11 | Treat UI text as required acceptance on both existing tracks. | Integrate the #1132 audit from the reviewed registration head. Existing implementation and valid evidence stand. Review the actual current wording and keep remaining copy work with its route and state owner. |
 
 For later decisions record alternatives considered, evidence, affected task IDs and whether the decision changes required scope. Record genuine owner scope changes explicitly; do not convert a blocker into a silent deferral.
 
