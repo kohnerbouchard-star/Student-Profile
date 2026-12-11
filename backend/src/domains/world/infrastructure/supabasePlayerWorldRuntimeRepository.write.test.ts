@@ -3,7 +3,7 @@ import {
 } from "./supabasePlayerWorldRuntimeRepository.fixtures.ts";
 import {
   assignmentInput, COMPLETE_CALL, COMPLETE_INPUT, EXECUTE_CALL, EXECUTE_INPUT, EXPECTED_INSERT,
-  expectedJourney, expectedQuote, expectedResidency, quoteInput, quoteRow, RESIDENCY_CALL,
+  EXECUTION_JOURNEY, expectedJourney, expectedQuote, expectedResidency, quoteInput, quoteRow, RESIDENCY_CALL,
   RESIDENCY_INPUT, residencyRow, rpcJourneyRow,
 } from "./supabasePlayerWorldRuntimeRepository.writeFixtures.ts";
 
@@ -96,10 +96,10 @@ Deno.test("World repository quote validation retains currency-before-totals and 
   }
 });
 
-Deno.test("World repository execution uses exact atomic RPC and maps returned journey independently of input", async () => {
+Deno.test("World repository execution uses exact atomic RPC and returns a journey for the original quote", async () => {
   const rows = [rpcJourneyRow()], fixture = harness([step("execute_player_travel_v1", rows)]);
   const result = await fixture.repository.executeTravelAtomic(EXECUTE_INPUT);
-  equal(result, expectedJourney()); equal(fixture.calls, [EXECUTE_CALL]); frozen(result, rows); fixture.done();
+  equal(result, expectedExecution()); equal(fixture.calls, [EXECUTE_CALL]); frozen(result, rows); fixture.done();
 });
 
 Deno.test("World repository completion ignores RPC receipt shape then rereads scoped joined journey", async () => {
@@ -117,8 +117,6 @@ Deno.test("World repository residency request sends expected revision and maps a
 });
 
 const atomicCases = [
-  { target: "execute_player_travel_v1", label: "travel execution", call: EXECUTE_CALL,
-    invoke: (fixture: ReturnType<typeof harness>) => fixture.repository.executeTravelAtomic(EXECUTE_INPUT) },
   { target: "complete_player_travel_v1", label: "travel completion", call: COMPLETE_CALL,
     invoke: (fixture: ReturnType<typeof harness>) => fixture.repository.completeTravelAtomic(COMPLETE_INPUT) },
   { target: "request_player_residency_change_v1", label: "residency request", call: RESIDENCY_CALL,
@@ -167,25 +165,60 @@ const invalidJourneys: [string, unknown, string][] = [
 ];
 for (const [field, value, message] of invalidJourneys) Deno.test(`World repository RPC and joined journey reject ${field}`, async () => {
   const execution = harness([step("execute_player_travel_v1", [rpcJourneyRow({ [field]: value })])]);
-  await unavailable(() => execution.repository.executeTravelAtomic(EXECUTE_INPUT), message); execution.done();
+  await departureUnconfirmed(execution);
   const completion = harness([step("complete_player_travel_v1", [{}]), step("player_travel_journeys", journeyRow({ [field]: value }))]);
   await unavailable(() => completion.repository.completeTravelAtomic(COMPLETE_INPUT), message); completion.done();
 });
 
-Deno.test("World repository joined quote validates whitespace while RPC quote and journey IDs pass through unchanged", async () => {
+Deno.test("World repository completion rejects an invalid joined quote", async () => {
   const completion = harness([step("complete_player_travel_v1", [{}]), step("player_travel_journeys", journeyRow({ quote: { public_id: " " }, currency_code: "bad" }))]);
-  await unavailable(() => completion.repository.completeTravelAtomic(COMPLETE_INPUT), "quote id is invalid."); completion.done();
-  const execution = harness([step("execute_player_travel_v1", [rpcJourneyRow({ journey_id: null, quote_id: 42 })])]);
-  equal(await execution.repository.executeTravelAtomic(EXECUTE_INPUT), expectedJourney({ publicJourneyId: null, publicQuoteId: 42 })); execution.done();
+  await unavailable(() => completion.repository.completeTravelAtomic(COMPLETE_INPUT), "quote id is invalid.");
+  completion.done();
 });
 
-Deno.test("World repository journey coercion preserves completed/default status and noncanonical timestamps", async () => {
-  for (const status of ["completed", "unknown"]) {
-    const row = rpcJourneyRow({ status, total_cost_minor: null, total_duration_minutes: true, departed_at: 2026, arrival_at: "2027-01-01", completed_at: null });
-    const fixture = harness([step("execute_player_travel_v1", [row])]);
-    equal(await fixture.repository.executeTravelAtomic(EXECUTE_INPUT), expectedJourney({ status: status === "completed" ? "completed" : "in_transit",
-      totalCostMinor: 0, totalDurationMinutes: 1, departedAt: "2026", arrivalAt: "2027-01-01" })); fixture.done();
+function expectedExecution(overrides: Row = {}) {
+  return expectedJourney({ publicJourneyId: EXECUTION_JOURNEY, publicQuoteId: EXECUTE_INPUT.publicQuoteId, ...overrides });
+}
+
+async function departureUnconfirmed(fixture: ReturnType<typeof harness>) {
+  let error;
+  try {
+    await fixture.repository.executeTravelAtomic(EXECUTE_INPUT);
+  } catch (caught) {
+    error = caught as { code: string; message: string; retryable: boolean };
   }
+  equal([error?.code, error?.message, error?.retryable], [
+    "world_travel_departure_unconfirmed",
+    "We couldn’t confirm your departure. Check your trip before trying again.",
+    true,
+  ]);
+  equal(fixture.calls, [EXECUTE_CALL]);
+  fixture.done();
+}
+
+Deno.test("World execution withholds confirmation when the receipt is missing, unrelated or incomplete", async () => {
+  for (const result of [
+    null, [], [rpcJourneyRow(), rpcJourneyRow()], [rpcJourneyRow({ journey_id: null })],
+    [rpcJourneyRow({ quote_id: `trq_${"c".repeat(32)}` })], [rpcJourneyRow({ status: "unknown" })],
+  ]) await departureUnconfirmed(harness([step("execute_player_travel_v1", result)]));
+});
+
+Deno.test("World execution distinguishes a missing acknowledgement from a transactional rejection", async () => {
+  for (const code of ["", "08007", "PGRST000"]) {
+    const response = step("execute_player_travel_v1", null);
+    response.result.error = { code, message: "Private service detail" };
+    await departureUnconfirmed(harness([response]));
+  }
+  const fixture = harness([step("execute_player_travel_v1", [], "P0001")]);
+  await unavailable(() => fixture.repository.executeTravelAtomic(EXECUTE_INPUT), "travel execution failed: P0001.");
+  equal(fixture.calls, [EXECUTE_CALL]);
+  fixture.done();
+});
+
+Deno.test("World execution accepts the existing completed journey on replay", async () => {
+  const fixture = harness([step("execute_player_travel_v1", [rpcJourneyRow({ status: "completed", completed_at: NOW })])]);
+  equal(await fixture.repository.executeTravelAtomic(EXECUTE_INPUT), expectedExecution({ status: "completed", completedAt: NOW }));
+  fixture.done();
 });
 
 for (const [field, value, message] of [

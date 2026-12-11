@@ -72,11 +72,13 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   let pendingRouteIntent = null;
   let destroyed = false;
   let toast = null;
+  const initialGame = selectedGameContext(session, selectedGameId);
   const {
     overview, attendance, store, inventory, market, business, crafting, marketplace, banking, loans,
     players, contracts, worldManagement, newsEvents, messages, progression, settings, logs,
   } = createAppControllers({
-    transport, selectedGameId, staffId: session.user?.id, hasPermission, renderOverviewChange, updateOverviewShell, updateNotificationCount,
+    transport, selectedGameId, selectedClassName: initialGame.name, staffId: session.user?.id, hasPermission,
+    renderOverviewChange, updateOverviewShell, updateNotificationCount,
     renderControllerChange,
     notify: (notification) => toast?.push(notification),
   });
@@ -158,7 +160,6 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     }),
   });
 
-  const initialGame = selectedGameContext(session, selectedGameId);
   let notificationDrawer;
   let accountDrawer;
   let gameDrawer;

@@ -8,7 +8,7 @@ import "./supabasePlayerWorldRuntimeRepository.write.test.ts";
 
 declare const Deno: { test(name: string, run: () => void | Promise<void>): void };
 type Row = Record<string, any>;
-type Call = { table: string; filters: [string, unknown][]; upperBounds: [string, number][]; orders: [string, boolean][]; limit?: number; select?: string };
+type Call = { table: string; filters: [string, unknown][]; upperBounds: [string, number][]; orders: [string, boolean, boolean?][]; limit?: number; select?: string };
 const NOW = "2026-07-21T00:00:00.000Z";
 const GAME = "00000000-0000-4000-8000-000000000001";
 const OTHER_GAME = "00000000-0000-4000-8000-000000000002";
@@ -49,7 +49,15 @@ function clientFor(rows: Record<string, Row[]>, failure?: string) {
       const result = (single = false) => {
         let data = (rows[table] ?? []).filter(row => call.filters.every(([key, value]) => row[key] === value)
           && call.upperBounds.every(([key, value]) => Number(row[key]) <= value));
-        for (const [key, ascending] of [...call.orders].reverse()) data.sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (ascending ? 1 : -1));
+        for (const [key, ascending, nullsFirst = !ascending] of [...call.orders].reverse()) {
+          data.sort((a, b) => {
+            const left = a[key], right = b[key];
+            if (left == null || right == null) {
+              return left == null && right == null ? 0 : (left == null ? -1 : 1) * (nullsFirst ? 1 : -1);
+            }
+            return (left < right ? -1 : left > right ? 1 : 0) * (ascending ? 1 : -1);
+          });
+        }
         if (call.limit !== undefined) data = data.slice(0, call.limit);
         return { data: single ? data[0] ?? null : data, error: table === failure ? { code: "XX000", message: "fixture failure" } : null };
       };
@@ -58,7 +66,12 @@ function clientFor(rows: Record<string, Row[]>, failure?: string) {
         select(value: string) { call.select = value; return query; },
         eq(key: string, value: unknown) { call.filters.push([key, value]); return query; },
         lte(key: string, value: number) { call.upperBounds.push([key, value]); return query; },
-        order(key: string, options?: { ascending?: boolean }) { call.orders.push([key, options?.ascending !== false]); return query; },
+        order(key: string, options?: { ascending?: boolean; nullsFirst?: boolean }) {
+          const order: [string, boolean, boolean?] = [key, options?.ascending !== false];
+          if (options?.nullsFirst !== undefined) order.push(options.nullsFirst);
+          call.orders.push(order);
+          return query;
+        },
         limit(value: number) { call.limit = value; return query; },
         maybeSingle() { return Promise.resolve(result(true)); },
         then(onFulfilled: (value: unknown) => unknown, onRejected: (reason: unknown) => unknown) { return Promise.resolve(result()).then(onFulfilled, onRejected); },
@@ -90,7 +103,8 @@ Deno.test("REF032 actual read isolates two games sharing reference definitions w
   scoped(client.calls.slice(0, 7), GAME, PLAYER); scoped(client.calls.slice(7), OTHER_GAME, OTHER_PLAYER);
   equal(client.calls[4]?.orders, [["public_location_id", true]]);
   equal(client.calls[5]?.orders, [["public_route_id", true]]);
-  equal(client.calls[6]?.orders, [["created_at", true]]); equal(client.calls[6]?.limit, 1);
+  equal(client.calls[6]?.orders, [["completed_at", false, true], ["created_at", false], ["public_id", true]]);
+  equal(client.calls[6]?.limit, 1);
   for (const hidden of [GAME, OTHER_GAME, PLAYER, OTHER_PLAYER, "private-session", "shared-pack"]) equal(JSON.stringify([first, second]).includes(hidden), false);
   equal(JSON.stringify(rows), before);
 });
@@ -174,6 +188,72 @@ Deno.test("Player World retains the latest 50 scoped Campaign executions at the 
     expected.slice(5).concat([251, 252, 253, 254, 255]).map((sequence) => [sequence, historyRow(sequence).public_id]));
   equal(first.campaign?.history.at(-1)?.sequence, 250);
 });
+function campaignFixture(publicId: string, gameId: string, status: string, createdAt: string, completedAt: string | null) {
+  return {
+    id: `private-${publicId}`, public_id: publicId, game_session_id: gameId,
+    pack_id: "shared-pack", pack_version: "1", definition_id: publicId,
+    definition_digest: "a".repeat(64), status, current_phase: "arrival", revision: 1,
+    event_sequence: 1, outcome: status === "completed" ? "reconstruction" : null,
+    created_at: createdAt, updated_at: completedAt ?? createdAt, completed_at: completedAt,
+  };
+}
+
+Deno.test("Player World selects the current Campaign after rollover and only reads its class history", async () => {
+  const rows = fixture();
+  const prior = campaignFixture("cmp_prior", GAME, "completed", "2026-06-01T00:00:00Z", "2026-07-01T00:00:00Z");
+  const foreign = campaignFixture("cmp_other", OTHER_GAME, "active", "2026-07-23T00:00:00Z", null);
+  const successor = campaignFixture("cmp_successor", GAME, "active", "2026-07-05T00:00:00Z", null);
+  const newerCompleted = campaignFixture("cmp_newer_completed", GAME, "completed", "2026-07-20T00:00:00Z", NOW);
+  rows.campaign_instances = [prior, foreign];
+  rows.campaign_event_executions = [prior, foreign, successor, newerCompleted].map((campaign) => ({
+    game_session_id: campaign.game_session_id, campaign_instance_id: campaign.id,
+    public_id: `event_${campaign.public_id}`, event_key: `history.${campaign.public_id}`,
+    execution_key: `execution.${campaign.public_id}`, to_phase: "arrival", sequence: 1, occurred_at: NOW,
+  }));
+  rows.campaign_event_executions.push({ ...rows.campaign_event_executions[2]!,
+    game_session_id: OTHER_GAME, public_id: "wrong-game-successor" });
+  rows.campaign_effect_commands = [{ game_session_id: GAME, campaign_instance_id: prior.id,
+    idempotency_key: "old-target", status: "completed", payload: { targetLocationIds: ["loc_shared"] } }];
+  const client = clientFor(rows), service = serviceFor(client);
+  const before = await service.readContext(scope());
+  equal([before.campaign?.status, before.campaign?.history.map(({ publicEventId }) => publicEventId), before.campaign?.currentLocationAffected],
+    ["completed", ["event_cmp_prior"], true]);
+
+  rows.campaign_instances.push(newerCompleted, successor);
+  for (const status of ["active", "paused", "emergency_disabled"]) {
+    successor.status = status;
+    const start = client.calls.length;
+    const result = await service.readContext(scope());
+    equal([result.campaign?.status, result.campaign?.history.map(({ publicEventId }) => publicEventId), result.campaign?.currentLocationAffected],
+      [status, ["event_cmp_successor"], false]);
+    const calls = client.calls.slice(start);
+    equal(calls.map(({ table }) => table), [...initialTables, "campaign_event_executions", "campaign_effect_commands"]);
+    scoped(calls, GAME, PLAYER);
+    equal(calls.slice(-2).map(({ filters }) => filters), [
+      [["game_session_id", GAME], ["campaign_instance_id", successor.id]],
+      [["game_session_id", GAME], ["campaign_instance_id", successor.id]],
+    ]);
+  }
+  const other = await service.readContext(scope(OTHER_GAME, OTHER_PLAYER));
+  equal(other.campaign?.history.map(({ publicEventId }) => publicEventId), ["event_cmp_other"]);
+  equal(before.campaign?.history.map(({ publicEventId }) => publicEventId), ["event_cmp_prior"]);
+});
+
+Deno.test("Player World falls back to the latest completed Campaign with deterministic ties", async () => {
+  const rows = fixture();
+  const earlierFinish = campaignFixture("cmp_latest_create", GAME, "completed", "2026-07-18T00:00:00Z", "2026-07-19T00:00:00Z");
+  const earlierCreation = campaignFixture("cmp_0_earlier_create", GAME, "completed", "2026-07-16T00:00:00Z", NOW);
+  const tieZ = campaignFixture("cmp_z_tie", GAME, "completed", "2026-07-17T00:00:00Z", NOW);
+  const tieA = campaignFixture("cmp_a_tie", GAME, "completed", "2026-07-17T00:00:00Z", NOW);
+  rows.campaign_instances = [earlierFinish, earlierCreation, tieZ, tieA];
+  const client = clientFor(rows), repository = createSupabasePlayerWorldRuntimeRepository(client as never);
+  for (let pass = 0; pass < 2; pass++) {
+    equal((await repository.readSnapshot(scope())).campaign?.instance.status, "completed");
+    equal(client.calls.at(-2)?.filters, [["game_session_id", GAME], ["campaign_instance_id", tieA.id]]);
+    rows.campaign_instances.reverse();
+  }
+});
+
 for (const table of initialTables) Deno.test(`REF032 ${table} failure rejects partial World context`, async () => {
   const client = clientFor(fixture(), table); let error: any;
   try { await serviceFor(client).readContext(scope()); } catch (caught) { error = caught; }

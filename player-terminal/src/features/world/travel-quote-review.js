@@ -1,6 +1,12 @@
 // Conservative browser review only. The server owns expiry, prices and execution.
 const locationId = value => typeof value === "string" && /^loc_[a-z0-9_]+$/.test(value);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
+
+export function canStartTravelQuote(model) {
+  const travel = model?.travel;
+  return travel?.state?.status === "available" && locationId(travel.state.currentLocationId) && !travel.activeJourney;
+}
+
 export function reviewTravelQuote(quote, model, now = Date.now()) {
   let valid = false;
   const fail = message => ({ valid, usable: false, message: `${message} Get a new travel quote before confirming.` });
@@ -22,7 +28,7 @@ export function reviewTravelQuote(quote, model, now = Date.now()) {
   valid = true;
   if (quote.status !== "created") return fail("This quote is no longer available for confirmation.");
   if (expires <= now) return fail("This quote has expired according to this device's clock.");
-  if (model?.travel?.state?.status !== "available" || model.travel.state.currentLocationId !== quote.fromLocationId) return fail("Your loaded travel state no longer matches this quote.");
+  if (!canStartTravelQuote(model) || model.travel.state.currentLocationId !== quote.fromLocationId) return fail("Your current trip details no longer match this quote.");
   const locations = Array.isArray(model?.world?.locations) ? model.world.locations : [];
   const routes = Array.isArray(model?.world?.routes) ? model.world.routes : [];
   if ([quote.fromLocationId, ...quote.legs.map(leg => leg.toLocationId)].some(id => locations.filter(row => row?.publicLocationId === id).length !== 1 || locations.find(row => row?.publicLocationId === id)?.availability === "closed")) return fail("The quoted locations are unavailable in the loaded World view.");

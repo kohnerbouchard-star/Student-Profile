@@ -42,7 +42,8 @@ test("World read model retains input bounds and fallback row keys", () => {
   assert.equal(model.geography.locations.length, 1000);
   assert.equal(model.geography.locations[0].rowKey, "location-1");
   assert.equal(model.campaign.campaigns.length, 20);
-  assert.equal(model.campaign.current.rowKey, "campaign-1");
+  assert.equal(model.campaign.campaigns[0].rowKey, "campaign-1");
+  assert.equal(model.campaign.current, null);
 });
 
 test("World read model preserves Campaign recovery availability with legacy read compatibility", () => {

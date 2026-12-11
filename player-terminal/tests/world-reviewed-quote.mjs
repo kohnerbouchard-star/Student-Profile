@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { installWorldRuntimeFlow } from "../src/features/world/world-runtime-flow.js";
-import { getWorldRouteViewState } from "../src/features/world/world-route-view-state.js";
+import { getWorldRouteViewState, resetWorldRouteViewState, setWorldRouteViewState } from "../src/features/world/world-route-view-state.js";
 import { reviewTravelQuote } from "../src/features/world/travel-quote-review.js";
 import { renderWorldPage } from "../src/pages/world-page.js";
 import { renderPlayerRoute } from "../src/core/route-renderer.js";
@@ -51,7 +51,7 @@ async function fixture(t, { residency = false } = {}) {
   async function until(predicate) {for(let i=0;i<100;i++){if(predicate())return;await tick();}assert.fail("World installer did not settle");}
   return {
     flow,mount,config,runtime,calls,holds,readHolds,sessionRefreshHolds,submit,until,capabilities,
-    currentRouteHtml:()=>renderPlayerRoute({route:"world",data:state.data,ui:{},config}),
+    currentRouteHtml:(overrides = {})=>renderPlayerRoute({route:"world",data:{ ...state.data, ...overrides },ui:{},config}),
     setRoute(route){state={...state,route};subscriber?.(state);},
     setModel(worldRuntime, resourceState="ready"){state={...state,data:{...state.data,worldRuntime,resourceStatus:{worldRuntime:{state:resourceState}}}};subscriber?.(state);},
     changePlayer(){state={...state,data:{...state.data,session:{...state.data.session,playerId:"fixture-another"}}};subscriber?.(state);},
@@ -95,10 +95,10 @@ for (const outcome of ["committed","failed"]) test(`retired travel execute ${out
  if(outcome==="committed")resolve({journey:{publicJourneyId:"trj_"+"2".repeat(32),status:"in_transit"}});else reject(Object.assign(new Error("Response lost"),{code:"NETWORK_ERROR",status:0}));
  for(let i=0;i<8;i++)await tick();assert.equal(f.flow.getState().quote,null);assert.equal(f.calls.filter(c=>c.method==="GET").length,0);assert.equal(f.flow.getState().message,"");
  if(outcome==="committed"){
-   assert.match(f.mount.html,/Departure committed. Refresh World/);
+   assert.match(f.mount.html,/Departure confirmed. Check your trip/);
    f.submit("travelQuote",{toLocationId:"loc_finish"});await tick();assert.equal(f.calls.length,2);
    await f.flow.refresh();assert.equal(f.flow.getState().departureStatus,null);assert.equal(f.calls.filter(c=>c.method==="GET").length,1);
- } else {assert.match(f.mount.html,/Departure outcome unconfirmed/);assert.match(f.mount.html,/Recover departure result/);assert.doesNotMatch(f.mount.html,/disabled>Recover departure result/);}
+ } else {assert.match(f.mount.html,/We couldn’t confirm your departure/);assert.match(f.mount.html,/Recover departure result/);assert.doesNotMatch(f.mount.html,/disabled>Recover departure result/);}
  if(outcome==="failed"){
    // Canonical PlayerApi, not the display owner, retains the uncertain command key.
    const original=f.calls[1];assert.equal(f.flow.getState().departureStatus,"uncertain");
@@ -145,7 +145,7 @@ test("revoked execute capability preserves uncertainty without dispatch or false
  const f=await fixture(t);f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);const q=f.flow.getState().quote;
  f.holds.push(Promise.reject(Object.assign(new Error("timeout"),{code:"REQUEST_TIMEOUT",status:0})));f.submit("travelExecute",{quoteId:q.publicQuoteId});await f.until(()=>f.flow.getState().departureStatus==="uncertain");
  f.capabilities.actions.travelExecute=false;f.submit("travelExecute",{quoteId:q.publicQuoteId});await tick();
- assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,1);assert.equal(f.flow.getState().departureStatus,"uncertain");assert.match(f.mount.html,/Departure outcome unconfirmed/);assert.doesNotMatch(f.mount.html,/Departure submission is pending/);assert.match(f.mount.html,/disabled>Recover departure result/);
+ assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,1);assert.equal(f.flow.getState().departureStatus,"uncertain");assert.match(f.mount.html,/We couldn’t confirm your departure/);assert.doesNotMatch(f.mount.html,/We’re waiting to confirm your departure/);assert.match(f.mount.html,/disabled>Recover departure result/);
 });
 
 
@@ -154,8 +154,67 @@ test("a refresh begun before late commitment cannot clear the committed reconcil
  let finish;f.holds.push(new Promise(r=>{finish=r;}));f.submit("travelExecute",{quoteId:q.publicQuoteId});await f.until(()=>f.calls.length===2);
  f.setRoute("dashboard");f.setRoute("world");let releaseRead;f.readHolds.push(new Promise(r=>{releaseRead=r;}));const oldRefresh=f.flow.refresh();await f.until(()=>f.calls.some(c=>c.method==="GET"));
  finish({journey:{publicJourneyId:"trj_"+"2".repeat(32),status:"in_transit"}});await f.until(()=>f.flow.getState().departureStatus==="committed");releaseRead(f.runtime);await oldRefresh;
- assert.equal(f.flow.getState().departureStatus,"committed");assert.match(f.mount.html,/Departure committed. Refresh World/);
+ assert.equal(f.flow.getState().departureStatus,"committed");assert.match(f.mount.html,/Departure confirmed. Check your trip/);
  await f.flow.refresh();assert.equal(f.flow.getState().departureStatus,null);
+});
+
+test("a post-loss check requires a fresh active journey selected by the original quote", async t => {
+  const f = await fixture(t);
+  f.submit("travelQuote", { toLocationId: "loc_finish" });
+  await f.until(() => Boolean(f.flow.getState().quote));
+  const reviewed = f.flow.getState().quote;
+  const journey = {
+    ...reviewed, publicJourneyId: `trj_${"2".repeat(32)}`, status: "in_transit", departedAt: "2026-12-11T03:00:00Z", arrivalAt: "2026-12-11T03:12:00Z", completedAt: null,
+  };
+  const matched = { ...f.runtime, travel: {
+    state: { ...f.runtime.travel.state, status: "in_transit", activeJourneyId: journey.publicJourneyId }, activeJourney: journey,
+  } };
+  let resolveOlderRead;
+  f.readHolds.push(new Promise(resolve => { resolveOlderRead = resolve; }));
+  const olderRead = f.flow.refresh();
+  await f.until(() => f.calls.filter(({ method }) => method === "GET").length === 1);
+  f.holds.push(Promise.reject(Object.assign(new Error("Departure receipt unavailable"), { status: 503, code: "world_travel_departure_unconfirmed" })));
+  f.submit("travelExecute", { quoteId: reviewed.publicQuoteId });
+  await f.until(() => f.flow.getState().departureStatus === "uncertain");
+  assert.match(f.currentRouteHtml(), /Check your trip/);
+  const wrongPointer = { ...matched, travel: { ...matched.travel, state: { ...matched.travel.state, activeJourneyId: `trj_${"3".repeat(32)}` } } };
+  f.readHolds.push(Promise.resolve(wrongPointer));
+  const postLossRead = f.flow.refresh();
+  await tick();
+  assert.equal(f.calls.filter(({ method }) => method === "GET").length, 1);
+  resolveOlderRead(matched);
+  await Promise.all([olderRead, postLossRead]);
+  assert.equal(f.calls.filter(({ method }) => method === "GET").length, 2);
+  assert.equal(f.flow.getState().departureStatus, "uncertain");
+  assert.doesNotMatch(f.currentRouteHtml(), /Departure confirmed/);
+
+  f.readHolds.push(Promise.resolve(matched));
+  await f.flow.refresh();
+  assert.equal(f.flow.getState().departureStatus, null);
+  assert.equal(f.flow.getState().quote, null);
+  assert.match(f.currentRouteHtml(), /Departure confirmed. Your trip is in progress/);
+  assert.match(f.currentRouteHtml(), /name="toLocationId" required disabled/);
+  assert.doesNotMatch(f.currentRouteHtml({ session: { playerId: "other-player", gameSessionId: "other-class" } }), /Departure confirmed|ACTIVE JOURNEY/);
+  f.submit("travelQuote", { toLocationId: "loc_finish" });
+  await tick();
+  assert.deepEqual(f.calls.filter(({ method }) => method === "POST").map(({ endpointKey }) => endpointKey), ["travelQuote", "travelExecute"]);
+});
+
+test("installed World route drops retired departure messages, loading and freshness", () => {
+  const previousIdentity = JSON.stringify(["previous-class", "previous-player", null]);
+  const route = (resourceStatus) => renderPlayerRoute({ route: "world", data: {
+    session: { gameSessionId: "current-class", playerId: "current-player" }, resourceStatus,
+    capabilities: { routes: { world: true }, actions: {} },
+  }, ui: {}, config: {} });
+  try {
+    setWorldRouteViewState({ residencyIdentity: previousIdentity, state: "loading", updatedAt: 1, message: "Previous departure notice" });
+    assert.doesNotMatch(route({}), /Previous departure notice|Loading World|Stale · refresh advised/);
+    assert.match(route({ worldRuntime: { state: "loading" } }), /Loading World/);
+    setWorldRouteViewState({ residencyIdentity: previousIdentity, state: "unavailable", message: "Previous departure notice" });
+    assert.doesNotMatch(route({}), /Previous departure notice|World and travel could not be loaded/);
+  } finally {
+    resetWorldRouteViewState();
+  }
 });
 
 test("existing preview onboarding travel contract retains the authoritative quote landmark and usable confirmation",async()=>{

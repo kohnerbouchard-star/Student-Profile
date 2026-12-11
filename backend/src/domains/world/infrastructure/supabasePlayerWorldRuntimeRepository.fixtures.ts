@@ -99,7 +99,12 @@ export const INITIAL_CALLS = [
   readCall(INITIAL_TABLES[3]!, { single: true }),
   readCall(INITIAL_TABLES[4]!, { order: "public_location_id" }),
   readCall(INITIAL_TABLES[5]!, { order: "public_route_id" }),
-  readCall(INITIAL_TABLES[6]!, { order: "created_at", limit: 1, single: true }),
+  { target: INITIAL_TABLES[6]!, operations: [
+    ["select", "*"], ["eq", "game_session_id", GAME],
+    ["order", "completed_at", { ascending: false, nullsFirst: true }],
+    ["order", "created_at", { ascending: false }], ["order", "public_id", { ascending: true }],
+    ["limit", 1], ["maybeSingle"],
+  ] },
 ];
 export function snapshotRows(): Record<string, any> {
   return {
@@ -142,7 +147,7 @@ export function arrivalSteps(grants = CLASS_IDS.map((class_id) => ({ class_id, g
   }), step("arrival_class_grant_runtime", grants)];
 }
 export function campaignRow(overrides: Row = {}): Row {
-  return { id: "private_campaign", public_id: "cmp_public", pack_id: "pack", pack_version: "v1",
+  return { id: "private_campaign", public_id: "cmp_public", game_session_id: GAME, pack_id: "pack", pack_version: "v1",
     definition_id: "campaign", definition_digest: "digest", status: "paused", current_phase: "arrival",
     revision: "2", event_sequence: "3", outcome: "unexpected", scheduled_at: null, paused_at: NOW,
     disabled_at: undefined, completed_at: null, created_at: NOW, updated_at: NOW, ...overrides };

@@ -10,6 +10,43 @@ const CAMPAIGN_ID = `cmp_${"a".repeat(32)}`;
 const EFFECT_ID = `cec_${"b".repeat(32)}`;
 const ASSIGNMENT_ID = `acl_${"c".repeat(32)}`;
 
+Deno.test("Admin World loads the live Campaign before recent completed history in one class-scoped snapshot", async () => {
+  const calls: unknown[][] = [];
+  const live = { public_id: CAMPAIGN_ID, status: "paused", completed_at: null };
+  const completed = { public_id: `cmp_${"d".repeat(32)}`, status: "completed", completed_at: "2026-11-22T00:00:00Z" };
+  const query = {
+    eq(...args: unknown[]) { calls.push(["eq", ...args]); return query; },
+    order(...args: unknown[]) { calls.push(["order", ...args]); return query; },
+    limit(...args: unknown[]) { calls.push(["limit", ...args]); return query; },
+    then(resolve: (value: unknown) => unknown) {
+      return Promise.resolve({ error: null, data: [live, completed] }).then(resolve);
+    },
+  };
+  const suffix = "/world/campaign";
+  const result = await handleWorldRuntimeAdminOperation({
+    from(table: string) {
+      calls.push(["from", table]);
+      return { select: () => query };
+    },
+    rpc: () => { throw new Error("Expected a single read-only snapshot"); },
+  }, {
+    request: new Request(`https://example.test/admin-api/games/${GAME_ID}${suffix}`),
+    gameId: GAME_ID,
+    staffUserId: STAFF_ID,
+    suffix,
+  });
+  assertEquals(result.status, 200);
+  assertEquals(calls, [
+    ["from", "campaign_instances"], ["eq", "game_session_id", GAME_ID],
+    ["order", "completed_at", { ascending: false, nullsFirst: true }],
+    ["order", "created_at", { ascending: false }], ["order", "public_id", { ascending: true }],
+    ["limit", 10],
+  ]);
+  const data = (result.body as { data: { campaigns: unknown[]; scheduler: { paused: number } } }).data;
+  assertEquals(data.campaigns, [live, completed]);
+  assertEquals(data.scheduler.paused, 1);
+});
+
 Deno.test("Admin World manual trigger sends only reviewed effects and server scope", async () => {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const result = await handleWorldRuntimeAdminOperation(service(calls), {

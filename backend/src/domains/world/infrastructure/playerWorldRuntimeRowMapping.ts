@@ -19,6 +19,7 @@ import type {
 import { WorldRuntimeError } from "../contracts/worldRuntimeContracts.ts";
 import type {
   ArrivalAssignmentRow,
+  DatabaseResult,
   LocationRow,
   ResidencyRow,
   ResidencyRpcRow,
@@ -177,6 +178,29 @@ function mapStoredLeg(value: unknown): StoredTravelQuote["legs"][number] {
     durationMinutes: requirePositiveInteger(value.durationMinutes, "leg duration"),
     routeRevision: requireNonnegativeInteger(value.routeRevision, "leg revision"),
   });
+}
+
+export function readDepartureAcknowledgement(
+  result: DatabaseResult<TravelJourneyRpcRow[]>,
+  publicQuoteId: string,
+): PlayerTravelJourney {
+  const rows = Object.freeze(Array.isArray(result.data) ? result.data : []);
+  const [row] = rows;
+  if (!result.error && rows.length === 1 &&
+      typeof row?.journey_id === "string" && /^trj_[0-9a-f]{32}$/u.test(row.journey_id) &&
+      row.quote_id === publicQuoteId &&
+      (row.status === "in_transit" || row.status === "completed")) {
+    try {
+      return mapTravelJourney(row);
+    } catch (error) {
+      if (!(error instanceof WorldRuntimeError)) throw error;
+    }
+  }
+  throw new WorldRuntimeError(
+    "world_travel_departure_unconfirmed",
+    "We couldn’t confirm your departure. Check your trip before trying again.",
+    true,
+  );
 }
 
 export function mapTravelJourney(row: TravelJourneyRpcRow): PlayerTravelJourney {

@@ -256,7 +256,9 @@ function mapError(error: unknown): Response {
     return jsonError(status, error.code, error.message, error.retryable);
   }
   if (error instanceof WorldRuntimeError) {
-    const status = error.code === "world_game_scope_mismatch"
+    const status = error.code === "world_travel_departure_unconfirmed"
+      ? 503
+      : error.code === "world_game_scope_mismatch"
       ? 403
       : error.code.includes("not_found")
       ? 404

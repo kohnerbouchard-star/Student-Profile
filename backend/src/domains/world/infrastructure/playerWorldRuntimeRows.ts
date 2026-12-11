@@ -17,7 +17,7 @@ export interface QueryBuilder<T = unknown> extends PromiseLike<DatabaseResult<T[
   eq(column: string, value: unknown): QueryBuilder<T>;
   lte(column: string, value: number): QueryBuilder<T>;
   in(column: string, values: readonly unknown[]): QueryBuilder<T>;
-  order(column: string, options?: { ascending?: boolean }): QueryBuilder<T>;
+  order(column: string, options?: { ascending?: boolean; nullsFirst?: boolean }): QueryBuilder<T>;
   limit(count: number): QueryBuilder<T>;
   maybeSingle(): Promise<DatabaseResult<T>>;
   single(): Promise<DatabaseResult<T>>;
@@ -104,6 +104,7 @@ export interface RouteRow {
 }
 export interface CampaignRow {
   readonly id: string;
+  readonly game_session_id: string;
   readonly public_id: string;
   readonly pack_id: string;
   readonly pack_version: string;

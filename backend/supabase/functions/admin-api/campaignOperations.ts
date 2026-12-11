@@ -41,7 +41,10 @@ export async function readCampaign(
       "public_id,pack_id,pack_version,definition_id,definition_digest,status,current_phase,revision,event_sequence,outcome,scheduled_at,paused_at,disabled_at,completed_at,created_at,updated_at",
     )
     .eq("game_session_id", input.gameId)
-    .order("created_at", { ascending: true })
+    // The live instance is the only one with no completion time.
+    .order("completed_at", { ascending: false, nullsFirst: true })
+    .order("created_at", { ascending: false })
+    .order("public_id", { ascending: true })
     .limit(10);
   if (result.error) return databaseError(result.error);
   const campaigns = (result.data ?? []).map((row) => publicRecord(row));

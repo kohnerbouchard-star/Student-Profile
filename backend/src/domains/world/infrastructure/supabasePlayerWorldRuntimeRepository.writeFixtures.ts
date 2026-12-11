@@ -25,14 +25,16 @@ export function expectedQuote(overrides: Row = {}): Row {
       costMinor: 21, durationMinutes: 22, routeRevision: 23 }], status: "created", expiresAt: NOW, ...overrides };
 }
 export function rpcJourneyRow(overrides: Row = {}): Row {
-  const { public_id, quote, ...rest } = journeyRow();
-  return { ...rest, journey_id: public_id, quote_id: quote.public_id, ...overrides };
+  const { public_id: _id, quote: _quote, ...rest } = journeyRow();
+  return { ...rest, journey_id: EXECUTION_JOURNEY, quote_id: EXECUTION_QUOTE, status: "in_transit", ...overrides };
 }
-export const EXECUTE_INPUT = { scope: SCOPE, publicQuoteId: "trq_requested", idempotencyKey: "travel-key", occurredAt: NOW };
+export const EXECUTION_JOURNEY = `trj_${"a".repeat(32)}`;
+const EXECUTION_QUOTE = `trq_${"b".repeat(32)}`;
+export const EXECUTE_INPUT = { scope: SCOPE, publicQuoteId: EXECUTION_QUOTE, idempotencyKey: "travel-key", occurredAt: NOW };
 export const COMPLETE_INPUT = { scope: SCOPE, publicJourneyId: "trj_requested", occurredAt: NOW };
 export const RESIDENCY_INPUT = { scope: SCOPE, request: { countryId: "meridian", expectedRevision: 4 }, occurredAt: NOW };
 export const EXECUTE_CALL = { target: "execute_player_travel_v1", operations: [["rpc", {
-  p_game_session_id: GAME, p_player_id: PLAYER, p_quote_public_id: "trq_requested", p_idempotency_key: "travel-key",
+  p_game_session_id: GAME, p_player_id: PLAYER, p_quote_public_id: EXECUTION_QUOTE, p_idempotency_key: "travel-key",
   p_departed_at: NOW, p_request_metadata: { source: "player_world_runtime" },
 }]] };
 export const COMPLETE_CALL = { target: "complete_player_travel_v1", operations: [["rpc", {

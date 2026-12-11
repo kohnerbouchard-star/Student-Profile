@@ -72,7 +72,8 @@ function instrumentPlayerApi() {
     const method = String(endpoint?.method || "POST").toUpperCase();
     const idempotentWrite = IDEMPOTENT_WRITE_ENDPOINTS.has(endpointKey);
     const operationLabel = OPERATION_LABELS[endpointKey] || "the requested action";
-    const inlineRecovery = endpointKey === "contractSubmit" && Boolean(payload?.evidencePayload?.storyDecision);
+    const inlineRecovery = endpointKey === "travelExecute"
+      || (endpointKey === "contractSubmit" && Boolean(payload?.evidencePayload?.storyDecision));
     const startedAt = Date.now();
 
     for (const runtime of instrumentationRuntimes) {

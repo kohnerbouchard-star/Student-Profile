@@ -402,7 +402,8 @@ export function normalizeWorldManagementReadModel(batch) {
   const model = {
     runtime,
     campaign: Object.freeze({
-      current: campaigns[0] || null,
+      current: campaigns.find(({ status }) => ["active", "paused", "emergency_disabled"].includes(status))
+        || campaigns.find(({ status }) => status === "completed") || null,
       campaigns: Object.freeze(campaigns),
       scheduler,
       history: Object.freeze(history),

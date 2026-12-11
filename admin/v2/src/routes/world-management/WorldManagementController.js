@@ -42,6 +42,7 @@ function invalidMutation(code = "VALIDATION_FAILED") {
 export function createWorldManagementController({
   api = null,
   selectedGameId,
+  selectedClassName = "",
   hasPermission = () => false,
   onChange = () => {},
   notify = () => {},
@@ -189,16 +190,17 @@ export function createWorldManagementController({
     }
   }
 
-  function controlCampaign(action) {
+  function controlCampaign(action, target) {
     const campaign = state.data?.campaign?.current;
     const normalized = String(action || "").trim().toLowerCase();
     if (!campaign?.campaignId || !["pause", "resume", "emergency_disable"].includes(normalized)) {
       return Promise.resolve(invalidMutation());
     }
     if (
-      (normalized === "pause" && campaign.status !== "active")
+      target?.campaignId !== campaign.campaignId || target?.revision !== campaign.revision
+      || !["active", "paused"].includes(campaign.status)
+      || (normalized === "pause" && campaign.status !== "active")
       || (normalized === "resume" && campaign.status !== "paused")
-      || (normalized === "emergency_disable" && campaign.status === "emergency_disabled")
     ) {
       return Promise.resolve(invalidMutation("CONFLICT"));
     }
@@ -291,6 +293,7 @@ export function createWorldManagementController({
     currentView?.destroy?.();
     currentView = WorldManagementRoute({
       state,
+      selectedClassName,
       onRefresh: load,
       onCampaignAction: controlCampaign,
       onRecoverEffect: recoverEffect,

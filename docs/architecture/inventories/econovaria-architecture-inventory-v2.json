@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1766,
+    "sourceFiles": 1767,
     "edgeEntrypoints": 28,
     "handlerFiles": 62,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 69,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -2660,12 +2660,6 @@
         ]
       },
       {
-        "file": "player-terminal/src/core/route-renderer.js",
-        "markers": [
-          "fallbackworldmodel"
-        ]
-      },
-      {
         "file": "player-terminal/src/features/contracts/contract-interaction-v2.js",
         "markers": [
           "fallback"
@@ -2723,8 +2717,7 @@
       {
         "file": "player-terminal/src/features/world/world-runtime-flow.js",
         "markers": [
-          "fallback",
-          "fallbackworldmodel"
+          "fallback"
         ]
       },
       {

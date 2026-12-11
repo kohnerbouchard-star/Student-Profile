@@ -30,7 +30,7 @@ export interface DatabaseResult<T> {
 export interface QueryBuilder<T = Record<string, unknown>>
   extends PromiseLike<DatabaseResult<T[]>> {
   eq(column: string, value: unknown): QueryBuilder<T>;
-  order(column: string, options?: { ascending?: boolean }): QueryBuilder<T>;
+  order(column: string, options?: { ascending?: boolean; nullsFirst?: boolean }): QueryBuilder<T>;
   limit(count: number): QueryBuilder<T>;
   maybeSingle(): Promise<DatabaseResult<T>>;
 }

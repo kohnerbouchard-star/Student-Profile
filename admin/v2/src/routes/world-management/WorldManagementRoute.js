@@ -14,7 +14,7 @@ import { countrySection, currencySection, failedPanelNotice, summary, worldConfi
 import { arrivalsSection, campaignSection, effectsSection } from "./WorldCampaignPanels.js";
 import { geographySection, residencySection, travelSection } from "./WorldGeographyPanels.js";
 
-function resolvedContent(model, handlers, mutationsDisabled) {
+function resolvedContent(model, handlers, { mutationsDisabled, selectedClassName }) {
   let pendingAction = null;
   const confirm = AdminConfirmDialog({
     title: "Confirm World operation",
@@ -31,11 +31,13 @@ function resolvedContent(model, handlers, mutationsDisabled) {
   });
   confirm.element.classList.add("admin-world-confirm-dialog");
 
-  function onReviewedAction({ opener, title, message, detail, action }) {
+  function onReviewedAction({ opener, title, message, detail, action, confirmLabel = "Apply change", tone = "neutral" }) {
     pendingAction = action;
     confirm.setTitle(title);
     confirm.setMessage(message);
     confirm.setDetail(detail);
+    confirm.setConfirmLabel(confirmLabel);
+    confirm.setTone(tone);
     void confirm.open(opener).then(() => {
       pendingAction = null;
     });
@@ -61,7 +63,7 @@ function resolvedContent(model, handlers, mutationsDisabled) {
       worldConfiguration(model),
       countrySection(model),
       currencySection(model),
-      campaignSection(model, { mutationsDisabled, onReviewedAction }),
+      campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName }),
       effectsSection(model, { mutationsDisabled, onReviewedAction }),
       arrivalsSection(model, { mutationsDisabled, onReviewedAction }),
       geographySection(model, { mutationsDisabled, onReviewedAction }),
@@ -82,6 +84,7 @@ function resolvedContent(model, handlers, mutationsDisabled) {
 /** Renders source-owned World Management from the shared Admin V2 data-state contract. */
 export function WorldManagementRoute({
   state,
+  selectedClassName = "",
   onRefresh = async () => {},
   onCampaignAction = async () => ({ ok: false }),
   onRecoverEffect = async () => ({ ok: false }),
@@ -135,7 +138,7 @@ export function WorldManagementRoute({
         onRecoverEffect,
         onCorrectArrival,
         onToggleRoute,
-      }, mutationsDisabled);
+      }, { mutationsDisabled, selectedClassName });
       if (state.status === ADMIN_DATA_STATES.STALE) {
         route.append(AdminStaleState({
           message: state.error?.userMessage

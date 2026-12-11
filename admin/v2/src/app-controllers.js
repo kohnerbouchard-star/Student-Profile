@@ -39,7 +39,7 @@ import { createStoreController } from "./routes/store/StoreController.js";
 import { createWorldManagementController } from "./routes/world-management/WorldManagementController.js";
 
 export function createAppControllers({
-  transport, selectedGameId, staffId, hasPermission, renderOverviewChange, updateOverviewShell,
+  transport, selectedGameId, selectedClassName, staffId, hasPermission, renderOverviewChange, updateOverviewShell,
   updateNotificationCount, renderControllerChange, notify,
 }) {
   const api = createAdminApiClient({ fetchImpl: transport });
@@ -143,6 +143,7 @@ export function createAppControllers({
   });
   const worldManagement = createWorldManagementController({
     selectedGameId,
+    selectedClassName,
     hasPermission,
     onChange: () => renderControllerChange("world-management"),
     notify: notify,

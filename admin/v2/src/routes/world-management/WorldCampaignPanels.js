@@ -1,12 +1,16 @@
 import { AdminDataTable, AdminEmptyState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { WORLD_ARRIVAL_CLASS_IDS } from "./WorldManagementApi.js";
+import { safeText } from "./WorldReadValues.js";
 import { actionButton, displayNumber, displayTime, factGrid, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
-export function campaignSection(model, { mutationsDisabled, onReviewedAction }) {
+export function campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName }) {
   const campaign = model.campaign.current;
   const actions = [];
-  if (campaign) {
+  if (campaign && ["active", "paused"].includes(campaign.status)) {
+    const target = { campaignId: campaign.campaignId, revision: campaign.revision };
+    const scope = `${safeText(selectedClassName, 240) || "Selected class"} · ${titleCase(campaign.currentPhase)}`;
+    const pauseEffects = "New campaign checkpoints will stop. Effects already queued can still run.";
     if (campaign.status === "active") {
       actions.push(actionButton({
         label: "Pause",
@@ -16,10 +20,11 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
         onClick(event) {
           onReviewedAction({
             opener: event.currentTarget,
-            title: "Pause World campaign",
-            message: `Pause the campaign in ${titleCase(campaign.currentPhase)}?`,
-            detail: "This changes the authoritative campaign lifecycle and is revision-checked by the Admin API.",
-            action: () => onReviewedAction.handlers.onCampaignAction("pause"),
+            title: "Pause this class’s campaign?",
+            message: campaign.scheduledAt ? `${pauseEffects} The next checkpoint time will be cleared.` : pauseEffects,
+            detail: scope,
+            confirmLabel: "Pause campaign",
+            action: () => onReviewedAction.handlers.onCampaignAction("pause", target),
           });
         },
       }));
@@ -33,31 +38,34 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
         onClick(event) {
           onReviewedAction({
             opener: event.currentTarget,
-            title: "Resume World campaign",
-            message: `Resume the campaign from ${titleCase(campaign.currentPhase)}?`,
-            detail: "The authoritative scheduler can continue only if the campaign revision still matches.",
-            action: () => onReviewedAction.handlers.onCampaignAction("resume"),
+            title: "Resume this class’s campaign?",
+            message: campaign.scheduledAt
+              ? "The campaign will become active. The next checkpoint can run at its scheduled time."
+              : "The campaign will become active. Automatic scheduling still requires a checkpoint time.",
+            detail: scope,
+            confirmLabel: "Resume campaign",
+            action: () => onReviewedAction.handlers.onCampaignAction("resume", target),
           });
         },
       }));
     }
-    if (campaign.status !== "emergency_disabled") {
-      actions.push(actionButton({
-        label: "Emergency disable",
-        danger: true,
-        disabled: mutationsDisabled || !campaign.campaignId,
-        action: "campaign-emergency-disable",
-        onClick(event) {
-          onReviewedAction({
-            opener: event.currentTarget,
-            title: "Emergency disable campaign",
-            message: "Emergency disable the authoritative World campaign?",
-            detail: "This is a high-impact lifecycle control. It does not create News or Events and requires the current campaign revision.",
-            action: () => onReviewedAction.handlers.onCampaignAction("emergency_disable"),
-          });
-        },
-      }));
-    }
+    actions.push(actionButton({
+      label: "Emergency disable",
+      danger: true,
+      disabled: mutationsDisabled || !campaign.campaignId,
+      action: "campaign-emergency-disable",
+      onClick(event) {
+        onReviewedAction({
+          opener: event.currentTarget,
+          title: "Disable this class’s campaign?",
+          message: `${pauseEffects} Disabling removes the Resume option.`,
+          detail: scope,
+          confirmLabel: "Disable campaign",
+          tone: "danger",
+          action: () => onReviewedAction.handlers.onCampaignAction("emergency_disable", target),
+        });
+      },
+    }));
   }
 
   const historyTable = AdminDataTable({
@@ -101,12 +109,11 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
     title: campaign
       ? `${titleCase(campaign.currentPhase)} · ${titleCase(campaign.status)}`
       : "No campaign initialized",
-    description: "Only existing pause, resume, and emergency-disable controls are exposed. Manual event/news generation is intentionally excluded.",
     actions,
     children: [
       factGrid([
         ["Campaign revision", campaign ? displayNumber(campaign.revision) : "—"],
-        ["Scheduled", campaign ? displayTime(campaign.scheduledAt) : "—"],
+        ["Next checkpoint", campaign?.scheduledAt ? displayTime(campaign.scheduledAt) : "No time set"],
         ["Scheduler due", displayNumber(model.campaign.scheduler.due)],
         ["Active campaigns", displayNumber(model.campaign.scheduler.active)],
         ["Paused campaigns", displayNumber(model.campaign.scheduler.paused)],

@@ -1,4 +1,4 @@
-import { reviewTravelQuote } from "../features/world/travel-quote-review.js";
+import { canStartTravelQuote, reviewTravelQuote } from "../features/world/travel-quote-review.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
 
 function title(value, fallback = "Unavailable") {
@@ -51,14 +51,24 @@ function renderArrival(arrival, capabilities) {
   return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title">Choose how you begin</h2></div>${statusPill(`Version ${questionnaire.version}`, "neutral")}</header><p>Your answers use nonsensitive preferences and produce an explainable recommendation. No class permanently blocks economic activity.</p><form data-world-form="arrivalClass" ${enabled ? "" : 'aria-disabled="true"'}><div class="player-world-questionnaire">${questionnaire.questions.map((question, questionIndex) => `<fieldset><legend>${escapeHtml(question.prompt)}</legend>${question.options.map((option, optionIndex) => `<label><input type="radio" name="world-answer-${questionIndex}" value="${escapeHtml(option.optionId)}" data-question-id="${escapeHtml(question.questionId)}" ${optionIndex === 0 ? "required" : ""} ${enabled ? "" : "disabled"}><span>${escapeHtml(option.label)}</span></label>`).join("")}</fieldset>`).join("")}</div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>Review and confirm class</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form></section>`;
 }
 
+function departureGuidance(recovery) {
+  if (recovery.status === "committed") return "Departure confirmed. Check your trip for the latest status.";
+  if (recovery.status === "pending") return "We’re waiting to confirm your departure.";
+  return "We couldn’t confirm your departure. Check your trip before trying again."
+    + (recovery.canRetry ? " You can also recover the result of your original request." : " If you still can’t confirm it, ask your teacher for help.");
+}
+
 function renderQuote(quote, model, canExecute, recovery) {
   if (recovery) quote = recovery.quote;
+  if (!quote && model.travel?.state?.status === "in_transit") return emptyState("Trip in progress", "Finish this trip before requesting another quote.");
   if (!quote) return emptyState("No active quote", "Select a destination and eligible travel modes. Quotes expire and are revalidated at execution.");
   const review = reviewTravelQuote(quote, model);
   const details = review.valid ? `<dl class="player-world-facts"><div><dt>From</dt><dd>${escapeHtml(quote.fromLocationId)}</dd></div><div><dt>To</dt><dd>${escapeHtml(quote.toLocationId)}</dd></div><div><dt>Quoted cost</dt><dd>${escapeHtml(formatMinorCurrency(quote.totalCostMinor, quote.currencyCode))}</dd></div><div><dt>Duration</dt><dd>${escapeHtml(quote.totalDurationMinutes)} minutes</dd></div><div><dt>Expires</dt><dd>${escapeHtml(quote.expiresAt)}</dd></div><div><dt>World revision at quote</dt><dd>${escapeHtml(quote.routeStateRevision)}</dd></div></dl><ol>${quote.legs.map(leg => `<li>${escapeHtml(leg.fromLocationId)} → ${escapeHtml(leg.toLocationId)} · ${escapeHtml(title(leg.mode))} · ${escapeHtml(formatMinorCurrency(leg.costMinor, quote.currencyCode))} · ${escapeHtml(leg.durationMinutes)} minutes · route revision ${escapeHtml(leg.routeRevision)}</li>`).join("")}</ol>` : "";
-  const guidance = recovery ? recovery.status === "committed" ? "Departure committed. Refresh World to reconcile the authoritative journey before requesting another quote." : recovery.status === "pending" ? "Departure submission is pending. Do not start a replacement departure." : recovery.canRetry ? "Departure outcome unconfirmed. Recover the original departure using its existing request identity, even if the quote has since expired. Do not request a replacement quote." : "Departure outcome remains unconfirmed and automatic recovery is unavailable. Refresh World and seek administrator help before starting another departure." : review.message;
-  const enabled = canExecute && (recovery ? recovery.canRetry : review.usable);
-  return `<form data-world-form="travelExecute">${review.valid ? "<small>AUTHORITATIVE QUOTE</small>" : ""}<h3>${recovery ? "Recover departure" : "Review travel quote"}</h3>${details}<p role="status">${escapeHtml(guidance)}</p><input type="hidden" name="quoteId" value="${review.usable || recovery ? escapeHtml(quote.publicQuoteId) : ""}"><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${recovery ? "Recover departure result" : "Confirm travel"}</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>`;
+  const guidance = recovery ? departureGuidance(recovery) : review.message;
+  const enabled = canExecute && (recovery ? recovery.canRetry && !recovery.checking : review.usable);
+  const canCheck = recovery && recovery.status !== "pending";
+  const tripCheck = canCheck ? `<button id="worldDepartureCheck" class="player-terminal-secondary-button" type="button" data-world-action="departure-refresh"${recovery.checking ? ' aria-disabled="true"' : ""}>${recovery.checking ? "Checking your trip…" : "Check your trip"}</button>` : "";
+  return `<form data-world-form="travelExecute">${review.valid ? "<small>AUTHORITATIVE QUOTE</small>" : ""}<h3>${recovery ? "Check departure" : "Review travel quote"}</h3>${details}<p role="status">${escapeHtml(guidance)}</p><input type="hidden" name="quoteId" value="${review.usable || recovery ? escapeHtml(quote.publicQuoteId) : ""}">${tripCheck}<button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${recovery ? "Recover departure result" : "Confirm travel"}</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>`;
 }
 
 function renderLocationAndRoutes(model, quote, capabilities, recovery) {
@@ -67,13 +77,13 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery) {
   const locations = Array.isArray(model.world?.locations) ? model.world.locations : [];
   const routes = Array.isArray(model.world?.routes) ? model.world.routes : [];
   const activeJourney = travel.activeJourney;
-  const canQuote = capabilities?.actions?.travelQuote === true && !recovery;
+  const canQuote = capabilities?.actions?.travelQuote === true && !recovery && canStartTravelQuote(model);
   const canExecute = capabilities?.actions?.travelExecute === true;
   const canComplete = capabilities?.actions?.travelComplete === true;
   const destinationOptions = locations.filter((item) => item.publicLocationId !== state?.currentLocationId && item.availability !== "closed");
   return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title">${escapeHtml(title(state?.currentLocationId, "Location unavailable"))}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
     <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(state?.currentLocationId || "Not assigned")}</dd></div><div><dt>World revision</dt><dd>${escapeHtml(model.world?.revision ?? 0)}</dd></div><div><dt>Arrival</dt><dd>${escapeHtml(state?.arrivalAt || "Not in transit")}</dd></div></dl>
-    ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong>${escapeHtml(activeJourney.fromLocationId)} → ${escapeHtml(activeJourney.toLocationId)}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
+    ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(activeJourney.fromLocationId)} → ${escapeHtml(activeJourney.toLocationId)}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
     <div class="player-world-travel-grid"><form data-world-form="travelQuote" class="player-world-travel-form"><label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Select an open location</option>${destinationOptions.map((item) => `<option value="${escapeHtml(item.publicLocationId)}">${escapeHtml(title(item.publicLocationId))} · ${escapeHtml(title(item.availability))}</option>`).join("")}</select></label><fieldset><legend>Eligible travel modes</legend>${["land", "sea", "air", "meridian"].map((mode) => `<label><input type="checkbox" name="allowedModes" value="${mode}" checked ${canQuote ? "" : "disabled"}><span>${escapeHtml(title(mode))}</span></label>`).join("")}</fieldset><button class="player-terminal-primary-button" type="submit" ${canQuote && destinationOptions.length ? "" : "disabled"}>Calculate authoritative quote</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>
     <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery)}</div></div>
     <details class="player-world-collection"><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(title(item.publicLocationId))}</strong><small>${escapeHtml(item.publicLocationId)}</small>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
@@ -102,20 +112,24 @@ function renderCountryDirectory(countries) {
   return `<section class="player-world-panel" aria-labelledby="world-country-directory-title"><header><div><small>COUNTRY DIRECTORY</small><h2 id="world-country-directory-title">Available world data</h2></div>${statusPill(`${items.length} countries`, items.length ? "good" : "warn")}</header><div class="player-world-history" aria-label="Country directory">${items.length ? items.map((country) => `<article><small>${escapeHtml(country.currencyCode || "Currency unavailable")}</small><strong>${escapeHtml(country.name || title(country.id, "Unknown country"))}</strong><p>${escapeHtml(country.capital || "Capital unavailable")} · ${escapeHtml(country.condition || "No live economic snapshot")}</p></article>`).join("") : emptyState("No countries", "Country data has not been published for this game.")}</div></section>`;
 }
 
-function renderTravelUnavailable() {
-  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title">Travel runtime unavailable</h2></div>${statusPill("Not deployed", "warn")}</header>${emptyState("Travel is temporarily unavailable", "The staging game service has not deployed the World travel runtime. Country data remains available and no travel action can be submitted.")}</section>`;
+function renderTravelUnavailable(runtime, recovery) {
+  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title">
+    <header><h2 id="world-travel-title">Travel isn’t available</h2></header>
+    ${recovery ? `<div class="player-world-quote">${renderQuote(null, runtime, false, recovery)}</div>` : ""}
+  </section>`;
 }
 
 export function renderWorldPage(model, view = {}) {
   const state = view.state || "ready";
-  if (state === "loading" && !view.residencyRecovery) return `<section class="player-terminal-page player-world-page" aria-busy="true"><div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World runtime</strong><span></span><span></span><span></span></div></section>`;
-  if (state === "unavailable" && !view.residencyRecovery) return `<section class="player-terminal-page player-world-page"><div class="player-world-error" role="alert"><small>WORLD UNAVAILABLE</small><h1>World and travel could not be loaded</h1><p>${escapeHtml(view.message || "The World service did not return a usable response.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
+  const recovering = view.residencyRecovery || view.departureRecovery;
+  if (state === "loading" && !recovering) return `<section class="player-terminal-page player-world-page" aria-busy="true"><div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
+  if (state === "unavailable" && !recovering) return `<section class="player-terminal-page player-world-page"><div class="player-world-error" role="alert"><small>WORLD UNAVAILABLE</small><h1>World and travel could not be loaded</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
   const runtime = model || { runtimeAvailable: false, countries: [], campaign: null, arrival: {}, travel: {}, residency: null, world: null };
   const runtimeAvailable = runtime.runtimeAvailable !== false;
   const pageTitle = runtimeAvailable ? "Campaign, geography, and travel" : "Countries and world conditions";
   const pageDescription = runtimeAvailable
     ? "Review current conditions before making a committed movement or residency request."
-    : "Country data is available. Travel and residency actions remain disabled until the staging runtime is deployed.";
+    : runtime.countries?.length ? "You can still explore countries and their current conditions." : "Country details are unavailable.";
   const status = runtimeAvailable
     ? view.offline ? statusPill("Offline · cached view", "bad") : view.stale ? statusPill("Stale · refresh advised", "warn") : statusPill("Live runtime", "good")
     : statusPill("Country data only", "warn");
@@ -123,6 +137,6 @@ export function renderWorldPage(model, view = {}) {
   const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage);
   const body = runtimeAvailable
     ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery)}${residencyPanel}`
-    : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable()}${view.residencyRecovery ? residencyPanel : ""}`;
+    : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;
   return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div>${status}<button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
 }

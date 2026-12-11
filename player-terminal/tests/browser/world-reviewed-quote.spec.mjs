@@ -1,6 +1,127 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
-async function openWorldFixture(page) {
+async function openConnectedDepartureFixture(page, baseURL) {
+  const player = { playerIdentifier: "WORLD-PLAYER", displayName: "Travel fixture", currencyCode: "ELD", status: "active" };
+  const gameSession = { name: "Travel test class", status: "active" };
+  const expiresAt = "2099-08-28T03:00:00.000Z";
+  const csrfToken = "W".repeat(43);
+  const origin = "loc_start", destination = "loc_finish";
+  const quoteId = `trq_${"1".repeat(32)}`, journeyId = `trj_${"2".repeat(32)}`;
+  const quote = { publicQuoteId: quoteId, fromLocationId: origin, toLocationId: destination, currencyCode: "ELD",
+    totalCostMinor: 125, totalDurationMinutes: 12, routeStateRevision: 7, status: "created",
+    expiresAt: new Date(Date.now() + 120000).toISOString(),
+    legs: [{ publicRouteId: "rte_test", fromLocationId: origin, toLocationId: destination, mode: "land", costMinor: 125, durationMinutes: 12, routeRevision: 3 }],
+  };
+  const runtime = {
+    campaign: null, arrival: { required: false }, residency: null,
+    travel: { state: { status: "available", currentLocationId: origin, activeJourneyId: null, arrivalAt: null, revision: 1 }, activeJourney: null },
+    world: { revision: 7, locations: [{ publicLocationId: origin, availability: "normal" }, { publicLocationId: destination, availability: "normal" }], routes: [{ publicRouteId: "rte_test", status: "open", revision: 3 }] },
+  };
+  const active = (publicQuoteId) => ({ ...runtime, travel: {
+    state: { status: "in_transit", currentLocationId: origin, activeJourneyId: journeyId, arrivalAt: "2090-02-05T03:12:00Z", revision: 2 },
+    activeJourney: { publicJourneyId: journeyId, publicQuoteId, fromLocationId: origin, toLocationId: destination,
+      currencyCode: "ELD", totalCostMinor: 125, totalDurationMinutes: 12, status: "in_transit", departedAt: "2090-02-05T03:00:00Z", arrivalAt: "2090-02-05T03:12:00Z", completedAt: null },
+  } });
+  const state = { reads: 0, writes: [], result: () => ({ json: { ok: true, context: runtime } }),
+    missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId };
+  const paths = { dashboard: "/players/me/game/dashboard", countries: "/players/me/world/countries",
+    bootstrap: "/players/me", worldRuntime: "/players/me/world-runtime", travelQuote: "/players/me/travel/quotes", travelExecute: "/players/me/travel" };
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.context().addCookies([{ name: "econovaria_player_session", value: "v1.world-travel-fixture.http-only", url: baseURL, httpOnly: true, sameSite: "Strict" }]);
+  await page.addInitScript(session => sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session)), {
+    authenticated: true, player, gameSession, csrfToken, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt,
+  });
+  const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+  await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
+  await page.route("**/runtime-config.env.js", route => route.fulfill({ contentType: "application/javascript", body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
+    environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL, supabasePublishableKey: "sb_publishable_player_world_fixture",
+  })};` }));
+  await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.split("/proxy")[1];
+    const respond = json => route.fulfill({ json });
+    if (path === paths.bootstrap) return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [] });
+    if (path === "/players/me/capabilities") return respond({ ok: true, schemaVersion: 1, manifestVersion: "world-departure-fixture", service: "classroom-api", servingService: "player-api",
+      capabilities: { routes: { dashboard: true, world: true }, actions: { travelQuote: true, travelExecute: true } },
+      endpoints: Object.entries(paths).map(([key, pathTemplate]) => ({ key, operations: [{ method: key.startsWith("travel") ? "POST" : "GET", pathTemplate }] })),
+    });
+    if (path === paths.dashboard) return respond({ gameSession, me: player, public: {} });
+    if (path === paths.countries) return respond({ ok: true, items: [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
+    if (path === paths.worldRuntime && request.method() === "GET") {
+      state.reads++;
+      return route.fulfill(state.result()).catch(() => {});
+    }
+    if (request.method() === "POST") {
+      const headers = await request.allHeaders();
+      expect(headers["x-econovaria-csrf-token"]).toBe(csrfToken);
+      state.writes.push({ path, payload: request.postDataJSON(), idempotencyKey: headers["idempotency-key"] });
+      if (path === paths.travelQuote) return respond({ quote });
+      if (path === paths.travelExecute) return route.fulfill({ status: 503, json: { error: { code: "world_travel_departure_unconfirmed", retryable: true } } });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto("/?api=1#world");
+  return state;
+}
+
+test("installed World checks the original departure and confirms only the matching active trip", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const state = await openConnectedDepartureFixture(page, baseURL);
+  const destination = page.getByRole("combobox", { name: "Destination", exact: true });
+  const quote = page.locator('[data-world-form="travelExecute"]');
+  const active = page.locator(".player-world-journey");
+  const check = quote.getByRole("button", { name: "Check your trip", exact: true });
+  const status = page.locator(".player-world-page-status");
+  await expect(destination).toBeEnabled();
+  await destination.selectOption("loc_finish");
+  await page.getByRole("button", { name: "Calculate authoritative quote" }).press("Enter");
+  await quote.getByRole("button", { name: "Confirm travel" }).press("Enter");
+  await expect(check).toBeEnabled();
+  await expect(quote).toContainText("We couldn’t confirm your departure. Check your trip before trying again.");
+  await expect(page.getByText("Do not submit a different request", { exact: true })).toHaveCount(0);
+  await expect(quote.getByRole("button", { name: "Recover departure result" })).toBeEnabled();
+  await expect(destination).toBeDisabled();
+  await page.evaluate(() => { location.hash = "dashboard"; });
+  await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = "world"; });
+  await expect(check).toBeEnabled();
+  await expect(destination).toBeDisabled();
+
+  for (const [response, message] of [
+    [{ json: { ok: true, context: state.missing } }, "This check didn’t confirm your departure."],
+    [{ status: 403, json: { error: { code: "denied" } } }, "We couldn’t check your trip. Your departure is still unconfirmed."],
+    [{ json: { ok: true, context: state.mismatch } }, "This check didn’t confirm your departure."],
+  ]) {
+    state.result = () => response;
+    const before = state.reads;
+    await check.press("Enter");
+    await expect.poll(() => state.reads).toBeGreaterThan(before);
+    await expect(status).toHaveText(message);
+    await expect(check).toBeFocused();
+    await expect(destination).toBeDisabled();
+  }
+  await expect(active).toContainText("loc_start → loc_finish");
+  state.result = () => ({ json: { ok: true, context: state.matched } });
+  await check.press("Enter");
+  await expect(status).toHaveText("Departure confirmed. Your trip is in progress.");
+  await expect(check).toHaveCount(0);
+  const activeHeading = active.locator("#worldActiveJourneyHeading");
+  await expect(activeHeading).toBeFocused();
+  await expect(activeHeading).toContainText("loc_start → loc_finish");
+  await expect(active).toContainText("ELD 1.25");
+  await expect(destination).toBeDisabled();
+  await expect(page.getByText("Finish this trip before requesting another quote.")).toBeVisible();
+  await expect(page.getByText("Do not submit a different request", { exact: true })).toHaveCount(0);
+  await active.scrollIntoViewIfNeeded();
+  await expect(active).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("world-confirmed-departure.png"), animations: "disabled", scale: "css" });
+  expect(state.writes.map(({ path }) => path)).toEqual(["/players/me/travel/quotes", "/players/me/travel"]);
+  expect(state.writes[1].payload).toMatchObject({ quoteId: state.quoteId });
+  expect(state.writes[1].idempotencyKey).toBeTruthy();
+});
+
+async function openWorldFixture(page, baseURL) {
   // Isolated real installer/renderer fixture, not the complete application bootstrap.
   // Deliberately inert, static fixture: never sanitize or embed application HTML.
   // Keep the production stylesheet cascade, but omit every bootstrap script.
@@ -40,13 +161,13 @@ async function openWorldFixture(page) {
   <link rel="stylesheet" href="./css/player-terminal-world-v2.css" />
   <link rel="stylesheet" href="./css/business-phase12-touch-targets.css" />
 </head><body></body></html>`;
-  await page.route("http://127.0.0.1:4173/", route => route.fulfill({ contentType: "text/html", body: shell }));
+  await page.route(new URL("/", baseURL).href, route => route.fulfill({ contentType: "text/html", body: shell }));
   await page.goto("/");
   await expect(page.locator("script")).toHaveCount(0);
 }
 
-test("native World installer quote review and unchanged confirmation", async ({ page }) => {
-  await openWorldFixture(page);
+test("native World installer quote review and unchanged confirmation", async ({ page, baseURL }) => {
+  await openWorldFixture(page, baseURL);
   await page.evaluate(async () => {
     const { installWorldRuntimeFlow } = await import("/src/features/world/world-runtime-flow.js");
     const { renderWorldPage } = await import("/src/pages/world-page.js");
@@ -160,8 +281,8 @@ test("served World quote details and confirmation fit the travel panel", async (
   }
 });
 
-test("native World residency reconciles a lost write by read without resubmitting", async ({ page }) => {
-  await openWorldFixture(page);
+test("native World residency reconciles a lost write by read without resubmitting", async ({ page, baseURL }) => {
+  await openWorldFixture(page, baseURL);
   await page.evaluate(async () => {
     const { installWorldRuntimeFlow } = await import("/src/features/world/world-runtime-flow.js");
     const { renderPlayerRoute } = await import("/src/core/route-renderer.js");
@@ -228,7 +349,7 @@ test("native World residency reconciles a lost write by read without resubmittin
     expect(await calls()).toEqual([post]);
 
     await reconcile.click();
-    await expect(page.locator(".player-world-page-status")).toHaveText("World runtime refreshed.");
+    await expect(page.locator(".player-world-page-status")).toHaveText("World refreshed.");
     await expect(uncertainty).toBeVisible();
     await expect(revision).toHaveValue("3");
     await expect(submit).toBeDisabled();

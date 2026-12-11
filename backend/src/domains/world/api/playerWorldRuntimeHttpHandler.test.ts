@@ -1,5 +1,6 @@
 import type { PlayerRequestScope } from "../../players/index.ts";
 import { ArrivalClassError } from "../../arrival/index.ts";
+import { WorldRuntimeError } from "../contracts/worldRuntimeContracts.ts";
 import {
   handlePlayerWorldRuntimeRequest,
   type PlayerWorldRuntimeService,
@@ -85,6 +86,20 @@ Deno.test("Arrival errors retain their HTTP status, response, and privacy", asyn
   const body = await response.json();
   assertEquals(body, { error: { code: "world_runtime_unavailable", message: "World runtime is temporarily unavailable.", retryable: true } });
   assertEquals(JSON.stringify(body).includes(SCOPE.playerUuid), false);
+});
+
+Deno.test("travel execution reports an unconfirmed departure without exposing a database detail", async () => {
+  const message = "We couldn’t confirm your departure. Check your trip before trying again.";
+  const response = await request("POST", "/players/me/travel", { quoteId: QUOTE }, service({
+    executeTravel: async () => {
+      throw new WorldRuntimeError("world_travel_departure_unconfirmed", message, true);
+    },
+  }), { "idempotency-key": "travel-departure-intent" });
+  assertEquals(response.status, 503);
+  assertEquals(response.headers.get("cache-control"), "no-store, private");
+  assertEquals(await response.json(), {
+    error: { code: "world_travel_departure_unconfirmed", message, retryable: true },
+  });
 });
 
 Deno.test("travel quote, execution, completion, and residency use public IDs", async () => {

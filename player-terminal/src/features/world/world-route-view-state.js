@@ -16,6 +16,19 @@ const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
 // subscriptions or rendering side effects.
 let worldRouteView = DEFAULT_WORLD_ROUTE_VIEW;
 
+export function countryDirectoryWorldModel(data) {
+  const countries = Array.isArray(data?.countries) ? data.countries : [];
+  if (!countries.length) return null;
+  return {
+    runtimeAvailable: false, countries, campaign: null, arrival: { required: false },
+    travel: { state: null, activeJourney: null }, residency: null, world: null,
+  };
+}
+
+export function liveWorldModel(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...value, runtimeAvailable: true } : value;
+}
+
 export function getWorldRouteViewState() {
   return worldRouteView;
 }

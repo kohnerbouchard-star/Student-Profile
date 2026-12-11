@@ -16,8 +16,8 @@ test("World public module links and retains its sole route export", async () => 
 });
 
 test("World route preserves the reviewed function bodies", () => {
-  // Includes the unsupported Campaign recovery state and the World review
-  // wrapper added after extraction for compact layout.
+  // Includes the unsupported Campaign recovery state and the reviewed
+  // Campaign scope, action labels and emergency confirmation.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-world-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/world-management";
   const actual = {};
@@ -128,22 +128,36 @@ test("World partial availability remains visible alongside authoritative panels"
   assert.equal(h.tables.length, 9);
 });
 
-for (const [status, expected] of [["active", "campaign-pause"], ["paused", "campaign-resume"], ["emergency_disabled", null]]) {
+for (const [status, action] of [["active", "pause"], ["paused", "resume"], ["emergency_disabled", null], ["completed", null]]) {
   test(`World ${status} campaign exposes only its existing reviewed controls`, async () => {
     const model = worldModel();
     model.campaign.current.status = status;
+    if (status !== "active") model.campaign.current.scheduledAt = null;
     const calls = [];
-    const h = ready({ model, onCampaignAction: async (action) => { calls.push(action); return { ok: true }; } });
+    const h = ready({
+      model,
+      selectedClassName: "Northreach International Class · 한강",
+      onCampaignAction: async (...args) => { calls.push(args); return { ok: true }; },
+    });
     assert.equal(Boolean(h.button("campaign-pause")), status === "active");
     assert.equal(Boolean(h.button("campaign-resume")), status === "paused");
-    assert.equal(Boolean(h.button("campaign-emergency-disable")), status !== "emergency_disabled");
-    if (expected) {
-      const opener = h.button(expected);
+    assert.equal(Boolean(h.button("campaign-emergency-disable")), Boolean(action));
+    if (action) {
+      const opener = h.button(`campaign-${action}`);
       await opener.dispatch("click");
       assert.deepEqual(calls, []);
-      assert.strictEqual(h.reviews[0].opener, opener);
-      await h.reviews[0].accept();
-      assert.deepEqual(calls, [status === "active" ? "pause" : "resume"]);
+      const [review] = h.reviews;
+      const verb = action === "pause" ? "Pause" : "Resume";
+      assert.strictEqual(review.opener, opener);
+      assert.equal(review.title, `${verb} this class’s campaign?`);
+      assert.equal(review.confirmLabel, `${verb} campaign`);
+      assert.equal(review.tone, "neutral");
+      assert.equal(review.detail, "Northreach International Class · 한강 · Shortage");
+      assert.match(review.message, action === "pause"
+        ? /Effects already queued can still run.*next checkpoint time will be cleared/
+        : /Automatic scheduling still requires a checkpoint time/);
+      await review.accept();
+      assert.deepEqual(calls, [[action, { campaignId: model.campaign.current.campaignId, revision: 7 }]]);
     }
   });
 }
@@ -151,16 +165,25 @@ for (const [status, expected] of [["active", "campaign-pause"], ["paused", "camp
 test("World emergency disable and recovery preserve their review and callback identities", async () => {
   const calls = [];
   const h = ready({
-    onCampaignAction: async (action) => { calls.push(action); return { ok: true }; },
+    selectedClassName: "Verified Class · 한강",
+    onCampaignAction: async (...args) => { calls.push(args); return { ok: true }; },
     onRecoverEffect: async (effect) => { calls.push(effect); return { ok: true }; },
   });
   await h.button("campaign-emergency-disable").dispatch("click");
-  assert.equal(h.reviews[0].title, "Emergency disable campaign");
-  await h.reviews[0].accept();
+  const [review] = h.reviews;
+  assert.equal(review.title, "Disable this class’s campaign?");
+  assert.equal(review.confirmLabel, "Disable campaign");
+  assert.equal(review.tone, "danger");
+  assert.equal(review.detail, "Verified Class · 한강 · Shortage");
+  assert.equal(review.message, "New campaign checkpoints will stop. Effects already queued can still run. Disabling removes the Resume option.");
+  assert.deepEqual(calls, []);
+  await review.accept();
   await h.button("effect-recover").dispatch("click");
-  assert.equal(h.reviews[0].title, "Recover failed World effect");
-  await h.reviews[0].accept();
-  assert.equal(calls[0], "emergency_disable");
+  assert.equal(review.title, "Recover failed World effect");
+  assert.equal(review.confirmLabel, "Apply change");
+  assert.equal(review.tone, "neutral");
+  await review.accept();
+  assert.deepEqual(calls[0], ["emergency_disable", { campaignId: h.model.campaign.current.campaignId, revision: 7 }]);
   assert.strictEqual(calls[1], h.model.effects[0]);
 });
 

@@ -1,6 +1,6 @@
 import { PLAYER_NAV_GROUPS } from "../components/layout.js";
 import { residencyIdentity } from "../features/world/residency-recovery.js";
-import { getWorldRouteViewState } from "../features/world/world-route-view-state.js";
+import { countryDirectoryWorldModel, getWorldRouteViewState, liveWorldModel } from "../features/world/world-route-view-state.js";
 import { renderDashboardPage } from "../pages/dashboard-page.js";
 import { renderNewsPage } from "../pages/news-page.js";
 import { renderMarketPage } from "../pages/market-page.js";
@@ -28,41 +28,26 @@ export function renderBusinessWorkspacePage(data) {
   return renderPhase12BusinessPage(data);
 }
 
-function fallbackWorldModel(data) {
-  const countries = Array.isArray(data?.countries) ? data.countries : [];
-  if (!countries.length) return null;
-  return {
-    runtimeAvailable: false,
-    countries,
-    campaign: null,
-    arrival: { required: false },
-    travel: { state: null, activeJourney: null },
-    residency: null,
-    world: null,
-  };
-}
-
 function renderWorldRoutePage(data) {
   const view = getWorldRouteViewState();
-  const residencyRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
+  const scopeRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
   const resourceReady = data?.resourceStatus?.worldRuntime?.state === "ready";
-  const liveModel = resourceReady && data?.worldRuntime
-    ? { ...data.worldRuntime, runtimeAvailable: true }
-    : null;
-  const model = view.model || liveModel || fallbackWorldModel(data);
-  const unavailable = view.state === "unavailable" && !model;
+  const liveModel = resourceReady ? liveWorldModel(data?.worldRuntime) : null;
+  const model = (!scopeRetired && view.model) || liveModel || countryDirectoryWorldModel(data);
+  const unavailable = !scopeRetired && view.state === "unavailable" && !model;
   const loading = !model && (
-    view.state === "loading" || data?.resourceStatus?.worldRuntime?.state === "loading"
+    (!scopeRetired && view.state === "loading") || data?.resourceStatus?.worldRuntime?.state === "loading"
   );
   return renderWorldPage(model, {
     state: unavailable ? "unavailable" : loading ? "loading" : "ready",
-    message: view.message,
-    quote: view.quote,
-    residency: residencyRetired ? null : view.residency,
-    residencyRecovery: residencyRetired ? null : view.residencyRecovery,
-    residencyMessage: residencyRetired ? "" : view.residencyMessage,
+    message: scopeRetired ? "" : view.message,
+    quote: scopeRetired ? null : view.quote,
+    departureRecovery: scopeRetired ? null : view.departureRecovery,
+    residency: scopeRetired ? null : view.residency,
+    residencyRecovery: scopeRetired ? null : view.residencyRecovery,
+    residencyMessage: scopeRetired ? "" : view.residencyMessage,
     offline: globalThis.navigator?.onLine === false,
-    stale: Boolean(view.updatedAt && Date.now() - view.updatedAt > 60_000),
+    stale: !scopeRetired && Boolean(view.updatedAt && Date.now() - view.updatedAt > 60_000),
     capabilities: data?.capabilities || { routes: {}, actions: {} },
   });
 }

@@ -43,7 +43,7 @@ import {
   mapResidency,
   mapResidencyRpc,
   mapStoredTravelQuote,
-  mapTravelJourney,
+  readDepartureAcknowledgement,
   mapTravelJourneyRow,
   mapLocationDefinition,
   mapRouteDefinition,
@@ -127,9 +127,13 @@ export function createSupabasePlayerWorldRuntimeRepository(
           },
         },
       );
-      return mapTravelJourney(
-        requireFirst(result, "travel execution"),
-      );
+      const code = result.error?.code ?? "";
+      // A SQL error confirms rollback. A missing or disconnected acknowledgement
+      // can follow a committed departure and must retain the original write key.
+      if (result.error && /^[0-9A-Z]{5}$/u.test(code) && !code.startsWith("08")) {
+        assertNoError(result, "travel execution");
+      }
+      return readDepartureAcknowledgement(result, input.publicQuoteId);
     },
     completeTravelAtomic: async (input) => {
       const result = await client.rpc<TravelCompletionRpcRow>(
@@ -215,7 +219,10 @@ async function readSnapshot(
     client.from<CampaignRow>("campaign_instances")
       .select("*")
       .eq("game_session_id", scope.gameId)
-      .order("created_at", { ascending: true })
+      // Only the unique noncompleted instance can have a null completion time.
+      .order("completed_at", { ascending: false, nullsFirst: true })
+      .order("created_at", { ascending: false })
+      .order("public_id", { ascending: true })
       .limit(1)
       .maybeSingle(),
   ]);
@@ -244,8 +251,12 @@ async function readSnapshot(
       activeJourneyId: activeJourney?.publicJourneyId ?? null,
     })
     : null;
-  const campaign = campaignResult.data
-    ? await readCampaignContext(client, scope, campaignResult.data)
+  const campaignRow = campaignResult.data;
+  if (campaignRow && campaignRow.game_session_id !== scope.gameId) {
+    throw unavailable("Stored campaign scope is invalid.");
+  }
+  const campaign = campaignRow
+    ? await readCampaignContext(client, scope, campaignRow)
     : null;
 
   return Object.freeze({

@@ -77,6 +77,12 @@ for (const [field, value, message] of invalidCampaign) Deno.test(`World reposito
   equal(fixture.calls, [...INITIAL_CALLS, historyCall, effectsCall]); fixture.done();
 });
 
+Deno.test("World repository rejects a Campaign from a different class before reading its history", async () => {
+  const fixture = harness(snapshotSteps({ ...snapshotRows(), campaign_instances: campaignRow({ game_session_id: "foreign-game" }) }));
+  await unavailable(() => fixture.repository.readSnapshot(SCOPE), "Stored campaign scope is invalid.");
+  equal(fixture.calls, INITIAL_CALLS); fixture.done();
+});
+
 Deno.test("World repository rejects an invalid Campaign history upper bound before its scoped queries", async () => {
   const fixture = harness(snapshotSteps({ ...snapshotRows(), campaign_instances: campaignRow({ event_sequence: 0.1 }) }));
   await unavailable(() => fixture.repository.readSnapshot(SCOPE), "campaign event sequence is invalid.");

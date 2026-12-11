@@ -922,6 +922,101 @@ async function verifyCompactWorldEffectRecovery(browser, fixture, viewport) {
   }
 }
 
+async function verifyCompactCampaignReview(browser, fixture, viewport) {
+  const worldPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world`;
+  const current = `cmp_${"a".repeat(32)}`;
+  const completed = {
+    public_id: `cmp_${"b".repeat(32)}`, status: "completed", current_phase: "reconstruction",
+    revision: 31, scheduled_at: null, completed_at: "2026-09-28T12:00:00Z",
+  };
+  let live = null;
+  const writes = [];
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
+    hash: "world-management",
+    async configureContext(context) {
+      await context.route(`${fixture.origin}${worldPath}/campaign`, async (route) => {
+        assert.equal(route.request().method(), "GET");
+        await route.fulfill({
+          json: { data: { campaigns: [completed, live].filter(Boolean), scheduler: {
+            due: 0, active: Number(live?.status === "active"), paused: Number(live?.status === "paused"),
+            emergencyDisabled: Number(live?.status === "emergency_disabled"),
+          } } },
+        });
+      });
+      await context.route(`${fixture.origin}${worldPath}/campaign/control`, async (route) => {
+        const request = route.request(), headers = await request.allHeaders(), body = request.postDataJSON();
+        assert.equal(request.method(), "POST");
+        assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+        assert.equal(headers.authorization, undefined);
+        assert.match(headers["idempotency-key"], /^admin\.world\.campaign\.emergency_disable\.[0-9a-f-]{36}\.1$/u);
+        assert.equal(body.action, "emergency_disable");
+        assert.equal(body.campaignId, current);
+        assert.equal(body.expectedRevision, 7);
+        assert.equal(body.correctedPhase, null);
+        writes.push(body.action);
+        live = { ...live, status: "emergency_disabled", revision: 8, scheduled_at: null };
+        await route.fulfill({ json: { data: { operation: "campaign control", outcome: {
+          campaign_id: current, revision: 8, status: "emergency_disabled",
+        } } } });
+      });
+    },
+  });
+  const { page } = runtime;
+  try {
+    const section = page.locator("#world-campaign");
+    const refresh = page.locator('.admin-page-frame__actions [data-world-action="refresh"]');
+    const emergency = section.getByRole("button", { name: "Emergency disable", exact: true });
+    await section.getByRole("heading", { name: "Reconstruction · Completed", exact: true }).waitFor();
+    assert.equal(await section.getByRole("button").count(), 0);
+
+    live = { public_id: current, status: "paused", current_phase: "shortage", revision: 6, scheduled_at: null };
+    await refresh.click();
+    await section.getByRole("heading", { name: "Shortage · Paused", exact: true }).waitFor();
+    await section.getByRole("button", { name: "Resume", exact: true }).press("Enter");
+    const resume = page.getByRole("alertdialog", { name: "Resume this class’s campaign?", exact: true });
+    await resume.getByText(/Automatic scheduling still requires a checkpoint time/).waitFor();
+    await page.keyboard.press("Escape");
+    await resume.waitFor({ state: "hidden" });
+    assert.deepEqual(writes, []);
+
+    live = { ...live, status: "active", revision: 7, scheduled_at: "2099-08-07T08:00:00Z" };
+    await refresh.click();
+    await section.getByRole("heading", { name: "Shortage · Active", exact: true }).waitFor();
+    await emergency.scrollIntoViewIfNeeded();
+    await emergency.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Disable this class’s campaign?", exact: true });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    const apply = dialog.getByRole("button", { name: "Disable campaign", exact: true });
+    await dialog.getByText(`${ADMIN_V2_FIXTURE_LONG_GAME_NAME} · Shortage`, { exact: true }).waitFor();
+    await dialog.getByText("New campaign checkpoints will stop. Effects already queued can still run. Disabling removes the Resume option.", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Cancel");
+    assert.equal(await cancel.evaluate((control) => control === document.activeElement), true);
+    const screenshot = await capture(page, screenshotName("campaign-emergency-review", viewport));
+    await page.keyboard.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await emergency.evaluate((control) => control === document.activeElement), true);
+    assert.deepEqual(writes, []);
+
+    await emergency.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Cancel");
+    await cancel.press("Tab");
+    assert.equal(await apply.evaluate((control) => control === document.activeElement), true);
+    await apply.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    await section.getByRole("heading", { name: /Shortage · Emergency Disabled/i }).waitFor();
+    assert.equal(await section.getByRole("button").count(), 0);
+    await section.getByText("No time set", { exact: true }).waitFor();
+    assert.deepEqual(writes, ["emergency_disable"]);
+    await assertNoDocumentHorizontalOverflow(page, "Campaign emergency review");
+    await assertNoRawBackendDetails(page, "Campaign emergency review");
+    await assertNoRuntimeErrors(runtime, "Campaign emergency review");
+    return screenshot;
+  } finally {
+    await runtime.close();
+  }
+}
+
 function adminDataRequests(fixture, runId) {
   return fixture.requestsFor(runId).filter((request) =>
     request.pathname === "/games"
@@ -1550,6 +1645,9 @@ try {
     for (const viewport of [{ width: 320, height: 568 }, SHORT_DESKTOP_VIEWPORT]) {
       await verifyCompactWorldEffectRecovery(browser, fixture, viewport);
       checks.push({ scenario: "world-effect-recovery-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
+      const screenshot = await verifyCompactCampaignReview(browser, fixture, viewport);
+      evidence.push(path.relative(REPOSITORY_ROOT, screenshot));
+      checks.push({ scenario: "campaign-emergency-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
     }
   }
 

@@ -502,10 +502,49 @@ test("World controller keeps last good state stale and blocks stale mutations", 
   assert.equal(stale.status, ADMIN_DATA_STATES.STALE);
   assert.equal(stale.data.runtime.revision, 19);
 
-  const mutation = await controller.controlCampaign("pause");
+  const mutation = await controller.controlCampaign("pause", { campaignId: CAMPAIGN_ID, revision: 7 });
   assert.equal(mutation.ok, false);
   assert.equal(mutation.error.code, "CONFLICT");
   assert.equal(fixture.calls.campaign, 0);
+  controller.destroy();
+});
+
+test("World routes Campaign review only to the exact current instance and revision", async () => {
+  const base = populatedWorldBatch();
+  const live = base.panels.campaign.value.data.campaigns[0];
+  const completed = {
+    ...live, public_id: `cmp_${"e".repeat(32)}`, status: "completed", current_phase: "reconstruction",
+    revision: 26, scheduled_at: null, completed_at: "2026-08-06T08:00:00Z",
+  };
+  let campaigns = [completed, live];
+  const fixture = controllerApi(async () => ({
+    ...base, panels: { ...base.panels, campaign: fulfilled({ campaigns }) },
+  }));
+  const submitted = [];
+  fixture.api.controlCampaign = async (request) => { submitted.push(request); return { data: { operation: "campaign" } }; };
+  const controller = createWorldManagementController({
+    api: fixture.api, selectedGameId: GAME_ID, hasPermission: () => true,
+    setTimeoutImpl: () => 1, clearTimeoutImpl() {},
+  });
+  const current = () => controller.getState().data.campaign.current;
+  const review = { campaignId: CAMPAIGN_ID, revision: 7 };
+  await controller.load();
+  assert.equal(current().campaignId, CAMPAIGN_ID, "The completed predecessor cannot hide its successor");
+  assert.equal((await controller.controlCampaign("emergency_disable")).ok, false);
+  assert.equal((await controller.controlCampaign("emergency_disable", { campaignId: completed.public_id, revision: 26 })).ok, false);
+  campaigns = [{ ...live, revision: 8 }, completed];
+  await controller.load();
+  assert.equal((await controller.controlCampaign("emergency_disable", review)).ok, false);
+  assert.equal(submitted.length, 0);
+  assert.equal((await controller.controlCampaign("emergency_disable", { ...review, revision: 8 })).ok, true);
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].campaignId, CAMPAIGN_ID);
+  assert.equal(submitted[0].expectedRevision, 8);
+  campaigns = [completed];
+  await controller.load();
+  assert.equal(current().status, "completed");
+  assert.equal((await controller.controlCampaign("emergency_disable", { campaignId: completed.public_id, revision: 26 })).ok, false);
+  assert.equal(submitted.length, 1);
   controller.destroy();
 });
 

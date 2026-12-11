@@ -56,6 +56,8 @@ export function createWorldRouteHarness() {
       setTitle(value) { this.title = value; },
       setMessage(value) { this.message = value; },
       setDetail(value) { this.detail = value; },
+      setConfirmLabel(value) { this.confirmLabel = value; },
+      setTone(value) { this.tone = value; },
       open(opener) {
         this.opened = true;
         this.opens += 1;
