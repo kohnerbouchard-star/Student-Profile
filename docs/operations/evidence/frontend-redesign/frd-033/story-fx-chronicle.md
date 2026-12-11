@@ -44,4 +44,4 @@ Mounted browsers used synthetic API responses. Focused Player capability and Adm
 
 ## Next scoped work
 
-Reconcile the route receipt CASCADE with the registered World command table and exact class-deletion graph. The existing worker and SQL fail closed because the added edge changes the 462-edge fingerprint. Independently reproduce the captured pre-route graph, calculate the exact 463-edge fingerprint, and account for the scoped receipts in the existing approval review. Keep the existing registry and direct deletion order. [Route receipt FK](../../../../../backend/supabase/migrations/20261211024433_read_story_route_chronicle_v1.sql#L27) · [Purge graph calculation](../../../../../backend/supabase/migrations/20260920081600_phase15_reassert_current_purge_contract_v1.sql#L61)
+The route receipt CASCADE changed the prior 462-edge class-deletion fingerprint. The following tranche accounted for the scoped receipts in the existing approval review and aligned the exact 463-edge graph in SQL and the worker. The existing registry and direct deletion order were preserved. [Class deletion evidence](story-route-purge-qualification.md)
