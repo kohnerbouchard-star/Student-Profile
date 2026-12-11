@@ -845,9 +845,206 @@ async function verifyPostedStoryCash(browser, fixture) {
   return results;
 }
 
+const ROUTE_EFFECT = {
+  receiptId: `wrc_${"1".repeat(32)}`, routeId: "rte_estuary_harbor", fromLocationId: "loc_estuary", toLocationId: "loc_harbor",
+  fromLocationName: "North Estuary Cooperative Freight Terminal", toLocationName: "한울공화국 국제화물 공동항구",
+  appliedStatus: "restricted", reason: "meridian_disruption", costMultiplierBasisPoints: 12345, durationMultiplierBasisPoints: 15001,
+  appliedAt: "2026-08-07T05:01:02.000006Z", effectState: "current",
+};
+const OLDER_ROUTE_EFFECT = {
+  ...ROUTE_EFFECT, receiptId: `wrc_${"2".repeat(32)}`, routeId: "rte_city_harbor", fromLocationId: "loc_city",
+  fromLocationName: "City Market", toLocationName: null, appliedStatus: "open", reason: "recovery",
+  appliedAt: "2026-08-07T05:01:02.000005Z", effectState: "unknown",
+};
+const routeEffectsPage = (routes, nextCursor = null) => envelope({ ok: true, routes, nextCursor });
+const routeEffectsFor = (deliveries, delivery) => deliveries.getByRole("heading", { name: delivery.title, exact: true })
+  .locator("..").getByRole("region", { name: "Class route effects", exact: true });
+
+async function verifyStoryRouteEffects(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const reads = [];
+    let firstPageReads = 0;
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([ACKNOWLEDGED_DELIVERY, OUTSTANDING_DELIVERY]));
+        if (scope.section === "cash") return json(route, 200, envelope({ ok: true, cash: [], nextCursor: null }));
+        if (scope.section !== "routes") return json(route, 200, chroniclePage([CHOICE]));
+        reads.push(scope);
+        if (scope.delivery === OUTSTANDING_DELIVERY.deliveryId) return json(route, 200, routeEffectsPage([]));
+        assert.equal(scope.delivery, ACKNOWLEDGED_DELIVERY.deliveryId);
+        if (scope.cursor) {
+          assert.equal(scope.cursor, "older-routes");
+          return json(route, 200, routeEffectsPage([OLDER_ROUTE_EFFECT]));
+        }
+        firstPageReads += 1;
+        if ([1, 3].includes(firstPageReads)) return json(route, 503, failed());
+        const effectState = firstPageReads === 2 ? "current" : "superseded";
+        return json(route, 200, routeEffectsPage([{ ...ROUTE_EFFECT, effectState }], "older-routes"));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history: choices } = await openStoryHistory(run);
+      await choices.getByRole("button", { name: "Show history", exact: true }).press("Enter");
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      const posted = deliveries.getByRole("heading", { name: ACKNOWLEDGED_DELIVERY.title, exact: true }).locator("..")
+        .getByRole("region", { name: "Posted cash activity", exact: true });
+      await posted.getByRole("button", { name: "Show posted cash activity", exact: true }).press("Enter");
+      const noCash = posted.getByText("No posted cash activity was recorded for this delivery.", { exact: true });
+      await noCash.waitFor();
+      assert.equal(reads.length, 0);
+
+      const routes = routeEffectsFor(deliveries, ACKNOWLEDGED_DELIVERY);
+      await routes.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
+      await routes.getByRole("alert").getByText(/Class route effects could not load/).waitFor();
+      assert.equal(await routes.getByText("No class route effects were recorded for this delivery.", { exact: true }).count(), 0);
+      await routes.getByRole("button", { name: "Retry route effects", exact: true }).press("Enter");
+      const heading = routes.getByRole("heading", { name: `${ROUTE_EFFECT.fromLocationName} to ${ROUTE_EFFECT.toLocationName}`, exact: true });
+      const entry = heading.locator("..");
+      const current = entry.getByText("Still in effect at last check", { exact: true });
+      await current.waitFor();
+      await assertVisibleFocus(heading);
+      const recorded = entry.getByText("Recorded as restricted · Meridian disruption", { exact: true });
+      await recorded.waitFor();
+      await entry.getByText("Applied travel cost 123.45% of normal", { exact: true }).waitFor();
+      await entry.getByText("Applied travel time 150.01% of normal", { exact: true }).waitFor();
+      const time = entry.locator("time");
+      assert.equal(await time.getAttribute("datetime"), ROUTE_EFFECT.appliedAt);
+      assert.equal(await time.innerText(), "2026-08-07 05:01:02.000006 UTC");
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      await shot(page, `story-route-current-${viewport.width}x${viewport.height}`);
+
+      await routes.getByRole("button", { name: "Load older route effects", exact: true }).press("Enter");
+      const older = routes.getByRole("heading", { name: "City Market to unknown destination", exact: true });
+      await older.locator("..").getByText("Current state unavailable", { exact: true }).waitFor();
+      await assertVisibleFocus(older);
+      assert.equal(await routes.getByRole("listitem").count(), 2);
+
+      const refresh = routes.getByRole("button", { name: "Refresh route effects", exact: true });
+      await refresh.press("Enter");
+      await routes.getByRole("alert").getByText(/Status reflects the last successful check/).waitFor();
+      await current.waitFor();
+      const retry = routes.getByRole("button", { name: "Retry route refresh", exact: true });
+      await assertVisibleFocus(retry);
+      await retry.press("Enter");
+      const superseded = entry.getByText("Superseded at last check", { exact: true });
+      await superseded.waitFor();
+      await assertVisibleFocus(refresh);
+      await recorded.waitFor();
+      assert.equal(await current.count(), 0);
+      assert.equal(await routes.getByRole("listitem").count(), 1);
+      assert.equal(await routes.getByRole("alert").innerText(), "");
+      assert.doesNotMatch(await routes.innerText(), /\b(?:wrc|ndl|rte|loc)_|expires|your route/iu);
+      await entry.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await shot(page, `story-route-superseded-${viewport.width}x${viewport.height}`);
+
+      await routes.getByRole("button", { name: "Hide class route effects", exact: true }).press("Enter");
+      await routes.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
+      await superseded.waitFor();
+      const other = routeEffectsFor(deliveries, OUTSTANDING_DELIVERY);
+      await other.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
+      await other.getByText("No class route effects were recorded for this delivery.", { exact: true }).waitFor();
+      await noCash.waitFor();
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      await choices.getByRole("heading", { name: CHOICE.presentation.sceneTitle }).waitFor();
+      assert.deepEqual(reads.map(({ delivery, cursor }) => [delivery, cursor]), [
+        [ACKNOWLEDGED_DELIVERY.deliveryId, null], [ACKNOWLEDGED_DELIVERY.deliveryId, null],
+        [ACKNOWLEDGED_DELIVERY.deliveryId, "older-routes"], [ACKNOWLEDGED_DELIVERY.deliveryId, null],
+        [ACKNOWLEDGED_DELIVERY.deliveryId, null], [ACKNOWLEDGED_DELIVERY.deliveryId, null], [OUTSTANDING_DELIVERY.deliveryId, null],
+      ]);
+      assert.ok(reads.every(({ gameId, playerRef, filter }) => gameId === GAME && playerRef === CHRONICLE_PLAYER && filter === undefined));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, routeReads: reads.length, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("story-routes-scoped-paging-verified-status-refresh-and-retry");
+  return results;
+}
+
+async function verifyStoryRouteEffectRetirement(browser, fixture) {
+  let hold;
+  const reads = [];
+  const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
+    twoClasses: true,
+    async chronicle(route, scope) {
+      assert.equal(scope.cursor, null);
+      const original = scope.gameId === GAME && scope.playerRef === CHRONICLE_PLAYER;
+      const delivery = original ? ACKNOWLEDGED_DELIVERY : OUTSTANDING_DELIVERY;
+      if (scope.section === "deliveries") return json(route, 200, deliveryPage([delivery]));
+      assert.equal(scope.section, "routes");
+      assert.equal(scope.delivery, delivery.deliveryId);
+      reads.push([scope.gameId, scope.playerRef, scope.delivery]);
+      if (!original) return json(route, 200, routeEffectsPage([]));
+      const gate = hold;
+      gate.started.resolve();
+      await gate.release.promise;
+      try {
+        await json(route, 200, routeEffectsPage([ROUTE_EFFECT]));
+      } catch (error) {
+        if (!/closed|cancel|interception/i.test(error.message)) throw error;
+      } finally {
+        gate.retired.resolve();
+      }
+    },
+  });
+  try {
+    const { page } = run;
+    await state(page, "ready");
+    const openRoutes = async (index, delivery) => {
+      const { drawer } = await openStoryHistory(run, index);
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history" });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      const routes = routeEffectsFor(deliveries, delivery);
+      await routes.getByRole("button", { name: "Show class route effects", exact: true }).press("Enter");
+      return { drawer, routes };
+    };
+    for (const nextScope of ["player", "class"]) {
+      hold = { started: Promise.withResolvers(), release: Promise.withResolvers(), retired: Promise.withResolvers() };
+      const old = await openRoutes(0, ACKNOWLEDGED_DELIVERY);
+      await hold.started.promise;
+      await old.routes.getByText("Loading class route effects…", { exact: true }).waitFor();
+      const cancelled = page.waitForEvent("requestfailed", (request) => request.url().includes("section=routes"));
+      if (nextScope === "player") {
+        await page.keyboard.press("Escape");
+        await old.drawer.waitFor({ state: "hidden" });
+      } else {
+        await page.goto(`${fixture.origin}/admin/v2.html?game=${SECOND_GAME}#players`);
+        await state(page, "ready");
+      }
+      assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
+      const current = await openRoutes(nextScope === "player" ? 1 : 0, OUTSTANDING_DELIVERY);
+      await current.routes.getByText("No class route effects were recorded for this delivery.", { exact: true }).waitFor();
+      hold.release.resolve();
+      await hold.retired.promise;
+      assert.equal(await current.routes.getByRole("listitem").count(), 0);
+      await page.keyboard.press("Escape");
+      await current.drawer.waitFor({ state: "hidden" });
+    }
+    assert.deepEqual(reads, [
+      [GAME, CHRONICLE_PLAYER, ACKNOWLEDGED_DELIVERY.deliveryId],
+      [GAME, CHRONICLE_SECOND_PLAYER, OUTSTANDING_DELIVERY.deliveryId],
+      [GAME, CHRONICLE_PLAYER, ACKNOWLEDGED_DELIVERY.deliveryId],
+      [SECOND_GAME, CHRONICLE_OTHER_CLASS, OUTSTANDING_DELIVERY.deliveryId],
+    ]);
+    assert.ok(run.calls.every(({ method }) => method === "GET"));
+  } finally {
+    hold?.release.resolve();
+    await run.context.close();
+  }
+  checks.push("story-routes-retire-held-reads-on-player-and-class-change");
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -859,9 +1056,11 @@ try {
   storyDeliveries = await verifyStoryDeliveryHistory(browser, fixture);
   await verifyStoryDeliveryFilterRetirement(browser, fixture);
   postedStoryCash = await verifyPostedStoryCash(browser, fixture);
+  storyRouteEffects = await verifyStoryRouteEffects(browser, fixture);
+  await verifyStoryRouteEffectRetirement(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

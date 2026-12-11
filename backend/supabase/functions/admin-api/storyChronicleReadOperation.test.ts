@@ -13,6 +13,7 @@ const STAFF = "10000000-0000-4000-8000-000000000003";
 const TIME = "2026-12-10T02:03:04.100007Z";
 const DELIVERY = `ndl_${"a".repeat(32)}`;
 const RECEIPT = `schc_${"c".repeat(32)}`;
+const ROUTE_RECEIPT = `wrc_${"c".repeat(32)}`;
 
 function admin(gameId = GAME, permissions: AdminPermission[] = ["players.manage", "contracts.manage"]) {
   return createAdminRequestApplicationContext({
@@ -26,6 +27,13 @@ function fixture(player: string | null = PLAYER) {
   const service = {
     rpc(name: string, parameters: Record<string, unknown>) {
       calls.push([name, parameters]);
+      if (name === "read_story_route_chronicle_v1") return Promise.resolve({ data: [{
+        receipt_id: ROUTE_RECEIPT, public_route_id: "rte_harbour", from_location_id: "loc_bridge",
+        to_location_id: "loc_bay", from_location_name: "Long Bridge", to_location_name: "South Bay",
+        applied_status: "closed", reason: "shortage", cost_multiplier_basis_points: 10000,
+        duration_multiplier_basis_points: 11503, applied_at: TIME, effect_state: "superseded",
+        internal_player: PLAYER, original_command: `story_route:${STAFF}:0`,
+      }], error: null });
       if (name === "read_story_cash_chronicle_v1") return Promise.resolve({ data: [{
         receipt_id: RECEIPT, posted_at: TIME, signed_amount: "-99999999999999.9999", currency_code: "MRD",
         internal_player: PLAYER, balance_after: "123.0000",
@@ -110,6 +118,35 @@ Deno.test("Staff Story history stops unauthorized class, role, target or method 
   equal(calls, []);
   equal((await handleStaffStoryChronicle(request, service, admin(), GAME, ref)).status, 404);
   equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }]]);
+});
+
+Deno.test("Staff route detail requires both permissions and the resolved roster target", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=routes&delivery=${DELIVERY}`);
+  const request = new Request(url);
+  const { calls, service } = fixture();
+  equal((await handleStaffStoryChronicle(request, service, admin(OTHER_GAME), GAME, ref)).status, 403);
+  equal((await handleStaffStoryChronicle(request, service, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal(calls, []);
+  const foreign = fixture(null);
+  equal((await handleStaffStoryChronicle(request, foreign.service, admin(), GAME, ref)).status, 404);
+  equal(foreign.calls.map(([name]) => name), ["resolve_story_chronicle_player_v1"]);
+
+  const response = await handleGameRead(request, { service }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  match(response?.headers.get("cache-control") ?? "", /no-store/);
+  equal(await response?.json(), { data: { ok: true, routes: [{
+    receiptId: ROUTE_RECEIPT, routeId: "rte_harbour", fromLocationId: "loc_bridge", toLocationId: "loc_bay",
+    fromLocationName: "Long Bridge", toLocationName: "South Bay", appliedStatus: "closed", reason: "shortage",
+    costMultiplierBasisPoints: 10000, durationMultiplierBasisPoints: 11503, appliedAt: TIME, effectState: "superseded",
+  }], nextCursor: null } });
+  equal(calls, [
+    ["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }],
+    ["read_story_route_chronicle_v1", { p_game_session_id: GAME, p_player_id: PLAYER, p_delivery_ref: DELIVERY,
+      p_limit: 13, p_before_applied_at: null, p_before_receipt_ref: null }],
+  ]);
 });
 
 Deno.test("Staff delivery selection applies the same class and permissions before reading outstanding acknowledgements", async () => {

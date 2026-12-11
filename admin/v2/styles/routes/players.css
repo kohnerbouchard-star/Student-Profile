@@ -206,7 +206,7 @@
   scroll-margin-block-start: var(--admin-space-4);
 }
 
-.admin-player-chronicle__cash {
+.admin-player-chronicle__delivery-detail {
   display: grid;
   min-inline-size: 0;
   gap: var(--admin-space-2);

@@ -113,16 +113,17 @@ function isStoryDeliveryRef(value) {
 }
 
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
+  const deliveryDetail = section === "cash" || section === "routes";
   if (!readStoryHistoryRef(playerRef) || (cursor != null && !isStoryHistoryCursor(cursor))
-    || !["choices", "deliveries", "cash"].includes(section)
-    || (section === "cash" ? !isStoryDeliveryRef(delivery) : delivery != null)
+    || (!deliveryDetail && section !== "choices" && section !== "deliveries")
+    || (deliveryDetail ? !isStoryDeliveryRef(delivery) : delivery != null)
     || (filter !== "all" && (section !== "deliveries" || filter !== "required"))) {
     throw new AdminTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
   }
   const query = new URLSearchParams({ limit: "12" });
   if (section !== "choices") query.set("section", section);
   if (filter === "required") query.set("filter", filter);
-  if (section === "cash") query.set("delivery", delivery);
+  if (deliveryDetail) query.set("delivery", delivery);
   if (cursor != null) query.set("cursor", cursor);
   return `${playersCollectionPath(gameId)}/${playerRef}/story-chronicle?${query}`;
 }

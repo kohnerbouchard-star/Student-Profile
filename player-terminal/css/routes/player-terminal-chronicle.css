@@ -87,38 +87,59 @@
   margin: 0;
 }
 
-.player-terminal-chronicle-cash {
+.player-terminal-chronicle-effect {
   border-block-start: 1px solid var(--player-control-outline);
   padding-block-start: 0.25rem;
 }
 
-.player-terminal-chronicle-cash-status {
+.player-terminal-chronicle-effect + .player-terminal-chronicle-effect {
+  margin-block-start: 0.25rem;
+}
+
+.player-terminal-chronicle-effect-status {
   margin: 0 0 0.5rem;
 }
 
-.player-terminal-chronicle-cash-status:empty {
+.player-terminal-chronicle-effect-status:empty {
   margin: 0;
 }
 
-.player-terminal-chronicle-cash-receipts {
+.player-terminal-chronicle-effect-receipts {
   list-style: none;
   margin: 0 0 0.75rem;
   padding: 0;
 }
 
-.player-terminal-chronicle-cash-receipts li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  column-gap: 1rem;
+.player-terminal-chronicle-effect-receipts > li {
   padding-block: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
 
-.player-terminal-chronicle-cash-receipts li + li {
+[data-chronicle-effect="cash"] .player-terminal-chronicle-effect-receipts > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 1rem;
+}
+
+.player-terminal-chronicle-effect-receipts > li + li {
   border-block-start: 1px solid var(--player-control-outline);
 }
 
-.player-terminal-chronicle-cash-receipts time span {
+.player-terminal-chronicle-effect-receipts time span {
   display: inline-block;
+}
+
+.player-terminal-chronicle-effect-receipts h4 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+}
+
+.player-terminal-chronicle-record .player-terminal-chronicle-route-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.player-terminal-chronicle-route-applied {
+  margin: 0.5rem 0 0;
 }

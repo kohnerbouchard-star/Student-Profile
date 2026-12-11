@@ -112,3 +112,31 @@ test("Story cash keeps ledger precision, rejects invalid rows and pages by recei
     assert.throws(() => cashPage([{ ...positive, ...change }]), { code: "INVALID_RESPONSE" });
   }
 });
+
+test("class route effects keep delivery scope, exact applied values, and receipt identity", () => {
+  const route = resolvePlayerBackendRequest({ endpointKey: "storyChronicle",
+    payload: { section: "routes", delivery: delivery.deliveryId, cursor: "older_route", gameSessionId: "excluded" },
+  });
+  assert.equal(route.method, "GET");
+  assert.equal(route.path, `/players/me/story-chronicle?section=routes&delivery=${delivery.deliveryId}&cursor=older_route`);
+  assert.equal(route.payload, undefined);
+  const receipt = { receiptId: `wrc_${"e".repeat(32)}`, routeId: "rte_harbour_pass", fromLocationId: "loc_harbour",
+    toLocationId: "loc_pass", fromLocationName: "Harbour Landing", toLocationName: null, appliedStatus: "restricted",
+    reason: "shortage", costMultiplierBasisPoints: 12501, durationMultiplierBasisPoints: 1000, appliedAt: instant, effectState: "current" };
+  const routePage = (routes, nextCursor = null) => normalizeApiResponse("storyChronicle",
+    { ok: true, routes, nextCursor }, { intent: { section: "routes", delivery: delivery.deliveryId } });
+  const first = routePage([{ ...receipt, worldRevision: "unprojected" }], "older_route");
+  const second = { ...receipt, receiptId: `wrc_${"c".repeat(32)}`, effectState: "unknown" };
+  assert.deepEqual(first.routes, [receipt]);
+  assert.deepEqual(appendChroniclePage(first, routePage([second])).routes, [receipt, second]);
+  assert.throws(() => appendChroniclePage(first, routePage([second], "older_route")), { code: "INVALID_RESPONSE" });
+  assert.throws(() => routePage([receipt, receipt]), { code: "INVALID_RESPONSE" });
+  for (const change of [
+    { routeId: "malformed" }, { fromLocationId: "missing_prefix" }, { toLocationId: receipt.fromLocationId }, { appliedStatus: "indeterminate" },
+    { reason: "other" }, { costMultiplierBasisPoints: 999 }, { durationMultiplierBasisPoints: 50001 },
+    { effectState: "scheduled" }, { appliedAt: "2026-12-11T00:25:34.123Z" }, { fromLocationName: false },
+  ]) {
+    assert.throws(() => routePage([{ ...receipt, ...change }]), { code: "INVALID_RESPONSE" });
+  }
+  assert.equal(routePage([{ ...receipt, fromLocationName: "4750d739-442d-4fd6-a10b-e25d92e30754" }]).routes[0].fromLocationName, null);
+});

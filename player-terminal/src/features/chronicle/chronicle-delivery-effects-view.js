@@ -1,0 +1,69 @@
+import { renderStatusPill } from "../../components/ui.js";
+import { escapeHtml } from "../../core/format.js";
+
+const ROUTE_STATUSES = Object.freeze({ open: "Open", restricted: "Restricted", closed: "Closed" });
+const ROUTE_REASONS = Object.freeze({
+  normal: "Normal conditions", shortage: "Shortage", meridian_disruption: "Meridian disruption", war: "War", recovery: "Recovery",
+});
+const EFFECT_STATES = Object.freeze({
+  current: ["Still in effect when checked", "cyan"],
+  superseded: ["Superseded", "neutral"],
+  unknown: ["Current state unavailable", "amber"],
+});
+
+function renderExactTime(instant) {
+  return `<time datetime="${escapeHtml(instant)}"><span>${escapeHtml(instant.slice(0, 10))}</span> <span>${escapeHtml(instant.slice(11, -1))} UTC</span></time>`;
+}
+
+function renderCashReceipt(receipt) {
+  const amount = receipt.signedAmount.startsWith("-") ? receipt.signedAmount : `+${receipt.signedAmount}`;
+  return `<strong>${escapeHtml(`${amount} ${receipt.currencyCode}`)}</strong>${renderExactTime(receipt.postedAt)}`;
+}
+
+function multiplier(basisPoints) {
+  return `×${(basisPoints / 10000).toFixed(4).replace(/\.?0+$/u, "")}`;
+}
+
+function renderRouteReceipt(receipt) {
+  const from = receipt.fromLocationName || "Unknown origin";
+  const to = receipt.toLocationName || "unknown destination";
+  return `<h4>${escapeHtml(from)} to ${escapeHtml(to)}</h4>
+    ${renderStatusPill(...EFFECT_STATES[receipt.effectState])}
+    <dl class="player-terminal-chronicle-route-facts">
+      <div><dt>Applied status</dt><dd>${ROUTE_STATUSES[receipt.appliedStatus]}</dd></div>
+      <div><dt>Reason</dt><dd>${ROUTE_REASONS[receipt.reason]}</dd></div>
+      <div><dt>Cost multiplier</dt><dd>${multiplier(receipt.costMultiplierBasisPoints)}</dd></div>
+      <div><dt>Duration multiplier</dt><dd>${multiplier(receipt.durationMultiplierBasisPoints)}</dd></div>
+    </dl>
+    <p class="player-terminal-chronicle-route-applied">Applied ${renderExactTime(receipt.appliedAt)}</p>`;
+}
+
+export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
+  cash: {
+    summary: "Posted Story cash", list: "Posted cash receipts", action: "posted cash",
+    loading: "Loading posted Story cash…",
+    empty: "No posted Story cash activity for this delivery.",
+    unavailable: "Posted Story cash is unavailable.",
+    moreUnavailable: "More posted Story cash could not be loaded.",
+    moreLoaded: "More posted cash activity loaded.", end: "All posted cash activity is shown.",
+    renderReceipt: renderCashReceipt,
+  },
+  routes: {
+    summary: "Class route effects", list: "Recorded class route effects", action: "route effects",
+    loading: "Loading class route effects…",
+    empty: "No class route effects are recorded for this delivery.",
+    unavailable: "Class route effects are unavailable.",
+    moreUnavailable: "More class route effects could not be loaded.",
+    moreLoaded: "More class route effects loaded.", end: "All class route effects are shown.",
+    renderReceipt: renderRouteReceipt,
+  },
+});
+
+export function renderDeliveryEffects(deliveryId) {
+  return Object.entries(CHRONICLE_DELIVERY_EFFECTS).map(([section, { summary }]) => `
+    <details class="player-terminal-chronicle-effect" data-chronicle-effect="${section}" data-chronicle-delivery="${escapeHtml(deliveryId)}">
+      <summary>${summary}</summary>
+      <p class="player-terminal-chronicle-effect-status" data-chronicle-effect-status role="status"></p>
+      <div data-chronicle-effect-content></div>
+    </details>`).join("");
+}

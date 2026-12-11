@@ -422,7 +422,8 @@ const ROUTE_BUILDERS = Object.freeze({
     method: "GET",
     path: queryPath("/players/me/story-chronicle", {
       section: payload.section, filter: payload.filter,
-      delivery: payload.section === "cash" ? requiredPublicKey(payload.delivery, /^ndl_[0-9a-f]{32}$/, "delivery", "storyChronicle") : undefined,
+      delivery: ["cash", "routes"].includes(payload.section)
+        ? requiredPublicKey(payload.delivery, /^ndl_[0-9a-f]{32}$/, "delivery", "storyChronicle") : undefined,
       limit: payload.limit, cursor: payload.cursor,
     }),
   }),

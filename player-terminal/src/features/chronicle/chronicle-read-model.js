@@ -6,12 +6,18 @@ const CONTRACT_KEY = /^[a-z0-9][a-z0-9._-]{1,127}$/u;
 const INTERNAL_ID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/iu;
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/u;
 const CASH_RECEIPT = /^schc_[0-9a-f]{32}$/u;
+const ROUTE_RECEIPT = /^wrc_[0-9a-f]{32}$/u;
+const ROUTE_ID = /^rte_[a-z0-9_]+$/u;
+const LOCATION_ID = /^loc_[a-z0-9_]+$/u;
 const CASH_AMOUNT = /^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,4})?$/u;
 const ZERO_AMOUNT = /^-?0(?:\.0+)?$/u;
 const CURRENCY_CODE = /^[A-Z0-9]{3,16}$/u;
 const CURSOR = /^[A-Za-z0-9_-]{1,175}$/u;
 const EXACT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
 const REVIEW_STATES = new Set(["submitted", "revision_requested", "approved", "rejected", "unknown"]);
+const ROUTE_STATUSES = new Set(["open", "restricted", "closed"]);
+const ROUTE_REASONS = new Set(["normal", "shortage", "meridian_disruption", "war", "recovery"]);
+const EFFECT_STATES = new Set(["current", "superseded", "unknown"]);
 
 function invalidChroniclePage() {
   return new ApiRequestError("The Story history could not be read safely.", {
@@ -19,13 +25,17 @@ function invalidChroniclePage() {
   });
 }
 
-function publicText(value) {
-  if (typeof value !== "string" || Array.from(value).length > 4000 || INTERNAL_ID.test(value)) return null;
+function publicText(value, maxLength = 4000) {
+  if (typeof value !== "string" || Array.from(value).length > maxLength || INTERNAL_ID.test(value)) return null;
   return value.trim() || null;
 }
 
 function exactInstant(value) {
   return typeof value === "string" && EXACT_INSTANT.test(value) && Number.isFinite(parsePlayerInstant(value));
+}
+
+function exactRecordInstant(value) {
+  return exactInstant(value) && new Date(Date.parse(value)).toISOString().slice(0, 23) === value.slice(0, 23);
 }
 
 function normalizedChoice(raw) {
@@ -75,20 +85,39 @@ function normalizedCashReceipt(raw) {
   if (typeof receiptId !== "string" || !CASH_RECEIPT.test(receiptId) ||
     typeof signedAmount !== "string" || !CASH_AMOUNT.test(signedAmount) || ZERO_AMOUNT.test(signedAmount) ||
     typeof currencyCode !== "string" || !CURRENCY_CODE.test(currencyCode) ||
-    !exactInstant(postedAt) || new Date(Date.parse(postedAt)).toISOString().slice(0, 23) !== postedAt.slice(0, 23)) {
+    !exactRecordInstant(postedAt)) {
     throw invalidChroniclePage();
   }
   return { receiptId, signedAmount, currencyCode, postedAt };
 }
 
+function normalizedRouteReceipt(raw) {
+  const { receiptId, routeId, fromLocationId, toLocationId, fromLocationName, toLocationName,
+    appliedStatus, reason, costMultiplierBasisPoints, durationMultiplierBasisPoints, appliedAt, effectState } = raw ?? {};
+  if (typeof receiptId !== "string" || !ROUTE_RECEIPT.test(receiptId) ||
+    typeof routeId !== "string" || !ROUTE_ID.test(routeId) ||
+    ![fromLocationId, toLocationId].every((id) => typeof id === "string" && LOCATION_ID.test(id)) || fromLocationId === toLocationId ||
+    ![fromLocationName, toLocationName].every((name) => name === null || typeof name === "string") ||
+    !ROUTE_STATUSES.has(appliedStatus) || !ROUTE_REASONS.has(reason) || !EFFECT_STATES.has(effectState) ||
+    ![costMultiplierBasisPoints, durationMultiplierBasisPoints].every((value) => Number.isSafeInteger(value) && value >= 1000 && value <= 50000) ||
+    !exactRecordInstant(appliedAt)) throw invalidChroniclePage();
+  return {
+    receiptId, routeId, fromLocationId, toLocationId, fromLocationName: publicText(fromLocationName, 180),
+    toLocationName: publicText(toLocationName, 180), appliedStatus, reason,
+    costMultiplierBasisPoints, durationMultiplierBasisPoints, appliedAt, effectState,
+  };
+}
+
+const receiptIdentity = ({ receiptId }) => receiptId;
 const CHRONICLE_ROWS = Object.freeze({
   choices: { normalize: normalizedChoice, identify: choiceIdentity },
   deliveries: { normalize: normalizedDelivery, identify: ({ deliveryId }) => deliveryId },
-  cash: { normalize: normalizedCashReceipt, identify: ({ receiptId }) => receiptId },
+  cash: { normalize: normalizedCashReceipt, identify: receiptIdentity },
+  routes: { normalize: normalizedRouteReceipt, identify: receiptIdentity },
 });
 
 export function normalizeChroniclePage(raw, { section, filter } = {}) {
-  const key = ["deliveries", "cash"].includes(section) ? section : "choices";
+  const key = Object.hasOwn(CHRONICLE_ROWS, section) ? section : "choices";
   const { normalize, identify } = CHRONICLE_ROWS[key];
   const rows = raw?.[key];
   if (raw?.ok !== true || !Array.isArray(rows) || rows.length > 50 ||

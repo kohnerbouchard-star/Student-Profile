@@ -129,6 +129,41 @@ test("Posted Story cash uses the selected delivery and its own read-only cursor"
   assert.equal(calls.length, 1);
 });
 
+test("Story route effects read only the selected delivery and its own page", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const delivery = `ndl_${"b".repeat(32)}`;
+  const row = {
+    receiptId: `wrc_${"c".repeat(32)}`, routeId: "rte_city_harbor", fromLocationId: "loc_city", toLocationId: "loc_harbor",
+    fromLocationName: "City", toLocationName: "항구", appliedStatus: "restricted", reason: "shortage",
+    costMultiplierBasisPoints: 12345, durationMultiplierBasisPoints: 15001,
+    appliedAt: "2026-08-07T05:01:02.000001Z", effectState: "superseded",
+  };
+  const result = { ok: true, routes: [row], nextCursor: null };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "routes", delivery, cursor: "older_routes" };
+  assert.deepEqual(await api.readPlayerStoryChronicle(scope), result);
+  for (const invalid of [
+    { delivery: undefined }, { delivery: PLAYER_ID }, { delivery: `${delivery}\n` },
+    { cursor: "cursor?section=cash" }, { filter: "required" }, { section: "deliveries" },
+  ]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[
+    `/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?limit=12&section=routes&delivery=${delivery}&cursor=older_routes`,
+    "GET", undefined, false,
+  ]]);
+  const wrongSection = createAdminApiClient({
+    fetchImpl: async () => jsonResponse({ data: { ok: true, cash: [], nextCursor: null } }),
+  });
+  await assert.rejects(wrongSection.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

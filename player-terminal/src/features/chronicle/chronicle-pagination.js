@@ -4,7 +4,7 @@ import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { setButtonProcessing } from "../../core/dom.js";
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { STORY_DELIVERY_RESPONSE_RECORDED } from "../notifications/story-delivery-flow.js";
-import { installChronicleCash } from "./chronicle-cash-flow.js";
+import { installChronicleDeliveryEffects } from "./chronicle-delivery-effects-flow.js";
 import { appendChroniclePage, chronicleLaneKey, INITIAL_CHRONICLE_VIEW } from "./chronicle-read-model.js";
 
 const LOAD_MORE = "[data-chronicle-load-more]";
@@ -12,7 +12,7 @@ const REFRESH = "[data-chronicle-refresh]";
 const RETRY = "[data-chronicle-retry]";
 const MESSAGE = "[data-chronicle-pagination-message]";
 const RECORD = ".player-terminal-chronicle-record";
-const CHOICE_DETAILS = `${RECORD} details:not([data-chronicle-cash])`;
+const CHOICE_DETAILS = `${RECORD} details:not([data-chronicle-effect])`;
 
 // An append preserves existing card positions even when the shell replaces DOM nodes.
 function captureFocusPath(mount, target) {
@@ -268,7 +268,7 @@ export function installChroniclePagination({ mount, terminal, config }) {
     });
   }
 
-  const cash = installChronicleCash({ mount, terminal, config, api, allowed });
+  const deliveryEffects = installChronicleDeliveryEffects({ mount, terminal, config, api, allowed });
   const unsubscribe = terminal.subscribe(observe);
   observe(terminal.getState());
   mount.addEventListener("click", onClick);
@@ -283,7 +283,7 @@ export function installChroniclePagination({ mount, terminal, config }) {
       ownerDocument.removeEventListener("focusin", noteFocusMoved);
       ownerDocument.removeEventListener("pointerdown", noteFocusMoved);
       unsubscribe();
-      cash.destroy();
+      deliveryEffects.destroy();
       retire();
     },
   };

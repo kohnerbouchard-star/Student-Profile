@@ -1,25 +1,20 @@
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { escapeHtml } from "../../core/format.js";
+import { CHRONICLE_DELIVERY_EFFECTS } from "./chronicle-delivery-effects-view.js";
 import { appendChroniclePage } from "./chronicle-read-model.js";
 
-const DISCLOSURE = "[data-chronicle-cash]";
-const ACTION = "[data-chronicle-cash-action]";
+const DISCLOSURE = "[data-chronicle-effect][data-chronicle-delivery]";
+const ACTION = "[data-chronicle-effect-action]";
 
-function receiptId(delivery, receipt) {
-  return `chronicle-cash-${delivery}-${receipt.receiptId}`;
+function disclosureKey(host) {
+  return `${host.dataset.chronicleEffect}-${host.dataset.chronicleDelivery}`;
 }
 
-function renderReceipt(delivery, receipt) {
-  const amount = receipt.signedAmount.startsWith("-") ? receipt.signedAmount : `+${receipt.signedAmount}`;
-  const date = receipt.postedAt.slice(0, 10);
-  const time = receipt.postedAt.slice(11, -1);
-  return `<li id="${escapeHtml(receiptId(delivery, receipt))}" tabindex="-1">
-    <strong>${escapeHtml(`${amount} ${receipt.currencyCode}`)}</strong>
-    <time datetime="${escapeHtml(receipt.postedAt)}"><span>${escapeHtml(date)}</span> <span>${escapeHtml(time)} UTC</span></time>
-  </li>`;
+function receiptElementId(entry, receipt) {
+  return `chronicle-${entry.key}-${receipt.receiptId}`;
 }
 
-export function installChronicleCash({ mount, terminal, config, api, allowed }) {
+export function installChronicleDeliveryEffects({ mount, terminal, config, api, allowed }) {
   const { ownerDocument: document } = mount;
   const { freshness } = terminal;
   const disclosures = new Map();
@@ -30,36 +25,37 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
     return allowed(state) && view?.section === "deliveries" ? view.filter : null;
   }
 
-  function findHost(delivery) {
-    return mount.querySelector(`[data-chronicle-cash="${CSS.escape(delivery)}"]`);
+  function findHost({ section, delivery }) {
+    return mount.querySelector(`[data-chronicle-effect="${CSS.escape(section)}"][data-chronicle-delivery="${CSS.escape(delivery)}"]`);
   }
 
   function isCurrent(entry) {
     try { api.syncFreshnessSession(); } catch { return false; }
-    return entry.filter === filter() && disclosures.get(entry.delivery) === entry &&
+    return entry.filter === filter() && disclosures.get(entry.key) === entry &&
       (!freshness || freshness.isCurrent(entry.ticket));
   }
 
   function retire(entry) {
-    disclosures.delete(entry.delivery);
+    disclosures.delete(entry.key);
     entry.pending?.abort();
   }
 
   function paint(host, entry, recoveryId) {
-    const { page, pending, error, message, delivery } = entry;
-    const content = host.querySelector("[data-chronicle-cash-content]");
-    const status = host.querySelector("[data-chronicle-cash-status]");
+    const { page, pending, error, message, section, presentation } = entry;
+    const content = host.querySelector("[data-chronicle-effect-content]");
+    const status = host.querySelector("[data-chronicle-effect-status]");
     const active = content.contains(document.activeElement) ? document.activeElement : null;
-    const rows = page?.cash ?? [];
-    const notice = pending ? "Loading posted Story cash…" : error || message;
+    const rows = page?.[section] ?? [];
+    const notice = pending ? presentation.loading : error || message;
     if (status.textContent !== notice) status.textContent = notice;
     content.setAttribute("aria-busy", String(Boolean(pending)));
     content.innerHTML = `${rows.length
-      ? `<ul class="player-terminal-chronicle-cash-receipts" role="list" aria-label="Posted cash receipts">${rows.map((row) => renderReceipt(delivery, row)).join("")}</ul>`
-      : page ? "<p>No posted Story cash activity for this delivery.</p>" : ""}
+      ? `<ul class="player-terminal-chronicle-effect-receipts" role="list" aria-label="${presentation.list}">${rows.map((row) =>
+        `<li id="${escapeHtml(receiptElementId(entry, row))}" tabindex="-1">${presentation.renderReceipt(row)}</li>`).join("")}</ul>`
+      : page ? `<p>${presentation.empty}</p>` : ""}
       ${error || page?.nextCursor ? `<button class="player-terminal-secondary-button" type="button"
-        id="chronicle-cash-action-${escapeHtml(delivery)}" data-chronicle-cash-action aria-disabled="${Boolean(pending)}">
-        ${error ? "Retry posted cash" : "Load more posted cash"}
+        id="chronicle-effect-action-${escapeHtml(entry.key)}" data-chronicle-effect-action aria-disabled="${Boolean(pending)}">
+        ${error ? "Retry" : "Load more"} ${presentation.action}
       </button>` : ""}`;
     if (!active) return;
     const replacement = document.getElementById(recoveryId || active.id);
@@ -71,6 +67,7 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
   async function read(entry, host, button) {
     if (!host.open || entry.pending || !isCurrent(entry)) return;
     button?.focus({ preventScroll: true });
+    const { section, delivery, presentation } = entry;
     const cursor = entry.page?.nextCursor;
     const controller = new AbortController();
     entry.pending = controller;
@@ -80,23 +77,24 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
     let recoveryId;
     try {
       const result = await api.request("storyChronicle", {
-        payload: { section: "cash", delivery: entry.delivery, ...(cursor ? { cursor } : {}) },
+        payload: { section, delivery, ...(cursor ? { cursor } : {}) },
         force: true,
         signal: controller.signal,
       });
-      if (!isCurrent(entry) || !findHost(entry.delivery)?.open) return;
-      const addedAt = entry.page?.cash.length ?? 0;
+      if (!isCurrent(entry) || !findHost(entry)?.open) return;
+      const addedAt = entry.page?.[section].length ?? 0;
       entry.page = cursor ? appendChroniclePage(entry.page, result) : result;
       entry.error = "";
-      if (cursor) entry.message = entry.page.cash.length > addedAt ? "More posted cash activity loaded." : "All posted cash activity is shown.";
-      const row = entry.page.cash[addedAt] ?? entry.page.cash.at(-1);
-      if (row) recoveryId = receiptId(entry.delivery, row);
+      const rows = entry.page[section];
+      if (cursor) entry.message = rows.length > addedAt ? presentation.moreLoaded : presentation.end;
+      const row = rows[addedAt] ?? rows.at(-1);
+      if (row) recoveryId = receiptElementId(entry, row);
     } catch (error) {
-      if (!isCurrent(entry) || !findHost(entry.delivery)?.open || dispatchInvalidSession(error, config)) return;
-      entry.error = cursor ? "More posted Story cash could not be loaded." : "Posted Story cash is unavailable.";
+      if (!isCurrent(entry) || !findHost(entry)?.open || dispatchInvalidSession(error, config)) return;
+      entry.error = cursor ? presentation.moreUnavailable : presentation.unavailable;
     } finally {
       entry.pending = null;
-      const currentHost = isCurrent(entry) && findHost(entry.delivery);
+      const currentHost = isCurrent(entry) && findHost(entry);
       if (currentHost?.open) {
         const ownsActionFocus = currentHost.contains(document.activeElement) && document.activeElement.matches(ACTION);
         paint(currentHost, entry, ownsActionFocus ? recoveryId : null);
@@ -106,20 +104,22 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
 
   function showDisclosure(host) {
     if (!mount.contains(host)) return;
-    const delivery = host.dataset.chronicleCash;
-    const previous = disclosures.get(delivery);
+    const key = disclosureKey(host);
+    const previous = disclosures.get(key);
     if (!host.open) {
       if (previous) {
         retire(previous);
-        paint(host, { message: "" });
+        paint(host, { section: previous.section, message: "" });
       }
       return;
     }
     const currentFilter = filter();
-    if (previous || !currentFilter) return;
+    const { chronicleEffect: section, chronicleDelivery: delivery } = host.dataset;
+    if (previous || !currentFilter || !Object.hasOwn(CHRONICLE_DELIVERY_EFFECTS, section)) return;
     api.setSession(config);
-    const entry = { delivery, filter: currentFilter, ticket: freshness?.capture(["storyChronicle"]), error: "", message: "" };
-    disclosures.set(delivery, entry);
+    const entry = { key, section, delivery, filter: currentFilter, presentation: CHRONICLE_DELIVERY_EFFECTS[section],
+      ticket: freshness?.capture(["storyChronicle"]), error: "", message: "" };
+    disclosures.set(key, entry);
     void read(entry, host);
   }
 
@@ -139,13 +139,13 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
     }
     const button = event.target.closest?.(ACTION);
     const host = button?.closest(DISCLOSURE);
-    const entry = disclosures.get(host?.dataset.chronicleCash);
+    const entry = host && disclosures.get(disclosureKey(host));
     if (entry) void read(entry, host, button);
   }
 
   const unsubscribe = terminal.subscribeShellRender(() => {
     for (const entry of disclosures.values()) {
-      const host = isCurrent(entry) && findHost(entry.delivery);
+      const host = isCurrent(entry) && findHost(entry);
       if (!host) retire(entry);
       else {
         host.open = true;

@@ -3,6 +3,7 @@ import { renderStatusPill } from "../components/ui.js";
 import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml } from "../core/format.js";
 import { findRecordedStoryOption } from "../features/contracts/story-presentation.js";
+import { renderDeliveryEffects } from "../features/chronicle/chronicle-delivery-effects-view.js";
 import { chronicleLaneKey, INITIAL_CHRONICLE_VIEW } from "../features/chronicle/chronicle-read-model.js";
 
 const REVIEW_LABELS = Object.freeze({
@@ -55,11 +56,7 @@ function renderDelivery(delivery) {
       </header>
       ${delivery.summary ? `<p class="player-terminal-chronicle-summary">${escapeHtml(delivery.summary)}</p>` : ""}
       ${recordTimes.map(([label, time]) => time ? `<p class="player-terminal-chronicle-outcome">${label} ${renderTime(time)}</p>` : "").join("")}
-      <details class="player-terminal-chronicle-cash" data-chronicle-cash="${escapeHtml(delivery.deliveryId)}">
-        <summary>Posted Story cash</summary>
-        <p class="player-terminal-chronicle-cash-status" data-chronicle-cash-status role="status"></p>
-        <div data-chronicle-cash-content></div>
-      </details>
+      ${renderDeliveryEffects(delivery.deliveryId)}
     </article>
   </li>`;
 }

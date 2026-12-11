@@ -18,6 +18,8 @@ const DELIVERY = `ndl_${"a".repeat(32)}`;
 const OLDER_DELIVERY = `ndl_${"b".repeat(32)}`;
 const CASH_RECEIPT = `schc_${"a".repeat(32)}`;
 const OLDER_CASH_RECEIPT = `schc_${"b".repeat(32)}`;
+const ROUTE_RECEIPT = `wrc_${"a".repeat(32)}`;
+const OLDER_ROUTE_RECEIPT = `wrc_${"b".repeat(32)}`;
 const OLDER_TIME = "2026-12-10T02:03:04.000006Z";
 const ACKNOWLEDGED = "2026-12-10T02:03:04.000008Z";
 const DISMISSED = "2026-12-10T02:03:04.000009Z";
@@ -41,13 +43,30 @@ function row(key = FIRST, decidedAt = TIME) {
   };
 }
 
-function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false } = {}) {
+function fixture({ deliveriesUnavailable = false, cashUnavailable = false, malformedCash = false,
+  routesUnavailable = false, routeOverride = {} as Record<string, unknown> } = {}) {
   const operations: { name: string; args: Record<string, unknown> }[] = [];
   const scopes: string[] = [];
   const service = {
     async rpc(name: string, args: Record<string, unknown>) {
       operations.push({ name, args });
       if (args.p_player_id !== PLAYER) return { data: [], error: null };
+      if (name === "read_story_route_chronicle_v1") {
+        if (routesUnavailable) return { data: null, error: { code: "PGRST202" } };
+        if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
+        const current = {
+          receipt_id: ROUTE_RECEIPT, public_route_id: "rte_coast", from_location_id: "loc_harbour",
+          to_location_id: "loc_bay", from_location_name: "East Harbour", to_location_name: "South Bay",
+          applied_status: "restricted", reason: "meridian_disruption", cost_multiplier_basis_points: 13501,
+          duration_multiplier_basis_points: 10000, applied_at: TIME, effect_state: "current",
+          command_key: `story_route:${OTHER}:0`, route_revision: 3, storyline_event_id: OTHER, ...routeOverride,
+        };
+        const superseded = {
+          ...current, receipt_id: OLDER_ROUTE_RECEIPT, applied_at: OLDER_TIME, effect_state: "superseded",
+          applied_status: "closed", from_location_name: null,
+        };
+        return { data: args.p_before_applied_at ? [superseded] : [current, superseded], error: null };
+      }
       if (name === "read_story_cash_chronicle_v1") {
         if (cashUnavailable) return { data: null, error: { code: "PGRST202" } };
         if (args.p_delivery_ref !== DELIVERY) return { data: [], error: null };
@@ -180,6 +199,75 @@ Deno.test("Story cash read failures leave saved choices and delivery history ava
     equal((await read(dependencies, "first-session")).status, 200);
     equal((await read(dependencies, "first-session", "?section=deliveries&filter=required")).status, 200);
   }
+});
+
+Deno.test("Player route receipts follow session scope and exact delivery-bound cursors without leaking provenance", async () => {
+  const { dependencies, operations } = fixture();
+  const query = `?section=routes&delivery=${DELIVERY}&limit=1`;
+  equal((await read(dependencies, null, query)).status, 401);
+  equal((await read(dependencies, "revoked", query)).status, 401);
+  equal((await read(dependencies, "first-session", query, "POST")).status, 405);
+  equal(operations, []);
+
+  const response = await read(dependencies, "first-session", query);
+  equal(response.status, 200);
+  match(response.headers.get("cache-control") ?? "", /no-store/);
+  const first = await response.json();
+  const receipt = {
+    receiptId: ROUTE_RECEIPT, routeId: "rte_coast", fromLocationId: "loc_harbour", toLocationId: "loc_bay",
+    fromLocationName: "East Harbour", toLocationName: "South Bay", appliedStatus: "restricted",
+    reason: "meridian_disruption", costMultiplierBasisPoints: 13501, durationMultiplierBasisPoints: 10000,
+    appliedAt: TIME, effectState: "current",
+  };
+  equal(first.routes, [receipt]);
+  const next = await read(dependencies, "separate-session", `${query}&cursor=${first.nextCursor}`);
+  equal(await next.json(), { ok: true, routes: [
+    { ...receipt, receiptId: OLDER_ROUTE_RECEIPT, appliedAt: OLDER_TIME, appliedStatus: "closed",
+      effectState: "superseded", fromLocationName: null },
+  ], nextCursor: null });
+  equal(operations, [
+    { name: "read_story_route_chronicle_v1", args: { p_game_session_id: GAME, p_player_id: PLAYER,
+      p_delivery_ref: DELIVERY, p_limit: 2, p_before_applied_at: null, p_before_receipt_ref: null } },
+    { name: "read_story_route_chronicle_v1", args: { p_game_session_id: GAME, p_player_id: PLAYER,
+      p_delivery_ref: DELIVERY, p_limit: 2, p_before_applied_at: TIME, p_before_receipt_ref: ROUTE_RECEIPT } },
+  ]);
+
+  const cashPage = await (await read(dependencies, "first-session", `?section=cash&delivery=${DELIVERY}&limit=1`)).json();
+  for (const invalid of [
+    `${query}&cursor=${cashPage.nextCursor}`,
+    `?section=cash&delivery=${DELIVERY}&cursor=${first.nextCursor}`,
+    `?section=routes&delivery=${OLDER_DELIVERY}&cursor=${first.nextCursor}`,
+    `?section=deliveries&cursor=${first.nextCursor}`, `?cursor=${first.nextCursor}`,
+    `${query}&filter=required`, `${query}&section=routes`, `?section=routes&delivery=${OTHER}`,
+  ]) equal((await read(dependencies, "first-session", invalid)).status, 400);
+  equal(operations.length, 3);
+  equal(await (await read(dependencies, "other", query)).json(), { ok: true, routes: [], nextCursor: null });
+});
+
+Deno.test("Unavailable and malformed World reads leave other Story history sections available", async () => {
+  for (const options of [
+    { routesUnavailable: true },
+    { routeOverride: { effect_state: "probably_current" } },
+    { routeOverride: { cost_multiplier_basis_points: 50001 } },
+    { routeOverride: { applied_at: "2026-12-10T02:03:04Z" } },
+  ]) {
+    const { dependencies } = fixture(options);
+    const response = await read(dependencies, "first-session", `?section=routes&delivery=${DELIVERY}`);
+    equal(response.status, 503);
+    const { error } = await response.json();
+    equal(error.code, "story_route_history_unavailable");
+    equal(error.retryable, true);
+    for (const query of ["", "?section=deliveries", `?section=cash&delivery=${DELIVERY}`]) {
+      equal((await read(dependencies, "first-session", query)).status, 200);
+    }
+  }
+
+  const { dependencies } = fixture({ routeOverride: { effect_state: "unknown", from_location_name: `Port ${OTHER}` } });
+  const response = await read(dependencies, "first-session", `?section=routes&delivery=${DELIVERY}&limit=1`);
+  equal(response.status, 200);
+  const { routes } = await response.json();
+  equal(routes[0].effectState, "unknown");
+  equal(routes[0].fromLocationName, "Port [reference omitted]");
 });
 
 Deno.test("Story Chronicle denies invalid sessions and scope and validates repeated or malformed page inputs", async () => {

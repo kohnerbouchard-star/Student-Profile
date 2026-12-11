@@ -34,6 +34,7 @@ const older = {
 const history = (choices, nextCursor = null) => ({ ok: true, choices, nextCursor });
 const deliveryHistory = (deliveries, nextCursor = null) => ({ ok: true, deliveries, nextCursor });
 const cashHistory = (cash, nextCursor = null) => ({ ok: true, cash, nextCursor });
+const routeHistory = (routes, nextCursor = null) => ({ ok: true, routes, nextCursor });
 const recentDelivery = {
   deliveryId: `ndl_${"a".repeat(32)}`, title: "The river briefing is ready",
   summary: "Council delegates gathered by the harbour.", deliveredAt: instant, seenAt: "2026-12-11T01:01:01.123457Z",
@@ -50,7 +51,27 @@ const oldestDelivery = {
   ...requiredDelivery, deliveryId: `ndl_${"c".repeat(32)}`, title: "Oldest decision briefing",
   summary: "One briefing is still awaiting acknowledgement.", deliveredAt: "2026-12-10T23:15:30.000001Z",
 };
+const currentRoute = {
+  receiptId: `wrc_${"a".repeat(32)}`, routeId: "rte_harbour_pass", fromLocationId: "loc_harbour", toLocationId: "loc_pass",
+  fromLocationName: "Harbour Landing", toLocationName: "Southridge Pass", appliedStatus: "restricted", reason: "meridian_disruption",
+  costMultiplierBasisPoints: 12501, durationMultiplierBasisPoints: 20000, appliedAt: instant, effectState: "current",
+};
 const failure = { status: 500, json: { error: { code: "fixture_unavailable" } } };
+
+async function frameRouteReceipt(receipt) {
+  await receipt.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+    const time = element.querySelector("time");
+    const nav = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+    const safeBottom = nav?.height ? nav.top : globalThis.innerHeight;
+    const excess = time.getBoundingClientRect().bottom - safeBottom + 12;
+    if (excess > 0) globalThis.scrollBy({ top: excess, behavior: "instant" });
+  });
+  await expect.poll(() => receipt.locator("time").evaluate((time) => {
+    const nav = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+    return time.getBoundingClientRect().bottom <= (nav?.height ? nav.top : globalThis.innerHeight);
+  })).toBe(true);
+}
 
 function hold() {
   let release;
@@ -417,7 +438,7 @@ test("Chronicle reads exact posted cash only when a delivery disclosure is opene
   await deliveries.click();
   const card = chronicle.locator("article").filter({ has: page.getByRole("heading", { name: recentDelivery.title }) });
   const secondCard = chronicle.locator("article").filter({ has: page.getByRole("heading", { name: requiredDelivery.title }) });
-  const summary = card.locator("summary");
+  const summary = card.getByText("Posted Story cash", { exact: true });
   await expect(summary).toHaveText("Posted Story cash");
   expect(cashReads()).toEqual([]);
   await summary.focus();
@@ -457,7 +478,7 @@ test("Chronicle reads exact posted cash only when a delivery disclosure is opene
   await expect(negative).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("chronicle-posted-story-cash.png"), animations: "disabled", scale: "css" });
 
-  await secondCard.locator("summary").click();
+  await secondCard.getByText("Posted Story cash", { exact: true }).click();
   await expect(secondCard.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
   await expect(secondCard.getByText("Awaiting acknowledgement")).toBeVisible();
   await expect(receipts.getByRole("listitem")).toHaveCount(2);
@@ -518,7 +539,7 @@ test("Chronicle keeps cash disclosure activation across an immediate shell rende
   });
   const chronicle = page.locator('[data-page="chronicle"]');
   await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
-  const summary = chronicle.locator("summary");
+  const summary = chronicle.getByText("Posted Story cash", { exact: true });
   await summary.evaluate((element) => {
     element.click();
     window.Econovaria.playerTerminal.requestRender();
@@ -529,6 +550,145 @@ test("Chronicle keeps cash disclosure activation across an immediate shell rende
   await summary.press("Space");
   await expect(chronicle.locator("details[open]")).toHaveCount(0);
   await expect(summary).toBeFocused();
+});
+
+test("Chronicle shows recorded class route effects and distinguishes current, superseded, and unknown states", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const earlier = { ...currentRoute, receiptId: `wrc_${"b".repeat(32)}`, reason: "shortage",
+    costMultiplierBasisPoints: 1000, appliedStatus: "closed", appliedAt: olderInstant, effectState: "superseded" };
+  const unknown = { ...currentRoute, receiptId: `wrc_${"c".repeat(32)}`, routeId: "rte_bay_pier", fromLocationId: "loc_bay",
+    toLocationId: "loc_pier", fromLocationName: null, toLocationName: "Northreach Pier", appliedStatus: "open",
+    reason: "recovery", appliedAt: oldestDelivery.deliveredAt, effectState: "unknown" };
+  const firstRead = hold();
+  const continuation = hold();
+  let failInitial = true;
+  const observed = await fixture(page, baseURL, {
+    respond: async (cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      if (query.section === "cash") return { json: cashHistory([]) };
+      expect(query.delivery).toBe(recentDelivery.deliveryId);
+      if (cursor) {
+        expect(cursor).toBe("olderRoute");
+        await continuation.result;
+        return { json: routeHistory([earlier, unknown]) };
+      }
+      if (failInitial) { await firstRead.result; return failure; }
+      return { json: routeHistory([currentRoute], "olderRoute") };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  const routes = chronicle.locator('[data-chronicle-effect="routes"]');
+  const routeSummary = routes.getByText("Class route effects", { exact: true });
+  const cash = chronicle.locator('[data-chronicle-effect="cash"]');
+  await expect(routeSummary).toBeVisible();
+  expect(observed.requests.filter(({ section }) => ["cash", "routes"].includes(section))).toEqual([]);
+  await routeSummary.focus();
+  await routeSummary.press("Enter");
+  await expect(routes.getByRole("status")).toHaveText("Loading class route effects…");
+  const cashSummary = cash.getByText("Posted Story cash", { exact: true });
+  await cashSummary.focus();
+  await cashSummary.press("Enter");
+  await expect(cash.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  firstRead.release();
+  await expect(routes.getByRole("status")).toHaveText("Class route effects are unavailable.");
+  failInitial = false;
+  await routes.getByRole("button", { name: "Retry route effects" }).click();
+  const receipts = routes.getByRole("list", { name: "Recorded class route effects" });
+  const current = receipts.getByRole("listitem").first();
+  await expect(current).toBeFocused();
+  await expect(current.getByRole("heading", { name: "Harbour Landing to Southridge Pass" })).toBeVisible();
+  await expect(current).toContainText("Still in effect when checked");
+  await expect(current).toContainText("Restricted");
+  await expect(current).toContainText("Meridian disruption");
+  await expect(current).toContainText("×1.2501");
+  await expect(current).toContainText("×2");
+  await expect(current.locator("time")).toHaveAttribute("datetime", instant);
+  await frameRouteReceipt(current);
+  await page.screenshot({ path: testInfo.outputPath("chronicle-route-current.png"), animations: "disabled", scale: "css" });
+  await routes.getByRole("button", { name: "Load more route effects" }).click();
+  await expect.poll(() => observed.requests.some(({ cursor }) => cursor === "olderRoute")).toBe(true);
+  await routeSummary.focus();
+  continuation.release();
+  await expect(receipts.getByRole("listitem")).toHaveCount(3);
+  await expect(routeSummary).toBeFocused();
+  const superseded = receipts.getByRole("listitem").nth(1);
+  await expect(superseded).toContainText("Superseded");
+  await expect(superseded).toContainText("Closed");
+  await expect(superseded).toContainText("×0.1");
+  await expect(superseded.locator("time")).toHaveAttribute("datetime", olderInstant);
+  const unavailable = receipts.getByRole("listitem").last();
+  await expect(unavailable.getByRole("heading", { name: "Unknown origin to Northreach Pier" })).toBeVisible();
+  await expect(unavailable).toContainText("Current state unavailable");
+  await expect(unavailable).toContainText("Open");
+  await expect(unavailable).not.toContainText(unknown.routeId);
+  await expect(unavailable).not.toContainText(unknown.fromLocationId);
+  await expect(unavailable.locator("time")).toHaveAttribute("datetime", unknown.appliedAt);
+  expect(await chronicle.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await chronicle.evaluate((element) => element.clientWidth));
+  await frameRouteReceipt(unavailable);
+  await page.screenshot({ path: testInfo.outputPath("chronicle-route-unknown.png"), animations: "disabled", scale: "css" });
+
+  await expect(cash.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  await expect(chronicle.getByText(/^Acknowledged /).locator("time")).toHaveAttribute("datetime", recentDelivery.acknowledgedAt);
+  await chronicle.getByRole("button", { name: "Saved choices" }).click();
+  await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
+  expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  expect(observed.requests.filter(({ section }) => section === "cash")).toHaveLength(1);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
+
+test("Chronicle keeps route activation through shell repaint and discards another delivery's late result", async ({ page, baseURL }) => {
+  const initialChoices = hold();
+  const oldRead = hold();
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) {
+        await initialChoices.result;
+        return { json: history([original]) };
+      }
+      if (query.section === "deliveries") return { json: deliveryHistory(query.filter ? [requiredDelivery] : [recentDelivery]) };
+      if (query.delivery === recentDelivery.deliveryId) {
+        await oldRead.result;
+        return { json: routeHistory([currentRoute]) };
+      }
+      return { json: routeHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  const deliveries = chronicle.getByRole("button", { name: "Story deliveries", exact: true });
+  await expect.poll(() => observed.requests.filter(({ section }) => !section)).toHaveLength(1);
+  await deliveries.click();
+  await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
+  initialChoices.release();
+  await expect(deliveries).toHaveAttribute("aria-pressed", "true");
+  await expect(chronicle.getByRole("heading", { name: heading })).toHaveCount(0);
+  const routes = chronicle.locator('[data-chronicle-effect="routes"]');
+  const summary = routes.locator("summary");
+  await summary.evaluate((element) => {
+    element.click();
+    window.Econovaria.playerTerminal.requestRender();
+  });
+  await expect(routes.getByRole("status")).toHaveText("Loading class route effects…");
+  await expect.poll(() => observed.requests.filter(({ section }) => section === "routes").map(({ delivery }) => delivery)).toEqual([
+    recentDelivery.deliveryId,
+  ]);
+  const required = chronicle.getByRole("button", { name: "Acknowledgement required" });
+  await required.click();
+  await expect(chronicle.getByRole("heading", { name: requiredDelivery.title })).toBeVisible();
+  oldRead.release();
+  await expect(chronicle.getByText("Still in effect when checked")).toHaveCount(0);
+  await expect(required).toBeFocused();
+  await summary.focus();
+  await summary.press("Space");
+  await expect(routes.getByText("No class route effects are recorded for this delivery.")).toBeVisible();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  await expect(summary).toBeFocused();
+  expect(observed.requests.filter(({ section }) => section === "routes").map(({ delivery }) => delivery)).toEqual([
+    recentDelivery.deliveryId, requiredDelivery.deliveryId,
+  ]);
 });
 
 test("Chronicle cancels held delivery sections and continuations without disturbing saved choices", async ({ page, baseURL }) => {

@@ -48,3 +48,48 @@ export function decodeChronicleCursor(value: string): readonly unknown[] {
 export function invalidChroniclePage(): EdgeActivationError {
   return new EdgeActivationError("invalid_story_chronicle_request", "The requested Story history page is invalid.", 400);
 }
+
+export interface ChronicleReceiptPosition {
+  readonly recordedAt: string;
+  readonly receiptId: string;
+}
+
+export interface ChronicleDeliveryDetailQuery {
+  readonly limit: number;
+  readonly deliveryRef: string;
+  readonly before: ChronicleReceiptPosition | null;
+}
+
+export function readChronicleReceiptPosition(
+  time: unknown,
+  reference: unknown,
+  receiptPattern: RegExp,
+): ChronicleReceiptPosition | null {
+  const recordedAt = readChronicleTime(time);
+  return recordedAt && typeof reference === "string" && receiptPattern.test(reference)
+    ? { recordedAt, receiptId: reference }
+    : null;
+}
+
+export function readChronicleDeliveryDetailQuery(
+  params: URLSearchParams,
+  section: string,
+  receiptPattern: RegExp,
+): ChronicleDeliveryDetailQuery {
+  const limit = readChronicleLimit(params, ["section", "delivery", "cursor", "limit"]);
+  const deliveryRef = params.get("delivery");
+  if (params.get("section") !== section || !isChronicleDeliveryReference(deliveryRef)) throw invalidChroniclePage();
+  const cursor = params.get("cursor");
+  if (cursor === null) return { limit, deliveryRef, before: null };
+
+  const [time, receipt, cursorDelivery] = decodeChronicleCursor(cursor);
+  const before = readChronicleReceiptPosition(time, receipt, receiptPattern);
+  if (!before || cursorDelivery !== deliveryRef || encodeChronicleReceiptCursor(before, deliveryRef) !== cursor) {
+    throw invalidChroniclePage();
+  }
+  return { limit, deliveryRef, before };
+}
+
+export function encodeChronicleReceiptCursor(position: ChronicleReceiptPosition, deliveryRef: string): string {
+  return encodeChronicleCursor([position.recordedAt, position.receiptId, deliveryRef]);
+}
