@@ -484,6 +484,7 @@ includesAll(source.playerPurchaseFlow, [
   "validateBusinessOfferReceipt",
   "validateSystemOfferQuote",
   "validateSystemOfferReceipt",
+  'type: "settlement-committed"',
   "convergeCommittedStorePurchase",
 ], "Player Store funded flow");
 excludesAll(source.playerPurchaseFlow, [
@@ -493,7 +494,8 @@ excludesAll(source.playerPurchaseFlow, [
 includesAll(source.playerConvergence, [
   "validateImmutableBusinessOfferReceipt",
   "refreshResources",
-  "purchase completed",
+  "We couldn’t reload your receipt.",
+  "Some of your balances, Store stock, or inventory may still be out of date.",
 ], "committed-success convergence");
 
 const playerSurface = [
