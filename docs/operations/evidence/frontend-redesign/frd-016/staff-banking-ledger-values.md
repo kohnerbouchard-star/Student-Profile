@@ -39,4 +39,4 @@ An identical retry with the original key returned the original instant, a change
 
 ## Next scoped work
 
-The [Banking controller](../../../../../admin/v2/src/routes/banking/BankingController.js#L178) identifies a pending retry with a render row key and reports a failure even when the outcome is unconfirmed. Keep the request bound to the exact Student, account and reviewed terms. Verify same-key retry after a lost acknowledgement and roster reorder, and distinguish a confirmed rejection from an unconfirmed correction in the review and notification. Keep the separate posted-balance owner [PR #1129](https://github.com/kohnerbouchard-star/Student-Profile/pull/1129) in the ownership record. Protected qualification remains open.
+The [mounted correction recovery](../frd-205/correction-recovery.md) retains the exact Student, account, reviewed terms and original idempotency key when the acknowledgement is lost. The existing Banking owner still needs durable recovery across a full reload and a protected journey. The separate posted-balance owner remains [PR #1129](https://github.com/kohnerbouchard-star/Student-Profile/pull/1129).
