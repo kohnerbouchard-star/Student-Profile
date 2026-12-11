@@ -41,3 +41,5 @@ In a disposable PostgreSQL 17.6 and PostgREST 14.14 fixture, the exact authorize
 | Emergency verification and teardown | `6d2f707037538a4ea92a8aa67a65445341a946c73c8b0128b6d5e09b5c17390e` |
 
 Static migration checks passed for all 491 versions. The full Docker-backed replay and protected Staff and Player scenario remain open.
+
+The isolated replay preparation used migration tree `14514e41b61c198ae6f4bca463a7af5bfa415350` and 491 version identifiers (manifest SHA-256 `2105f45c1f06987d0e073fb66436d5fd6b863a744c30f05e12a2e093de76ead9`). The Docker Engine refused its socket connection at preflight. The run created zero resources and applied zero migrations.

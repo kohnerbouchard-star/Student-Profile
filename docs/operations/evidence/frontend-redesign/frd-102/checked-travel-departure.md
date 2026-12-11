@@ -25,3 +25,31 @@ The installed Player World browser fixture exercises the real route renderer, Wo
 ## Next scoped work
 
 The current World read exposes the active trip. A scoped receipt owner is still needed to check the exact original quote after arrival or after a document reload without an active trip. Verify protected quote, recovery and completion with the same authorized Player and paired settled amount. The full Docker-backed replay still stops at the daemon preflight. [Existing repository](../../../../../backend/src/domains/world/infrastructure/supabasePlayerWorldRuntimeRepository.ts) · [Replay evidence](../frd-205/correction-cancellation.md#next-scoped-work).
+
+## Recorded place names and travel times
+
+Application `b35abfaf25633d6a644e9866fb80e714f6935ca1`, tree `414c80c2aef8ab4a7fe0fba1bfb2519a719d5849`. The World read supplies the recorded public place name for an exact class location. The reviewed quote and active trip use those names, show localized UTC times with the exact machine timestamp retained, and keep technical revision numbers in quote validation. Older place data remains readable. [Place projection](../../../../../backend/src/domains/world/services/playerWorldRuntimeService.ts) · [World presentation](../../../../../player-terminal/src/pages/world-page.js).
+
+Three native reads across two classes returned the recorded names without writes. A mounted browser matrix covered long bilingual origin and destination names, exact quote expiration and arrival timestamps, retained recovery and responsive layout. Ten cases passed and two browser-specific layout cases were skipped by the existing Chromium-only fixture. The new recovery and place-name case passed on Chromium and WebKit at 320×568 and 1024×540.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Native World place reads | `8f57ee979ca3f09b77d5ce6a075f3bfc60c41430149e1639c171231ed692aa1f` |
+| Exact native location source manifest | `df5715f760324b3e0aa78de6005863be2d8c84fee895e699e62f73b4fbec23bc` |
+| Installed place-name results | `d1c899147c042aa16d21f5433220e526b4e3ac894dea106958bc8c1b674087f9` |
+| Exact Player presentation and test manifest | `32c6c427c8593e41d0f258989bfe2fee381864f46b3f58d1d331894aeed44502` |
+
+## Assembled local gates
+
+The complete repository suite, Player verification, backend smoke, all 28 Edge typechecks, architecture checks and static migration audit passed. The Admin v2 suite passed all 437 cases, its separate Admin API suite passed 429, and the mounted Admin audit passed 48 with its eight historical exceptions. The repository suite retained conditional skips for deterministic GNU tar archiving and the dedicated PostgreSQL mixed-reservation case.
+
+| Gate or capture set | SHA-256 |
+| --- | --- |
+| Assembled repository suite | `7dbd106f975b47c110c33007ffdbdc1474d44f05bb955228115af08dadac9fa0` |
+| Full Player verification | `52c60fbbcf687dc3cff78d4d60d6a7fdc21bceb89f6b555eaed7b60a4b756126` |
+| Admin v2 suite | `a82f9e6b06a74b8f27f67e021558464f5f53e8a384bc1b346c03149f2f1ca46d` |
+| Backend smoke | `702e5d0e8ed47f12a4fc89f63c0c44de24ff16c2ddb06aa757ceb2b85b1b965d` |
+| All Edge typechecks | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
+| Architecture | `e2a01cdb2dc5cc0e0613be3dc127901922d5485f0d0f00c44af3e42f0197d15c` |
+| Static migration audit | `44996e5a5cfa50b31c1102ed2da0682d12e042b00726e19abea4b8b024d93a21` |
+| Eight travel review and recovery captures | `3abe42e6c2d5bf741e332ad6bcb0834ed20052eaf71a4bf745d0bf875d28fbe5` |
