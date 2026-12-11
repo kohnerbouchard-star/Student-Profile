@@ -310,6 +310,23 @@ export class SupabaseContractRepository implements ContractRepository {
     input: UpsertPlayerContractProgressInput,
   ): Promise<PlayerContractProgressRecord> {
     const row = toPlayerContractProgressUpsertRow(input);
+    if (input.expectedUpdatedAt !== undefined) {
+      const { game_session_id, contract_id, player_id, ...changes } = row;
+      const response = await this.client.from("player_contract_progress")
+        .update(changes)
+        .eq("game_session_id", game_session_id)
+        .eq("contract_id", contract_id)
+        .eq("player_id", player_id)
+        .eq("updated_at", input.expectedUpdatedAt)
+        .is("reward_issued_at", null)
+        .select(PLAYER_CONTRACT_PROGRESS_SELECT)
+        .maybeSingle();
+      assertNoError(response, "player_contract_progress", "update");
+      if (!response.data) {
+        throw repositoryError("contract_progress_changed", "Contract progress changed.", "player_contract_progress", "update");
+      }
+      return toPlayerContractProgressRecord(response.data as PlayerContractProgressRow);
+    }
     const response = await this.client
       .from("player_contract_progress")
       .upsert(row, { onConflict: "game_session_id,contract_id,player_id" })
@@ -382,14 +399,15 @@ export class SupabaseContractRepository implements ContractRepository {
       row.completed_at = parsed.completedAt;
     }
 
-    const response = await this.client
+    const update = this.client
       .from("player_contract_progress")
       .update(row)
       .eq("game_session_id", input.gameSessionId)
       .eq("contract_id", input.contractId)
-      .eq("id", input.progressId)
-      .select(PLAYER_CONTRACT_PROGRESS_SELECT)
-      .maybeSingle();
+      .eq("id", input.progressId);
+    const reviewed = input.expectedUpdatedAt === undefined ? update
+      : update.eq("updated_at", input.expectedUpdatedAt).is("reward_issued_at", null);
+    const response = await reviewed.select(PLAYER_CONTRACT_PROGRESS_SELECT).maybeSingle();
 
     assertNoError(response, "player_contract_progress", "update");
 

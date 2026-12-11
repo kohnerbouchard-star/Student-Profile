@@ -220,6 +220,7 @@ export interface UpsertPlayerContractProgressInput {
   readonly submittedAt?: string | null;
   readonly completedAt?: string | null;
   readonly rewardIssuedAt?: string | null;
+  readonly expectedUpdatedAt?: string;
 }
 
 export interface ListPlayerContractProgressInput {
@@ -248,6 +249,7 @@ export interface ReviewPlayerContractProgressInput {
   readonly status: PlayerContractStatus;
   readonly resultPayload?: JsonObject;
   readonly completedAt?: string | null;
+  readonly expectedUpdatedAt?: string;
 }
 
 export interface MarkContractRewardIssuedInput {
@@ -259,6 +261,7 @@ export interface MarkContractRewardIssuedInput {
 
 export type ContractRepositoryErrorCode =
   | "contract_template_conflict"
+  | "contract_progress_changed"
   | "story_presentation_changed"
   | "story_choice_locked"
   | "contract_repository_query_failed"

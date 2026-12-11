@@ -135,6 +135,7 @@ export async function normalizeContractReview(
   ]);
   return {
     action: actionMap[rawAction] || rawAction,
+    ...(Object.hasOwn(body, "expectedUpdatedAt") ? { expectedUpdatedAt: body.expectedUpdatedAt } : {}),
     resultPayload: {
       ...object(body.resultPayload || body.result),
       ...(feedback ? { feedback } : {}),

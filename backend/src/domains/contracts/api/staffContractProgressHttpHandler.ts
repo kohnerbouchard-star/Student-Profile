@@ -29,6 +29,8 @@ import {
   reviewActionToStatus,
 } from "./staffContractRequestParser.ts";
 
+const PROGRESS_REVISION_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
+
 function savedStoryOption(progress: PlayerContractProgressRecord): string {
   const decision = progress.evidencePayload.storyDecision;
   return decision && typeof decision === "object" && !Array.isArray(decision) &&
@@ -155,6 +157,16 @@ export async function reviewStaffContractProgress(
   }
 
   const action = readReviewAction(body.action);
+  const expectedUpdatedAt = body.expectedUpdatedAt;
+  if (expectedUpdatedAt !== undefined &&
+    (typeof expectedUpdatedAt !== "string" || !PROGRESS_REVISION_TIME.test(expectedUpdatedAt) ||
+      !Number.isFinite(Date.parse(expectedUpdatedAt)))) {
+    throw new EdgeActivationError(
+      "invalid_contract_review_revision",
+      "Refresh the submission before starting a new review.",
+      400,
+    );
+  }
   const resultPayload = readOptionalJsonObject(
     body.resultPayload,
     "resultPayload",
@@ -183,6 +195,9 @@ export async function reviewStaffContractProgress(
       retryable: false,
     });
   }
+  if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== existingProgress.updatedAt) {
+    return progressChanged();
+  }
 
   const updated = await repository.reviewPlayerContractProgress({
     gameSessionId,
@@ -191,20 +206,23 @@ export async function reviewStaffContractProgress(
     status: reviewActionToStatus(action),
     resultPayload,
     completedAt: action === "approve" ? reviewedAt : undefined,
+    expectedUpdatedAt: existingProgress.updatedAt,
   });
 
-  if (!updated) {
-    return jsonError(404, {
-      code: "contract_progress_not_found",
-      message: "Contract progress was not found for this contract.",
-      retryable: false,
-    });
-  }
+  if (!updated) return progressChanged();
 
   return jsonResponse<StaffContractProgressReviewResponseBody>(200, {
     ok: true,
     contract: toStaffContractSummaryDto(contract),
     progress: toPlayerContractProgressDto(updated),
+  });
+}
+
+function progressChanged(): Response {
+  return jsonError(409, {
+    code: "contract_progress_changed",
+    message: "The submission changed. Open it again before reviewing.",
+    retryable: false,
   });
 }
 

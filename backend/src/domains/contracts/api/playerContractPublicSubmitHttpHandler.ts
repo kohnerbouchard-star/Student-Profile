@@ -123,7 +123,8 @@ export async function handlePlayerContractPublicSubmitRequest(
       return jsonError(404, { code: "contract_not_available", message: "Contract is not available to the authenticated player.", retryable: false });
     }
 
-    if (isStoryDecisionContract(contract.contractKey)) {
+    const storyDecision = isStoryDecisionContract(contract.contractKey);
+    if (storyDecision) {
       assertValidStoryDecisionEvidence(submitBody.evidencePayload);
     }
 
@@ -138,7 +139,8 @@ export async function handlePlayerContractPublicSubmitRequest(
       return jsonError(409, { code: "contract_progress_not_submittable", message: "Contract progress is not ready for submission.", retryable: false });
     }
 
-    // Both modes share this one commit; Story capture is its existing AFTER trigger.
+    // Preserve the manual progress just read if another command commits first.
+    // Story decisions retain their existing atomic choice and capture trigger.
     const progress = await repository.upsertPlayerContractProgress({
       gameSessionId,
       contractId: contract.id,
@@ -147,11 +149,12 @@ export async function handlePlayerContractPublicSubmitRequest(
       evidencePayload: submitBody.evidencePayload,
       resultPayload: existingProgress.resultPayload,
       submittedAt,
+      ...(!storyDecision ? { expectedUpdatedAt: existingProgress.updatedAt } : {}),
     });
 
     let storyRoleplay: StoryDecisionRoleplayResult | null = null;
     let recorded: RecordedStoryPresentation | undefined;
-    if (isStoryDecisionContract(contract.contractKey)) {
+    if (storyDecision) {
       try {
         const presentation = await repository.listRecordedStoryPresentations?.({
           gameSessionId, playerId, contractIds: [contract.id], progressIds: [progress.id],
@@ -197,6 +200,9 @@ function playerContractPublicSubmitErrorToResponse(error: unknown): Response {
     return jsonError(error.status, { code: error.code, message: error.message, retryable: error.retryable });
   }
   if (error instanceof ContractRepositoryError) {
+    if (error.code === "contract_progress_changed") {
+      return jsonError(409, { code: error.code, message: "Check your current Contract before submitting again.", retryable: false });
+    }
     if (error.code === "story_presentation_changed") {
       return jsonError(409, { code: error.code, message: "The Story has changed. Review it before choosing.", retryable: false });
     }

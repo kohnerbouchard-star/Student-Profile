@@ -113,6 +113,7 @@ Deno.test("public Player Contract submission derives scope, requires acceptance,
       reviewedByStaffId: STAFF_ID,
     },
     submittedAt: NOW,
+    expectedUpdatedAt: NOW,
   });
 
   for (const privateValue of [

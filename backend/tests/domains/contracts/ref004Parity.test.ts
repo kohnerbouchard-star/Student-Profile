@@ -86,13 +86,14 @@ for (const [action, status] of [["approve", "completed"], ["reject", "failed"], 
     const f = fixture(), resultPayload = { score: 7, feedback: "Keep this" };
     const response = await f.send("review", "POST", { action, resultPayload }); equal(response.status, 200);
     equal(await response.json(), { ok: true, contract: contractDto, progress: { ...progressDto, status, resultPayload, completedAt: action === "approve" ? NOW : null } });
-    equal(f.writes, [{ gameSessionId: G, contractId: C, progressId: P, status, resultPayload, completedAt: action === "approve" ? NOW : undefined }]);
+    equal(f.writes, [{ gameSessionId: G, contractId: C, progressId: P, status, resultPayload, completedAt: action === "approve" ? NOW : undefined, expectedUpdatedAt: NOW }]);
   });
 }
 for (const [body, code] of [
   ...["staffId", "staffUserId", "reviewedByStaffId", "createdByStaffId"].map((key) => [{ action: "approve", [key]: U }, "staff_id_not_allowed"]),
   [{ action: "approve", issueRewardNow: true }, "issue_reward_now_not_supported"],
   [{ action: "accept" }, "invalid_contract_review_action"], [{ action: "approve", resultPayload: [] }, "invalid_contract_request"],
+  [{ action: "approve", expectedUpdatedAt: "unknown" }, "invalid_contract_review_revision"],
 ] as const) Deno.test(`REF004 Contract review invalid ${JSON.stringify(body)}: zero repository calls`, async () => {
   const f = fixture(); await error(await f.send("review", "POST", body), 400, String(code)); equal(f.reads, []); equal(f.writes, []);
 });
@@ -102,6 +103,13 @@ for (const [options, status, code] of [[{ noContract: true }, 404, "contract_not
     const f = fixture(options); await error(await f.send("review", "POST", { action: "approve" }), status, code); equal(f.writes, []);
   });
 }
+Deno.test("Staff review rejects a stale observed progress revision before writing", async () => {
+  const f = fixture();
+  await error(await f.send("review", "POST", {
+    action: "approve", expectedUpdatedAt: "2026-09-23T00:00:00.000001Z",
+  }), 409, "contract_progress_changed");
+  equal(f.writes, []);
+});
 Deno.test("REF004 Contract review records current non-idempotent changed-payload behavior", async () => {
   const f = fixture();
   for (const action of ["approve", "reject"]) equal((await f.send("review", "POST", { action })).status, 200);

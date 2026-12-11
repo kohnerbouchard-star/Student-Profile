@@ -183,6 +183,7 @@ Deno.test("staff can approve submitted progress without issuing rewards", async 
       score: "approved",
     },
     completedAt: NOW,
+    expectedUpdatedAt: progressRecord().updatedAt,
   });
   assertEquals(ledger.inputs.length, 0);
 });
