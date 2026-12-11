@@ -116,7 +116,11 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       assert.equal(headers["x-econovaria-game-id"], gameId);
       assert.equal(headers["x-econovaria-device-id"], DEVICE);
       assert.equal(headers["idempotency-key"], undefined);
-      assert.equal(query.get("limit"), "12");
+      if (query.get("section") === "pending") {
+        assert.deepEqual([...query], [["section", "pending"]]);
+      } else {
+        assert.equal(query.get("limit"), "12");
+      }
       const scope = { gameId, playerRef, cursor: query.get("cursor") };
       if (query.has("section")) scope.section = query.get("section");
       if (query.has("filter")) scope.filter = query.get("filter");
@@ -529,10 +533,11 @@ async function verifyStoryHistory(browser, fixture) {
     try {
       await state(run.page, "ready");
       const index = contractsPermission ? 2 : 0;
-      const { history } = await openStoryHistory(run, index);
+      const { drawer, history } = await openStoryHistory(run, index);
       await history.getByText(contractsPermission ? "Story choice history is unavailable for this player."
         : "Contracts permission is required to view this history.", { exact: true }).waitFor();
       assert.equal(await history.getByRole("button").count(), 0);
+      assert.equal(await drawer.getByRole("region", { name: "Pending Story choices", exact: true }).count(), 0);
       assert.equal(run.calls.filter(({ upstream }) => upstream.endsWith("/story-chronicle")).length, 0);
     } finally {
       await run.context.close();
@@ -1042,9 +1047,184 @@ async function verifyStoryRouteEffectRetirement(browser, fixture) {
   checks.push("story-routes-retire-held-reads-on-player-and-class-change");
 }
 
+const PENDING_CHOICE = {
+  contractKey: "contract.meridian.compare-financing-governance.v1",
+  title: "Compare Meridian financing and international governance · 국제 자금 조달과 경제 거버넌스 비교",
+  deadlineAt: "2026-12-10T08:02:03.000000Z",
+  expiresAt: "2027-01-07T08:03:04.000000Z",
+};
+const SECOND_PENDING_CHOICE = {
+  contractKey: "contract.meridian.belonging-long-term-status-decision.v1",
+  title: "Decide on long-term residency status",
+  deadlineAt: null,
+  expiresAt: null,
+};
+const pendingChoicePage = (pending) => envelope({ ok: true, pending, nextCursor: null });
+const pendingStoryRegion = (drawer) => drawer.getByRole("region", { name: "Pending Story choices", exact: true });
+
+async function verifyPendingStoryChoices(browser, fixture) {
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const pendingReads = [];
+    const otherReads = [];
+    const run = await runtime(browser, fixture, "ready", viewport, {
+      chronicle(route, scope) {
+        if (scope.section === "pending") {
+          pendingReads.push(scope);
+          if ([1, 3].includes(pendingReads.length)) return json(route, 503, failed());
+          return json(route, 200, pendingChoicePage(pendingReads.length === 2 ? [PENDING_CHOICE, SECOND_PENDING_CHOICE] : []));
+        }
+        otherReads.push(scope.section || "choices");
+        if (scope.section === "deliveries") return json(route, 200, deliveryPage([OUTSTANDING_DELIVERY]));
+        if (scope.section === "cash") return json(route, 200, envelope({ ok: true, cash: [], nextCursor: null }));
+        assert.equal(scope.section, undefined);
+        return json(route, 200, chroniclePage([CHOICE]));
+      },
+    });
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      const { opener, drawer, history } = await openStoryHistory(run);
+      const pending = pendingStoryRegion(drawer);
+      const open = pending.getByRole("button", { name: "Show pending choices", exact: true });
+      assert.equal(await open.getAttribute("aria-expanded"), "false");
+      assert.equal(pendingReads.length, 0);
+      await history.getByRole("button", { name: "Show history", exact: true }).press("Enter");
+      await history.getByRole("heading", { name: CHOICE.presentation.sceneTitle }).waitFor();
+      const deliveries = drawer.getByRole("region", { name: "Story delivery history", exact: true });
+      await deliveries.getByRole("button", { name: "Show deliveries", exact: true }).press("Enter");
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      const posted = deliveries.getByRole("region", { name: "Posted cash activity", exact: true });
+      await posted.getByRole("button", { name: "Show posted cash activity", exact: true }).press("Enter");
+      await posted.getByText("No posted cash activity was recorded for this delivery.", { exact: true }).waitFor();
+      assert.equal(pendingReads.length, 0);
+
+      await open.press("Enter");
+      await pending.getByRole("alert").getByText(/Pending Story choices could not load/).waitFor();
+      const empty = pending.getByText("No Story choices are pending.", { exact: true });
+      assert.equal(await empty.count(), 0);
+      const retry = pending.getByRole("button", { name: "Retry pending choices", exact: true });
+      await retry.press("Enter");
+      const first = pending.getByRole("heading", { name: PENDING_CHOICE.title, exact: true }).locator("..");
+      const second = pending.getByRole("heading", { name: SECOND_PENDING_CHOICE.title, exact: true }).locator("..");
+      await first.waitFor();
+      const refresh = pending.getByRole("button", { name: "Refresh pending choices", exact: true });
+      await assertVisibleFocus(refresh);
+      for (const [label, value] of [["Deadline", PENDING_CHOICE.deadlineAt], ["Available until", PENDING_CHOICE.expiresAt]]) {
+        const line = first.locator("p").filter({ hasText: new RegExp(`^${label} .+UTC$`, "u") });
+        assert.equal(await line.locator("time").getAttribute("datetime"), value);
+      }
+      assert.equal(await second.locator("time").count(), 0);
+      assert.equal(await pending.getByRole("listitem").count(), 2);
+      assert.equal(await pending.getByRole("link").count(), 0);
+      assert.equal(await pending.getByRole("button").count(), 2);
+      assert.doesNotMatch(await pending.innerText(), /contract\.meridian\.|Submission received|Awaiting acknowledgement/u);
+      assert.equal(await drawer.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth === node.clientWidth), true);
+      if (viewport.width === 320) {
+        await pending.evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await shot(page, "story-pending-controls-320x568");
+      }
+      await first.evaluate((node) => node.scrollIntoView({ block: "start" }));
+      await shot(page, `story-pending-${viewport.width}x${viewport.height}`);
+
+      const hide = pending.getByRole("button", { name: "Hide pending choices", exact: true });
+      await hide.focus();
+      await page.keyboard.press("Tab");
+      await assertVisibleFocus(refresh);
+      await page.keyboard.press("Enter");
+      await pending.getByRole("alert").getByText(/Showing the last successful check/).waitFor();
+      assert.equal(await pending.getByRole("listitem").count(), 2);
+      await assertVisibleFocus(retry);
+      await retry.press("Enter");
+      await empty.waitFor();
+      await assertVisibleFocus(refresh);
+      assert.equal(await pending.getByRole("listitem").count(), 0);
+      await hide.press("Enter");
+      await open.press("Enter");
+      await empty.waitFor();
+      assert.equal(await history.getByRole("listitem").count(), 1);
+      await deliveries.getByText("Awaiting acknowledgement", { exact: true }).waitFor();
+      assert.deepEqual(otherReads, ["choices", "deliveries", "cash"]);
+      assert.deepEqual(pendingReads, Array.from({ length: 5 }, () => ({
+        gameId: GAME, playerRef: CHRONICLE_PLAYER, cursor: null, section: "pending",
+      })));
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await assertVisibleFocus(opener);
+      assert.ok(run.calls.every(({ method }) => method === "GET"));
+      results.push({ viewport, pendingReads: pendingReads.length, writes: 0 });
+    } finally {
+      await run.context.close();
+    }
+  }
+  checks.push("pending-story-choices-bounded-scoped-independent-refresh-and-retry");
+  return results;
+}
+
+async function verifyPendingStoryChoiceRetirement(browser, fixture) {
+  let hold;
+  const reads = [];
+  const run = await runtime(browser, fixture, "ready", { width: 320, height: 568 }, {
+    twoClasses: true,
+    async chronicle(route, scope) {
+      assert.equal(scope.section, "pending");
+      reads.push([scope.gameId, scope.playerRef]);
+      if (scope.gameId !== GAME || scope.playerRef !== CHRONICLE_PLAYER) return json(route, 200, pendingChoicePage([]));
+      const gate = hold;
+      gate.started.resolve();
+      await gate.release.promise;
+      try {
+        await json(route, 200, pendingChoicePage([PENDING_CHOICE]));
+      } catch (error) {
+        if (!/closed|cancel|interception/i.test(error.message)) throw error;
+      } finally {
+        gate.retired.resolve();
+      }
+    },
+  });
+  try {
+    const { page } = run;
+    await state(page, "ready");
+    async function openPending(index) {
+      const { drawer } = await openStoryHistory(run, index);
+      const pending = pendingStoryRegion(drawer);
+      await pending.getByRole("button", { name: "Show pending choices", exact: true }).press("Enter");
+      return { drawer, pending };
+    }
+    for (const nextScope of ["player", "class"]) {
+      hold = { started: Promise.withResolvers(), release: Promise.withResolvers(), retired: Promise.withResolvers() };
+      const old = await openPending(0);
+      await hold.started.promise;
+      await old.pending.getByText("Loading pending Story choices…", { exact: true }).waitFor();
+      const cancelled = page.waitForEvent("requestfailed", (request) => request.url().includes("section=pending"));
+      if (nextScope === "player") {
+        await page.keyboard.press("Escape");
+        await old.drawer.waitFor({ state: "hidden" });
+      } else {
+        await page.goto(`${fixture.origin}/admin/v2.html?game=${SECOND_GAME}#players`);
+        await state(page, "ready");
+      }
+      assert.equal((await cancelled).failure().errorText, "net::ERR_ABORTED");
+      const current = await openPending(nextScope === "player" ? 1 : 0);
+      await current.pending.getByText("No Story choices are pending.", { exact: true }).waitFor();
+      hold.release.resolve();
+      await hold.retired.promise;
+      assert.equal(await current.pending.getByRole("listitem").count(), 0);
+      await page.keyboard.press("Escape");
+      await current.drawer.waitFor({ state: "hidden" });
+    }
+    assert.deepEqual(reads, [[GAME, CHRONICLE_PLAYER], [GAME, CHRONICLE_SECOND_PLAYER], [GAME, CHRONICLE_PLAYER], [SECOND_GAME, CHRONICLE_OTHER_CLASS]]);
+    assert.ok(run.calls.every(({ method }) => method === "GET"));
+  } finally {
+    hold?.release.resolve();
+    await run.context.close();
+  }
+  checks.push("pending-story-choices-retire-held-reads-on-player-and-class-change");
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects;
+let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
@@ -1058,9 +1238,11 @@ try {
   postedStoryCash = await verifyPostedStoryCash(browser, fixture);
   storyRouteEffects = await verifyStoryRouteEffects(browser, fixture);
   await verifyStoryRouteEffectRetirement(browser, fixture);
+  pendingStoryChoices = await verifyPendingStoryChoices(browser, fixture);
+  await verifyPendingStoryChoiceRetirement(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

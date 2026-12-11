@@ -114,13 +114,14 @@ function isStoryDeliveryRef(value) {
 
 function playerStoryChroniclePath(gameId, playerRef, { section = "choices", filter = "all", delivery, cursor } = {}) {
   const deliveryDetail = section === "cash" || section === "routes";
-  if (!readStoryHistoryRef(playerRef) || (cursor != null && !isStoryHistoryCursor(cursor))
-    || (!deliveryDetail && section !== "choices" && section !== "deliveries")
+  const pending = section === "pending";
+  if (!readStoryHistoryRef(playerRef) || (cursor != null && (pending || !isStoryHistoryCursor(cursor)))
+    || (!deliveryDetail && !pending && section !== "choices" && section !== "deliveries")
     || (deliveryDetail ? !isStoryDeliveryRef(delivery) : delivery != null)
     || (filter !== "all" && (section !== "deliveries" || filter !== "required"))) {
     throw new AdminTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
   }
-  const query = new URLSearchParams({ limit: "12" });
+  const query = new URLSearchParams(pending ? {} : { limit: "12" });
   if (section !== "choices") query.set("section", section);
   if (filter === "required") query.set("filter", filter);
   if (deliveryDetail) query.set("delivery", delivery);
@@ -242,9 +243,10 @@ function validatePlayersRead(payload, response) {
 function validatePlayerStoryChronicle(payload, response, section = "choices") {
   const data = payload?.data;
   const records = data?.[section];
-  if (data?.ok !== true || !Array.isArray(records) || records.length > 12
+  const pending = section === "pending";
+  if (data?.ok !== true || !Array.isArray(records) || records.length > (pending ? 2 : 12)
     || records.some((record) => !isRecord(record))
-    || (data.nextCursor !== null && !isStoryHistoryCursor(data.nextCursor))) {
+    || (data.nextCursor !== null && (pending || !isStoryHistoryCursor(data.nextCursor)))) {
     throw invalidResponse(response);
   }
   return data;

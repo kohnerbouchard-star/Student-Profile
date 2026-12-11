@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizeApiResponse } from "../src/api/response-normalizer.js";
-import { appendChroniclePage } from "../src/features/chronicle/chronicle-read-model.js";
+import { appendChroniclePage, readPendingStoryChoices } from "../src/features/chronicle/chronicle-read-model.js";
+import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
 import { originalStoryPresentation, storyContractKey } from "./fixtures/story-presentation.mjs";
 
 const instant = "2026-12-11T00:25:34.123456Z";
@@ -139,4 +140,18 @@ test("class route effects keep delivery scope, exact applied values, and receipt
     assert.throws(() => routePage([{ ...receipt, ...change }]), { code: "INVALID_RESPONSE" });
   }
   assert.equal(routePage([{ ...receipt, fromLocationName: "4750d739-442d-4fd6-a10b-e25d92e30754" }]).routes[0].fromLocationName, null);
+});
+
+test("pending Story choices use accepted unsent progress and distinguish missing presentation", () => {
+  const story = { contractKey: storyContractKey, title: "The signed recommendation", status: "active", storyPresentation: originalStoryPresentation };
+  const pending = { contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {} };
+  const read = (contract, progress = []) => readPendingStoryChoices(normalizePlayerContracts({ contracts: [contract], progress }));
+  assert.deepEqual(read(story, [pending]), {
+    pendingChoices: [{ contractKey: storyContractKey, title: story.title }], unavailablePresentation: false,
+  });
+  assert.deepEqual(read(story), { pendingChoices: [], unavailablePresentation: false });
+  assert.deepEqual(read(story, [{ ...pending, submittedAt: instant, evidencePayload: { storyDecision: { optionKey: "multilateral", rationale: "The response is already saved." } } }]),
+    { pendingChoices: [], unavailablePresentation: false });
+  assert.deepEqual(read(story, [{ ...pending, status: "submitted" }]), { pendingChoices: [], unavailablePresentation: false });
+  assert.deepEqual(read({ ...story, storyPresentation: null }, [pending]), { pendingChoices: [], unavailablePresentation: true });
 });

@@ -5,7 +5,7 @@ import { setButtonProcessing } from "../../core/dom.js";
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { STORY_DELIVERY_RESPONSE_RECORDED } from "../notifications/story-delivery-flow.js";
 import { installChronicleDeliveryEffects } from "./chronicle-delivery-effects-flow.js";
-import { appendChroniclePage, chronicleLaneKey, INITIAL_CHRONICLE_VIEW } from "./chronicle-read-model.js";
+import { appendChroniclePage, canReadPendingStoryChoices, chronicleLaneKey, INITIAL_CHRONICLE_VIEW, readPendingStoryChoices } from "./chronicle-read-model.js";
 
 const LOAD_MORE = "[data-chronicle-load-more]";
 const REFRESH = "[data-chronicle-refresh]";
@@ -56,9 +56,15 @@ export function installChroniclePagination({ mount, terminal, config }) {
       isRouteEnabled(state.data?.capabilities, "chronicle");
   }
 
-  function current(read) {
+  function ownsRead(read) {
     const state = terminal.getState();
     if (!allowed(state) || pending !== read || read.controller.signal.aborted || viewOf(state) !== read.view) return false;
+    if (read.view.section === "pending" && !canReadPendingStoryChoices(state.data?.capabilities)) return false;
+    return true;
+  }
+
+  function current(read) {
+    if (!ownsRead(read)) return false;
     try { api.syncFreshnessSession(); } catch { return false; }
     return !freshness || freshness.isCurrent(read.ticket);
   }
@@ -135,15 +141,19 @@ export function installChroniclePagination({ mount, terminal, config }) {
 
   async function readPage(view, { button = null, append = false, afterResponse = false } = {}) {
     if (pending || !allowed(terminal.getState()) || viewOf(terminal.getState()) !== view) return;
-    const { page: previousPage } = laneOf(view);
+    const pendingChoices = view.section === "pending";
+    if (pendingChoices && !canReadPendingStoryChoices(terminal.getState().data?.capabilities)) return;
+    const previousPage = pendingChoices ? undefined : laneOf(view).page;
     const cursor = append ? previousPage?.nextCursor : null;
     if (append && !cursor) return;
+    const endpoint = pendingChoices ? "contracts" : "storyChronicle";
     api.setSession(config);
     // WebKit can activate a button by pointer without moving focus to it.
     button?.focus({ preventScroll: true });
     const read = {
       view, button, startedFocused: ownerDocument.activeElement === button, focusMoved: false,
-      controller: new AbortController(), ticket: freshness?.capture(["storyChronicle"]),
+      controller: new AbortController(), ticket: freshness?.capture([endpoint]),
+      sessionTicket: pendingChoices ? freshness?.capture() : null,
       restore: append ? setButtonProcessing(button, "Loading more") : () => {},
     };
     pending = read;
@@ -151,10 +161,11 @@ export function installChroniclePagination({ mount, terminal, config }) {
     try {
       if (append) showMessage("");
       else if (!publishLane(read, { page: previousPage, loading: true })) return;
-      const page = await api.request("storyChronicle", {
-        payload: requestPage(read.view, cursor), force: true, signal: read.controller.signal,
+      const result = await api.request(endpoint, {
+        ...(pendingChoices ? {} : { payload: requestPage(read.view, cursor) }), force: true, signal: read.controller.signal,
       });
       if (!current(read)) return;
+      const page = pendingChoices ? readPendingStoryChoices(result) : result;
       if (afterResponse && terminal.getState().modal) {
         refreshAfterResponse = true;
         return;
@@ -174,7 +185,8 @@ export function installChroniclePagination({ mount, terminal, config }) {
         return;
       }
       const kind = read.view.section === "deliveries" ? "deliveries" : "decisions";
-      const message = Number(error?.status) === 429
+      const message = pendingChoices ? "Pending Story choices could not be loaded. Try again."
+        : Number(error?.status) === 429
         ? "Too many history requests. Try again shortly."
         : `${append ? "More " : "Story "}${kind} could not be loaded. Try again.`;
       const recoverFocus = ownsRecoveryFocus(read);
@@ -189,6 +201,9 @@ export function installChroniclePagination({ mount, terminal, config }) {
         if (recoverFocus) (mount.querySelector(RETRY) ?? mount.querySelector(REFRESH))?.focus({ preventScroll: true });
       }
     } finally {
+      if (pendingChoices && freshness && ownsRead(read) && freshness.isCurrent(read.sessionTicket) && !freshness.isCurrent(read.ticket)) {
+        publishLane(read, { error: "Pending Story choices have changed. Check again." });
+      }
       if (pending === read) pending = null;
       read.restore();
     }
@@ -197,9 +212,12 @@ export function installChroniclePagination({ mount, terminal, config }) {
   function selectView(view, patch, button) {
     const next = { ...view, ...patch };
     if (chronicleLaneKey(next) === chronicleLaneKey(view)) return;
+    if (next.section === "pending" && !canReadPendingStoryChoices(terminal.getState().data?.capabilities)) return;
     retire();
     const previousLane = laneOf(view);
-    if (previousLane.loading) {
+    if (view.section === "pending") {
+      next.lanes = { ...view.lanes, pending: {} };
+    } else if (previousLane.loading) {
       next.lanes = { ...view.lanes, [chronicleLaneKey(view)]: { page: previousLane.page } };
     }
     button.focus({ preventScroll: true });

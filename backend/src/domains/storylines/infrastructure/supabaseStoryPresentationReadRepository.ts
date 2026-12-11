@@ -39,6 +39,29 @@ type RecordedRow = {
 
 export function createStoryPresentationReader(client: StoryPresentationClient) {
   return {
+    async listContractIdsWithSavedChoices(
+      scope: {
+        readonly gameSessionId: string;
+        readonly playerId: string;
+        readonly contractIds: readonly string[];
+      },
+    ): Promise<ReadonlySet<string>> {
+      if (!scope.contractIds.length) return new Set();
+      const { data, error } = await client.from("player_story_decisions")
+        .select("contract_id")
+        .eq("game_session_id", scope.gameSessionId)
+        .eq("player_id", scope.playerId)
+        .in("contract_id", scope.contractIds);
+      if (error || !Array.isArray(data)) throw new Error("Saved Story choices could not be read.");
+      const saved = new Set<string>();
+      for (const value of data) {
+        const contractId = (value as RecordedRow | null)?.contract_id;
+        if (!contractId || !scope.contractIds.includes(contractId)) throw new Error("Unexpected recorded Story Contract.");
+        saved.add(contractId);
+      }
+      return saved;
+    },
+
     async listCurrentStoryPresentations(
       contractKeys: readonly string[],
     ): Promise<readonly CurrentStoryPresentation[]> {

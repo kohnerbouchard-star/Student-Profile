@@ -178,6 +178,7 @@ export interface CreateGameSessionContractInput {
 
 export interface ListGameSessionContractsInput {
   readonly gameSessionId: string;
+  readonly contractKeys?: readonly string[];
   readonly statuses?: readonly ContractStatus[];
   readonly sourceTypes?: readonly ContractSourceType[];
   readonly visibility?: ContractVisibility | null;
@@ -198,6 +199,7 @@ export interface UpdateGameSessionContractStatusInput {
 export interface ListPlayerAvailableContractsInput {
   readonly gameSessionId: string;
   readonly playerId: string;
+  readonly contractKeys?: readonly string[];
   readonly countryCode?: string | null;
   readonly rosterLabel?: string | null;
 }

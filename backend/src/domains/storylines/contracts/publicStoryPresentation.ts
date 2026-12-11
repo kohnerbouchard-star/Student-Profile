@@ -34,10 +34,11 @@ export interface RecordedStoryPresentationScope {
   readonly playerId?: string;
 }
 
-const STORY_CONTRACT_KEYS = new Set([
+export const STORY_DECISION_CONTRACT_KEYS = Object.freeze([
   "contract.meridian.compare-financing-governance.v1",
   "contract.meridian.belonging-long-term-status-decision.v1",
 ]);
+const STORY_CONTRACT_KEYS = new Set<string>(STORY_DECISION_CONTRACT_KEYS);
 const VERSION = /^stp_[0-9a-f]{64}$/u;
 const STORY_KEY = /^[a-z0-9_]{2,80}$/u;
 const INTERNAL_ID =

@@ -126,6 +126,11 @@ function timeline(contract, progress, status, rewardState) {
   ];
 }
 
+export function isAwaitingFirstStoryChoice(contract) {
+  return contract?.status === "Active" && contract.backendStatus === "in_progress" &&
+    contract.interaction?.type === "story_decision" && !contract.submission;
+}
+
 export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
   const body = object(response);
   const progressByContract = new Map(list(body.progress).map((entryValue) => {

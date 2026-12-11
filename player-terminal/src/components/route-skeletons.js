@@ -99,6 +99,7 @@ function chronicleCards(label) {
 }
 
 export function renderChronicleHistorySkeleton(section) {
+  if (section === "pending") return `<div data-skeleton-route="chronicle" role="status" aria-label="Loading pending Story choices">${chronicleCards("Pending Story choice")}</div>`;
   const label = section === "deliveries" ? "Story delivery" : "Saved Story decision";
   return `<div data-skeleton-route="chronicle" role="status" aria-label="Loading ${label.toLowerCase()} history">${chronicleCards(label)}</div>`;
 }

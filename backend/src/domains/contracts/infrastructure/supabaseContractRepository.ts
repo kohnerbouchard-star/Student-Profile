@@ -194,6 +194,10 @@ export class SupabaseContractRepository implements ContractRepository {
       .select(GAME_SESSION_CONTRACT_SELECT)
       .eq("game_session_id", input.gameSessionId);
 
+    if (input.contractKeys?.length) {
+      query = query.in("contract_key", input.contractKeys);
+    }
+
     if (input.statuses && input.statuses.length > 0) {
       query = query.in("status", input.statuses);
     }
@@ -276,12 +280,16 @@ export class SupabaseContractRepository implements ContractRepository {
   async listPlayerAvailableContracts(
     input: ListPlayerAvailableContractsInput,
   ): Promise<readonly GameSessionContractRecord[]> {
-    const response = await this.client
+    let query = this.client
       .from("game_session_contracts")
       .select(GAME_SESSION_CONTRACT_SELECT)
       .eq("game_session_id", input.gameSessionId)
       .eq("status", "active")
-      .in("visibility", ["public", "targeted"])
+      .in("visibility", ["public", "targeted"]);
+    if (input.contractKeys?.length) {
+      query = query.in("contract_key", input.contractKeys);
+    }
+    const response = await query
       .order("published_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false });
 

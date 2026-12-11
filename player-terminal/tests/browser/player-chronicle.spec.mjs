@@ -128,7 +128,10 @@ async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = f
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
     if (path === "/players/me/contracts") {
       observed.contracts++;
-      return route.fulfill(contracts[observed.contracts - 1] || failure);
+      expect(request.method()).toBe("GET");
+      expect([...url.searchParams]).toEqual([]);
+      const response = typeof contracts === "function" ? contracts() : contracts[observed.contracts - 1] || failure;
+      return route.fulfill(await response).catch(() => {});
     }
     if (story && path === "/players/me/story-deliveries") {
       return route.fulfill({ json: { ok: true, items: await story.list() } });
@@ -310,6 +313,102 @@ test("older capability manifests do not call Chronicle", async ({ page, baseURL 
   const state = await fixture(page, baseURL, { noChronicle: true });
   await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
   expect(state.history).toEqual([]);
+});
+
+const pendingStory = {
+  contractKey: storyContractKey, title: "Pending Meridian choice", status: "active", storyPresentation: originalStoryPresentation,
+};
+const ordinaryContract = { contractKey: "fixture.ordinary.mission.v1", title: "Ordinary mission", status: "active" };
+const unacceptedStory = { ...pendingStory, contractKey: "contract.meridian.belonging-long-term-status-decision.v1", title: "Available Story offer" };
+const pendingProgress = { contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {} };
+const contractPage = (contracts, progress = []) => ({ json: { ok: true, contracts, progress } });
+
+test("Chronicle pending choices retry and open the exact Contract after a fresh GET", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const jump = hold();
+  const laterJump = hold();
+  const ordinaryProgress = { contractKey: ordinaryContract.contractKey, status: "in_progress", submittedAt: null };
+  const available = contractPage([ordinaryContract, pendingStory, unacceptedStory], [ordinaryProgress, pendingProgress]);
+  let contractResponse = available;
+  const observed = await fixture(page, baseURL, {
+    routeName: "contracts",
+    contracts: () => contractResponse,
+    respond: async () => ({ json: history([]) }),
+  });
+  const detail = page.locator(".player-terminal-contract-detail");
+  await expect(detail.getByRole("heading", { name: ordinaryContract.title })).toBeVisible();
+  await page.getByRole("button", { name: /Pending Meridian choice/ }).click();
+  await expect(detail.getByText(originalStoryPresentation.question, { exact: true })).toBeVisible();
+  const firstContractsReads = observed.contracts;
+  await page.getByRole("button", { name: "View Chronicle" }).click();
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  expect(observed.contracts).toBe(firstContractsReads);
+  contractResponse = failure;
+  await chronicle.getByRole("button", { name: "Pending choices", exact: true }).click();
+  const retry = chronicle.getByRole("button", { name: "Retry this section" });
+  await expect(chronicle.getByRole("alert")).toContainText("Pending Story choices could not be loaded.");
+  contractResponse = available;
+  await retry.click();
+  const records = chronicle.getByRole("list", { name: "Pending Story choices" });
+  const open = records.getByRole("button", { name: "Continue Pending Meridian choice in Contracts" });
+  await expect(records.getByRole("listitem")).toHaveCount(1);
+  await expect(chronicle.getByText(unacceptedStory.title)).toHaveCount(0);
+  await expect(chronicle.getByText(ordinaryContract.title)).toHaveCount(0);
+  await expect(records.locator("form")).toHaveCount(0);
+  await open.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("chronicle-pending-story-choices.png"), animations: "disabled", scale: "css" });
+  const beforeJump = observed.contracts;
+  contractResponse = jump.result;
+  await open.focus();
+  await open.press("Enter");
+  await expect.poll(() => observed.contracts).toBeGreaterThan(beforeJump);
+  await expect(page).toHaveURL(/#contracts$/);
+  await expect(page.locator('[data-player-form="contract-submit"]')).toHaveCount(0);
+  jump.release(available);
+  await expect(detail.getByRole("heading", { name: pendingStory.title })).toBeVisible();
+  await expect(detail.getByText(originalStoryPresentation.question, { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "View Chronicle" }).click();
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Pending choices", exact: true }).click();
+  await expect(open).toBeVisible();
+  const beforeLaterJump = observed.contracts;
+  contractResponse = laterJump.result;
+  await open.click();
+  await expect.poll(() => observed.contracts).toBeGreaterThan(beforeLaterJump);
+  await expect(detail.locator("form")).toHaveCount(0);
+  laterJump.release(contractPage([ordinaryContract], [ordinaryProgress]));
+  await expect(detail.getByRole("heading", { name: "This Story choice is no longer pending" })).toBeVisible();
+  await expect(detail.locator("form")).toHaveCount(0);
+  await expect(detail.getByRole("heading", { name: ordinaryContract.title })).toHaveCount(0);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Chronicle retires a held pending read and distinguishes empty from unavailable Story wording", async ({ page, baseURL }) => {
+  const held = hold();
+  const unsupported = contractPage([{ ...pendingStory, storyPresentation: null }], [pendingProgress]);
+  const revision = { ...pendingProgress, submittedAt: instant, evidencePayload: { storyDecision: { optionKey: "multilateral", rationale: "This original response is already recorded." } } };
+  const observed = await fixture(page, baseURL, {
+    contracts: [held.result, unsupported, contractPage([pendingStory, unacceptedStory], [revision])],
+    respond: async (_cursor, _count, { section }) => ({ json: section === "deliveries" ? deliveryHistory([requiredDelivery]) : history([]) }),
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
+  const pending = chronicle.getByRole("button", { name: "Pending choices", exact: true });
+  await pending.click();
+  await expect.poll(() => observed.contracts).toBe(1);
+  await expect(chronicle.getByRole("status", { name: "Loading pending Story choices" })).toBeVisible();
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  await expect(chronicle.getByText("Awaiting acknowledgement")).toBeVisible();
+  held.release(contractPage([pendingStory], [pendingProgress]));
+  await expect(chronicle.getByText(pendingStory.title)).toHaveCount(0);
+  await pending.click();
+  await expect(chronicle.getByText("Some accepted Story choices could not be loaded.")).toBeVisible();
+  await chronicle.getByRole("button", { name: "Retry this section" }).click();
+  await expect(chronicle.getByText("No accepted Story choices await a first response.")).toBeVisible();
+  expect(observed.contracts).toBe(3);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
 test("Chronicle delivery history separates recorded receipt times from pending acknowledgements", async ({ page, baseURL }, testInfo) => {

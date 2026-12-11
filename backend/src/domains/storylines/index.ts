@@ -26,6 +26,7 @@ export {
   type RecordedStoryPresentation,
   type RecordedStoryPresentationScope,
   readPublicStoryPresentation,
+  STORY_DECISION_CONTRACT_KEYS,
 } from "./contracts/publicStoryPresentation.ts";
 export {
   createStoryPresentationReader,

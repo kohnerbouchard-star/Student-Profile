@@ -10,7 +10,7 @@ function storeBoolean(key, value) {
 // Focus state and listener lifetime remain owned by the terminal shell.
 export function createPlayerTerminalActions({
   store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-  restoreFocus, focusElement, prepareRouteFocus
+  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract
 }) {
   const { loadData, loadRouteData, executeEndpoint } = lifecycle;
 
@@ -211,13 +211,15 @@ export function createPlayerTerminalActions({
 
     const contractTab = event.target.closest("[data-player-contract-tab]");
     if (contractTab) {
-      updateUi({ contractTab: contractTab.dataset.playerContractTab, contractId: "" });
+      updateUi({ contractTab: contractTab.dataset.playerContractTab, contractId: "", storyChoiceTarget: null });
       return;
     }
 
     const contractSelect = event.target.closest("[data-player-contract-select]");
     if (contractSelect) {
-      updateUi({ contractId: contractSelect.dataset.playerContractSelect });
+      const { playerContractSelect: contractKey } = contractSelect.dataset;
+      if (stateAtClick.route === "chronicle") openPendingStoryContract(contractKey);
+      else updateUi({ contractId: contractKey, storyChoiceTarget: null });
       return;
     }
 

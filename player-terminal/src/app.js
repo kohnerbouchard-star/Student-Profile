@@ -18,6 +18,7 @@ import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
 import { createPlayerTerminalActions } from "./core/player-terminal-actions.js";
 import { createPlayerTerminalForms } from "./core/player-terminal-forms.js";
 import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
+import { canReadPendingStoryChoices } from "./features/chronicle/chronicle-read-model.js";
 
 function readStoredBoolean(key, fallback = false) {
   try {
@@ -78,12 +79,13 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   let clockTimer = 0;
   let pendingFocusSelector = "";
   let restoreFocusSelector = "";
+  let pendingStoryContract = null;
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus
+    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
@@ -190,7 +192,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>This section encountered a data problem. The rest of the terminal remains available.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
     } else {
       try {
-        pageHtml = renderPlayerRoute({ route: state.route, data: state.data, ui: state.ui, config });
+        const target = state.ui.storyChoiceTarget;
+        const ui = target && !current(target.ticket)
+          ? { ...state.ui, storyChoiceTarget: null, contractTab: "", contractId: "" } : state.ui;
+        pageHtml = renderPlayerRoute({ route: state.route, data: state.data, ui, config });
       } catch (error) {
         if (config.developerDiagnostics) console.error(`Failed to render player route ${state.route}`, error);
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
@@ -340,17 +345,37 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     }
   }
 
+  function openPendingStoryContract(contractKey) {
+    const state = store.getState();
+    const view = state.data?.storyChronicleView;
+    if (state.route !== "chronicle" || state.status !== "ready" || state.modal || view?.section !== "pending" ||
+      !canReadPendingStoryChoices(state.data?.capabilities) ||
+      !view.lanes.pending?.page?.pendingChoices.some((choice) => choice.contractKey === contractKey)) return;
+    pendingStoryContract = { contractKey, ticket: capture() };
+    navigate("contracts");
+  }
+
   function handleHashChange() {
     const route = readRoute();
-    const current = store.getState();
-    if (current.status === "ready" && !isRouteEnabled(current.data?.capabilities, route)) {
+    const previous = store.getState();
+    const target = route === "contracts" && previous.route === "chronicle" && pendingStoryContract && current(pendingStoryContract.ticket)
+      ? pendingStoryContract : null;
+    pendingStoryContract = null;
+    if (previous.status === "ready" && !isRouteEnabled(previous.data?.capabilities, route)) {
       if (route !== "dashboard") navigate("dashboard");
       showToast("That section is not enabled for the current game.", "amber");
       return;
     }
     prepareRouteFocus();
-    store.setState((state) => ({ ...state, route, modal: null, ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false } }));
-    if (current.status === "ready") void loadRouteData(route);
+    const leavingPendingChoices = previous.route === "chronicle" && route !== "chronicle" && previous.data?.storyChronicleView?.section === "pending";
+    store.setState((state) => ({
+      ...state, route, modal: null,
+      ...(leavingPendingChoices ? { data: { ...state.data, storyChronicleView: undefined } } : {}),
+      routeLoading: target ? { ...state.routeLoading, contracts: true } : state.routeLoading,
+      ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false, storyChoiceTarget: target,
+        ...(target ? { contractTab: "Active", contractId: target.contractKey } : {}) },
+    }));
+    if (previous.status === "ready") void loadRouteData(route, { force: Boolean(target) });
     queueFrame(() => globalThis.scrollTo?.({ top: 0, left: 0, behavior: "auto" }));
   }
 

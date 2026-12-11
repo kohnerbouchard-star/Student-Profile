@@ -149,6 +149,33 @@ Deno.test("Staff route detail requires both permissions and the resolved roster 
   ]);
 });
 
+Deno.test("Staff-only pending selection accepts no browser-selected scope or cursor and resolves the roster first", async () => {
+  const ref = await storyChroniclePlayerReference(GAME, PLAYER);
+  ok(ref);
+  const suffix = `/players/${ref}/story-chronicle`;
+  const url = new URL(`https://chronicle.invalid/games/${GAME}${suffix}?section=pending`);
+  const { calls, service } = fixture();
+  const filters: Array<[string, unknown]> = [];
+  const result = {
+    eq(key: string, value: unknown) { filters.push([key, value]); return result; },
+    maybeSingle: () => Promise.resolve({ data: { status: "archived" }, error: null }),
+  };
+  const withRosterRead = { ...service, from(table: string) {
+    equal(table, "players");
+    return { select: () => result };
+  } };
+  for (const invalid of ["&cursor=x", "&limit=12", "&section=cash", `&playerId=${PLAYER}`]) {
+    equal((await handleStaffStoryChronicle(new Request(String(url) + invalid), withRosterRead, admin(), GAME, ref)).status, 400);
+  }
+  equal((await handleStaffStoryChronicle(new Request(url), withRosterRead, admin(GAME, ["players.manage"]), GAME, ref)).status, 403);
+  equal(calls, []);
+  const response = await handleGameRead(new Request(url), { service: withRosterRead }, url, { id: GAME }, GAME, suffix, admin());
+  equal(response?.status, 200);
+  equal(await response?.json(), { data: { ok: true, pending: [], nextCursor: null } });
+  equal(calls, [["resolve_story_chronicle_player_v1", { p_game_session_id: GAME, p_player_ref: ref }]]);
+  equal(filters, [["game_session_id", GAME], ["id", PLAYER]]);
+});
+
 Deno.test("Staff delivery selection applies the same class and permissions before reading outstanding acknowledgements", async () => {
   const ref = await storyChroniclePlayerReference(GAME, PLAYER);
   ok(ref);

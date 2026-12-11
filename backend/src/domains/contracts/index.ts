@@ -14,6 +14,7 @@ export type {
 } from "./contracts/contractHttpContracts.ts";
 export type { CreateGameSessionContractInput } from "./contracts/contractRepositoryContracts.ts";
 export { ContractRepositoryError } from "./contracts/contractRepositoryContracts.ts";
+export { readPendingStoryChoices } from "./infrastructure/supabasePendingStoryChoicesReader.ts";
 
 export type GameSessionContractWriter = Pick<
   ContractRepository,

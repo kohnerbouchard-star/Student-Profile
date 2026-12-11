@@ -16,6 +16,7 @@ export async function listPlayerContractsAvailableNow(
   const activeInput: ListPlayerAvailableContractsInput = {
     gameSessionId: input.gameSessionId,
     playerId: input.playerId,
+    ...(input.contractKeys?.length ? { contractKeys: input.contractKeys } : {}),
     ...(input.countryCode ? { countryCode: input.countryCode } : {}),
     ...(input.rosterLabel ? { rosterLabel: input.rosterLabel } : {}),
   };
@@ -24,6 +25,7 @@ export async function listPlayerContractsAvailableNow(
     repository.listGameSessionContracts({
       gameSessionId: input.gameSessionId,
       statuses: ["scheduled"],
+      ...(input.contractKeys?.length ? { contractKeys: input.contractKeys } : {}),
     }),
   ]);
   const contracts = new Map<string, GameSessionContractRecord>();

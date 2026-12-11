@@ -29,6 +29,16 @@ const ROUTE_REASON = new Map([
 ]);
 const ROUTE_PERCENT = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 const HISTORY_COPY = {
+  pending: {
+    title: "Pending Story choices", show: "Show pending choices", hide: "Hide pending choices",
+    loading: "Loading pending Story choices…", empty: "No Story choices are pending.",
+    list: "Pending Story Contracts", render: pendingStoryChoice, loadError: "Pending Story choices could not load.",
+    refresh: {
+      label: "Refresh pending choices", retry: "Retry pending choices",
+      stale: "Pending Story choices could not refresh. Showing the last successful check.",
+      staleEmpty: "Pending Story choices could not refresh. The last check found no pending choices.",
+    },
+  },
   choices: {
     title: "Story choice history", show: "Show history", hide: "Hide history", older: "Load older choices",
     loading: "Loading Story choices…", retry: "Retry history", empty: "No Story choices have been recorded for this player.",
@@ -78,6 +88,24 @@ function timeField(label, value) {
       text: formatAdminDateTime(value, { timeZone: "UTC", seconds: true }),
     }),
   ] });
+}
+
+function pendingStoryChoice(choice) {
+  const title = safeText(choice.title);
+  const deadline = recordedDate(choice.deadlineAt);
+  const expiry = recordedDate(choice.expiresAt);
+  const heading = createElement("h4", { text: title || "Story Contract", attrs: { tabindex: "-1" } });
+  return {
+    heading,
+    element: createElement("li", {
+      className: "admin-player-chronicle__entry",
+      children: [
+        heading,
+        deadline ? timeField("Deadline", deadline) : null,
+        expiry ? timeField("Available until", expiry) : null,
+      ],
+    }),
+  };
 }
 
 function storyChoice(choice) {
@@ -200,6 +228,7 @@ function storyRouteEffect(entry) {
 
 function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   const deliveries = section === "deliveries";
+  const pending = section === "pending";
   const deliveryDetail = section === "cash" || section === "routes";
   const copy = HISTORY_COPY[section];
   const renderContext = { allowed, playerRef, read };
@@ -239,7 +268,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
   }) : null;
   const status = createElement("p", { className: "admin-u-muted", attrs: { role: "status" } });
   const failure = createElement("p", { className: "admin-player-chronicle__error", attrs: { role: "alert" } });
-  const next = createElement("button", {
+  const next = pending ? null : createElement("button", {
     className: "admin-button admin-button--quiet admin-player-chronicle__next",
     attrs: { type: "button", hidden: true },
     text: copy.older,
@@ -269,7 +298,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
     hasLoaded = false;
     if (refresh) refresh.textContent = copy.refresh.label;
     clearEntries();
-    next.hidden = true;
+    if (next) next.hidden = true;
   }
 
   function clearEntries() {
@@ -284,7 +313,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
     const currentFilter = filter?.getValue() || "all";
     inFlight = request;
     body.setAttribute("aria-busy", "true");
-    next.setAttribute("aria-disabled", "true");
+    next?.setAttribute("aria-disabled", "true");
     refresh?.setAttribute("aria-disabled", "true");
     status.textContent = copy.loading;
     failure.textContent = "";
@@ -292,7 +321,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       const page = await read({ playerRef, section, filter: currentFilter, delivery, cursor: pageCursor, signal: request.signal });
       if (inFlight !== request) return;
       const records = page[section];
-      if (page.nextCursor !== null && (page.nextCursor === pageCursor || !records.length)) {
+      if (page.nextCursor !== null && (pending || page.nextCursor === pageCursor || !records.length)) {
         throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
       }
       const entries = records.map((record) => copy.render(record, renderContext));
@@ -304,7 +333,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       if (refresh) refresh.textContent = copy.refresh.label;
       status.textContent = list.children.length ? "" : currentFilter === "required"
         ? "No deliveries are awaiting required acknowledgement." : copy.empty;
-      if (document.activeElement === next) {
+      if (next && document.activeElement === next) {
         const firstAdded = entries[0]?.heading;
         if (firstAdded) {
           firstAdded.focus({ preventScroll: true });
@@ -313,13 +342,15 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
           toggle.focus();
         }
       }
-      next.textContent = copy.older;
-      next.hidden = cursor === null;
+      if (next) {
+        next.textContent = copy.older;
+        next.hidden = cursor === null;
+      }
     } catch (error) {
       if (inFlight !== request) return;
       const envelope = normalizeAdminError(error);
       status.textContent = "";
-      if ((deliveries || deliveryDetail) && !envelope.retryable) {
+      if ((deliveries || deliveryDetail || pending) && !envelope.retryable) {
         clearEntries();
         hasLoaded = false;
       }
@@ -329,12 +360,12 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       const nextFocused = document.activeElement === next;
       if (replace && refresh) {
         refresh.textContent = envelope.retryable ? copy.refresh.retry : copy.refresh.label;
-        next.hidden = true;
-      } else {
+        if (next) next.hidden = true;
+      } else if (next) {
         next.textContent = copy.retry;
         next.hidden = !envelope.retryable;
       }
-      if (nextFocused) {
+      if (next && nextFocused) {
         if (!next.hidden) next.scrollIntoView({ block: "nearest" });
         else toggle.focus();
       }
@@ -342,7 +373,7 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
       if (inFlight === request) {
         inFlight = null;
         body.removeAttribute("aria-busy");
-        next.removeAttribute("aria-disabled");
+        next?.removeAttribute("aria-disabled");
         refresh?.removeAttribute("aria-disabled");
       }
     }
@@ -354,12 +385,12 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
     toggle.setAttribute("aria-expanded", String(opening));
     toggle.textContent = opening ? copy.hide : copy.show;
     if (opening) {
-      void load();
+      void load(pending);
     } else {
       reset();
     }
   });
-  next.addEventListener("click", () => void load());
+  next?.addEventListener("click", () => void load());
   refresh?.addEventListener("click", () => void load(true));
   filter?.control.addEventListener("change", () => {
     reset();
@@ -378,12 +409,14 @@ function createHistorySection({ allowed, playerRef, read, delivery }, section) {
 export function createPlayerStoryChronicle(options) {
   const choices = createHistorySection(options, "choices");
   if (!options.allowed || !options.playerRef || typeof options.read !== "function") return choices;
+  const pending = createHistorySection(options, "pending");
   const deliveries = createHistorySection(options, "deliveries");
   const element = document.createDocumentFragment();
-  element.append(choices.element, deliveries.element);
+  element.append(pending.element, choices.element, deliveries.element);
   return {
     element,
     destroy() {
+      pending.destroy?.();
       choices.destroy?.();
       deliveries.destroy?.();
     },

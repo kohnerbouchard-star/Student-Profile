@@ -164,6 +164,42 @@ test("Story route effects read only the selected delivery and its own page", asy
   await assert.rejects(wrongSection.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
 });
 
+test("Pending Story choices use one bounded read for the opaque selected Player", async () => {
+  const playerRef = `sch_${"a".repeat(64)}`;
+  const result = {
+    ok: true,
+    pending: [{
+      contractKey: "contract.meridian.compare-financing-governance.v1", title: "Compare financing and governance",
+      deadlineAt: "2026-08-07T05:01:02.000001Z", expiresAt: null,
+    }],
+    nextCursor: null,
+  };
+  const calls = [];
+  const api = createAdminApiClient({
+    async fetchImpl(url, options) {
+      calls.push([url, options.method, options.body, new Headers(options.headers).has("idempotency-key")]);
+      return jsonResponse({ data: result });
+    },
+  });
+  const scope = { gameId: GAME_ID, playerRef, section: "pending" };
+  assert.deepEqual(await api.readPlayerStoryChronicle({ ...scope, filter: "all", cursor: null }), result);
+  for (const invalid of [
+    { playerRef: PLAYER_ID }, { delivery: `ndl_${"1".repeat(32)}` },
+    { cursor: "next" }, { filter: "required" },
+  ]) {
+    await assert.rejects(api.readPlayerStoryChronicle({ ...scope, ...invalid }), { code: "INVALID_REQUEST" });
+  }
+  assert.deepEqual(calls, [[`/api/admin/games/${GAME_ID}/players/${playerRef}/story-chronicle?section=pending`, "GET", undefined, false]]);
+  for (const invalid of [
+    { ...result, nextCursor: "next" },
+    { ...result, pending: Array(3).fill(result.pending[0]) },
+    { ok: true, choices: [], nextCursor: null },
+  ]) {
+    const badResponse = createAdminApiClient({ fetchImpl: async () => jsonResponse({ data: invalid }) });
+    await assert.rejects(badResponse.readPlayerStoryChronicle(scope), { code: "INVALID_RESPONSE" });
+  }
+});
+
 test("Players API uses only the same-origin Admin BFF paths and authoritative payload fields", async () => {
   const calls = [];
   const api = createAdminApiClient({

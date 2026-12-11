@@ -1,5 +1,7 @@
+import { isRouteEnabled } from "../../api/capabilities.js";
 import { ApiRequestError } from "../../api/errors.js";
 import { parsePlayerInstant } from "../../core/date-time.js";
+import { isAwaitingFirstStoryChoice } from "../contracts/contract-read-model.js";
 import { readStoredStoryPresentation, STORY_OPTION_KEY } from "../contracts/story-presentation.js";
 
 const CONTRACT_KEY = /^[a-z0-9][a-z0-9._-]{1,127}$/u;
@@ -146,5 +148,17 @@ export function appendChroniclePage(current, page) {
 export const INITIAL_CHRONICLE_VIEW = Object.freeze({ section: "choices", filter: "all", lanes: Object.freeze({}) });
 
 export function chronicleLaneKey({ section, filter }) {
-  return section === "deliveries" ? filter : "choices";
+  return section === "deliveries" ? filter : section;
+}
+
+export function canReadPendingStoryChoices(capabilities) {
+  return isRouteEnabled(capabilities, "contracts") &&
+    (capabilities.endpointKeys == null || capabilities.endpointKeys.contracts === true);
+}
+
+export function readPendingStoryChoices(contracts) {
+  const candidates = contracts.items.filter(isAwaitingFirstStoryChoice);
+  const pendingChoices = candidates.filter((contract) => contract.interaction.presentation)
+    .map((contract) => ({ contractKey: contract.id, title: contract.title }));
+  return { pendingChoices, unavailablePresentation: pendingChoices.length < candidates.length };
 }
