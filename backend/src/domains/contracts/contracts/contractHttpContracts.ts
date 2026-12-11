@@ -2,6 +2,7 @@ import type {
   GameSessionContractRecord,
   PlayerContractProgressRecord,
 } from "./contractRepositoryContracts.ts";
+import type { PublicStoryPresentation } from "../../storylines/index.ts";
 
 export interface StaffContractDto {
   readonly contractId: string;
@@ -105,7 +106,12 @@ export interface PlayerContractSubmitResponseBody {
 export interface StaffContractProgressListResponseBody {
   readonly ok: true;
   readonly contract: StaffContractSummaryDto;
-  readonly progress: readonly PlayerContractProgressDto[];
+  readonly progress: readonly StaffContractProgressDto[];
+}
+
+export interface StaffContractProgressDto extends PlayerContractProgressDto {
+  readonly recordedStoryPresentation?: PublicStoryPresentation;
+  readonly recordedStoryPresentationStatus?: "temporarily_unavailable";
 }
 
 export interface StaffContractProgressReviewResponseBody {

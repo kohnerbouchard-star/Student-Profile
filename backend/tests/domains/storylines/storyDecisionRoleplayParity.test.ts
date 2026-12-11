@@ -1,4 +1,4 @@
-import { renderStoryDecisionRoleplay, type StoryDecisionRoleplayClient } from "../../../src/domains/storylines/index.ts";
+import { createStoryPresentationReader, renderStoryDecisionRoleplay, type StoryDecisionRoleplayClient } from "../../../src/domains/storylines/index.ts";
 
 declare const Deno: { test(name: string, run: () => void | Promise<void>): void };
 const scope = { gameSessionId: "game-a", playerId: "player-a", contractKey: "story-choice" };
@@ -43,7 +43,7 @@ Deno.test("roleplay public boundary preserves exact scoped query sequence and au
   const result = await runtime(() => renderStoryDecisionRoleplay(f.client, scope));
   equal(result, { dialogue: "Authored reply", characterName: "Mira", source: "fallback" });
   equal(f.calls, [
-    ["from", "player_story_decisions"], ["select", "decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions"],
+    ["from", "player_story_decisions"], ["select", "decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions,reviewed_presentation"],
     ["eq", "game_session_id", "game-a"], ["eq", "player_id", "player-a"], ["eq", "contract_key", "story-choice"], ["maybeSingle"],
     ["from", "story_decision_definitions"], ["select", "public_prompt"], ["eq", "decision_key", "choice"], ["eq", "is_active", true], ["maybeSingle"],
     ["from", "player_story_relationships"], ["select", "character_name,stage,trust_score,memory"],
@@ -145,6 +145,85 @@ for (const failureAt of [2, 3]) Deno.test(`roleplay read ${failureAt} exception 
   try { await runtime(() => renderStoryDecisionRoleplay(f.client, scope)); } catch (error) { caught = error; }
   equal(caught === failure, true);
   equal(calls, failureAt);
+});
+
+const recordedPresentation = {
+    presentationVersion: `stp_${"a".repeat(64)}`,
+    decisionKey: "choice",
+    sceneTitle: "The original scene",
+    question: "What would you choose?",
+    speakerRole: "Sponsor",
+    options: [
+      { ...prompt.options[0], detail: "Offer practical help.", characterReaction: "That tells me what you value." },
+      { ...prompt.options[0], optionKey: "wait", label: "Wait", detail: "Keep the decision open for now." },
+    ],
+  };
+
+Deno.test("roleplay reads the recorded presentation when current authored wording changes", async () => {
+  const f = fake([row({ ...decision, reviewed_presentation: recordedPresentation }), row(relationship)]);
+  const result = await runtime(() => renderStoryDecisionRoleplay(f.client, scope));
+  equal(result, { dialogue: "That tells me what you value.", characterName: "Mira", source: "fallback" });
+  equal(f.calls.some((call) => call[0] === "from" && call[1] === "story_decision_definitions"), false);
+});
+
+Deno.test("Story current and recorded presentation reads use scoped identifiers and keep only approved text", async () => {
+  const calls: unknown[][] = [];
+  const contractKey = "contract.meridian.compare-financing-governance.v1";
+  const record = {
+    game_session_id: "class-a",
+    contract_id: "contract-a",
+    progress_id: "progress-a",
+    player_id: "player-a",
+    option_key: "help",
+    reviewed_presentation: { ...recordedPresentation, mechanics: { hidden: 1 } },
+  };
+  const result = Promise.resolve({
+    data: [
+      record,
+      { ...record, game_session_id: "class-b" },
+      { ...record, player_id: "player-b" },
+      { ...record, progress_id: "progress-b" },
+      { ...record, option_key: "removed" },
+    ],
+    error: null,
+  });
+  const query = {
+    eq(field: string, value: unknown) { calls.push(["eq", field, value]); return query; },
+    in(field: string, values: readonly string[]) { calls.push(["in", field, values]); return query; },
+    then: result.then.bind(result),
+  };
+  const repository = createStoryPresentationReader({
+    async rpc(name, args) {
+      calls.push([name, args]);
+      return {
+        data: [
+          { contract_key: contractKey, presentation: { ...recordedPresentation, privateSalt: "hidden" } },
+          { contract_key: "hidden-contract", presentation: recordedPresentation },
+        ],
+        error: null,
+      };
+    },
+    from(table) {
+      calls.push(["from", table]);
+      return { select(columns) { calls.push(["select", columns]); return query; } };
+    },
+  });
+  const current = await repository.listCurrentStoryPresentations([contractKey, "hidden-contract", contractKey]);
+  const recorded = await repository.listRecordedStoryPresentations({
+    gameSessionId: "class-a", playerId: "player-a", contractIds: ["contract-a"], progressIds: ["progress-a"],
+  });
+  equal(current.length, 1);
+  equal(recorded.length, 1);
+  equal(current[0].presentation.presentationVersion, recorded[0].presentation.presentationVersion);
+  equal(Object.hasOwn(current[0].presentation, "privateSalt"), false);
+  equal(Object.hasOwn(recorded[0].presentation, "mechanics"), false);
+  equal(calls, [
+    ["read_story_decision_presentations_v1", { p_contract_keys: [contractKey] }],
+    ["from", "player_story_decisions"],
+    ["select", "game_session_id,contract_id,progress_id,player_id,option_key,reviewed_presentation"],
+    ["eq", "game_session_id", "class-a"], ["in", "contract_id", ["contract-a"]],
+    ["in", "progress_id", ["progress-a"]], ["eq", "version", 1], ["eq", "player_id", "player-a"],
+  ]);
 });
 
 Deno.test("roleplay six-second timeout aborts once and returns fallback", async () => {

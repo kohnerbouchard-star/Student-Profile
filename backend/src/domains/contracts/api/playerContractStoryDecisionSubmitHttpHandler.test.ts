@@ -1,3 +1,5 @@
+import { storyPresentation } from "./storyPresentationTestFixture.ts";
+import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import { handlePlayerContractPublicSubmitRequest } from "./playerContractPublicSubmitHttpHandler.ts";
 import type {
   ContractRepository,
@@ -147,7 +149,7 @@ Deno.test("default Story roleplay reads the committed decision in player and gam
   assertEquals(body.progress.status, "submitted");
   assertEquals(Object.prototype.hasOwnProperty.call(body, "storyRoleplay"), false);
   assertEquals(order, ["write:started", "write:completed", "read:player_story_decisions"]);
-  assertEquals(selectedColumns, "decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions");
+  assertEquals(selectedColumns, "decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions,reviewed_presentation");
   assertEquals(filters, [
     ["game_session_id", GAME_ID],
     ["player_id", PLAYER_ID],
@@ -171,6 +173,7 @@ Deno.test("Story decision validates semantic option shape and substantive ration
     { storyDecision: { optionKey: "", rationale: RATIONALE } },
     { storyDecision: { optionKey: "Not Allowed Spaces", rationale: RATIONALE } },
     { storyDecision: { optionKey: "finance_first", rationale: "too short" } },
+    { storyDecision: { optionKey: "finance_first", rationale: RATIONALE, presentationVersion: "opaque" } },
     {},
   ]) {
     const response = await handlePlayerContractPublicSubmitRequest(
@@ -231,7 +234,63 @@ Deno.test("REF030 only the two existing Story keys validate without normalizing 
   }
 });
 
-function storyRequest(input: { readonly optionKey: string; readonly rationale: string }): Request {
+Deno.test("Story submission returns the stored immutable snapshot and keeps a successful commit through a read failure", async () => {
+  const snapshot = storyPresentation();
+  const request = () => storyRequest({ optionKey: "multilateral", rationale: RATIONALE, presentationVersion: snapshot.presentationVersion });
+  const route = { kind: "submit" as const, contractKey: CONTRACT_KEY };
+  const order: string[] = [];
+  const repository = repositoryFor({ onUpsert: () => { order.push("committed"); } });
+  const response = await handlePlayerContractPublicSubmitRequest(
+    request(), route,
+    dependencies({
+      ...repository,
+      listRecordedStoryPresentations: async (scope) => {
+        order.push("record read");
+        assertEquals(scope, { gameSessionId: GAME_ID, playerId: PLAYER_ID, contractIds: [CONTRACT_ID], progressIds: [PROGRESS_ID] });
+        return [{ progressId: PROGRESS_ID, contractId: CONTRACT_ID, optionKey: "multilateral", presentation: snapshot }];
+      },
+    }, { renderStoryRoleplay: async () => null }),
+  );
+  assertEquals(response.status, 200);
+  assertEquals(order, ["committed", "record read"]);
+  const body = await response.json();
+  assertEquals(body.progress.recordedStoryPresentation, snapshot);
+  assertEquals(body.progress.evidencePayload.storyDecision.presentationVersion, snapshot.presentationVersion);
+  assert(!JSON.stringify(body).includes(PROGRESS_ID), "Public response must omit progress IDs.");
+
+  const successful = await handlePlayerContractPublicSubmitRequest(
+    request(), route,
+    dependencies({ ...repository, listRecordedStoryPresentations: async () => { throw new Error("read unavailable"); } }, {
+      renderStoryRoleplay: async () => null,
+    }),
+  );
+  assertEquals(successful.status, 200);
+  assertEquals(order, ["committed", "record read", "committed"]);
+  assertEquals((await successful.json()).progress.recordedStoryPresentation, undefined);
+});
+
+Deno.test("Story presentation conflict remains an explicit 409 and skips rendering", async () => {
+  let renders = 0;
+  let reads = 0;
+  const repository = {
+    ...repositoryFor(),
+    upsertPlayerContractProgress: async () => {
+      throw new ContractRepositoryError("story_presentation_changed", "opaque", "player_contract_progress", "upsert");
+    },
+    listRecordedStoryPresentations: async () => { reads++; return []; },
+  };
+  const response = await handlePlayerContractPublicSubmitRequest(
+    storyRequest({ optionKey: "multilateral", rationale: RATIONALE, presentationVersion: storyPresentation().presentationVersion }),
+    { kind: "submit", contractKey: CONTRACT_KEY },
+    dependencies(repository, { renderStoryRoleplay: async () => { renders++; return null; } }),
+  );
+  assertEquals(response.status, 409);
+  assertEquals((await response.json()).error.code, "story_presentation_changed");
+  assertEquals(renders, 0);
+  assertEquals(reads, 0);
+});
+
+function storyRequest(input: { readonly optionKey: string; readonly rationale: string; readonly presentationVersion?: string }): Request {
   return new Request(`https://example.test/players/me/contracts/${CONTRACT_KEY}/submit`, {
     method: "POST",
     headers: {

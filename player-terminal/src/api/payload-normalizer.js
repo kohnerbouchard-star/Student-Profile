@@ -22,6 +22,7 @@ const MARKET_TICKER = /^[A-Z0-9][A-Z0-9._-]{0,31}$/;
 const COUNTRY_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const TOKEN = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const STORY_OPTION = /^[a-z0-9_]{2,80}$/;
+const STORY_PRESENTATION_VERSION = /^stp_[0-9a-f]{64}$/;
 const TRAVEL_MODES = new Set(["land", "sea", "air", "meridian"]);
 
 function invalidPayload(endpointKey, field) {
@@ -205,11 +206,18 @@ export function normalizeWritePayload(endpointKey, raw = {}) {
   }
   if (endpointKey === "contractAccept") return {};
   if (endpointKey === "contractSubmit") {
-    if (raw.storyOption !== undefined || raw.storyRationale !== undefined) {
+    if (raw.storyOption !== undefined || raw.storyRationale !== undefined || raw.storyPresentationVersion !== undefined) {
       const optionKey = requirePattern(raw.storyOption, STORY_OPTION, endpointKey, "storyOption");
       const rationale = normalizeString("storyRationale", raw.storyRationale, endpointKey);
       if (rationale.length < 20) throw invalidPayload(endpointKey, "storyRationale");
-      return { evidencePayload: { storyDecision: { optionKey, rationale } } };
+      const presentationVersion = raw.storyPresentationVersion;
+      if (presentationVersion !== undefined
+        && (typeof presentationVersion !== "string" || presentationVersion.length !== 68 || !STORY_PRESENTATION_VERSION.test(presentationVersion))) {
+        throw invalidPayload(endpointKey, "storyPresentationVersion");
+      }
+      return { evidencePayload: { storyDecision: {
+        optionKey, rationale, ...(presentationVersion === undefined ? {} : { presentationVersion }),
+      } } };
     }
     const answers = normalizeContractChoiceAnswers(raw, endpointKey);
     if (answers.length) {

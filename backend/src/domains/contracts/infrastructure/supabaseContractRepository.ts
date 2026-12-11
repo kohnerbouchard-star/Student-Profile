@@ -1,4 +1,9 @@
 import {
+  createStoryPresentationReader,
+  type RecordedStoryPresentationScope,
+  type StoryPresentationClient,
+} from "../../storylines/index.ts";
+import {
   ContractProgressReadProjection,
   PLAYER_CONTRACT_PROGRESS_SELECT,
   type PlayerContractProgressRow,
@@ -52,10 +57,12 @@ export { toGameSessionContractRecord } from "./contractRepositoryRowMapping.ts";
 
 export class SupabaseContractRepository implements ContractRepository {
   private readonly progressReads: ContractProgressReadProjection;
+  private readonly storyReads: ReturnType<typeof createStoryPresentationReader>;
 
   constructor(private readonly client: SupabaseContractClient) {
     // Read projections share this exact client; mutations keep their original owner.
     this.progressReads = new ContractProgressReadProjection(client);
+    this.storyReads = createStoryPresentationReader(client as unknown as StoryPresentationClient);
   }
 
   async createContractTemplate(
@@ -301,6 +308,12 @@ export class SupabaseContractRepository implements ContractRepository {
       .select(PLAYER_CONTRACT_PROGRESS_SELECT)
       .maybeSingle();
 
+    if (response.error?.code === "22023" && response.error.message === "STORY_PRESENTATION_CHANGED") {
+      throw repositoryError("story_presentation_changed", "Review the current Story before choosing.", "player_contract_progress", "upsert");
+    }
+    if (response.error?.code === "23505" && response.error.message === "STORY_DECISION_ALREADY_COMMITTED") {
+      throw repositoryError("story_choice_locked", "A Story choice was already saved.", "player_contract_progress", "upsert");
+    }
     assertNoError(response, "player_contract_progress", "upsert");
 
     if (!response.data) {
@@ -316,6 +329,14 @@ export class SupabaseContractRepository implements ContractRepository {
     input: ListPlayerContractProgressInput,
   ): Promise<readonly PlayerContractProgressRecord[]> {
     return this.progressReads.listPlayerContractProgress(input);
+  }
+
+  listCurrentStoryPresentations(contractKeys: readonly string[]) {
+    return this.storyReads.listCurrentStoryPresentations(contractKeys);
+  }
+
+  listRecordedStoryPresentations(scope: RecordedStoryPresentationScope) {
+    return this.storyReads.listRecordedStoryPresentations(scope);
   }
 
   async listContractProgressForStaff(

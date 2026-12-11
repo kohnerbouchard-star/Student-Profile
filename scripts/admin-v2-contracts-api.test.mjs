@@ -590,7 +590,7 @@ test("Contracts evidence fallback retains answer limits, empty defaults and boun
   assert.equal(normalizeContractDetail({ progress: { progress: Array(2_001).fill({}) } }, row).participants.length, 2_000);
 });
 
-test("Contracts preserves submitted Story reasoning without projecting an option label or outcome", () => {
+test("Contracts preserves submitted Story reasoning and uses only the matching recorded choice", () => {
   const [story, assignment] = normalizeContractsReadModel([contract({ sourceType: "story_event" }), contract()]).contracts;
   const rationale = "Shared oversight makes the slower decision worthwhile here.";
   const evidence = { progress: { progress: [{ id: PROGRESS_ID, status: "submitted", evidencePayload: {
@@ -599,8 +599,32 @@ test("Contracts preserves submitted Story reasoning without projecting an option
   const participant = normalizeContractDetail(evidence, story).participants[0];
   assert.equal(participant.storyReasoning, rationale);
   assert.equal(participant.evidence, rationale);
+  assert.deepEqual(participant.storyChoice, { label: "" });
   assert.doesNotMatch(JSON.stringify(participant), /multilateral|Unverified claim/);
   assert.equal(normalizeContractDetail(evidence, assignment).participants[0].storyReasoning, "");
+  const presentation = {
+    presentationVersion: `stp_${"a".repeat(64)}`,
+    sceneTitle: `Emergency meeting ${PLAYER_ID}`,
+    question: "How should the council share oversight?",
+    options: [{ optionKey: "finance_first", label: "Wrong option" }, { optionKey: "multilateral", label: "Share oversight" }],
+    secret: "Hidden branch",
+  };
+  const progress = evidence.progress.progress[0];
+  progress.recordedStoryPresentation = presentation;
+  const recorded = normalizeContractDetail(evidence, story).participants[0];
+  assert.deepEqual(recorded.storyChoice, { label: "Share oversight", sceneTitle: "Emergency meeting", question: presentation.question });
+  assert.equal(recorded.storyReasoning, rationale);
+  assert.doesNotMatch(JSON.stringify(recorded), /Hidden branch|Wrong option|stp_|multilateral|finance_first/);
+  assert.equal(normalizeContractDetail(evidence, assignment).participants[0].storyChoice, null);
+  progress.recordedStoryPresentation = { ...presentation, options: [presentation.options[0]] };
+  assert.deepEqual(normalizeContractDetail(evidence, story).participants[0].storyChoice, { label: "" });
+  delete progress.recordedStoryPresentation;
+  progress.recordedStoryPresentationStatus = "temporarily_unavailable";
+  const unavailable = normalizeContractDetail(evidence, story).participants[0];
+  assert.deepEqual(unavailable.storyChoice, { label: "", temporarilyUnavailable: true });
+  assert.equal(unavailable.storyReasoning, rationale);
+  assert.equal(unavailable.canReview, true);
+  assert.equal(normalizeContractDetail(evidence, assignment).participants[0].storyChoice, null);
 });
 
 test("Contracts extracted read model retains controller exports without a controller dependency", async () => {

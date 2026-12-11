@@ -4,10 +4,9 @@ import { EdgeActivationError } from "../../../platform/supabase/edgeResponse.ts"
 import { isRecord } from "../../../platform/supabase/edgeParsing.ts";
 import type { JsonObject } from "../../../supabase/tableTypes.ts";
 
-const STORY_DECISION_CONTRACT_KEYS = new Set([
-  "contract.meridian.compare-financing-governance.v1",
-  "contract.meridian.belonging-long-term-status-decision.v1",
-]);
+import { isStoryPresentationVersion } from "../../storylines/index.ts";
+export { isStoryDecisionContract } from "../../storylines/index.ts";
+
 const MAX_BODY_LENGTH = 20_000;
 const MAX_JSON_DEPTH = 8;
 const MAX_OBJECT_KEYS = 80;
@@ -15,12 +14,6 @@ const MAX_ARRAY_LENGTH = 200;
 const MAX_STRING_LENGTH = 4_000;
 const MIN_STORY_RATIONALE_LENGTH = 20;
 
-
-// Classification does not dispatch a second write: Story capture belongs to the
-// existing progress AFTER trigger. Call semantic validation only after auth and availability.
-export function isStoryDecisionContract(contractKey: string): boolean {
-  return STORY_DECISION_CONTRACT_KEYS.has(contractKey);
-}
 
 // Transport parsing must remain before session resolution. Keep evidence verbatim;
 // Story checks trim only for validation, never to rewrite the stored payload.
@@ -48,6 +41,10 @@ export function assertValidStoryDecisionEvidence(evidencePayload: JsonObject): v
   if (!optionKey || !/^[a-z0-9_]{2,80}$/.test(optionKey)) throw invalidRequest("Choose one of the available Story responses.");
   if (rationale.length < MIN_STORY_RATIONALE_LENGTH) throw invalidRequest("Explain your reasoning in at least 20 characters before continuing the conversation.");
   if (rationale.length > MAX_STRING_LENGTH) throw invalidRequest("Story rationale text is too long.");
+  if (
+    Object.hasOwn(storyDecision, "presentationVersion") &&
+    !isStoryPresentationVersion(storyDecision.presentationVersion)
+  ) throw invalidRequest("Review the current Story before submitting a choice.");
 }
 
 function assertBoundedJson(value: unknown, depth: number): void {

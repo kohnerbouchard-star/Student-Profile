@@ -7,6 +7,20 @@ function participantIdentity(progress) {
     createElement("small", { text: [progress.rosterLabel, progress.country].filter(Boolean).join(" · ") || "Participant" }),
   ] });
 }
+
+export function recordedStoryChoice(choice) {
+  if (!choice) return null;
+  if (!choice.label) return createElement("small", { className: "admin-contracts-story-choice", text: choice.temporarilyUnavailable
+    ? "A choice was recorded. The original choice text is temporarily unavailable."
+    : "A choice was recorded. The original choice text is unavailable." });
+  return createElement("div", { className: "admin-contracts-story-choice", children: [
+    createElement("strong", { text: "Recorded choice" }),
+    createElement("span", { text: choice.label }),
+    choice.sceneTitle ? createElement("small", { text: choice.sceneTitle }) : null,
+    choice.question ? createElement("small", { text: choice.question }) : null,
+  ] });
+}
+
 /** Presentation only: the route retains formatting, action styling and orchestration. */
 export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, contractButton, statusBadge, titleCase, displayDate }) {
   if (detail.isEmpty) {
@@ -36,9 +50,10 @@ export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, con
       { key: "status", label: "Status", render: (value) => statusBadge(value) },
       { key: "evidence", label: "Evidence", sortable: false, render: (value, progress) => createElement("div", {
         className: "admin-contracts-detail__evidence", children: [
+          recordedStoryChoice(progress.storyChoice),
           progress.storyReasoning ? createElement("strong", { text: "Submitted reasoning" }) : null,
           createElement("span", { text: value }),
-          progress.storyReasoning ? createElement("small", { text: "Choice details and Story outcome are unavailable here." }) : null,
+          progress.storyChoice ? createElement("small", { text: "Story outcome is unavailable here." }) : null,
           progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null,
         ],
       }) },

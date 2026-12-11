@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { changedStoryPresentation, originalStoryPresentation, storyContractKey as storyKey } from "../fixtures/story-presentation.mjs";
 
 test('reviewed response remains readable without write controls at narrow widths', async ({ page }) => {
   await page.route('**/contract-history-fixture', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/player-terminal-interior-v2.css"><main id="fixture"></main>' }));
@@ -86,25 +87,26 @@ for (const timezoneId of ['Asia/Seoul', 'America/Los_Angeles']) {
       }, schedule);
       const submitted = page.locator('[data-fixture-status="submitted"]');
       const completed = page.locator('[data-fixture-status="completed"]');
-      await expect(submitted.locator('.player-terminal-contract-row')).toContainText('Aug 15, 2026, 01:00 AM UTC');
-      await expect(completed.locator('.player-terminal-contract-row')).toContainText('Aug 16, 2026, 01:00 AM UTC');
-      await expect(completed.locator('.player-terminal-contract-detail > header')).toContainText('Due Aug 17, 2026, 02:00 AM UTC · Expires Aug 18, 2026, 03:00 AM UTC');
+      await expect(submitted.locator('.player-terminal-contract-row')).toContainText(/Aug 15, 2026(?:,| at) 01:00 AM UTC/);
+      await expect(completed.locator('.player-terminal-contract-row')).toContainText(/Aug 16, 2026(?:,| at) 01:00 AM UTC/);
+      await expect(completed.locator('.player-terminal-contract-detail > header')).toContainText(/Due Aug 17, 2026(?:,| at) 02:00 AM UTC · Expires Aug 18, 2026(?:,| at) 03:00 AM UTC/);
       await expect(completed.locator('[data-player-form="contract-submit"], [data-player-contract-accept]')).toHaveCount(0);
     });
   });
 }
 
-const storyKey = "contract.meridian.compare-financing-governance.v1";
 const bilingualCopy = "공동 의사 결정과 검토 자료 GovernanceEvidenceReferenceForMultilateralClassroomDecisions".repeat(6);
 const rationale = "공동 의사 결정이 적합합니다. Shared oversight gives the classroom a documented correction path.";
 
-const evidencePayload = { storyDecision: { optionKey: "multilateral", rationale } };
-const savedProgress = { contractKey: storyKey, status: "submitted", submittedAt: "2026-12-10T00:00:00.000Z", evidencePayload };
+const evidencePayload = { storyDecision: { optionKey: "multilateral", rationale, presentationVersion: originalStoryPresentation.presentationVersion } };
+const savedProgress = { contractKey: storyKey, status: "submitted", submittedAt: "2026-12-10T00:00:00.000Z",
+  evidencePayload, recordedStoryPresentation: originalStoryPresentation };
 
 async function mountStoryFixture(page, baseURL, options = {}) {
   const contract = { contractKey: storyKey, title: "Meridian conversation · 교실 경제", description: bilingualCopy,
-    status: "active", requirementsPayload: { items: [{ label: bilingualCopy }] } };
-  const state = { contracts: [contract], record: { contractKey: storyKey, status: "accepted" }, reads: 0, writes: [] };
+    status: "active", storyPresentation: options.presentation ?? originalStoryPresentation,
+    requirementsPayload: { items: [{ label: bilingualCopy }] } };
+  const state = { contracts: [contract], record: options.progress ?? { contractKey: storyKey, status: "accepted" }, reads: 0, writes: [] };
   const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
   const gameSession = { name: "Contract fixture", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
@@ -218,6 +220,136 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
     expect(writes).toEqual([{ evidencePayload }]);
   });
 }
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+  test(`mounted Story requires review after a presentation change at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
+    await page.setViewportSize(viewport);
+    const updatedProgress = { ...savedProgress, recordedStoryPresentation: changedStoryPresentation,
+      evidencePayload: { storyDecision: { ...evidencePayload.storyDecision, presentationVersion: changedStoryPresentation.presentationVersion } } };
+    const state = await mountStoryFixture(page, baseURL, {
+      submit: fixture => {
+        if (fixture.writes.length === 1) {
+          fixture.readError = true;
+          return { status: 409, json: { error: { code: "story_presentation_changed", message: "internal source metadata" } } };
+        }
+        fixture.record = updatedProgress;
+        return { json: { ok: true, progress: updatedProgress } };
+      },
+    });
+    const detail = page.locator(".player-terminal-contract-detail");
+    const original = detail.getByRole("radio", { name: /Multilateral governance/ });
+    const action = detail.getByRole("button", { name: "Save choice" });
+    const explanation = detail.getByRole("textbox", { name: "Your explanation" });
+    const check = detail.getByRole("button", { name: "Check for updated choices" });
+    await original.check();
+    await explanation.fill(rationale);
+    await action.click();
+    await expect(check).toBeFocused();
+    await expect(action).toBeDisabled();
+    await expect(explanation).toHaveValue(rationale);
+    expect(state.writes).toEqual([{ evidencePayload }]);
+
+    state.readError = false;
+    await check.click();
+    await expect(check).toBeFocused();
+    await expect(action).toBeDisabled();
+    const beforeUpdate = state.reads;
+    state.contracts[0].storyPresentation = changedStoryPresentation;
+    await check.click();
+    const updatedQuestion = detail.getByText(changedStoryPresentation.question, { exact: true });
+    await expect(updatedQuestion).toBeFocused();
+    expect(state.reads).toBeGreaterThan(beforeUpdate);
+    await expect(original).toHaveCount(0);
+    await expect(detail.getByRole("status")).toHaveText("The Story choices changed. Review them and choose an answer before saving.");
+    const updated = detail.getByRole("radio", { name: /Independent regional councils/ });
+    await expect(updated).not.toBeChecked();
+    await expect(explanation).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toHaveCount(0);
+    await action.click();
+    expect(state.writes).toEqual([{ evidencePayload }]);
+    await updated.check();
+    await expect(explanation).toHaveValue(rationale);
+    expect(await detail.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath("updated-story-choice.png") });
+    await action.click();
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toContainText("Your choice was saved.");
+    expect(state.writes).toEqual([{ evidencePayload }, { evidencePayload: updatedProgress.evidencePayload }]);
+  });
+
+  test(`mounted Story revises the original wording after a definition edit at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
+    await page.setViewportSize(viewport);
+    const revised = "Revised explanation for the original agreement. Shared oversight supports review across every region.";
+    const revisedEvidence = { storyDecision: { ...evidencePayload.storyDecision, rationale: revised } };
+    const state = await mountStoryFixture(page, baseURL, {
+      presentation: changedStoryPresentation,
+      progress: { ...savedProgress, status: "in_progress" },
+      submit: fixture => {
+        fixture.record = { ...savedProgress, evidencePayload: revisedEvidence, submittedAt: "2026-12-10T00:01:00.000Z" };
+        return { json: { ok: true, progress: fixture.record } };
+      },
+    });
+    const detail = page.locator(".player-terminal-contract-detail");
+    await page.locator('[data-player-contract-tab="Revision Required"]').click();
+    await expect(detail.getByText(originalStoryPresentation.question, { exact: true })).toBeVisible();
+    await expect(detail.getByRole("radio", { name: /Multilateral governance/ })).toBeChecked();
+    await expect(detail.getByRole("radio")).toHaveCount(1);
+    await expect(detail).not.toContainText("Independent regional councils");
+    const explanation = detail.getByRole("textbox", { name: "Your explanation" });
+    await expect(explanation).toHaveValue(rationale);
+    await explanation.fill(revised);
+    await explanation.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("original-story-wording-revision.png") });
+    await detail.getByRole("button", { name: "Send revised explanation" }).click();
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toContainText("Your revised explanation was saved.");
+    expect(state.writes).toEqual([{ evidencePayload: revisedEvidence }]);
+    await page.reload();
+    await page.locator('[data-player-contract-tab="Submitted"]').click();
+    await expect(detail).toContainText("Multilateral governance");
+    await expect(detail).toContainText(revised);
+    await expect(detail).not.toContainText("Independent regional councils");
+    expect(state.writes).toHaveLength(1);
+  });
+}
+
+test("mounted Story hides a malformed current choice and allows a versionless explanation revision", async ({ page, baseURL }, testInfo) => {
+  test.skip(!testInfo.project.name.includes("mobile"), "Exercise the mixed-version ordering at 320px");
+  await page.setViewportSize({ width: 320, height: 568 });
+  const revised = "An updated explanation for the originally saved council choice.";
+  const revision = { storyDecision: { optionKey: "multilateral", rationale: revised } };
+  const state = await mountStoryFixture(page, baseURL, {
+    presentation: { ...originalStoryPresentation, presentationVersion: "incomplete" },
+    submit: fixture => {
+      fixture.record = { contractKey: storyKey, status: "submitted", evidencePayload: revision, submittedAt: "2026-12-10T00:01:00.000Z" };
+      return { json: { ok: true, progress: fixture.record } };
+    },
+  });
+  const detail = page.locator(".player-terminal-contract-detail");
+  await expect(detail).toContainText("Story choices are unavailable. Refresh Contracts to check again.");
+  await expect(detail.getByRole("radio")).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Save choice" })).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+  state.contracts[0].storyPresentation = changedStoryPresentation;
+  const olderProgress = { contractKey: storyKey, status: "in_progress", submittedAt: savedProgress.submittedAt,
+    evidencePayload: { storyDecision: { optionKey: "multilateral", rationale } } };
+  state.record = { ...olderProgress, recordedStoryPresentation: null };
+  await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["contracts"]));
+  await page.locator('[data-player-contract-tab="Revision Required"]').click();
+  await expect(detail).toContainText("Meridian conversation");
+  await expect(detail).toContainText("We couldn’t verify the saved choice for this revision.");
+  await expect(detail.getByRole("button", { name: "Send revised explanation" })).toHaveCount(0);
+  await expect(detail).not.toContainText("Independent regional councils");
+  expect(state.writes).toEqual([]);
+  state.record = olderProgress;
+  await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["contracts"]));
+  await expect(detail.getByRole("radio", { name: "Original choice wording unavailable" })).toBeChecked();
+  await expect(detail).not.toContainText("Independent regional councils");
+  await detail.getByRole("textbox", { name: "Your explanation" }).fill(revised);
+  await detail.getByRole("button", { name: "Send revised explanation" }).click();
+  await expect(page.getByRole("dialog", { name: "Story conversation" })).toContainText("Your revised explanation was saved.");
+  expect(state.writes).toEqual([{ evidencePayload: revision }]);
+});
 
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {

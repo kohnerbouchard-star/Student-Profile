@@ -19,7 +19,7 @@ export class SupabaseStoryDecisionRoleplayReadRepository
   async readDecision(scope: Parameters<StoryDecisionRoleplayReadRepository["readDecision"]>[0]): Promise<StoryDecisionRoleplayReadResult> {
     return await this.client
       .from("player_story_decisions")
-      .select("decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions")
+      .select("decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions,reviewed_presentation")
       .eq("game_session_id", scope.gameSessionId)
       .eq("player_id", scope.playerId)
       .eq("contract_key", scope.contractKey)

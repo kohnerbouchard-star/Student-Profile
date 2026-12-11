@@ -3,6 +3,8 @@ const MAX_VALUE_LENGTH = 4000;
 const SENSITIVE_NAME = /(?:access.?code|password|secret|token|authorization)/i;
 const IDENTITY_ATTRIBUTES = Object.freeze([
   "contractId",
+  "storyMode",
+  "storyPresentationVersion",
   "productId",
   "listingId",
   "recipeId",

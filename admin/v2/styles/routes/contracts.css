@@ -99,7 +99,8 @@
 .admin-contracts-route__progress,
 .admin-contracts-route__dates,
 .admin-contracts-detail__participant,
-.admin-contracts-detail__evidence {
+.admin-contracts-detail__evidence,
+.admin-contracts-story-choice {
   display: grid;
   min-inline-size: 0;
   gap: var(--admin-space-1);
@@ -112,6 +113,7 @@
 .admin-contracts-route__contract-copy strong,
 .admin-contracts-route__contract-copy small,
 .admin-contracts-detail__evidence,
+.admin-contracts-story-choice,
 .admin-contracts-detail__long-copy,
 .admin-contracts-detail__note p {
   overflow-wrap: anywhere;
@@ -123,6 +125,7 @@
 .admin-contracts-route__dates small,
 .admin-contracts-detail__participant small,
 .admin-contracts-detail__evidence small,
+.admin-contracts-story-choice small,
 .admin-contracts-detail__action-note {
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
@@ -425,6 +428,10 @@
   .admin-contracts-route__catalog .admin-data-table__cell,
   .admin-contracts-detail__participants .admin-data-table__cell {
     grid-template-columns: minmax(6.5rem, 0.5fr) minmax(0, 1fr);
+  }
+
+  .admin-contracts-detail__participants .admin-data-table__cell[data-column="evidence"]:has(.admin-contracts-story-choice) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

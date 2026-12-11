@@ -1,6 +1,7 @@
 import { contractRewardTimeline, readContractRewardState } from "./contract-reward-state.js";
 import { publicSubmittedAnswers, publicSubmittedStoryDecision, resolveContractInteraction } from "./contract-interaction-v2.js";
 import { contractInstant, formatContractInstant, readContractTiming } from "./contract-timing.js";
+import { findRecordedStoryOption, readStoryPresentation } from "./story-presentation.js";
 
 const PUBLIC_CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -46,12 +47,13 @@ function requirementList(value) {
   return single ? [single] : [];
 }
 
-function statusFrom(contract, progress, now) {
+function statusFrom(contract, progress, now, recordedStoryDecision) {
   const status = text(progress.status).toLowerCase();
   if (["rewarded", "completed"].includes(status) || progress.rewardIssuedAt) return "Completed";
   if (["approved"].includes(status)) return progress.rewardIssuedAt ? "Completed" : "Approved";
   if (["rejected", "denied"].includes(status)) return "Rejected";
   if (["revision_requested", "request_revision", "needs_revision"].includes(status)) return "Revision Required";
+  if (status === "in_progress" && recordedStoryDecision) return "Revision Required";
   if (["submitted", "under_review", "pending_review"].includes(status)) return "Submitted";
   if (["active", "accepted", "in_progress"].includes(status)) return "Active";
 
@@ -135,12 +137,24 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const id = publicContractKey(contract);
     if (!id) return [];
     const progress = progressByContract.get(id) || progressByContract.get(internalContractId(contract)) || {};
-    const status = statusFrom(contract, progress, now);
     const reward = rewardFields(contract.rewardPayload);
     const rewardState = readContractRewardState(contract.rewardPayload, progress, formatContractInstant);
     const metadata = object(contract.metadata);
     const evidence = object(progress.evidencePayload);
     const storyDecision = publicSubmittedStoryDecision(evidence);
+    const interaction = resolveContractInteraction(contract);
+    const storySubmissionRecorded = interaction.type === "story_decision"
+      && Number.isFinite(contractInstant(progress.submittedAt));
+    const status = statusFrom(contract, progress, now, storySubmissionRecorded && Boolean(storyDecision));
+    const recorded = readStoryPresentation(progress.recordedStoryPresentation, id);
+    const recordedStoryPresentation = findRecordedStoryOption(recorded, storyDecision) ? recorded : null;
+    const storyEvidence = object(evidence.storyDecision);
+    const hasEvidenceVersion = Object.hasOwn(storyEvidence, "presentationVersion");
+    const versionlessStoryDecision = Boolean(storyDecision
+      && !Object.hasOwn(progress, "recordedStoryPresentation")
+      && !hasEvidenceVersion);
+    const storyDecisionRevisionSupported = versionlessStoryDecision || Boolean(recordedStoryPresentation
+      && (!hasEvidenceVersion || storyEvidence.presentationVersion === recordedStoryPresentation.presentationVersion));
     return [{
       id,
       status,
@@ -164,7 +178,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       instructions: text(contract.instructions),
       requirements: requirementList(contract.requirementsPayload),
       completionMode: text(contract.completionMode),
-      interaction: resolveContractInteraction(contract),
+      interaction,
       reviewFeedback: reviewFeedback(progress),
       submission: progress.submittedAt || Object.keys(evidence).length ? {
         time: formatContractInstant(progress.submittedAt),
@@ -172,7 +186,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
         note: text(evidence.note || evidence.response || evidence.text),
         answers: publicSubmittedAnswers(evidence),
         storyDecision,
-        ...(storyDecision ? { recordedAt: text(progress.submittedAt) } : {})
+        ...(storySubmissionRecorded ? { recordedAt: text(progress.submittedAt) } : {}),
+        ...(storyDecision ? { recordedStoryPresentation, versionlessStoryDecision, storyDecisionRevisionSupported } : {})
       } : null,
       timeline: timeline(contract, progress, status, rewardState)
     }];

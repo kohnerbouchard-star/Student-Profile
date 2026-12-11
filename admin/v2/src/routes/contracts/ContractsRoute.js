@@ -14,7 +14,7 @@ import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { formatContractDateTime } from "../../core/contract-time-zone.js";
 import { ContractForm } from "./ContractForm.js";
-import { ContractSubmissionDetail } from "./ContractSubmissionDetail.js";
+import { ContractSubmissionDetail, recordedStoryChoice } from "./ContractSubmissionDetail.js";
 import { ContractsSkeleton } from "./ContractsSkeleton.js";
 
 function titleCase(value, fallback = "Not available") {
@@ -264,7 +264,9 @@ export function ContractsRoute({
         ? `${participantStatus}. The original choice and any recorded effects stay in place.`
         : participantStatus,
       content: createElement("div", { className: "admin-contracts-review", children: [
-        createElement("div", { className: "admin-contracts-review__evidence", children: [evidenceHeading, createElement("p", { text: progress.evidence })] }),
+        createElement("div", { className: "admin-contracts-review__evidence", children: [
+          evidenceHeading, createElement("p", { text: progress.evidence }), recordedStoryChoice(progress.storyChoice),
+        ] }),
         feedback.element,
       ] }),
       footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: evidenceHeading,

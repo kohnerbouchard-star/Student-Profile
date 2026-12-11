@@ -7,7 +7,13 @@ import {
 import type {
   ContractRepository,
   GameSessionContractRecord,
+  ListContractProgressForStaffInput,
+  PlayerContractProgressRecord,
 } from "../contracts/contractRepositoryContracts.ts";
+import {
+  type PublicStoryPresentation,
+  readPublicStoryPresentation,
+} from "../../storylines/index.ts";
 import {
   type StaffContractProgressListResponseBody,
   type StaffContractProgressReviewResponseBody,
@@ -23,6 +29,71 @@ import {
   reviewActionToStatus,
 } from "./staffContractRequestParser.ts";
 
+function savedStoryOption(progress: PlayerContractProgressRecord): string {
+  const decision = progress.evidencePayload.storyDecision;
+  return decision && typeof decision === "object" && !Array.isArray(decision) &&
+      typeof decision.optionKey === "string"
+    ? decision.optionKey.trim()
+    : "";
+}
+
+async function readRecordedPresentations(
+  repository: ContractRepository,
+  scope: Pick<
+    ListContractProgressForStaffInput,
+    "gameSessionId" | "contractId" | "playerId"
+  >,
+  progress: readonly PlayerContractProgressRecord[],
+): Promise<Map<PlayerContractProgressRecord, PublicStoryPresentation | null>> {
+  const { gameSessionId, contractId, playerId } = scope;
+  const presentations = new Map<
+    PlayerContractProgressRecord,
+    PublicStoryPresentation | null
+  >();
+  if (!repository.listRecordedStoryPresentations) return presentations;
+
+  const scopedChoices = new Map<
+    string,
+    { row: PlayerContractProgressRecord; optionKey: string }
+  >();
+  for (const row of progress) {
+    if (
+      row.gameSessionId !== gameSessionId || row.contractId !== contractId ||
+      (playerId && row.playerId !== playerId)
+    ) continue;
+    const optionKey = savedStoryOption(row);
+    if (optionKey) scopedChoices.set(row.id, { row, optionKey });
+  }
+  if (!scopedChoices.size) return presentations;
+
+  try {
+    const recorded = await repository.listRecordedStoryPresentations({
+      gameSessionId,
+      contractIds: [contractId],
+      progressIds: [...scopedChoices.keys()],
+      ...(playerId ? { playerId } : {}),
+    });
+    for (const record of recorded) {
+      const scoped = scopedChoices.get(record.progressId);
+      if (
+        !scoped || record.contractId !== contractId ||
+        scoped.optionKey !== record.optionKey
+      ) continue;
+      const presentation = readPublicStoryPresentation(record.presentation);
+      if (
+        !presentation?.options.some((option) =>
+          option.optionKey === record.optionKey
+        )
+      ) continue;
+      presentations.set(scoped.row, presentation);
+    }
+  } catch {
+    // A failed snapshot lookup leaves the already-authorized progress reviewable.
+    for (const { row } of scopedChoices.values()) presentations.set(row, null);
+  }
+  return presentations;
+}
+
 export async function listStaffContractProgress(
   request: Request,
   gameSessionId: string,
@@ -35,17 +106,32 @@ export async function listStaffContractProgress(
     contractId,
   );
   const filters = readProgressListFilters(new URL(request.url));
+  const scope = { gameSessionId, contractId, playerId: filters.playerId };
   const progress = await repository.listContractProgressForStaff({
-    gameSessionId,
-    contractId,
+    ...scope,
     statuses: filters.statuses,
-    playerId: filters.playerId,
   });
+  const recorded = contract.sourceType === "story_event" &&
+      contract.gameSessionId === gameSessionId && contract.id === contractId
+    ? await readRecordedPresentations(repository, scope, progress)
+    : null;
 
   return jsonResponse<StaffContractProgressListResponseBody>(200, {
     ok: true,
     contract: toStaffContractSummaryDto(contract),
-    progress: progress.map(toPlayerContractProgressDto),
+    progress: progress.map((row) => {
+      const dto = toPlayerContractProgressDto(row);
+      const recordedStoryPresentation = recorded?.get(row);
+      if (recordedStoryPresentation === null) {
+        return {
+          ...dto,
+          recordedStoryPresentationStatus: "temporarily_unavailable",
+        };
+      }
+      return recordedStoryPresentation
+        ? { ...dto, recordedStoryPresentation }
+        : dto;
+    }),
   });
 }
 

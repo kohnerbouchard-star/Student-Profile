@@ -1,3 +1,4 @@
+import { REVIEWED_STORY_CONTRACT, storyPresentation } from "./storyPresentationTestFixture.ts";
 import { handlePlayerContractPublicListRequest } from "./playerContractPublicListHttpHandler.ts";
 import { readPlayerContractPublicListRoutePath } from "./playerContractPublicListRoutePaths.ts";
 import type {
@@ -88,6 +89,88 @@ Deno.test("Player Contract public list derives scope from the authenticated sess
       !serialized.includes(privateValue),
       `Player Contract public list must not expose ${privateValue}.`,
     );
+  }
+});
+
+Deno.test("Player Contract list separates the current Story and its privately scoped recorded presentation", async () => {
+  const current = storyPresentation("b", "Newly authored shared governance");
+  const recorded = storyPresentation();
+  const gameIdOther = "00000000-0000-4000-8000-000000000002";
+  const otherPlayer = "00000000-0000-4000-8000-000000000022";
+  const otherProgressId = "00000000-0000-4000-8000-000000000202";
+  const inputs: unknown[] = [];
+  const progress = { ...progressRecord(), evidencePayload: { storyDecision: {
+    optionKey: "multilateral", rationale: "Give each class member a clear and fair way to participate.",
+  } } };
+  const repository = {
+    listPlayerAvailableContracts: async () => [{ ...contractRecord(), contractKey: REVIEWED_STORY_CONTRACT }],
+    listGameSessionContracts: async () => [],
+    listPlayerContractProgress: async () => [
+      progress,
+      { ...progress, id: otherProgressId, gameSessionId: gameIdOther, playerId: otherPlayer },
+    ],
+    listCurrentStoryPresentations: async (keys: unknown) => {
+      inputs.push(keys);
+      return [{ contractKey: REVIEWED_STORY_CONTRACT, presentation: { ...current, mechanicalOptions: "private" } }];
+    },
+    listRecordedStoryPresentations: async (scope: unknown) => {
+      inputs.push(scope);
+      return [{ progressId: PROGRESS_ID, contractId: CONTRACT_ID, optionKey: "multilateral", presentation: recorded }];
+    },
+  } as unknown as ContractRepository;
+
+  const response = await handlePlayerContractPublicListRequest(request(), dependencies(repository));
+  const body = await response.json();
+  assertEquals(response.status, 200);
+  assertEquals(inputs, [
+    [REVIEWED_STORY_CONTRACT],
+    { gameSessionId: GAME_ID, playerId: PLAYER_ID, contractIds: [CONTRACT_ID], progressIds: [PROGRESS_ID] },
+  ]);
+  assertEquals(body.contracts[0].storyPresentation, current);
+  assertEquals(body.progress.length, 1);
+  assertEquals(body.progress[0].recordedStoryPresentation, recorded);
+
+  const wrongRecord = { ...repository, listRecordedStoryPresentations: async () => [{
+    progressId: PROGRESS_ID, contractId: CONTRACT_ID, optionKey: "finance_first", presentation: recorded,
+  }] };
+  const ignored = await handlePlayerContractPublicListRequest(request(), dependencies(wrongRecord));
+  assertEquals((await ignored.json()).progress[0].recordedStoryPresentation, undefined);
+});
+
+Deno.test("Player Contract list keeps ordinary work and an independent Story read during auxiliary failures", async () => {
+  const ordinaryId = "00000000-0000-4000-8000-000000000012";
+  const reason = "Give each class member a clear and fair way to participate.";
+  const storyProgress = { ...progressRecord(), status: "in_progress", evidencePayload: {
+    storyDecision: { optionKey: "multilateral", rationale: reason },
+  } };
+  const ordinary = { ...contractRecord(), id: ordinaryId };
+  const story = { ...contractRecord(), contractKey: REVIEWED_STORY_CONTRACT };
+  const current = storyPresentation("b", "Current shared governance");
+  const recorded = storyPresentation();
+  for (const failingRead of ["current", "recorded"]) {
+    const repository = {
+      listPlayerAvailableContracts: async () => [ordinary, story],
+      listGameSessionContracts: async () => [],
+      listPlayerContractProgress: async () => [storyProgress, { ...progressRecord(), contractId: ordinaryId }],
+      listCurrentStoryPresentations: async () => {
+        if (failingRead === "current") throw new Error("Private current projection diagnostic");
+        return [{ contractKey: REVIEWED_STORY_CONTRACT, presentation: current }];
+      },
+      listRecordedStoryPresentations: async () => {
+        if (failingRead === "recorded") throw new Error("Private recorded projection diagnostic");
+        return [{ progressId: PROGRESS_ID, contractId: CONTRACT_ID, optionKey: "multilateral", presentation: recorded }];
+      },
+    } as unknown as ContractRepository;
+    const response = await handlePlayerContractPublicListRequest(request(), dependencies(repository));
+    const body = await response.json();
+    assertEquals(response.status, 200);
+    assertEquals(body.contracts.map((row: { contractKey: string }) => row.contractKey), [ordinary.contractKey, story.contractKey]);
+    assertEquals(body.contracts[1].storyPresentation, failingRead === "current" ? undefined : current);
+    assertEquals(body.progress[0].status, "in_progress");
+    assertEquals(body.progress[0].evidencePayload.storyDecision.rationale, reason);
+    assertEquals(body.progress[0].recordedStoryPresentation, failingRead === "recorded" ? null : recorded);
+    assertEquals(body.progress[1].recordedStoryPresentation, undefined);
+    assert(!JSON.stringify(body).includes("Private"), "Projection diagnostics should stay private");
   }
 });
 

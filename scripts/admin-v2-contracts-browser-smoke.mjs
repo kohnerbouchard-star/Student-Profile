@@ -46,6 +46,22 @@ const LONG_REVIEW_EVIDENCE = [
 const LONG_REVIEW_FEEDBACK = "관찰 결과의 출처를 추가해 주세요. Please connect each classroom observation to a dated source. ".repeat(5).trim();
 const STORY_REASONING = "공동 감독을 선택했습니다. Shared oversight makes the slower decisions worthwhile when a policy affects several classes.";
 const STORY_FEEDBACK = "Explain how you would handle a delay if the participating groups disagree.";
+const STORY_LEGACY_CHOICE = "A choice was recorded. The original choice text is unavailable.";
+const STORY_TEMPORARILY_UNAVAILABLE = "A choice was recorded. The original choice text is temporarily unavailable.";
+const STORY_PRESENTATION = {
+  presentationVersion: `stp_${"a".repeat(64)}`,
+  decisionKey: "meridian_financing_governance",
+  sceneTitle: "Council at the old harbor",
+  speakerRole: "Trade commissioner",
+  question: "How should the council share oversight of emergency funding?",
+  options: [{ optionKey: "multilateral", label: "Share oversight through the council", detail: "Invite a second delegate.",
+    characterReaction: "The commissioner nods.", rationalePrompt: "Explain the trade-off." },
+  { optionKey: "finance_first", label: "Move ahead without the council", detail: "Start with one delegate.",
+    characterReaction: "The commissioner asks who will review it.", rationalePrompt: "Explain the trade-off." }],
+};
+const RECORDED_CHOICE = STORY_PRESENTATION.options[0].label;
+const UNSELECTED_CHOICE = STORY_PRESENTATION.options[1].label;
+const CURRENT_AUTHOR_LABEL = "New wording replaces the earlier choice";
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
@@ -85,6 +101,7 @@ function contractsFor(mode) {
   if (mode === "story-review") return [contractRecord({
     title: "A Question of Priorities", contractKey: "contract.meridian.compare-financing-governance.v1",
     sourceType: "story_event", progressCount: 1, completedCount: 0,
+    metadata: { storyPresentation: { options: [{ optionKey: "multilateral", label: CURRENT_AUTHOR_LABEL }] } },
   })];
   if (mode === "draft") return [contractRecord({ status: "draft", publishedAt: null, deadlineAt: null, expiresAt: null })];
   if (mode === "audience-draft" || mode === "audience-scheduled") {
@@ -203,6 +220,8 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
   if (storyReview) {
     progress.contract = contractsFor(mode)[0];
     progress.progress[0].evidencePayload = { storyDecision: { optionKey: "multilateral", rationale: STORY_REASONING } };
+    if (detailMode === "story-snapshot-unavailable") progress.progress[0].recordedStoryPresentationStatus = "temporarily_unavailable";
+    else progress.progress[0].recordedStoryPresentation = STORY_PRESENTATION;
     submissions.data.submissions[0].evidence = "";
   } else if (detailMode === "long-review" || detailMode === "no-evidence") {
     const hasEvidence = detailMode === "long-review";
@@ -296,7 +315,10 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
       progress.progress[0].status = "in_progress";
       progress.progress[0].resultPayload = { feedback: STORY_FEEDBACK };
       Object.assign(submissions.data.submissions[0], { status: "in_progress", resultPayload: { feedback: STORY_FEEDBACK } });
-      return route.fulfill({ json: { ok: true, contract: progress.contract, progress: progress.progress[0] } });
+      return route.fulfill({ json: { ok: true, contract: progress.contract, progress: {
+        ...progressResponse().progress[0], status: "in_progress", evidencePayload: progress.progress[0].evidencePayload,
+        resultPayload: progress.progress[0].resultPayload,
+      } } });
     }
 
     return route.fulfill({
@@ -400,6 +422,7 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
   const firstSubmissionPath = submissionPath(firstGame);
   const className = "Regional Contracts Lab";
   const currentParticipant = "지역 학생 — Regional price briefing";
+  const currentReasoning = "We kept the original reserve intact because the shipment had not arrived.";
   const reads = [];
   const selections = [];
   const writes = [];
@@ -409,7 +432,7 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
   const released = new Promise((resolve) => { submissionReleased = resolve; });
 
   const { page, close } = await createRuntime(browser, fixture, {
-    mode: "one",
+    mode: "story-review",
     viewport,
     async setupPage(page, session) {
       const secondClass = { ...session.activeGameSessions[0], id: secondGame, gameSessionId: secondGame,
@@ -450,7 +473,7 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
         }
         if (gameId === firstGame) return route.fallback();
         if (pathname === base(secondGame)) {
-          return route.fulfill({ json: { data: { contracts: [contractRecord({ title: "Regional price briefing" })] } } });
+          return route.fulfill({ json: { data: { contracts: [contractRecord({ title: "Regional price briefing", sourceType: "story_event" })] } } });
         }
         if (pathname === submissionPath(secondGame)) {
           const submissions = submissionsResponse();
@@ -458,7 +481,9 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
           return route.fulfill({ json: submissions });
         }
         assert.equal(pathname, `${base(secondGame)}/${CONTRACT_ID}/progress`);
-        return route.fulfill({ json: progressResponse() });
+        const progress = progressResponse();
+        progress.progress[0].evidencePayload = { storyDecision: { optionKey: "preserve_reserve", rationale: currentReasoning } };
+        return route.fulfill({ json: progress });
       });
     },
   });
@@ -467,6 +492,7 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
     const opener = page.locator('[data-contracts-action="details"]').first();
     await Promise.all([
       page.waitForRequest((request) => new URL(request.url()).pathname === firstSubmissionPath, { timeout: 10_000 }),
+      page.waitForResponse((response) => new URL(response.url()).pathname === `${base(firstGame)}/${CONTRACT_ID}/progress`, { timeout: 10_000 }),
       opener.press("Enter"),
     ]);
     const drawer = page.locator(".admin-contracts-detail-drawer");
@@ -486,11 +512,15 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
     await opener.press("Enter");
     const participant = drawer.getByText(currentParticipant, { exact: true });
     await participant.waitFor();
+    await drawer.getByText(STORY_LEGACY_CHOICE, { exact: true }).waitFor();
+    await drawer.getByText(currentReasoning, { exact: true }).waitFor();
     const cancelled = retired.failure()?.errorText;
     releaseSubmission();
     await released;
     assert.match(cancelled, /abort|cancel/i);
     assert.doesNotMatch(await drawer.innerText(), /김서연|International Markets Research Fellowship/);
+    assert.equal(await drawer.getByText(RECORDED_CHOICE, { exact: true }).count(), 0);
+    assert.equal(await drawer.getByText(STORY_REASONING, { exact: true }).count(), 0);
     assert.deepEqual(selections, [firstGame, secondGame]);
     assert.deepEqual(reads.sort(), [firstGame, secondGame].flatMap((id) => [base(id), `${base(id)}/${CONTRACT_ID}/progress`, submissionPath(id)]).sort());
     assert.deepEqual(writes, []);
@@ -500,14 +530,14 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
     assert.ok(drawerWidth.scroll <= drawerWidth.client + 1, `Submission drawer overflow ${JSON.stringify(drawerWidth)}`);
     await participant.scrollIntoViewIfNeeded();
     await capture(page, "selected-class-submissions", viewport);
-    const review = drawer.getByRole("button", { name: "Revision", exact: true });
+    const review = drawer.getByRole("button", { name: "Request revised explanation", exact: true });
     await review.focus();
     await assertVisibleReviewFocus(review);
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden" });
     assert.ok(await opener.evaluate((node) => node === document.activeElement));
     return { selectedClasses: selections.length, scopedReads: reads.length, retiredSubmission: cancelled,
-      lateResponseAttempted: true, writes: writes.length, drawerWidth };
+      lateResponseAttempted: true, otherClassSnapshotHidden: true, legacyChoiceFallback: true, writes: writes.length, drawerWidth };
   } finally {
     releaseSubmission();
     await close();
@@ -946,11 +976,24 @@ try {
         const revision = drawer.getByRole("button", { name: "Request revised explanation", exact: true });
         await opener.press("Enter");
         await drawer.getByText(STORY_REASONING, { exact: true }).waitFor();
-        assert.equal(await drawer.getByText("Choice details and Story outcome are unavailable here.", { exact: true }).isVisible(), true);
-        assert.doesNotMatch(await drawer.innerText(), /No submitted evidence|multilateral|Decision recorded/);
+        const recordedChoice = drawer.getByText(RECORDED_CHOICE, { exact: true });
+        await recordedChoice.scrollIntoViewIfNeeded();
+        await drawer.getByText(STORY_PRESENTATION.question, { exact: true }).waitFor();
+        assert.equal(await drawer.getByText(STORY_PRESENTATION.sceneTitle, { exact: true }).isVisible(), true);
+        assert.equal(await drawer.getByText("Story outcome is unavailable here.", { exact: true }).isVisible(), true);
+        const evidenceWidth = await drawer.locator('.admin-data-table__cell[data-column="evidence"]').evaluate((cell) => ({
+          cell: cell.clientWidth, content: cell.querySelector(".admin-contracts-story-choice").clientWidth,
+        }));
+        if (viewport.width === 320) assert.ok(evidenceWidth.content >= evidenceWidth.cell - 1, "Recorded Story context should use the full evidence width");
+        assert.doesNotMatch(await drawer.innerText(), /No submitted evidence|multilateral|Decision recorded|stp_/);
+        assert.equal(await drawer.getByText(UNSELECTED_CHOICE, { exact: true }).count(), 0);
+        assert.equal(await drawer.getByText(CURRENT_AUTHOR_LABEL, { exact: true }).count(), 0);
+        await capture(page, "recorded-story-choice", viewport);
         await revision.press("Enter");
         const dialog = page.getByRole("dialog", { name: "Request revised explanation", exact: true });
         await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted reasoning", exact: true }));
+        assert.equal(await dialog.getByText(RECORDED_CHOICE, { exact: true }).isVisible(), true);
+        assert.equal(await dialog.getByText(STORY_REASONING, { exact: true }).isVisible(), true);
         const description = dialog.locator(".admin-dialog__description");
         assert.match(await description.textContent(), /The original choice and any recorded effects stay in place\./);
         assert.equal(await dialog.getAttribute("aria-describedby"), await description.getAttribute("id"));
@@ -973,6 +1016,7 @@ try {
         await opener.press("Enter");
         await drawer.getByText(`Review: ${STORY_FEEDBACK}`, { exact: true }).waitFor();
         assert.equal(await drawer.getByText(STORY_REASONING, { exact: true }).isVisible(), true);
+        assert.equal(await recordedChoice.isVisible(), true);
         assert.equal(await drawer.getByText("In Progress", { exact: true }).first().isVisible(), true);
         assert.equal(await revision.count(), 0);
         assert.equal(await drawer.getByRole("button", { name: "Issue rewards", exact: true }).count(), 0);
@@ -984,7 +1028,48 @@ try {
         assert.match(command.idempotencyKey, /^admin\.contracts\.review-request_revision\./);
         assert.deepEqual(writes, ["POST"]);
         await noUuidLeak(page, "Story explanation review");
-        return { viewport, writes, scopedReview: true, feedbackReadBack: true, retainedReasoning: true };
+        return { viewport, writes, scopedReview: true, feedbackReadBack: true, retainedHistoricalChoice: true, retainedReasoning: true, evidenceWidth };
+      } finally { await close(); }
+    });
+
+    await runCheck(`story-snapshot-unavailable-${viewport.width}x${viewport.height}`, async () => {
+      const start = requestEvidence.length;
+      const { page, close } = await createRuntime(browser, fixture, { viewport, mode: "story-review", detailMode: "story-snapshot-unavailable" });
+      try {
+        await waitForState(page, "ready");
+        const opener = page.locator('[data-contracts-action="details"]').first();
+        await opener.press("Enter");
+        const drawer = page.getByRole("dialog", { name: "A Question of Priorities", exact: true });
+        const unavailable = drawer.getByText(STORY_TEMPORARILY_UNAVAILABLE, { exact: true });
+        await unavailable.scrollIntoViewIfNeeded();
+        await drawer.getByText(STORY_REASONING, { exact: true }).waitFor();
+        assert.equal(await drawer.getByText(STORY_LEGACY_CHOICE, { exact: true }).count(), 0);
+        assert.equal(await drawer.getByText(RECORDED_CHOICE, { exact: true }).count(), 0);
+        await capture(page, "story-snapshot-unavailable", viewport);
+        await drawer.getByRole("button", { name: "Request revised explanation", exact: true }).press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Request revised explanation", exact: true });
+        await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted reasoning", exact: true }));
+        await dialog.getByText(STORY_TEMPORARILY_UNAVAILABLE, { exact: true }).waitFor();
+        await page.keyboard.press("Tab");
+        const feedback = dialog.getByRole("textbox", { name: /^Feedback/ });
+        await assertVisibleReviewFocus(feedback);
+        await feedback.fill(STORY_FEEDBACK);
+        assert.equal(requestEvidence.slice(start).filter(({ method }) => method !== "GET").length, 0);
+        await dialog.getByRole("button", { name: "Request revised explanation", exact: true }).press("Enter");
+        await dialog.waitFor({ state: "detached" });
+        await page.locator(".admin-contracts-route__progress").getByText("0 submitted", { exact: true }).waitFor();
+        await waitForState(page, "ready");
+        await opener.press("Enter");
+        await drawer.getByText(`Review: ${STORY_FEEDBACK}`, { exact: true }).waitFor();
+        assert.equal(await unavailable.isVisible(), true);
+        assert.equal(await drawer.getByText(STORY_REASONING, { exact: true }).isVisible(), true);
+        const writes = requestEvidence.slice(start).filter(({ method }) => method !== "GET");
+        assert.equal(writes.length, 1);
+        assert.equal(writes[0].gameId, ADMIN_V2_FIXTURE_GAME_ID);
+        assert.deepEqual(writes[0].body, { action: "request_revision", resultPayload: { feedback: STORY_FEEDBACK } });
+        await noOverflow(page, "Story snapshot unavailable");
+        await noUuidLeak(page, "Story snapshot unavailable");
+        return { viewport, temporaryUnavailable: true, legacyCopyHidden: true, feedbackReadBack: true, writes: writes.length };
       } finally { await close(); }
     });
   }

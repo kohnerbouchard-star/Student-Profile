@@ -39,7 +39,8 @@ console.log("Contracts reviewed-submission history checks passed.");
 for (const status of ["approved", "rejected", "completed"]) {
   const html = render(status, { storyDecision: { optionKey: "multilateral", rationale: "My recorded Story rationale" } }, {}, {}, "contract.meridian.compare-financing-governance.v1");
   assert.match(html, /COMMITTED STORY DECISION/);
-  assert.match(html, /Multilateral governance/);
+  assert.match(html, /Original choice wording unavailable/);
+  assert.doesNotMatch(html, /Multilateral governance/);
   assert.match(html, /My recorded Story rationale/);
   assert.doesNotMatch(html, /name="storyOption"|Commit decision|Resubmit explanation/);
 }

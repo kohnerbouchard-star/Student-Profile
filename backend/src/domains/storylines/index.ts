@@ -17,3 +17,17 @@ export function renderStoryDecisionRoleplay(
   return renderFromRepository(new SupabaseStoryDecisionRoleplayReadRepository(client), input);
 }
 export type { StoryDecisionRoleplayClient, StoryDecisionRoleplayInput, StoryDecisionRoleplayResult };
+
+export {
+  type CurrentStoryPresentation,
+  isStoryDecisionContract,
+  isStoryPresentationVersion,
+  type PublicStoryPresentation,
+  type RecordedStoryPresentation,
+  type RecordedStoryPresentationScope,
+  readPublicStoryPresentation,
+} from "./contracts/publicStoryPresentation.ts";
+export {
+  createStoryPresentationReader,
+  type StoryPresentationClient,
+} from "./infrastructure/supabaseStoryPresentationReadRepository.ts";

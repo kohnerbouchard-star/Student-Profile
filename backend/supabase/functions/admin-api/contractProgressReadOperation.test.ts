@@ -25,9 +25,24 @@ const contractDto = { contractId: C, gameSessionId: G, contractKey: "ref007-cont
 const progressDto = { progressId: P, gameSessionId: G, contractId: C, playerId: U, status: "submitted",
   evidencePayload: { answer: "synthetic" }, resultPayload: {}, submittedAt: NOW, completedAt: null,
   rewardIssuedAt: null, createdAt: NOW, updatedAt: NOW };
+const optionKey = "multilateral";
+const storyEvidence = { storyDecision: { optionKey, rationale: "The latest submitted reasoning considers the longer time needed for shared oversight." } };
+const presentation = {
+  presentationVersion: `stp_${"a".repeat(64)}`,
+  decisionKey: "meridian_governance",
+  sceneTitle: "Council at the port",
+  speakerRole: "Trade commissioner",
+  question: "How should the council balance speed and oversight?",
+  options: [{ optionKey, label: "Share oversight", detail: "Include representatives from several classes.",
+    characterReaction: "The commissioner will review the plan.", rationalePrompt: "Explain the trade-off." },
+  { optionKey: "finance_first", label: "Move quickly", detail: "Use a single coordinator.",
+    characterReaction: "The commissioner will ask about oversight.", rationalePrompt: "Explain the trade-off." }],
+};
+const storyRecord = { contractId: C, progressId: P, optionKey, presentation };
 
 type Options = { noContract?: boolean; empty?: boolean; wrongGame?: boolean; gameError?: boolean;
-  repositoryError?: boolean; limiter?: "deny" | "unavailable"; noEnv?: boolean };
+  repositoryError?: boolean; progressError?: boolean; limiter?: "deny" | "unavailable"; noEnv?: boolean;
+  story?: boolean; recordedError?: boolean; recorded?: readonly unknown[]; additionalProgress?: readonly unknown[] };
 function authority(): AdminRequestApplicationContext {
   return createAdminRequestApplicationContext({ ownedGame: { id: G }, staffUserId: S,
     security: { ok: true, assuranceLevel: "aal1", permissions: ["contracts.manage"], requiredPermission: "contracts.manage" },
@@ -57,10 +72,17 @@ function fixture(options: Options = {}) {
     getGameSessionContractById(input: unknown) {
       events.push("contract"); reads.push(["contract", input]); equal(input, { gameSessionId: G, contractId: C });
       if (options.repositoryError) throw new Error("private synthetic database failure");
-      return Promise.resolve(options.noContract ? null : { ...contractDto, id: C, privateFixtureField: "must not escape" });
+      return Promise.resolve(options.noContract ? null : { ...contractDto, id: C, sourceType: options.story ? "story_event" : "teacher", privateFixtureField: "must not escape" });
     },
     listContractProgressForStaff(input: unknown) { events.push("progress"); reads.push(["progress", input]);
-      return Promise.resolve(options.empty ? [] : [{ ...progressDto, id: P, privateFixtureField: "must not escape" }]); },
+      if (options.progressError) throw new Error("private synthetic progress lookup failure");
+      const row = { ...progressDto, id: P, privateFixtureField: "must not escape" };
+      return Promise.resolve(options.empty ? [] : [options.story ? { ...row, evidencePayload: storyEvidence } : row, ...(options.additionalProgress ?? [])]); },
+    listRecordedStoryPresentations(input: unknown) {
+      events.push("recordedStory"); reads.push(["recordedStory", input]);
+      if (options.recordedError) return Promise.reject(new Error("private synthetic snapshot lookup failure"));
+      return Promise.resolve(options.recorded ?? [storyRecord]);
+    },
   } as unknown as ContractRepository;
   const readEnvironment = () => options.noEnv ? { ok: false as const } : { ok: true as const, value: ENV };
   const consumeRateLimit = (input: StaffRequestRateLimitInput, receivedService: EdgeSupabaseClient) => {
@@ -141,6 +163,79 @@ Deno.test("REF-007 preserves query omission, Staff throttle dimensions and two o
 Deno.test("REF-007 direct Staff filters are unchanged", async () => {
   const f = fixture(); equal((await f.directStaff(`?status=submitted,completed&playerId=${U}`)).status, 200);
   equal(f.reads[1], ["progress", { gameSessionId: G, contractId: C, statuses: ["submitted", "completed"], playerId: U }]);
+});
+Deno.test("Staff Contracts includes only the matching scoped recorded Story presentation alongside latest reasoning", async () => {
+  const unseen = "66666666-6666-4666-8666-666666666666";
+  const wrongPlayer = { ...progressDto, id: unseen, progressId: unseen, playerId: S, evidencePayload: storyEvidence };
+  const wrongClass = { ...wrongPlayer, playerId: U, gameSessionId: S };
+  const wrongContract = { ...wrongPlayer, playerId: U, contractId: S };
+  const f = fixture({ story: true, additionalProgress: [wrongPlayer, wrongClass, wrongContract], recorded: [
+    { ...storyRecord, progressId: unseen },
+    { ...storyRecord, presentation: { ...presentation, secret: "Hidden branch" } },
+    { ...storyRecord, privateCaptureId: unseen },
+  ] });
+  const response = await f.directStaff(`?status=submitted&playerId=${U}`);
+  equal(response.status, 200);
+  const body = await response.json();
+  equal(body.progress[0], { ...progressDto, evidencePayload: storyEvidence, recordedStoryPresentation: presentation });
+  equal(body.progress.slice(1).map((row: Record<string, unknown>) => row.recordedStoryPresentation), [undefined, undefined, undefined]);
+  equal(f.reads[2], ["recordedStory", { gameSessionId: G, contractIds: [C], progressIds: [P], playerId: U }]);
+  ok(!JSON.stringify(body).includes("privateCaptureId"));
+  ok(!JSON.stringify(body).includes("Hidden branch"));
+});
+
+Deno.test("Staff Contracts keeps unversioned or inconsistent Story progress without inventing a recorded label", async () => {
+  for (const recorded of [
+    [],
+    [{ ...storyRecord, optionKey: "finance_first" }],
+    [{ ...storyRecord, contractId: S }],
+    [{ ...storyRecord, presentation: { ...presentation,
+      options: [presentation.options[1], { ...presentation.options[0], optionKey: "manual_review" }],
+    } }],
+    [{ ...storyRecord, presentation: { ...presentation, presentationVersion: "unversioned" } }],
+  ]) {
+    const f = fixture({ story: true, recorded });
+    const response = await f.local();
+    equal(response.status, 200);
+    equal((await response.json()).progress, [{ ...progressDto, evidencePayload: storyEvidence }]);
+    equal(f.reads[2], ["recordedStory", { gameSessionId: G, contractIds: [C], progressIds: [P] }]);
+  }
+});
+
+Deno.test("Staff recorded Story review checks game authority before loading recorded context", async () => {
+  const denied = fixture({ story: true, wrongGame: true });
+  equal((await denied.local()).status, 404);
+  equal(denied.reads, []);
+  const mismatched = fixture({ story: true });
+  equal((await mismatched.local(request(), authority(), C, U)).status, 403);
+  equal(mismatched.events, []);
+  const empty = fixture({ story: true, empty: true });
+  equal((await empty.local()).status, 200);
+  equal(empty.events, ["limit", "ownership", "contract", "progress"]);
+});
+
+Deno.test("Staff can still review scoped reasoning when only the recorded Story lookup fails", async () => {
+  const noChoice = { ...progressDto, id: U, progressId: U, evidencePayload: {}, status: "in_progress" };
+  const feedback = { feedback: "Please explain the trade-off." };
+  const otherId = "66666666-6666-4666-8666-666666666666";
+  const revision = { ...progressDto, id: otherId, progressId: otherId, evidencePayload: storyEvidence, resultPayload: feedback };
+  const f = fixture({ story: true, recordedError: true, additionalProgress: [noChoice, revision] });
+  const response = await f.local();
+  equal(response.status, 200);
+  const body = await response.json();
+  equal(body.progress, [
+    { ...progressDto, evidencePayload: storyEvidence, recordedStoryPresentationStatus: "temporarily_unavailable" },
+    { ...progressDto, progressId: U, status: "in_progress", evidencePayload: {} },
+    { ...progressDto, progressId: otherId, evidencePayload: storyEvidence, resultPayload: feedback,
+      recordedStoryPresentationStatus: "temporarily_unavailable" },
+  ]);
+  equal(f.reads[2], ["recordedStory", { gameSessionId: G, contractIds: [C], progressIds: [P, otherId] }]);
+  ok(!JSON.stringify(body).includes("private synthetic"));
+
+  const failedProgress = fixture({ story: true, progressError: true, recordedError: true });
+  const failedResponse = await failedProgress.local();
+  equal(failedResponse.status, 500);
+  equal(failedProgress.events, ["limit", "ownership", "contract", "progress"]);
 });
 Deno.test("REF-007 direct Staff still rejects malformed filters after reading the contract", async () => {
   const f = fixture(), response = await f.directStaff("?status=invalid");

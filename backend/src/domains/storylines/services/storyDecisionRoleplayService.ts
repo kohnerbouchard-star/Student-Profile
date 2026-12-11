@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 
+import { readPublicStoryPresentation } from "../contracts/publicStoryPresentation.ts";
 import type { StoryDecisionRoleplayReadRepository } from "../contracts/storyDecisionRoleplayReadRepository.ts";
 
 export interface StoryDecisionRoleplayInput {
@@ -31,12 +32,21 @@ export async function renderStoryDecisionRoleplay(
   const rationale = readText(decision.rationale);
   if (!decisionKey || !optionKey || !rationale) return null;
 
-  const definitionResponse = await repository.readDefinition(decisionKey);
-  const publicPrompt = isRecord(definitionResponse.data) && isRecord(definitionResponse.data.public_prompt)
+  const captured = readPublicStoryPresentation(decision.reviewed_presentation);
+  if (decision.reviewed_presentation != null &&
+    (captured?.decisionKey !== decisionKey || !captured.options.some((candidate) => candidate.optionKey === optionKey))) {
+    return null;
+  }
+  const definitionResponse = captured ? null : await repository.readDefinition(decisionKey);
+  const publicPrompt = isRecord(definitionResponse?.data) && isRecord(definitionResponse.data.public_prompt)
     ? definitionResponse.data.public_prompt
     : {};
-  const option = readPublicOption(publicPrompt, optionKey);
-  const fallback = readText(publicPrompt.fallbackAcknowledgement) || DEFAULT_FALLBACK;
+  const option = captured
+    ? captured.options.find((candidate) => candidate.optionKey === optionKey)
+    : readPublicOption(publicPrompt, optionKey);
+  const fallback = captured
+    ? option?.characterReaction || DEFAULT_FALLBACK
+    : readText(publicPrompt.fallbackAcknowledgement) || DEFAULT_FALLBACK;
 
   const characterKey = readText(decision.relationship_character_key);
   let characterName = "Your contact";
@@ -84,8 +94,8 @@ export async function renderStoryDecisionRoleplay(
           "If the rationale is obviously irrelevant or unserious, stay in character and ask the student to take the reasoning seriously, but do not claim the mechanical decision was rejected.",
         ].join("\n"),
         input: JSON.stringify({
-          sceneTitle: readText(publicPrompt.sceneTitle),
-          authoredQuestion: readText(publicPrompt.question),
+          sceneTitle: captured?.sceneTitle ?? readText(publicPrompt.sceneTitle),
+          authoredQuestion: captured?.question ?? readText(publicPrompt.question),
           selectedOption: {
             optionKey,
             label: option?.label ?? optionKey,

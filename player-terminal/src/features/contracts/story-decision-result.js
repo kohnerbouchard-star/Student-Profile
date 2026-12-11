@@ -1,4 +1,5 @@
 import { contractInstant } from "./contract-timing.js";
+import { findRecordedStoryOption, readStoryPresentation } from "./story-presentation.js";
 
 const SUBMITTED_STATUSES = new Set(["submitted", "under_review", "pending_review"]);
 const RECORDED_STATUSES = new Set(["Submitted", "Revision Required", "Approved", "Rejected", "Completed"]);
@@ -14,6 +15,10 @@ function sameResponse(recorded, response) {
   return recorded?.optionKey === response.optionKey && recorded.rationale === response.rationale;
 }
 
+export function storyPresentationChanged(error) {
+  return Number(error?.status) === 409 && String(error?.code || "").toLowerCase() === "story_presentation_changed";
+}
+
 export function storyDecisionRejection(error) {
   const status = Number(error?.status || 0);
   if (status === 403) return "You don’t have permission to send a response to this Story.";
@@ -23,9 +28,12 @@ export function storyDecisionRejection(error) {
 
 export function confirmsStoryDecision(result, contractId, response) {
   const progress = result?.progress;
+  const recorded = progress?.evidencePayload?.storyDecision;
+  const presentation = readStoryPresentation(progress?.recordedStoryPresentation, contractId);
   return result?.ok === true && progress?.contractKey === contractId
     && SUBMITTED_STATUSES.has(progress.status) && Number.isFinite(contractInstant(progress.submittedAt))
-    && sameResponse(progress.evidencePayload?.storyDecision, response);
+    && sameResponse(recorded, response) && (!response.presentationVersion
+      || (presentation?.presentationVersion === response.presentationVersion && Boolean(findRecordedStoryOption(presentation, recorded))));
 }
 
 export function readRecordedStoryDecision(contracts, attempt) {
@@ -36,5 +44,9 @@ export function readRecordedStoryDecision(contracts, attempt) {
 
   const priorAt = contractInstant(attempt.previousRecordedAt);
   if (Number.isFinite(priorAt) ? recordedAt <= priorAt : attempt.revision) return "";
-  return sameResponse(record.storyDecision, attempt.response) ? "confirmed" : "different";
+  if (!sameResponse(record.storyDecision, attempt.response)) return "different";
+  const version = attempt.response.presentationVersion;
+  if (!version) return "confirmed";
+  if (!record.recordedStoryPresentation) return "";
+  return record.recordedStoryPresentation.presentationVersion === version ? "confirmed" : "different";
 }

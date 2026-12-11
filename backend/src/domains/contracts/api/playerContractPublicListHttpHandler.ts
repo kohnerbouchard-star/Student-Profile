@@ -16,6 +16,7 @@ import {
   readPlayerSessionTokenFromRequest,
   resolveActivePlayerSession,
 } from "../../players/index.ts";
+import { isStoryDecisionContract } from "../../storylines/index.ts";
 import { type ContractRepository, ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
   type PublicPlayerContractListResponseBody,
@@ -123,24 +124,45 @@ export async function handlePlayerContractPublicListRequest(
       }),
     ]);
 
-    const contractKeyById = new Map<string, string>(
-      contracts.map((contract) => [contract.id, contract.contractKey]),
+    const scopedContracts = contracts.filter((contract) => contract.gameSessionId === gameSessionId);
+    const contractKeyById = new Map(scopedContracts.map((contract) => [contract.id, contract.contractKey]));
+    const scopedProgress = progress.filter((entry) =>
+      entry.gameSessionId === gameSessionId && entry.playerId === playerId &&
+      contractKeyById.has(entry.contractId)
+    );
+    const storyContracts = scopedContracts.filter((contract) => isStoryDecisionContract(contract.contractKey));
+    const storyContractIds = new Set(storyContracts.map((contract) => contract.id));
+    const storyProgressIds = scopedProgress.filter((entry) => storyContractIds.has(entry.contractId))
+      .map((entry) => entry.id);
+    const [current, recorded] = await Promise.allSettled([
+      storyContracts.length
+        ? repository.listCurrentStoryPresentations?.(storyContracts.map((contract) => contract.contractKey))
+        : undefined,
+      storyProgressIds.length
+        ? repository.listRecordedStoryPresentations?.({
+          gameSessionId, playerId, contractIds: [...storyContractIds], progressIds: storyProgressIds,
+        })
+        : undefined,
+    ]);
+    const presentationByKey = new Map(
+      current.status === "fulfilled" ? current.value?.map((entry) => [entry.contractKey, entry.presentation]) : [],
+    );
+    const recordedByProgress = new Map(
+      recorded.status === "fulfilled" ? recorded.value?.map((entry) => [entry.progressId, entry]) : [],
     );
 
     return jsonResponse<PublicPlayerContractListResponseBody>(200, {
       ok: true,
-      contracts: contracts.map(toPublicPlayerContractListItemDto),
-      progress: progress.flatMap((entry) => {
-        if (
-          entry.gameSessionId !== gameSessionId ||
-          entry.playerId !== playerId
-        ) {
-          return [];
-        }
+      contracts: scopedContracts.map((contract) => toPublicPlayerContractListItemDto(
+        contract, isStoryDecisionContract(contract.contractKey) ? presentationByKey.get(contract.contractKey) : undefined,
+      )),
+      progress: scopedProgress.flatMap((entry) => {
         const contractKey = contractKeyById.get(entry.contractId);
-        return contractKey
-          ? [toPublicPlayerContractProgressDto(entry, contractKey)]
-          : [];
+        if (!contractKey) return [];
+        const storyPresentation = storyContractIds.has(entry.contractId)
+          ? recorded.status === "rejected" ? null : recordedByProgress.get(entry.id)
+          : undefined;
+        return [toPublicPlayerContractProgressDto(entry, contractKey, storyPresentation)];
       }),
     });
   } catch (error) {

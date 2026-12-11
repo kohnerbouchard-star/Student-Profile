@@ -3,7 +3,7 @@ import { normalizeContractTimeZone } from "../../core/contract-time-zone.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
-const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi;
+const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const CONTRACT_STATUSES = new Set(["draft", "scheduled", "active", "paused", "completed", "expired", "archived"]);
 const PROGRESS_STATUSES = new Set(["available", "in_progress", "submitted", "completed", "failed", "expired", "dismissed"]);
 const SOURCE_TYPES = new Set(["teacher", "system", "story_event"]);
@@ -243,6 +243,20 @@ function normalizeEvidence(value) {
   }).filter(Boolean).join(" · ");
 }
 
+function normalizeRecordedStoryChoice(presentation, optionKey, status) {
+  if (status === "temporarily_unavailable") return { label: "", temporarilyUnavailable: true };
+  if (!isRecord(presentation) || typeof presentation.presentationVersion !== "string" ||
+    !/^stp_[0-9a-f]{64}$/u.test(presentation.presentationVersion) || !Array.isArray(presentation.options)) return { label: "" };
+  const selected = presentation.options.find((option) => isRecord(option) && option.optionKey === optionKey);
+  const label = typeof selected?.label === "string" ? safeText(selected.label, 280) : "";
+  if (!label) return { label };
+  return {
+    label,
+    sceneTitle: typeof presentation.sceneTitle === "string" ? safeText(presentation.sceneTitle, 280) : "",
+    question: typeof presentation.question === "string" ? safeText(presentation.question, 2_000) : "",
+  };
+}
+
 function normalizeProgress(progress, submission, index, sourceType) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
@@ -254,10 +268,13 @@ function normalizeProgress(progress, submission, index, sourceType) {
   ) || "Player";
   const rosterLabel = safeText(submissionRow.rosterLabel, 120);
   const country = safeText(submissionRow.country || submissionRow.countryCode, 120);
-  const decision = progress.evidencePayload?.storyDecision;
-  const storyReasoning = sourceType === "story_event" && isRecord(decision)
-    && typeof decision.optionKey === "string" && /^[a-z0-9_]{2,80}$/u.test(decision.optionKey.trim())
-    && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
+  const decision = sourceType === "story_event" ? progress.evidencePayload?.storyDecision : null;
+  const optionKey = isRecord(decision) && typeof decision.optionKey === "string" ? decision.optionKey.trim() : "";
+  const hasStoryChoice = /^[a-z0-9_]{2,80}$/u.test(optionKey);
+  const storyChoice = hasStoryChoice
+    ? normalizeRecordedStoryChoice(progress.recordedStoryPresentation, optionKey, progress.recordedStoryPresentationStatus)
+    : null;
+  const storyReasoning = hasStoryChoice && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
   const evidence = storyReasoning || safeText(submissionRow.evidence || submissionRow.summary, 5_000)
     || normalizeEvidence(progress.evidencePayload)
     || "No submitted evidence";
@@ -275,6 +292,7 @@ function normalizeProgress(progress, submission, index, sourceType) {
     country,
     status,
     evidence,
+    storyChoice,
     storyReasoning,
     feedback,
     submittedAt: safeIso(progress.submittedAt || submissionRow.submittedAt),

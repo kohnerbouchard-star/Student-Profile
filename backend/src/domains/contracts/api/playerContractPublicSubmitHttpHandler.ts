@@ -12,6 +12,7 @@ import {
   type SupabaseEnv,
 } from "../../../platform/supabase/edgeStaffSession.ts";
 import {
+  type RecordedStoryPresentation,
   renderStoryDecisionRoleplay,
   type StoryDecisionRoleplayClient,
   type StoryDecisionRoleplayResult,
@@ -149,7 +150,16 @@ export async function handlePlayerContractPublicSubmitRequest(
     });
 
     let storyRoleplay: StoryDecisionRoleplayResult | null = null;
+    let recorded: RecordedStoryPresentation | undefined;
     if (isStoryDecisionContract(contract.contractKey)) {
+      try {
+        const presentation = await repository.listRecordedStoryPresentations?.({
+          gameSessionId, playerId, contractIds: [contract.id], progressIds: [progress.id],
+        });
+        recorded = presentation?.find((entry) => entry.progressId === progress.id);
+      } catch {
+        // The choice is committed. Its presentation can still be recovered by a scoped GET.
+      }
       try {
         storyRoleplay = await (dependencies.renderStoryRoleplay ?? renderStoryDecisionRoleplay)(
           serviceClient as unknown as StoryDecisionRoleplayClient,
@@ -163,7 +173,7 @@ export async function handlePlayerContractPublicSubmitRequest(
     return jsonResponse(200, {
       ok: true,
       contract: toPublicPlayerContractListItemDto(contract),
-      progress: toPublicPlayerContractProgressDto(progress, contract.contractKey),
+      progress: toPublicPlayerContractProgressDto(progress, contract.contractKey, recorded),
       ...(storyRoleplay ? { storyRoleplay } : {}),
     });
   } catch (error) {
@@ -187,6 +197,12 @@ function playerContractPublicSubmitErrorToResponse(error: unknown): Response {
     return jsonError(error.status, { code: error.code, message: error.message, retryable: error.retryable });
   }
   if (error instanceof ContractRepositoryError) {
+    if (error.code === "story_presentation_changed") {
+      return jsonError(409, { code: error.code, message: "The Story has changed. Review it before choosing.", retryable: false });
+    }
+    if (error.code === "story_choice_locked") {
+      return jsonError(409, { code: "contract_progress_locked", message: "A Story choice was already saved.", retryable: false });
+    }
     return jsonError(500, { code: error.code, message: "Player Contract submission failed.", retryable: false });
   }
   return jsonError(500, { code: "player_contract_submit_request_failed", message: "Player Contract submission failed.", retryable: false });

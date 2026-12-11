@@ -1,3 +1,8 @@
+import {
+  type PublicStoryPresentation,
+  type RecordedStoryPresentation,
+  readPublicStoryPresentation,
+} from "../../storylines/index.ts";
 import type {
   GameSessionContractRecord,
   PlayerContractProgressRecord,
@@ -47,6 +52,7 @@ export interface PublicPlayerContractListItemDto {
   readonly deadlineAt: string | null;
   readonly expiresAt: string | null;
   readonly metadata: Record<string, unknown>;
+  readonly storyPresentation?: PublicStoryPresentation;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -55,6 +61,7 @@ export interface PublicPlayerContractProgressDto {
   readonly contractKey: string;
   readonly status: string;
   readonly evidencePayload: Record<string, unknown>;
+  readonly recordedStoryPresentation?: PublicStoryPresentation | null;
   readonly resultPayload: Record<string, unknown>;
   readonly submittedAt: string | null;
   readonly completedAt: string | null;
@@ -71,7 +78,9 @@ export interface PublicPlayerContractListResponseBody {
 
 export function toPublicPlayerContractListItemDto(
   contract: GameSessionContractRecord,
+  storyPresentation?: PublicStoryPresentation,
 ): PublicPlayerContractListItemDto {
+  const presentation = readPublicStoryPresentation(storyPresentation);
   return {
     contractKey: contract.contractKey,
     sourceType: contract.sourceType,
@@ -89,6 +98,7 @@ export function toPublicPlayerContractListItemDto(
     deadlineAt: contract.deadlineAt,
     expiresAt: contract.expiresAt,
     metadata: publicMetadata(contract.metadata),
+    ...(presentation ? { storyPresentation: presentation } : {}),
     createdAt: contract.createdAt,
     updatedAt: contract.updatedAt,
   };
@@ -97,11 +107,21 @@ export function toPublicPlayerContractListItemDto(
 export function toPublicPlayerContractProgressDto(
   progress: PlayerContractProgressRecord,
   contractKey: string,
+  recorded?: RecordedStoryPresentation | null,
 ): PublicPlayerContractProgressDto {
+  const evidence = progress.evidencePayload.storyDecision;
+  const selected = evidence && typeof evidence === "object" && !Array.isArray(evidence)
+    ? evidence.optionKey
+    : undefined;
+  const presentation = recorded?.progressId === progress.id && recorded.contractId === progress.contractId &&
+      recorded.optionKey === (typeof selected === "string" ? selected.trim() : undefined)
+    ? readPublicStoryPresentation(recorded.presentation)
+    : null;
   return {
     contractKey,
     status: progress.status,
     evidencePayload: publicObject(progress.evidencePayload),
+    ...(selected && (presentation || recorded === null) ? { recordedStoryPresentation: presentation } : {}),
     resultPayload: publicObject(progress.resultPayload),
     submittedAt: progress.submittedAt,
     completedAt: progress.completedAt,

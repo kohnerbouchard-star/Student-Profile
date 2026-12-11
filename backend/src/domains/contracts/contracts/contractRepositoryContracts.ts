@@ -1,3 +1,8 @@
+import type {
+  CurrentStoryPresentation,
+  RecordedStoryPresentation,
+  RecordedStoryPresentationScope,
+} from "../../storylines/index.ts";
 import type { JsonObject } from "../../../supabase/tableTypes.ts";
 import type {
   ContractCompletionMode,
@@ -50,6 +55,14 @@ export interface ContractRepository {
   listPlayerContractProgress(
     input: ListPlayerContractProgressInput,
   ): Promise<readonly PlayerContractProgressRecord[]>;
+
+  listCurrentStoryPresentations?(
+    contractKeys: readonly string[],
+  ): Promise<readonly CurrentStoryPresentation[]>;
+
+  listRecordedStoryPresentations?(
+    scope: RecordedStoryPresentationScope,
+  ): Promise<readonly RecordedStoryPresentation[]>;
 
   listContractProgressForStaff(
     input: ListContractProgressForStaffInput,
@@ -244,6 +257,8 @@ export interface MarkContractRewardIssuedInput {
 
 export type ContractRepositoryErrorCode =
   | "contract_template_conflict"
+  | "story_presentation_changed"
+  | "story_choice_locked"
   | "contract_repository_query_failed"
   | "contract_repository_missing_row";
 
