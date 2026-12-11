@@ -508,6 +508,29 @@ test("Chronicle retires held cash reads when their disclosure closes or the deli
   ]);
 });
 
+test("Chronicle keeps cash disclosure activation across an immediate shell render", async ({ page, baseURL }) => {
+  const observed = await fixture(page, baseURL, {
+    respond: async (_cursor, _count, query) => {
+      if (!query.section) return { json: history([original]) };
+      if (query.section === "deliveries") return { json: deliveryHistory([recentDelivery]) };
+      return { json: cashHistory([]) };
+    },
+  });
+  const chronicle = page.locator('[data-page="chronicle"]');
+  await chronicle.getByRole("button", { name: "Story deliveries", exact: true }).click();
+  const summary = chronicle.locator("summary");
+  await summary.evaluate((element) => {
+    element.click();
+    window.Econovaria.playerTerminal.requestRender();
+  });
+  await expect(chronicle.getByText("No posted Story cash activity for this delivery.")).toBeVisible();
+  expect(observed.requests.filter(({ section }) => section === "cash")).toHaveLength(1);
+  await summary.focus();
+  await summary.press("Space");
+  await expect(chronicle.locator("details[open]")).toHaveCount(0);
+  await expect(summary).toBeFocused();
+});
+
 test("Chronicle cancels held delivery sections and continuations without disturbing saved choices", async ({ page, baseURL }) => {
   const firstAll = hold();
   const continuation = hold();

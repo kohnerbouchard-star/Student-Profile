@@ -104,9 +104,8 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
     }
   }
 
-  function onToggle(event) {
-    const host = event.target;
-    if (!host.matches?.(DISCLOSURE) || !mount.contains(host)) return;
+  function showDisclosure(host) {
+    if (!mount.contains(host)) return;
     const delivery = host.dataset.chronicleCash;
     const previous = disclosures.get(delivery);
     if (!host.open) {
@@ -124,7 +123,20 @@ export function installChronicleCash({ mount, terminal, config, api, allowed }) 
     void read(entry, host);
   }
 
+  function onToggle(event) {
+    if (event.target.matches?.(DISCLOSURE)) showDisclosure(event.target);
+  }
+
   function onClick(event) {
+    const summary = event.target.closest?.(`${DISCLOSURE} > summary`);
+    if (summary && !event.defaultPrevented) {
+      // Record activation before a shell render can replace the details and its pending toggle event.
+      event.preventDefault();
+      const host = summary.parentElement;
+      host.open = !host.open;
+      showDisclosure(host);
+      return;
+    }
     const button = event.target.closest?.(ACTION);
     const host = button?.closest(DISCLOSURE);
     const entry = disclosures.get(host?.dataset.chronicleCash);
