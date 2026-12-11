@@ -79,6 +79,14 @@ function hold() {
   return { result, release };
 }
 
+function waitForChronicleContinuation(page, cursor) {
+  return page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return request.method() === "GET" && url.pathname.endsWith("/proxy/players/me/story-chronicle") &&
+      url.searchParams.get("cursor") === cursor;
+  });
+}
+
 async function fixture(page, baseURL, { routeName = "chronicle", noChronicle = false, contracts = [], respond, story = null }) {
   const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
   const gameSession = { name: "Chronicle fixture", status: "active" };
@@ -297,8 +305,10 @@ test("Chronicle retires a held continuation when the Player leaves the route", a
   });
   const chronicle = page.locator('[data-page="chronicle"]');
   await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
-  await chronicle.getByRole("button", { name: "Load more decisions" }).click();
-  await expect.poll(() => state.history).toEqual([null, "olderCursor"]);
+  await Promise.all([
+    waitForChronicleContinuation(page, "olderCursor"),
+    chronicle.getByRole("button", { name: "Load more decisions" }).click(),
+  ]);
   await page.evaluate(() => window.Econovaria.playerTerminal.navigate("contracts"));
   await expect(page).toHaveURL(/#contracts$/);
   await expect(page.getByRole("heading", { name: "This section could not be loaded" })).toBeVisible();
@@ -306,7 +316,7 @@ test("Chronicle retires a held continuation when the Player leaves the route", a
   await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
   slow.release();
   await expect(chronicle.getByRole("listitem")).toHaveCount(0);
-  expect(state.history).toEqual([null, "olderCursor", null]);
+  await expect.poll(() => state.history).toEqual([null, "olderCursor", null]);
 });
 
 test("older capability manifests do not call Chronicle", async ({ page, baseURL }) => {
@@ -821,12 +831,17 @@ test("Chronicle cancels held delivery sections and continuations without disturb
 
   await chronicle.getByRole("button", { name: "All deliveries" }).click();
   await expect(chronicle.getByRole("heading", { name: recentDelivery.title })).toBeVisible();
-  await chronicle.getByRole("button", { name: "Load more deliveries" }).click();
-  await expect.poll(() => observed.requests.some(({ cursor }) => cursor === "olderAll")).toBe(true);
+  await Promise.all([
+    waitForChronicleContinuation(page, "olderAll"),
+    chronicle.getByRole("button", { name: "Load more deliveries" }).click(),
+  ]);
   await chronicle.getByRole("button", { name: "Saved choices" }).click();
   await expect(chronicle.getByRole("heading", { name: heading })).toBeVisible();
   continuation.release();
   await expect(chronicle.getByRole("heading", { name: oldestDelivery.title })).toHaveCount(0);
+  await expect.poll(() => observed.requests.filter(({ cursor }) => cursor === "olderAll")).toEqual([
+    { section: "deliveries", filter: null, cursor: "olderAll" },
+  ]);
   expect(observed.requests.filter(({ section }) => !section)).toHaveLength(1);
   expect(observed.methods.every(method => method === "GET")).toBe(true);
 });
