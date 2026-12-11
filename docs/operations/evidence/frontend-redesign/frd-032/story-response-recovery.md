@@ -59,3 +59,20 @@ The same installed cookie-backed fixture passed 16 Chromium cases across 320×56
 | Chromium confirmed choice with refresh unavailable at 1024×540 | `2fce426106ce69060cd5641b97d00368589b2ca725109b59c578d1bc4454d38b` |
 
 Choice recovery uses in-session state and the existing recorded Contracts evidence. Protected session/reload qualification, durable authored presentation and effect history, and the linked Staff journey remain open. [Staff scope](../frd-034/admin-story-review-and-publication.md)
+
+## Story briefing keyboard order in WebKit
+
+The exact Store tranche uncovered a retained Story focus failure. In the four coexistence cases, Story opened and focused Acknowledge, then WebKit skipped Acknowledge on Tab from the focusable briefing region. The same four cases failed at the corresponding assertion on archived `27258688f8c68e339b3c769899cf76c64796b8c4`. A minimal engine probe reproduced native sequential focus skipping the button in WebKit 26.4 and showed an explicit tab stop moves focus to it. [Mounted focus sequence](../../../../../player-terminal/tests/browser/player-store-story-coexistence.spec.mjs#L350)
+
+Application `e6a311e156564bed38592c17978adb147d9813c3` (tree `6713563de0bca1f40414e24cb210c5040d013b34`) gives the active Story footer action an explicit tab stop. Continue, Acknowledge and Check response status use the same existing action. The existing processing state retains its disabled announcement and guard. No Store control, shared focus handler or Story command changed. [Story footer](../../../../../player-terminal/src/components/modal.js#L245)
+
+Both engines passed all four unchanged Store and Story coexistence cases plus six acknowledgement and dismissal recovery cases. The installed fixture covered 320×568 and 1024×540 in WebKit 26.4 and Chromium 147. Story source checks and 28 Store unit cases passed. These are local browser and source fixtures. Hosted sessions, actual classroom device modes and broader Story delivery acceptance remain open.
+
+| Local evidence | Git blob or SHA-256 |
+| --- | --- |
+| Story footer source | `08df51be4c3b36d07ca1d4fdc32799c7a26b7ae8` |
+| `work/frd031-story-footer-webkit.log` | `b2e8c6e18fa60552949406274cc66e3c765c84e1ed942940996dddd8313ab68f` |
+| `work/frd031-story-footer-chromium.log` | `f6b252c8843d59ae2b65989c7eceef27d7a85235ea4022223b596686102a9bbc` |
+| `work/frd031-story-footer-source.log` | `0f810e107d593e00ce12fcda9fc83c664a1f00e1137daf8a9f79906fe59fa73a` |
+| WebKit Story after Store settlement at 320×568 and 1024×540 | `297bab0e63e3b2e39fe8b1e4cf8c5ddedc21e2d1afb9d57a71e6408baebe1a97`, `35544f0fbec5ed4918837f571b79ee270825b28e50cad83f0df9248b326d245f` |
+| Chromium Story after Store settlement at 320×568 and 1024×540 | `fa5c9c86b17191e64605fffe8a190dc6a3e67d33ded9750b32ebd687365d6bbf`, `dbe165dc6324954ae45463f8e22ee431b976e9f3b23288153c2d68f5712a6296` |

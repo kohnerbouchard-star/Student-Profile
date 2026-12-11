@@ -232,7 +232,7 @@ Main remains `9ff263893ae5bdd4891c4f4f3539020e35bb2d4a`. [Draft #1132](https://g
 
 The World precursor now reads the most recent 50 records at the selected Campaign watermark and describes location targeting without implying applied effects. The local World suites passed 147 repository and 238 runtime cases, 25 Player source cases, and five mounted Chromium cases with one duplicate matrix skip. Chronicle presentation, pagination and two-session durability remain separate. [World Campaign read and wording](../frd-033/chronicle-source-contract.md#player-world-campaign-history-window)
 
-The exact code candidate passed root `npm test`, Player `verify`, 419 Admin v2 cases, backend `smoke`, all 28 Edge root typechecks, 43 Player Store backend cases and 33 runtime-session and relay cases. The root run skipped GNU tar archive determinism and the dedicated PostgreSQL Marketplace reservation fixture. Architecture v2 reported 1,708 sources and zero oversized files. The read-only deployment query returned zero deployments for the application SHA. Store Chromium passed 27 cases and the four focused WebKit Store cases passed. A wider Story coexistence run reproduced the existing WebKit Tab-wrap failure at both compact widths on the candidate and archived baseline. The ledger retains that overlay follow-up. [Browser and environment limits](../frd-016/store-receipts.md#exact-business-store-transport-and-compact-checkout)
+The exact code candidate passed root `npm test`, Player `verify`, 419 Admin v2 cases, backend `smoke`, all 28 Edge root typechecks, 43 Player Store backend cases and 33 runtime-session and relay cases. The root run skipped GNU tar archive determinism and the dedicated PostgreSQL Marketplace reservation fixture. Architecture v2 reported 1,708 sources and zero oversized files. The read-only deployment query returned zero deployments for the application SHA. Store Chromium passed 27 cases and the four focused WebKit Store cases passed. A wider Story coexistence run reproduced the existing WebKit Tab-wrap failure at both compact widths on the candidate and archived baseline. The separate Story tab-stop follow-up resolved all four observed cases on the next application. [Local Story verification](../frd-032/story-response-recovery.md#story-briefing-keyboard-order-in-webkit) [Browser and environment limits](../frd-016/store-receipts.md#exact-business-store-transport-and-compact-checkout)
 
 | Local gate receipt | SHA-256 |
 | --- | --- |
@@ -242,3 +242,10 @@ The exact code candidate passed root `npm test`, Player `verify`, 419 Admin v2 c
 | `work/frd-dep20-assembled-typecheck.log` | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
 | `work/frd-dep20-assembled-smoke.log` | `7d07f35d107b68e74f4771bffeb8bc8fb28d55fcf571c6ed4f3e05f1d684fa73` |
 | `work/frd-dep20-business-relays.log` | `11e62861423ff41d4e6e836accd783040f424ed01cdaedec0dd052ad7f963886` |
+
+The final Story-only application `e6a311e156564bed38592c17978adb147d9813c3` changes one Player markup line over `c8a0539fb5f622e9d972b02c05d262a51352cd84`. Root `npm test` and Player `verify` passed again. The same two root fixtures deliberately skipped. Admin, API and backend trees match the qualified Store and World source. Both browser engines passed all ten unchanged installed Store and Story coexistence and recovery checks for this fix. [Exact Story focus receipt](../frd-032/story-response-recovery.md#story-briefing-keyboard-order-in-webkit)
+
+| Final gate receipt | SHA-256 |
+| --- | --- |
+| `work/frd015-story-tab-stop-root.log` | `46c36d730ca4a1ab6c0886f9614d8606c6d84ae74a26cfa564fd772c05185b44` |
+| `work/frd015-story-tab-stop-player.log` | `794f821249a633331d6448be195bb57f513b6f82c984e64a549a2462ae79b879` |
