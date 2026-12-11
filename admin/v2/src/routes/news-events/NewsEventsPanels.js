@@ -9,7 +9,7 @@ function metric(key, label, value, detail) {
     dataset: { newsEventsMetric: key },
     children: [
       createElement("span", { text: label }),
-      createElement("output", { text: number(value) }),
+      createElement("output", { text: value == null ? "Unavailable" : number(value) }),
       createElement("small", { text: detail }),
     ],
   });

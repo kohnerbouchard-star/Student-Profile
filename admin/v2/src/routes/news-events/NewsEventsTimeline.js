@@ -132,6 +132,11 @@ function controls({ rows, filters, onFiltersChange, table }) {
 
 export function timeline(model, filters, onFiltersChange, onRecover) {
   const rows = combinedRows(model);
+  const historyAvailable = model?.panels?.history?.status === "ready";
+  const effectsAvailable = model?.panels?.effects?.status === "ready";
+  const complete = historyAvailable && effectsAvailable;
+  const hasFeed = historyAvailable || effectsAvailable;
+  const recordCount = `${number(rows.length)} ${rows.length === 1 ? "record" : "records"}`;
   const table = AdminDataTable({
     caption: "Authoritative world event and news publication timeline",
     rowKey: (row) => row.rowKey,
@@ -170,7 +175,8 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
     ],
     emptyState: AdminEmptyState({
       title: "No records match",
-      message: "Change the News & Events filters to view other authoritative records.",
+      message: complete ? "Change the News & Events filters to view other authoritative records."
+        : "Change the filters to search the records that loaded.",
       compact: true,
     }),
   });
@@ -188,13 +194,19 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
               createElement("h2", { attrs: { id: "admin-news-events-timeline" }, text: "Event & publication timeline" }),
             ],
           }),
-          createElement("p", { text: `${number(rows.length)} records` }),
+          hasFeed ? createElement("p", { text: complete ? recordCount : `${recordCount} from the available feed` }) : null,
         ],
       }),
       controls({ rows, filters, onFiltersChange, table }),
-      rows.length ? table.element : AdminEmptyState({
+      rows.length ? table.element : AdminEmptyState(complete ? {
         title: "No authoritative news or events yet",
         message: "No executed campaign events or publish-news effects are available for the selected game.",
+      } : hasFeed ? {
+        title: "No records in the available feed",
+        message: "Retry the unavailable feed to check for other records.",
+      } : {
+        title: "Timeline unavailable",
+        message: "World events and news publications could not be loaded.",
       }),
     ],
   });

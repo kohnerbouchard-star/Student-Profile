@@ -180,6 +180,26 @@ test("News & Events partial feed errors preserve safe detail, retry policy and o
   await warnings[0].options.retry.onClick(); await warnings[2].options.retry.onClick(); assert.equal(calls, 2);
 });
 
+test("News & Events renders unavailable metrics and distinguishes partial from confirmed empty", () => {
+  const fulfilled = (data) => ({ status: "fulfilled", value: { data } });
+  const unavailable = { status: "rejected", reason: new Error("Feed unavailable") };
+  const campaign = fulfilled({ campaigns: [], scheduler: { due: 0 } });
+  const history = fulfilled({ history: [] });
+  const effects = fulfilled({ effects: [] });
+  for (const [panels, expectedTitle, expectedCounts] of [
+    [{ campaign, history, effects }, "No authoritative news or events yet", ["0", "0", "0", "0", "0"]],
+    [{ campaign, history, effects: unavailable }, "No records in the available feed", ["0", "Unavailable", "Unavailable", "Unavailable", "Unavailable"]],
+    [{ campaign, history: unavailable, effects }, "No records in the available feed", ["Unavailable", "0", "0", "0", "0"]],
+    [{ campaign, history: unavailable, effects: unavailable }, "Timeline unavailable", Array(5).fill("Unavailable")],
+  ]) {
+    const { model } = normalizeNewsEventsReadModel({ panels });
+    const h = ready({ model });
+    const content = h.frames[0].options.content.children;
+    assert.deepEqual(content[0].children.map((metric) => metric.children[1].textContent), expectedCounts);
+    assert.equal(content.at(-1).children.at(-1).options.title, expectedTitle);
+  }
+});
+
 test("News & Events event and publication detail preserve opener and close cleanup", async () => {
   const h = ready();
   await detail(h, 3).dispatch("click");

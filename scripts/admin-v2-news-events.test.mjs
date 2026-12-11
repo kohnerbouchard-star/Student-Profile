@@ -175,8 +175,27 @@ test("News & Events read model handles zero records without inventing lifecycle 
   assert.equal(model.isEmpty, true);
   assert.deepEqual(model.events, []);
   assert.deepEqual(model.news, []);
-  assert.equal(model.summary.activeCount, 0);
-  assert.equal(model.summary.upcomingCount, 0);
+  assert.deepEqual(model.summary, { eventCount: 0, newsPublicationCount: 0, activeCount: 0, upcomingCount: 0, failedCount: 0 });
+});
+
+test("News & Events counts require their owning feeds to load", () => {
+  const missing = new Error("Feed unavailable");
+  const now = Date.parse("2026-08-07T03:00:00.000Z");
+  for (const [failures, expected] of [
+    [{ effects: missing }, [1, null, null, null, null]],
+    [{ history: missing }, [null, 4, 1, 2, 1]],
+    [{ campaign: missing }, [1, 4, 1, null, 1]],
+    [{ effects: missing, history: missing }, [null, null, null, null, null]],
+  ]) {
+    const { model } = normalizeNewsEventsReadModel(batch({ failures }), now);
+    assert.deepEqual(Object.values(model.summary), expected);
+    assert.equal(model.isEmpty, false);
+  }
+
+  const emptyPartial = normalizeNewsEventsReadModel(batch({ campaigns: [], history: [], failures: { effects: missing } }), now).model;
+  assert.equal(emptyPartial.summary.eventCount, 0);
+  assert.equal(emptyPartial.summary.newsPublicationCount, null);
+  assert.equal(emptyPartial.isEmpty, false);
 });
 
 test("News & Events read model strips UUID-bearing text and private identifiers", () => {

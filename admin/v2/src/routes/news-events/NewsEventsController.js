@@ -184,20 +184,22 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
   const campaignRows = campaignData?.campaigns;
   const historyRows = panelData(result, "history")?.history;
   const effectRows = panelData(result, "effects")?.effects;
-  const fulfilledCount = [campaignRows, historyRows, effectRows].filter(Array.isArray).length;
-  if (fulfilledCount === 0) {
+  const campaignAvailable = Array.isArray(campaignRows);
+  const historyAvailable = Array.isArray(historyRows);
+  const effectsAvailable = Array.isArray(effectRows);
+  if (!campaignAvailable && !historyAvailable && !effectsAvailable) {
     throw safeError(firstPanelFailure(result) || createAdminErrorEnvelope({
       code: "INVALID_RESPONSE",
       retryable: true,
     }));
   }
 
-  const campaigns = (Array.isArray(campaignRows) ? campaignRows : []).slice(0, 20)
+  const campaigns = (campaignAvailable ? campaignRows : []).slice(0, 20)
     .map((row, index) => normalizeCampaign(row, index, now)).filter(Boolean);
-  const events = (Array.isArray(historyRows) ? historyRows : []).slice(0, 250)
+  const events = (historyAvailable ? historyRows : []).slice(0, 250)
     .map(normalizeHistoryEvent).filter(Boolean);
   const resourceIds = new Map();
-  const news = (Array.isArray(effectRows) ? effectRows : []).slice(0, 250).map((row, index) => {
+  const news = (effectsAvailable ? effectRows : []).slice(0, 250).map((row, index) => {
     const normalized = normalizeNewsEffect(row, index);
     const resourceId = effectResourceId(row);
     if (normalized && resourceId) resourceIds.set(normalized.rowKey, resourceId);
@@ -213,7 +215,7 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
   // Validate the count without using this browser's clock to assign it to rows.
   const reportedDue = campaignData?.scheduler?.due;
   const activeCheckpointCount = checkpoints.filter((item) => item.status === "active").length;
-  const dueCount = Array.isArray(campaignRows) && Number.isSafeInteger(reportedDue) &&
+  const dueCount = campaignAvailable && Number.isSafeInteger(reportedDue) &&
       reportedDue >= 0 && reportedDue <= activeCheckpointCount
     ? reportedDue
     : null;
@@ -227,18 +229,21 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
     categories,
     audiences,
     summary: {
-      eventCount: events.length,
-      newsPublicationCount: news.length,
-      activeCount: news.filter((item) => item.lifecycle === "active").length,
-      upcomingCount: news.filter((item) => item.lifecycle === "upcoming").length + checkpoints.filter((item) => item.temporalStatus === "upcoming").length,
-      failedCount: news.filter((item) => item.lifecycle === "failed").length,
+      eventCount: historyAvailable ? events.length : null,
+      newsPublicationCount: effectsAvailable ? news.length : null,
+      activeCount: effectsAvailable ? news.filter((item) => item.lifecycle === "active").length : null,
+      upcomingCount: effectsAvailable && campaignAvailable
+        ? news.filter((item) => item.lifecycle === "upcoming").length + checkpoints.filter((item) => item.temporalStatus === "upcoming").length
+        : null,
+      failedCount: effectsAvailable ? news.filter((item) => item.lifecycle === "failed").length : null,
     },
     panels: {
-      campaign: panelStatus(result, "campaign", Array.isArray(campaignRows)),
-      history: panelStatus(result, "history", Array.isArray(historyRows)),
-      effects: panelStatus(result, "effects", Array.isArray(effectRows)),
+      campaign: panelStatus(result, "campaign", campaignAvailable),
+      history: panelStatus(result, "history", historyAvailable),
+      effects: panelStatus(result, "effects", effectsAvailable),
     },
-    isEmpty: events.length === 0 && news.length === 0 && checkpoints.length === 0,
+    isEmpty: campaignAvailable && historyAvailable && effectsAvailable &&
+      events.length === 0 && news.length === 0 && checkpoints.length === 0,
   });
   return Object.freeze({ model, resourceIds });
 }

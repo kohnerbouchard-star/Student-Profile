@@ -646,6 +646,109 @@ async function emptyScenario(browser, fixture) {
   }
 }
 
+async function partialAvailabilityScenario(browser, fixture, viewport) {
+  const prefix = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign`;
+  const dimensions = `${viewport.width}x${viewport.height}`;
+  const unavailableReads = [];
+  let mode = "partial";
+  const runtime = await createRuntime(browser, fixture, "ready", viewport, async (page) => {
+    await page.route(`**${prefix}**`, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      assert.equal(request.method(), "GET");
+      if (mode === "stale" || mode !== "empty" && path === `${prefix}/effects` ||
+          mode === "schedule-only" && path === `${prefix}/history`) {
+        unavailableReads.push({ mode, path: path.slice(prefix.length) });
+        return jsonRoute(route, 503, { error: { code: "UPSTREAM_UNAVAILABLE", retryable: true } });
+      }
+      if (path === prefix) {
+        const campaigns = mode === "empty" ? [] : [campaign({ scheduled_at: DUE_CHECKPOINT })];
+        return jsonRoute(route, 200, envelope({ campaigns, scheduler: { due: campaigns.length } }));
+      }
+      if (path === `${prefix}/history`) {
+        return jsonRoute(route, 200, envelope({ history: mode === "partial" ? [historyEvent()] : [] }));
+      }
+      assert.equal(path, `${prefix}/effects`);
+      return jsonRoute(route, 200, envelope({ effects: [], summary: { pending: 0, processing: 0, completed: 0, failed: 0 } }));
+    });
+  });
+  try {
+    const { page } = runtime;
+    const monitor = page.locator(".admin-news-events");
+    const timeline = page.getByRole("region", { name: "Event & publication timeline" });
+    const schedule = page.getByRole("region", { name: "Campaign checkpoints" });
+    const search = page.getByRole("searchbox", { name: "Search News & Events" });
+    const retry = monitor.locator(".admin-news-events__warnings").getByRole("button", { name: "Retry", exact: true }).first();
+    const goodRow = timeline.getByRole("row").filter({ hasText: /shortage\.logistics\.disruption/i });
+    const metrics = () => monitor.locator("[data-news-events-metric] output").allTextContents();
+    const partialCounts = ["1", "Unavailable", "Unavailable", "Unavailable", "Unavailable"];
+    const images = [];
+    const capture = async (name, focus) => {
+      const file = `news-${name}-${dimensions}.png`;
+      await focus.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
+      images.push(file);
+    };
+
+    await waitForState(page, "ready");
+    await goodRow.waitFor();
+    assert.deepEqual(await metrics(), partialCounts);
+    assert.equal(await schedule.locator("time").getAttribute("datetime"), DUE_CHECKPOINT);
+    assert.equal(await schedule.locator("[data-news-events-due]").textContent(), "1");
+    await timeline.getByText("1 record from the available feed", { exact: true }).waitFor();
+    await assertNoHorizontalOverflow(page, "partial counts");
+    await assertNoPrivateIds(page, "partial counts");
+    await capture("partial-counts", monitor.locator('[data-news-events-metric="news"]'));
+
+    await search.fill("no matching event");
+    await timeline.getByText("Change the filters to search the records that loaded.", { exact: true }).waitFor();
+    await search.fill("logistics");
+    await goodRow.waitFor();
+    mode = "stale";
+    await retry.press("Enter");
+    await waitForState(page, "stale");
+    await goodRow.waitFor();
+    assert.equal(await search.inputValue(), "logistics");
+    assert.deepEqual(await metrics(), partialCounts);
+    await timeline.getByText("1 record from the available feed", { exact: true }).waitFor();
+    await capture("partial-stale", monitor.getByText(/Showing the most recently resolved News & Events data/i));
+
+    mode = "partial-empty";
+    await retry.press("Enter");
+    await waitForState(page, "ready");
+    await timeline.getByText("No records in the available feed", { exact: true }).waitFor();
+    assert.deepEqual(await metrics(), ["0", ...partialCounts.slice(1)]);
+    assert.equal(await search.inputValue(), "logistics");
+    await capture("partial-empty", timeline.getByText("No records in the available feed", { exact: true }));
+
+    mode = "schedule-only";
+    await retry.press("Enter");
+    await timeline.getByText("Timeline unavailable", { exact: true }).waitFor();
+    assert.deepEqual(await metrics(), Array(5).fill("Unavailable"));
+    assert.equal(await schedule.locator("[data-news-events-due]").textContent(), "1");
+
+    mode = "empty";
+    await retry.press("Enter");
+    await waitForState(page, "empty");
+    await timeline.getByText("No authoritative news or events yet", { exact: true }).waitFor();
+    assert.deepEqual(await metrics(), Array(5).fill("0"));
+    assert.equal(await retry.count(), 0);
+    assert.deepEqual(runtime.mutationCalls, []);
+    await assertNoHorizontalOverflow(page, "partial availability");
+    await assertNoPrivateIds(page, "partial availability");
+    assert.deepEqual(unavailableReads.map(({ mode, path }) => `${mode}:${path}`).sort(), [
+      "partial-empty:/effects", "partial:/effects", "schedule-only:/effects", "schedule-only:/history",
+      "stale:", "stale:/effects", "stale:/history",
+    ].sort());
+    assert.deepEqual(runtime.browserErrors, unavailableReads.map(() => (
+      "console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+    )), "partial availability emitted unexpected browser errors");
+    return { viewport, partialCounts, confirmedZero: true, unavailableReads, writes: runtime.mutationCalls.length, images };
+  } finally {
+    await runtime.context.close();
+  }
+}
+
 async function dueCheckpointScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "due", VIEWPORTS.at(-1));
   try {
@@ -699,6 +802,7 @@ const checks = [];
 const classSwitches = [];
 const publicationEvidence = [];
 const recoveryTargets = [];
+const partialAvailability = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -719,6 +823,8 @@ try {
   for (const viewport of RECOVERY_VIEWPORTS) {
     classSwitches.push(await selectedClassSwitchScenario(browser, fixture, viewport));
     checks.push(`class-switch-${viewport.width}x${viewport.height}`);
+    partialAvailability.push(await partialAvailabilityScenario(browser, fixture, viewport));
+    checks.push(`partial-availability-${viewport.width}x${viewport.height}`);
   }
   await emptyScenario(browser, fixture);
   checks.push("empty");
@@ -741,6 +847,7 @@ const result = {
   classSwitches,
   publicationEvidence,
   recoveryTargets,
+  partialAvailability,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,
