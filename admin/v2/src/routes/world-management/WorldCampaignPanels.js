@@ -1,11 +1,13 @@
 import { AdminDataTable, AdminEmptyState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
 import { WORLD_ARRIVAL_CLASS_IDS } from "./WorldManagementApi.js";
 import { safeText } from "./WorldReadValues.js";
 import { actionButton, displayNumber, displayTime, factGrid, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
 export function campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName }) {
   const campaign = model.campaign.current;
+  const checkpoint = campaign?.scheduledAt ? formatAdminDateTime(campaign.scheduledAt, { timeZone: "UTC", includeTimeZone: true }) : "";
   const actions = [];
   if (campaign && ["active", "paused"].includes(campaign.status)) {
     const target = { campaignId: campaign.campaignId, revision: campaign.revision };
@@ -21,7 +23,7 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
           onReviewedAction({
             opener: event.currentTarget,
             title: "Pause this class’s campaign?",
-            message: campaign.scheduledAt ? `${pauseEffects} The next checkpoint time will be cleared.` : pauseEffects,
+            message: checkpoint ? `${pauseEffects} The next checkpoint keeps its scheduled time.` : pauseEffects,
             detail: scope,
             confirmLabel: "Pause campaign",
             action: () => onReviewedAction.handlers.onCampaignAction("pause", target),
@@ -39,9 +41,9 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
           onReviewedAction({
             opener: event.currentTarget,
             title: "Resume this class’s campaign?",
-            message: campaign.scheduledAt
-              ? "The campaign will become active. The next checkpoint can run at its scheduled time."
-              : "The campaign will become active. Automatic scheduling still requires a checkpoint time.",
+            message: checkpoint
+              ? "The campaign will become active. Its saved checkpoint can run when due, including on the next scheduler check if its time has passed."
+              : "This paused campaign has no saved checkpoint time. Resuming makes it active. Automatic scheduling needs a recorded time.",
             detail: scope,
             confirmLabel: "Resume campaign",
             action: () => onReviewedAction.handlers.onCampaignAction("resume", target),
@@ -113,7 +115,8 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
     children: [
       factGrid([
         ["Campaign revision", campaign ? displayNumber(campaign.revision) : "—"],
-        ["Next checkpoint", campaign?.scheduledAt ? displayTime(campaign.scheduledAt) : "No time set"],
+        [campaign?.status === "paused" ? "Paused checkpoint" : "Next checkpoint", checkpoint
+          || (campaign?.status === "paused" ? "No checkpoint time recorded" : "No time set")],
         ["Scheduler due", displayNumber(model.campaign.scheduler.due)],
         ["Active campaigns", displayNumber(model.campaign.scheduler.active)],
         ["Paused campaigns", displayNumber(model.campaign.scheduler.paused)],

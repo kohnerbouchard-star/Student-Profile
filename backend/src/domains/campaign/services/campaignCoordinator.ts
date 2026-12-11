@@ -204,7 +204,7 @@ export function applyCampaignControl(
     revision: instance.revision + 1,
     pausedAt,
     disabledAt,
-    scheduledAt: status === "active" ? instance.scheduledAt : null,
+    scheduledAt: status === "active" || status === "paused" ? instance.scheduledAt : null,
     updatedAt: input.occurredAt,
   });
   return Object.freeze({

@@ -148,7 +148,8 @@ Deno.test("manual trigger requires server-resolved game permission and reviewabl
 });
 
 Deno.test("Admin pause, resume, emergency disable, and bounded correction are audited", () => {
-  const original = instance("campaign-5", NOW);
+  const checkpoint = "2026-07-21T09:00:00.123456+09:00";
+  const original = instance("campaign-5", checkpoint);
   const actor = { staffUserId: "staff-1", gameId: "game-1", permission: "campaign_control" as const };
   const paused = applyCampaignControl(original, {
     gameId: "game-1",
@@ -159,7 +160,9 @@ Deno.test("Admin pause, resume, emergency disable, and bounded correction are au
     occurredAt: "2026-07-21T01:00:00.000Z",
   });
   assertEquals(paused.instance.status, "paused");
+  assertEquals(paused.instance.scheduledAt, checkpoint);
   assertEquals(paused.audit.action, "pause");
+  assertEquals(selectDueCampaignInstances([paused.instance], "2026-07-21T01:00:00.000Z"), []);
   const resumed = applyCampaignControl(paused.instance, {
     gameId: "game-1",
     expectedRevision: 1,
@@ -169,6 +172,8 @@ Deno.test("Admin pause, resume, emergency disable, and bounded correction are au
     occurredAt: "2026-07-21T02:00:00.000Z",
   });
   assertEquals(resumed.instance.status, "active");
+  assertEquals(resumed.instance.scheduledAt, checkpoint);
+  assertEquals(selectDueCampaignInstances([resumed.instance], "2026-07-21T02:00:00.000Z"), [resumed.instance]);
   const corrected = applyCampaignControl(resumed.instance, {
     gameId: "game-1",
     expectedRevision: 2,
@@ -179,6 +184,7 @@ Deno.test("Admin pause, resume, emergency disable, and bounded correction are au
     occurredAt: "2026-07-21T03:00:00.000Z",
   });
   assertEquals(corrected.instance.currentPhase, "opportunity");
+  assertEquals(corrected.instance.scheduledAt, checkpoint);
   const disabled = applyCampaignControl(corrected.instance, {
     gameId: "game-1",
     expectedRevision: 3,
@@ -188,6 +194,7 @@ Deno.test("Admin pause, resume, emergency disable, and bounded correction are au
     occurredAt: "2026-07-21T04:00:00.000Z",
   });
   assertEquals(disabled.instance.status, "emergency_disabled");
+  assertEquals(disabled.instance.scheduledAt, null);
   assertThrowsCode(() => applyCampaignControl(resumed.instance, {
     gameId: "game-1",
     expectedRevision: 2,
@@ -197,6 +204,21 @@ Deno.test("Admin pause, resume, emergency disable, and bounded correction are au
     actor,
     occurredAt: "2026-07-21T03:00:00.000Z",
   }), "campaign_transition_invalid");
+});
+
+Deno.test("Resuming a historically paused Campaign with no checkpoint does not schedule one", () => {
+  const legacy: CampaignInstance = { ...instance("campaign-legacy", null), status: "paused", pausedAt: NOW, revision: 4 };
+  const resumed = applyCampaignControl(legacy, {
+    gameId: "game-1",
+    expectedRevision: 4,
+    action: "resume",
+    reason: "Resume after the classroom review completed.",
+    actor: { staffUserId: "staff-1", gameId: "game-1", permission: "campaign_control" },
+    occurredAt: "2026-07-21T02:00:00.000Z",
+  });
+  assertEquals(resumed.instance.status, "active");
+  assertEquals(resumed.instance.scheduledAt, null);
+  assertEquals(selectDueCampaignInstances([resumed.instance], "2026-07-21T02:00:00.000Z"), []);
 });
 
 Deno.test("purpose-built command dispatch and Player context expose no ownership UUIDs", async () => {

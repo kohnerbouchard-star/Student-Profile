@@ -154,13 +154,25 @@ for (const [status, action] of [["active", "pause"], ["paused", "resume"], ["eme
       assert.equal(review.tone, "neutral");
       assert.equal(review.detail, "Northreach International Class · 한강 · Shortage");
       assert.match(review.message, action === "pause"
-        ? /Effects already queued can still run.*next checkpoint time will be cleared/
-        : /Automatic scheduling still requires a checkpoint time/);
+        ? /Effects already queued can still run.*next checkpoint keeps its scheduled time/
+        : /no saved checkpoint time.*Automatic scheduling needs a recorded time/);
       await review.accept();
       assert.deepEqual(calls, [[action, { campaignId: model.campaign.current.campaignId, revision: 7 }]]);
     }
   });
 }
+
+test("World Resume shows the saved paused checkpoint and states that overdue times are eligible", async () => {
+  const model = worldModel();
+  const campaign = model.campaign.current;
+  campaign.status = "paused";
+  campaign.scheduledAt = "2026-08-02T09:30:00+09:00";
+  const h = ready({ model, selectedClassName: "Northreach International Class" });
+  const checkpoint = h.nodes.find((node) => node.tag === "dt" && node.textContent === "Paused checkpoint");
+  assert.match(checkpoint.parent.children[1].textContent, /(?:12|00):30.+UTC$/u);
+  await h.button("campaign-resume").dispatch("click");
+  assert.match(h.reviews[0].message, /saved checkpoint can run when due.*next scheduler check if its time has passed/);
+});
 
 test("World emergency disable and recovery preserve their review and callback identities", async () => {
   const calls = [];

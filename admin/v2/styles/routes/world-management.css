@@ -26,6 +26,10 @@
 
 .admin-world-route__section { scroll-margin-block-start: 5.5rem; }
 
+.admin-world-confirm-dialog {
+  z-index: calc(var(--admin-z-toast) + 1);
+}
+
 .admin-world-confirm-dialog .admin-dialog__body {
   overflow-wrap: anywhere;
 }

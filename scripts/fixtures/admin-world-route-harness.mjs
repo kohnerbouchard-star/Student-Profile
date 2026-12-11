@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ADMIN_DATA_STATES } from "../../admin/v2/src/core/data-state.js";
+import { formatAdminDateTime } from "../../admin/v2/src/core/date-time.js";
 import { WORLD_ARRIVAL_CLASS_IDS } from "../../admin/v2/src/routes/world-management/WorldManagementApi.js";
 
 // Component-seam doubles exercise the route's actual import graph and its
@@ -83,6 +84,7 @@ export function createWorldRouteHarness() {
     [path.resolve(directory, "../../components/index.js"), components],
     [path.resolve(directory, "../../components/dom.js"), { createElement }],
     [path.resolve(directory, "../../core/data-state.js"), { ADMIN_DATA_STATES }],
+    [path.resolve(directory, "../../core/date-time.js"), { formatAdminDateTime }],
     [path.join(directory, "WorldManagementApi.js"), { WORLD_ARRIVAL_CLASS_IDS }],
     [path.join(directory, "WorldManagementSkeleton.js"), { WorldManagementSkeleton: () => ({ kind: "skeleton" }) }],
   ]);
