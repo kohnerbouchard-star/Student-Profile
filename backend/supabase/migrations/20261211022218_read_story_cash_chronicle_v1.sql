@@ -59,7 +59,7 @@ begin
           ledger.game_session_id::text || ':' || ledger.player_id::text || ':' || ledger.id::text,
           'UTF8'
         )), 'hex'), 32) as public_receipt,
-        adjustment.signed_amount::text as amount,
+        ledger.amount::numeric(38, 4)::text as amount,
         ledger.currency_code,
         ledger.created_at
       from delivery_origin as origin
@@ -75,12 +75,19 @@ begin
         and ledger.source_action = adjustment.effect_type
         and ledger.source_id = adjustment.storyline_event_id
         and ledger.entry_type = case adjustment.effect_type when 'cash_credit' then 'credit' when 'cash_debit' then 'debit' end
-        and ledger.amount = adjustment.signed_amount
         and ledger.currency_code = adjustment.currency_code
         and ledger.account_type = 'checking'
         and ledger.created_by_type = 'system'
         and ledger.created_by_id is null
         and isfinite(ledger.created_at)
+      join public.bank_transactions as posting
+        on posting.id = ledger.bank_transaction_id
+        and posting.game_session_id = ledger.game_session_id
+        and posting.status = 'posted'
+        and posting.source_domain = ledger.source_domain
+        and posting.source_action = ledger.source_action
+        and posting.source_id = ledger.source_id
+        and posting.posted_at = ledger.created_at
       join public.bank_accounts as account
         on account.id = ledger.bank_account_id
         and account.game_session_id = ledger.game_session_id
@@ -91,6 +98,13 @@ begin
         and party.game_session_id = ledger.game_session_id
         and party.party_kind = 'player'
         and party.player_id = ledger.player_id
+      where ledger.amount = adjustment.signed_amount
+        -- Historical one-sided rows may have been written to the original numeric(14, 2) ledger.
+        or (
+          posting.posting_version = 'legacy_v1'
+          and abs(ledger.amount) < 1000000000000
+          and ledger.amount = round(adjustment.signed_amount, 2)
+        )
     )
     select
       cash.public_receipt,
