@@ -13,6 +13,7 @@ import { readPlayerSessionLogoutRoutePath } from "../api/playerSessionLogoutRout
 import { readPlayerWorldRoutePath } from "../../countries/api/playerWorldRoutePaths.ts";
 import { parsePlayerWorldRuntimeRoute } from "../../world/api/playerWorldRuntimeRoutePaths.ts";
 import { readPlayerContractAcceptanceRoutePath } from "../../contracts/api/playerContractAcceptanceRoutePaths.ts";
+import { readPlayerContractRewardHistoryRoutePath } from "../../contracts/api/playerContractRewardHistoryRoutePaths.ts";
 import { readPlayerContractPublicListRoutePath } from "../../contracts/api/playerContractPublicListRoutePaths.ts";
 import { readPlayerContractPublicSubmitRoutePath } from "../../contracts/api/playerContractPublicSubmitRoutePaths.ts";
 import { readPlayerInventoryRoutePath } from "../../inventory/api/playerInventoryRoutePaths.ts";
@@ -315,6 +316,8 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
       ? readPlayerContractAcceptanceRoutePath(operation.path)
       : operation.key === "contractSubmit"
       ? readPlayerContractPublicSubmitRoutePath(operation.path)
+      : operation.key === "contractRewardHistory"
+      ? readPlayerContractRewardHistoryRoutePath(operation.path)
       : operation.key === "contracts"
       ? readPlayerContractPublicListRoutePath(operation.path)
       : operation.key === "countries" || operation.key === "country" ||

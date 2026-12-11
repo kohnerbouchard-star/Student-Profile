@@ -141,6 +141,7 @@ export type PlayerCapabilityEndpointKey =
   | "businessStatus"
   | "businessTerminate"
   | "contractAccept"
+  | "contractRewardHistory"
   | "contractSubmit"
   | "contracts"
   | "countries"

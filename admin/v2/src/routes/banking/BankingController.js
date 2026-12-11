@@ -11,6 +11,7 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { BankingRoute } from "./BankingRoute.js";
+import { CANCELLABLE_BANKING_CORRECTION_MARKER } from "./BankingCorrectionJournal.js";
 import { ledgerPostedAt } from "./BankingLedgerValues.js";
 import { createBankingRestoredCorrections } from "./BankingRestoredCorrections.js";
 import { normalizeBankingReadModel, normalizeBankingHistory, UUID_PATTERN, CURRENCY_CODE_PATTERN, safeFinite, safeText } from "./BankingReadModel.js";
@@ -60,6 +61,7 @@ export function createBankingController({
       if (opener) focusCatalog(currentView, readSelectedAccount(opener));
     },
     onConfirmed: refreshAfterCorrection,
+    scheduleChange,
   });
 
   function publish() {
@@ -312,6 +314,16 @@ export function createBankingController({
     return submitCorrection(correction, true);
   }
 
+  function cancelMountedCorrection(target) {
+    scheduleChange(() => {
+      const key = correctionKey(target);
+      const correction = corrections.get(key);
+      if (correction?.status !== "unconfirmed" || !actionableCorrectionTarget(target)) return;
+      corrections.delete(key);
+      if (!restored.cancelMounted(correction.command.idempotencyKey, target)) corrections.set(key, correction);
+    });
+  }
+
   function focusActivity(view, action) {
     const panel = view?.element?.querySelector(".admin-banking-route__activity-panel");
     const control = action && panel?.querySelector(`[data-banking-action="${CSS.escape(action)}"]:not(:disabled)`);
@@ -384,6 +396,8 @@ export function createBankingController({
           amount: command.amount, reason: command.reason, status, postedAt,
           message: error?.userMessage,
           onRetry: current && status === "unconfirmed" ? () => retryCorrection(target) : null,
+          onCancel: current && status === "unconfirmed" && CANCELLABLE_BANKING_CORRECTION_MARKER.test(command.idempotencyKey)
+            ? () => cancelMountedCorrection(target) : null,
           onDismiss: status === "confirmed" ? () => {
             corrections.delete(key);
             publish();

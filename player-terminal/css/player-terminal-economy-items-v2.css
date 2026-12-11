@@ -529,11 +529,22 @@
 }
 
 :is(.player-terminal-inventory-related-recipes, .player-terminal-inventory-related-contracts) button,
-.player-terminal-inventory-inspector :is([data-player-inventory-recipes], [data-player-inventory-acquisitions], [data-player-inventory-contract-lookup]),
+.player-terminal-inventory-inspector :is([data-player-inventory-recipes], [data-player-inventory-acquisitions], [data-player-inventory-contract-lookup], [data-player-inventory-contract-reward-lookup]),
 .player-terminal-crafting-inventory-context button {
   max-width: 100%;
   min-height: var(--player-control-md);
   white-space: normal;
+}
+
+.player-terminal-inventory-contract-rewards li {
+  padding: var(--player-space-3);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+}
+
+.player-terminal-inventory-contract-rewards li > strong {
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .player-terminal-crafting-inventory-context {

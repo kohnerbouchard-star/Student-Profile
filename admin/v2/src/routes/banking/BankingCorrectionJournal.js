@@ -1,6 +1,7 @@
 import { UUID_PATTERN } from "./BankingReadModel.js";
 
-export const BANKING_CORRECTION_MARKER = /^bcr_[0-9a-f]{32}$/u;
+export const BANKING_CORRECTION_MARKER = /^bcr2?_[0-9a-f]{32}$/u;
+export const CANCELLABLE_BANKING_CORRECTION_MARKER = /^bcr2_[0-9a-f]{32}$/u;
 const TARGET_TAG = /^[0-9a-f]{64}$/u;
 const STORAGE_PREFIX = "econovaria.admin.banking.recovery.v1";
 
@@ -64,7 +65,7 @@ export function createBankingCorrectionJournal({
   async function record({ playerId, accountKey }) {
     await initialize();
     const tag = await targetTag(playerId, accountKey);
-    const marker = `bcr_${cryptoObject.randomUUID().replaceAll("-", "").toLowerCase()}`;
+    const marker = `bcr2_${cryptoObject.randomUUID().replaceAll("-", "").toLowerCase()}`;
     const entries = read();
     if (!BANKING_CORRECTION_MARKER.test(marker) || entries.some((entry) => entry.marker === marker || entry.tag === tag)) {
       throw new Error("Banking correction already has a pending recovery marker.");

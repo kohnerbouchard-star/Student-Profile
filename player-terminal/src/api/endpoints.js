@@ -104,6 +104,7 @@ export const PLAYER_ENDPOINTS = Object.freeze({
     method: "POST",
     path: "/marketplace/orders/:orderId/disputes",
   },
+  contractRewardHistory: { method: "GET", path: "/contracts/item-rewards" },
   contracts: { method: "GET", path: "/contracts" },
   storyChronicle: { method: "GET", path: "/story-chronicle" },
   contractAccept: { method: "POST", path: "/contracts/:contractId/accept" },

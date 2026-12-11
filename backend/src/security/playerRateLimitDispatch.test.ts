@@ -67,6 +67,7 @@ Deno.test("reviewed Player route mapping is server-owned and exhaustive", () => 
     ],
     "contractAccept:POST": ["player.contracts.accept", "write"],
     "contractSubmit:POST": ["player.contracts.submit", "write"],
+    "contractRewardHistory:GET": ["player.contracts.item_rewards.read", "read"],
     "contracts:GET": ["player.contracts.read", "read"],
     "countries:GET": ["player.countries.read", "read"],
     "country:GET": ["player.country.read", "read"],

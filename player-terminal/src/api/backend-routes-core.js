@@ -392,6 +392,12 @@ const ROUTE_BUILDERS = Object.freeze({
     method: "GET",
     path: queryPath("/players/me/ledger", { limit: payload.limit ?? 50, cursor: payload.cursor }),
   }),
+  contractRewardHistory: ({ params = {} }) => ({
+    method: "GET",
+    path: queryPath("/players/me/contracts/item-rewards", {
+      storeItemKey: requiredText(params.storeItemKey, "storeItemKey", "contractRewardHistory"),
+    }),
+  }),
   contracts: () => ({ method: "GET", path: "/players/me/contracts" }),
   contractAccept: ({ path, params = {}, payload = {} }) => ({
     method: "POST",

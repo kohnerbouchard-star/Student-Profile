@@ -1,17 +1,23 @@
-/** Restored markers can recover a receipt through a read only. */
+import { CANCELLABLE_BANKING_CORRECTION_MARKER } from "./BankingCorrectionJournal.js";
+
+function hasOutcome(status) {
+  return status === "confirmed" || status === "cancelled";
+}
+
+/** Recover exact receipts and submit explicitly reviewed cancellation for unresolved corrections. */
 export function createBankingRestoredCorrections({
-  journal, api, gameId, canRead, resolveTarget, onChange, onConfirmed,
+  journal, api, gameId, canRead, resolveTarget, onChange, onConfirmed, scheduleChange,
 }) {
   const records = new Map();
   const currentRequests = new Map();
   const mountedMarkers = new Set();
   let unavailable = false;
 
-  function cancel(marker) {
+  function retireRequest(marker) {
     currentRequests.get(marker)?.abort();
     currentRequests.delete(marker);
     const record = records.get(marker);
-    if (record?.status === "checking") {
+    if (["checking", "cancelling"].includes(record?.status)) {
       records.set(marker, { ...record, status: "unconfirmed", checked: false });
     }
   }
@@ -19,8 +25,8 @@ export function createBankingRestoredCorrections({
   function updateMarkers(entries) {
     const storedMarkers = new Set(entries.map(({ marker }) => marker));
     for (const [marker, record] of records) {
-      if (!storedMarkers.has(marker) && (record.status !== "confirmed" || !resolveTarget(record.target)?.account)) {
-        cancel(marker);
+      if (!storedMarkers.has(marker) && (!hasOutcome(record.status) || !resolveTarget(record.target)?.account)) {
+        retireRequest(marker);
         records.delete(marker);
       }
     }
@@ -28,7 +34,7 @@ export function createBankingRestoredCorrections({
       if (mountedMarkers.has(marker)) continue;
       const previous = records.get(marker);
       if (previous && previous.target?.playerId === target?.playerId && previous.target?.accountKey === target?.accountKey) continue;
-      cancel(marker);
+      retireRequest(marker);
       records.set(marker, { target, status: "unconfirmed", checked: false });
     }
   }
@@ -49,7 +55,7 @@ export function createBankingRestoredCorrections({
     if (unavailable) throw new Error("Banking recovery journal unavailable.");
     const marker = await journal.record(target);
     mountedMarkers.add(marker);
-    cancel(marker);
+    retireRequest(marker);
     records.delete(marker);
     return marker;
   }
@@ -63,32 +69,36 @@ export function createBankingRestoredCorrections({
     }
   }
 
-  async function check(marker, focus = false) {
+  async function resolveCorrection(marker, focus = false, cancelling = false) {
     const record = records.get(marker);
-    if (!canRead() || record?.status !== "unconfirmed") return;
+    if (!canRead() || record?.status !== "unconfirmed" ||
+        (cancelling && !CANCELLABLE_BANKING_CORRECTION_MARKER.test(marker))) return;
     const current = resolveTarget(record.target);
     if (!current?.account) return;
     const controller = new AbortController();
     currentRequests.set(marker, controller);
-    records.set(marker, { ...record, status: "checking", checked: true, message: null });
+    records.set(marker, { ...record, status: cancelling ? "cancelling" : "checking", checked: true, message: null });
     onChange(focus ? marker : null);
     const isCurrent = () => currentRequests.get(marker) === controller && canRead() && resolveTarget(record.target)?.account;
     try {
-      const result = await api.readBankingCorrection({
+      const request = cancelling ? api.cancelBankingCorrection : api.readBankingCorrection;
+      const result = await request({
         gameId, playerId: record.target.playerId, marker,
         accountType: current.account.accountType, currencyCode: current.account.currencyCode, signal: controller.signal,
       });
       if (!isCurrent()) return;
-      if (result.status === "confirmed") {
+      if (hasOutcome(result.status)) {
         records.set(marker, { ...record, ...result });
         retire(marker);
-        onConfirmed(record.target);
+        if (result.status === "confirmed") onConfirmed(record.target);
       } else {
-        records.set(marker, { ...record, checked: true, message: null });
+        const message = cancelling ? "Banking could not confirm the cancellation. Check the original correction’s status." : null;
+        records.set(marker, { ...record, checked: true, message });
       }
     } catch (error) {
       if (!isCurrent()) return;
-      records.set(marker, { ...record, checked: true, message: error?.userMessage || "Banking could not check this correction." });
+      const recoveryMessage = cancelling ? "Banking could not confirm the cancellation." : "Banking could not check this correction.";
+      records.set(marker, { ...record, checked: true, message: error?.userMessage || recoveryMessage });
     } finally {
       if (currentRequests.get(marker) === controller) {
         currentRequests.delete(marker);
@@ -97,35 +107,45 @@ export function createBankingRestoredCorrections({
     }
   }
 
+  function cancelMounted(marker, target) {
+    if (!canRead() || !CANCELLABLE_BANKING_CORRECTION_MARKER.test(marker) || !resolveTarget(target)?.account) return false;
+    records.set(marker, { target, status: "unconfirmed", checked: false });
+    void resolveCorrection(marker, true, true);
+    return true;
+  }
+
   function checkNew() {
     for (const [marker, record] of records) {
-      if (!record.checked && record.status === "unconfirmed") void check(marker);
+      if (!record.checked && record.status === "unconfirmed") void resolveCorrection(marker);
     }
   }
 
   function blocked(target) {
-    return unavailable || [...records.values()].some((record) => record.status !== "confirmed"
+    return unavailable || [...records.values()].some((record) => !hasOutcome(record.status)
       && record.target?.playerId === target.playerId && record.target?.accountKey === target.accountKey);
   }
 
   function entries() {
     return [...records].map(([marker, record]) => {
       const current = resolveTarget(record.target);
+      const actionable = record.status === "unconfirmed" && current?.account;
       return [marker, {
         ...record,
         restored: true,
         playerName: current?.player.displayName,
         accountType: current?.account?.accountType,
         currencyCode: current?.account?.currencyCode,
-        onCheck: record.status === "unconfirmed" && current?.account ? () => check(marker, true) : null,
-        onDismiss: record.status === "confirmed" ? () => { records.delete(marker); onChange(null, record.target); } : null,
+        onCheck: actionable ? () => resolveCorrection(marker, true) : null,
+        onCancel: actionable && CANCELLABLE_BANKING_CORRECTION_MARKER.test(marker)
+          ? () => scheduleChange(() => { void resolveCorrection(marker, true, true); }) : null,
+        onDismiss: hasOutcome(record.status) ? () => { records.delete(marker); onChange(null, record.target); } : null,
       }];
     });
   }
 
   function deactivate() {
-    for (const marker of currentRequests.keys()) cancel(marker);
+    for (const marker of currentRequests.keys()) retireRequest(marker);
   }
 
-  return Object.freeze({ restore, reserve, retire, checkNew, blocked, entries, unavailable: () => unavailable, deactivate });
+  return Object.freeze({ restore, reserve, retire, cancelMounted, checkNew, blocked, entries, unavailable: () => unavailable, deactivate });
 }

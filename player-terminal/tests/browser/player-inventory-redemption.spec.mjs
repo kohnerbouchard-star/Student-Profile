@@ -14,6 +14,7 @@ const craftingPath = "/players/me/crafting";
 const storeItemsPath = "/players/me/store/items";
 const purchasesPath = "/players/me/store/purchases";
 const contractsPath = "/players/me/contracts";
+const contractRewardsPath = `${contractsPath}/item-rewards`;
 
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
@@ -28,12 +29,14 @@ function observeInventoryActivation(opener) {
 
 async function installInventory(page, baseURL, {
   refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead, catalogRead, contractsRead,
+  contractRewardsRead,
 } = {}) {
   const writes = [];
   let craftingReads = 0;
   let acquisitionsReads = 0;
   let catalogReads = 0;
   let contractReads = 0;
+  let contractRewardsReads = 0;
   let inventoryReads = 0;
   let reserved = 1;
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -84,6 +87,7 @@ async function installInventory(page, baseURL, {
           { key: "contractAccept", operations: [{ method: "POST", pathTemplate: `${contractsPath}/:contractKey/accept` }] },
           { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: `${contractsPath}/:contractKey/submit` }] },
         ] : []),
+        ...(contractRewardsRead ? [{ key: "contractRewardHistory", operations: [{ method: "GET", pathTemplate: contractRewardsPath }] }] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
@@ -98,6 +102,11 @@ async function installInventory(page, baseURL, {
     }
     if (path === contractsPath && request.method() === "GET" && contractsRead) {
       return route.fulfill(await contractsRead(++contractReads));
+    }
+    if (path === contractRewardsPath && contractRewardsRead) {
+      expect(request.method()).toBe("GET");
+      expect([...new URL(request.url()).searchParams]).toEqual([["storeItemKey", itemId]]);
+      return route.fulfill(await contractRewardsRead(++contractRewardsReads)).catch(() => {});
     }
     if (path === "/players/me/inventory" && request.method() === "GET") {
       inventoryReads++;
@@ -134,6 +143,7 @@ async function installInventory(page, baseURL, {
   return {
     writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads,
     getAcquisitionsReads: () => acquisitionsReads, getCatalogReads: () => catalogReads, getContractReads: () => contractReads,
+    getContractRewardsReads: () => contractRewardsReads,
   };
 }
 
@@ -198,8 +208,112 @@ const legacyContract = { contractKey: "contract.legacy-workshop.v1", title: "Leg
   rewardPayload: relatedContract.rewardPayload };
 const activeContractProgress = { contractKey: relatedContract.contractKey, status: "in_progress", submittedAt: null };
 const contractBody = (contracts, progress = []) => ({ json: { ok: true, contracts, progress } });
+const issuedRewardsBody = (coverage, receipts = []) => ({ json: { ok: true, coverage, receipts } });
+const awardedWorkshop = {
+  receiptRef: `cir_${"a".repeat(32)}`, contractKey: "contract.published-workshop-materials.v1",
+  contractTitle: "국제 교실 물류 워크숍 · InternationalClassroomLogisticsWorkshopResearchMaterials",
+  quantity: 3, issuedAt: "2026-12-09T10:16:37.123456Z",
+};
+const unnamedReward = {
+  receiptRef: `cir_${"b".repeat(32)}`, contractKey: "contract.removed-workshop.v1",
+  quantity: 1, issuedAt: "2026-12-08T07:45:08.987654+02:00",
+};
+const olderIssuedRewards = Array.from({ length: 23 }, (_, index) => ({
+  receiptRef: `cir_${index.toString(16).padStart(32, "0")}`, contractKey: `contract.earlier-workshop-${index}.v1`,
+  quantity: 1, issuedAt: `2026-12-07T05:45:${59 - index}.000000Z`,
+}));
 
 test.use({ locale: "en-US" });
+
+test("installed Inventory shows issued Contract reward history separately from current listed rewards", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const held = Promise.withResolvers();
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop)],
+    contractsRead: () => contractBody([relatedContract], [activeContractProgress]),
+    contractRewardsRead: async () => {
+      await held.promise;
+      return issuedRewardsBody("bounded", [awardedWorkshop, unnamedReward, ...olderIssuedRewards]);
+    },
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const listed = dialog.getByRole("region", { name: "Related Contracts" });
+  const history = dialog.getByRole("region", { name: "Issued Contract rewards" });
+  expect(fixture.getContractRewardsReads()).toBe(0);
+  await listed.getByRole("button", { name: "Find related Contracts" }).press("Enter");
+  await expect(listed.getByText("Listed reward", { exact: true })).toBeVisible();
+  await expect(listed.getByRole("button", { name: relatedContract.title })).toBeVisible();
+  const lookup = history.getByRole("button", { name: "Find issued rewards" });
+  try {
+    await lookup.press("Enter");
+    await expect(lookup).toHaveAttribute("aria-disabled", "true");
+    await expect(history.getByRole("status")).toHaveText("Checking issued Contract rewards…");
+    await expect.poll(fixture.getContractRewardsReads).toBe(1);
+  } finally {
+    held.resolve();
+  }
+  await expect(history.getByRole("heading")).toBeFocused();
+  await expect(history.getByText("Showing the latest 25 retained reward records.")).toBeVisible();
+  const grants = history.getByRole("listitem");
+  await expect(grants).toHaveCount(25);
+  await expect(grants.nth(0)).toContainText(awardedWorkshop.contractTitle);
+  await expect(grants.nth(0)).toContainText("3 units granted");
+  await expect(grants.nth(0)).toContainText(/Recorded Dec 9, 2026.*10:16:37 AM UTC/u);
+  await expect(grants.nth(0).locator("time")).toHaveAttribute("datetime", awardedWorkshop.issuedAt);
+  await expect(grants.nth(1)).toContainText("Contract reward");
+  await expect(grants.nth(1)).toContainText("1 unit granted");
+  await expect(grants.nth(1)).toContainText(/Recorded Dec 8, 2026.*05:45:08 AM UTC/u);
+  await expect(grants.nth(1).locator("time")).toHaveAttribute("datetime", unnamedReward.issuedAt);
+  await expect(history.getByRole("button")).toHaveCount(0);
+  await expect(history.getByRole("link")).toHaveCount(0);
+  await expect(history.getByText(relatedContract.title)).toHaveCount(0);
+  await expect(history.getByText(unnamedReward.contractKey)).toHaveCount(0);
+  await expect(listed.getByText(awardedWorkshop.contractTitle)).toHaveCount(0);
+  await grants.nth(0).scrollIntoViewIfNeeded();
+  await expect(grants.nth(0)).toBeInViewport({ ratio: 0.99 });
+  expect(await grants.nth(0).evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("inventory-issued-contract-rewards.png"), animations: "disabled", scale: "css" });
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  expect(fixture.getContractReads()).toBe(1);
+  expect(fixture.getContractRewardsReads()).toBe(1);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test("installed Inventory retries unavailable Contract reward history and confirms retained empty history", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const nonStoreName = "Ceremony credential";
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [relatedHolding(workshop), { ...workshop, ...ownedItemIdentity("ceremony-credential"),
+      storeItemId: undefined, name: nonStoreName, canonicalItemKey: "ceremony_credential", availableActions: [] }],
+    contractRewardsRead: (read) => issuedRewardsBody(read === 1 ? "unavailable" : "retained"),
+  });
+  await page.getByRole("button", { name: `Inspect ${name}`, exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const history = dialog.getByRole("region", { name: "Issued Contract rewards" });
+  const empty = history.getByText("No issued Contract rewards for this item were found in the retained records.");
+  await expect(dialog.getByRole("region", { name: "Related Contracts" })).toHaveCount(0);
+  await history.getByRole("button", { name: "Find issued rewards" }).press("Enter");
+  await expect(history.getByRole("status")).toHaveText("Issued Contract rewards are unavailable.");
+  const retry = history.getByRole("button", { name: "Retry issued rewards" });
+  await expect(retry).toBeFocused();
+  await expect(empty).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(history.getByRole("heading")).toBeFocused();
+  await expect(empty).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(0);
+  await expect(history.getByText("retained reward records", { exact: false })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: `Inspect ${nonStoreName}` }).press("Enter");
+  const otherItem = page.getByRole("dialog", { name: nonStoreName });
+  await expect(otherItem).toBeVisible();
+  await expect(otherItem.getByRole("region", { name: "Issued Contract rewards" })).toHaveCount(0);
+  expect(fixture.getContractRewardsReads()).toBe(2);
+  expect(fixture.getContractReads()).toBe(0);
+  expect(fixture.writes).toHaveLength(0);
+});
 
 test("installed Inventory opens only the exact current Contract and preserves the active review and return", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
@@ -225,6 +339,7 @@ test("installed Inventory opens only the exact current Contract and preserves th
   await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name, exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("region", { name: "Issued Contract rewards" })).toHaveCount(0);
   const { atActivation } = await observation.jsonValue();
   await observation.dispose();
   expect(atActivation).toBeGreaterThan(0);

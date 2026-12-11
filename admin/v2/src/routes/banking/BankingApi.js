@@ -1,6 +1,6 @@
 import { ADMIN_API_BASE_PATH } from "../../api/admin-api-client.js";
 import { normalizeAdminError } from "../../core/error-envelope.js";
-import { BANKING_CORRECTION_MARKER } from "./BankingCorrectionJournal.js";
+import { BANKING_CORRECTION_MARKER, CANCELLABLE_BANKING_CORRECTION_MARKER } from "./BankingCorrectionJournal.js";
 import { ledgerPostedAt, normalizeBankingDecimal } from "./BankingLedgerValues.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -221,13 +221,16 @@ function validateAdjustment(payload, response, request) {
   return payload;
 }
 
-function validateCorrectionReceipt(payload, response, account) {
+function validateCorrectionReceipt(payload, response, account, cancellable) {
   const data = payload?.data;
   if (data?.status === "unconfirmed") return { status: "unconfirmed" };
+  if (data?.accountType !== account.accountType || data.currencyCode !== account.currencyCode) throw invalidResponse(response);
+  if (cancellable && data.status === "cancelled") return { status: "cancelled" };
   const amountDecimal = normalizeBankingDecimal(data?.amountDecimal);
   const postedAt = ledgerPostedAt(data?.postedAt);
-  if (data?.status !== "confirmed" || data.accountType !== account.accountType || data.currencyCode !== account.currencyCode
-      || !amountDecimal || !/[1-9]/u.test(amountDecimal) || !postedAt) throw invalidResponse(response);
+  if (data?.status !== "confirmed" || !amountDecimal || !/[1-9]/u.test(amountDecimal) || !postedAt) {
+    throw invalidResponse(response);
+  }
   return { status: "confirmed", amountDecimal, postedAt };
 }
 
@@ -304,16 +307,21 @@ export function createBankingApiClient({
     return true;
   }
 
-  function readBankingCorrection({ gameId, playerId, marker, accountType, currencyCode, signal } = {}) {
+  function requestCorrection({ gameId, playerId, marker, accountType, currencyCode, signal } = {}, cancelling = false) {
     try {
-      if (typeof marker !== "string" || !BANKING_CORRECTION_MARKER.test(marker)) {
+      const pattern = cancelling ? CANCELLABLE_BANKING_CORRECTION_MARKER : BANKING_CORRECTION_MARKER;
+      if (typeof marker !== "string" || !pattern.test(marker)) {
         throw new BankingTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" });
       }
       const account = { accountType: requireAccountType(accountType), currencyCode: requireCurrencyCode(currencyCode) };
-      return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/banking/players/${requirePlayerToken(playerId)}/ledger-adjustments/${marker}`, {
+      const path = `/games/${requireGameToken(gameId)}/banking/players/${requirePlayerToken(playerId)}/ledger-adjustments/${marker}`;
+      return requestJson(fetchImpl, cancelling ? `${path}/cancel` : path, {
+        ...(cancelling ? { method: "POST", body: account, headers: { "Idempotency-Key": marker } } : {}),
         signal,
         timeoutMs,
-        validate: (payload, response) => validateCorrectionReceipt(payload, response, account),
+        validate: (payload, response) => validateCorrectionReceipt(
+          payload, response, account, CANCELLABLE_BANKING_CORRECTION_MARKER.test(marker),
+        ),
       });
     } catch (error) {
       return asSafeRejection(error);
@@ -374,7 +382,8 @@ export function createBankingApiClient({
     readBanking,
     cancelBankingRequest,
     readBankingHistory,
-    readBankingCorrection,
+    readBankingCorrection: (input) => requestCorrection(input),
+    cancelBankingCorrection: (input) => requestCorrection(input, true),
     cancelBankingHistoryRequest,
     adjustBankingBalance,
   });

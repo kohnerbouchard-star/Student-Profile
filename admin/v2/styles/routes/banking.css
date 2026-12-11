@@ -272,6 +272,10 @@ button.admin-banking-route__account-balance strong {
   border-inline-start-color: var(--admin-color-green);
 }
 
+.admin-banking-route__correction-card[data-status="cancelled"] {
+  border-inline-start-color: var(--admin-color-text-muted);
+}
+
 .admin-banking-route__correction-card .admin-button { justify-self: start; }
 
 .admin-banking-adjustment-panel {

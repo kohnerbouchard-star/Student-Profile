@@ -2,11 +2,21 @@ import { navigate } from "../../core/router.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { readInventoryInspection, readInventoryItem } from "./inventory-inspection.js";
 import {
-  canReadInventoryContracts, canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
-  readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing,
+  canReadInventoryContractRewards, canReadInventoryContracts, canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
+  readContractRewards, readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing,
 } from "./inventory-relationship-read.js";
 
 const lanes = {
+  contractRewards: {
+    endpoint: "contractRewardHistory",
+    key: "sourceStoreItemKey",
+    params: (item) => ({ storeItemKey: item.sourceStoreItemKey }),
+    supported: canReadInventoryContractRewards,
+    read: readContractRewards,
+    heading: "#inventoryContractRewardsHeading",
+    action: "[data-player-inventory-contract-reward-lookup]",
+    resource: "contracts",
+  },
   contracts: {
     endpoint: "contracts",
     key: "canonicalItemKey",
@@ -80,7 +90,7 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
 
   function matchesItem(item, read, kind) {
     return item?.id === read.itemId && item[lanes[kind].key] === read.key
-      && (kind !== "catalog" || item.canonicalItemKey === read.canonicalItemKey);
+      && (lanes[kind].key !== "sourceStoreItemKey" || item.canonicalItemKey === read.canonicalItemKey);
   }
 
   function sync(state) {
@@ -115,6 +125,8 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     return {
       ...state.modal, ...readInventoryInspection(state, state.modal.itemId),
       recipesSupported: Boolean(item && canReadInventoryRecipes(state.data, item)),
+      contractRewardsSupported: Boolean(item && canReadInventoryContractRewards(state.data, item)),
+      contractRewards: reads.get("contractRewards") || noRead,
       contractsSupported: Boolean(item && canReadInventoryContracts(state.data, item)),
       acquisitionsSupported: Boolean(item && canReadStoreAcquisitions(state.data, item)),
       storeListingSupported: Boolean(item && canReadInventoryStore(state.data, item)),
@@ -140,9 +152,9 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     render();
     mount.querySelector(lane.action)?.focus({ preventScroll: true });
     try {
-      const response = await api.request(lane.endpoint, { force: true, signal: read.controller.signal });
+      const response = await api.request(lane.endpoint, { params: lane.params?.(item), force: true, signal: read.controller.signal });
       if (!active()) return;
-      if (kind === "catalog" || kind === "contracts") Object.assign(read, lane.read(response, item));
+      if (kind === "catalog" || kind === "contracts" || kind === "contractRewards") Object.assign(read, lane.read(response, item));
       else {
         const items = lane.read(response, read.key);
         if (items === null) throw new Error("Incomplete related item response.");

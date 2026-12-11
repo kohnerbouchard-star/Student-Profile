@@ -514,10 +514,10 @@ async function verifyCorrectionRecovery(browser, fixture, viewport) {
   }
 }
 
-async function verifyReloadedCorrection(browser, fixture, viewport) {
+async function verifyReloadedCorrection(browser, fixture, viewport, cancellation = null) {
   const context = await browser.newContext({ viewport, locale: "en-US", colorScheme: "dark", reducedMotion: "reduce" });
   const markerPrefix = "econovaria.admin.banking.recovery.v1.";
-  const requests = { posts: [], lookups: [] };
+  const requests = { posts: [], lookups: [], cancellations: [] };
   const abandonedResponse = deferred();
   let roster = players;
   let lookupStatus = "unconfirmed";
@@ -541,9 +541,27 @@ async function verifyReloadedCorrection(browser, fixture, viewport) {
       assert.equal(search, "");
       assert.equal(request.headers()["x-econovaria-game-id"], GAME);
       if (request.method() === "POST") {
+        if (pathname.endsWith("/cancel")) {
+          assert.ok(cancellation, "A cancellation is only sent after explicit confirmation");
+          const marker = requests.posts[0].idempotencyKey;
+          assert.equal(pathname, `${BASE}/${PLAYER}/ledger-adjustments/${marker}/cancel`);
+          assert.equal(request.headers()["idempotency-key"], marker);
+          assert.ok(request.headers()["x-econovaria-csrf-token"]);
+          assert.equal(request.headers().authorization, undefined);
+          assert.deepEqual(request.postDataJSON(), { accountType: "checking", currencyCode: "LOC" });
+          requests.cancellations.push(marker);
+          if (requests.cancellations.length === 1) return route.fulfill({ status: 403, json: { code: "staff_mfa_required" } });
+          assert.equal(requests.cancellations.length, 2);
+          if (cancellation === "lost-acknowledgement") {
+            lookupStatus = "cancelled";
+            return route.fulfill({ status: 503, json: { code: "service_unavailable" } });
+          }
+          return route.fulfill({ json: { data: { status: "confirmed", accountType: "checking", currencyCode: "LOC",
+            amountDecimal: "-10.500000000000000000", postedAt: correctionPostedAt } } });
+        }
         assert.equal(pathname, `${BASE}/${PLAYER}/ledger-adjustments`);
         const body = request.postDataJSON();
-        assert.match(body.idempotencyKey, /^bcr_[0-9a-f]{32}$/);
+        assert.match(body.idempotencyKey, /^bcr2_[0-9a-f]{32}$/);
         assert.equal(body.idempotencyKey, request.headers()["idempotency-key"]);
         requests.posts.push(body);
         await abandonedResponse.promise;
@@ -560,6 +578,7 @@ async function verifyReloadedCorrection(browser, fixture, viewport) {
       requests.lookups.push(lookupStatus);
       if (lookupStatus === "unavailable") return route.fulfill({ status: 503, json: { code: "service_unavailable" } });
       if (lookupStatus === "unconfirmed") return route.fulfill({ json: { data: { status: "unconfirmed" } } });
+      if (lookupStatus === "cancelled") return route.fulfill({ json: { data: { status: "cancelled", accountType: "checking", currencyCode: "LOC" } } });
       return route.fulfill({ json: { data: {
         status: "confirmed", currencyCode: lookupStatus === "wrong-account" ? "LUM" : "LOC",
         accountType: "checking", amountDecimal: "-10.500000000000000000", postedAt: correctionPostedAt,
@@ -599,10 +618,11 @@ async function verifyReloadedCorrection(browser, fixture, viewport) {
     assert.doesNotMatch(data.join(), /Synthetic browser correction|(?:checking|LOC)|-10\.5/);
     assert.doesNotMatch(data.join(), UUID);
 
-    const removeAccount = viewport.width === 1024;
+    const mountedCancellation = cancellation === "posting-won";
+    const removeAccount = viewport.width === 1024 && !cancellation;
     const [player, other] = players;
     roster = [other, removeAccount ? { ...player, balances: player.balances.filter((line) => line.currencyCode !== "LOC") } : player];
-    await page.reload();
+    if (!mountedCancellation) await page.reload();
     abandonedResponse.resolve();
     await state(page, "ready");
     const recovery = page.getByRole("region", { name: "Balance correction status" });
@@ -615,6 +635,77 @@ async function verifyReloadedCorrection(browser, fixture, viewport) {
       await page.locator('[data-banking-action="refresh"]').press("Enter");
     }
     const check = recovery.getByRole("button", { name: "Check correction status" });
+    if (cancellation) {
+      const cancel = recovery.getByRole("button", { name: "Cancel original correction" });
+      if (mountedCancellation) await recovery.getByRole("button", { name: "Retry original correction" }).waitFor();
+      else await check.waitFor();
+      await cancel.press("Enter");
+      const review = page.getByRole("alertdialog", { name: "Cancel original correction?" });
+      const keep = review.getByRole("button", { name: "Keep checking" });
+      await until(() => keep.evaluate((control) => control === document.activeElement), "Review initially focuses the safe action");
+      await assertFocusedAndVisible(keep);
+      await review.getByText("가상 학생 · LOC Checking", { exact: true }).waitFor();
+      await page.screenshot({ path: path.join(output, `banking-correction-cancel-review-${viewport.width}.png`), animations: "disabled" });
+      await keep.press("Escape");
+      await review.waitFor({ state: "hidden" });
+      await assertFocusedAndVisible(cancel);
+      assert.deepEqual(requests.cancellations, []);
+
+      async function confirmCancellation() {
+        await cancel.press("Enter");
+        await review.getByRole("button", { name: "Cancel correction", exact: true }).press("Enter");
+      }
+      await confirmCancellation();
+      await recovery.getByText("Additional administrator verification is required before continuing.", { exact: true }).waitFor();
+      assert.deepEqual(await storage(), data);
+      assert.equal(await recovery.getByRole("button", { name: "Retry original correction" }).count(), 0);
+      assert.equal(await recovery.getByRole("heading", { name: "Correction cancelled" }).count(), 0);
+      await openTargetCorrection();
+      const choices = await editor.locator('[name="banking-account"] option').allTextContents();
+      assert.ok(choices.some((option) => option.startsWith("Checking · LUM · ")));
+      assert.ok(!choices.some((option) => option.startsWith("Checking · LOC · ")));
+      await editor.getByRole("button", { name: "Cancel" }).press("Enter");
+      await editor.waitFor({ state: "hidden" });
+
+      await confirmCancellation();
+      if (!mountedCancellation) {
+        await recovery.getByText(/temporarily unavailable/).waitFor();
+        assert.deepEqual(await storage(), data);
+        await page.reload();
+        await state(page, "ready");
+      }
+      const terminal = recovery.getByRole("heading", { name: mountedCancellation ? "Correction confirmed" : "Correction cancelled" });
+      await terminal.waitFor();
+      if (mountedCancellation) {
+        await until(() => terminal.evaluate((heading) => heading === document.activeElement), "Race receipt gains focus");
+        await assertFocusedAndVisible(terminal);
+        await recovery.getByText("가상 학생 · LOC Checking · −10.500000000000000000 LOC", { exact: true }).waitFor();
+        assert.equal(await recovery.locator("time").getAttribute("datetime"), "2026-12-10T23:00:00.345678Z");
+        assert.deepEqual(requests.lookups, []);
+      } else {
+        await recovery.getByText(/The original correction cannot post/).waitFor();
+        assert.equal(await recovery.locator("time").count(), 0);
+        assert.ok(requests.lookups.includes("cancelled"));
+      }
+      assert.equal(await recovery.getByText(submitted.reason, { exact: true }).count(), 0);
+      assert.deepEqual(await storage(), []);
+      assert.deepEqual(requests.cancellations, [submitted.idempotencyKey, submitted.idempotencyKey]);
+      assert.equal(requests.posts.length, 1);
+      await assertPresentation(page, fixture);
+      const dismiss = recovery.getByRole("button", { name: mountedCancellation ? "Dismiss receipt" : "Dismiss cancellation" });
+      await dismiss.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(output, `banking-correction-cancel-result-${viewport.width}.png`), animations: "disabled" });
+      await dismiss.press("Enter");
+      await recovery.waitFor({ state: "detached" });
+      await assertFocusedAndVisible(page.getByRole("button", { name: "Inspect 가상 학생 LOC Checking" }));
+      await openTargetCorrection();
+      const reenabled = await editor.locator('[name="banking-account"] option').allTextContents();
+      assert.ok(reenabled.some((option) => option.startsWith("Checking · LOC · ")));
+      assert.deepEqual(errors, []);
+      return { viewport, outcome: mountedCancellation ? "confirmed" : "cancelled", originalWrites: 1,
+        cancellationAttempts: 2, lookups: requests.lookups.length, sameMarker: true, deniedKeptLock: true,
+        dismissalRestoredExactFocus: true, lostCancellationAcknowledgement: !mountedCancellation };
+    }
     await check.waitFor();
     await until(() => requests.lookups.length >= 1, "Reload automatically checks the original request");
     await recovery.getByText("가상 학생 · LOC Checking", { exact: true }).waitFor();
@@ -963,7 +1054,7 @@ try {
       assert.equal(posts().length, 2);
       assert.deepEqual(posts()[0].body, posts()[1].body, "Retry retains exact request/idempotency ownership");
       const { idempotencyKey, ...payload } = posts()[1].body;
-      assert.match(idempotencyKey, /^bcr_[0-9a-f]{32}$/);
+      assert.match(idempotencyKey, /^bcr2_[0-9a-f]{32}$/);
       assert.deepEqual(payload, { amount: -10.5, reason: "Synthetic browser correction", accountType: "checking", currencyCode: "LOC" });
       await correction(page);
       await page.evaluate(() => { location.hash = "overview"; });
@@ -1015,8 +1106,12 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     reloadedCorrections.push(await verifyReloadedCorrection(browser, fixture, viewport));
   }
+  const correctionCancellations = [
+    await verifyReloadedCorrection(browser, fixture, { width: 320, height: 568 }, "lost-acknowledgement"),
+    await verifyReloadedCorrection(browser, fixture, { width: 1024, height: 540 }, "posting-won"),
+  ];
   const receipt = { passed: true, browser: browser.version(), results, activityLayouts, activityClassSwitches, exactAccountInspectors,
-    correctionRecoveries, reloadedCorrections };
+    correctionRecoveries, reloadedCorrections, correctionCancellations };
   writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify(receipt, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify(receipt)}\n`);
 } finally { await browser?.close(); await fixture.close(); }

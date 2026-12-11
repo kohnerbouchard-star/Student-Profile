@@ -55,6 +55,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   businessStatus: Object.freeze(["businessStatus"]),
   businessTerminate: Object.freeze(["businessTerminate"]),
   contractAccept: Object.freeze(["contractAccept"]),
+  contractRewardHistory: Object.freeze(["contractRewardHistory"]),
   contractSubmit: Object.freeze(["contractSubmit"]),
   contracts: Object.freeze(["contracts"]),
   countries: Object.freeze(["countries"]),

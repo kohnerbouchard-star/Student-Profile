@@ -22,7 +22,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
 
   assertEquals(
     occurrences(source, "return dispatchRateLimitedReviewedPlayerRequest("),
-    25,
+    26,
   );
   assertEquals(
     occurrences(source, "reviewed(request,"),
@@ -38,6 +38,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
   );
   for (
     const endpointKey of [
+      '"contractRewardHistory"',
       '"marketplaceListing"',
       '"marketplaceActivate"',
       '"marketplacePurchase"',
@@ -64,6 +65,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
       "return handlePlayerContractAcceptanceRequest(",
       "return handlePlayerContractPublicSubmitRequest(",
       "return handlePlayerContractPublicListRequest(",
+      "return handlePlayerContractRewardHistoryRequest(",
       "return handlePlayerStorePublicRequest(",
       "return handlePlayerNotificationRequest(",
       "return handlePlayerStoryDeliveryRequest(",

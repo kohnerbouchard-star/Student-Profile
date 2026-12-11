@@ -160,6 +160,7 @@ const REVIEWED_PLAYER_RATE_LIMIT_OPERATIONS: Readonly<
   contractSubmit: byMethod({
     POST: operation("player.contracts.submit", "write"),
   }),
+  contractRewardHistory: byMethod({ GET: operation("player.contracts.item_rewards.read", "read") }),
   contracts: byMethod({ GET: operation("player.contracts.read", "read") }),
   countries: byMethod({ GET: operation("player.countries.read", "read") }),
   country: byMethod({ GET: operation("player.country.read", "read") }),

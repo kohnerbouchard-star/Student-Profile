@@ -25,6 +25,8 @@ import {
 import {
   readPlayerContractAcceptanceRoutePath,
 } from "../../../src/domains/contracts/api/playerContractAcceptanceRoutePaths.ts";
+import { handlePlayerContractRewardHistoryRequest } from "../../../src/domains/contracts/api/playerContractRewardHistoryHttpHandler.ts";
+import { readPlayerContractRewardHistoryRoutePath } from "../../../src/domains/contracts/api/playerContractRewardHistoryRoutePaths.ts";
 import {
   handlePlayerContractPublicListRequest,
 } from "../../../src/domains/contracts/api/playerContractPublicListHttpHandler.ts";
@@ -120,6 +122,15 @@ export async function dispatchSharedPlayerEconomyRoutes(
       request,
       "dashboard",
       () => handlePlayerGameDashboardRequest(request, { createServiceClient }),
+      { createServiceClient },
+    );
+  }
+
+  if (readPlayerContractRewardHistoryRoutePath(url.pathname)) {
+    return dispatchRateLimitedReviewedPlayerRequest(
+      request,
+      "contractRewardHistory",
+      () => handlePlayerContractRewardHistoryRequest(request, { createServiceClient }),
       { createServiceClient },
     );
   }

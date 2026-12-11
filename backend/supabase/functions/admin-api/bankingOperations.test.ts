@@ -1,4 +1,5 @@
 import { requiredAdminPermission } from "./adminSecurityGuard.ts";
+import { bankingLedgerCorrectionKey } from "./bankingCorrectionOperations.ts";
 import { handlePersonalBankingAdminOperation } from "./bankingOperations.ts";
 import {
   assert, assertEquals, request, service,
@@ -46,7 +47,6 @@ Deno.test("Banking receipt reads the exact posted line without writing or disclo
     ["mutation_idempotency_keys", [
       ["game_session_id", GAME_ID], ["player_id", PLAYER_ID],
       ["route_key", correctionKeyRow.route_key], ["idempotency_key", CORRECTION_KEY],
-      ["status", "COMPLETED"], ["result_type", "ledger_entry"],
     ]],
     ["ledger_entries", [
       ["id", CORRECTION_LEDGER_ID], ["game_session_id", GAME_ID], ["player_id", PLAYER_ID],
@@ -96,6 +96,7 @@ Deno.test("personal Banking routes preserve economy.adjust without weakening Pla
     "economy.adjust",
   );
   assertEquals(requiredAdminPermission("GET", `/games/${GAME_ID}${receiptPath()}`), "economy.adjust");
+  assertEquals(requiredAdminPermission("POST", `/games/${GAME_ID}${receiptPath()}/cancel`), "economy.adjust");
   assertEquals(
     requiredAdminPermission("GET", `/games/${GAME_ID}/players`),
     "players.manage",
@@ -331,4 +332,86 @@ Deno.test("Banking handler leaves unrelated Admin routes untouched", async () =>
     suffix: "/players",
   });
   assertEquals(result, { handled: false });
+});
+
+const CANCELLABLE_KEY = `bcr2_${"2".repeat(32)}`;
+const CANCELLATION_ACCOUNT = { accountType: "checking", currencyCode: "HWC" };
+const cancellationReadPath = receiptPath(PLAYER_ID, CANCELLABLE_KEY);
+
+function cancelCorrection(
+  mock: ReturnType<typeof service>,
+  opts: { marker?: string; header?: string; body?: Record<string, string>; staff?: string } = {},
+) {
+  const marker = opts.marker ?? CANCELLABLE_KEY;
+  const suffix = `${receiptPath(PLAYER_ID, marker)}/cancel`;
+  return handlePersonalBankingAdminOperation(mock, {
+    request: new Request(`https://example.test/games/${GAME_ID}${suffix}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": opts.header ?? marker },
+      body: JSON.stringify(opts.body ?? CANCELLATION_ACCOUNT),
+    }),
+    gameId: GAME_ID,
+    staffUserId: opts.staff ?? STAFF_ID,
+    suffix,
+  });
+}
+
+Deno.test("Banking cancellation preserves actor and account scope and exposes its stored terminal outcome", async () => {
+  const internalKey = await bankingLedgerCorrectionKey(CANCELLABLE_KEY, STAFF_ID);
+  const mock = service([], [{
+    ...correctionKeyRow,
+    idempotency_key: internalKey,
+    status: "FAILED", result_type: "banking_correction_cancelled_v1", result_id: null,
+    response_body: { ...CANCELLATION_ACCOUNT, staffUserId: STAFF_ID },
+  }]);
+  const expected = {
+    handled: true, status: 200, body: { data: { status: "cancelled", ...CANCELLATION_ACCOUNT } },
+  };
+  assertEquals(await cancelCorrection(mock), expected);
+  assertEquals(mock.rpcCalls, [{
+    functionName: "cancel_staff_banking_correction_v1",
+    args: {
+      p_game_session_id: GAME_ID, p_player_id: PLAYER_ID, p_staff_user_id: STAFF_ID,
+      p_idempotency_key: internalKey, p_account_type: "checking", p_currency_code: "HWC",
+    },
+  }]);
+  assert(/^bci_[0-9a-f]{64}$/u.test(internalKey), "The public correction reference must be mapped to the private writer key.");
+  assertEquals(await correctionRead(mock, { suffix: cancellationReadPath }), expected);
+  const unconfirmed = { handled: true, status: 200, body: { data: { status: "unconfirmed" } } };
+  assertEquals(await correctionRead(mock, { suffix: cancellationReadPath, staffUserId: OTHER_PLAYER_ID }), unconfirmed);
+  assertEquals(await cancelCorrection(mock, { body: { ...CANCELLATION_ACCOUNT, currencyCode: "LUM" } }), unconfirmed);
+  assert(mock.queries.every(({ table }) => table === "mutation_idempotency_keys"), "A cancelled marker has no ledger line to load.");
+});
+
+Deno.test("Banking cancellation returns an earlier posted correction and rejects mismatched references", async () => {
+  const internalKey = await bankingLedgerCorrectionKey(CANCELLABLE_KEY, STAFF_ID);
+  const mock = service([postedCorrection], [{ ...correctionKeyRow, idempotency_key: internalKey }]);
+  assertEquals((await cancelCorrection(mock)).body.data, {
+    status: "confirmed", ...CANCELLATION_ACCOUNT, amountDecimal: postedCorrection.amount, postedAt: CORRECTION_POSTED_AT,
+  });
+  const invalid = service();
+  for (const opts of [
+    { marker: CORRECTION_KEY }, { header: CORRECTION_KEY }, { marker: internalKey },
+    { body: { ...CANCELLATION_ACCOUNT, accountType: "cash" } },
+  ]) assertEquals((await cancelCorrection(invalid, opts)).status, 400);
+  assertEquals(invalid.rpcCalls, []);
+  assertEquals(invalid.queries, []);
+
+  const suffix = `/banking/players/${PLAYER_ID}/ledger-adjustments`;
+  for (const key of [internalKey, CANCELLABLE_KEY]) {
+    const writer = service();
+    const result = await handlePersonalBankingAdminOperation(writer, {
+      request: request("POST", `/games/${GAME_ID}${suffix}`, {
+        ...CANCELLATION_ACCOUNT, amount: 5, reason: "Till reconciliation", idempotencyKey: key,
+      }),
+      suffix, gameId: GAME_ID, staffUserId: STAFF_ID,
+    });
+    if (key === internalKey) {
+      assertEquals(result.status, 400);
+      assertEquals(writer.rpcCalls, []);
+    } else {
+      assertEquals(result.status, 200);
+      assertEquals(writer.rpcCalls[0].args.p_idempotency_key, internalKey);
+    }
+  }
 });

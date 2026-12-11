@@ -244,6 +244,7 @@ export function createPlayerTerminalActions({
     if (event.target.closest("[data-player-inventory-store-lookup]")) return inventoryRelated.load("catalog");
     const relatedStore = event.target.closest("[data-player-inventory-store-item]");
     if (relatedStore) return inventoryRelated.openDestination("store", relatedStore.dataset.playerInventoryStoreItem);
+    if (event.target.closest("[data-player-inventory-contract-reward-lookup]")) return inventoryRelated.load("contractRewards");
     if (event.target.closest("[data-player-inventory-contract-lookup]")) return inventoryRelated.load("contracts");
     const relatedContract = event.target.closest("[data-player-inventory-contract]");
     if (relatedContract) return inventoryRelated.openDestination("contracts", relatedContract.dataset.playerInventoryContract);

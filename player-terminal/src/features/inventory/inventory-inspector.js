@@ -124,6 +124,29 @@ function renderRelatedContracts({ status, items = [], incomplete = false } = {})
   </section>`;
 }
 
+function renderContractRewards({ status, items = [], historyCapped = false } = {}) {
+  let content = historyCapped
+    ? "<p>No issued rewards for this item were found in the records checked.</p>"
+    : "<p>No issued Contract rewards for this item were found in the retained records.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({ status, action: "data-player-inventory-contract-reward-lookup",
+      label: "Find issued rewards", retryLabel: "Retry issued rewards", loadingLabel: "Checking issued Contract rewards…",
+      unavailableLabel: "Issued Contract rewards are unavailable." });
+  } else if (items.length) {
+    content = `<ul class="player-terminal-inventory-acquisitions player-terminal-inventory-contract-rewards" role="list">${items.map(({ title, quantity, issuedAt }) => `<li>
+      <strong>${escapeHtml(title || "Contract reward")}</strong>
+      <span>${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"} granted</span>
+      <span>Recorded ${detailTime(issuedAt)}</span>
+    </li>`).join("")}</ul>`;
+  }
+  const coverage = status === "ready" && historyCapped
+    ? `<p>${items.length ? `Showing the latest ${items.length} retained reward records.` : "This lookup covers recent reward history only."}</p>` : "";
+  return `<section aria-labelledby="inventoryContractRewardsHeading">
+    <h4 id="inventoryContractRewardsHeading" tabindex="-1">Issued Contract rewards</h4>
+    ${coverage}${content}
+  </section>`;
+}
+
 function renderInventoryDetails(item, sources) {
   const description = item.detailDescriptionUnavailable || !item.description
     ? "No item description was provided."
@@ -145,6 +168,7 @@ function renderInventoryDetails(item, sources) {
   </section>
   ${sources.recipesSupported ? renderRelatedRecipes(sources.relatedRecipes) : ""}
   ${sources.contractsSupported ? renderRelatedContracts(sources.relatedContracts) : ""}
+  ${sources.contractRewardsSupported ? renderContractRewards(sources.contractRewards) : ""}
   ${sources.storeListingSupported ? renderStoreListing(sources.relatedStoreListing) : ""}
   ${sources.acquisitionsSupported ? renderStoreAcquisitions(sources.storeAcquisitions) : ""}
   <section aria-labelledby="inventoryHoldingRecord">

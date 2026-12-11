@@ -20,6 +20,10 @@ export const GAMEPLAY_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDes
     actionCapabilities: ["contractSubmit"],
   },
   {
+    key: "contractRewardHistory",
+    operations: [{ method: "GET", pathTemplate: "/players/me/contracts/item-rewards" }],
+  },
+  {
     key: "contracts",
     operations: [{ method: "GET", pathTemplate: "/players/me/contracts" }],
     routeCapabilities: ["contracts"],

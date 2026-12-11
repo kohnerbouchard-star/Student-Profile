@@ -5,6 +5,7 @@ import "./admin-v2-banking-route.test.mjs";
 import { createBankingApiClient } from "../admin/v2/src/routes/banking/BankingApi.js";
 import { createBankingCorrectionJournal } from "../admin/v2/src/routes/banking/BankingCorrectionJournal.js";
 import { ledgerAmountSortValue, ledgerPostedAt } from "../admin/v2/src/routes/banking/BankingLedgerValues.js";
+import { createBankingRestoredCorrections } from "../admin/v2/src/routes/banking/BankingRestoredCorrections.js";
 import { correctionBalanceDetail, displayLedgerAmount, displayPostedBalance } from "../admin/v2/src/routes/banking/BankingViewHelpers.js";
 import {
   createBankingController,
@@ -44,7 +45,7 @@ test("Banking journal restores opaque markers only for the same staff and class"
   const target = { playerId: PLAYER_ID, accountKey: "checking:HWC" };
   const roster = [{ resourceId: PLAYER_ID, accounts: [{ key: target.accountKey }] }];
   const marker = await createBankingCorrectionJournal(options).record(target);
-  assert.match(marker, /^bcr_[0-9a-f]{32}$/);
+  assert.match(marker, /^bcr2_[0-9a-f]{32}$/);
   assert.equal(stored.size, 1);
   const [key, value] = [...stored][0];
   const [entry] = JSON.parse(value);
@@ -58,6 +59,10 @@ test("Banking journal restores opaque markers only for the same staff and class"
   assert.deepEqual(await createBankingCorrectionJournal({ ...options, staffId: PLAYER_ID }).restore(roster), []);
   assert.deepEqual(await createBankingCorrectionJournal({ ...options, gameId: PLAYER_ID }).restore(roster), []);
   await assert.rejects(reloaded.record(target));
+  const legacyMarker = marker.replace(/^bcr2_/u, "bcr_");
+  stored.set(key, JSON.stringify([{ ...entry, marker: legacyMarker }]));
+  assert.deepEqual(await reloaded.restore(roster), [{ marker: legacyMarker, target }]);
+  reloaded.retire(legacyMarker);
   reloaded.retire(marker);
   assert.equal(stored.size, 0);
   assert.deepEqual(await reloaded.restore(roster), []);
@@ -97,6 +102,50 @@ test("Banking restored correction adapter uses exact read-only scope and require
     assert.equal(Object.hasOwn(options, "body"), false);
     assert.equal(Object.hasOwn(options.headers, "Idempotency-Key"), false);
   }
+});
+
+test("Banking cancellation requires a v2 marker and a matching scoped terminal receipt", async () => {
+  const requests = [];
+  let data = { status: "cancelled", accountType: "checking", currencyCode: "HWC" };
+  const api = createBankingApiClient({
+    fetchImpl: async (path, options) => {
+      requests.push({ path, options });
+      return jsonResponse({ data });
+    },
+  });
+  const marker = "bcr2_0123456789abcdef0123456789abcdef";
+  const args = { gameId: GAME_ID, playerId: PLAYER_ID, marker, accountType: "checking", currencyCode: "HWC" };
+  await assert.rejects(api.cancelBankingCorrection({ ...args, marker: marker.replace(/^bcr2_/u, "bcr_") }), { code: "INVALID_REQUEST" });
+  assert.deepEqual(await api.cancelBankingCorrection(args), { status: "cancelled" });
+  const [{ path, options }] = requests;
+  assert.ok(path.endsWith(`/games/${GAME_ID}/banking/players/${PLAYER_ID}/ledger-adjustments/${marker}/cancel`));
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers["Idempotency-Key"], marker);
+  assert.deepEqual(JSON.parse(options.body), { accountType: "checking", currencyCode: "HWC" });
+  assert.deepEqual(await api.readBankingCorrection(args), { status: "cancelled" });
+  await assert.rejects(api.readBankingCorrection({ ...args, marker: marker.replace(/^bcr2_/u, "bcr_") }), { code: "INVALID_RESPONSE" });
+  await assert.rejects(api.cancelBankingCorrection({ ...args, accountType: "savings" }), { code: "INVALID_RESPONSE" });
+  data = { status: "unconfirmed" };
+  assert.deepEqual(await api.cancelBankingCorrection(args), { status: "unconfirmed" });
+  data = { status: "confirmed", accountType: "checking", currencyCode: "HWC", amountDecimal: "-0.01", postedAt: "2026-12-11T08:00:00.345678+09:00" };
+  assert.deepEqual(await api.cancelBankingCorrection(args), {
+    status: "confirmed", amountDecimal: "-0.01", postedAt: "2026-12-10T23:00:00.345678Z",
+  });
+});
+
+test("Banking keeps legacy restored corrections available for status checks without offering cancellation", async () => {
+  const target = { playerId: PLAYER_ID, accountKey: "checking:HWC" };
+  const marker = "bcr_0123456789abcdef0123456789abcdef";
+  const recovery = createBankingRestoredCorrections({
+    journal: { restore: async () => [{ marker, target }] },
+    canRead: () => true,
+    resolveTarget: () => ({ player: { displayName: "Synthetic student" }, account: { accountType: "checking", currencyCode: "HWC" } }),
+  });
+  await recovery.restore([], () => true);
+  const [[, record]] = recovery.entries();
+  assert.equal(typeof record.onCheck, "function");
+  assert.equal(record.onCancel, null);
+  assert.equal(recovery.blocked(target), true);
 });
 
 function player({

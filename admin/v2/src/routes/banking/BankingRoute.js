@@ -15,7 +15,7 @@ import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { button, capabilityNote, correctionBalanceDetail, displayAmount, displayPostedBalance } from "./BankingViewHelpers.js";
 import { catalog } from "./BankingAccountCatalog.js";
 import { activityPanel } from "./BankingActivityPanel.js";
-import { correctionStatus } from "./BankingCorrectionStatus.js";
+import { correctionStatus, createCancellationReview } from "./BankingCorrectionStatus.js";
 
 /** Renders the source-owned Admin V2 Banking route. */
 export function BankingRoute({
@@ -37,6 +37,7 @@ export function BankingRoute({
 } = {}) {
   let destroyed = false;
   let adjustmentDialog = null;
+  const cancellation = createCancellationReview();
 
   function destroyAdjustmentDialog() {
     const active = adjustmentDialog;
@@ -200,7 +201,7 @@ export function BankingRoute({
     dataset: { adminV2State: state.status },
     attrs: { "aria-busy": [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status) },
   });
-  if (correctionRecords.length) content.append(correctionStatus(correctionRecords));
+  if (correctionRecords.length) content.append(correctionStatus(correctionRecords, cancellation.open));
   if (correctionStorageUnavailable) content.append(AdminErrorState({
     title: "Balance corrections are unavailable",
     message: "Banking needs tab storage to recover corrections after a reload. Check your browser settings and reload this page.",
@@ -285,6 +286,7 @@ export function BankingRoute({
       if (destroyed) return;
       destroyed = true;
       destroyAdjustmentDialog();
+      cancellation.destroy();
     },
   };
 }

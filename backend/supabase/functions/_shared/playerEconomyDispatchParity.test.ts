@@ -24,6 +24,7 @@ const IP = "192.0.2.20";
 const ERA = "2026-12-08T01:00:00.000Z";
 const WORKFORCE = "/players/me/business/workforce/candidates";
 const STOCKS = "/players/me/stocks/orders";
+const REWARD_HISTORY = "/players/me/contracts/item-rewards?storeItemKey=fixture_bundle";
 const MANUFACTURING = `/players/me/businesses/${BUSINESS}/manufacturing/jobs`;
 const SIMPLE_SCOPE = { p_game_session_id: GAME, p_player_id: PLAYER };
 const ENV = {
@@ -125,6 +126,10 @@ Deno.test("real Player and classroom economy roots preserve shared dispatch and 
           });
         case "rpc/list_player_business_manufacturing_jobs_v2":
           return Response.json([]);
+        case "store_items":
+          assert.equal(url.searchParams.get("game_session_id"), `eq.${GAME}`);
+          assert.equal(url.searchParams.get("item_key"), "eq.fixture_bundle");
+          return Response.json([]);
         case "stock_orders":
           assert.equal(url.searchParams.get("game_session_id"), `eq.${GAME}`);
           assert.equal(
@@ -213,6 +218,21 @@ Deno.test("real Player and classroom economy roots preserve shared dispatch and 
         }, ENV.ECONOVARIA_RATE_LIMIT_HMAC_SECRET),
       });
     }
+
+    await t.step("item reward history is an authenticated, distinct protected read in both roots", async () => {
+      for (const root of ["player-api", "classroom-api"] as const) {
+        const read = await invoke(root, REWARD_HISTORY);
+        assert.equal(read.response.status, 200, JSON.stringify({ root, body: read.json }));
+        assert.equal(read.response.headers.get("cache-control"), "private, no-store");
+        assert.deepEqual(read.json, { ok: true, coverage: "unavailable", receipts: [] });
+        await assertRateLimit(read.calls, "player.contracts.item_rewards.read", "read");
+        assert.equal(read.calls.filter(({ path }) => path === "store_items").length, 1);
+        assert.ok(read.calls.every(({ method, path }) => method === "GET" || path === "rpc/consume_request_rate_limits_v1"));
+        const unsigned = await invoke(root, REWARD_HISTORY, { token: null });
+        assert.equal(unsigned.response.status, 401);
+        assert.ok(unsigned.calls.every(({ path }) => path !== "store_items"));
+      }
+    });
 
     await t.step("entry-point key requirements remain distinct", async () => {
       const player = await invoke("player-api", WORKFORCE, {

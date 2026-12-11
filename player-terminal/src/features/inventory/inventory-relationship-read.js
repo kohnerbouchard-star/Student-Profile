@@ -3,6 +3,7 @@ import { parsePlayerInstant } from "../../core/date-time.js";
 import { isPublicInventoryItemId } from "./inventory-inspection.js";
 
 const RECEIPT = /^receipt_[0-9a-f]{32}$/u;
+const CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 export function canReadInventoryRecipes(data, item) {
   return isPublicInventoryItemId(item?.canonicalItemKey)
@@ -83,4 +84,29 @@ export function readRelatedContracts(contracts, item) {
   });
   const incomplete = contracts.itemReferenceCoverage !== true || [...counts.values()].some((count) => count !== 1);
   return { status: items.length || !incomplete ? "ready" : "unavailable", items, incomplete };
+}
+
+export function canReadInventoryContractRewards(data, item) {
+  return isPublicInventoryItemId(item?.canonicalItemKey)
+    && isPublicInventoryItemId(item?.sourceStoreItemKey)
+    && data?.capabilities?.endpointKeys?.contractRewardHistory === true;
+}
+
+export function readContractRewards(response) {
+  const { coverage, receipts } = response || {};
+  const unavailable = { status: "unavailable", items: [] };
+  if (response?.ok !== true || !["retained", "bounded"].includes(coverage)
+    || !Array.isArray(receipts) || receipts.length > 25) return unavailable;
+
+  const seen = new Set();
+  const items = [];
+  for (const receipt of receipts) {
+    if (typeof receipt?.receiptRef !== "string" || !/^cir_[0-9a-f]{32}$/u.test(receipt.receiptRef)
+      || seen.has(receipt.receiptRef) || typeof receipt.contractKey !== "string" || !CONTRACT_KEY.test(receipt.contractKey) || !Number.isSafeInteger(receipt.quantity)
+      || receipt.quantity < 1 || !Number.isFinite(parsePlayerInstant(receipt.issuedAt))
+      || (receipt.contractTitle !== undefined && typeof receipt.contractTitle !== "string")) return unavailable;
+    seen.add(receipt.receiptRef);
+    items.push({ title: receipt.contractTitle?.trim() || "", quantity: receipt.quantity, issuedAt: receipt.issuedAt });
+  }
+  return { status: "ready", items, historyCapped: coverage === "bounded" };
 }

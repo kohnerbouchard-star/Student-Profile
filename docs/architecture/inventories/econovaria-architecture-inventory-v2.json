@@ -8,11 +8,11 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1760,
+    "sourceFiles": 1766,
     "edgeEntrypoints": 28,
-    "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 90,
-    "crossDomainDeepImports": 68,
+    "handlerFiles": 62,
+    "persistenceOutsideInfrastructure": 91,
+    "crossDomainDeepImports": 69,
     "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
@@ -147,7 +147,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 71,
+      "sourceFiles": 76,
       "publicBoundaryFiles": [
         "backend/src/domains/contracts/index.ts"
       ]
@@ -459,6 +459,7 @@
       "backend/src/domains/contracts/api/playerContractAcceptanceHttpHandler.ts",
       "backend/src/domains/contracts/api/playerContractPublicListHttpHandler.ts",
       "backend/src/domains/contracts/api/playerContractPublicSubmitHttpHandler.ts",
+      "backend/src/domains/contracts/api/playerContractRewardHistoryHttpHandler.ts",
       "backend/src/domains/contracts/api/staffContractHttpHandler.ts",
       "backend/src/domains/contracts/api/staffContractProgressHttpHandler.ts",
       "backend/src/domains/contracts/api/staffContractRewardHttpHandler.ts",
@@ -650,6 +651,10 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/attendanceWealthReadSupport.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/bankingCorrectionOperations.ts",
         "layer": "outside-domain"
       },
       {
@@ -1133,6 +1138,12 @@
         "ownerDomain": "players",
         "importedDomain": "contracts",
         "target": "../../contracts/api/playerContractAcceptanceRoutePaths.ts"
+      },
+      {
+        "consumer": "backend/src/domains/players/contracts/playerCapabilityManifestContracts.test.ts",
+        "ownerDomain": "players",
+        "importedDomain": "contracts",
+        "target": "../../contracts/api/playerContractRewardHistoryRoutePaths.ts"
       },
       {
         "consumer": "backend/src/domains/players/contracts/playerCapabilityManifestContracts.test.ts",
