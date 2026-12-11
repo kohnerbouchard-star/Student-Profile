@@ -61,3 +61,7 @@ The existing authorized detail now shows the original Story scene, question and 
 ## Story history in the authorized roster drawer
 
 Staff with roster and Contracts permission can open saved decisions for the selected Player even when a Contract has expired. The same drawer keeps the latest explanation and verified review or outcome evidence reachable during pagination and retires held requests when the selection changes. The existing feedback operation stays with Contracts. [Admin Chronicle evidence](../frd-033/recorded-story-chronicle.md#installed-admin-qualification)
+
+## Recorded delivery in Staff Chronicle
+
+The authorized Player drawer can open recorded Story deliveries independently of saved choices. Staff can inspect delivery, seen, acknowledgement and dismissal, or filter for outstanding required acknowledgements. The same class and Player scope apply to paging, retry and filter changes. [Mounted Admin delivery evidence](../frd-033/story-delivery-chronicle.md#installed-admin-qualification)
