@@ -128,6 +128,24 @@ for (const required of [
 assert.match(html, new RegExp(formatCurrency(quoteResponse.quote.totalCostMinor / 100, quoteResponse.quote.currencyCode).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 assert.doesNotMatch(html, /playerUuid|gameSessionId|[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
 
+const destination = runtime.world.locations.find((location) =>
+  location.publicLocationId !== runtime.travel.state.currentLocationId && location.availability === "normal");
+const travelDraft = { destination: destination.publicLocationId, modes: [], locations: true, routes: false };
+const draftView = { capabilities: manifest.capabilities, travelDraft };
+const retained = renderWorldPage(runtime, draftView);
+assert.ok(retained.includes(`value="${destination.publicLocationId}" selected`));
+assert.doesNotMatch(retained, /name="allowedModes"[^>]* checked/);
+assert.match(retained, /data-world-disclosure="locations" open>/);
+assert.match(retained, /data-world-disclosure="routes">/);
+const partialModes = renderWorldPage(runtime, { ...draftView, travelDraft: { ...travelDraft, modes: ["sea"] } });
+assert.deepEqual([...partialModes.matchAll(/name="allowedModes" value="([^"]+)" checked/g)].map((match) => match[1]), ["sea"]);
+const closedDestination = { ...runtime, world: { ...runtime.world, locations: runtime.world.locations.map((location) =>
+  location === destination ? { ...location, availability: "closed" } : location) } };
+assert.ok(!renderWorldPage(closedDestination, draftView).includes(`value="${destination.publicLocationId}"`));
+const mapOnly = { countryMap: { countries: [{ id: "eldoran", name: "Eldoran" }] } };
+assert.match(renderWorldPage(null, { ...mapOnly, state: "unavailable" }), /data-player-country="eldoran"/);
+assert.doesNotMatch(renderWorldPage(null, { countryMap: { countries: [] } }), /data-player-country="/);
+
 const campaignTargeting = (currentLocationAffected) => renderWorldPage({
   ...completed,
   campaign: { ...completed.campaign, currentLocationAffected },

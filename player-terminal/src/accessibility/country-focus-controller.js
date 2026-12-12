@@ -1,44 +1,67 @@
-function countrySelector(countryId) {
-  const value = String(countryId || "");
+function countrySelector(country) {
+  const value = String(country.dataset.playerCountry || "");
   if (!value) return "";
-  return `.player-terminal-country-region[data-player-country="${CSS.escape(value)}"]`;
+  const control = country.matches(".player-terminal-country-region") ? ".player-terminal-country-region" : "button";
+  const map = country.closest('[data-player-country-map="world"]') ? '[data-player-country-map="world"] ' : "";
+  return `${map}${control}[data-player-country="${CSS.escape(value)}"]`;
 }
 
-export function installCountryFocusController(mount) {
+export function installCountryFocusController(mount, terminal) {
   if (!(mount instanceof HTMLElement)) return { destroy() {} };
 
-  let restoreSelector = "";
+  const { ownerDocument } = mount;
+  const browser = ownerDocument.defaultView;
+  const mainContent = () => mount.querySelector("#player-main-content");
+  let returnPoint = null;
   let countryDialogOpen = false;
   let focusQueued = false;
   let followupTimer = 0;
 
-  function focusCurrentCountry() {
-    if (!restoreSelector) return false;
-    const target = mount.querySelector(restoreSelector);
-    if (!target || typeof target.focus !== "function") return false;
+  function restoreCountry(point) {
+    const state = terminal?.getState();
+    if (!point || returnPoint !== point || state && (
+      state.status !== "ready" || state.route !== point.route || state.modal || !terminal.freshness.isCurrent(point.ticket)
+    )) return;
+    const target = mount.querySelector(point.selector);
+    const active = ownerDocument.activeElement;
+    if (typeof target?.focus !== "function" || (active !== ownerDocument.body && active !== target)) return;
+    if (point.route === "world") {
+      const main = mainContent();
+      if (main) main.scrollTop = point.mainTop;
+      if (browser.scrollY !== point.pageTop) browser.scrollTo({ top: point.pageTop, behavior: "instant" });
+    }
     target.focus({ preventScroll: true });
-    return document.activeElement === target;
   }
 
   function queueFocusRestore() {
-    if (!restoreSelector || focusQueued) return;
+    if (!returnPoint || focusQueued) return;
+    const point = returnPoint;
     focusQueued = true;
     requestAnimationFrame(() => {
       focusQueued = false;
-      focusCurrentCountry();
+      restoreCountry(point);
       clearTimeout(followupTimer);
       followupTimer = setTimeout(() => {
-        const active = document.activeElement;
-        if (!active || active === document.body || !mount.contains(active)) focusCurrentCountry();
-        restoreSelector = "";
+        if (ownerDocument.activeElement === ownerDocument.body) restoreCountry(point);
+        if (returnPoint === point) returnPoint = null;
       }, 120);
     });
   }
 
   function rememberCountry(event) {
-    const country = event.target.closest?.(".player-terminal-country-region[data-player-country]");
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    const country = event.target.closest?.('.player-terminal-country-region[data-player-country], [data-player-country-map="world"] button[data-player-country]');
     if (!country) return;
-    restoreSelector = countrySelector(country.dataset.playerCountry);
+    const selector = countrySelector(country);
+    const state = terminal?.getState();
+    if (!selector || state?.modal) return;
+    returnPoint = {
+      selector,
+      route: state?.route,
+      ticket: terminal?.freshness.capture(),
+      mainTop: mainContent()?.scrollTop || 0,
+      pageTop: browser.scrollY,
+    };
   }
 
   const observer = new MutationObserver(() => {
@@ -57,7 +80,7 @@ export function installCountryFocusController(mount) {
       clearTimeout(followupTimer);
       mount.removeEventListener("click", rememberCountry, true);
       mount.removeEventListener("keydown", rememberCountry, true);
-      restoreSelector = "";
+      returnPoint = null;
     }
   };
 }

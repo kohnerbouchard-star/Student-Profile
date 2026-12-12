@@ -1,4 +1,5 @@
 import { PLAYER_NAV_GROUPS } from "../components/layout.js";
+import { isResourceReady } from "../api/resource-status.js";
 import { residencyIdentity } from "../features/world/residency-recovery.js";
 import { countryDirectoryWorldModel, getWorldRouteViewState, liveWorldModel } from "../features/world/world-route-view-state.js";
 import { renderDashboardPage } from "../pages/dashboard-page.js";
@@ -28,9 +29,10 @@ export function renderBusinessWorkspacePage(data) {
   return renderPhase12BusinessPage(data);
 }
 
-function renderWorldRoutePage(data) {
+function renderWorldRoutePage(data, _ui, config) {
   const view = getWorldRouteViewState();
   const scopeRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
+  const countries = isResourceReady(data, "countries") || config?.usePreviewData === true ? data.countries || [] : [];
   const resourceReady = data?.resourceStatus?.worldRuntime?.state === "ready";
   const liveModel = resourceReady ? liveWorldModel(data?.worldRuntime) : null;
   const model = (!scopeRetired && view.model) || liveModel || countryDirectoryWorldModel(data);
@@ -42,6 +44,8 @@ function renderWorldRoutePage(data) {
     state: unavailable ? "unavailable" : loading ? "loading" : "ready",
     message: scopeRetired ? "" : view.message,
     quote: scopeRetired ? null : view.quote,
+    travelDraft: scopeRetired ? undefined : view.travelDraft,
+    countryMap: { countries, playerCountryId: countries.find((country) => country.isPlayerCountry)?.id || data.session?.countryId },
     departureRecovery: scopeRetired ? null : view.departureRecovery,
     residency: scopeRetired ? null : view.residency,
     residencyRecovery: scopeRetired ? null : view.residencyRecovery,

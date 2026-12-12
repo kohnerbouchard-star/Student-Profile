@@ -1,6 +1,7 @@
 const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
   model: null,
   quote: null,
+  travelDraft: undefined,
   departureRecovery: null,
   residency: undefined,
   residencyRecovery: null,

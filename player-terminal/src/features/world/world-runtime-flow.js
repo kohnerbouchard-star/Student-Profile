@@ -7,6 +7,7 @@ import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { normalizeApiError } from "../../api/errors.js";
 import { countryDirectoryWorldModel, liveWorldModel, resetWorldRouteViewState, setWorldRouteViewState } from "./world-route-view-state.js";
+import { installWorldTravelView } from "./world-travel-view.js";
 
 const STALE_AFTER_MS = 60_000;
 
@@ -15,8 +16,8 @@ function isWorldRoute(state) {
 }
 
 function hasReadyWorldResource(state) {
-  const source = state?.data?.worldRuntime;
-  return Boolean(source && typeof source === "object" && !Array.isArray(source));
+  const { worldRuntime: source, resourceStatus } = state?.data || {};
+  return resourceStatus?.worldRuntime?.state === "ready" && Boolean(source && typeof source === "object" && !Array.isArray(source));
 }
 
 function hasReadyCountriesResource(state) {
@@ -57,6 +58,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   let requestVersion = 0;
   let activeWorldRead = null;
   let ownership = 0;
+  const travelView = installWorldTravelView({ mount, isCurrent: () => isCurrent(ownership), publish: (travelDraft) => setWorldRouteViewState({ travelDraft }) });
   api.setSession(config);
   let ownsRoute = isWorldRoute(terminal.getState());
   function reconcileOwnership() {
@@ -71,6 +73,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     const scopeChanged = scope !== residencyScope;
     if (scopeChanged) {
       residencyScope = scope;
+      travelView.reset();
       retiredResidencySource = lastResidencySource;
       residency.reset();
       residencyMessage = "";
@@ -123,6 +126,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     setWorldRouteViewState({
       model,
       quote,
+      travelDraft: travelView.read(model),
       residency: residency.record,
       residencyRecovery: residency.status,
       residencyMessage,
@@ -137,7 +141,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       message,
       updatedAt,
     });
-    terminal.requestRender?.();
+    travelView.render(() => terminal.requestRender?.());
   }
 
   function scheduleRender() {
@@ -483,6 +487,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       requestVersion += 1;
       clearInterval(staleTimer);
       unsubscribe();
+      travelView.destroy();
       mount.removeEventListener("submit", handleSubmit);
       mount.removeEventListener("click", handleClick);
       globalThis.removeEventListener("online", handleConnectivity);

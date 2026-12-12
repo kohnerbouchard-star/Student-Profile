@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-export async function openConnectedDepartureFixture(page, baseURL, { receiptScope = null, quoteClose = false } = {}) {
+export async function openConnectedDepartureFixture(page, baseURL, {
+  receiptScope = null, quoteClose = false, countries = null, travelUnavailable = false,
+} = {}) {
   const player = { playerIdentifier: "WORLD-PLAYER", displayName: "Travel fixture", currencyCode: "ELD", status: "active" };
   const gameSession = { name: "Travel test class", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
@@ -26,7 +28,9 @@ export async function openConnectedDepartureFixture(page, baseURL, { receiptScop
     activeJourney: { publicJourneyId: journeyId, publicQuoteId, fromLocationId: origin, toLocationId: destination,
       currencyCode: "ELD", totalCostMinor: 125, totalDurationMinutes: 12, status: "in_transit", departedAt: "2090-02-05T03:00:00Z", arrivalAt, completedAt: null },
   } });
-  const state = { reads: 0, writes: [], result: () => ({ json: { ok: true, context: runtime } }),
+  const state = { reads: 0, writes: [], result: () => travelUnavailable
+    ? { status: 503, json: { error: { code: "world_unavailable" } } }
+    : { json: { ok: true, context: runtime } },
     missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId,
     quoteExpiry: quote.expiresAt, originName, destinationName, arrivalAt, receiptScope, receiptReads: [],
     receiptResponse: { json: { receipt: null } }, closeResponse: () => ({ json: { ok: true, quoteId, outcome: "unresolved", journey: null } }),
@@ -56,7 +60,7 @@ export async function openConnectedDepartureFixture(page, baseURL, { receiptScop
       endpoints: Object.entries(paths).map(([key, pathTemplate]) => ({ key, operations: [{ method: ["travelQuote", "travelExecute", "travelComplete", "travelQuoteClose"].includes(key) ? "POST" : "GET", pathTemplate }] })),
     });
     if (path === paths.dashboard) return respond({ gameSession, me: player, public: {} });
-    if (path === paths.countries) return respond({ ok: true, items: [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
+    if (path === paths.countries) return respond({ ok: true, items: countries ?? [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
     if (path === paths.worldRuntime && request.method() === "GET") {
       state.reads++;
       return route.fulfill(state.result()).catch(() => {});

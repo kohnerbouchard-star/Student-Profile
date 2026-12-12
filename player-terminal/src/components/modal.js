@@ -311,15 +311,17 @@ export function renderModal(modal, config = {}) {
     const relatedNews = modal.relatedNews || [];
     const relatedContracts = modal.relatedContracts || [];
     const relatedContext = modal.contextual === true;
+    const relatedUnavailable = modal.relatedAvailability;
+    const missingWorldSnapshot = Boolean(relatedUnavailable) && country.economy === null;
     const countrySummary = relatedContext
       ? inspectorTime(country.effectiveAt, { prefix: "Economy snapshot from ", unavailable: "Economy snapshot time unavailable." })
-      : `${escapeHtml(country.market)} economy · ${escapeHtml(country.condition)} · ${escapeHtml(country.risk)} risk`;
+      : missingWorldSnapshot ? "Current economy details are unavailable." : `${escapeHtml(country.market)} economy · ${escapeHtml(country.condition)} · ${escapeHtml(country.risk)} risk`;
     return `<div class="player-terminal-modal-backdrop${relatedContext ? " player-terminal-news-inspector-backdrop" : ""}" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-country-modal${relatedContext ? " player-terminal-news-inspector" : ""}" role="dialog" aria-modal="true" aria-labelledby="countryModalTitle">
         <header class="player-terminal-modal-head"><div><small>WORLD INTELLIGENCE</small><h3 id="countryModalTitle">${escapeHtml(country.name)}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
-          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4><p>${countrySummary}</p></div>${Number.isFinite(country.index) ? renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone) : ""}</div>
-          <div class="player-terminal-country-indicators">
+          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4><p>${countrySummary}</p></div>${!missingWorldSnapshot && Number.isFinite(country.index) ? renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone) : ""}</div>
+          ${missingWorldSnapshot ? "" : `<div class="player-terminal-country-indicators">
             <span><small>GROWTH</small><strong class="${Number.isFinite(country.growth) ? (country.growth >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.growth) ? formatPercent(country.growth) : "Unavailable")}</strong></span>
             <span><small>INFLATION</small><strong>${escapeHtml(Number.isFinite(country.inflation) ? `${country.inflation.toFixed(1)}%` : "Unavailable")}</strong></span>
             <span><small>UNEMPLOYMENT</small><strong>${escapeHtml(inspectorNumber(country.unemployment, 1, "%"))}</strong></span>
@@ -328,20 +330,20 @@ export function renderModal(modal, config = {}) {
               ? `<span><small>Exchange rate index</small><strong>${escapeHtml(inspectorNumber(country.exchangeRateIndex, 4, ""))}</strong></span>`
               : `<span><small>CURRENCY</small><strong class="${Number.isFinite(country.currencyTrend) ? (country.currencyTrend >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.currencyTrend) ? formatPercent(country.currencyTrend) : "Unavailable")}</strong></span>`}
             <span><small>STABILITY</small><strong>${escapeHtml(Number.isFinite(country.stability) ? `${country.stability}/100` : "Unavailable")}</strong></span>
-          </div>
-          ${relatedContext ? "" : `<div class="player-terminal-country-intel-grid">
+          </div>`}
+          ${relatedContext || missingWorldSnapshot ? "" : `<div class="player-terminal-country-intel-grid">
             <section><small>POLICY SIGNAL</small><p>${escapeHtml(country.policy)}</p></section>
             <section><small>KEY RESOURCES</small><div>${country.resources.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
             <section><small>MAJOR EXPORTS</small><div>${country.exports.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
             <section><small>TRADE PARTNERS</small><div>${country.tradePartners.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
           </div>`}
           <div class="player-terminal-country-related">
-            <section><small>RELATED ASSETS</small><div>${relatedAssets.map((asset) => `<button type="button" data-player-market-link="${escapeHtml(asset.id)}">${icon("market")}<span>${escapeHtml(asset.symbol)}</span><b>${escapeHtml(asset.change > 0 ? "+" : "")}${escapeHtml(asset.change.toFixed(2))}%</b></button>`).join("") || (relatedContext ? "<p>Related Market details are unavailable here.</p>" : "<p>No listed assets.</p>")}</div></section>
-            <section><small>${relatedContext ? "Related bulletin" : "ACTIVE EVENTS"}</small><div>${relatedNews.map((item) => relatedContext ? `<p>${escapeHtml(item.title)}</p>` : `<button type="button" data-player-news-link="${escapeHtml(item.id)}">${icon("news")}<span>${escapeHtml(item.title)}</span></button>`).join("") || "<p>No active country-specific events.</p>"}</div></section>
-            <section><small>${relatedContext ? "Related contracts" : "ELIGIBLE CONTRACTS"}</small><div>${relatedContracts.map((item) => relatedContext ? `<p>${escapeHtml(item.title)} · ${escapeHtml(item.status)}</p>` : `<button type="button" data-route="contracts" data-player-local-action="close-modal">${icon("contracts")}<span>${escapeHtml(item.title)}</span><b>${escapeHtml(item.status)}</b></button>`).join("") || (relatedContext ? "<p>Related Contract details are unavailable here.</p>" : "<p>No current contracts.</p>")}</div></section>
+            <section><small>RELATED ASSETS</small><div>${relatedAssets.map((asset) => `<button type="button" data-player-market-link="${escapeHtml(asset.id)}">${icon("market")}<span>${escapeHtml(asset.symbol)}</span><b>${escapeHtml(asset.change > 0 ? "+" : "")}${escapeHtml(asset.change.toFixed(2))}%</b></button>`).join("") || (relatedContext || relatedUnavailable?.assets === false ? "<p>Related Market details are unavailable here.</p>" : "<p>No listed assets.</p>")}</div></section>
+            <section><small>${relatedContext ? "Related bulletin" : "ACTIVE EVENTS"}</small><div>${relatedNews.map((item) => relatedContext ? `<p>${escapeHtml(item.title)}</p>` : `<button type="button" data-player-news-link="${escapeHtml(item.id)}">${icon("news")}<span>${escapeHtml(item.title)}</span></button>`).join("") || (relatedUnavailable?.news === false ? "<p>Related news is unavailable here.</p>" : "<p>No active country-specific events.</p>")}</div></section>
+            <section><small>${relatedContext ? "Related contracts" : "ELIGIBLE CONTRACTS"}</small><div>${relatedContracts.map((item) => relatedContext ? `<p>${escapeHtml(item.title)} · ${escapeHtml(item.status)}</p>` : `<button type="button" data-route="contracts" data-player-local-action="close-modal">${icon("contracts")}<span>${escapeHtml(item.title)}</span><b>${escapeHtml(item.status)}</b></button>`).join("") || (relatedContext || relatedUnavailable?.contracts === false ? "<p>Related Contract details are unavailable here.</p>" : "<p>No current contracts.</p>")}</div></section>
           </div>
         </div>
-        <footer class="player-terminal-modal-footer">${relatedContext ? "" : `<button class="player-terminal-secondary-button" type="button" data-route="news" data-player-local-action="close-modal">${icon("news")} Open intelligence</button>`}<button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
+        <footer class="player-terminal-modal-footer">${relatedContext || modal.canOpenNews === false ? "" : `<button class="player-terminal-secondary-button" type="button" data-route="news" data-player-local-action="close-modal">${icon("news")} Open intelligence</button>`}<button class="player-terminal-primary-button" type="button" data-player-local-action="close-modal">Close</button></footer>
       </section>
     </div>`;
   }

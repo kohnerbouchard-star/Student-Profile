@@ -139,6 +139,45 @@ test("ordinary World renders preserve the reviewed quote while changed session r
  f.changeSession();await tick();assert.equal(f.flow.getState().quote,null);
 });
 
+test("World draft events preserve an empty mode selection and retire an invalid destination before reopening", async t => {
+  const f = await fixture(t);
+  f.setRoute("world");
+  await f.until(() => getWorldRouteViewState().travelDraft);
+  function dispatch(type, target) {
+    const event = new Event(type);
+    Object.defineProperty(event, "target", { value: { ...target, owner: f.mount } });
+    f.mount.dispatchEvent(event);
+  }
+  const form = { owner: f.mount, querySelectorAll: () => [] };
+  function edit(control, value) {
+    dispatch("change", { value, closest: () => form, matches: (selector) => selector.split(", ").includes(control) });
+  }
+  edit('select[name="toLocationId"]', "loc_finish");
+  edit('input[name="allowedModes"]', "land");
+  dispatch("toggle", { matches: () => true, dataset: { worldDisclosure: "routes" }, open: true });
+  await f.flow.refresh();
+  await tick();
+  assert.deepEqual(getWorldRouteViewState().travelDraft, {
+    destination: "loc_finish", modes: [], locations: false, routes: true,
+  });
+
+  const closed = { ...f.runtime, world: { ...f.runtime.world, locations: [
+    f.runtime.world.locations[0], { ...f.runtime.world.locations[1], availability: "closed" },
+  ] } };
+  f.setModel(closed);
+  await f.until(() => getWorldRouteViewState().travelDraft.destination === "");
+  f.setModel(f.runtime);
+  await tick();
+  assert.equal(getWorldRouteViewState().travelDraft.destination, "");
+  edit('select[name="toLocationId"]', "loc_finish");
+  f.changePlayer();
+  await tick();
+  assert.deepEqual(getWorldRouteViewState().travelDraft, {
+    destination: "", modes: ["land", "sea", "air", "meridian"], locations: false, routes: false,
+  });
+  assert.ok(f.calls.every(({ method }) => method === "GET"));
+});
+
 
 test("quote review rejects malformed calendars, discontinuous legs and closed intermediate stops",async()=>{
  const runtime=await model(), q=quote();

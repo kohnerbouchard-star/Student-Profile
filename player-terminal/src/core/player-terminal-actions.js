@@ -1,5 +1,6 @@
 import { isRouteEnabled } from "../api/capabilities.js";
 import { canReadPlayerNews } from "../api/public-news-contract.js";
+import { isResourceReady } from "../api/resource-status.js";
 import { dispatchHostEvent } from "../api/session-handoff.js";
 import { navigate } from "./router.js";
 import { readInventoryInspection } from "../features/inventory/inventory-inspection.js";
@@ -160,16 +161,23 @@ export function createPlayerTerminalActions({
 
     const countryButton = event.target.closest("[data-player-country]");
     if (countryButton) {
-      const current = store.getState();
-      const country = current.data.countries.find((item) => item.id === countryButton.dataset.playerCountry);
-      if (country) {
-        rememberFocus(countryButton);
-        const relatedAssets = current.data.market.assets.filter((asset) => country.relatedAssetIds?.includes(asset.id));
-        const relatedNews = current.data.news.items.filter((item) => country.eventIds?.includes(item.id));
-        const relatedContracts = current.data.contracts.items.filter((item) => item.location === country.name || item.location === "All Nations").slice(0, 3);
-        store.setState((state) => ({ ...state, ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false }, modal: { type: "country", country, relatedAssets, relatedNews, relatedContracts } }));
-      }
-      return;
+      const { status, route, data, modal } = store.getState();
+      if (status !== "ready" || modal) return;
+      const available = (key) => config?.usePreviewData === true || isResourceReady(data, key);
+      const fromWorld = route === "world";
+      if (fromWorld && !available("countries")) return;
+      const matches = (data.countries || []).filter((item) => item.id === countryButton.dataset.playerCountry);
+      if (matches.length !== 1) return;
+      const [country] = matches;
+      const relatedAvailability = fromWorld ? { assets: available("market"), news: available("news"), contracts: available("contracts") } : null;
+      const relatedAssets = relatedAvailability?.assets === false ? [] : (data.market?.assets || [])
+        .filter((asset) => country.relatedAssetIds?.includes(asset.id));
+      const relatedNews = relatedAvailability?.news === false ? [] : (data.news?.items || [])
+        .filter((item) => country.eventIds?.includes(item.id));
+      const relatedContracts = relatedAvailability?.contracts === false ? [] : (data.contracts?.items || [])
+        .filter((item) => item.location === country.name || item.location === "All Nations").slice(0, 3);
+      const worldOptions = fromWorld ? { relatedAvailability, canOpenNews: isRouteEnabled(data.capabilities, "news") } : {};
+      return openModal({ type: "country", country, relatedAssets, relatedNews, relatedContracts, ...worldOptions }, countryButton);
     }
 
     const newsCategory = event.target.closest("[data-player-news-category]");

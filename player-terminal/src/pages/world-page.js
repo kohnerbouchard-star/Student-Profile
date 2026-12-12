@@ -1,4 +1,6 @@
+import { renderWorldCountryMap } from "../components/world-country-map.js";
 import { canStartTravelQuote, reviewTravelQuote } from "../features/world/travel-quote-review.js";
+import { DEFAULT_TRAVEL_DRAFT, WORLD_TRAVEL_MODES, worldTravelDestinations } from "../features/world/world-travel-view.js";
 import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
 
@@ -137,7 +139,7 @@ function renderQuote(quote, model, canExecute, recovery, locationName = location
   return `<form data-world-form="travelExecute">${review.valid ? "<small>AUTHORITATIVE QUOTE</small>" : ""}<h3>${recovery ? "Check departure" : "Review travel quote"}</h3>${details}<p role="status">${escapeHtml(guidance)}</p><input type="hidden" name="quoteId" value="${review.usable || recovery ? escapeHtml(quote.publicQuoteId) : ""}">${tripCheck}<button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${recovery ? "Recover departure result" : "Confirm travel"}</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>`;
 }
 
-function renderLocationAndRoutes(model, quote, capabilities, recovery) {
+function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = DEFAULT_TRAVEL_DRAFT) {
   const travel = model.travel || {};
   const state = travel.state;
   const locations = Array.isArray(model.world?.locations) ? model.world.locations : [];
@@ -151,15 +153,29 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery) {
   const canQuote = capabilities?.actions?.travelQuote === true && (!recovery || recovery.closed) && canStartTravelQuote(model);
   const canExecute = capabilities?.actions?.travelExecute === true;
   const canComplete = capabilities?.actions?.travelComplete === true;
-  const destinationOptions = locations.filter((item) => item.publicLocationId !== state?.currentLocationId && item.availability !== "closed");
+  const destinations = worldTravelDestinations(model);
+  const destinationOptions = destinations.map(({ publicLocationId, availability }) => {
+    const selected = publicLocationId === draft.destination ? " selected" : "";
+    return `<option value="${escapeHtml(publicLocationId)}"${selected}>${escapeHtml(locationName(publicLocationId))} · ${escapeHtml(title(availability))}</option>`;
+  }).join("");
+  const modeInputs = WORLD_TRAVEL_MODES.map((mode) => {
+    const checked = draft.modes.includes(mode) ? " checked" : "";
+    return `<label><input type="checkbox" name="allowedModes" value="${mode}"${checked}${canQuote ? "" : " disabled"}><span>${escapeHtml(title(mode))}</span></label>`;
+  }).join("");
   return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title" tabindex="-1">${escapeHtml(currentLocation)}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
     <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(currentLocation)}</dd></div><div><dt>Arrival</dt><dd>${travelTime(state?.arrivalAt, state?.status === "available" ? "Not in transit" : "Arrival time unavailable")}</dd></div></dl>
     ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(locationName(activeJourney.fromLocationId))} → ${escapeHtml(locationName(activeJourney.toLocationId))}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
     ${recovery?.closed ? renderClosedQuote() : ""}
-    <div class="player-world-travel-grid"><form data-world-form="travelQuote" class="player-world-travel-form"${reviewingReceipt ? " hidden" : ""}><label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Choose a stop</option>${destinationOptions.map((item) => `<option value="${escapeHtml(item.publicLocationId)}">${escapeHtml(locationName(item.publicLocationId))} · ${escapeHtml(title(item.availability))}</option>`).join("")}</select></label><fieldset><legend>Eligible travel modes</legend>${["land", "sea", "air", "meridian"].map((mode) => `<label><input type="checkbox" name="allowedModes" value="${mode}" checked ${canQuote ? "" : "disabled"}><span>${escapeHtml(title(mode))}</span></label>`).join("")}</fieldset><button class="player-terminal-primary-button" type="submit" ${canQuote && destinationOptions.length ? "" : "disabled"}>Calculate authoritative quote</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>
+    <div class="player-world-travel-grid">
+      <form data-world-form="travelQuote" class="player-world-travel-form"${reviewingReceipt ? " hidden" : ""}>
+        <label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Choose a stop</option>${destinationOptions}</select></label>
+        <fieldset><legend>Eligible travel modes</legend>${modeInputs}</fieldset>
+        <button class="player-terminal-primary-button" type="submit" ${canQuote && destinations.length ? "" : "disabled"}>Calculate authoritative quote</button>
+        <p class="player-world-form-status" data-world-form-status aria-live="polite"></p>
+      </form>
     <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery?.closed ? null : recovery, locationName)}</div></div>
-    <details class="player-world-collection"><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
-    <details class="player-world-collection"><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(referenceLabel(item.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable"))}</strong>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
+    <details class="player-world-collection" data-world-disclosure="locations"${draft.locations ? " open" : ""}><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
+    <details class="player-world-collection" data-world-disclosure="routes"${draft.routes ? " open" : ""}><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(referenceLabel(item.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable"))}</strong>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
   </section>`;
 }
 
@@ -181,7 +197,8 @@ function renderResidency(residency, capabilities, recovery, feedback) {
 
 function renderCountryDirectory(countries) {
   const items = Array.isArray(countries) ? countries : [];
-  return `<section class="player-world-panel" aria-labelledby="world-country-directory-title"><header><div><small>COUNTRY DIRECTORY</small><h2 id="world-country-directory-title">Available world data</h2></div>${statusPill(`${items.length} countries`, items.length ? "good" : "warn")}</header><div class="player-world-history" aria-label="Country directory">${items.length ? items.map((country) => `<article><small>${escapeHtml(country.currencyCode || "Currency unavailable")}</small><strong>${escapeHtml(country.name || title(country.id, "Unknown country"))}</strong><p>${escapeHtml(country.capital || "Capital unavailable")} · ${escapeHtml(country.condition || "No live economic snapshot")}</p></article>`).join("") : emptyState("No countries", "Country data has not been published for this game.")}</div></section>`;
+  const count = items.length === 1 ? "1 country" : `${items.length} countries`;
+  return `<section class="player-world-panel" aria-labelledby="world-country-directory-title"><header><div><small>COUNTRY DIRECTORY</small><h2 id="world-country-directory-title">Available world data</h2></div>${statusPill(count, items.length ? "good" : "warn")}</header><div class="player-world-history" aria-label="Country directory">${items.length ? items.map((country) => `<article><small>${escapeHtml(country.currencyCode || "Currency unavailable")}</small><strong>${escapeHtml(country.name || title(country.id, "Unknown country"))}</strong><p>${escapeHtml(country.capital || "Capital unavailable")} · ${escapeHtml(country.condition || "No live economic snapshot")}</p></article>`).join("") : emptyState("No countries", "Country data has not been published for this game.")}</div></section>`;
 }
 
 function renderTravelUnavailable(runtime, recovery) {
@@ -194,8 +211,9 @@ function renderTravelUnavailable(runtime, recovery) {
 export function renderWorldPage(model, view = {}) {
   const state = view.state || "ready";
   const recovering = view.residencyRecovery || view.departureRecovery;
-  if (state === "loading" && !recovering) return `<section class="player-terminal-page player-world-page" aria-busy="true"><div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
-  if (state === "unavailable" && !recovering) return `<section class="player-terminal-page player-world-page"><div class="player-world-error" role="alert"><small>WORLD UNAVAILABLE</small><h1>World and travel could not be loaded</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
+  const geography = view.countryMap ? renderWorldCountryMap(view.countryMap) : "";
+  if (state === "loading" && !recovering) return `<section class="player-terminal-page player-world-page"${geography ? "" : ' aria-busy="true"'}>${geography}<div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
+  if (state === "unavailable" && !recovering) return `<section class="player-terminal-page player-world-page">${geography}<div class="player-world-error" role="alert"><small>${geography ? "TRAVEL UNAVAILABLE" : "WORLD UNAVAILABLE"}</small><h1>${geography ? "Travel could not be loaded" : "World and travel could not be loaded"}</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
   const runtime = model || { runtimeAvailable: false, countries: [], campaign: null, arrival: {}, travel: {}, residency: null, world: null };
   const runtimeAvailable = runtime.runtimeAvailable !== false;
   const pageTitle = runtimeAvailable ? "Campaign, geography, and travel" : "Countries and world conditions";
@@ -208,7 +226,7 @@ export function renderWorldPage(model, view = {}) {
   const residency = view.residency === undefined ? runtime.residency : view.residency;
   const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage);
   const body = runtimeAvailable
-    ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery)}${residencyPanel}`
+    ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery, view.travelDraft)}${residencyPanel}`
     : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;
-  return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div>${status}<button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
+  return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div>${status}<button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${geography}${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
 }

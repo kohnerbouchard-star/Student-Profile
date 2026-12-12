@@ -20,6 +20,7 @@ import { installNotificationInboxFlow } from "./features/notifications/notificat
 import { installStoryDeliveryFlow } from "./features/notifications/story-delivery-flow.js";
 import { installStorePurchaseFlow } from "./features/store/store-purchase-flow.js";
 import { installWorldRuntimeFlow } from "./features/world/world-runtime-flow.js";
+import { installCountryMapViewport } from "./features/world/country-map-viewport.js";
 import { installFormDraftPreserver } from "./forms/form-draft-preserver.js";
 import { installPlayerLogoutController } from "./integrations/player-logout-controller.js";
 import { installStudentProfileRuntime } from "./integrations/student-profile-runtime.js";
@@ -30,7 +31,6 @@ import { installPlayerSessionSafeExit } from "./session-timeout-safe-exit.js";
 const mount = document.getElementById("playerTerminal");
 const config = installStudentProfileRuntime(resolvePlayerTerminalConfig());
 const skipLink = installSkipLinkController(mount);
-const countryFocus = installCountryFocusController(mount);
 const toastHost = installToastHostController(mount);
 const formDrafts = installFormDraftPreserver(mount, {
   sessionReadyEvent: config.sessionReadyEvent,
@@ -39,6 +39,8 @@ const formDrafts = installFormDraftPreserver(mount, {
 const messageIntents = installMessageIntentAdapter({ mount, drafts: formDrafts, dispatchReads: config.usePreviewData === true });
 
 const terminal = createPlayerTerminal({ mount, config });
+const countryFocus = installCountryFocusController(mount, terminal);
+const countryMap = installCountryMapViewport({ mount, terminal });
 const storyDecisions = installStoryDecisionFlow({ mount, terminal, config });
 const chroniclePagination = installChroniclePagination({ mount, terminal, config });
 const messageReads = installMessageReadFlow({ mount, terminal, config });
@@ -92,6 +94,7 @@ terminal.destroy = () => {
   formDrafts.destroy();
   toastHost.destroy();
   countryFocus.destroy();
+  countryMap.destroy();
   skipLink.destroy();
   stopCoreTerminal();
 };

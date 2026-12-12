@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+import { openConnectedDepartureFixture } from "../fixtures/world-departure-browser.mjs";
+
+const eldoran = { countryCode: "ELDORAN", countryName: "Eldoran", capitalName: "Eldor City", isPlayerCountry: true,
+  economy: { realGdpIndex: 104.4, gdpGrowthRate: 0.021, inflationRate: 0.018, unemploymentRate: 0.034, interestRate: 0.03 } };
+const northreach = { countryCode: "NORTHREACH", countryName: "Northreach", capitalName: "Northport" };
+const worldMap = (page) => page.locator('[data-player-country-map="world"]');
+const country = (map, name) => map.getByRole("button", { name: `Open ${name} intelligence`, exact: true });
+const form = (page) => page.locator('[data-world-form="travelQuote"]');
+const getScroll = (page) => page.evaluate(() => ({ page: scrollY, main: document.querySelector("#player-main-content").scrollTop }));
+const getPan = (viewport) => viewport.evaluate((element) => element.style.getPropertyValue("--player-map-pan-x"));
+
+test.beforeEach(async ({ page }, testInfo) => {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+});
+
+test("World inspection preserves the map, travel draft, reading position, and exact keyboard opener", async ({ page, baseURL }, testInfo) => {
+  const state = await openConnectedDepartureFixture(page, baseURL, { countries: [eldoran, northreach] });
+  const map = worldMap(page);
+  const destination = form(page).getByRole("combobox", { name: "Destination" });
+  const modes = form(page).getByRole("checkbox");
+  const locations = page.locator('[data-world-disclosure="locations"]');
+  const routes = page.locator('[data-world-disclosure="routes"]');
+  await destination.selectOption("loc_finish");
+  for (const mode of await modes.all()) await mode.uncheck();
+  await locations.locator("summary").press("Enter");
+  await routes.locator("summary").press("Enter");
+  const expectDraft = async () => {
+    await expect(destination).toHaveValue("loc_finish");
+    await expect(form(page).locator('input[name="allowedModes"]:checked')).toHaveCount(0);
+    await expect(locations).toHaveAttribute("open", "");
+    await expect(routes).toHaveAttribute("open", "");
+  };
+  await expectDraft();
+
+  const zoom = map.getByLabel("Map zoom");
+  const viewport = map.getByRole("group", { name: "Map viewport" });
+  await map.getByRole("button", { name: "Zoom in" }).press("Enter");
+  await expect(zoom).toHaveText("150%");
+  await viewport.press("ArrowLeft");
+  await expect.poll(() => getPan(viewport)).not.toBe("0%");
+  const opener = country(map, "Northreach");
+  await expect(country(map, "Eldoran")).toHaveClass(/is-home-country/);
+  await opener.evaluate((element) => {
+    element.closest("[data-player-country-map-viewport]").scrollIntoView({ block: "center", behavior: "instant" });
+    element.focus({ preventScroll: true });
+  });
+  await expect(opener).toBeFocused();
+  await expect(viewport).toBeInViewport();
+  const position = await getScroll(page);
+  expect(position.page + position.main).toBeGreaterThan(0);
+  const pan = await getPan(viewport);
+
+  await page.keyboard.press("Enter");
+  const inspector = page.getByRole("dialog", { name: "Northreach" });
+  await expect(inspector).toBeInViewport();
+  await expect(inspector.getByText("Northport")).toBeVisible();
+  await expect(inspector.getByText("Current economy details are unavailable.")).toBeVisible();
+  await expect(inspector.getByText("Related news is unavailable here.")).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "Open intelligence" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("country-inspection.png"), scale: "css" });
+  await page.keyboard.press("Escape");
+  await expect(inspector).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect.poll(() => getScroll(page)).toEqual(position);
+  await expect(zoom).toHaveText("150%");
+  await expect.poll(() => getPan(viewport)).toBe(pan);
+  await expectDraft();
+  await page.screenshot({ path: testInfo.outputPath("world-map-return.png"), scale: "css" });
+
+  const beforeRefresh = state.reads;
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await refresh.press("Enter");
+  await expect(page.getByText("World refreshed.")).toBeVisible();
+  expect(state.reads).toBeGreaterThan(beforeRefresh);
+  await expect(zoom).toHaveText("150%");
+  await expect.poll(() => getPan(viewport)).toBe(pan);
+  await expectDraft();
+  expect(state.writes).toEqual([]);
+});
+
+test("World offers only readable countries and supports the map when travel is unavailable", async ({ page, baseURL }, testInfo) => {
+  const state = await openConnectedDepartureFixture(page, baseURL, { countries: [eldoran], travelUnavailable: true });
+  const map = worldMap(page);
+  const opener = country(map, "Eldoran");
+  await expect(page.getByText("Country data only")).toBeVisible();
+  await expect(page.getByText("1 country", { exact: true })).toBeVisible();
+  await expect(map.getByRole("group", { name: "Interactive country map" }).getByRole("button")).toHaveCount(1);
+  await expect(country(map, "Northreach")).toHaveCount(0);
+  await expect(form(page)).toHaveCount(0);
+  const regionCenter = opener.locator(".player-terminal-country-marker");
+  await regionCenter.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await regionCenter.boundingBox();
+  const center = { x: x + width / 2, y: y + height / 2 };
+  if (testInfo.project.name.includes("mobile")) await page.touchscreen.tap(center.x, center.y);
+  else await page.mouse.click(center.x, center.y);
+  const inspector = page.getByRole("dialog", { name: "Eldoran" });
+  await expect(inspector.getByText("Eldor City")).toBeVisible();
+  await expect(inspector.getByText("104.4 INDEX")).toBeVisible();
+  await inspector.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(inspector).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("countries-while-travel-unavailable.png"), scale: "css" });
+  expect(state.writes).toEqual([]);
+});
