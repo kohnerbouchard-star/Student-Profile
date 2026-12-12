@@ -311,6 +311,35 @@ function createService(repository: ReturnType<typeof memoryRepository>) {
   });
 }
 
+Deno.test("Closing a quote returns the winning receipt only when the original journey is proven", async () => {
+  const base = memoryRepository();
+  const calls: unknown[][] = [];
+  const completed = journey("completed");
+  for (const [outcome, receipt, expectedOutcome] of [
+    ["expired", null, "expired"], ["unresolved", null, "unresolved"],
+    ["committed", null, "unresolved"], ["committed", { ...completed, publicQuoteId: "different" }, "unresolved"],
+    ["committed", completed, "committed"],
+  ] as const) {
+    calls.length = 0;
+    const service = createService({
+      ...base,
+      closeTravelQuoteAtomic: async (scope, quoteId) => {
+        calls.push(["close", scope, quoteId]);
+        return outcome;
+      },
+      readTravelReceipt: async (scope, quoteId) => {
+        calls.push(["receipt", scope, quoteId]);
+        return receipt;
+      },
+    });
+    assertEquals(await service.closeTravelQuote(SCOPE, QUOTE_ID), {
+      ok: true, quoteId: QUOTE_ID, outcome: expectedOutcome, journey: expectedOutcome === "committed" ? completed : null,
+    });
+    assertEquals(calls, outcome === "committed"
+      ? [["close", SCOPE, QUOTE_ID], ["receipt", SCOPE, QUOTE_ID]] : [["close", SCOPE, QUOTE_ID]]);
+  }
+});
+
 function memoryRepository(): PlayerWorldRuntimeRepository & {
   readonly state: {
     assignment: ArrivalClassAssignment | null;
@@ -434,6 +463,7 @@ function memoryRepository(): PlayerWorldRuntimeRepository & {
     },
     completeTravelAtomic: async () => journey("completed"),
     readTravelReceipt: async () => null,
+    closeTravelQuoteAtomic: async () => "unresolved",
     requestResidencyChange: async ({ request, occurredAt }) => ({
       ...residency,
       pendingCountryId: request.countryId,

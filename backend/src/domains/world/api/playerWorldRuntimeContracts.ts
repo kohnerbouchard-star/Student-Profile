@@ -98,6 +98,14 @@ export interface ReadTravelReceiptResponse {
   readonly receipt: PlayerTravelJourney | null;
 }
 
+export type CloseTravelQuoteResponse = {
+  readonly ok: true;
+  readonly quoteId: string;
+} & (
+  | { readonly outcome: "committed"; readonly journey: PlayerTravelJourney }
+  | { readonly outcome: "expired" | "unresolved"; readonly journey: null }
+);
+
 export interface CompleteTravelRequest {
   readonly journeyId: string;
 }

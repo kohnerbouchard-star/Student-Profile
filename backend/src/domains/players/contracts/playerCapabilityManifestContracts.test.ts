@@ -123,6 +123,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
       "storyDeliveryState",
       "arrivalClassSubmit",
       "travelQuote",
+      "travelQuoteClose",
       "travelExecute",
       "travelComplete",
       "residencyRequest",
@@ -217,6 +218,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
     "travelExecute",
     "travelComplete",
     "travelReceipt",
+    "travelQuoteClose",
     "residencyRequest",
     "marketplace",
     "marketplaceListing",
@@ -304,6 +306,7 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
           "travelExecute",
           "travelComplete",
           "travelReceipt",
+          "travelQuoteClose",
           "residencyRequest",
         ].includes(operation.key)
       ? parsePlayerWorldRuntimeRoute(operation.path)

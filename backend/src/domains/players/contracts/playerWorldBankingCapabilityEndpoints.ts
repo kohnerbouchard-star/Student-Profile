@@ -52,6 +52,11 @@ export const WORLD_BANKING_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpoi
     }],
   },
   {
+    key: "travelQuoteClose",
+    operations: [{ method: "POST", pathTemplate: "/players/me/travel/quotes/:quoteId/close-expired" }],
+    actionCapabilities: ["travelQuoteClose"],
+  },
+  {
     key: "residencyRequest",
     operations: [{ method: "POST", pathTemplate: "/players/me/residency" }],
     routeCapabilities: ["world"],

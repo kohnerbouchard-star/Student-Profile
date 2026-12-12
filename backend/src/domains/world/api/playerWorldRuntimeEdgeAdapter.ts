@@ -5,8 +5,7 @@ import {
   readSupabaseEnv,
   type SupabaseEnv,
 } from "../../../platform/supabase/edgeStaffSession.ts";
-import { resolvePlayerRequestScope } from "../../players/index.ts";
-import { resolveActivePlayerSession } from "../../players/index.ts";
+import { type PlayerRequestApplicationContext, resolveActivePlayerSession, resolvePlayerRequestScope } from "../../players/index.ts";
 import {
   createSupabasePlayerWorldRuntimeRepository,
   type PlayerWorldRuntimeSupabaseClient,
@@ -22,6 +21,7 @@ export interface PlayerWorldRuntimeEdgeDependencies {
 export function handlePlayerWorldRuntimeEdgeRequest(
   request: Request,
   dependencies: PlayerWorldRuntimeEdgeDependencies,
+  applicationContext?: PlayerRequestApplicationContext,
 ): Promise<Response> | Response {
   const envResult = (dependencies.readEnvironment ?? readSupabaseEnv)();
   if (!envResult.ok) {
@@ -43,8 +43,8 @@ export function handlePlayerWorldRuntimeEdgeRequest(
   const normalizedRequest = normalizeProxiedIdempotencyHeader(request);
 
   return handlePlayerWorldRuntimeRequest(normalizedRequest, {
-    resolveScope: (scopedRequest) =>
-      resolvePlayerRequestScope(scopedRequest, {
+    resolveScope: async (scopedRequest) =>
+      applicationContext ?? resolvePlayerRequestScope(scopedRequest, {
         hashSessionToken: sha256Hex,
         resolvePlayerSession: (sessionTokenHash) =>
           resolveActivePlayerSession(client, sessionTokenHash),

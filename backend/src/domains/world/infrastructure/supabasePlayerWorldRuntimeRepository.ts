@@ -57,6 +57,7 @@ import {
   readStringArray,
 } from "./playerWorldRuntimeRowMapping.ts";
 import { readPlayerTravelReceipt } from "./playerWorldTravelReceiptRead.ts";
+import { closeExpiredPlayerTravelQuote } from "./playerWorldTravelQuoteClose.ts";
 
 export type { PlayerWorldRuntimeSupabaseClient } from "./playerWorldRuntimeRows.ts";
 
@@ -158,6 +159,7 @@ export function createSupabasePlayerWorldRuntimeRepository(
       return mapTravelJourneyRow(requireRow(journey, "completed journey"));
     },
     readTravelReceipt: (scope, publicQuoteId) => readPlayerTravelReceipt(client, scope, publicQuoteId),
+    closeTravelQuoteAtomic: (scope, publicQuoteId) => closeExpiredPlayerTravelQuote(client, scope, publicQuoteId),
     requestResidencyChange: async (input) => {
       const result = await client.rpc<ResidencyRpcRow>(
         "request_player_residency_change_v1",

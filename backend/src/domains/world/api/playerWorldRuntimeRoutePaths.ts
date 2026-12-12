@@ -7,15 +7,18 @@ export type PlayerWorldRuntimeOperation =
   | "travelExecute"
   | "travelComplete"
   | "travelReceipt"
+  | "travelQuoteClose"
   | "residencyRequest";
+
+type QuoteScopedOperation = "travelReceipt" | "travelQuoteClose";
 
 export type ParsedPlayerWorldRuntimeRoute =
   | {
-    readonly operation: Exclude<PlayerWorldRuntimeOperation, "travelReceipt">;
+    readonly operation: Exclude<PlayerWorldRuntimeOperation, QuoteScopedOperation>;
     readonly journeyId: string | null;
   }
   | {
-    readonly operation: "travelReceipt";
+    readonly operation: QuoteScopedOperation;
     readonly journeyId: null;
     readonly quoteId: string;
   };
@@ -47,6 +50,10 @@ export function parsePlayerWorldRuntimeRoute(
   const receipt = routePath.match(/^\/players\/me\/travel\/receipts\/(trq_[0-9a-f]{32})$/u);
   if (receipt?.[1]) {
     return Object.freeze({ operation: "travelReceipt", journeyId: null, quoteId: receipt[1] });
+  }
+  const close = routePath.match(/^\/players\/me\/travel\/quotes\/(trq_[0-9a-f]{32})\/close-expired$/u);
+  if (close?.[1]) {
+    return Object.freeze({ operation: "travelQuoteClose", journeyId: null, quoteId: close[1] });
   }
   const completion = routePath.match(
     /^\/players\/me\/travel\/(trj_[0-9a-f]{32})\/complete$/,

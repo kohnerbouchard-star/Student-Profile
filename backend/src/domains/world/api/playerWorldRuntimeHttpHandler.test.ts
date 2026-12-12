@@ -255,6 +255,51 @@ Deno.test("Travel receipt rejects invalid, unauthorized, and failed reads withou
   assertEquals(calls, 1);
 });
 
+Deno.test("Expired quote close uses the scoped original quote and supplies only its confirmed outcome", async () => {
+  const path = `/players/me/travel/quotes/${QUOTE}/close-expired`;
+  const calls: unknown[][] = [];
+  for (const result of [
+    { ok: true, quoteId: QUOTE, outcome: "expired", journey: null },
+    { ok: true, quoteId: QUOTE, outcome: "unresolved", journey: null },
+    { ok: true, quoteId: QUOTE, outcome: "committed", journey: journey("completed") },
+  ] as const) {
+    const response = await request("POST", path, {}, service({
+      closeTravelQuote: async (scope, quoteId) => {
+        calls.push([scope, quoteId]);
+        return result;
+      },
+    }));
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get("cache-control"), "no-store, private");
+    assertEquals(await response.json(), result);
+  }
+  assertEquals(calls, [[SCOPE, QUOTE], [SCOPE, QUOTE], [SCOPE, QUOTE]]);
+});
+
+Deno.test("Expired quote close rejects invalid scope, shape, method, and unavailable database evidence", async () => {
+  const path = `/players/me/travel/quotes/${QUOTE}/close-expired`;
+  let calls = 0;
+  const target = service({
+    closeTravelQuote: async () => {
+      calls++;
+      throw new WorldRuntimeError("world_travel_quote_close_unavailable", "Couldn’t check the quote.", true);
+    },
+  });
+  assertEquals((await request("GET", path, null, target)).status, 405);
+  assertEquals((await request("POST", `${path}?gameId=other`, {}, target)).status, 400);
+  assertEquals((await request("POST", path, { quoteId: QUOTE }, target)).status, 400);
+  const unauthenticated = await handlePlayerWorldRuntimeRequest(new Request(`https://example.test${path}`, { method: "POST" }), {
+    resolveScope: async () => {
+      throw Object.assign(new Error("Player session is invalid or expired."), { code: "invalid_player_session", status: 401 });
+    },
+    service: target,
+  });
+  assertEquals(unauthenticated.status, 401);
+  assertEquals(calls, 0);
+  assertEquals((await request("POST", path, null, target)).status, 503);
+  assertEquals(calls, 1);
+});
+
 function context() {
   return {
     campaign: {
@@ -350,6 +395,7 @@ function service(
     executeTravel: async () => ({ journey: journey("in_transit") }),
     completeTravel: async () => ({ journey: journey("completed") }),
     readTravelReceipt: async () => ({ receipt: null }),
+    closeTravelQuote: async (_scope, quoteId) => ({ ok: true, quoteId, outcome: "unresolved", journey: null }),
     requestResidencyChange: async () => context().residency,
     ...overrides,
   };

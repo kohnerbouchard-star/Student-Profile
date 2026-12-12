@@ -90,6 +90,7 @@ export const PLAYER_ACTION_CAPABILITY_KEYS = [
   "travelComplete",
   "travelExecute",
   "travelQuote",
+  "travelQuoteClose",
 ] as const;
 
 export type PlayerRouteCapabilityKey =
@@ -191,6 +192,7 @@ export type PlayerCapabilityEndpointKey =
   | "travelComplete"
   | "travelExecute"
   | "travelQuote"
+  | "travelQuoteClose"
   | "travelReceipt"
   | "worldRuntime";
 

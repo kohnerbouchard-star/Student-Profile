@@ -41,6 +41,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
       '"contractRewardHistory"',
       '"inventoryCraftingAcquisitions"',
       '"inventoryMarketplaceAcquisitions"',
+      '"travelQuoteClose"',
       '"marketplaceListing"',
       '"marketplaceActivate"',
       '"marketplacePurchase"',
@@ -84,6 +85,16 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
     ]
   ) {
     assertEquals(source.includes(directReturn), false);
+  }
+});
+
+Deno.test("Both World dispatchers guard expired quote closure and forward the checked Player", async () => {
+  for (const url of [CLASSROOM_API, PLAYER_API_RUNTIME]) {
+    const source = (await readEdgeCompositionSource(url)).replace(/\s+/gu, " ");
+    assertEquals(source.includes('travelQuoteClose: "travelQuoteClose"'), true);
+    assertEquals(source.includes(
+      "return dispatchRateLimitedReviewedPlayerRequest( request, endpointKey, (applicationContext) => handlePlayerWorldRuntimeEdgeRequest(request, { createServiceClient }, applicationContext),",
+    ), true);
   }
 });
 

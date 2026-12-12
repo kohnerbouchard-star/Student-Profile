@@ -12,6 +12,7 @@ import type {
 } from "../../campaign/index.ts";
 import { buildPlayerCampaignContext } from "../../campaign/index.ts";
 import type {
+  CloseTravelQuoteResponse,
   CreateTravelQuoteResponse,
   ExecuteTravelResponse,
   PlayerWorldRuntimeContextPayload,
@@ -86,6 +87,7 @@ export interface PlayerWorldRuntimeRepository {
     readonly occurredAt: string;
   }): Promise<PlayerTravelJourney>;
   readTravelReceipt(scope: PlayerRequestScope, publicQuoteId: string): Promise<PlayerTravelJourney | null>;
+  closeTravelQuoteAtomic(scope: PlayerRequestScope, publicQuoteId: string): Promise<"committed" | "expired" | "unresolved">;
   requestResidencyChange(input: {
     readonly scope: PlayerRequestScope;
     readonly request: RequestResidencyChangeRequest;
@@ -207,6 +209,18 @@ export function createPlayerWorldRuntimeService(
 
     readTravelReceipt: async (scope: PlayerRequestScope, publicQuoteId: string): Promise<ReadTravelReceiptResponse> =>
       Object.freeze({ receipt: await dependencies.repository.readTravelReceipt(scope, publicQuoteId) }),
+
+    closeTravelQuote: async (scope: PlayerRequestScope, quoteId: string): Promise<CloseTravelQuoteResponse> => {
+      const outcome = await dependencies.repository.closeTravelQuoteAtomic(scope, quoteId);
+      if (outcome !== "committed") {
+        return Object.freeze({ ok: true, quoteId, outcome, journey: null });
+      }
+      const journey = await dependencies.repository.readTravelReceipt(scope, quoteId);
+      if (journey?.publicQuoteId !== quoteId) {
+        return Object.freeze({ ok: true, quoteId, outcome: "unresolved", journey: null });
+      }
+      return Object.freeze({ ok: true, quoteId, outcome, journey });
+    },
 
     requestResidencyChange: async (input: {
       readonly scope: PlayerRequestScope;

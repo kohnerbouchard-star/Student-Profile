@@ -127,13 +127,14 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
       travelExecute: "travelExecute",
       travelComplete: "travelComplete",
       travelReceipt: "travelReceipt",
+      travelQuoteClose: "travelQuoteClose",
       residencyRequest: "residencyRequest",
     } as const)[playerWorldRuntimeRoute.operation];
     return dispatchRateLimitedReviewedPlayerRequest(
       request,
       endpointKey,
-      () =>
-        handlePlayerWorldRuntimeEdgeRequest(request, { createServiceClient }),
+      (applicationContext) =>
+        handlePlayerWorldRuntimeEdgeRequest(request, { createServiceClient }, applicationContext),
       { createServiceClient },
     );
   }

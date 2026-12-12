@@ -18,7 +18,7 @@ Deno.test("World repository snapshot preserves exact mapping, scope, query order
   frozen(fixture.repository);
   equal(Object.keys(fixture.repository), ["readSnapshot", "readArrivalInput", "assignArrivalClassAtomic",
     "readTravelPlanningInput", "storeTravelQuote", "executeTravelAtomic", "completeTravelAtomic", "readTravelReceipt",
-    "requestResidencyChange"]);
+    "closeTravelQuoteAtomic", "requestResidencyChange"]);
   const result = await fixture.repository.readSnapshot(SCOPE);
   equal(result, { campaign: null, arrivalAssignment: { assignmentId: "asg_public", ...scopeFields,
     countryId: "eldoran", classId: "analyst", source: "questionnaire", questionnaireId: "q_main",
@@ -126,6 +126,28 @@ const RECEIPT_ROW = journeyRow({
   status: "in_transit",
   arrival_at: RECEIPT_ARRIVAL,
   completed_at: null,
+});
+
+Deno.test("World repository closes only the exact Player quote and accepts only a recognized scalar outcome", async () => {
+  const target = "close_expired_player_travel_quote_v1";
+  const fixture = harness([
+    ...["committed", "expired", "unresolved", ["expired"], null].map((data) => step(target, data)),
+    step(target, "expired", "PGRST202"),
+  ]);
+  for (const outcome of ["committed", "expired", "unresolved"]) {
+    equal(await fixture.repository.closeTravelQuoteAtomic(SCOPE, RECEIPT_QUOTE), outcome);
+  }
+  for (let index = 0; index < 3; index++) {
+    let code: unknown;
+    try { await fixture.repository.closeTravelQuoteAtomic(SCOPE, RECEIPT_QUOTE); }
+    catch (error) { code = error && typeof error === "object" && "code" in error ? error.code : null; }
+    equal(code, "world_travel_quote_close_unavailable");
+  }
+  const expected = { target, operations: [["rpc", {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_quote_public_id: RECEIPT_QUOTE,
+  }]] };
+  equal(fixture.calls, Array(6).fill(expected));
+  fixture.done();
 });
 
 Deno.test("World repository reads only a scoped committed journey joined to the exact consumed quote", async () => {

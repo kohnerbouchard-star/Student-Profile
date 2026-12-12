@@ -64,6 +64,7 @@ Deno.test("route methods are bounded and operation-owned", () => {
   for (const operation of [
     "arrivalClass",
     "travelQuote",
+    "travelQuoteClose",
     "travelExecute",
     "travelComplete",
     "residencyRequest",
@@ -84,6 +85,18 @@ Deno.test("Travel receipt route accepts only an exact public quote reference", (
   for (const value of ["", "00000000-0000-4000-8000-000000000001", quoteId.toUpperCase(),
     quoteId.slice(1), `${quoteId}/more`, `trj_${"a".repeat(32)}`]) {
     assertEquals(parsePlayerWorldRuntimeRoute(`/players/me/travel/receipts/${value}`), null);
+  }
+});
+
+Deno.test("Closing an expired quote has its own exact public path in both runtimes", () => {
+  const quoteId = `trq_${"a".repeat(32)}`;
+  for (const prefix of ["", "/functions/v1/player-api", "/functions/v1/classroom-api"]) {
+    assertEquals(parsePlayerWorldRuntimeRoute(`${prefix}/players/me/travel/quotes/${quoteId}/close-expired`), {
+      operation: "travelQuoteClose", journeyId: null, quoteId,
+    });
+  }
+  for (const invalid of [quoteId.toUpperCase(), `trj_${"a".repeat(32)}`, "00000000-0000-4000-8000-000000000001"]) {
+    assertEquals(parsePlayerWorldRuntimeRoute(`/players/me/travel/quotes/${invalid}/close-expired`), null);
   }
 });
 

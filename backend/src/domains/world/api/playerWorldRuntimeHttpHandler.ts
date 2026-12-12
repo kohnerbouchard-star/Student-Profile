@@ -1,7 +1,9 @@
 import type { PlayerRequestScope } from "../../players/index.ts";
+import { EdgeActivationError } from "../../../platform/supabase/edgeResponse.ts";
 import { ArrivalClassError } from "../../arrival/index.ts";
 import { WorldRuntimeError } from "../contracts/worldRuntimeContracts.ts";
 import type {
+  CloseTravelQuoteResponse,
   CompleteTravelRequest,
   CreateTravelQuoteRequest,
   CreateTravelQuoteResponse,
@@ -41,6 +43,7 @@ export interface PlayerWorldRuntimeService {
     readonly request: CompleteTravelRequest;
   }): Promise<ExecuteTravelResponse>;
   readTravelReceipt(scope: PlayerRequestScope, quoteId: string): Promise<ReadTravelReceiptResponse>;
+  closeTravelQuote(scope: PlayerRequestScope, quoteId: string): Promise<CloseTravelQuoteResponse>;
   requestResidencyChange(input: {
     readonly scope: PlayerRequestScope;
     readonly request: RequestResidencyChangeRequest;
@@ -123,6 +126,9 @@ export async function handlePlayerWorldRuntimeRequest(
       }
       case "travelReceipt":
         return jsonOk(await dependencies.service.readTravelReceipt(scope, route.quoteId));
+      case "travelQuoteClose":
+        await readStrictObject(request, []);
+        return jsonOk(await dependencies.service.closeTravelQuote(scope, route.quoteId));
       case "residencyRequest": {
         const body = await readStrictObject(request, ["countryId", "expectedRevision"]);
         const residency = await dependencies.service.requestResidencyChange({
@@ -261,7 +267,8 @@ function mapError(error: unknown): Response {
   }
   if (error instanceof WorldRuntimeError) {
     const status = error.code === "world_travel_departure_unconfirmed" ||
-        error.code === "world_travel_receipt_unavailable"
+        error.code === "world_travel_receipt_unavailable" ||
+        error.code === "world_travel_quote_close_unavailable"
       ? 503
       : error.code === "world_game_scope_mismatch"
       ? 403
@@ -273,6 +280,9 @@ function mapError(error: unknown): Response {
       ? 422
       : 400;
     return jsonError(status, error.code, error.message, error.retryable);
+  }
+  if (error instanceof EdgeActivationError) {
+    return jsonError(error.status, error.code, error.message, error.retryable);
   }
   if (isRequestError(error)) {
     return jsonError(error.status, error.code, error.message, false);
