@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PlayerApi } from "../src/api/player-api.js";
-import { createStudentProfileApiCall } from "../src/integrations/student-profile-api-call.js";
+import { createStudentProfileApiCall, createStudentProfileFetchRequest } from "../src/integrations/student-profile-api-call.js";
 import { validateStudentProfileCapabilityManifest } from "../src/integrations/student-profile-capability-manifest.js";
 import {
   installStudentProfileRuntime,
@@ -11,6 +11,38 @@ import { renderInventoryPage } from "../src/pages/inventory-page.js";
 const CSRF_TOKEN = "C".repeat(43);
 const DEVICE_ID = "11111111-1111-4111-8111-111111111111";
 const PUBLISHABLE_KEY = "sb_publishable_runtime_integration_fixture";
+
+const settlementContext = {
+  endpointKey: "marketplaceSettlement", method: "POST",
+  path: "/players/me/marketplace/reservations/mpr_00000000000000000000000000000000/settlements"
+};
+const droppedReply = new TypeError("Load failed");
+const lostSettlement = createStudentProfileFetchRequest({
+  fetchImpl: async () => { throw droppedReply; }
+});
+await assert.rejects(lostSettlement(settlementContext), {
+  code: "NETWORK_ERROR", endpointKey: "marketplaceSettlement"
+});
+await assert.rejects(
+  lostSettlement({ ...settlementContext, endpointKey: "marketplacePurchase" }),
+  (error) => error === droppedReply
+);
+const cancelled = AbortSignal.abort();
+await assert.rejects(
+  lostSettlement({ ...settlementContext, signal: cancelled }),
+  (error) => error === droppedReply
+);
+const abort = new DOMException("The operation was aborted", "AbortError");
+const abortedSettlement = createStudentProfileFetchRequest({ fetchImpl: async () => { throw abort; } });
+await assert.rejects(abortedSettlement(settlementContext), (error) => error === abort);
+const programmerError = createStudentProfileFetchRequest({ fetchImpl: () => { throw droppedReply; } });
+await assert.rejects(programmerError(settlementContext), (error) => error === droppedReply);
+const rejectedSettlement = createStudentProfileFetchRequest({
+  fetchImpl: async () => Response.json({ error: { code: "marketplace_funded_settlement_conflict" } }, { status: 409 })
+});
+await assert.rejects(rejectedSettlement(settlementContext), {
+  status: 409, code: "MARKETPLACE_FUNDED_SETTLEMENT_CONFLICT"
+});
 
 const capabilityManifest = {
   ok: true,

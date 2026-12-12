@@ -1,7 +1,7 @@
 import { explicitSessionCurrency, dashboardCurrency, bindSessionCurrency, bindBankingCurrency } from "./student-profile-currency-projection.js";
 import { resolvePlayerBackendRequest } from "../api/backend-routes.js";
 import { hasMarketplaceBackendRoute, resolveMarketplaceBackendRequest } from "../api/marketplace-backend-routes.js";
-import { ApiConnectionPendingError, ApiRequestError } from "../api/errors.js";
+import { ApiConnectionPendingError, ApiRequestError, normalizeApiError } from "../api/errors.js";
 import { mergeTerminalRead, normalizeTerminalBootstrap } from "../api/read-model.js";
 import { readPublicNewsPage } from "../api/public-news-contract.js";
 import { normalizeApiResponse } from "../api/response-normalizer.js";
@@ -174,8 +174,8 @@ function applyCapabilityManifest(snapshot, manifest) {
 export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("A fetch implementation is required.");
   const baseUrl = normalizedBaseUrl(apiBaseUrl);
-  return async function studentProfileFetchRequest({ method, path, payload, headers, signal }) {
-    const response = await fetchImpl(`${baseUrl}${path}`, {
+  return async function studentProfileFetchRequest({ endpointKey, method, path, payload, headers, signal }) {
+    const pending = fetchImpl(`${baseUrl}${path}`, {
       method,
       headers,
       body: method === "GET" || method === "HEAD" || payload === undefined ? undefined : JSON.stringify(payload),
@@ -183,6 +183,19 @@ export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", f
       credentials: "include",
       cache: "no-store"
     });
+    let response;
+    try {
+      response = await pending;
+    } catch (error) {
+      // A rejected browser Fetch can leave a Marketplace settlement committed.
+      if (endpointKey !== "marketplaceSettlement" || method !== "POST" || signal?.aborted || !(error instanceof TypeError)) {
+        throw error;
+      }
+      throw normalizeApiError(error, {
+        endpointKey, path,
+        code: globalThis.navigator?.onLine === false ? "OFFLINE" : "NETWORK_ERROR"
+      });
+    }
     const body = await readBody(response);
     if (!response.ok) {
       throw new ApiRequestError("The game service could not complete the request.", {
