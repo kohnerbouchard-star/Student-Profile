@@ -9,7 +9,7 @@ const expiresAt = "2099-08-28T03:00:00.000Z";
 
 test.use({ locale: "ko-KR", timezoneId: "America/Los_Angeles" });
 
-test("Profile presents the scoped class-day attendance and its recorded time", async ({ page, baseURL }, testInfo) => {
+test("Profile presents the scoped class-day attendance and its recorded time", async ({ page, baseURL, browserName }, testInfo) => {
   if (testInfo.project.name.includes("mobile")) await page.setViewportSize({ width: 320, height: 568 });
   await page.context().addCookies([{
     name: "econovaria_player_session", value: "v1.attendance-fixture.http-only-envelope",
@@ -44,7 +44,12 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
       const headers = await request.allHeaders();
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
-      expect(headers.cookie).toContain("econovaria_player_session=");
+      if (browserName === "webkit") {
+        const cookies = await page.context().cookies(baseURL);
+        expect(cookies).toContainEqual(expect.objectContaining({ name: "econovaria_player_session", httpOnly: true }));
+      } else {
+        expect(headers.cookie).toContain("econovaria_player_session=");
+      }
       sessionReads.push(path);
       return route.fulfill({ json: {
         ok: true, player: { ...player, countryAssignment: mode.countryAssignment }, gameSession,

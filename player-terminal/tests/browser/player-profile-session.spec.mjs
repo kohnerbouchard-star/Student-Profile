@@ -152,7 +152,7 @@ test("installed compact Profile refreshes read-only details and signs out", asyn
   })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("profile-session.png"), scale: "css", animations: "disabled" });
   if (!mobile) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
     await expect(signOut).toBeFocused();
   }
   if (mobile) await signOut.tap();

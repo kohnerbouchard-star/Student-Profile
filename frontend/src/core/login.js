@@ -415,6 +415,11 @@ window.Econovaria.login = window.Econovaria.login || {};
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
       showMessage(messageNode("player"), "Your session ended. Sign in again.", "bad");
+      if (loginMode === "player") {
+        const gameCode = runtime.document.getElementById("gameCode");
+        gameCode?.focus({ preventScroll: true });
+        gameCode?.form?.scrollIntoView({ block: "nearest" });
+      }
     } else if (reason === "email-verified") {
       runtime.sessionStorage.removeItem(SIGNUP_PENDING_KEY);
       setMode("admin");
