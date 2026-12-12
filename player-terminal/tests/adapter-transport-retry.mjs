@@ -49,6 +49,21 @@ const validationTransport = new AdapterTransport(async () => {
 await assert.rejects(validationTransport.request(context("GET", "invalidRead")));
 assert.equal(validationCalls, 1, "Client errors must not be retried.");
 
+let deferredCalls = 0;
+const deferredTransport = new AdapterTransport(async () => {
+  deferredCalls += 1;
+  return {
+    ok: false,
+    status: 503,
+    retryAfterMs: 30_000,
+    error: { code: "service_unavailable", message: "Unavailable." },
+  };
+}, config);
+
+await assert.rejects(deferredTransport.request(context("GET")), (error) =>
+  error.status === 503 && error.retryAfterMs === 30_000);
+assert.equal(deferredCalls, 1, "A read with a server retry window must return that window without an immediate retry.");
+
 let mutationCalls = 0;
 const mutationTransport = new AdapterTransport(async () => {
   mutationCalls += 1;

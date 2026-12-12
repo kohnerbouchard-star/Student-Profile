@@ -52,6 +52,12 @@
   outline-offset: -2px;
 }
 
+.player-terminal-market-change-meaning {
+  margin: 0;
+  color: var(--player-color-text-muted);
+  font-size: var(--player-text-label);
+}
+
 .player-terminal-chart-frame [data-player-market-chart-plot] { cursor: crosshair; }
 
 .player-terminal-chart-guide {
@@ -80,6 +86,40 @@
 @media (max-height: 480px) {
   [data-player-market-chart-history] { min-height: 0; }
   .player-terminal-chart-frame [data-player-market-chart-plot] { height: clamp(132px, 46vh, 224px); }
+}
+
+.player-terminal-market-range-comparison {
+  min-inline-size: 0;
+  padding: var(--player-space-3);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-canvas);
+}
+
+.player-terminal-market-range-comparison :is(h4, p, dl, dd) { margin: 0; }
+
+.player-terminal-market-range-comparison [data-player-market-range-change] {
+  margin-block: var(--player-space-1) var(--player-space-3);
+  font-weight: 700;
+}
+
+.player-terminal-market-range-comparison dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--player-space-2);
+}
+
+.player-terminal-market-range-comparison dl > div {
+  min-inline-size: 0;
+  padding-block-start: var(--player-space-2);
+  border-block-start: 1px solid var(--player-color-line);
+}
+
+.player-terminal-market-range-comparison :is(dt, dd > span, dd > small) { color: var(--player-color-text-muted); }
+
+.player-terminal-market-range-comparison :is(dd > strong, dd > span, dd > small) {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .player-terminal-market-observations {
@@ -156,6 +196,18 @@
 .player-terminal-observation-gap { color: var(--player-color-amber); }
 
 .player-terminal-market-observation-rows [data-inspected] { background: rgba(0, 212, 255, .1); }
+
+.player-terminal-market-archive-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--player-space-2);
+  margin: var(--player-space-2) 0 0;
+  padding-block-start: var(--player-space-2);
+  border-block-start: 1px solid var(--player-color-line);
+}
+
+.player-terminal-market-archive-prices dt { color: var(--player-color-text-muted); }
+.player-terminal-market-archive-prices dd { margin: 0; }
 
 /* Banking-owned canonical balances and customer FX. */
 .player-terminal-banking-page {

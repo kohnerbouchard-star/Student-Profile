@@ -43,8 +43,9 @@ function canPublishMarket(previous, state) {
     || !sameFields(previous.ui, state.ui, MARKET_UI_KEYS)) return false;
   const before = previous.data;
   const after = state.data;
-  if (!before?.market?.assets?.length || !after?.market?.assets?.length || !sameFields(before, after, MARKET_DATA_KEYS)
-    || !sameFields(before.resourceStatus, after.resourceStatus, MARKET_STATUS_KEYS)) return false;
+  if (!before?.market?.assets?.length || !after?.market?.assets?.length || before.session !== after.session
+    || !sameFields(before, after, MARKET_DATA_KEYS, sameModelValue)
+    || !sameFields(before.resourceStatus, after.resourceStatus, MARKET_STATUS_KEYS, sameModelValue)) return false;
   if (before.market === after.market && before.marketHistory === after.marketHistory
     && before.resourceStatus?.market === after.resourceStatus?.market
     && sameModelValue(previous.ui.marketChartRange, state.ui.marketChartRange)) return false;

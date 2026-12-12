@@ -5,6 +5,7 @@ import { marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
+import { renderMarketRangeComparison } from "../features/market/market-range-comparison.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
@@ -26,8 +27,9 @@ function renderMarketHistory(asset, canRefresh, selection) {
   const loading = asset.historyRequest === "loading";
   const confirmedEmpty = asset.historyRequest === "empty";
   const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
-    : loading ? "Loading price history…"
-      : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
+    : asset.historyRequest === "rate-limited" ? "Price history is temporarily busy. Try again later."
+      : loading ? "Loading price history…"
+        : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
   const empty = confirmedEmpty
     ? { title: "No prices recorded", detail: "No price observations were returned for this asset." }
     : { title: "History unavailable", detail: "No recorded price history is loaded for this asset.", unavailable: true };
@@ -51,7 +53,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
       ${renderMarketChartInspection(Boolean(chart))}
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
-    <p data-player-market-chart-recorded${chart && (chart.count === 1 || chart.latestPriceDecimal !== undefined) ? "" : " hidden"}>Latest in this range: <span data-player-market-chart-latest>${chart ? escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency)) : ""}</span></p>
+    ${renderMarketRangeComparison(chart?.records || [], listingCurrency)}
     ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
     <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>
     ${renderMarketObservationView(asset.id, listingCurrency, chart?.records || [])}`;
@@ -110,6 +112,8 @@ export function renderMarketPage(data, ui, config) {
   const listingCaption = selected.currentPriceDecimal !== undefined && !/^[A-Z]{3}$/u.test(selected.listingCurrencyCode)
     ? "LISTING CURRENCY UNAVAILABLE" : `LISTED IN ${listingCurrencyCode}`;
   const selectedValue = (exact, numeric) => marketValueLabel(selected[exact], selected[numeric], listingCurrencyCode, selected.listingCurrencyCode || "");
+  const referencePrice = typeof selected.previousCloseDecimal === "string"
+    ? formatBankingCurrency(selected.previousCloseDecimal, selected.listingCurrencyCode) : "Unavailable";
   const position = marketPositionForAsset(data.portfolio, selected);
   const positionValue = position.owned * selected.price;
   const gain = position.owned ? positionValue - position.owned * position.averageCost : 0;
@@ -161,6 +165,7 @@ export function renderMarketPage(data, ui, config) {
     <div class="player-terminal-market-layout">
       <section class="player-terminal-panel player-terminal-asset-browser">
         <header class="player-terminal-panel-header"><div><span>ASSET DIRECTORY</span><strong>${escapeHtml(assets.length)} instruments</strong></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
+        <p class="player-terminal-market-change-meaning">Percentage moves use each listing’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
           <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Search loaded instruments"></label>
           <small data-player-market-search-status role="status">${escapeHtml(assets.length)} listed instruments</small>
@@ -177,16 +182,16 @@ export function renderMarketPage(data, ui, config) {
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
-          <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
+          <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
-          <span><small>OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
-          <span><small>DAY HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>
-          <span><small>DAY LOW</small><strong>${escapeHtml(selectedValue("dayLowDecimal", "dayLow"))}</strong></span>
+          <span><small>LISTING OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
+          <span><small>LISTING HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>
+          <span><small>LISTING LOW</small><strong>${escapeHtml(selectedValue("dayLowDecimal", "dayLow"))}</strong></span>
           <span><small>VOLUME</small><strong>${escapeHtml(formatCompact(selected.volume))}</strong></span>
           <span class="player-terminal-market-capitalization"><small>MARKET CAP</small><strong>${escapeHtml(selectedValue("marketCapDecimal", "marketCap"))}</strong></span>
-          ${selected.previousCloseDecimal !== undefined ? `<span><small>PREVIOUS CLOSE</small><strong>${escapeHtml(selectedValue("previousCloseDecimal", "previousClose"))}</strong></span>` : ""}
+          ${referencePrice !== "Unavailable" ? `<span><small>REFERENCE PRICE</small><strong>${escapeHtml(referencePrice)}</strong></span>` : ""}
           <span><small>P/E RATIO</small><strong>${selected.pe ? escapeHtml(selected.pe.toFixed(1)) : "—"}</strong></span>
           <span><small>DIVIDEND</small><strong>${selected.yield ? `${escapeHtml(selected.yield.toFixed(1))}%` : "—"}</strong></span>
           <span><small>RISK / OUTLOOK</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>

@@ -8,9 +8,12 @@ const point = (tickIndex, minute, priceDecimal, { milliseconds = 0, resolution }
   tickIndex, price: Number(priceDecimal), priceDecimal, createdAt: new Date(start + minute * 60_000 + milliseconds).toISOString(),
   ...(resolution && { resolution }),
 });
-const archived = point(1, 0, "99999999999999.9999", { resolution: "5m" });
-const first = point(2, 10, "0.0000", { resolution: "5m" });
-const records = [archived, first, ...Array.from({ length: 26 }, (_, index) => point(index + 3, index + 15, "8.1251", { milliseconds: 321 }))];
+const archived = { ...point(1, 0, "99999999999999.9999", { resolution: "5m" }),
+  openDecimal: "99999999999999.9998", highDecimal: "99999999999999.9999", lowDecimal: "0.0000", closeDecimal: "99999999999999.9999" };
+const first = { ...point(2, 10, "0.0000", { resolution: "5m" }), openDecimal: "0.0049", highDecimal: "invalid", closeDecimal: null };
+const records = [archived, first, ...Array.from({ length: 26 }, (_, index) => ({
+  ...point(index + 3, index + 15, "8.1251", { milliseconds: 321 }), ...(index === 0 && { openDecimal: "8.0000" }),
+}))];
 const chartPrice = (page) => page.locator("[data-player-market-chart-latest]");
 const chartGuide = (page) => page.locator("[data-player-market-chart-guide]");
 const chartInspection = (page) => page.locator("[data-player-market-chart-inspection]");
@@ -22,6 +25,9 @@ const dataRow = (page, record) => page.locator(`[data-player-market-observation=
 const inspected = (page) => observationView(page).locator("[data-inspected]");
 const checked = (page) => page.locator("[data-player-market-history-status]");
 const refresh = (page) => page.getByRole("button", { name: "Refresh price history" });
+const comparison = (page) => page.getByRole("region", { name: "Price change in this range" });
+const priceChange = (page) => comparison(page).locator("[data-player-market-range-change]");
+const observedPrice = (row) => row.locator("[data-player-market-observation-price]");
 
 const deliveryId = `ndl_${"a".repeat(32)}`;
 const at = "2026-12-11T04:03:01.123456Z";
@@ -70,6 +76,13 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
     } },
   });
   await expect(chartPrice(page)).toHaveText("ECO 8.1251");
+  await expect(priceChange(page)).toHaveText("ECO -99,999,999,999,991.8748");
+  await expect(comparison(page).locator("time").first()).toHaveAttribute("datetime", archived.createdAt);
+  await expect(comparison(page).locator("time").nth(1)).toHaveAttribute("datetime", "2026-12-11T04:05:00.000Z");
+  await expect(comparison(page)).toContainText("5-minute archive close");
+  await expect(comparison(page).locator("time").last()).toHaveAttribute("datetime", records.at(-1).createdAt);
+  await comparison(page).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("market-range-comparison-archive.png"), scale: "css" });
   const summary = observationView(page).locator("summary");
   await keyboardActivate(summary);
   const picker = page.getByRole("combobox", { name: "Inspect an observation" });
@@ -78,12 +91,17 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(summary).toBeFocused();
   await expect(table).toHaveAccessibleDescription(/28 recorded observations.*1 gap in loaded history.*Loaded history only.*ECO/);
   await expect(scopedRows(page)).toHaveCount(28);
-  await expect(dataRow(page, archived).getByRole("cell")).toHaveText("ECO 99,999,999,999,999.9999");
+  await expect(observedPrice(dataRow(page, archived))).toHaveText("ECO 99,999,999,999,999.9999");
+  const completeArchive = dataRow(page, archived).locator('[aria-label="Archived prices"]');
+  await expect(completeArchive.locator("dt")).toHaveText(["Open", "High", "Low", "Close"]);
+  await expect(completeArchive.locator("dd")).toHaveText(["ECO 99,999,999,999,999.9998", "ECO 99,999,999,999,999.9999", "ECO 0", "ECO 99,999,999,999,999.9999"]);
   await expect(dataRow(page, archived).locator("time").first()).toHaveAttribute("datetime", "2026-12-11T04:00:00.000Z");
   await expect(dataRow(page, archived).locator("time").last()).toHaveAttribute("datetime", "2026-12-11T04:05:00.000Z");
   await expect(dataRow(page, archived)).toContainText("5-minute archive");
   await expect(dataRow(page, first)).toContainText("Gap in loaded history before this observation");
-  await expect(dataRow(page, first).getByRole("cell")).toHaveText("ECO 0");
+  await expect(observedPrice(dataRow(page, first))).toHaveText("ECO 0");
+  await expect(dataRow(page, first).locator("dd")).toHaveText(["ECO 0.0049", "Unavailable", "Unavailable", "Unavailable"]);
+  await expect(dataRow(page, records[2]).locator("dl")).toHaveCount(0);
   await picker.focus();
   await expect(picker).toBeFocused();
   await picker.press("Tab");
@@ -101,6 +119,8 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
   await expect(range(page, "recent")).toBeFocused();
   await expect(scopedRows(page)).toHaveCount(24);
+  await expect(priceChange(page)).toHaveText("ECO 0");
+  await expect(comparison(page).locator("time").first()).toHaveAttribute("datetime", records.at(-24).createdAt);
   await expect(dataRow(page, archived)).toHaveCount(0);
   await expect(chartGuide(page)).toBeHidden();
   await expect(observationView(page).getByRole("status")).toHaveText("The selected observation is outside the loaded data for this range.");
@@ -115,6 +135,8 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await page.clock.fastForward(15_150);
   await expect.poll(() => observed.paths.filter((path) => path.endsWith("/stocks/assets/ARC")).length).toBeGreaterThan(before);
   await expect(chartPrice(page)).toHaveText("ECO 8.2502");
+  await expect(priceChange(page)).toHaveText("ECO +0.1251");
+  await expect(comparison(page).locator("time").last()).toHaveAttribute("datetime", newRecord.createdAt);
   await expect(scopedRows(page)).toHaveCount(24);
   await expect(scopedRows(page).last().locator("time")).toHaveAttribute("datetime", newRecord.createdAt);
   await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(selected));
@@ -138,6 +160,7 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(story).toHaveCount(0);
   await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
   await expect(observationView(page)).toHaveJSProperty("open", true);
+  await expect(priceChange(page)).toHaveText("ECO +0.1251");
   await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(selected));
   await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(selected));
   await expect(picker).toBeFocused();
@@ -224,14 +247,17 @@ test("installed Market distinguishes missing, confirmed empty, one recorded zero
   const panel = page.locator(".player-terminal-chart-panel");
   await expect(panel.getByText("We couldn’t load price history. Try again.")).toBeVisible();
   await expect(panel.getByText("History unavailable", { exact: true })).toBeVisible();
+  await expect(comparison(page)).toBeHidden();
   await expect(observationView(page)).toBeHidden();
   phase = "empty";
   await keyboardActivate(refresh(page));
   await expect(panel.getByText("No prices recorded", { exact: true })).toBeVisible();
+  await expect(comparison(page)).toBeHidden();
   await expect(observationView(page)).toBeHidden();
   phase = "known";
   await keyboardActivate(refresh(page));
   await expect(chartPrice(page)).toHaveText("ECO 0");
+  await expect(priceChange(page)).toHaveText("Only one price recorded");
   await keyboardActivate(observationView(page).locator("summary"));
   await expect(scopedRows(page)).toHaveCount(1);
   await expect(dataRow(page, zero).locator("time")).toHaveAttribute("datetime", zero.createdAt);
@@ -239,6 +265,7 @@ test("installed Market distinguishes missing, confirmed empty, one recorded zero
   phase = "unavailable";
   await keyboardActivate(refresh(page));
   await expect(checked(page)).toHaveText("Last loaded history");
+  await expect(comparison(page)).toHaveAccessibleDescription(/Last loaded history/);
   await expect(page.getByRole("table", { name: "Price observations in the selected range" })).toHaveAccessibleDescription(/1 recorded observation.*Last loaded history/);
   await expect(scopedRows(page)).toHaveCount(1);
   await expect(dataRow(page, zero).getByRole("cell")).toHaveText("ECO 0");

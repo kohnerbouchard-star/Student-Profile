@@ -10,6 +10,7 @@ const PICKER = "#playerMarketObservationPicker";
 const ROWS = "#playerMarketObservationRows";
 const FOCUS_TARGETS = `${PICKER}, ${ROWS}, #playerMarketObservationSummary`;
 const SELECTION = "[data-player-market-observation-selection]";
+const ARCHIVE_PRICES = [["Open", "openDecimal"], ["High", "highDecimal"], ["Low", "lowDecimal"], ["Close", "closeDecimal"]];
 
 function timeLabel(iso) {
   return `<time datetime="${escapeHtml(iso)}">${escapeHtml(marketObservationUtcLabel(iso))}</time>`;
@@ -17,6 +18,15 @@ function timeLabel(iso) {
 
 function readablePrice(price) {
   return escapeHtml(price).replaceAll(",", ",<wbr>");
+}
+
+function archivePrices(record, currency) {
+  if (ARCHIVE_PRICES.every(([, field]) => record[field] == null)) return "<small>Archived prices unavailable</small>";
+  const terms = ARCHIVE_PRICES.map(([label, field]) => {
+    const value = marketValueLabel(record[field] ?? null, undefined, currency);
+    return `<div><dt>${label}</dt><dd>${readablePrice(value)}</dd></div>`;
+  });
+  return `<dl class="player-terminal-market-archive-prices" aria-label="Archived prices">${terms.join("")}</dl>`;
 }
 
 function observationRows(records, listingCurrency) {
@@ -29,7 +39,7 @@ function observationRows(records, listingCurrency) {
     return `<tr data-player-market-observation="${escapeHtml(marketObservationKey(record))}">
       <th scope="row">${gap}${timeLabel(record.createdAt)}${end}
         <small>${archive ? "5-minute archive" : "Recorded observation"}</small></th>
-      <td>${readablePrice(price)}</td>
+      <td><span data-player-market-observation-price>${readablePrice(price)}</span>${archive ? archivePrices(record, listingCurrency) : ""}</td>
     </tr>`;
   }).join("");
 }
@@ -76,7 +86,7 @@ function selectObservation(panel, key, { revealRow = false, outOfRange = false }
   if (picker.value !== value) picker.value = value;
   const times = row && [...row.querySelectorAll("time")].map((time) => time.textContent).join(" to ");
   const outside = !row && Boolean(key || outOfRange);
-  const message = row ? `${row.cells[0].querySelector("small").textContent} · ${times} · ${row.cells[1].textContent}`
+  const message = row ? `${row.cells[0].querySelector("small").textContent} · ${times} · ${row.querySelector("[data-player-market-observation-price]").textContent}`
     : outside ? "The selected observation is outside the loaded data for this range." : "";
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;

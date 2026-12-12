@@ -1,7 +1,7 @@
 import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
-import { marketValueLabel } from "./market-values.js";
 import { updateMarketObservationView } from "./market-observation-view.js";
 import { rememberMarketChartProjection } from "./market-chart-inspection.js";
+import { updateMarketRangeComparison } from "./market-range-comparison.js";
 
 export function updateMarketChartRange(mount, range) {
   const frame = mount.querySelector("[data-player-market-chart-history]");
@@ -37,13 +37,7 @@ export function updateMarketChartRange(mount, range) {
   }
   const coverage = mount.querySelector("[data-player-market-chart-coverage]");
   if (coverage && coverage.textContent !== chart.coverage) coverage.textContent = chart.coverage;
-  const latest = mount.querySelector("[data-player-market-chart-latest]");
-  if (latest) {
-    const value = marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, frame.dataset.playerMarketChartCurrency);
-    if (latest.textContent !== value) latest.textContent = value;
-  }
-  const recorded = mount.querySelector("[data-player-market-chart-recorded]");
-  if (recorded) recorded.hidden = chart.count !== 1 && chart.latestPriceDecimal === undefined;
+  updateMarketRangeComparison(mount, chart.records, frame.dataset.playerMarketChartCurrency);
   updateMarketObservationView(mount, chart.records, frame.dataset.playerMarketChartCurrency);
   return true;
 }
@@ -87,11 +81,11 @@ export function prepareMarketHistoryPublication(page, nextPage) {
 
     if (hasChart && current.context.hidden) current.frame.replaceChildren(...next.frame.childNodes);
     current.context.hidden = next.context.hidden;
-    current.recorded.hidden = next.recorded.hidden;
     current.frame.dataset.playerMarketChartHistory = next.frame.dataset.playerMarketChartHistory;
     if (hasChart) updateMarketChartRange(page, range || "all");
     else {
       rememberMarketChartProjection(current.frame, []);
+      updateMarketRangeComparison(page, [], current.frame.dataset.playerMarketChartCurrency);
       updateMarketObservationView(page, [], current.frame.dataset.playerMarketChartCurrency);
     }
   };

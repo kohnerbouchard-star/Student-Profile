@@ -19,6 +19,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   let selection = null;
   let active = null;
   let nextReadAt = 0;
+  let serverWait = null;
 
   function readTarget(state) {
     if (state.status !== "ready" || state.route !== "market" || state.routeLoading?.market
@@ -41,10 +42,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       && (!freshness || freshness.isCurrent(operation.ticket));
   }
 
-  function publish(operation, points, request, historyStatus) {
-    const state = terminal.getState();
-    if (!ownsRead(operation, state)) return false;
-    const { asset } = operation.selection;
+  function publishHistory(state, asset, points, request, historyStatus) {
     const entry = state.data.marketHistory;
     if (entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode
       && entry.request === request && entry.historyStatus === historyStatus
@@ -55,12 +53,29 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     }));
   }
 
+  function publish(operation, points, request, historyStatus) {
+    const state = terminal.getState();
+    return ownsRead(operation, state)
+      && publishHistory(state, operation.selection.asset, points, request, historyStatus);
+  }
+
+  function waitingForServer(target) {
+    if (!serverWait || Date.now() >= serverWait.until) return false;
+    return freshness ? freshness.isCurrent(serverWait.ticket) : serverWait.session === target.session;
+  }
+
   async function load(target, foreground = false) {
     if (active || selection !== target || !isPresent()) return;
+    const state = terminal.getState();
+    if (!sameSelection(target, readTarget(state))) return;
     const { asset } = target;
-    const history = marketHistoryForInstrument(terminal.getState().data, asset);
+    const history = marketHistoryForInstrument(state.data, asset);
     const previous = normalizeMarketObservations(history.history);
     api.setSession(config);
+    if (waitingForServer(target)) {
+      if (foreground) publishHistory(state, asset, previous, "rate-limited", previous.length ? "last-loaded" : "unavailable");
+      return;
+    }
     const operation = { selection: target, controller: new AbortController(), ticket: freshness?.capture(),
       foreground, previous, history };
     active = operation;
@@ -82,8 +97,14 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     } catch (error) {
       if (isPresent() && ownsRead(operation, terminal.getState()) && !operation.controller.signal.aborted
         && !dispatchInvalidSession(error, config, runtime)) {
-        nextReadAt = Math.max(nextReadAt, Date.now() + (Number(error?.retryAfterMs) || 0));
-        publish(operation, previous, "failed", previous.length ? "last-loaded" : "unavailable");
+        const retryAfter = Number(error?.retryAfterMs);
+        const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter
+          : Number(error?.status) === 429 ? MINIMUM_HISTORY_REFRESH_MS : 0;
+        if (delay) {
+          serverWait = { until: Date.now() + delay, ticket: operation.ticket, session: target.session };
+          nextReadAt = Math.max(nextReadAt, serverWait.until);
+        }
+        publish(operation, previous, delay ? "rate-limited" : "failed", previous.length ? "last-loaded" : "unavailable");
       }
     } finally {
       if (active === operation) active = null;
@@ -96,8 +117,16 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     previous?.controller.abort();
   }
 
-  function pauseRead() {
-    if (isPresent() || !active) return;
+  function refreshWhenDue() {
+    if (selection && Date.now() >= nextReadAt && !waitingForServer(selection)) void load(selection);
+  }
+
+  function syncPresence() {
+    if (isPresent()) {
+      refreshWhenDue();
+      return;
+    }
+    if (!active) return;
     if (active.foreground) {
       const { previous, history } = active;
       publish(active, previous, history.historyRequest || "idle", history.historyStatus);
@@ -126,20 +155,20 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   }
 
   mount.addEventListener("click", click, true);
-  runtime.document?.addEventListener("visibilitychange", pauseRead);
-  runtime.addEventListener?.("offline", pauseRead);
+  runtime.document?.addEventListener("visibilitychange", syncPresence);
+  runtime.addEventListener?.("online", syncPresence);
+  runtime.addEventListener?.("offline", syncPresence);
   return {
-    refreshWhenDue() {
-      if (selection && Date.now() >= nextReadAt) void load(selection);
-    },
+    refreshWhenDue,
     destroy() {
       selection = null;
       retireRead();
       unsubscribe();
       stopObservationView();
       mount.removeEventListener("click", click, true);
-      runtime.document?.removeEventListener("visibilitychange", pauseRead);
-      runtime.removeEventListener?.("offline", pauseRead);
+      runtime.document?.removeEventListener("visibilitychange", syncPresence);
+      runtime.removeEventListener?.("online", syncPresence);
+      runtime.removeEventListener?.("offline", syncPresence);
     },
   };
 }

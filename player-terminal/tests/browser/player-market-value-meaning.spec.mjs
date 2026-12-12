@@ -165,10 +165,12 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
   const fact = (label) => market.getByText(label, { exact: true }).locator("..").locator("strong");
   await expect(quote.locator("strong")).toHaveText("ECO 0.0049");
   await expect(quote.locator(".player-terminal-market-change")).toHaveText("+0.00%");
+  await expect(quote.getByText("vs. reference price", { exact: true })).toBeVisible();
+  await expect(market.getByText("Percentage moves use each listing’s reference price.", { exact: true })).toHaveCount(1);
   await expect(market.getByRole("button", { name: /Arc Materials/ }).locator(".player-terminal-asset-quote > strong")).toHaveText("ECO 0.0049");
   await expect(fact("VOLUME")).toHaveText("0");
   await expect(fact("MARKET CAP")).toHaveText("Unavailable");
-  await expect(fact("OPEN")).toHaveText("ECO 0.0047");
+  await expect(fact("LISTING OPEN")).toHaveText("ECO 0.0047");
   await expect(market.locator("[data-player-market-estimated-total]")).toHaveText("ECO 0.0049");
   await expect(market).toContainText("History unavailable");
   await fact("MARKET CAP").scrollIntoViewIfNeeded();
@@ -176,7 +178,7 @@ test("installed Market keeps a flat move, zero volume, and an unavailable capita
 
   await market.getByRole("button", { name: /Grove Exchanges/ }).click();
   await expect(quote.locator("strong")).toHaveText("ELD 1.2345");
-  await expect(fact("DAY HIGH")).toHaveText("ELD 1.2501");
+  await expect(fact("LISTING HIGH")).toHaveText("ELD 1.2501");
   await expect(fact("MARKET CAP")).toHaveText("ELD 9,876,543,210.1234");
   await fact("MARKET CAP").scrollIntoViewIfNeeded();
   expect(await fact("MARKET CAP").evaluate((value) => {
@@ -746,11 +748,18 @@ test("installed Market retires a late selected-asset history and refreshes only 
   await expect.poll(() => requests.slice(beforeLeaving)).toEqual([read(grovePath)]);
   const [aborted] = await Promise.all([
     page.waitForEvent("requestfailed", (request) => new URL(request.url()).pathname.endsWith(grovePath)),
+    page.waitForResponse((response) => response.ok() && new URL(response.url()).pathname.endsWith("/players/me/game/dashboard")),
     page.evaluate(() => window.Econovaria.playerTerminal.navigate("dashboard")),
   ]);
   expect(aborted.failure()?.errorText).toMatch(/^(?:net::ERR_ABORTED|cancelled)$/iu);
   await expect(page).toHaveURL(/#dashboard$/);
   await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
+  // Finish the new route's own reads before recording which shell the retired reply must leave intact.
+  await expect.poll(() => page.evaluate(() => {
+    const terminal = window.Econovaria.playerTerminal;
+    return !terminal.getState().routeLoading.dashboard
+      && ["dashboard", "countries"].every((resource) => !terminal.freshness.isPending(resource));
+  })).toBe(true);
   const dashboardState = (capture) => page.evaluate(async (capture) => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const { route, status, data } = window.Econovaria.playerTerminal.getState();
@@ -959,11 +968,11 @@ test("installed Dashboard and Market display full-range decimal readings from th
   const quote = market.locator(".player-terminal-selected-price > strong");
   const fact = (label) => market.getByText(label, { exact: true }).locator("..").locator("strong");
   await expect(quote).toHaveText("ECO 99,999,999,999,999.9999");
-  await expect(fact("PREVIOUS CLOSE")).toHaveText("ECO 99,999,999,999,999.9998");
-  await expect(fact("OPEN")).toHaveText("ECO 99,999,999,999,999.9997");
-  await expect(fact("DAY LOW")).toHaveText("ECO 99,999,999,999,999.9996");
+  await expect(fact("REFERENCE PRICE")).toHaveText("ECO 99,999,999,999,999.9998");
+  await expect(fact("LISTING OPEN")).toHaveText("ECO 99,999,999,999,999.9997");
+  await expect(fact("LISTING LOW")).toHaveText("ECO 99,999,999,999,999.9996");
   await expect(fact("MARKET CAP")).toHaveText("ECO 9,999,999,999,999,999.9999");
-  for (const amount of [quote, fact("PREVIOUS CLOSE"), fact("OPEN"), fact("DAY HIGH"), fact("DAY LOW"), fact("MARKET CAP")]) {
+  for (const amount of [quote, fact("REFERENCE PRICE"), fact("LISTING OPEN"), fact("LISTING HIGH"), fact("LISTING LOW"), fact("MARKET CAP")]) {
     const overflow = await amount.evaluate((value) => {
       const card = value.parentElement.getBoundingClientRect();
       const panel = value.closest(".player-terminal-chart-panel").getBoundingClientRect();
@@ -981,7 +990,8 @@ test("installed Dashboard and Market display full-range decimal readings from th
   await market.getByRole("button", { name: /Grove Exchanges/ }).click();
   await expect(quote).toHaveText("ELD 99,999,999,999,999.9998");
   await expect(fact("MARKET CAP")).toHaveText("ELD 0");
-  await expect(fact("OPEN")).toHaveText("Unavailable");
+  await expect(fact("LISTING OPEN")).toHaveText("Unavailable");
+  await expect(market.getByText("REFERENCE PRICE", { exact: true })).toHaveCount(0);
   await expect(market.locator('[data-player-form="market-buy"] input[name="expectedPrice"]')).toHaveValue(String(rounded));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(requests.some(({ path }) => path === "/players/me/game/dashboard")).toBe(true);
