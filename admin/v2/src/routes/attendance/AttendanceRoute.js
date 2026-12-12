@@ -291,9 +291,9 @@ function lockPanel({ model, onSetLocked }) {
   return root;
 }
 
-function resolvedContent({ model, scanner, onScan, onCheckScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
+function resolvedContent({ model, scanner, onScan, onCheckScan, onReviewAbandon, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
   const lock = lockPanel({ model, onSetLocked });
-  const scannerView = scannerPanel({ model, scanner, onScan, onCheckScan });
+  const scannerView = scannerPanel({ model, scanner, onScan, onCheckScan, onReviewAbandon });
   const root = createElement("div", {
     className: "admin-attendance-route__resolved",
     children: [scannerView.element, summary(model), lock],
@@ -309,7 +309,10 @@ function resolvedContent({ model, scanner, onScan, onCheckScan, onCorrect, onSav
       playerActions({ model, onCorrect, onSaveNote, onAdjustReward }),
     );
   }
-  return { element: root, setScanner: scannerView.setScanner, destroy: () => lock._destroy?.() };
+  return { element: root, setScanner: scannerView.setScanner, destroy() {
+    scannerView.destroy();
+    lock._destroy?.();
+  } };
 }
 
 export function AttendanceRoute({
@@ -318,6 +321,7 @@ export function AttendanceRoute({
   onRefresh = async () => {},
   onScan = async () => ({ ok: false }),
   onCheckScan = async () => ({ ok: false }),
+  onReviewAbandon = () => null,
   onCorrect = async () => ({ ok: false }),
   onSaveNote = async () => ({ ok: false }),
   onAdjustReward = async () => ({ ok: false }),
@@ -350,7 +354,7 @@ export function AttendanceRoute({
       retry: state.error?.retryable ? { label: "Retry Attendance", onClick: onRefresh } : null,
     }));
   } else if (state.data) {
-    resolved = resolvedContent({ model: state.data, scanner, onScan, onCheckScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
+    resolved = resolvedContent({ model: state.data, scanner, onScan, onCheckScan, onReviewAbandon, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful attendance roster. Refresh before making a correction.",
@@ -372,7 +376,7 @@ export function AttendanceRoute({
   let recoveryView = null;
   function updateRecovery(next) {
     if (!recoveryView && next?.showWithoutRoster === true) {
-      recoveryView = scannerPanel({ scanner: next, onScan, onCheckScan });
+      recoveryView = scannerPanel({ scanner: next, onScan, onCheckScan, onReviewAbandon });
       route.append(recoveryView.element);
     } else if (recoveryView) {
       recoveryView.element.hidden = next.showWithoutRoster !== true;
@@ -404,6 +408,7 @@ export function AttendanceRoute({
       if (destroyed) return;
       destroyed = true;
       resolved?.destroy();
+      recoveryView?.destroy();
     },
   };
 }

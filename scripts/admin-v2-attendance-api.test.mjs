@@ -388,7 +388,7 @@ async function mountScanner(t, sendScan, { isScanActorCurrent, scanJournal } = {
   };
   const input = () => node((item) => item.id === "adminAttendanceScannerInput");
   return {
-    posts, paint, input, destroy: controller.destroy,
+    posts, paint, input, destroy: controller.destroy, deactivate: controller.deactivate,
     status: () => node((item) => item.attrs.id === "adminAttendanceScannerStatus"),
     submit(value) {
       input().value = value;
@@ -396,6 +396,10 @@ async function mountScanner(t, sendScan, { isScanActorCurrent, scanJournal } = {
     },
     checkOriginal() {
       return node((item) => item.dataset.action === "check-original-scan").dispatch("click");
+    },
+    reviewEnd() {
+      const request = node((item) => item.dataset.action === "end-unresolved-scan").dispatch("click");
+      return { request, dialog: h.confirmations.at(-1) };
     },
     fireTimer(milliseconds) {
       const entry = [...timers].find(([, { delay }]) => delay === milliseconds);
@@ -636,7 +640,7 @@ test("Attendance checks a stored reference on the original protected route witho
   assert.equal(calls.length, 0);
   const lookup = { gameId: GAME_ID, receiptRef: SCAN_REFERENCE };
   await assert.rejects(api.readScanReceipt(lookup), (error) => error.receiptUnconfirmed === true);
-  assert.deepEqual(await api.readScanReceipt(lookup), scanReceipt);
+  assert.deepEqual(await api.readScanReceipt(lookup), { receipt: scanReceipt });
   for (const { url, init } of calls) {
     assert.equal(url, `/api/admin/games/${GAME_ID}/attendance/scan`);
     assert.equal(init.method, "POST");
@@ -700,4 +704,125 @@ test("Attendance releases a new marker only for a proven paused-class rejection 
   assert.equal(restored.status().dataset.scannerStatus, "unconfirmed");
   assert.equal(restored.input().disabled, true);
   assert.deepEqual(settled, [SCAN_REFERENCE]);
+});
+
+
+test("Attendance sends the reviewed end request without credentials and rejects ambiguous success", async () => {
+  const calls = [];
+  const outcomes = [
+    { ok: true, abandoned: false },
+    { ok: true, abandoned: true, receipt: {} },
+    { ok: true, abandoned: true },
+  ];
+  const api = createAttendanceApi({ fetchImpl: async (url, init) => {
+    calls.push({ url, init });
+    return jsonResponse({ data: outcomes.shift() });
+  } });
+  const scope = { gameId: GAME_ID, receiptRef: SCAN_REFERENCE };
+  await assert.rejects(api.abandonScan({ ...scope, receiptRef: "bad-ref" }));
+  assert.equal(calls.length, 0);
+  await assert.rejects(api.abandonScan(scope));
+  await assert.rejects(api.abandonScan(scope));
+  assert.deepEqual(await api.abandonScan(scope), { abandoned: true });
+  for (const { url, init } of calls) {
+    assert.equal(url, `/api/admin/games/${GAME_ID}/attendance/scan`);
+    assert.equal(init.method, "POST");
+    assert.equal(init.credentials, "include");
+    assert.equal(init.headers.get("Idempotency-Key"), SCAN_REFERENCE);
+    assert.deepEqual(JSON.parse(init.body), { abandonScanReceiptRef: SCAN_REFERENCE });
+  }
+});
+
+test("Attendance keeps a lost end acknowledgement locked until the same stored fence is confirmed", async (t) => {
+  const held = Promise.withResolvers();
+  const retirements = [];
+  const h = await mountScanner(t, (init) => Object.hasOwn(JSON.parse(init.body), "abandonScanReceiptRef")
+    ? held.promise : jsonResponse({ data: { ok: true, abandoned: true } }), {
+    scanJournal: {
+      async restore() { return { state: "available", reference: SCAN_REFERENCE }; },
+      retire(reference) { retirements.push(reference); return true; },
+    },
+  });
+  const cancelled = h.reviewEnd();
+  assert.equal(cancelled.dialog.options.tone, "danger");
+  assert.equal(cancelled.dialog.options.cancelLabel, "Keep checking");
+  cancelled.dialog.settle(false);
+  await cancelled.request;
+  assert.equal(h.posts.length, 0);
+
+  const request = h.reviewEnd();
+  request.dialog.settle(true);
+  await Promise.resolve();
+  assert.equal(await h.status().dataset.scannerStatus, "submitting");
+  assert.equal(h.input().disabled, true);
+  await h.checkOriginal();
+  assert.equal(h.posts.length, 1, "An in-flight end and a receipt check cannot run together");
+  held.resolve(jsonResponse({ error: { code: "attendance_scan_abandon_unavailable" } }, { status: 503 }));
+  await request.request;
+  assert.equal(h.status().dataset.scannerStatus, "unconfirmed");
+  assert.equal(h.input().disabled, true);
+  assert.deepEqual(retirements, []);
+
+  await h.checkOriginal();
+  assert.deepEqual(h.status().children.map(({ textContent }) => textContent), [
+    "Scan ended.", "The original scan can no longer record attendance or add a reward.",
+  ]);
+  assert.deepEqual(retirements, [SCAN_REFERENCE]);
+  assert.deepEqual(h.posts.map(({ init }) => JSON.parse(init.body)), [
+    { abandonScanReceiptRef: SCAN_REFERENCE }, { scanReceiptRef: SCAN_REFERENCE },
+  ]);
+  h.rearm();
+  assert.equal(h.input().disabled, false);
+});
+
+test("Attendance retires an open end review on route leave before any request", async (t) => {
+  const h = await mountScanner(t, () => {
+    throw new Error("A retired confirmation cannot issue the request");
+  }, {
+    scanJournal: {
+      async restore() { return { state: "available", reference: SCAN_REFERENCE }; },
+      retire() { throw new Error("The pending reference must be preserved"); },
+    },
+  });
+  const review = h.reviewEnd();
+  h.deactivate();
+  review.dialog.settle(true);
+  await review.request;
+  assert.equal(review.dialog.destroyed, 1);
+  assert.equal(h.posts.length, 0);
+});
+
+test("Attendance keeps the scoped journal if the Staff account changes while the end request settles", async (t) => {
+  const originalReply = Promise.withResolvers();
+  let canScan = true;
+  const h = await mountScanner(t, () => originalReply.promise, {
+    isScanActorCurrent: () => canScan,
+    scanJournal: {
+      async restore() { return { state: "available", reference: SCAN_REFERENCE }; },
+      retire() { throw new Error("The retired account cannot release the marker"); },
+    },
+  });
+  const review = h.reviewEnd();
+  review.dialog.settle(true);
+  await Promise.resolve();
+  assert.equal(h.posts.length, 1);
+  canScan = false;
+  originalReply.resolve(jsonResponse({ data: { ok: true, abandoned: true } }));
+  await review.request;
+  assert.equal(h.status().dataset.scannerStatus, "submitting");
+  assert.equal(h.input().disabled, true);
+});
+
+test("Attendance recognizes the precise fenced outcome on a late durable original request", async (t) => {
+  const retired = [];
+  const h = await mountScanner(t,
+    () => jsonResponse({ error: { code: "attendance_scan_abandoned" } }, { status: 409 }),
+    { scanJournal: {
+      async restore() { return { state: "available", reference: null }; },
+      reserve() { return { state: "available", reference: SCAN_REFERENCE, reserved: true }; },
+      retire(reference) { retired.push(reference); return true; },
+    } });
+  await h.submit("SYNTHETIC-LATE-CARD");
+  assert.equal(h.status().dataset.scannerStatus, "abandoned");
+  assert.deepEqual(retired, [SCAN_REFERENCE]);
 });

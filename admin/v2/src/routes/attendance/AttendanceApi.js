@@ -128,11 +128,13 @@ async function requestAdminJson(fetchImpl, path, {
       const rejection = scan && typeof typedCode === "string"
         && SCAN_REJECTIONS[`${response.status}:${typedCode.trim().toLowerCase()}`];
       const receiptUnconfirmed = scan && response.status === 409 && typedCode === "attendance_scan_receipt_unconfirmed";
-      if (rejection || receiptUnconfirmed) {
+      const scanAbandoned = scan && response.status === 409 && typedCode === "attendance_scan_abandoned";
+      if (rejection || receiptUnconfirmed || scanAbandoned) {
         throw Object.freeze({
           ...normalizeAdminError(error, { requestId: requestIdFrom(response, payload) }),
           scanRejection: rejection,
           receiptUnconfirmed,
+          scanAbandoned,
         });
       }
       error.requestId = requestIdFrom(response, payload);
@@ -226,19 +228,31 @@ export function createAttendanceApi({
     ).then(payloadData);
   }
 
-  async function readScanReceipt({ gameId, receiptRef, signal } = {}) {
+  async function resolveScanReceipt({ gameId, receiptRef, signal } = {}, field) {
     if (typeof receiptRef !== "string" || !ATTENDANCE_SCAN_REFERENCE.test(receiptRef)) {
       throw safeFailure({ status: 400, code: "INVALID_REQUEST" });
     }
     const payload = payloadData(await requestAdminJson(
       fetchImpl,
       `${attendanceBase(gameId)}/scan`,
-      mutationOptions("POST", { scanReceiptRef: receiptRef }, receiptRef, { signal, timeoutMs, scan: true }),
+      mutationOptions("POST", { [field]: receiptRef }, receiptRef, { signal, timeoutMs, scan: true }),
     ));
-    if (payload?.ok !== true || !payload.receipt || typeof payload.receipt !== "object" || Array.isArray(payload.receipt)) {
-      throw safeFailure({ status: 502, code: "INVALID_RESPONSE" });
+    if (payload?.ok === true) {
+      if (payload.abandoned === true && !Object.hasOwn(payload, "receipt")) return { abandoned: true };
+      if (!Object.hasOwn(payload, "abandoned") && payload.receipt
+        && typeof payload.receipt === "object" && !Array.isArray(payload.receipt)) {
+        return { receipt: payload.receipt };
+      }
     }
-    return payload.receipt;
+    throw safeFailure({ status: 502, code: "INVALID_RESPONSE" });
+  }
+
+  function readScanReceipt(input) {
+    return resolveScanReceipt(input, "scanReceiptRef");
+  }
+
+  function abandonScan(input) {
+    return resolveScanReceipt(input, "abandonScanReceiptRef");
   }
 
   function correctAttendance({ gameId, playerId, attendanceDate, status, note, idempotencyKey: key, signal } = {}) {
@@ -293,6 +307,7 @@ export function createAttendanceApi({
     cancelAttendanceRequest,
     scanAttendance,
     readScanReceipt,
+    abandonScan,
     correctAttendance,
     saveAttendanceNote,
     adjustAttendanceReward,

@@ -110,6 +110,7 @@ async function verifyScanRecovery(browser, fixture) {
       assert.match(await status.innerText(), /Original scanner day 2026-11-09 · America\/Los_Angeles/);
       assert.equal(await status.evaluate((element) => element === document.activeElement), true);
       assert.equal(await input.isDisabled(), true);
+      assert.equal(await page.getByRole("button", { name: "End unresolved scan", exact: true }).count(), 0);
       await page.keyboard.type("ANOTHER-HARDWARE-CARD");
       await page.keyboard.press("Enter");
       assert.equal(scanRequests.length, 1, "An unattended scanner wedge cannot activate recovery or send another card");
@@ -340,6 +341,156 @@ async function verifyScannerReloadRecovery(browser, fixture) {
         receiptChecks, markerOnlyStorage: true, focusedInput: true });
     } finally {
       held.resolve();
+      await run.context.close();
+    }
+  }
+  return results;
+}
+
+async function verifyScannerAbandon(browser, fixture, {
+  viewports = [{ width: 320, height: 568 }, { width: 1024, height: 540 }],
+  applyZoom,
+} = {}) {
+  const results = [];
+  const tab = browser.browserType().name() === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const abandoned = { data: { ok: true, abandoned: true } };
+  const originalReceipt = { data: { ok: true, receipt: {
+    player: { displayName: longPlayer.displayName },
+    attendance: { attendanceDate: "2026-11-09", status: "present", wasCreated: true,
+      timezone: deviceTimeZone, clockedInAt: firstCheckIn },
+    reward: { amount: 12.34, currencyCode: "ECO" },
+  } } };
+  for (const viewport of viewports) {
+    const originalWon = viewport.width === 1024;
+    const originalStarted = Promise.withResolvers();
+    const releaseOriginal = Promise.withResolvers();
+    const run = await openAttendance(browser, fixture, viewport, {
+      configurePage: (page) => page.clock.setFixedTime(new Date(firstCheckIn)),
+      async serveScan(route, sequence) {
+        const body = route.request().postDataJSON();
+        const key = route.request().headers()["idempotency-key"];
+        if (sequence === 1) {
+          assert.deepEqual(body, { playerId: "SYNTHETIC-ABANDON-CARD", deviceTimezone: deviceTimeZone,
+            expectedAttendanceDate: "2026-11-09" });
+          originalStarted.resolve();
+          if (!originalWon) await releaseOriginal.promise;
+          try { await route.abort(); } catch (error) {
+            if (!/abort|cancel|interception|closed/i.test(error.message)) throw error;
+          }
+          return;
+        }
+        if (sequence === 2) {
+          assert.deepEqual(body, { abandonScanReceiptRef: key });
+          return originalWon ? route.fulfill({ json: originalReceipt }) : route.abort();
+        }
+        assert.equal(originalWon, false);
+        assert.deepEqual(body, { scanReceiptRef: key });
+        return route.fulfill({ json: abandoned });
+      },
+    });
+    try {
+      const { page, scanRequests, errors } = run;
+      const input = page.getByRole("textbox", { name: "RFID / scanner input" });
+      const status = page.locator("#adminAttendanceScannerStatus");
+      const check = page.getByRole("button", { name: "Check original scan", exact: true });
+      const end = page.getByRole("button", { name: "End unresolved scan", exact: true });
+      const confirm = page.getByRole("alertdialog", { name: "End the original scan?", exact: true });
+      const keep = confirm.getByRole("button", { name: "Keep checking", exact: true });
+      const endConfirmed = confirm.getByRole("button", { name: "End scan", exact: true });
+      const journal = () => page.evaluate(() => Object.entries(sessionStorage).filter(([key]) =>
+        key.startsWith("econovaria.admin.attendance.recovery.")));
+      const visiblyFocused = async (control) => {
+        assert.equal(await control.evaluate((node) => node === document.activeElement && node.matches(":focus-visible")), true);
+        assert.equal(await reachable(control), true);
+      };
+      async function openReview() {
+        await end.press("Enter");
+        await confirm.waitFor();
+        await visiblyFocused(keep);
+        assert.match(await confirm.innerText(), /If it already recorded attendance, you’ll see the saved result/);
+      }
+
+      await input.fill("SYNTHETIC-ABANDON-CARD");
+      await input.press("Enter");
+      await originalStarted.promise;
+      if (!originalWon) {
+        await status.getByText("Checking attendance…", { exact: true }).waitFor();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        releaseOriginal.resolve();
+      }
+      await status.getByText("Scan outcome unconfirmed.", { exact: true }).waitFor();
+      const zoom = await applyZoom?.(page, run.context);
+      const [[, marker]] = await journal();
+      assert.match(marker, /^asr_[a-f0-9]{32}$/u);
+      assert.equal(scanRequests.length, 1);
+      await page.keyboard.press(tab);
+      await visiblyFocused(check);
+      await page.keyboard.press(tab);
+      await visiblyFocused(end);
+      const captureName = zoom ? "native-200" : String(viewport.width);
+
+      await openReview();
+      await snapshot(page, `attendance-abandon-review-${captureName}.png`);
+      await page.keyboard.press("Enter");
+      await confirm.waitFor({ state: "hidden" });
+      await visiblyFocused(end);
+      assert.equal(scanRequests.length, 1, "The safe default makes no request");
+
+      await openReview();
+      await page.keyboard.press("Escape");
+      await confirm.waitFor({ state: "hidden" });
+      await visiblyFocused(end);
+      assert.equal(scanRequests.length, 1, "Escape makes no request");
+
+      if (originalWon) {
+        await openReview();
+        await page.evaluate(() => { window.location.hash = "overview"; });
+        await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+        await confirm.waitFor({ state: "hidden" });
+        assert.equal(scanRequests.length, 1, "Leaving Attendance retires the open review");
+        await page.evaluate(() => { window.location.hash = "attendance"; });
+        await status.getByText("Scan outcome unconfirmed.", { exact: true }).waitFor();
+      }
+
+      await openReview();
+      await page.keyboard.press(tab);
+      await visiblyFocused(endConfirmed);
+      await page.keyboard.press("Enter");
+      await confirm.waitFor({ state: "hidden" });
+
+      if (originalWon) {
+        await status.getByText(/Reward 12.34 ECO/).waitFor();
+        assert.match(await status.innerText(), /checked in/);
+        assert.equal(await status.getByText("Scan ended.", { exact: true }).count(), 0);
+      } else {
+        await status.getByText("Could not confirm that the scan ended. Check the original scan before scanning again.", { exact: true }).waitFor();
+        assert.equal(await input.isDisabled(), true);
+        assert.equal((await journal())[0][1], marker);
+        await snapshot(page, `attendance-abandon-reply-lost-${captureName}.png`);
+        if (!zoom) {
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await status.getByText("Scan outcome unconfirmed.", { exact: true }).waitFor();
+          assert.equal(await input.isDisabled(), true);
+        }
+        await check.press("Enter");
+        await status.getByText("Scan ended.", { exact: true }).waitFor();
+        assert.doesNotMatch(await status.innerText(), /Reward [0-9]/);
+      }
+      await page.waitForFunction(() => {
+        const field = document.querySelector("#adminAttendanceScannerInput");
+        return field && !field.disabled && field === document.activeElement;
+      });
+      assert.equal(await reachable(input), true);
+      assert.deepEqual(await journal(), []);
+      assert.deepEqual(errors, []);
+      assert.equal(scanRequests.length, originalWon ? 2 : 3);
+      assert.ok(scanRequests.every((request) => request.headers()["idempotency-key"] === marker));
+      assert.ok(scanRequests.every((request) => request.headers()["x-econovaria-game-id"] === ADMIN_V2_FIXTURE_GAME_ID));
+      await snapshot(page, `attendance-abandon-settled-${captureName}.png`);
+      results.push({ viewport, zoom, originalWon, reloadedDuringOriginal: !originalWon, closedWithoutWriting: true, preservedOnMissingReply: !originalWon,
+        originalScanWrites: 1, endRequests: 1, checks: originalWon ? 0 : 1, scopedInputFocus: true });
+    } finally {
+      releaseOriginal.resolve();
       await run.context.close();
     }
   }
@@ -814,16 +965,18 @@ try {
   }
   const scanRecovery = await verifyScanRecovery(browser, fixture);
   const reloadRecovery = await verifyScannerReloadRecovery(browser, fixture);
+  const abandonRecovery = await verifyScannerAbandon(browser, fixture);
   const scannerReset = await verifyScannerResetDuringCorrection(browser, fixture);
   const rosterReturn = await verifyAttendanceRosterReturn(browser, fixture);
   const classSwitch = [];
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     classSwitch.push(await verifyAttendanceClassSwitch(browser, fixture, viewport));
   }
-  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch, scanRecovery, reloadRecovery, scannerReset }, null, 2));
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch, scanRecovery, reloadRecovery, abandonRecovery, scannerReset }, null, 2));
   console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
   console.log("Mounted Attendance: deliberate exact scan recovery at 320x568 and 1024x540 PASS");
   console.log("Mounted Attendance: exact receipt after reload, with class and Staff scope PASS");
+  console.log("Mounted Attendance: reviewed end, lost response and originally posted receipt PASS");
   console.log("Mounted Attendance: scanner reset retains correction draft and focus at both compact sizes PASS");
   console.log("Mounted Attendance: interrupted roster read through Overview and return PASS");
   console.log("Mounted Attendance: selected-class read retirement at 320x568 and 1024x540 PASS");

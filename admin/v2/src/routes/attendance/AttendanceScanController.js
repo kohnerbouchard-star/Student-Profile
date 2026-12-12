@@ -25,7 +25,7 @@ export function createAttendanceScanController({
   let state = journal ? scannerState({ accepting: false, message: "Preparing scanner…" }) : scannerState();
   let pending = null;
   let version = 0;
-  let waitingForRoster = false;
+  let waitingForRoster = 0;
 
   function paint(next) {
     state = scannerState({ storageNote: journalState === "unavailable" ? SESSION_ONLY_NOTICE : "", ...next });
@@ -43,14 +43,14 @@ export function createAttendanceScanController({
     }, resetDelay);
   }
 
-  function showUnconfirmed(error, checking) {
+  function showUnconfirmed(error, action) {
+    let detail = "The original scan may already have been recorded.";
+    if (error?.receiptUnconfirmed) detail = "No receipt has been confirmed for the original scan yet.";
+    else if (action === "abandon") detail = "Could not confirm that the scan ended. Check the original scan before scanning again.";
+    else if (action === "check") detail = "The original scan could not be checked. Try again.";
     paint({
-      status: "unconfirmed", accepting: false, canCheck: true, showWithoutRoster: true,
-      message: "Scan outcome unconfirmed.",
-      detail: error?.receiptUnconfirmed
-        ? "No receipt has been confirmed for the original scan yet."
-        : checking ? "The original scan could not be checked. Try again."
-          : "The original scan may already have been recorded.",
+      status: "unconfirmed", accepting: false, canCheck: true, canAbandon: pending?.durable === true,
+      showWithoutRoster: true, message: "Scan outcome unconfirmed.", detail,
       originalDay: pending?.expectedAttendanceDate,
       originalZone: pending?.deviceTimezone,
     });
@@ -85,51 +85,73 @@ export function createAttendanceScanController({
     return true;
   }
 
-  async function send(intent, checking = false) {
+  function finishOriginal(result, recovering, resetDelay) {
+    if (!clearPending()) {
+      paint({
+        ...result, accepting: false, canCheck: true, showWithoutRoster: true,
+        storageNote: "This tab could not clear the saved reference. Check the original scan again before scanning.",
+      });
+      return;
+    }
+    if (recovering && !canStartScan()) {
+      waitingForRoster = resetDelay;
+      paint({ ...result, accepting: false });
+    } else {
+      settle(result, resetDelay);
+    }
+  }
+
+  function finishAbandoned() {
+    finishOriginal({
+      status: "abandoned", showWithoutRoster: true,
+      message: "Scan ended.",
+      detail: "The original scan can no longer record attendance or add a reward.",
+    }, true, ERROR_RESET_MS);
+    return { ok: true, abandoned: true };
+  }
+
+  async function send(intent, action = "scan") {
     version += 1;
-    waitingForRoster = false;
+    waitingForRoster = 0;
+    const recovering = action !== "scan";
     paint({
-      status: "submitting", accepting: false, showWithoutRoster: checking,
-      message: checking ? "Checking the original scan…" : "Checking attendance…",
+      status: "submitting", accepting: false, showWithoutRoster: recovering,
+      message: action === "abandon" ? "Ending the original scan…"
+        : recovering ? "Checking the original scan…" : "Checking attendance…",
     });
     try {
-      const durableCheck = checking && intent.durable;
-      const result = durableCheck
-        ? await api.readScanReceipt({ gameId, receiptRef: intent.idempotencyKey })
-        : await api.scanAttendance(checking ? { ...intent, recoverOnly: true } : intent);
+      const durableCheck = recovering && intent.durable;
+      let result;
+      if (durableCheck) {
+        const scope = { gameId, receiptRef: intent.idempotencyKey };
+        const outcome = action === "abandon" ? await api.abandonScan(scope) : await api.readScanReceipt(scope);
+        if (!canScan()) return { ok: false, ignored: true };
+        if (outcome.abandoned === true) return finishAbandoned();
+        result = outcome.receipt;
+      } else {
+        result = await api.scanAttendance(recovering ? { ...intent, recoverOnly: true } : intent);
+      }
       if (!canScan()) return { ok: false, ignored: true };
       const outcome = safeScanOutcome(result, { ...intent, receiptOnly: durableCheck });
-      const receipt = {
-        status: "success", showWithoutRoster: checking,
+      finishOriginal({
+        status: "success", showWithoutRoster: recovering,
         message: outcome.created ? `${outcome.name} checked in.` : `${outcome.name} was already recorded.`,
         detail: [outcome.status, outcome.recordedAt ? `Recorded ${outcome.recordedAt}` : "",
           outcome.rewardText ? `Reward ${outcome.rewardText}` : ""].filter(Boolean).join(" · "),
-      };
-      if (clearPending()) {
-        if (checking && !canStartScan()) {
-          waitingForRoster = true;
-          paint({ ...receipt, accepting: false });
-        } else {
-          settle(receipt, SUCCESS_RESET_MS);
-        }
-        schedule(refreshRoster, 0);
-      } else {
-        paint({
-          ...receipt, accepting: false, canCheck: true, showWithoutRoster: true,
-          storageNote: "The receipt was confirmed, but this tab could not clear the saved reference. Check it again before scanning.",
-        });
-      }
+      }, recovering, SUCCESS_RESET_MS);
+      schedule(refreshRoster, 0);
       return { ok: true, result: outcome };
     } catch (error) {
       if (!canScan()) return { ok: false, ignored: true };
       const envelope = isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
-      if (!checking && error?.scanRejection) {
+      if (!recovering && intent.durable && error?.scanAbandoned) return finishAbandoned();
+      if (!recovering && error?.scanRejection) {
         const rejected = { status: "rejected", message: error.scanRejection, detail: "Scan not recorded." };
         if (clearPending()) settle(rejected, ERROR_RESET_MS);
         else paint({ ...rejected, accepting: false, storageNote: "This tab could not clear the saved scan reference." });
         return { ok: false, error: envelope };
       }
-      showUnconfirmed(error, checking);
+      showUnconfirmed(error, action);
       return { ok: false, error: envelope, unconfirmed: true };
     }
   }
@@ -163,15 +185,25 @@ export function createAttendanceScanController({
 
   function check() {
     if (!pending || !state.canCheck || !canScan()) return Promise.resolve({ ok: false, ignored: true });
-    return send(pending, true);
+    return send(pending, "check");
+  }
+
+  function reviewAbandon() {
+    if (!pending?.durable || !state.canAbandon || !canScan()) return null;
+    const reviewed = pending;
+    return () => {
+      if (pending !== reviewed || !state.canAbandon || !canScan()) return Promise.resolve({ ok: false, ignored: true });
+      return send(reviewed, "abandon");
+    };
   }
 
   return Object.freeze({
-    prepare, submit, check, getState: () => state,
+    prepare, submit, check, reviewAbandon, getState: () => state,
     onRosterUpdated() {
       if (!waitingForRoster || !canStartScan() || !canScan()) return;
-      waitingForRoster = false;
-      settle(state, SUCCESS_RESET_MS);
+      const resetDelay = waitingForRoster;
+      waitingForRoster = 0;
+      settle(state, resetDelay);
     },
     release() { pending = null; },
   });

@@ -251,6 +251,7 @@ export function createAttendanceController({
       onRefresh: load,
       onScan: scan.submit,
       onCheckScan: scan.check,
+      onReviewAbandon: scan.reviewAbandon,
       onCorrect: correct,
       onSaveNote: saveNote,
       onAdjustReward: adjustReward,
@@ -260,6 +261,8 @@ export function createAttendanceController({
   }
 
   function deactivate() {
+    currentView?.destroy?.();
+    currentView = null;
     if (api.cancelAttendanceRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {

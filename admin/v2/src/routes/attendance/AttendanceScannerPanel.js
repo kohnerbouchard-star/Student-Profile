@@ -1,7 +1,7 @@
-import { AdminActionButton } from "../../components/index.js";
+import { AdminActionButton, AdminConfirmDialog } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
-export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
+export function scannerPanel({ model, scanner, onScan, onCheckScan, onReviewAbandon }) {
   const locked = model?.lock.locked ?? true;
   const input = createElement("input", {
     className: "admin-attendance-route__scanner-input",
@@ -28,6 +28,36 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
     onClick: onCheckScan,
     icon: "refresh",
   });
+  let abandonDialog = null;
+  const abandon = AdminActionButton({
+    label: "End unresolved scan",
+    action: "end-unresolved-scan",
+    quiet: true,
+    async onClick(event) {
+      if (abandonDialog) return;
+      const submitAbandon = onReviewAbandon?.();
+      if (!submitAbandon) return;
+      const review = AdminConfirmDialog({
+        title: "End the original scan?",
+        message: "If the scan is still pending, ending it will prevent it from recording attendance or adding a reward. If it already recorded attendance, you’ll see the saved result.",
+        detail: current.originalDay && current.originalZone
+          ? `Original scanner day ${current.originalDay} · ${current.originalZone}` : "",
+        confirmLabel: "End scan",
+        cancelLabel: "Keep checking",
+        tone: "danger",
+      });
+      abandonDialog = review;
+      const confirmed = await review.open(event.currentTarget);
+      if (abandonDialog !== review) return;
+      abandonDialog = null;
+      review.destroy();
+      if (confirmed) await submitAbandon();
+    },
+  });
+  const recoveryActions = createElement("div", {
+    className: "admin-attendance-route__scanner-actions",
+    children: [recovery.element, abandon.element],
+  });
   const status = createElement("div", {
     className: "admin-attendance-route__scanner-status",
     attrs: { id: "adminAttendanceScannerStatus", role: "status", "aria-live": "polite" },
@@ -41,7 +71,7 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
   });
   const workspace = createElement("div", {
     className: "admin-attendance-route__scanner-workspace",
-    children: [form, status, recovery.element],
+    children: [form, status, recoveryActions],
   });
   let current = null;
   let sending = false;
@@ -76,13 +106,15 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
     const initial = current === null;
     const recovering = next.canCheck === true;
     const receiptHasFocus = next.showWithoutRoster === true && !next.accepting
-      && (initial ? !model : [recovery.button, status].includes(document.activeElement));
+      && (initial ? !model : [recovery.button, abandon.button, status].includes(document.activeElement));
     const focusStatus = receiptHasFocus || (recovering && current?.canCheck !== true);
     const focusInput = next.accepting && !current?.accepting && !locked;
     const moveFocus = (focusStatus || focusInput) && (initial || scannerHasFocus());
     current = next;
     updateControls();
     recovery.element.hidden = !recovering;
+    abandon.element.hidden = next.canAbandon !== true;
+    recoveryActions.hidden = !recovering && next.canAbandon !== true;
     if (recovering || focusStatus) status.setAttribute("tabindex", "-1");
     else status.removeAttribute("tabindex");
     status.dataset.scannerStatus = next.status;
@@ -91,8 +123,8 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
       next.detail ? createElement("span", { text: next.detail }) : null,
       recovering ? createElement("span", {
         text: next.originalDay && next.originalZone
-          ? `Original scanner day ${next.originalDay} · ${next.originalZone}. Check this scan before scanning another card.`
-          : "Check this scan before scanning another card.",
+          ? `Original scanner day ${next.originalDay} · ${next.originalZone}. Resolve this scan before scanning another card.`
+          : "Resolve this scan before scanning another card.",
       }) : null,
       next.storageNote ? createElement("span", { text: next.storageNote }) : null,
     ].filter(Boolean));
@@ -139,5 +171,9 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
       workspace,
     ],
   });
-  return { element, setScanner };
+  return { element, setScanner, destroy() {
+    const review = abandonDialog;
+    abandonDialog = null;
+    review?.destroy();
+  } };
 }
