@@ -19,6 +19,7 @@ import {
   readStaffContractItemRequirements,
   type StaffContractItemRequirement,
 } from "../contracts/adminContractItemRequirements.ts";
+import { readStaffContractItemRewards, type StaffContractItemReward } from "../contracts/adminContractItemRewards.ts";
 import type { CreateGameSessionContractInput } from "../contracts/contractRepositoryContracts.ts";
 import {
   type GameSessionContractRow,
@@ -42,6 +43,15 @@ const ITEM_REQUIREMENT_ERRORS = {
     "contract_item_requirement_unavailable",
     "A listed item is no longer available for this class. Choose an available item or remove it.",
     409,
+  ],
+} as const;
+
+const ITEM_REWARD_ERRORS = {
+  ADMIN_CONTRACT_ITEM_REWARDS_INVALID: [
+    "contract_item_rewards_invalid", "List at most 20 distinct Store items with a positive whole quantity for each.", 400,
+  ],
+  ADMIN_CONTRACT_ITEM_REWARD_UNAVAILABLE: [
+    "contract_item_reward_unavailable", "A reward item is no longer available for this class. Choose an available item or remove it.", 409,
   ],
 } as const;
 
@@ -81,7 +91,7 @@ export async function mutateAdminContract(
   const normalized = normalizeMutation(input, dependencies);
   const mutation = await executeAdminMutationRpc(
     client,
-    "admin_mutate_contract_v1",
+    hasOwn(normalized.contractPayload, "rewardItems") ? "admin_mutate_contract_reward_items_v1" : "admin_mutate_contract_v1",
     {
       p_game_session_id: input.gameSessionId,
       p_staff_user_id: input.staffUserId,
@@ -103,6 +113,10 @@ export async function mutateAdminContract(
         if (hasOwn(ITEM_REQUIREMENT_ERRORS, message)) {
           return contractItemRequirementsError(message as keyof typeof ITEM_REQUIREMENT_ERRORS);
         }
+        if (hasOwn(ITEM_REWARD_ERRORS, message)) {
+          const [code, detail, status] = ITEM_REWARD_ERRORS[message as keyof typeof ITEM_REWARD_ERRORS];
+          return new AdminMutationError(code, detail, status);
+        }
       },
     },
   );
@@ -111,12 +125,15 @@ export async function mutateAdminContract(
   if (!isRecord(row)) throw contractMutationFailed();
   const contract = readContractRecord(row);
   const itemRequirements = readStaffContractItemRequirements(row.manual_item_requirements);
+  const rewardItems = readStaffContractItemRewards(mutation.body.rewardItems);
+  if (hasOwn(normalized.contractPayload, "rewardItems") && !rewardItems) throw contractMutationFailed();
   const metadata = readOperationMetadata(input.operation, mutation.body);
   return {
     status: mutation.status,
     contract: {
       ...toStaffContractDto(contract),
       ...(itemRequirements ? { itemRequirements } : {}),
+      ...(rewardItems ? { rewardItems } : {}),
     },
     replayed: mutation.replayed,
     ...metadata,
@@ -129,6 +146,7 @@ export function normalizeAdminContractCreateInput(
   body: Record<string, unknown>,
 ): CreateGameSessionContractInput & {
   readonly itemRequirements?: readonly StaffContractItemRequirement[];
+  readonly rewardItems?: readonly StaffContractItemReward[];
 } {
   if (hasOwn(body, "createdByStaffId")) {
     throw new AdminMutationError(
@@ -168,13 +186,18 @@ export function normalizeAdminContractCreateInput(
     metadata: body.metadata as CreateGameSessionContractInput["metadata"],
   });
   validateAdminContractTargeting(parsed.visibility, parsed.targetingPayload);
-  if (!hasOwn(body, "itemRequirements")) return parsed;
+  const rewardItems = hasOwn(body, "rewardItems") ? readStaffContractItemRewards(body.rewardItems) : undefined;
+  if (rewardItems === null || (rewardItems && hasOwn(parsed.rewardPayload, "items"))) {
+    throw new AdminMutationError(...ITEM_REWARD_ERRORS.ADMIN_CONTRACT_ITEM_REWARDS_INVALID);
+  }
+  const withRewards = rewardItems ? { ...parsed, rewardItems } : parsed;
+  if (!hasOwn(body, "itemRequirements")) return withRewards;
   const itemRequirements = readStaffContractItemRequirements(body.itemRequirements);
   if (!itemRequirements) throw contractItemRequirementsError("ADMIN_CONTRACT_ITEM_REQUIREMENTS_INVALID");
   if (itemRequirements.length > 0 && parsed.completionMode !== "manual_review") {
     throw contractItemRequirementsError("ADMIN_CONTRACT_ITEM_REQUIREMENTS_MODE");
   }
-  return { ...parsed, itemRequirements };
+  return { ...withRewards, itemRequirements };
 }
 
 export function normalizeAdminContractUpdateInput(

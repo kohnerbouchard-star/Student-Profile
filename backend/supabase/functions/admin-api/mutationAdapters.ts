@@ -89,6 +89,7 @@ export async function normalizeContractCreate(
     targetingPayload,
     requirementsPayload,
     itemRequirements: body.itemRequirements,
+    rewardItems: body.rewardItems,
     rewardPayload,
     completionMode: optionalText(body, ["completionMode"]) || "manual_review",
     publishedAt: scheduledAt || optionalText(body, ["publishedAt"]),

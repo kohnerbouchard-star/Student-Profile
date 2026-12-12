@@ -2,6 +2,7 @@ import { nullableNumber, number, object, text, todayIsoDate } from "./common.ts"
 import type { GameSessionsStaffApplicationContext } from "../../../src/domains/game-sessions/contracts/gameSessionsStaffApplicationContext.ts";
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
 import { readStaffContractItemRequirements } from "../../../src/domains/contracts/contracts/adminContractItemRequirements.ts";
+import { readStaffContractRewardPlans } from "../../../src/domains/contracts/infrastructure/supabaseStaffContractItemOptions.ts";
 import { usesPlayerCountryCashReward } from "../../../src/domains/contracts/contracts/contractHttpContracts.ts";
 import {
   readStockMarketAssetDecimals,
@@ -36,7 +37,9 @@ export async function loadContracts(
     pushByKey(progressByContract, row.contract_id, row);
   }
 
-  return ((contractsResult.data || []) as DbRow[]).map((row) => {
+  const contracts = (contractsResult.data || []) as DbRow[];
+  const rewardPlans = await readStaffContractRewardPlans(service, gameId, contracts.map((row) => object(row.reward_payload).items));
+  return contracts.map((row, index) => {
     const progress = progressByContract.get(String(row.id)) || [];
     const itemRequirements = readStaffContractItemRequirements(row.manual_item_requirements);
     return {
@@ -57,6 +60,7 @@ export async function loadContracts(
       ...(itemRequirements ? { itemRequirements } : {}),
       rewards: row.reward_payload || {},
       rewardPayload: row.reward_payload || {},
+      ...(rewardPlans[index] ? { rewardItems: rewardPlans[index] } : {}),
       ...(usesPlayerCountryCashReward(object(row.reward_payload)) ? { cashRewardCurrencyMode: "player_country" } : {}),
       materials: object(row.metadata).materials || [],
       submissionRequirements: object(row.metadata).submissionRequirements || [],

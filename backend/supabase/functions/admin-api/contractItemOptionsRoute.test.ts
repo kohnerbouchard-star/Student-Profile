@@ -2,6 +2,7 @@ import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { createAdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
 import type { AdminPermission } from "./adminPermissions.ts";
 import { handleGameRead } from "./gameRoutes.ts";
+import { readStaffContractRewardPlans } from "../../../src/domains/contracts/infrastructure/supabaseStaffContractItemOptions.ts";
 
 const CLASS = "00000000-0000-4000-8000-000000000101";
 const OTHER_CLASS = "00000000-0000-4000-8000-000000000102";
@@ -94,4 +95,69 @@ Deno.test("Contract catalog failure stays distinct from a successful empty resul
   const failed = (await route(catalogFixture(null, { message: "private diagnostic" })))!;
   assertEquals(failed.status, 503);
   assertEquals(await failed.json(), { code: "contract_item_options_unavailable", retryable: true });
+});
+
+function rewardOption({ key = "class-sensor", status = "active", visibility = "visible", countryScope = CLASS, canonicalScope = CLASS } = {}) {
+  return { item_key: key, game_session_id: countryScope, name: "Class sensor", status, visibility,
+    game_item: { game_session_id: canonicalScope, status: "active" }, private_id: STAFF };
+}
+
+Deno.test("reward options reuse Contract permission with exact class Store identity and pagination", async () => {
+  const service = catalogFixture(Array.from({ length: 13 }, (_, index) => rewardOption({ key: `sensor-${index + 10}` })));
+  const response = (await route(service, "?purpose=reward&q=Class%20sensor&after=sensor-09"))!;
+  const { data } = await response.json();
+  assertEquals(data.purpose, "reward");
+  assertEquals(data.items.length, 12);
+  assertEquals(data.items[0], { itemKey: "sensor-10", catalogKey: "sensor-10", name: "Class sensor", available: true });
+  assertEquals(data.nextAfter, "sensor-21");
+  assertEquals(service.calls[0], ["from", "store_items"]);
+  assertEquals(service.calls.slice(2), [
+    ["eq", "game_session_id", CLASS], ["eq", "visibility", "visible"], ["eq", "game_item.game_session_id", CLASS],
+    ["eq", "status", "active"], ["eq", "game_item.status", "active"], ["gt", "item_key", "sensor-09"],
+    ["ilike", "name", "%Class sensor%"], ["order", "item_key"], ["limit", 13],
+  ]);
+});
+
+Deno.test("exact reward options keep only visible same-class retained labels", async () => {
+  const service = catalogFixture([
+    rewardOption({ key: "retired", status: "disabled" }), rewardOption({ key: "hidden", visibility: "hidden" }),
+    rewardOption({ key: "foreign", countryScope: OTHER_CLASS }), rewardOption({ key: "foreign-item", canonicalScope: OTHER_CLASS }),
+  ]);
+  const response = (await route(service, "?purpose=reward&itemKey=retired&itemKey=hidden&itemKey=foreign&itemKey=foreign-item"))!;
+  assertEquals(await response.json(), {
+    data: { purpose: "reward", items: [{ itemKey: "retired", catalogKey: "retired", name: "Class sensor", available: false }], nextAfter: null },
+  });
+  assertEquals(service.calls.slice(2), [
+    ["eq", "game_session_id", CLASS], ["eq", "visibility", "visible"], ["eq", "game_item.game_session_id", CLASS],
+    ["in", "item_key", ["retired", "hidden", "foreign", "foreign-item"]], ["order", "item_key"], ["limit", 4],
+  ]);
+});
+
+Deno.test("reward choice intent is strict and denied before querying service data", async () => {
+  const service = catalogFixture();
+  assertEquals((await route(service, "?purpose=reward", OTHER_CLASS))?.status, 403);
+  assertEquals((await route(service, "?purpose=reward", CLASS, "game.read"))?.status, 403);
+  for (const query of ["?purpose=invalid", "?purpose=reward&purpose=reward", `?purpose=reward&itemKey=${STAFF}`,
+    `?purpose=reward&after=${STAFF}`, `?purpose=reward&gameId=${OTHER_CLASS}`, "?purpose=reward&itemKey=x&itemKey=x"]) {
+    assertEquals((await route(service, query))?.status, 400);
+  }
+  assertEquals(service.calls, []);
+});
+
+Deno.test("saved reward plans project stable ordered Store keys, with zero inferred items after lookup failure", async () => {
+  const first = "15000400-0000-4000-8000-000000000013";
+  const second = "15000400-0000-4000-8000-000000000014";
+  const outside = "15000400-0000-4000-8000-000000000015";
+  const plans = [[{ storeItemId: second, quantity: 3 }, { storeItemId: first, quantity: 2 }], undefined,
+    [{ storeItemId: outside, quantity: 1 }], [{ itemKey: "unsupported", quantity: 1 }]];
+  const service = catalogFixture([{ ...rewardOption(), id: first },
+    { ...rewardOption({ key: "retired-board", status: "disabled", visibility: "hidden" }), id: second },
+    { ...rewardOption({ key: "foreign-board", canonicalScope: OTHER_CLASS }), id: outside }]);
+  assertEquals(await readStaffContractRewardPlans(service as never, CLASS, plans), [
+    [{ itemKey: "retired-board", quantity: 3 }, { itemKey: "class-sensor", quantity: 2 }], [], undefined, undefined,
+  ]);
+  assertEquals(service.calls.slice(2), [["eq", "game_session_id", CLASS], ["eq", "game_item.game_session_id", CLASS],
+    ["in", "id", [second, first, outside]], ["order", "item_key"], ["limit", 3]]);
+  assertEquals(await readStaffContractRewardPlans(catalogFixture(null, { code: "transient" }) as never, CLASS, plans),
+    [undefined, [], undefined, undefined]);
 });
