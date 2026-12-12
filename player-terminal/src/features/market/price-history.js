@@ -49,6 +49,16 @@ export function marketObservationUtcLabel(iso, { includeZone = true } = {}) {
   return `${iso.replace("T", " ").replace(/(?:\.000)?Z$/, "")}${includeZone ? " UTC" : ""}`;
 }
 
+export function marketObservationKey(record) {
+  return `${record.tickIndex}|${record.createdAt}|${record.resolution || "sample"}`;
+}
+
+export function marketObservationArchiveEnd(record) {
+  if (record.resolution !== "5m") return null;
+  const end = new Date(record.time + MARKET_ARCHIVE_BUCKET_MS);
+  return Number.isFinite(end.getTime()) ? end.toISOString() : null;
+}
+
 function projectedPrices(observations) {
   if (observations.some(({ priceDecimal }) => priceDecimal !== undefined)) {
     const units = observations.map(({ priceDecimal, price }) => bankingBalanceUnits(priceDecimal ?? price));
@@ -62,10 +72,6 @@ export function marketHistoryChart(observations, range = "all") {
   if (!selected.length) return null;
   const ordered = selected.map((point) => ({ ...point, time: Date.parse(point.createdAt) }))
     .sort((left, right) => left.time - right.time || left.tickIndex - right.tickIndex);
-  const records = ordered.map((point, index) => ({
-    ...point,
-    gapBefore: index > 0 && hasHistoryGap(ordered[index - 1], point),
-  }));
   const first = ordered[0];
   const last = ordered.at(-1);
   const timeSpan = last.time - first.time;
@@ -78,6 +84,12 @@ export function marketHistoryChart(observations, range = "all") {
     timeSpan ? 18 + ((point.time - first.time) / timeSpan) * 684 : 360,
     priceSpan ? 242 - (Number(prices[index] - minPrice) / Number(priceSpan)) * 224 : 130,
   ]);
+  const records = ordered.map((point, index) => ({
+    ...point,
+    x: points[index][0],
+    y: points[index][1],
+    gapBefore: index > 0 && hasHistoryGap(ordered[index - 1], point),
+  }));
   const [firstX, firstY] = points[0];
   const segments = [[]];
   for (let index = 0; index < points.length; index++) {

@@ -135,7 +135,7 @@ test("isolated observations stay visible without attributing time gaps to outage
 test("one recorded price renders a dot, acknowledges missing listing currency, and exposes no range control", () => {
   const html = renderRecorded([point(1, 0, 25)], "");
   assert.match(html, /Listing currency not reported/);
-  assert.match(html, /Recorded price: <span data-player-market-chart-latest>25<\/span>/);
+  assert.match(html, /Latest in this range: <span data-player-market-chart-latest>25<\/span>/);
   assert.match(html, /data-player-market-chart-dot cx="360" cy="130" r="4"/);
   assert.match(html, /Last loaded history/);
   assert.doesNotMatch(html, /data-player-local-action="chart-range"/);
@@ -154,7 +154,7 @@ test("adjacent exact extreme history prices plot different coordinates despite e
   assert.equal(chart.line, "M18.00,242.00 L702.00,18.00");
   assert.equal(chart.latestPrice, rounded);
   assert.equal(chart.latestPriceDecimal, high);
-  assert.match(renderRecorded(history), /Recorded price: <span data-player-market-chart-latest>ECO 99,999,999,999,999\.9999<\/span>/);
+  assert.match(renderRecorded(history), /Latest in this range: <span data-player-market-chart-latest>ECO 99,999,999,999,999\.9999<\/span>/);
   assert.match(marketHistoryChart(normalizeMarketObservations(history.map((row) => ({ ...row, priceDecimal: high })))).line, /130\.00 L702\.00,130\.00/);
   for (const unavailable of [null, rounded, "null", "1e14", "99999999999999.99999"]) {
     assert.deepEqual(normalizeMarketObservations([{ ...history[0], priceDecimal: unavailable }]), []);

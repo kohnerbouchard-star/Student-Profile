@@ -52,6 +52,31 @@
   outline-offset: -2px;
 }
 
+.player-terminal-chart-frame [data-player-market-chart-plot] { cursor: crosshair; }
+
+.player-terminal-chart-guide {
+  pointer-events: none;
+  stroke: var(--player-color-text);
+  stroke-width: 1;
+}
+
+.player-terminal-chart-guide path {
+  fill: none;
+  stroke-dasharray: 4 4;
+}
+
+.player-terminal-chart-guide circle { fill: var(--player-color-cyan); }
+
+.player-terminal-chart-guide[hidden], .player-terminal-chart-inspection[hidden] { display: none; }
+
+.player-terminal-chart-inspection {
+  margin: 0;
+  padding: .55rem .75rem;
+  color: var(--player-color-text);
+  border-block-start: 1px solid rgba(0, 212, 255, .15);
+  overflow-wrap: anywhere;
+}
+
 .player-terminal-market-observations {
   min-inline-size: 0;
   border: 1px solid var(--player-color-line-strong);

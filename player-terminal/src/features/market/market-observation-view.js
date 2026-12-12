@@ -1,6 +1,9 @@
 import { escapeHtml } from "../../core/format.js";
 import { marketValueLabel } from "./market-values.js";
-import { MARKET_ARCHIVE_BUCKET_MS, marketObservationUtcLabel } from "./price-history.js";
+import { marketObservationArchiveEnd, marketObservationKey, marketObservationUtcLabel } from "./price-history.js";
+import {
+  marketChartPointerDeparture, marketChartPointerInspection, previewMarketChartObservation, showMarketChartSelection,
+} from "./market-chart-inspection.js";
 
 const DISCLOSURE = "[data-player-market-observations]";
 const PICKER = "#playerMarketObservationPicker";
@@ -12,10 +15,6 @@ function timeLabel(iso) {
   return `<time datetime="${escapeHtml(iso)}">${escapeHtml(marketObservationUtcLabel(iso))}</time>`;
 }
 
-function observationKey(record) {
-  return `${record.tickIndex}|${record.createdAt}|${record.resolution || "sample"}`;
-}
-
 function readablePrice(price) {
   return escapeHtml(price).replaceAll(",", ",<wbr>");
 }
@@ -23,12 +22,11 @@ function readablePrice(price) {
 function observationRows(records, listingCurrency) {
   return records.map((record) => {
     const archive = record.resolution === "5m";
-    const endTime = archive && new Date(record.time + MARKET_ARCHIVE_BUCKET_MS);
-    const intervalEnd = archive && Number.isFinite(endTime.getTime()) ? endTime.toISOString() : null;
+    const intervalEnd = marketObservationArchiveEnd(record);
     const end = intervalEnd ? ` <span>to ${timeLabel(intervalEnd)}</span>` : archive ? " <span>End time unavailable</span>" : "";
     const gap = record.gapBefore ? '<span class="player-terminal-observation-gap">Gap in loaded history before this observation</span>' : "";
     const price = marketValueLabel(record.priceDecimal, record.price, listingCurrency);
-    return `<tr data-player-market-observation="${escapeHtml(observationKey(record))}">
+    return `<tr data-player-market-observation="${escapeHtml(marketObservationKey(record))}">
       <th scope="row">${gap}${timeLabel(record.createdAt)}${end}
         <small>${archive ? "5-minute archive" : "Recorded observation"}</small></th>
       <td>${readablePrice(price)}</td>
@@ -45,7 +43,7 @@ function observationOptions(records) {
     const count = (occurrences.get(createdAt) || 0) + 1;
     occurrences.set(createdAt, count);
     const detail = totals.get(createdAt) > 1 ? ` (${count} of ${totals.get(createdAt)})` : "";
-    return `<option value="${escapeHtml(observationKey(record))}">${escapeHtml(marketObservationUtcLabel(createdAt, { includeZone: false }) + detail)}</option>`;
+    return `<option value="${escapeHtml(marketObservationKey(record))}">${escapeHtml(marketObservationUtcLabel(createdAt, { includeZone: false }) + detail)}</option>`;
   });
   return `<option value="">Choose a time</option>${options.join("")}`;
 }
@@ -84,6 +82,7 @@ function selectObservation(panel, key, { revealRow = false, outOfRange = false }
   status.hidden = !message;
   status.toggleAttribute("data-observation-outside-range", outside);
   if (row && revealRow) panel.querySelector(ROWS).scrollTop = row.offsetTop;
+  showMarketChartSelection(panel.parentElement.querySelector("[data-player-market-chart-history]"), value);
 }
 
 function reconcileRows(body, markup) {
@@ -115,6 +114,22 @@ export function installMarketObservationView({ mount, terminal }) {
   const document = mount.ownerDocument;
   let rendered = null;
   let focused = null;
+
+  function onChartClick(event) {
+    const picked = marketChartPointerInspection(event);
+    const panel = rendered?.panel;
+    if (!picked?.record || panel !== picked.frame.parentElement.querySelector(DISCLOSURE)) return;
+    selectObservation(panel, marketObservationKey(picked.record), { revealRow: panel.open });
+    rendered.scrollTop = panel.querySelector(ROWS).scrollTop;
+  }
+
+  function restoreChartSelection(event) {
+    const frame = marketChartPointerDeparture(event);
+    const panel = rendered?.panel;
+    if (frame && panel === frame.parentElement.querySelector(DISCLOSURE)) {
+      showMarketChartSelection(frame, panel.querySelector(PICKER).value);
+    }
+  }
 
   function onChange(event) {
     if (!event.target.matches?.(PICKER)) return;
@@ -162,6 +177,9 @@ export function installMarketObservationView({ mount, terminal }) {
   }
 
   mount.addEventListener("change", onChange);
+  mount.addEventListener("click", onChartClick);
+  mount.addEventListener("pointermove", previewMarketChartObservation);
+  mount.addEventListener("pointerout", restoreChartSelection);
   mount.addEventListener("scroll", rememberScroll, true);
   document?.addEventListener("focusin", rememberFocus);
   const unsubscribe = terminal.subscribeShellRender?.(restoreView);
@@ -170,6 +188,9 @@ export function installMarketObservationView({ mount, terminal }) {
     unsubscribe?.();
     document?.removeEventListener("focusin", rememberFocus);
     mount.removeEventListener("change", onChange);
+    mount.removeEventListener("click", onChartClick);
+    mount.removeEventListener("pointermove", previewMarketChartObservation);
+    mount.removeEventListener("pointerout", restoreChartSelection);
     mount.removeEventListener("scroll", rememberScroll, true);
   };
 }

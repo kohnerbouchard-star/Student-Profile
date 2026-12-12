@@ -12,6 +12,8 @@ const archived = point(1, 0, "99999999999999.9999", { resolution: "5m" });
 const first = point(2, 10, "0.0000", { resolution: "5m" });
 const records = [archived, first, ...Array.from({ length: 26 }, (_, index) => point(index + 3, index + 15, "8.1251", { milliseconds: 321 }))];
 const chartPrice = (page) => page.locator("[data-player-market-chart-latest]");
+const chartGuide = (page) => page.locator("[data-player-market-chart-guide]");
+const chartInspection = (page) => page.locator("[data-player-market-chart-inspection]");
 const range = (page, key) => page.locator(`[data-player-local-action="chart-range"][data-range="${key}"]`);
 const observationView = (page) => page.locator("[data-player-market-observations]");
 const scopedRows = (page) => observationView(page).locator("tbody tr");
@@ -88,6 +90,8 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(tableRegion).toBeFocused();
   await picker.selectOption(rowKey(archived));
   await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(archived));
+  await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(archived));
+  await expect(chartInspection(page)).toHaveText("2026-12-11 04:00:00 UTC to 2026-12-11 04:05:00 UTC · 5-minute archive · ECO 99,999,999,999,999.9999");
   await expect(observationView(page).getByRole("status")).toContainText("5-minute archive · 2026-12-11 04:00:00 UTC to 2026-12-11 04:05:00 UTC");
   await expectContained(page);
   await picker.scrollIntoViewIfNeeded();
@@ -98,6 +102,7 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(range(page, "recent")).toBeFocused();
   await expect(scopedRows(page)).toHaveCount(24);
   await expect(dataRow(page, archived)).toHaveCount(0);
+  await expect(chartGuide(page)).toBeHidden();
   await expect(observationView(page).getByRole("status")).toHaveText("The selected observation is outside the loaded data for this range.");
   const selected = records.at(-2);
   await picker.selectOption(rowKey(selected));
@@ -113,6 +118,7 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(scopedRows(page)).toHaveCount(24);
   await expect(scopedRows(page).last().locator("time")).toHaveAttribute("datetime", newRecord.createdAt);
   await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(selected));
+  await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(selected));
   expect(await exactRow.evaluate((row) => row.isConnected && row.hasAttribute("data-inspected"))).toBe(true);
   await expect(picker).toBeFocused();
 
@@ -133,6 +139,7 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
   await expect(observationView(page)).toHaveJSProperty("open", true);
   await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(selected));
+  await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(selected));
   await expect(picker).toBeFocused();
   await expect(picker).toBeInViewport({ ratio: 0.95 });
   expect(await tableRegion.evaluate((element) => element.scrollTop)).toBe(scrollTop);
@@ -146,11 +153,56 @@ test("installed Market exposes the exact chart range and keeps the inspected rec
   await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
   await expect(scopedRows(page)).toHaveCount(24);
   await expect(inspected(page)).toHaveCount(0);
+  await expect(chartGuide(page)).toBeHidden();
   await expect(observationView(page).getByRole("status")).toHaveText("The selected observation is outside the loaded data for this range.");
   await expect(picker).toHaveValue("");
   await expect(picker).toBeFocused();
   expect(observed.storyWrites.map(({ action }) => action)).toEqual(["seen", "acknowledged"]);
   expect(observed.paths.filter((_, index) => observed.methods[index] === "POST")).toEqual(Array(2).fill(`/players/me/story-deliveries/${deliveryId}/state`));
+});
+
+test("installed Market chart previews and pins only real observations with mouse or touch", async ({ page, baseURL }, testInfo) => {
+  const observed = await openChronicleFixture(page, baseURL, {
+    routeName: "market", noChronicle: true,
+    market: { assets: [asset], respond: (selected) => ({ json: { ok: true, asset: selected, history: records } }) },
+  });
+  const plot = page.locator("[data-player-market-chart-plot]");
+  const mobile = testInfo.project.name.includes("mobile");
+  await expect(chartPrice(page)).toHaveText("ECO 8.1251");
+  await plot.scrollIntoViewIfNeeded();
+  const bounds = await plot.boundingBox();
+  const atX = (value) => bounds.x + bounds.width * value / 720;
+  const y = bounds.y + bounds.height * 0.6;
+  const firstHistoryX = 18 + (Date.parse(first.createdAt) - start) / (Date.parse(records.at(-1).createdAt) - start) * 684;
+  const tapOrClick = (x) => mobile ? page.touchscreen.tap(atX(x), y) : page.mouse.click(atX(x), y);
+
+  await tapOrClick(18);
+  await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(archived));
+  await expect(chartInspection(page)).toContainText("5-minute archive · ECO 99,999,999,999,999.9999");
+  if (!mobile) {
+    await page.mouse.move(atX(firstHistoryX), y);
+    await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(first));
+    await expect(chartInspection(page)).toContainText("5-minute archive · ECO 0");
+    await page.mouse.move(atX((18 + firstHistoryX) / 2), y);
+    await expect(chartGuide(page)).toBeHidden();
+    await page.mouse.move(atX(18), Math.max(1, bounds.y - 5));
+    await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(archived));
+  }
+  await tapOrClick((18 + firstHistoryX) / 2);
+  await keyboardActivate(observationView(page).locator("summary"));
+  const picker = page.getByRole("combobox", { name: "Inspect an observation" });
+  await expect(picker).toHaveValue(rowKey(archived));
+  await tapOrClick(firstHistoryX);
+  await expect(picker).toHaveValue(rowKey(first));
+  await expect(inspected(page)).toHaveAttribute("data-player-market-observation", rowKey(first));
+  await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(first));
+  await expect(chartInspection(page)).toContainText("5-minute archive · ECO 0");
+  await plot.evaluate(async (element) => {
+    element.parentElement.scrollIntoView({ block: "center", behavior: "instant" });
+    await new Promise(requestAnimationFrame);
+  });
+  await page.screenshot({ path: testInfo.outputPath("market-chart-inspection.png"), scale: "css" });
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
 
 test("installed Market distinguishes missing, confirmed empty, one recorded zero and retained history", async ({ page, baseURL }, testInfo) => {
