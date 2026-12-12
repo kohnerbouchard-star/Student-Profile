@@ -152,6 +152,221 @@ Deno.test("a genuinely distinct write remains available to later routers", async
   assertEquals(result, { handled: false });
 });
 
+const SCAN_RECEIPT_REF = "asr_0123456789abcdef0123456789abcdef";
+const SCAN_RECEIPT = {
+  player: { displayName: "Synthetic Player · 학생" },
+  attendance: {
+    status: "present",
+    attendanceDate: "2026-12-12",
+    timezone: "UTC",
+    clockedInAt: "2026-12-12T13:32:37.540429Z",
+    wasCreated: true,
+  },
+  reward: { amount: 12.34, currencyCode: "ECO" },
+};
+
+function scanReceiptContext(
+  body: Record<string, unknown>,
+  headers: Record<string, string> = { "Idempotency-Key": SCAN_RECEIPT_REF },
+  suffix = "/attendance/scan",
+) {
+  return {
+    request: new Request(`https://example.test/games/${GAME_ID}${suffix}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }),
+    applicationContext: adminContext(),
+    gameSession: { id: GAME_ID, name: "Local Handler Test", status: "active" },
+    suffix,
+  };
+}
+
+Deno.test("Attendance receipt-only POST picks one trusted-scope reader and preserves exact clock", async () => {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const service = {
+    rpc(name: string, args: Record<string, unknown>) {
+      calls.push({ name, args });
+      return Promise.resolve({
+        error: null,
+        data: {
+          ...SCAN_RECEIPT,
+          player: {
+            ...SCAN_RECEIPT.player,
+            playerIdentifier: "removed-synthetic-card",
+          },
+          attendance: {
+            ...SCAN_RECEIPT.attendance,
+            id: "private-attendance-record",
+          },
+          reward: {
+            ...SCAN_RECEIPT.reward,
+            ledgerEntryId: "private-ledger-entry",
+          },
+          context: { requestFingerprint: "private-request-fingerprint" },
+        },
+      });
+    },
+  };
+
+  const response = await handleLocalAdminGameMutation(
+    service as never,
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }),
+  );
+  assertEquals(response, {
+    handled: true,
+    status: 200,
+    body: { ok: true, receipt: SCAN_RECEIPT },
+  });
+  assertEquals(calls, [{
+    name: "admin_read_attendance_scan_receipt_v1",
+    args: {
+      p_game_session_id: GAME_ID,
+      p_staff_user_id: STAFF_ID,
+      p_scan_receipt_ref: SCAN_RECEIPT_REF,
+    },
+  }]);
+});
+
+Deno.test("Attendance receipt marker requires its raw JSON shape and canonical header", async () => {
+  const key = { "Idempotency-Key": SCAN_RECEIPT_REF };
+  const cases = [
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }, {
+      "x-idempotency-key": SCAN_RECEIPT_REF,
+    }),
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }, {}),
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }, {
+      ...key,
+      "x-idempotency-key": "wrong-receipt-key",
+    }),
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }, {
+      "Idempotency-Key": "different-receipt-key",
+    }),
+    scanReceiptContext({
+      scanReceiptRef: SCAN_RECEIPT_REF.replace("asr_", "ASR_"),
+    }, key),
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF + " " }, key),
+    scanReceiptContext({ scanReceiptRef: null }, key),
+    scanReceiptContext({
+      scanReceiptRef: SCAN_RECEIPT_REF,
+      playerId: "synthetic-card",
+    }, key),
+    scanReceiptContext({
+      scanReceiptRef: SCAN_RECEIPT_REF,
+      originalPlayerId: "synthetic-card",
+      recoverOnly: true,
+    }, key),
+    scanReceiptContext(
+      { scanReceiptRef: SCAN_RECEIPT_REF, gameId: GAME_ID },
+      key,
+    ),
+    scanReceiptContext({
+      scanReceiptRef: SCAN_RECEIPT_REF,
+      adminOperation: "scan",
+    }, key),
+    scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }, {
+      ...key,
+      "content-type": "text/plain",
+    }),
+    scanReceiptContext({
+      playerId: "synthetic-card",
+      data: { scanReceiptRef: SCAN_RECEIPT_REF },
+    }, key),
+    scanReceiptContext(
+      { scanReceiptRef: SCAN_RECEIPT_REF },
+      key,
+      "/attendance/scans",
+    ),
+  ];
+  for (const context of cases) {
+    const response = await handleLocalAdminGameMutation({
+      rpc() {
+        throw new Error("Malformed lookup must not read or write any receipt");
+      },
+    } as never, context);
+    assertEquals(response.handled && response.status, 400);
+  }
+});
+
+Deno.test("Attendance receipt-only pending and upstream failure never route to scan writer", async () => {
+  const cases = [
+    {
+      data: null,
+      error: null,
+      status: 409,
+      code: "attendance_scan_receipt_unconfirmed",
+      retryable: false,
+    },
+    {
+      data: null,
+      error: { message: "private-error-detail" },
+      status: 503,
+      code: "attendance_scan_receipt_unavailable",
+      retryable: true,
+    },
+    {
+      data: {
+        ...SCAN_RECEIPT,
+        attendance: { ...SCAN_RECEIPT.attendance, clockedInAt: null },
+      },
+      error: null,
+      status: 503,
+      code: "attendance_scan_receipt_unavailable",
+      retryable: true,
+    },
+    {
+      data: [SCAN_RECEIPT],
+      error: null,
+      status: 503,
+      code: "attendance_scan_receipt_unavailable",
+      retryable: true,
+    },
+  ];
+  for (const { data, error, status, code, retryable } of cases) {
+    const reads: string[] = [];
+    const response = await handleLocalAdminGameMutation({
+      rpc(name: string) {
+        reads.push(name);
+        return Promise.resolve({ data, error });
+      },
+    } as never, scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }));
+    assertEquals(reads, ["admin_read_attendance_scan_receipt_v1"]);
+    assertEquals(response.handled && response.status, status);
+    if (response.handled) {
+      const error = response.body.error as Record<string, unknown>;
+      assertEquals(error.code, code);
+      assertEquals(error.retryable, retryable);
+      assertEquals(
+        JSON.stringify(response.body).includes("private-error-detail"),
+        false,
+      );
+    }
+  }
+});
+
+Deno.test("Attendance receipt-only duplicate preserves an existing excused row without a clock or reward", async () => {
+  const receipt = {
+    ...SCAN_RECEIPT,
+    attendance: {
+      ...SCAN_RECEIPT.attendance,
+      status: "excused",
+      clockedInAt: null,
+      wasCreated: false,
+    },
+    reward: { ...SCAN_RECEIPT.reward, amount: 0 },
+  };
+  const response = await handleLocalAdminGameMutation({
+    rpc() {
+      return Promise.resolve({ data: receipt, error: null });
+    },
+  } as never, scanReceiptContext({ scanReceiptRef: SCAN_RECEIPT_REF }));
+  assertEquals(response, {
+    handled: true,
+    status: 200,
+    body: { ok: true, receipt },
+  });
+});
+
 function adminContext() {
   return createAdminRequestApplicationContext({
     ownedGame: { id: GAME_ID },

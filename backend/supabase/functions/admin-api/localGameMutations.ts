@@ -11,7 +11,11 @@ import { EdgeActivationError } from "../../../src/platform/supabase/edgeResponse
 import { readBalanceNumber } from "../../../src/platform/supabase/edgeParsing.ts";
 import { parseCreatePlayerRequestBody } from "../../../src/domains/players/api/playerRosterRequest.ts";
 import { createPlayerForAuthorizedStaff } from "../../../src/domains/players/application/createPlayerForAuthorizedStaff.ts";
-import { parseStaffAttendanceScanRequestBody } from "../../../src/domains/attendance/api/attendanceHttpHelpers.ts";
+import {
+  parseStaffAttendanceScanRequestBody,
+  readStaffAttendanceScanReceiptReference,
+} from "../../../src/domains/attendance/api/attendanceHttpHelpers.ts";
+import { readAttendanceScanReceiptForAuthorizedStaff } from "../../../src/domains/attendance/infrastructure/supabaseAttendanceScanReceiptRepository.ts";
 import {
   recordAttendanceScanForAuthorizedStaff,
   recordManualAttendanceForAuthorizedStaff,
@@ -70,6 +74,19 @@ export async function handleLocalAdminGameMutation(
     const identity = readAdminMutationIdentity(input.request, rawBody);
     const gameSessionId = input.applicationContext.gameSessionId;
     const staffUserId = input.applicationContext.actor.staffUserId;
+
+    if (input.suffix === "/attendance/scan" || input.suffix === "/attendance/scans") {
+      const scanReceiptRef = readStaffAttendanceScanReceiptReference(input.request, rawBody, input.suffix);
+      if (scanReceiptRef !== null) {
+        const receipt = await readAttendanceScanReceiptForAuthorizedStaff(serviceClient, {
+          gameSessionId,
+          staffUserId,
+          scanReceiptRef,
+        });
+        return handled(200, { ok: true, receipt });
+      }
+    }
+
     const compatibility = await handleCompatibilityOperation(
       serviceClient,
       {

@@ -230,10 +230,41 @@ function firstDefined(
   return undefined;
 }
 
+const SCAN_PAYLOAD_ENVELOPES = ["scan", "player", "data", "payload"] as const;
+
+function hasStaffAttendanceScanReceiptReference(body: Record<string, unknown>): boolean {
+  return Object.hasOwn(body, "scanReceiptRef") || SCAN_PAYLOAD_ENVELOPES.some((key) => {
+    const nested = body[key];
+    return isRecord(nested) && Object.hasOwn(nested, "scanReceiptRef");
+  });
+}
+
+export function readStaffAttendanceScanReceiptReference(
+  request: Request,
+  body: Record<string, unknown>,
+  suffix: string,
+): string | null {
+  if (!hasStaffAttendanceScanReceiptReference(body)) return null;
+
+  const reference = body.scanReceiptRef;
+  if (suffix !== "/attendance/scan" ||
+    Object.keys(body).length !== 1 ||
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
+    typeof reference !== "string" || !/^asr_[0-9a-f]{32}$/u.test(reference) ||
+    request.headers.get("idempotency-key") !== reference) {
+    throw new EdgeActivationError(
+      "invalid_attendance_scan_receipt_ref",
+      "Use only the original receipt reference and its matching Idempotency-Key.",
+      400,
+    );
+  }
+  return reference;
+}
+
 function normalizedPayload(
   value: Record<string, unknown>,
 ): Record<string, unknown> {
-  for (const key of ["scan", "player", "data", "payload"] as const) {
+  for (const key of SCAN_PAYLOAD_ENVELOPES) {
     const nested = value[key];
     if (isRecord(nested)) return { ...value, ...nested };
   }
@@ -278,6 +309,14 @@ export function parseStaffAttendanceScanRequestBody(
     throw new EdgeActivationError(
       "invalid_request_body",
       "Request body must be a JSON object.",
+      400,
+    );
+  }
+
+  if (hasStaffAttendanceScanReceiptReference(value)) {
+    throw new EdgeActivationError(
+      "invalid_attendance_scan_receipt_ref",
+      "A receipt reference cannot be used as a scan credential.",
       400,
     );
   }
