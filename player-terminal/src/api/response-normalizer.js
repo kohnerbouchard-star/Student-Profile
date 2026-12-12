@@ -6,7 +6,7 @@ import { validateStoreResponse } from "./response-store-validator.js";
 import { normalizeBusinessTreasurySnapshot } from "../features/business-treasury/business-treasury-read-model.js";
 import { normalizeChroniclePage } from "../features/chronicle/chronicle-read-model.js";
 const ARRAY_READS = new Set(["countries", "notifications"]);
-const READ_ENDPOINTS = new Set(["session", "dashboard", "countries", "country", "news", "worldRuntime", "market", "portfolio", "business", "businessWorkforce", "businessTreasury", "businessIpos", "businessStockroom", "businessRecipes", "businessEquipment", "store", "marketplace", "contracts", "inventory", "crafting", "banking", "bankingFx", "bankingFxHistory", "bankingFxOrders", "loans", "messages", "progression", "notifications", "notificationsPage", "storyDeliveries"]);
+const READ_ENDPOINTS = new Set(["session", "dashboard", "countries", "country", "news", "worldRuntime", "market", "portfolio", "business", "businessWorkforce", "businessTreasury", "businessIpos", "businessStockroom", "businessRecipes", "businessEquipment", "store", "marketplace", "contracts", "inventory", "crafting", "banking", "bankingFx", "bankingFxHistory", "bankingFxOrders", "loans", "messages", "progression", "notifications", "notificationsPage", "storyDeliveries", "storyDeliveryStatus"]);
 const REQUIRED_ARRAY_FIELDS = Object.freeze({
   dashboard: Object.freeze(["worldEvents", "marketPulse"]),
   news: Object.freeze(["categories", "items"]),
@@ -39,6 +39,7 @@ const REQUIRED_OBJECT_FIELDS = Object.freeze({
   bankingFxOrders: Object.freeze(["pagination"]),
   loans: Object.freeze(["nextPayment"]),
   notificationsPage: Object.freeze(["page", "summary"]),
+  storyDeliveryStatus: Object.freeze(["delivery"]),
   worldRuntime: Object.freeze(["arrival", "travel"]),
 });
 const MAX_DEPTH = 12;

@@ -48,9 +48,13 @@ const exactManifest = validateStudentProfileCapabilityManifest({
   endpoints: [
     { key: "storyDeliveries", operations: [{ method: "GET", pathTemplate: "/players/me/story-deliveries" }] },
     { key: "storyDeliveryState", operations: [{ method: "POST", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }] },
+    { key: "storyDeliveryStatus", operations: [{ method: "GET", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }] },
   ],
 });
 assert.equal(exactManifest.capabilities.actions.storyDeliveryState, true);
+assert.deepEqual(exactManifest.endpoints.find(({ key }) => key === "storyDeliveryStatus")?.operations,
+  [{ method: "GET", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }]);
+assert.equal(Object.hasOwn(exactManifest.capabilities.actions, "storyDeliveryStatus"), false);
 
 const DELIVERY_A = "ndl_00000000000000000000000000000001";
 const DELIVERY_B = "ndl_00000000000000000000000000000002";
@@ -77,6 +81,17 @@ assert.deepEqual(exactStateRequest.payload, { action: "acknowledged" });
 assert.throws(() => resolvePlayerBackendRequest({
   endpointKey: "storyDeliveryState", method: "POST", path: "/story-deliveries/bad/state", params: { deliveryId: "bad" }, payload: { action: "seen" }, session: {},
 }));
+
+const exactStatusRequest = resolvePlayerBackendRequest({
+  endpointKey: "storyDeliveryStatus", method: "GET", path: `/story-deliveries/${DELIVERY_A}/state`,
+  params: { deliveryId: DELIVERY_A }, payload: { action: "acknowledged" }, session: {},
+});
+assert.equal(exactStatusRequest.method, "GET");
+assert.equal(exactStatusRequest.path, `/players/me/story-deliveries/${DELIVERY_A}/state`);
+assert.equal(exactStatusRequest.payload, undefined);
+assert.throws(() => resolvePlayerBackendRequest({
+  endpointKey: "storyDeliveryStatus", method: "GET", path: "/story-deliveries/bad/state", params: { deliveryId: "bad" }, session: {},
+}), /deliveryId is invalid for storyDeliveryStatus/);
 
 const normalized = normalizeStoryDeliveryList({
   items: [{

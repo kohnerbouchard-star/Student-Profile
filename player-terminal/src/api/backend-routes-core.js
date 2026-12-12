@@ -11,11 +11,11 @@ function requiredText(value, fieldName, endpointKey) {
     body: { code: "player_route_context_missing", fieldName, endpointKey },
   });
 }
-function publicStoryDeliveryId(value) {
-  const deliveryId = requiredText(value, "deliveryId", "storyDeliveryState").toLowerCase();
+function publicStoryDeliveryId(value, endpointKey) {
+  const deliveryId = requiredText(value, "deliveryId", endpointKey).toLowerCase();
   if (/^ndl_[0-9a-f]{32}$/.test(deliveryId)) return deliveryId;
-  throw new ApiRequestError("deliveryId is invalid for storyDeliveryState.", {
-    body: { code: "player_story_delivery_id_invalid", endpointKey: "storyDeliveryState" },
+  throw new ApiRequestError(`deliveryId is invalid for ${endpointKey}.`, {
+    body: { code: "player_story_delivery_id_invalid", endpointKey },
   });
 }
 
@@ -439,9 +439,12 @@ const ROUTE_BUILDERS = Object.freeze({
       ...(payload.section === "linked" ? {} : { limit: payload.limit, cursor: payload.cursor }),
     }),
   }),
+  storyDeliveryStatus: ({ params = {} }) => ({
+    method: "GET", path: `/players/me/story-deliveries/${publicStoryDeliveryId(params.deliveryId, "storyDeliveryStatus")}/state`,
+  }),
   storyDeliveryState: ({ params = {}, payload = {} }) => ({
     method: "POST",
-    path: `/players/me/story-deliveries/${encodeURIComponent(publicStoryDeliveryId(params.deliveryId || payload.deliveryId))}/state`,
+    path: `/players/me/story-deliveries/${encodeURIComponent(publicStoryDeliveryId(params.deliveryId || payload.deliveryId, "storyDeliveryState"))}/state`,
     payload: { action: storyDeliveryAction(payload.action) },
   }),
   logout: () => ({ method: "POST", path: "/players/me/session/logout" }),

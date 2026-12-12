@@ -100,6 +100,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   storyDeliveries: Object.freeze(["storyDeliveries"]),
   storyChronicle: Object.freeze(["storyChronicle"]),
   storyDeliveryState: Object.freeze(["storyDeliveryState"]),
+  storyDeliveryStatus: Object.freeze(["storyDeliveryStatus"]),
   crafting: Object.freeze(["crafting", "craftItem"]),
   craftingJobCancel: Object.freeze(["craftCancel"]),
   craftingJobClaim: Object.freeze(["craftClaim"]),

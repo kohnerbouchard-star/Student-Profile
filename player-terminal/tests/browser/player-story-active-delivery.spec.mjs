@@ -30,7 +30,7 @@ const late = delivery("4", "A late response from the old Player", 3);
 const endpoint = (key, pathTemplate, method = "GET") => ({ key, operations: [{ method, pathTemplate }] });
 const dialog = (page) => page.locator('[aria-labelledby="storyCutsceneTitle"]');
 
-async function mountStory(page, baseURL, routeName) {
+async function mountStory(page, baseURL, routeName, { authoritative = false } = {}) {
   const state = { reads: 0, readsFinished: 0, writes: [], bootstraps: 0, list: () => [], deliveries: [first, second, nextLogin, late], progress: {
     contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {},
   } };
@@ -78,7 +78,7 @@ async function mountStory(page, baseURL, routeName) {
       expect(cookies).toContainEqual(expect.objectContaining({ name: cookieName, value: initialCookie, httpOnly: true }));
       state.reads++;
       const items = await state.list();
-      await respond({ ok: true, items }).catch(() => {});
+      await respond({ ok: true, ...(authoritative ? { admission: "active_session" } : {}), items }).catch(() => {});
       state.readsFinished++;
       return;
     }
@@ -237,6 +237,60 @@ test("full Story batches keep previously admitted required briefings behind the 
   await expect(dialog(page).getByRole("heading", { name: later[0].title, exact: true })).toBeVisible();
   await expect(acknowledgement).toBeEnabled();
   expect(storyWrites().at(-1)).toEqual([later[0].deliveryId, "seen"]);
+});
+
+test("a full authorized batch refills promptly and reopens an owed next-login briefing after reload", async ({ page, baseURL }, testInfo) => {
+  const state = await mountStory(page, baseURL, "dashboard", { authoritative: true });
+  const firstBatch = Array.from({ length: 10 }, (_, index) => delivery(index.toString(16), `River briefing ${index}`, index));
+  const previouslyDeferred = delivery("a", "Earlier Northreach briefing · 이전 공지", 10, "modal_on_next_login");
+  const deferredForAnotherLogin = delivery("b", "Newly deferred briefing", 11, "modal_on_next_login");
+  const eligibleForCurrentSession = [...firstBatch, previouslyDeferred];
+  state.deliveries = [...eligibleForCurrentSession, deferredForAnotherLogin];
+  const actions = (record) => state.writes.filter(({ path }) => path.includes(record.deliveryId)).map(({ body }) => body.action);
+  const pending = () => eligibleForCurrentSession.filter((record) => !actions(record).includes("acknowledged"))
+    .slice(0, 10).map((record) => ({ ...record, seenAt: actions(record).includes("seen") ? at : null }));
+  state.list = pending;
+  await page.clock.fastForward(10_100);
+  await expect.poll(() => state.readsFinished).toBe(2);
+  await page.clock.setFixedTime(await page.evaluate(() => Date.now()));
+
+  const heldRefill = Promise.withResolvers();
+  state.list = () => heldRefill.promise;
+  const acknowledge = dialog(page).getByRole("button", { name: "Acknowledge and continue" });
+  try {
+    for (const record of firstBatch) {
+      await expect(dialog(page).getByRole("heading", { name: record.title, exact: true })).toBeVisible();
+      await expect(acknowledge).toBeEnabled();
+      expect(state.reads).toBe(2);
+      await acknowledge.press("Enter");
+    }
+    await expect.poll(() => state.reads).toBe(3);
+    expect(state.readsFinished).toBe(2);
+    expect(firstBatch.map(actions)).toEqual(firstBatch.map(() => ["seen", "acknowledged"]));
+    await expect(dialog(page)).toHaveCount(0);
+  } finally {
+    state.list = pending;
+    heldRefill.resolve(pending());
+  }
+
+  const olderHeading = dialog(page).getByRole("heading", { name: previouslyDeferred.title });
+  await expect(olderHeading).toBeVisible();
+  await expect(acknowledge).toBeEnabled();
+  expect(actions(previouslyDeferred)).toEqual(["seen"]);
+  await page.reload();
+  await expect(olderHeading).toBeVisible();
+  await expect(acknowledge).toBeEnabled();
+  await expect(acknowledge).toBeFocused();
+  expect(actions(previouslyDeferred)).toEqual(["seen"]);
+  expect(actions(deferredForAnotherLogin)).toEqual([]);
+  expect(state.bootstraps).toBe(2);
+  expect(state.readsFinished).toBe(4);
+  await page.screenshot({ path: testInfo.outputPath("owed-next-login-briefing-after-reload.png"), animations: "disabled", scale: "css" });
+  await acknowledge.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(actions(previouslyDeferred)).toEqual(["seen", "acknowledged"]);
+  expect(actions(deferredForAnotherLogin)).toEqual([]);
+  expect(state.reads).toBe(4);
 });
 
 test("background and duplicate signals share one Story read, and signout retires its held result", async ({ page, baseURL }) => {

@@ -3,7 +3,9 @@ import { isEndpointEnabled } from "../../api/capabilities.js";
 import { resourceFreshnessMs } from "../../api/freshness.js";
 import { DEFAULT_PLAYER_INVALIDATION_EVENT, normalizePlayerInvalidationEvent } from "../../realtime/player-invalidation-controller.js";
 import { STORY_DECISION_TRANSITION } from "../contracts/story-decision-flow.js";
-import { mergeStoryDeliveryQueue, normalizeCommittedState, normalizeStoryDeliveryList, recordedResponse } from "./story-delivery-records.js";
+import {
+  mergeStoryDeliveryQueue, normalizeCommittedState, normalizeStoryDeliveryList, recordedResponse, STORY_DELIVERY_BATCH_LIMIT,
+} from "./story-delivery-records.js";
 
 export { normalizeStoryDeliveryList } from "./story-delivery-records.js";
 
@@ -53,6 +55,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   let timer = null;
   let nextReadAt = 0;
   let admittedInitialList = false;
+  let fullAdmittedBatch = false;
   let reportedInitialError = false;
   let transitioning = false;
   let sessionKey = "";
@@ -106,6 +109,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     retireList();
     version += 1;
     queue = [];
+    fullAdmittedBatch = false;
     current = null;
     opener = null;
     transitioning = false;
@@ -181,11 +185,15 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     const ownsRead = () => read === controller && ownsSession() && isPresent();
     read = controller;
     nextReadAt = Date.now() + interval;
+    fullAdmittedBatch = false;
     try {
       api.setSession?.(config);
       const body = await api.request("storyDeliveries", { force: true, signal: controller.signal });
       if (!ownsRead()) return;
-      queue = mergeStoryDeliveryQueue(queue, normalizeStoryDeliveryList(body), retiredDeliveries, !admittedInitialList);
+      const incoming = normalizeStoryDeliveryList(body);
+      const admittedForSession = body.ok === true && body.admission === "active_session";
+      queue = mergeStoryDeliveryQueue(queue, incoming, retiredDeliveries, admittedForSession || !admittedInitialList);
+      fullAdmittedBatch = admittedForSession && new Set(incoming.map(({ deliveryId }) => deliveryId)).size === STORY_DELIVERY_BATCH_LIMIT;
       admittedInitialList = true;
     } catch (error) {
       if (!ownsRead() || dispatchInvalidSession(error)) return;
@@ -204,12 +212,17 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     }
   }
 
-  function removeCurrentAndContinue(message = "") {
+  function removeCurrentAndContinue({ message = "", responseRecorded = false } = {}) {
     pendingDismissal = false;
     unconfirmed = null;
     if (current) retiredDeliveries.add(current.deliveryId);
     queue.shift();
     current = null;
+    if (!queue.length && responseRecorded && fullAdmittedBatch) {
+      // A full authorized batch can leave records undiscovered. Refill once after it drains.
+      fullAdmittedBatch = false;
+      nextReadAt = 0;
+    }
     closeOwnedModal();
     if (message) terminal.showToast(message, "amber");
     if (!queue.length) opener = null;
@@ -246,7 +259,11 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     let resolved = "";
     try {
       api.setSession?.(config);
-      if (terminal.getState().data?.capabilities?.endpointKeys?.notifications === true) {
+      const endpoints = terminal.getState().data?.capabilities?.endpointKeys;
+      if (endpoints?.storyDeliveryStatus === true) {
+        const body = await api.request("storyDeliveryStatus", { params: { deliveryId: target.deliveryId }, force: true });
+        if (body?.ok === true) resolved = recordedResponse([body.delivery], target);
+      } else if (endpoints?.notifications === true) {
         const body = await api.request("notificationsPage", { payload: { status: "all", limit: 50 }, force: true });
         resolved = recordedResponse(body.items.filter((item) => item?.notificationType === "story_cutscene"), target);
       } else {
@@ -258,13 +275,13 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     }
     if (!ownsResponse(target, transitionVersion)) return;
     transitioning = false;
-    // A bounded page can omit this delivery. Only a matched timestamp resolves the response.
+    // An absent or unmatched response never proves what happened to this delivery.
     if (!resolved) {
       renderCurrent({ error: RESPONSE_UNCONFIRMED });
       return;
     }
     const message = resolved === "acknowledged" ? "This briefing was acknowledged." : "This briefing was dismissed.";
-    removeCurrentAndContinue(message);
+    removeCurrentAndContinue({ message, responseRecorded: true });
     notifyRecordedResponse();
   }
 
@@ -288,7 +305,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       const code = errorCode(error);
       const status = Number(error?.status);
       if (code === "player_story_delivery_not_found") {
-        removeCurrentAndContinue("That story briefing is no longer available.");
+        removeCurrentAndContinue({ message: "That story briefing is no longer available." });
         return;
       }
       if (keepOpen) {
@@ -322,7 +339,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       }
       return;
     }
-    removeCurrentAndContinue();
+    removeCurrentAndContinue({ responseRecorded: action !== "seen" });
     if (action !== "seen") notifyRecordedResponse();
   }
 

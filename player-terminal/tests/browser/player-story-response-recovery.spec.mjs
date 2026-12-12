@@ -40,6 +40,7 @@ function responseState(item, action) {
 
 async function mountStory(page, baseURL, testInfo, scenario) {
   const isDismissal = scenario === "lost-dismissal";
+  const exactStatus = scenario === "exact-acknowledgement";
   const delivery = { ...first, requiresAcknowledgement: !isDismissal };
   const historyRead = latch();
   await page.setViewportSize(testInfo.project.name.includes("mobile")
@@ -82,6 +83,7 @@ async function mountStory(page, baseURL, testInfo, scenario) {
         endpoint("notifications", notificationsPath),
         endpoint("storyDeliveries", storyPath),
         endpoint("storyDeliveryState", storyPath + "/:deliveryId/state", "POST"),
+        ...(exactStatus ? [endpoint("storyDeliveryStatus", storyPath + "/:deliveryId/state")] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
@@ -107,6 +109,18 @@ async function mountStory(page, baseURL, testInfo, scenario) {
       return route.fulfill({ json: {
         ok: true, page: { returned: items.length, hasMore: false, nextCursor: null }, summary: { unreadCount: 0 }, items,
       } });
+    }
+    if (method === "GET" && path === firstStatePath && exactStatus) {
+      expect(url.search).toBe("");
+      expect(request.postData()).toBeNull();
+      const headers = await request.allHeaders();
+      expect(headers.authorization).toBeUndefined();
+      expect(headers["x-player-session-token"]).toBeUndefined();
+      expect(headers["x-game-session-id"]).toBeUndefined();
+      const reads = calls.filter((call) => call.path === path && call.method === "GET").length;
+      if (reads > 1) await historyRead.wait;
+      const recorded = responseState(delivery, "acknowledged");
+      return route.fulfill({ json: { ok: true, delivery: reads === 1 ? { ...recorded, notificationId: next.notificationId } : recorded } });
     }
     if (path === firstStatePath || path === storyPath + "/" + next.deliveryId + "/state") {
       expect(method).toBe("POST");
@@ -136,7 +150,7 @@ async function mountStory(page, baseURL, testInfo, scenario) {
   return { calls, historyRead };
 }
 
-for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
+for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal", "exact-acknowledgement"]) {
   test("installed Story response recovery distinguishes " + scenario, async ({ page, baseURL }, testInfo) => {
     const { calls, historyRead } = await mountStory(page, baseURL, testInfo, scenario);
     const activate = async (control) => {
@@ -149,7 +163,10 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
       }
     };
     const writes = () => calls.filter(({ method }) => method === "POST").map(({ path, body }) => ({ path, body }));
-    const recoveryReads = () => calls.filter(({ path, status }) => path === notificationsPath && status === "all");
+    const pageReads = () => calls.filter(({ path, status }) => path === notificationsPath && status === "all");
+    const recoveryReads = scenario === "exact-acknowledgement"
+      ? () => calls.filter(({ path, method }) => path === firstStatePath && method === "GET")
+      : pageReads;
     const action = scenario === "lost-dismissal" ? "dismissed" : "acknowledged";
     const actionPost = { path: firstStatePath, body: { action } };
     const dialog = page.locator(".player-story-cutscene-modal");
@@ -174,6 +191,7 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
       await expect(check).toBeFocused();
       await expect(dialog.locator("[data-player-story-action]")).toHaveCount(0);
       expect(recoveryReads()).toHaveLength(1);
+      await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
       expect(writes()).toEqual([actionPost]);
       await page.keyboard.press("Escape");
       await expect(dialog.getByRole("heading", { name: first.title })).toBeVisible();
@@ -203,8 +221,10 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
       historyRead.release();
       await expect(dialog.getByRole("heading", { name: next.title })).toBeVisible();
       await expect(dialog.locator('[data-player-story-action="acknowledged"]')).toBeFocused();
+      await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
       expect(writes()).toEqual([actionPost]);
     }
+    if (scenario === "exact-acknowledgement") expect(pageReads()).toHaveLength(0);
     await activate(dialog.locator('[data-player-story-action="acknowledged"]'));
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("#player-main-content")).toBeFocused();

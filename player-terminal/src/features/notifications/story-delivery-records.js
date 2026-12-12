@@ -4,7 +4,7 @@ const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
 const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTION_TIMES = Object.freeze({ seen: "seenAt", dismissed: "dismissedAt", acknowledged: "acknowledgedAt" });
-const MAX_DELIVERIES = 10;
+export const STORY_DELIVERY_BATCH_LIMIT = 10;
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -64,7 +64,7 @@ export function normalizeStoryDeliveryList(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) {
     throw new TypeError("Story delivery response is invalid.");
   }
-  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, MAX_DELIVERIES));
+  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, STORY_DELIVERY_BATCH_LIMIT));
 }
 
 function hasStorySequence({ content }) {
@@ -79,7 +79,7 @@ function retainConfirmedState(previous, delivery) {
   return Object.freeze({ ...previous, seenAt, requiresAcknowledgement });
 }
 
-export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
+export function mergeStoryDeliveryQueue(queue, incoming, retired, allowNextLogin) {
   const pending = new Map(queue.map((delivery) => [delivery.deliveryId, delivery]));
   const retained = new Set(pending.keys());
   for (const delivery of incoming) {
@@ -93,7 +93,7 @@ export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
       retained.delete(deliveryId);
       retired.add(deliveryId);
     } else if (!delivery.acknowledgedAt && !delivery.dismissedAt
-      && (previous || initial || delivery.displayMode === "modal_immediate")) {
+      && (previous || allowNextLogin || delivery.displayMode === "modal_immediate")) {
       pending.set(deliveryId, retainConfirmedState(previous, delivery));
     }
   }
@@ -105,7 +105,7 @@ export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
   let index = 0;
   // A partial read may omit a still-required briefing already waiting behind a review.
   // Keep admitted deliveries, using the same presentation order for open slots.
-  let freeSlots = Math.max(0, MAX_DELIVERIES - retained.size);
+  let freeSlots = Math.max(0, STORY_DELIVERY_BATCH_LIMIT - retained.size);
   return queued.map((delivery) => hasStorySequence(delivery) ? scenes[index++] : delivery)
     .filter(({ deliveryId }) => {
       if (retained.has(deliveryId)) return true;

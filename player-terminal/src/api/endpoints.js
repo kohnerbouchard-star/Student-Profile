@@ -165,6 +165,7 @@ export const PLAYER_ENDPOINTS = Object.freeze({
   notificationsPage: { method: "GET", path: "/notifications" },
   notificationsRead: { method: "POST", path: "/notifications/read" },
   storyDeliveries: { method: "GET", path: "/story-deliveries" },
+  storyDeliveryStatus: { method: "GET", path: "/story-deliveries/:deliveryId/state" },
   storyDeliveryState: { method: "POST", path: "/story-deliveries/:deliveryId/state" },
 });
 
