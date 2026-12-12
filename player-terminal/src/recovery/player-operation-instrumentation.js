@@ -102,6 +102,7 @@ function instrumentPlayerApi() {
       },
       (error) => {
         const safeError = boundedError(error);
+        const arrivalWaiting = endpointKey === "travelComplete" && safeError.code === "WORLD_TRAVEL_ARRIVAL_NOT_DUE";
         for (const runtime of instrumentationRuntimes) {
           dispatchOperation(runtime, {
             phase: "failed",
@@ -110,7 +111,7 @@ function instrumentPlayerApi() {
             idempotentWrite,
             operationLabel,
             error: safeError,
-            inlineRecovery,
+            inlineRecovery: inlineRecovery || arrivalWaiting,
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });
         }

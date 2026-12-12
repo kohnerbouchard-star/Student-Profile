@@ -6,6 +6,7 @@ import {
   EXECUTION_JOURNEY, expectedJourney, expectedQuote, expectedResidency, quoteInput, quoteRow, RESIDENCY_CALL,
   RESIDENCY_INPUT, residencyRow, rpcJourneyRow,
 } from "./supabasePlayerWorldRuntimeRepository.writeFixtures.ts";
+import { WorldRuntimeError } from "../contracts/worldRuntimeContracts.ts";
 
 declare const Deno: { test(name: string, run: () => void | Promise<void>): void };
 const completedRead = readCall("player_travel_journeys", { player: true, single: true,
@@ -108,6 +109,17 @@ Deno.test("World repository completion ignores RPC receipt shape then rereads sc
   const result = await fixture.repository.completeTravelAtomic(COMPLETE_INPUT);
   equal(result, expectedJourney({ status: "completed", completedAt: NOW }));
   equal(fixture.calls, [COMPLETE_CALL, completedRead]); frozen(result, receipt); fixture.done();
+});
+
+Deno.test("World repository distinguishes the authoritative not-yet-arrived result", async () => {
+  const result = step("complete_player_travel_v1", null, "P0001");
+  result.result.error = { code: "P0001", message: "TRAVEL_NOT_ARRIVED" };
+  const fixture = harness([result]);
+  const error = await fixture.repository.completeTravelAtomic(COMPLETE_INPUT).catch((failure: unknown) => failure);
+  if (!(error instanceof WorldRuntimeError)) throw new Error("Expected the authoritative arrival error.");
+  equal([error.code, error.retryable], ["world_travel_arrival_not_due", false]);
+  equal(fixture.calls, [COMPLETE_CALL]);
+  fixture.done();
 });
 
 Deno.test("World repository residency request sends expected revision and maps authoritative scoped response", async () => {

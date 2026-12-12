@@ -21,6 +21,7 @@ function stateMessage(error) {
   }
   if (normalized.status === 401) return "Your player session expired.";
   if (normalized.status === 404) return "Travel isn’t available.";
+  if (normalized.code === "WORLD_TRAVEL_ARRIVAL_NOT_DUE") return "This trip is still in progress. Try again at or after the expected arrival time.";
   if (normalized.status === 409) return "World state changed. Refresh and review the current conditions.";
   if (normalized.status === 429) return "World actions are temporarily rate limited. Retry after the displayed interval.";
   return normalized.message || "The World service could not complete the request.";

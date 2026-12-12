@@ -26,6 +26,17 @@ const SCOPE: PlayerRequestScope = {
 const JOURNEY = `trj_${"a".repeat(32)}`;
 const QUOTE = `trq_${"b".repeat(32)}`;
 
+Deno.test("arriving before the recorded time returns an explicit state conflict", async () => {
+  const message = "This trip is still in progress. Try again at or after the expected arrival time.";
+  const result = await request("POST", `/players/me/travel/${JOURNEY}/complete`, {}, service({
+    completeTravel: async () => {
+      throw new WorldRuntimeError("world_travel_arrival_not_due", message, false);
+    },
+  }));
+  assertEquals(result.status, 409);
+  assertEquals(await result.json(), { error: { code: "world_travel_arrival_not_due", message, retryable: false } });
+});
+
 Deno.test("context response is private and contains public runtime identifiers only", async () => {
   const response = await request("GET", "/players/me/world-runtime", null, service());
   assertEquals(response.status, 200);

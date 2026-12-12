@@ -166,6 +166,7 @@ export class WorldRuntimeError extends Error {
       | "world_travel_quote_invalid"
       | "world_travel_quote_expired"
       | "world_travel_departure_unconfirmed"
+      | "world_travel_arrival_not_due"
       | "world_travel_receipt_unavailable"
       | "world_travel_quote_close_unavailable"
       | "world_travel_balance_insufficient"

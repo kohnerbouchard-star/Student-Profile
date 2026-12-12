@@ -138,15 +138,19 @@ export function createSupabasePlayerWorldRuntimeRepository(
       return readDepartureAcknowledgement(result, input.publicQuoteId);
     },
     completeTravelAtomic: async (input) => {
-      const result = await client.rpc<TravelCompletionRpcRow>(
-        "complete_player_travel_v1",
-        {
-          p_game_session_id: input.scope.gameId,
-          p_player_id: input.scope.playerUuid,
-          p_journey_public_id: input.publicJourneyId,
-          p_effective_at: input.occurredAt,
-        },
-      );
+      const result = await client.rpc<TravelCompletionRpcRow>("complete_player_travel_v1", {
+        p_game_session_id: input.scope.gameId,
+        p_player_id: input.scope.playerUuid,
+        p_journey_public_id: input.publicJourneyId,
+        p_effective_at: input.occurredAt,
+      });
+      if (result.error?.code === "P0001" && result.error.message === "TRAVEL_NOT_ARRIVED") {
+        throw new WorldRuntimeError(
+          "world_travel_arrival_not_due",
+          "This trip is still in progress. Try again at or after the expected arrival time.",
+          false,
+        );
+      }
       requireFirst(result, "travel completion");
       const journey = await client.from<TravelJourneyRow>(
         "player_travel_journeys",

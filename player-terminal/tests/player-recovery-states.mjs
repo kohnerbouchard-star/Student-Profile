@@ -147,6 +147,7 @@ function createRuntime() {
   const original = PlayerApi.prototype.execute;
   const instrumentation = installPlayerRecoveryInstrumentation({ runtime });
   let attempt = 0;
+  let arrivalCode = "WORLD_TRAVEL_ARRIVAL_NOT_DUE";
   const api = new PlayerApi({
     usePreviewData: false,
     authenticated: true,
@@ -157,6 +158,7 @@ function createRuntime() {
     writeCooldownMs: 0,
     apiCall: async (context) => {
       calls.push({ endpointKey: context.endpointKey, idempotencyKey: context.idempotencyKey });
+      if (context.endpointKey === "travelComplete") throw new ApiRequestError("", { status: 409, code: arrivalCode });
       attempt += 1;
       if (attempt === 1) {
         throw new ApiRequestError("Network unavailable", {
@@ -198,6 +200,13 @@ function createRuntime() {
   assert.equal("retryTargetSelector" in events[1], false, "Recovery events must not advertise a mutating DOM control.");
   assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey, "The retry must retain the original idempotency key.");
   assert.equal("playerSessionToken" in api.config, false);
+
+  const journey = { journeyId: `trj_${"a".repeat(32)}` };
+  await assert.rejects(api.execute("travelComplete", journey, journey), { code: arrivalCode });
+  assert.equal(events.at(-1).inlineRecovery, true);
+  arrivalCode = "STALE_STATE";
+  await assert.rejects(api.execute("travelComplete", journey, journey), { code: arrivalCode });
+  assert.equal(events.at(-1).inlineRecovery, false);
 
   instrumentation.destroy();
   assert.equal(PlayerApi.prototype.execute, original, "Recovery instrumentation must restore the original API method when destroyed.");

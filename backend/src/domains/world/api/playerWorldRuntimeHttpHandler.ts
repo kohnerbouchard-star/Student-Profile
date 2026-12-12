@@ -274,7 +274,8 @@ function mapError(error: unknown): Response {
       ? 403
       : error.code.includes("not_found")
       ? 404
-      : error.code.includes("expired") || error.code.includes("conflict") || error.retryable
+      : error.code === "world_travel_arrival_not_due" ||
+          error.code.includes("expired") || error.code.includes("conflict") || error.retryable
       ? 409
       : error.code.includes("balance")
       ? 422
