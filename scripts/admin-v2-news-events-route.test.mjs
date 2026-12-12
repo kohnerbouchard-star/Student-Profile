@@ -156,11 +156,30 @@ test("News & Events shows missing or invalid scheduler counts as unknown, never 
 });
 
 test("News & Events initial filter normalization is silent and scope options deduplicate", () => {
-  const calls = []; const h = ready({ filters: { query: "  NEWS  ", type: "news", status: "all", scope: "missing" }, onFiltersChange: (value) => calls.push(value) });
+  const calls = []; const h = ready({ filters: { query: "  NEWS  ", type: "news", status: "all", scope: "10000000-0000-4000-8000-000000000001" }, onFiltersChange: (value) => calls.push(value) });
   assert.deepEqual(calls, []); assert.equal(h.fields.get("news-events-search").value, "NEWS");
   assert.equal(h.fields.get("news-events-scope").value, "all");
   assert.deepEqual(h.fields.get("news-events-scope").options.options.map((option) => option.value), ["all", "affected_locations", "all_players", "shortage"]);
   assert.equal(h.tables[0].rows.length, 3);
+});
+
+test("News & Events retains the selected scope when refreshed records omit it", async () => {
+  for (const effectsStatus of ["failed", "ready"]) {
+    const model = newsEventsModel();
+    model.news = model.news.filter(({ audience }) => effectsStatus === "ready" && audience !== "all_players");
+    model.panels.effects = { status: effectsStatus };
+    const calls = [];
+    const h = ready({ model, filters: { scope: "all_players" }, onFiltersChange: (value) => calls.push(value) });
+    const scope = h.fields.get("news-events-scope");
+    assert.equal(scope.value, "all_players");
+    assert.equal(scope.options.options.filter(({ value }) => value === "all_players").length, 1);
+    assert.deepEqual(h.tables[0].rows, []);
+    assert.deepEqual(calls, []);
+    scope.value = "all";
+    await scope.control.dispatch("change");
+    assert.equal(calls[0].scope, "all");
+    assert.equal(h.tables[0].rows.some(({ type }) => type === "event"), true);
+  }
 });
 
 for (const [field, value, expected] of [["search", "  ＬＯＧＩＳＴＩＣＳ  ", ["event-1"]], ["type", "event", ["event-1"]], ["status", "failed", ["news-1"]], ["scope", "affected_locations", ["news-3"]]]) {

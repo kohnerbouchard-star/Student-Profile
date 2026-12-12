@@ -177,6 +177,22 @@ async function installOtherClass(page, session) {
     const status = await response.json();
     return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, otherGame] } });
   });
+  const gamePath = `/functions/v1/web-session-api/proxy/games/${OTHER_GAME_ID}/`;
+  const overviewReads = {
+    lifecycle: { lifecycle: { state: "active", operationalStatus: "active", version: 1,
+      joinCodeStatus: "active", allowedActions: [], activePlayerSessions: 0 } },
+    notifications: { notifications: [], notificationCount: 0, notificationPreferences: {} },
+    dashboard: { game: otherGame, totalPlayers: 0, attendance: [], leaderboard: [], contracts: [], notifications: [], notificationCount: 0 },
+    "store/items": { items: [], storeItems: [] },
+  };
+  await page.route(`**${gamePath}**`, async (route) => {
+    const request = route.request();
+    const resource = new URL(request.url()).pathname.slice(gamePath.length);
+    if (!Object.hasOwn(overviewReads, resource)) return route.fallback();
+    assert.equal(request.method(), "GET");
+    assert.equal((await request.allHeaders())["x-econovaria-game-id"], OTHER_GAME_ID);
+    return jsonRoute(route, 200, envelope(overviewReads[resource]));
+  });
 }
 
 async function selectOtherClass(page) {
@@ -985,6 +1001,76 @@ async function partialAvailabilityScenario(browser, fixture, viewport) {
   }
 }
 
+async function retainedScopeScenario(browser, fixture, viewport) {
+  const effectsPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
+  let effectsReads = 0;
+  const runtime = await createRuntime(browser, fixture, "compact-recovery", viewport, async (page) => {
+    await page.route(`**${effectsPath}?*`, (route) => {
+      assert.equal(route.request().method(), "GET");
+      effectsReads += 1;
+      if (effectsReads === 2) {
+        return jsonRoute(route, 503, { error: { code: "UPSTREAM_UNAVAILABLE", retryable: true } });
+      }
+      if (effectsReads === 3) {
+        return jsonRoute(route, 200, envelope({
+          effects: [newsEffect("processing", "cec_44444444444444444444444444444444", 1)],
+          summary: { pending: 0, processing: 1, completed: 0, failed: 0 },
+        }));
+      }
+      return route.fallback();
+    });
+  });
+  try {
+    const { page } = runtime;
+    const monitor = page.locator(".admin-news-events");
+    const timeline = page.getByRole("region", { name: "Event & publication timeline" });
+    const scope = timeline.getByRole("combobox", { name: "Scope / audience" });
+    const refresh = monitor.getByRole("button", { name: "Refresh", exact: true });
+    const retry = monitor.locator(".admin-news-events__warnings").getByRole("button", { name: "Retry", exact: true });
+    const worldEvent = timeline.getByRole("row").filter({ hasText: /shortage\.logistics\.disruption/i });
+    const publication = timeline.getByRole("row").filter({ hasText: /news\.completed\.regional_update_3/i });
+    await waitForState(page, "ready");
+    await scope.selectOption("all_players");
+    await publication.waitFor();
+    assert.equal(await worldEvent.count(), 0);
+
+    await refresh.press("Enter");
+    await retry.waitFor();
+    await timeline.getByText("Change the filters to search the records that loaded.", { exact: true }).waitFor();
+    assert.equal(await scope.inputValue(), "all_players");
+    assert.equal(await worldEvent.count(), 0);
+    await assertNoHorizontalOverflow(page, "retained audience with incomplete feed");
+    const image = `news-scope-retained-${viewport.width}x${viewport.height}.png`;
+    await scope.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, image), animations: "disabled" });
+
+    if (viewport.width === 320) await retry.tap();
+    else await retry.press("Enter");
+    await timeline.getByText("Change the News & Events filters to view other authoritative records.", { exact: true }).waitFor();
+    assert.equal(await scope.inputValue(), "all_players");
+    assert.equal(await worldEvent.count(), 0);
+    assert.equal(await retry.count(), 0);
+
+    await refresh.press("Enter");
+    await publication.waitFor();
+    assert.equal(await scope.inputValue(), "all_players");
+    assert.equal(await worldEvent.count(), 0);
+    await timeline.getByRole("combobox", { name: "Lifecycle" }).press("Tab");
+    assert.equal(await scope.evaluate((element) => document.activeElement === element), true);
+    await scope.selectOption("all");
+    await worldEvent.waitFor();
+    assert.equal(await scope.inputValue(), "all");
+    assert.equal(await scope.evaluate((element) => document.activeElement === element), true);
+    await assertNoPrivateIds(page, "retained audience");
+    assert.equal(effectsReads, 4);
+    assert.deepEqual(runtime.browserErrors, ["console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"]);
+    assert.deepEqual(runtime.mutationCalls, []);
+    return { viewport, effectsReads, scopeKeyboardReachable: true, clearedExplicitly: true, writes: runtime.mutationCalls.length, image };
+  } finally {
+    await runtime.context.close();
+  }
+}
+
 async function dueCheckpointScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "due", VIEWPORTS.at(-1));
   try {
@@ -1040,6 +1126,7 @@ const publicationEvidence = [];
 const publicationScope = [];
 const recoveryTargets = [];
 const partialAvailability = [];
+const retainedScopes = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -1064,6 +1151,8 @@ try {
     checks.push(`class-switch-${viewport.width}x${viewport.height}`);
     partialAvailability.push(await partialAvailabilityScenario(browser, fixture, viewport));
     checks.push(`partial-availability-${viewport.width}x${viewport.height}`);
+    retainedScopes.push(await retainedScopeScenario(browser, fixture, viewport));
+    checks.push(`retained-scope-${viewport.width}x${viewport.height}`);
   }
   await emptyScenario(browser, fixture);
   checks.push("empty");
@@ -1088,6 +1177,7 @@ const result = {
   publicationScope,
   recoveryTargets,
   partialAvailability,
+  retainedScopes,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,

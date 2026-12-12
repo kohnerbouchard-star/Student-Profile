@@ -31,12 +31,14 @@ function combinedRows(model) {
   });
 }
 
-function scopeOptions(rows) {
-  const values = [...new Set(rows.map((row) => safeText(row.scope, "", 80)).filter(Boolean))]
-    .sort((left, right) => left.localeCompare(right));
+function scopeOptions(rows, selectedScope) {
+  const values = new Set(rows.map((row) => safeText(row.scope, "", 80)).filter(Boolean));
+  // A refreshed feed can omit the selected scope. Keep the filter until it is changed explicitly.
+  if (selectedScope !== "all") values.add(selectedScope);
   return [
     { value: "all", label: "All scopes" },
-    ...values.map((value) => ({ value, label: titleCase(value) })),
+    ...[...values].sort((left, right) => left.localeCompare(right))
+      .map((value) => ({ value, label: titleCase(value) })),
   ];
 }
 
@@ -74,14 +76,13 @@ function controls({ rows, filters, onFiltersChange, table }) {
       { value: "failed", label: "Failed" },
     ],
   });
-  const scopes = scopeOptions(rows);
-  const currentScope = scopes.some((option) => option.value === filters?.scope) ? filters.scope : "all";
+  const currentScope = safeText(filters?.scope, "all", 80);
   const scope = AdminField({
     name: "news-events-scope",
     label: "Scope / audience",
     type: "select",
     value: currentScope,
-    options: scopes,
+    options: scopeOptions(rows, currentScope),
   });
 
   function selected() {
