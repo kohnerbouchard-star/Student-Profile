@@ -27,12 +27,12 @@ and beginning Phase 14. It does not authorize these release dispatches or live
 SQL. This restriction also applies while migration parity remains unresolved.
 
 1. Merge a reviewed, bounded pull request after required checks pass.
-2. Build once from the immutable merge commit and create a release manifest.
+2. Freeze the immutable merge commit and create a release manifest.
 3. Apply migrations to an isolated staging project from the repository only.
-4. Deploy the same function/frontend artifacts to staging.
+4. Deploy the exact-source Edge and frontend candidates to staging and bind their staging configuration to the evidence.
 5. Run database replay, authorization-matrix, browser, and API smoke tests.
 6. Obtain the named production approval and record the maintenance window.
-7. Promote the same artifacts; do not rebuild for production.
+7. After required evidence, publish the exact source through the approved release workflow. Production Git Release fast-forwards `release/production`, which starts a Vercel production-target build with production configuration. Bind that new deployment to the manifest. For an explicitly configured artifact promotion workflow, verify the promoted artifact identity instead.
 8. Verify health, release SHA, migration head, and critical user journeys.
 9. Keep the rollback owner present through the observation window.
 
