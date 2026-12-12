@@ -45,6 +45,7 @@ export function createMarketController({
   let requestVersion = 0;
   let detailRequestVersion = 0;
   let selectedRowKey = "";
+  let detailResourceId = "";
   let destroyed = false;
   let currentView = null;
 
@@ -73,9 +74,10 @@ export function createMarketController({
         empty: normalized.model.isEmpty,
         requestVersion: version,
       });
-      if (selectedRowKey && !normalized.model.instruments.some((item) => item.rowKey === selectedRowKey)) {
+      if (selectedRowKey && resourceIds.get(selectedRowKey) !== detailResourceId) {
         api.cancelMarketDetailRequest?.();
         selectedRowKey = "";
+        detailResourceId = "";
         detailRequestVersion += 1;
         detailState = createAdminDataState({ requestVersion: detailRequestVersion });
       }
@@ -97,9 +99,10 @@ export function createMarketController({
     const version = detailRequestVersion;
     selectedRowKey = rowKey;
     detailState = beginAdminDataLoad(
-      rowKey === detailState.data?.rowKey ? detailState : createAdminDataState(),
+      rowKey === detailState.data?.rowKey && resourceId === detailResourceId ? detailState : createAdminDataState(),
       { requestVersion: version },
     );
+    detailResourceId = resourceId || "";
 
     if (!rowKey || !instrument || !resourceId) {
       detailState = rejectAdminDataLoad(
@@ -153,8 +156,9 @@ export function createMarketController({
 
   function render() {
     if (destroyed) throw new Error("Market controller has been destroyed.");
+    const openDetail = currentView?.getOpenDetail?.();
     currentView?.destroy?.();
-    currentView = MarketRoute({
+    const nextView = currentView = MarketRoute({
       state,
       filters,
       detailState,
@@ -164,7 +168,12 @@ export function createMarketController({
       onSelect: loadDetail,
       loadDetail,
     });
-    return currentView;
+    if (openDetail?.rowKey === selectedRowKey && resourceIds.get(selectedRowKey) === detailResourceId) {
+      queueMicrotask(() => {
+        if (!destroyed && currentView === nextView) nextView.restoreOpenDetail?.(openDetail);
+      });
+    }
+    return nextView;
   }
 
   function settleCancelledState(current, version) {

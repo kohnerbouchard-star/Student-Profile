@@ -543,3 +543,34 @@ test("Market controller ignores superseded detail responses and tears down both 
   assert.equal(cancelMainCount >= 2, true);
   assert.equal(cancelDetailCount >= 3, true);
 });
+
+test("Market controller retires detail when the directory changes the resource for the same symbol", async () => {
+  let listing = asset();
+  let resolveOld;
+  const oldRead = new Promise((resolve) => { resolveOld = resolve; });
+  const calls = [];
+  const controller = createMarketController({
+    selectedGameId: GAME_ID,
+    hasPermission: () => true,
+    api: {
+      async readMarket() { return marketBatch({ assets: [listing] }); },
+      async readMarketDetail(scope) {
+        calls.push(scope);
+        return scope.resourceId === ASSET_ID ? oldRead : marketDetail();
+      },
+    },
+  });
+  await controller.load();
+  const pending = controller.loadDetail("FGRM");
+  const replacement = "60000000-0000-4000-8000-000000000006";
+  listing = asset({ assetId: replacement, id: replacement });
+  await controller.load();
+  assert.equal(controller.getSelectedRowKey(), "");
+  assert.equal(controller.getDetailState().data, null);
+  resolveOld(marketDetail());
+  await pending;
+  assert.equal(controller.getDetailState().data, null);
+  await controller.loadDetail("FGRM");
+  assert.deepEqual(calls, [{ gameId: GAME_ID, resourceId: ASSET_ID }, { gameId: GAME_ID, resourceId: replacement }]);
+  controller.destroy();
+});

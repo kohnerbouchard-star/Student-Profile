@@ -13,6 +13,9 @@ import { marketButton, publicRowKey, safeText } from "./MarketViewHelpers.js";
 import { instrumentDirectory } from "./MarketInstrumentDirectory.js";
 import { marketEventsPanel, recentTradesPanel, sessionContractNotice, summary } from "./MarketActivityPanels.js";
 
+const MARKET_OBSERVATION_PICKER = "[data-market-observation-picker]";
+const HISTORY_REFRESH = "[data-market-detail-refresh]";
+
 function resolvedMarket(model, options) {
   const directory = instrumentDirectory({ model, ...options });
   return Object.freeze({
@@ -49,6 +52,7 @@ export function MarketRoute({
   let currentInstrument = null;
   let currentRowKey = "";
   let currentDetailState = detailState;
+  let observationSelection = "";
   let activeSelectedRowKey = safeText(selectedRowKey, "", 24);
   const requestDetail = typeof loadDetail === "function" ? loadDetail : onSelect;
 
@@ -59,15 +63,39 @@ export function MarketRoute({
     return { status: ADMIN_DATA_STATES.INITIAL_LOADING, data: null, error: null };
   }
 
+  function drawerPosition() {
+    const body = drawer?.body;
+    const active = body?.ownerDocument.activeElement;
+    const focus = body?.contains(active) && [MARKET_OBSERVATION_PICKER, HISTORY_REFRESH]
+      .find((selector) => active.matches(selector));
+    return { scrollTop: body?.scrollTop ?? 0, focus };
+  }
+
+  function restoreDrawerPosition({ scrollTop, focus }) {
+    const body = drawer?.body;
+    if (!body) return;
+    body.scrollTop = scrollTop;
+    if (!focus) return;
+    const target = body.querySelector(focus) || body.querySelector(HISTORY_REFRESH);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   function renderDrawerContent() {
     if (!drawer || !currentInstrument) return;
+    const position = drawerPosition();
     drawer.setTitle(`${safeText(currentInstrument.symbol, "Instrument", 24)} instrument detail`);
-    drawer.setDescription("Authoritative profile, price history, and supported financial signals.");
+    drawer.setDescription("Instrument details, recorded prices, and financial data.");
     drawer.setContent(MarketInstrumentDetail({
       instrument: currentInstrument,
       detailState: detailFor(currentRowKey),
       onRetry: typeof requestDetail === "function" ? () => requestDetail(currentRowKey) : null,
+      observation: {
+        selection: observationSelection,
+        onSelect: (key) => { observationSelection = key; },
+      },
     }));
+    restoreDrawerPosition(position);
   }
 
   function ensureDrawer() {
@@ -78,6 +106,7 @@ export function MarketRoute({
       content: createElement("div"),
       size: "large",
       closeLabel: "Close instrument detail",
+      protectUnsavedChanges: false,
       onClose() {
         if (drawer) drawer.panel.dataset.open = "false";
       },
@@ -92,6 +121,7 @@ export function MarketRoute({
     const rowKey = publicRowKey(instrument, 0);
     currentInstrument = instrument;
     currentRowKey = rowKey;
+    observationSelection = "";
     activeSelectedRowKey = rowKey;
     currentDetailState = { status: ADMIN_DATA_STATES.INITIAL_LOADING, data: null, error: null };
     const activeDrawer = ensureDrawer();
@@ -180,12 +210,34 @@ export function MarketRoute({
     updateFilters(nextFilters) {
       directory?.updateFilters(nextFilters);
     },
+    getOpenDetail() {
+      if (!drawer?.isOpen()) return null;
+      return { rowKey: currentRowKey, selection: observationSelection, position: drawerPosition() };
+    },
+    restoreOpenDetail(snapshot) {
+      if (destroyed || drawer?.isOpen() || !snapshot || activeSelectedRowKey !== snapshot.rowKey) return;
+      const instrument = state.data?.instruments?.find(({ rowKey }) => rowKey === snapshot.rowKey);
+      const opener = route.querySelector(`[data-row-key="${snapshot.rowKey}"] [data-market-action="detail"]`);
+      if (!instrument || !opener) return;
+      currentInstrument = currentDetailState?.data?.profile?.rowKey === snapshot.rowKey
+        ? currentDetailState.data.profile : instrument;
+      currentRowKey = snapshot.rowKey;
+      observationSelection = snapshot.selection;
+      const activeDrawer = ensureDrawer();
+      renderDrawerContent();
+      activeDrawer.panel.dataset.open = "true";
+      activeDrawer.open(opener);
+      queueMicrotask(() => {
+        if (!destroyed && activeDrawer.isOpen()) restoreDrawerPosition(snapshot.position);
+      });
+    },
     updateDetail(nextDetailState, nextSelectedRowKey = "") {
       if (destroyed) return;
-      currentDetailState = nextDetailState || {};
       const nextRowKey = safeText(nextSelectedRowKey, "", 24);
+      if (drawer?.isOpen() && nextRowKey !== currentRowKey) return;
+      currentDetailState = nextDetailState || {};
       if (nextRowKey) activeSelectedRowKey = nextRowKey;
-      if (!drawer?.isOpen() || (nextRowKey && nextRowKey !== currentRowKey)) return;
+      if (!drawer?.isOpen()) return;
       const nextProfile = nextDetailState?.data?.profile;
       if (nextProfile?.rowKey === currentRowKey) currentInstrument = nextProfile;
       renderDrawerContent();

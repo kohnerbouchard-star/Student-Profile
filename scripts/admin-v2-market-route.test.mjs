@@ -18,7 +18,7 @@ test("Market public module links and retains its sole route export", async () =>
 });
 
 test("Market extraction retains all original functions and private-ID/public-symbol guards", () => {
-  // Digests recorded on unchanged main c616ece3 before extraction.
+  // Retained extraction digests from c616ece3 and the intentional MarketRoute observation changes.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-market-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/market";
   const actual = {};

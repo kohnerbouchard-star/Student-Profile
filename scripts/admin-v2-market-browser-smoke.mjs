@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 import {
   ADMIN_V2_FIXTURE_ADMIN_ID,
@@ -58,6 +58,9 @@ const RAW_DETAIL_FRAGMENTS = Object.freeze([
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
+const browserEngine = process.env.ADMIN_V2_MARKET_BROWSER === "webkit" ? webkit : chromium;
+const browserExecutablePath = process.env.ADMIN_V2_MARKET_BROWSER_EXECUTABLE;
+const checkFilter = process.env.ADMIN_V2_MARKET_CHECK;
 const checks = [];
 const evidence = [];
 const diagnostics = [];
@@ -501,6 +504,7 @@ async function assertSafeMarketFailure(runtime, fixture, {
 }
 
 async function runCheck(name, task) {
+  if (checkFilter && !name.includes(checkFilter)) return;
   const startedAt = Date.now();
   try {
     const detail = await task();
@@ -519,7 +523,7 @@ const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT })
 let browser;
 
 try {
-  browser = await chromium.launch({ headless: true });
+  browser = await browserEngine.launch({ headless: true, executablePath: browserExecutablePath });
 
   for (const viewport of VIEWPORTS) {
     await runCheck(`ready-${viewport.width}x${viewport.height}`, async () => {
@@ -964,10 +968,10 @@ try {
       assert.match(await dialog.innerText(), /Market cap/i);
       assert.match(await runtime.page.locator(".admin-market-route__event-list").innerText(), /Magnitude 0\.72/i);
       assert.match(await runtime.page.locator(".admin-market-route__event-list").innerText(), /Volatility impact 0\.18/i);
-      const chart = dialog.getByRole("img", { name: /Authoritative price history/i }).first();
+      const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
       await chart.waitFor({ state: "visible" });
       assert.match(await chart.getAttribute("aria-labelledby") || "", /admin-market-chart/i);
-      assert.match(await dialog.innerText(), /Latest tick volume/i);
+      assert.match(await dialog.innerText(), /Latest volume/i);
       assert.match(await dialog.innerText(), /2,250,000/);
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Market detail with history");
       await assertNoHorizontalOverflow(runtime.page, "Market detail with history");
@@ -978,6 +982,201 @@ try {
       await assertCleanRuntime(runtime, "Market detail with history");
       return { scenario: "detail-history", detailReads: 3, focusRestored: true };
     } finally {
+      await runtime.close();
+    }
+  });
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`recorded-observation-${viewport.width}x${viewport.height}`, async () => {
+      const historyPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
+      const observation = (tickIndex, timestamp, closeDecimal, extra = {}) => ({
+        tickIndex, timestamp, close: Number(closeDecimal), closeDecimal, volume: 0,
+        sourceKind: "tick", timeframe: "tick", firstTickIndex: tickIndex, lastTickIndex: tickIndex, ...extra,
+      });
+      const archive = observation(5, "2026-12-10T09:00:00+09:00", "99999999999999.9998", {
+        sourceKind: "candle", timeframe: "5m", firstTickIndex: 1, openDecimal: "99999999999999.9997",
+        highDecimal: "99999999999999.9999", lowDecimal: "0",
+      });
+      const zero = observation(6, "2026-12-10T09:05:10.123456+09:00", "0");
+      const gap = observation(9, "2026-12-10T00:11:00Z", "7.0019");
+      const latest = observation(10, "2026-12-10T00:12:00Z", "7.002");
+      const additional = observation(11, "2026-12-10T00:13:00Z", "7.003");
+      let reads = 0;
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.route((url) => url.pathname.endsWith(historyPath.replace(/chart$/u, "profile")), async (route) => {
+            const response = await route.fetch();
+            const payload = await response.json();
+            const asset = { ...payload.data.asset, listingCurrencyCode: "ECO" };
+            await route.fulfill({ response, json: { ...payload, data: { asset, profile: asset } } });
+          });
+          await context.route((url) => url.pathname.endsWith(historyPath), async (route) => {
+            const turn = ++reads;
+            const response = await route.fetch();
+            const payload = await response.json();
+            const points = turn === 1 ? [archive, zero, gap, latest]
+              : turn === 2 ? [archive, zero, gap, latest, additional] : [zero];
+            if (turn === 2) await held;
+            await route.fulfill({ response, json: { ...payload, data: { candles: points, chart: points } } });
+          });
+        },
+      });
+      try {
+        await waitForReady(runtime.page);
+        const { opener, dialog } = await openInstrumentDetail(runtime.page, "NRCX");
+        const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        const details = dialog.locator(".admin-market-observation__result");
+        const refresh = dialog.getByRole("button", { name: "Refresh instrument detail" });
+        const chart = dialog.getByRole("img", { name: /Recorded price history/i });
+        const key = "archive:5:2026-12-10T00:00:00Z";
+        await picker.waitFor();
+        assert.match(await picker.evaluate((select) => select.getAttribute("aria-describedby")), /coverage$/);
+        assert.equal(await picker.locator("option").count(), 5);
+        assert.equal(await chart.locator("polyline").count(), 2, "The chart must break at the gap");
+        const [leftSegment, rightSegment] = await chart.locator("polyline").evaluateAll((lines) =>
+          lines.map((line) => line.getAttribute("points").split(" ").map((point) => Number(point.split(",")[0]))));
+        assert.ok(rightSegment[0] - leftSegment[1] > rightSegment[1] - rightSegment[0],
+          "A longer gap must take more horizontal time than one minute");
+        await refresh.focus();
+        await runtime.page.keyboard.press("Tab");
+        assert.equal(await picker.evaluate((node) => document.activeElement === node), true);
+        await picker.selectOption(key);
+        assert.match(await details.innerText(), /2026-12-10 00:00:00 UTC to 2026-12-10 00:05:00 UTC/);
+        assert.match(await details.innerText(), /99,999,999,999,999\.9998 ECO/);
+        assert.match(await details.innerText(), /99,999,999,999,999\.9999 ECO/);
+        await details.scrollIntoViewIfNeeded();
+        await capture(runtime.page, "recorded-observation-archive", viewport);
+        await picker.selectOption("recorded:6:2026-12-10T00:05:10.123456Z");
+        assert.equal(await details.locator("time").getAttribute("datetime"), "2026-12-10T00:05:10.123456Z");
+        assert.match(await details.innerText(), /Price\s+0 ECO/);
+        await picker.selectOption("recorded:9:2026-12-10T00:11:00Z");
+        assert.match(await details.innerText(), /Gap in loaded history before this observation/);
+        await picker.selectOption(key);
+        await refresh.click();
+        await waitUntil(() => reads === 2, "the selected instrument refresh");
+        await picker.focus();
+        release();
+        await waitUntil(async () => (await picker.locator("option").count()) === 6, "the new same-scope observation");
+        assert.equal(await picker.inputValue(), key);
+        assert.equal(await picker.evaluate((node) => document.activeElement === node), true);
+        const geometry = await picker.evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          const y = rect.top + rect.height / 2;
+          return { hit: document.elementFromPoint(x, y) === node, width: node.clientWidth, height: rect.height };
+        });
+        assert.ok(geometry.hit && geometry.width > 0 && geometry.height >= 44, JSON.stringify(geometry));
+        await refresh.click();
+        await waitUntil(async () => /no longer in the loaded history/.test(await details.innerText()), "retirement of a missing observation");
+        assert.equal(await picker.inputValue(), key);
+        assert.equal(await chart.locator("polyline").count(), 0, "One price must not produce a trend line");
+        await picker.selectOption("");
+        assert.match(await details.innerText(), /Price\s+0 ECO/);
+        await closeAndAssertFocus(runtime.page, opener, dialog, "Price observation drawer");
+        const other = await openInstrumentDetail(runtime.page, "HANUL");
+        await other.dialog.getByText("No prices recorded for this asset.").waitFor();
+        assert.equal(await other.dialog.getByRole("combobox", { name: "Inspect a price observation" }).count(), 0);
+        await closeAndAssertFocus(runtime.page, other.opener, other.dialog, "Other instrument");
+        await assertNoPrivateIdsOrRawDetails(runtime.page, "Selected Market observation");
+        await assertNoHorizontalOverflow(runtime.page, "Selected Market observation");
+        await assertCleanRuntime(runtime, "Selected Market observation");
+        assertSameOriginBffRequests(fixture, runtime.runId, "Selected Market observation");
+        return { viewport: `${viewport.width}x${viewport.height}`, exactArchive: true, gap: true, confirmedZero: true,
+          originalUtcPrecision: 6, scopeRefreshReads: reads, retainedFocus: true, geometry, readOnly: true };
+      } finally {
+        release();
+        await runtime.close();
+      }
+    });
+  }
+
+  await runCheck("market-observation-class-scope", async () => {
+    const otherGameId = "55000000-0000-4000-8000-000000000005";
+    const otherGameName = "Harbor Market Class";
+    const otherAssetId = "56000000-0000-4000-8000-000000000006";
+    const secondMarket = `/games/${otherGameId}/market`;
+    const secondAsset = `${secondMarket}/assets/${otherAssetId}`;
+    const initialChart = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
+    const release = Promise.withResolvers();
+    const attempted = Promise.withResolvers();
+    const secondAssetModel = {
+      id: otherAssetId, assetId: otherAssetId, symbol: "NRCX", ticker: "NRCX",
+      companyName: "Harbor Research", assetType: "stock", listingCurrencyCode: "ALT", currentPrice: 17.25, isActive: true,
+    };
+    const data = (chart) => ({ candles: chart, chart });
+    const point = (tickIndex, close) => ({ tickIndex, close, timestamp: "2026-12-10T00:00:00Z" });
+    const requests = [];
+    let initialReads = 0;
+    const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 }, {
+      async configureContext(context) {
+        await context.route("**/functions/v1/web-session-api/status", async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          const otherGame = { ...body.activeGameSessions[0], id: otherGameId, gameSessionId: otherGameId,
+            name: otherGameName, title: otherGameName, gameCode: "PORT9" };
+          await route.fulfill({ response, json: { ...body, activeGameSessions: [...body.activeGameSessions, otherGame] } });
+        });
+        await context.route((url) => url.pathname.includes(secondMarket + "/"), async (route) => {
+          const request = route.request();
+          const requestPath = new URL(request.url()).pathname;
+          requests.push([request.method(), request.headers()["x-econovaria-game-id"]]);
+          if (requestPath.endsWith(secondAsset + "/chart")) {
+            return route.fulfill({ json: { data: data([point(1, 17.25)]) } });
+          }
+          if (requestPath.endsWith(secondAsset + "/profile")) {
+            return route.fulfill({ json: { data: { asset: secondAssetModel } } });
+          }
+          if (requestPath.endsWith(secondAsset + "/financials")) {
+            return route.fulfill({ json: { data: { financials: {} } } });
+          }
+          if (requestPath.endsWith(secondMarket + "/assets")) {
+            return route.fulfill({ json: { data: { assets: [secondAssetModel] } } });
+          }
+          return route.fulfill({ json: { data: { events: [], trades: [] } } });
+        });
+        await context.route((url) => url.pathname.endsWith(initialChart), async (route) => {
+          initialReads += 1;
+          if (initialReads === 1) return route.fulfill({ json: { data: data([point(7, 61.5)]) } });
+          await release.promise;
+          try {
+            await route.fulfill({ json: { data: data([point(8, 91.25)]) } });
+            attempted.resolve(true);
+          } catch (error) {
+            attempted.resolve(/abort|cancel|interception|closed/i.test(error.message));
+          }
+        });
+      },
+    });
+    try {
+      await waitForReady(runtime.page);
+      const { dialog } = await openInstrumentDetail(runtime.page, "NRCX");
+      const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+      await picker.selectOption("recorded:7:2026-12-10T00:00:00Z");
+      await dialog.getByRole("button", { name: "Refresh instrument detail" }).click();
+      await waitUntil(async () => initialReads === 2, "the old class refresh to begin");
+      await runtime.page.keyboard.press("Escape");
+      const menu = runtime.page.getByRole("button", { name: "Open navigation" });
+      if (await menu.isVisible()) await menu.click();
+      await runtime.page.getByRole("button", { name: /Select game,/ }).click();
+      await runtime.page.getByRole("dialog", { name: "Select game" })
+        .getByRole("button", { name: `${otherGameName} · active` }).click();
+      await runtime.page.waitForURL((url) => url.searchParams.get("game") === otherGameId && url.hash === "#market");
+      await waitForReady(runtime.page);
+      assert.equal(await runtime.page.getByRole("dialog", { name: "NRCX instrument detail" }).count(), 0);
+      const next = await openInstrumentDetail(runtime.page, "NRCX");
+      const nextPicker = next.dialog.getByRole("combobox", { name: "Inspect a price observation" });
+      await nextPicker.waitFor();
+      assert.equal(await nextPicker.inputValue(), "");
+      assert.match(await next.dialog.locator(".admin-market-observation__result").innerText(), /17\.25 ALT/);
+      release.resolve();
+      assert.equal(await attempted.promise, true);
+      assert.doesNotMatch(await next.dialog.innerText(), /61\.5|91\.25|Previously selected observation/);
+      assert.ok(requests.length >= 6 && requests.every(([method, game]) => method === "GET" && game === otherGameId));
+      return { selectedClasses: 2, sharedSymbol: true, retiredRefresh: true, readOnly: true };
+    } finally {
+      release.resolve();
       await runtime.close();
     }
   });
@@ -996,7 +1195,7 @@ try {
       const detailText = await dialog.innerText();
       assert.match(detailText, /HANUL/);
       assert.match(detailText, /No (?:recorded )?price history|Price history (?:is )?unavailable|History unavailable/i);
-      assert.match(detailText, /No fundamentals|Fundamentals unavailable|financial signals unavailable|Not available/i);
+      assert.match(detailText, /No fundamentals|Fundamentals unavailable|financial details unavailable|Not available/i);
       assert.equal(await dialog.getByRole("img").count(), 0, "Missing history rendered a fabricated chart");
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Market detail without history");
       await assertNoHorizontalOverflow(runtime.page, "Market detail without history");
@@ -1056,7 +1255,7 @@ try {
         const row = page.getByRole("row").filter({ has: page.getByText("NRCX", { exact: true }) }).first();
         assert.match(await row.innerText(), /99,999,999,999,999\.9999[\s\S]*NRC/);
         const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
-        const chart = dialog.getByRole("img", { name: /Authoritative price history/i }).first();
+        const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
         await chart.waitFor({ state: "visible" });
         const labels = await dialog.locator(".admin-market-chart__summary dd").allTextContents();
         assert.deepEqual(labels.slice(0, 2), historyLabels);
@@ -1143,6 +1342,7 @@ const result = {
   generatedAt: new Date().toISOString(),
   selectedGameUrlContract: "documented legacy exception; excluded from URL assertion and forbidden in rendered content",
   viewports: VIEWPORTS.map(({ width, height }) => `${width}x${height}`),
+  browser: browserEngine.name(),
   checks,
   counts: {
     total: checks.length,
@@ -1159,6 +1359,8 @@ const result = {
   status: failedChecks.length === 0 ? "passed" : "failed",
 };
 writeFileSync(RESULT_PATH, `${JSON.stringify(result, null, 2)}\n`);
+
+if (checks.length === 0) throw new Error("No Market browser checks matched.");
 
 if (failedChecks.length > 0) {
   const summary = failedChecks.map(({ name, failure }) => `${name}: ${failure}`).join("\n\n");

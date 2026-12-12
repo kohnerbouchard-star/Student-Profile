@@ -697,3 +697,105 @@
     white-space: normal;
   }
 }
+
+.admin-market-chart__single-point {
+  fill: var(--admin-color-cyan);
+}
+
+.admin-market-detail__history-refresh {
+  justify-self: start;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  white-space: normal;
+}
+
+.admin-market-observation {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--admin-space-2);
+  padding-block-start: var(--admin-space-3);
+  border-block-start: 1px solid var(--admin-color-line);
+}
+
+.admin-market-observation > label {
+  color: var(--admin-color-text);
+  font-weight: 600;
+}
+
+.admin-market-observation__control {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.admin-market-observation__control::after {
+  position: absolute;
+  inset-inline-end: var(--admin-space-3);
+  inset-block-start: 50%;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  color: var(--admin-color-text);
+  content: "";
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.admin-market-observation__select {
+  appearance: none;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: var(--admin-space-2) 2rem;
+  background: var(--admin-color-surface-2);
+  color: var(--admin-color-text);
+  border: 1px solid var(--admin-color-line);
+  border-radius: var(--admin-radius-sm, 4px);
+  font: inherit;
+}
+
+.admin-market-observation__select:focus-visible {
+  outline: 2px solid var(--admin-color-cyan);
+  outline-offset: 2px;
+}
+
+.admin-market-observation__coverage,
+.admin-market-observation__result > p {
+  margin: 0;
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.admin-market-observation__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--admin-space-2);
+  margin: 0;
+}
+
+.admin-market-observation__facts > div {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--admin-space-1);
+  align-content: start;
+  padding: var(--admin-space-2);
+  background: var(--admin-color-surface-2);
+}
+
+.admin-market-observation__facts dt {
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-xs);
+}
+
+.admin-market-observation__facts dd {
+  margin: 0;
+  color: var(--admin-color-text);
+  font-family: var(--admin-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.admin-market-observation__result > dl + p {
+  margin-block-start: var(--admin-space-2);
+}

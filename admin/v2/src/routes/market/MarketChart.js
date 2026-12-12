@@ -1,7 +1,8 @@
 import { AdminEmptyState } from "../../components/index.js";
 import { createElement, createId } from "../../components/dom.js";
 import { marketListingCurrency, marketPriceUnits } from "./MarketDecimalValues.js";
-import { displayMarketAmount, displayNumber, marketAmount } from "./MarketViewHelpers.js";
+import { displayNumber } from "./MarketViewHelpers.js";
+import { formatObservationPrice, MarketObservationPicker, marketObservations } from "./MarketObservations.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -16,49 +17,6 @@ function safeText(value, fallback = "") {
   return text.slice(0, 160);
 }
 
-function finiteNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 0 ? number : null;
-}
-
-function formatAmount(value, code) {
-  const amount = displayMarketAmount(value);
-  if (amount === "Not available") return amount;
-  return code ? `${amount} ${code}` : `${amount} · currency unavailable`;
-}
-
-function observationTime(point, index) {
-  const candidate = point?.time ?? point?.timestamp ?? point?.createdAt;
-  const milliseconds = Date.parse(String(candidate || ""));
-  return Number.isFinite(milliseconds)
-    ? Object.freeze({ milliseconds, label: new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(milliseconds)) })
-    : Object.freeze({ milliseconds: index, label: `Observation ${index + 1}` });
-}
-
-function normalizeHistory(history) {
-  if (!Array.isArray(history)) return [];
-  return history.slice(0, 500).map((point, index) => {
-    const decimal = marketAmount(point, "closeDecimal", marketAmount(point, "priceDecimal", undefined));
-    const close = decimal === undefined
-      ? finiteNumber(point?.close ?? point?.price ?? point?.value)
-      : marketPriceUnits(decimal) === null ? null : decimal;
-    if (close === null) return null;
-    const time = observationTime(point, index);
-    return Object.freeze({
-      close,
-      volume: finiteNumber(point?.volume),
-      time: time.milliseconds,
-      timeLabel: time.label,
-    });
-  }).filter(Boolean);
-}
-
 function svgElement(tagName, attributes = {}, text = null) {
   const element = document.createElementNS(SVG_NAMESPACE, tagName);
   Object.entries(attributes).forEach(([name, value]) => {
@@ -68,17 +26,22 @@ function svgElement(tagName, attributes = {}, text = null) {
   return element;
 }
 
-function chartPoint(index, proportion, count) {
+function chartPoint(timeProportion, priceProportion) {
   const left = 54;
   const right = 700;
   const top = 20;
   const bottom = 216;
-  const x = count <= 1 ? (left + right) / 2 : left + (index / (count - 1)) * (right - left);
-  const y = bottom - proportion * (bottom - top);
+  const x = left + timeProportion * (right - left);
+  const y = bottom - priceProportion * (bottom - top);
   return Object.freeze({ x, y });
 }
 
-function pricePlot(values) {
+function pricePlot(observations) {
+  const values = observations.map(({ close }) => close);
+  const timed = observations.every(({ instant }) => instant);
+  const times = timed ? observations.map(({ instant }) => instant.milliseconds) : [];
+  const first = Math.min(...times);
+  const last = Math.max(...times);
   const exact = values.some((value) => typeof value === "string");
   const coordinates = exact ? values.map((value) => {
     if (typeof value === "string") return marketPriceUnits(value);
@@ -103,7 +66,11 @@ function pricePlot(values) {
           ? Number(((value - minimum) * 1_000_000n) / span) / 1_000_000
           : (value - minimum) / span;
       }
-      return chartPoint(index, proportion, coordinates.length);
+      const time = observations[index].instant?.milliseconds;
+      const timeProportion = timed && last > first
+        ? (time - first) / (last - first)
+        : timed || observations.length === 1 ? 0.5 : index / (observations.length - 1);
+      return chartPoint(timeProportion, proportion);
     }),
   };
 }
@@ -118,12 +85,15 @@ function summaryMetric(label, value) {
 }
 
 /** Renders one authoritative price series. No synthetic range variants are created. */
-export function MarketChart({ history = [], instrument = {}, currency = "" } = {}) {
-  const points = normalizeHistory(history);
+export function MarketChart({
+  history = [], instrument = {}, currency = "", selection = "", onSelect = () => {},
+} = {}) {
+  const points = marketObservations(history);
   if (points.length === 0) {
+    const unverified = Array.isArray(history) && history.length > 0;
     const empty = AdminEmptyState({
-      title: "Price history unavailable",
-      message: "No authoritative price observations were returned for this instrument.",
+      title: unverified ? "Recorded prices unavailable" : "No recorded price history",
+      message: unverified ? "The loaded history did not include a readable price." : "No prices recorded for this asset.",
       compact: true,
     });
     empty.classList.add("admin-market-chart__empty");
@@ -132,24 +102,24 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
 
   const identity = safeText(instrument.symbol || instrument.ticker || instrument.name, "selected instrument");
   const currencyIdentity = marketListingCurrency(currency || instrument.currencyCode);
-  const values = points.map((point) => point.close);
-  const { low, high, points: coordinates } = pricePlot(values);
-  const latest = values.at(-1);
+  const { low, high, points: coordinates } = pricePlot(points);
+  const latest = points.at(-1).close;
   const latestVolume = points.at(-1).volume;
   const titleId = createId("admin-market-chart-title");
   const descriptionId = createId("admin-market-chart-description");
   const title = createElement("h3", {
     className: "admin-market-chart__title",
-    text: "Authoritative price history",
+    text: "Recorded price history",
     attrs: { id: titleId },
   });
-  const firstObservation = points[0].timeLabel;
-  const lastObservation = points.at(-1).timeLabel;
+  const timed = points.every(({ instant }) => instant);
+  const firstObservation = timed ? axisDate(points[0].instant.utc) : "First observation";
+  const lastObservation = timed ? axisDate(points.at(-1).instant.utc) : "Last observation";
   const description = points.length.toLocaleString("en-US") + " observations for " + identity
     + " from " + firstObservation + " to " + lastObservation + ". "
-    + "Low " + formatAmount(low, currencyIdentity) + ". High "
-    + formatAmount(high, currencyIdentity) + ". Latest "
-    + formatAmount(latest, currencyIdentity) + ". Latest tick volume "
+    + "Lowest plotted price " + formatObservationPrice(low, currencyIdentity) + ". Highest plotted price "
+    + formatObservationPrice(high, currencyIdentity) + ". Latest plotted price "
+    + formatObservationPrice(latest, currencyIdentity) + ". Latest volume "
     + (latestVolume === null ? "unavailable" : displayNumber(latestVolume)) + ".";
 
   const svg = svgElement("svg", {
@@ -174,21 +144,31 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     }));
   }
 
-  svg.append(
-    svgElement("polyline", {
-      class: "admin-market-chart__line",
-      points: coordinates.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" "),
-      fill: "none",
-      "aria-hidden": "true",
-    }),
-    svgElement("circle", {
-      class: "admin-market-chart__latest-point",
-      cx: coordinates.at(-1).x.toFixed(2),
-      cy: coordinates.at(-1).y.toFixed(2),
-      r: 4,
-      "aria-hidden": "true",
-    }),
-  );
+  const segments = [];
+  for (const [index, coordinatesAtPoint] of coordinates.entries()) {
+    if (segments.length === 0 || points[index].gapBefore) segments.push([]);
+    segments.at(-1).push(coordinatesAtPoint);
+  }
+  for (const segment of segments) {
+    const [{ x, y }] = segment;
+    svg.append(segment.length === 1
+      ? svgElement("circle", {
+        class: "admin-market-chart__single-point", cx: x, cy: y, r: 3, "aria-hidden": "true",
+      })
+      : svgElement("polyline", {
+        class: "admin-market-chart__line",
+        points: segment.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" "),
+        fill: "none",
+        "aria-hidden": "true",
+      }));
+  }
+  svg.append(svgElement("circle", {
+    class: "admin-market-chart__latest-point",
+    cx: coordinates.at(-1).x.toFixed(2),
+    cy: coordinates.at(-1).y.toFixed(2),
+    r: 4,
+    "aria-hidden": "true",
+  }));
 
   const timeline = createElement("div", {
     className: "admin-market-chart__timeline",
@@ -201,11 +181,11 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   const summary = createElement("dl", {
     className: "admin-market-chart__summary",
     children: [
-      summaryMetric("Low", formatAmount(low, currencyIdentity)),
-      summaryMetric("High", formatAmount(high, currencyIdentity)),
-      summaryMetric("Latest", formatAmount(latest, currencyIdentity)),
+      summaryMetric("Lowest plotted price", formatObservationPrice(low, currencyIdentity)),
+      summaryMetric("Highest plotted price", formatObservationPrice(high, currencyIdentity)),
+      summaryMetric("Latest plotted price", formatObservationPrice(latest, currencyIdentity)),
       summaryMetric(
-        "Latest tick volume",
+        "Latest volume",
         latestVolume === null ? "Not available" : displayNumber(latestVolume),
       ),
     ],
@@ -214,6 +194,13 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   return createElement("figure", {
     className: "admin-market-chart",
     attrs: { "aria-labelledby": titleId },
-    children: [title, svg, timeline, summary],
+    children: [
+      title, svg, timeline, summary,
+      MarketObservationPicker({ observations: points, currency: currencyIdentity, selection, onSelect }),
+    ],
   });
+}
+
+function axisDate(utc) {
+  return utc.slice(0, 16).replace("T", " ") + " UTC";
 }
