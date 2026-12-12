@@ -28,7 +28,7 @@ function deferred() {
   return { pending, release };
 }
 
-async function mountSubmission(page, baseURL, testInfo, { startAvailable = false, choiceQuestions } = {}) {
+async function mountSubmission(page, baseURL, testInfo, { startAvailable = false, choiceQuestions, completionMode = "manual_review" } = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const player = { playerIdentifier: "CARD-44", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
@@ -36,7 +36,7 @@ async function mountSubmission(page, baseURL, testInfo, { startAvailable = false
   const gameSession = { name: "Workshop fixture class", status: "active" };
   const nextGame = { name: "Second workshop class", status: "active" };
   const defaultContract = {
-    contractKey: key, title, status: "active", completionMode: "manual_review",
+    contractKey: key, title, status: "active", completionMode,
     requirementsPayload: { manualText: "Complete the worksheet.\nAdd the comparison." },
     itemReferences: [{ relationship: "listed_requirement", canonicalItemKey: "workshop-sample", itemName: material, quantity: 3, availability: "active" }],
     itemRequirementCoverage: "available",
@@ -225,6 +225,37 @@ test("manual Contract retains an unconfirmed draft and reconciles only its own r
   await expect(submit).toHaveCount(0);
   expectOnlyScopedWrite(state);
   expect(state.reads.every(({ query }) => query === "")).toBe(true);
+});
+
+test("a saved attendance assignment keeps written review and recovers the exact submission", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo, { completionMode: "attendance_scan" });
+  const response = detail.getByRole("textbox", { name: "Submission response" });
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  const check = detail.getByRole("button", { name: "Check submission status" });
+  await expect.soft(detail.getByText("Your teacher will review your submission.", { exact: true })).toBeVisible({ timeout: 1500 });
+  await response.fill(note);
+  await detail.getByRole("textbox", { name: /Submission link/ }).fill(link);
+  state.saveAndLose = { note, submissionUrl: link };
+  await activate(submit);
+  await expect(check).toBeFocused({ timeout: 3500 });
+  await expect(submit).toBeDisabled();
+  await expect(response).toHaveValue(note);
+  await expect(detail.getByText("Submission received", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("saved-attendance-unconfirmed-response.png"), animations: "disabled", scale: "css" });
+  await activate(check);
+  const submission = detail.getByRole("region", { name: "Recorded submission" });
+  await expect(submission).toContainText(note);
+  await expect(submission).toContainText(link);
+  await expect(detail.getByText("Your work is awaiting review.", { exact: true })).toBeVisible();
+  expectOnlyScopedWrite(state);
+
+  state.record = { ...state.record, status: "in_progress", resultPayload: { feedback } };
+  await activate(detail.getByRole("button", { name: "Refresh review status" }));
+  await expect(detail.getByText("Revision requested", { exact: true })).toBeVisible();
+  await expect(response).toHaveValue(note);
+  await expect(detail.getByRole("textbox", { name: /Submission link/ })).toHaveValue(link);
+  expect(await detail.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  expectOnlyScopedWrite(state);
 });
 
 test("manual Contract confirms exact chosen answers after a lost reply and preserves them for a revision", async ({ page, baseURL }, testInfo) => {

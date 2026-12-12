@@ -2,6 +2,7 @@ import { isEndpointEnabled } from "../../api/capabilities.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { escapeHtml } from "../../core/format.js";
+import { usesWrittenContractReview } from "./contract-interaction-v2.js";
 import { contractInstant } from "./contract-timing.js";
 
 const FORM = "[data-player-manual-contract-form]";
@@ -29,8 +30,8 @@ function selectedContract(state, id) {
   return items.length === 1 ? items[0] : null;
 }
 
-export function isManualWrittenContract(contract) {
-  return contract?.completionMode === "manual_review" && contract.interaction?.type === "written";
+export function isWrittenReviewContract(contract) {
+  return usesWrittenContractReview(contract?.completionMode, contract?.interaction);
 }
 
 export function isManualChoiceContract(contract) {
@@ -39,7 +40,7 @@ export function isManualChoiceContract(contract) {
 }
 
 function isManualContract(contract) {
-  return isManualWrittenContract(contract) || isManualChoiceContract(contract);
+  return isWrittenReviewContract(contract) || isManualChoiceContract(contract);
 }
 
 function canSubmit(contract) {

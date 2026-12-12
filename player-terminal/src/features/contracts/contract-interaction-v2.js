@@ -1,6 +1,7 @@
 import { isStoryDecisionContract, readStoryPresentation, STORY_OPTION_KEY } from "./story-presentation.js";
 
 const PUBLIC_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const STORED_AUTOMATIC_MODES = new Set(["auto_check", "attendance_scan", "purchase_check", "stock_trade_check", "story_flag_check"]);
 
 function list(value) { return Array.isArray(value) ? value : []; }
 function object(value) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -56,6 +57,15 @@ export function resolveContractInteraction(contract) {
   if (/decision|choice/.test(declared)) return { type: "decision", questions: [] };
   if (/link|url|evidence/.test(declared)) return { type: "evidence", questions: [] };
   return { type: "written", questions: [] };
+}
+
+export function isStoredAutomaticCompletionMode(mode) {
+  return STORED_AUTOMATIC_MODES.has(mode);
+}
+
+export function usesWrittenContractReview(completionMode, interaction) {
+  return interaction?.type === "written"
+    && (completionMode === "manual_review" || isStoredAutomaticCompletionMode(completionMode));
 }
 
 export function publicSubmittedAnswers(evidence) {

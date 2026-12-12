@@ -1,5 +1,5 @@
 import { contractRewardTimeline, readContractRewardState } from "./contract-reward-state.js";
-import { publicSubmittedAnswers, publicSubmittedStoryDecision, resolveContractInteraction } from "./contract-interaction-v2.js";
+import { publicSubmittedAnswers, publicSubmittedStoryDecision, resolveContractInteraction, usesWrittenContractReview } from "./contract-interaction-v2.js";
 import { contractInstant, formatContractInstant, readContractTiming } from "./contract-timing.js";
 import { findRecordedStoryOption, readStoryContractRef, readStoryPresentation } from "./story-presentation.js";
 
@@ -193,7 +193,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const interaction = resolveContractInteraction(contract);
     const storyContractRef = interaction.type === "story_decision" ? readStoryContractRef(contract.storyContractRef) : null;
     const recordedAt = Number.isFinite(contractInstant(progress.submittedAt)) ? text(progress.submittedAt) : "";
-    const writtenManual = contract.completionMode === "manual_review" && interaction.type === "written"
+    const writtenManual = usesWrittenContractReview(contract.completionMode, interaction)
       && !Object.hasOwn(evidence, "storyDecision");
     const choiceManual = contract.completionMode === "manual_review" && interaction.type === "multiple_choice"
       && answers.length > 0 && answers.length === evidence.answers.length;
@@ -207,7 +207,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       }
       : null;
     // Staff reopening an existing submission keeps its exact evidence and submission instant.
-    const revisionRecorded = Boolean(recordedAt && (storyDecision && interaction.type === "story_decision" || writtenManual || choiceManual));
+    const writtenRevision = writtenManual && (contract.completionMode === "manual_review" || manualEvidence);
+    const revisionRecorded = Boolean(recordedAt && (storyDecision && interaction.type === "story_decision" || writtenRevision || choiceManual));
     const status = statusFrom(contract, progress, now, revisionRecorded);
     const recorded = readStoryPresentation(progress.recordedStoryPresentation, id);
     const recordedStoryPresentation = findRecordedStoryOption(recorded, storyDecision) ? recorded : null;
