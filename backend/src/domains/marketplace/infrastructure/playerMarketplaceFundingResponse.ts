@@ -1,3 +1,4 @@
+import { postgrestTimestampMicros } from "../../../platform/supabase/postgrestTimestamp.ts";
 import {
   MARKETPLACE_FUNDING_ACCOUNT_KEY_PATTERN,
   MARKETPLACE_FUNDING_BANK_TRANSACTION_KEY_PATTERN,
@@ -63,6 +64,8 @@ export function parseMarketplaceFundingOrder(
   value: unknown,
 ): PlayerMarketplaceFundedOrderDto {
   const row = publicRecord(value);
+  const completedAt = isoTimestamp(row.completedAt);
+  const completedAtExact = postgrestTimestampMicros(row.completedAt, completedAt);
   return Object.freeze({
     orderKey: publicKey(row.orderKey, MARKETPLACE_FUNDING_ORDER_KEY_PATTERN),
     reservationKey: publicKey(
@@ -81,7 +84,8 @@ export function parseMarketplaceFundingOrder(
     currencyCode: currency(row.currencyCode),
     status: orderStatus(row.status),
     version: boundedInteger(row.version, 1),
-    completedAt: isoTimestamp(row.completedAt),
+    completedAt,
+    ...(completedAtExact ? { completedAtExact } : {}),
     refundedAt: nullableIsoTimestamp(row.refundedAt),
     replayed: booleanValue(row.replayed),
     fundingReceipt: parseFundingReceipt(row.fundingReceipt),

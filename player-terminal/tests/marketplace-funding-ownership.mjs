@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installMarketplaceFundingFlow } from "../src/features/marketplace/marketplace-funding-flow.js";
-import { normalizeMarketplaceFundingQuote } from "../src/features/marketplace/marketplace-funding-read-model.js";
+import { normalizeMarketplaceFundingOrder, normalizeMarketplaceFundingQuote } from "../src/features/marketplace/marketplace-funding-read-model.js";
 
 import { LISTING, RESERVATION, ORDER, ACCOUNT, quoteFixture, orderFixture } from "./fixtures/marketplace-funding.js";
 
@@ -56,6 +56,24 @@ test("changed quantity cannot publish an in-flight quantity-one quote", async ()
   assert.equal(h.state.data.marketplace.currentFundingQuote ?? null, null);
   assert.equal(h.toasts.length, 0);
   h.flow.destroy();
+});
+
+test("Marketplace receipt retains exact time when it agrees with the reviewed legacy timestamp", () => {
+  const completedAt = "2026-12-12T16:28:25.062Z";
+  const order = { ...orderFixture.order, completedAt };
+  const legacy = normalizeMarketplaceFundingOrder({ order });
+  assert.equal(legacy.completedAt, completedAt);
+  assert.equal(legacy.completedAtExact, undefined);
+  const precise = normalizeMarketplaceFundingOrder({
+    order: { ...order, completedAt: "2026-12-13T01:28:25.062+09:00", completedAtExact: "2026-12-12T16:28:25.062903Z" },
+  });
+  assert.equal(precise.completedAt, completedAt);
+  assert.equal(precise.completedAtExact, "2026-12-12T16:28:25.062903Z");
+  const inconsistent = normalizeMarketplaceFundingOrder({
+    order: { ...order, completedAtExact: "2026-12-12T16:28:25.063903Z" },
+  });
+  assert.equal(inconsistent.completedAt, completedAt);
+  assert.equal(inconsistent.completedAtExact, undefined);
 });
 
 test("lost committed settlement retries the immutable command after expiry and fresh reads", async () => {

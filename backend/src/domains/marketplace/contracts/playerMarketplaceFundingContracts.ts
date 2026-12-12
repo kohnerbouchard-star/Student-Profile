@@ -112,6 +112,7 @@ export interface PlayerMarketplaceFundedOrderDto {
   readonly status: "completed" | "disputed" | "refunded";
   readonly version: number;
   readonly completedAt: string;
+  readonly completedAtExact?: string;
   readonly refundedAt: string | null;
   readonly replayed: boolean;
   readonly fundingReceipt: PlayerMarketplaceFundingReceiptDto;

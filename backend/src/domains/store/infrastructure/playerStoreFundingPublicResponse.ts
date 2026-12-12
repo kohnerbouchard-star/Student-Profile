@@ -1,3 +1,4 @@
+import { postgrestTimestampMicros } from "../../../platform/supabase/postgrestTimestamp.ts";
 import {
   PLAYER_STORE_FUNDING_ACCOUNT_KEY_PATTERN,
   PLAYER_STORE_FUNDING_QUOTE_KEY_PATTERN,
@@ -450,18 +451,12 @@ function booleanValue(value: unknown): boolean {
   return value;
 }
 
-// PostgreSQL emits a zoned timestamp with up to six fractional digits. Date
-// supplies the UTC conversion and millisecond field. Retain the remaining digits.
 export function storeReceiptCompletionEvidence(
   value: unknown,
   completedAt: string,
 ): { readonly completedAtExact?: string } {
-  const match = typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,3}(\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/u
-      .exec(value);
-  return match
-    ? { completedAtExact: `${completedAt.slice(0, -1)}${(match[1] ?? "").padEnd(3, "0")}Z` }
-    : {};
+  const completedAtExact = postgrestTimestampMicros(value, completedAt);
+  return completedAtExact ? { completedAtExact } : {};
 }
 
 function isoTimestamp(value: unknown): string {

@@ -245,6 +245,11 @@ export function normalizeMarketplaceFundingOrder(value) {
   const body = responseBody(value);
   const row = object(body.order || body);
   const reservationKey = publicKey(row.reservationKey, "reservation", "reservationKey");
+  const completedAt = timestamp(row.completedAt, "completedAt");
+  const completedAtExact = row.completedAtExact;
+  const exactTimeMatches = typeof completedAtExact === "string"
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(completedAtExact)
+    && `${completedAtExact.slice(0, -4)}Z` === completedAt;
   const result = Object.freeze({
     orderKey: publicKey(row.orderKey, "order", "orderKey"),
     reservationKey,
@@ -260,7 +265,8 @@ export function normalizeMarketplaceFundingOrder(value) {
     currencyCode: currency(row.currencyCode),
     status: text(row.status, "status").toLowerCase(),
     version: integer(row.version, "version", 1),
-    completedAt: timestamp(row.completedAt, "completedAt"),
+    completedAt,
+    ...(exactTimeMatches ? { completedAtExact } : {}),
     refundedAt: timestamp(row.refundedAt, "refundedAt", { nullable: true }),
     replayed: boolean(row.replayed, "replayed"),
     fundingReceipt: fundingReceipt(row.fundingReceipt, reservationKey),

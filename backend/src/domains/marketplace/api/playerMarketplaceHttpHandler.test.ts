@@ -11,6 +11,7 @@ import type {
   PlayerMarketplaceScope,
   PlayerMarketplaceSnapshotDto,
 } from "../contracts/playerMarketplaceContracts.ts";
+import { parseMarketplaceFundingOrder } from "../infrastructure/playerMarketplaceFundingResponse.ts";
 import { handlePlayerMarketplaceRequest } from "./playerMarketplaceHttpHandler.ts";
 import { readPlayerMarketplaceRoutePath } from "./playerMarketplaceRoutePaths.ts";
 
@@ -155,6 +156,29 @@ Deno.test("Marketplace funding rejects duplicate accounts and browser-authored s
   }
   assertEquals(repository.totalCalls(), 0);
   assertEquals(funding.totalCalls(), 0);
+});
+
+Deno.test("Marketplace funded order includes the same recorded time through settlement and replay", () => {
+  const { fundingReceipt, ...base } = fundedOrder();
+  const sqlFields = (fields: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+      key.replace(/[A-Z]/gu, (character) => "_" + character.toLowerCase()), value,
+    ]));
+  const rawReceipt = {
+    ...sqlFields({ ...fundingReceipt }),
+    lines: fundingReceipt.lines.map((line) => sqlFields({ ...line })),
+  };
+  const millisecond = "2026-12-12T16:28:25.062Z";
+  for (const [completedAt, completedAtExact, replayed] of [
+    ["2026-12-13T01:28:25.062903+09:00", "2026-12-12T16:28:25.062903Z", false],
+    ["2026-12-12T16:28:25.062903+00:00", "2026-12-12T16:28:25.062903Z", true],
+    [millisecond, "2026-12-12T16:28:25.062000Z", true],
+  ] as const) {
+    const order = parseMarketplaceFundingOrder({ ...base, completedAt, replayed, fundingReceipt: rawReceipt });
+    assertEquals(order.completedAt, millisecond);
+    assertEquals(order.completedAtExact, completedAtExact);
+    assertEquals(order.replayed, replayed);
+  }
 });
 
 Deno.test("expired Player sessions fail before Marketplace repository access", async () => {

@@ -1,5 +1,6 @@
 import { bankingBalanceUnits } from "../api/banking-balance-values.js";
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
+import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml, formatCurrency, formatNumber } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
@@ -77,11 +78,15 @@ function orderHistoryPanel(market) {
     const role = order.role === "seller" ? "Sale" : "Purchase";
     const amountLabel = order.role === "seller" ? "RECORDED SELLER PROCEEDS" : "RECORDED BUYER TOTAL";
     const amount = order.role === "seller" ? order.sellerProceeds : order.total;
+    const completionLabel = formatPlayerUtcDateTime(order.completedAt, { seconds: true });
+    const completion = completionLabel
+      ? `<time datetime="${escapeHtml(order.completedAt)}" title="${escapeHtml(order.completedAt)}">${escapeHtml(completionLabel)}</time>`
+      : escapeHtml(localDate(order.completedAt));
     return `<details class="player-terminal-disclosure" data-player-marketplace-order>
       <summary><span>${icon("marketplace")}</span><div><strong>${escapeHtml(role)} · ${escapeHtml(order.itemName)}</strong><small>${escapeHtml(order.quantity)} units · ${escapeHtml(order.currencyCode)} · ${escapeHtml(order.status.replaceAll("_", " "))}</small></div>${icon("chevronRight")}</summary>
       <dl class="player-terminal-marketplace-facts">
         <div><dt>ORDER REFERENCE</dt><dd>${String(order.id).match(/.{1,8}/gu)?.map(escapeHtml).join("<wbr>") || "Unavailable"}</dd></div>
-        <div><dt>COMPLETED</dt><dd>${escapeHtml(localDate(order.completedAt))}</dd></div>
+        <div><dt>COMPLETED</dt><dd>${completion}</dd></div>
         <div><dt>ITEM SUBTOTAL</dt><dd>${escapeHtml(formatCurrency(order.subtotal, order.currencyCode))}</dd></div>
         <div><dt>MARKETPLACE FEE</dt><dd>${escapeHtml(formatCurrency(order.feeAmount, order.currencyCode))}</dd></div>
         <div><dt>TAX</dt><dd>${escapeHtml(formatCurrency(order.taxAmount, order.currencyCode))}</dd></div>

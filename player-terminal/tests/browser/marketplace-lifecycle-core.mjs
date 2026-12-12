@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const GAME_ID = "00000000-0000-4000-8000-000000000001";
@@ -141,6 +142,13 @@ function dashboard() {
 }
 
 function marketplace() {
+  const recordedOrder = {
+    id: "ord_77777777777777777777777777777777", listingId: LISTING_ID,
+    itemId: "data-chip", itemName: "Recorded Data Chip", quantity: 1,
+    subtotal: 15, feeAmount: 0.38, taxAmount: 0.15, total: 15.53,
+    sellerProceeds: 15, currencyCode: "LUM", status: "completed",
+    role: "buyer", completedAt: "2026-12-13T01:28:25.062903+09:00",
+  };
   return {
     ok: true,
     marketplace: {
@@ -179,12 +187,9 @@ function marketplace() {
       }],
       myListings: [],
       reservations: [],
-      orders: [{
-        id: "ord_77777777777777777777777777777777", listingId: LISTING_ID,
-        itemId: "data-chip", itemName: "Recorded Data Chip", quantity: 1,
-        subtotal: 15, feeAmount: 0.38, taxAmount: 0.15, total: 15.53,
-        sellerProceeds: 15, currencyCode: "LUM", status: "completed",
-        role: "buyer", completedAt: NOW,
+      orders: [recordedOrder, {
+        ...recordedOrder,
+        id: "ord_88888888888888888888888888888888", itemName: "Earlier Data Chip", completedAt: NOW,
       }],
       disputes: [],
       summary: { listingCount: 1, activeSellers: 1, volume: 30 },
@@ -453,7 +458,18 @@ async function installRoutes(page, readInventory = (route) => response(route, in
   };
 }
 
-async function installSession(page) {
+async function installSession(page, baseURL) {
+  const runtime = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+  await page.route("**/frontend/src/core/runtime-config.js", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: runtime }));
+  await page.route("**/runtime-config.env.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
+        environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL,
+        supabasePublishableKey: "sb_publishable_marketplace_fixture",
+      })};`,
+    }));
   await page.context().addCookies([{
     name: "econovaria_player_session",
     value: "v1.marketplace-browser.http-only-envelope",
@@ -488,8 +504,8 @@ async function installSession(page) {
   }, { csrfToken: CSRF_TOKEN, now: NOW });
 }
 
-test("Marketplace purchase reviews exact funding before atomic settlement", async ({ page }) => {
-  await installSession(page);
+test("Marketplace purchase reviews exact funding before atomic settlement", async ({ page, baseURL }) => {
+  await installSession(page, baseURL);
   const harness = await installRoutes(page);
   await page.goto("/?api=1#marketplace");
 
@@ -515,6 +531,10 @@ test("Marketplace purchase reviews exact funding before atomic settlement", asyn
   await expect(receipt.locator("dl")).toBeVisible();
   await expect(receipt).toContainText("RECORDED BUYER TOTAL");
   await expect(receipt).toContainText("LUM 15.53");
+  const completion = receipt.locator("time");
+  await expect(completion).toHaveAttribute("datetime", "2026-12-13T01:28:25.062903+09:00");
+  await expect(completion).toHaveAttribute("title", "2026-12-13T01:28:25.062903+09:00");
+  await expect(completion).toHaveText(/UTC$/u);
   expect(await receipt.locator("dd").first().evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -523,6 +543,10 @@ test("Marketplace purchase reviews exact funding before atomic settlement", asyn
   })).toBe(true);
   await receipt.locator("summary").click();
   await expect(receipt.locator("dl")).toBeHidden();
+  const legacyReceipt = marketplacePage.locator("[data-player-marketplace-order]").filter({ hasText: "Earlier Data Chip" });
+  await legacyReceipt.locator("summary").press("Enter");
+  await expect(legacyReceipt.locator("time")).toHaveAttribute("datetime", NOW);
+  await legacyReceipt.locator("summary").press("Enter");
   expect(harness.quotePosts()).toBe(0);
   expect(harness.settlementPosts()).toBe(0);
   expect(await page.evaluate(() => location.hash)).toBe("#marketplace");
@@ -560,7 +584,7 @@ test("Marketplace keeps quote confirmation visible when keyboard focus reaches i
     }
     return route.continue();
   });
-  await installSession(page);
+  await installSession(page, baseURL);
   const harness = await installRoutes(page);
   let quotes = 0;
 
@@ -595,9 +619,9 @@ test("Marketplace keeps quote confirmation visible when keyboard focus reaches i
   expect(harness.settlementPosts()).toBe(0);
 });
 
-test("Marketplace preserves existing listings and requires verified available stock for a draft", async ({ page }) => {
+test("Marketplace preserves existing listings and requires verified available stock for a draft", async ({ page, baseURL }) => {
   let stock = "unavailable";
-  await installSession(page);
+  await installSession(page, baseURL);
   const harness = await installRoutes(page, (route) => stock === "unavailable"
     ? response(route, { error: { code: "inventory_unavailable", message: "Unavailable", retryable: false } }, 429)
     : response(route, { ok: true, availability: "available", items: [{
