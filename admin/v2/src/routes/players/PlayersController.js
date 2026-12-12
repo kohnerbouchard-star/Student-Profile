@@ -12,7 +12,7 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { createRosterImportController } from "./RosterImportController.js";
-import { PlayersRoute } from "./PlayersRoute.js";
+import { createPlayersDialogs, PlayersRoute } from "./PlayersRoute.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -164,7 +164,7 @@ export function createPlayersController({
   let requestVersion = 0;
   let mutationSequence = 0;
   let destroyed = false;
-  let currentView = null;
+  let rosterSort = null;
   let rosterReviewOpen = false;
   let rosterRefreshPending = false;
   const rosterImport = createRosterImportController({ api, gameId: selectedGameId, hasPermission, cryptoObject });
@@ -249,7 +249,9 @@ export function createPlayersController({
       const result = successfulMutation(await request(idempotencyKey));
       pendingIdempotency.delete(fingerprint);
       if (!destroyed) {
-        notify({ tone: "success", title: successTitle, message: successMessage });
+        if (!dialogs.reportSaved(player?.resourceId, successTitle)) {
+          notify({ tone: "success", title: successTitle, message: successMessage });
+        }
         scheduleAuthoritativeRefresh();
       }
       return { ok: true, result, refreshScheduled: !destroyed };
@@ -339,35 +341,39 @@ export function createPlayersController({
     });
   }
 
+  const dialogs = createPlayersDialogs({
+    onCreate: createPlayer,
+    onImportRoster: rosterImport.submit,
+    onImportOpen: () => {
+      if ([ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) return false;
+      rosterReviewOpen = true;
+      return true;
+    },
+    onImportClose: ({ imported, reason }) => {
+      rosterReviewOpen = false;
+      const refresh = imported || rosterRefreshPending;
+      rosterRefreshPending = false;
+      if (refresh && reason !== "destroyed" && !destroyed) void load();
+    },
+    onEditProfile: updateProfile,
+    onUpdateCredentials: updateCredentials,
+    storyChronicleAllowed: () => hasPermission("players.manage") && hasPermission("contracts.manage"),
+    readStoryChronicle: typeof api.readPlayerStoryChronicle === "function"
+      ? (input) => api.readPlayerStoryChronicle({ ...input, gameId: selectedGameId })
+      : undefined,
+  });
+
   function render() {
     if (destroyed) throw new Error("Players controller has been destroyed.");
-    currentView?.destroy?.();
-    currentView = PlayersRoute({
+    return PlayersRoute({
       state,
       filters,
       onFiltersChange: updateFilters,
+      sort: rosterSort,
+      onSortChange(nextSort) { rosterSort = nextSort; },
       onRefresh: load,
-      onCreate: createPlayer,
-      onImportRoster: rosterImport.submit,
-      onImportOpen: () => {
-        if ([ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) return false;
-        rosterReviewOpen = true;
-        return true;
-      },
-      onImportClose: ({ imported, reason }) => {
-        rosterReviewOpen = false;
-        const refresh = imported || rosterRefreshPending;
-        rosterRefreshPending = false;
-        if (refresh && reason !== "destroyed" && !destroyed) void load();
-      },
-      onEditProfile: updateProfile,
-      onUpdateCredentials: updateCredentials,
-      storyChronicleAllowed: hasPermission("players.manage") && hasPermission("contracts.manage"),
-      readStoryChronicle: typeof api.readPlayerStoryChronicle === "function"
-        ? (input) => api.readPlayerStoryChronicle({ ...input, gameId: selectedGameId })
-        : undefined,
+      dialogs,
     });
-    return currentView;
   }
 
   function cancelReadForDeactivation() {
@@ -387,8 +393,7 @@ export function createPlayersController({
   }
 
   function deactivate() {
-    currentView?.destroy?.();
-    currentView = null;
+    dialogs.destroy();
     cancelReadForDeactivation();
   }
 
@@ -397,8 +402,7 @@ export function createPlayersController({
     destroyed = true;
     api.cancelPlayersRequest?.();
     requestVersion += 1;
-    currentView?.destroy?.();
-    currentView = null;
+    dialogs.destroy();
     refreshTimers.forEach((timer) => globalThis.clearTimeout(timer));
     refreshTimers.clear();
     rosterImport.destroy();

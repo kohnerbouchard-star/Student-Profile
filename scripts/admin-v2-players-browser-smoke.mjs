@@ -19,6 +19,7 @@ const RESULT = path.join(EVIDENCE, "admin-v2-players-browser-results.json");
 const GAME = ADMIN_V2_FIXTURE_GAME_ID;
 const SECOND_GAME = "10000000-0000-4000-8000-000000000002";
 const PLAYERS = `/games/${GAME}/players`;
+const SECOND_PLAYERS = `/games/${SECOND_GAME}/players`;
 const CHRONICLE_PLAYER = `sch_${"a".repeat(64)}`;
 const CHRONICLE_SECOND_PLAYER = `sch_${"b".repeat(64)}`;
 const CHRONICLE_OTHER_CLASS = `sch_${"c".repeat(64)}`;
@@ -56,18 +57,18 @@ async function json(route, status, body, headers = {}) {
   await route.fulfill({ status, contentType: "application/json; charset=utf-8", headers, body: JSON.stringify(body) });
 }
 
-function assertMutation(request) {
+function assertMutation(request, gameId = GAME) {
   const h = request.headers();
   assert.equal(h.authorization || "", "");
   assert.match(h.apikey || "", /^sb_publishable_/);
   assert.equal(h["x-econovaria-device-id"], DEVICE);
-  assert.equal(h["x-econovaria-game-id"], GAME);
+  assert.equal(h["x-econovaria-game-id"], gameId);
   assert.equal(h["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
   assert.match(h["idempotency-key"] || "", /^admin\.players\./);
 }
 
 async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, {
-  permission = true, noticeApplicationId, chronicle, contractsPermission = true, twoClasses = false,
+  permission = true, noticeApplicationId, chronicle, contractsPermission = true, twoClasses = false, metadataReadback,
 } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   const session = createAdminV2FixtureSession("ready");
@@ -84,25 +85,45 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
   }
   const calls = [];
   let reads = 0;
+  let metadataWrites = 0;
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin, sameSite: "Lax" }]);
   await context.addInitScript(({ session, device }) => {
     sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
     localStorage.setItem("econovaria.device.v1", device);
   }, { session: storedSession, device: DEVICE });
+  if (metadataReadback) {
+    await context.route("**/functions/v1/web-session-api/status", (route) => json(route, 200, {
+      ok: true,
+      session: {
+        authenticated: true, expiresAt: session.expiresAt, absoluteExpiresAt: session.absoluteExpiresAt,
+        assuranceLevel: session.assuranceLevel, mfaRequired: session.mfaRequired,
+      },
+      user: session.user, activeGameSessions: storedSession.activeGameSessions, csrfToken: session.csrfToken,
+    }));
+  }
   await context.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
     const request = route.request();
     const upstream = upstreamPath(request.url());
     if ((!permission || !contractsPermission || twoClasses) && upstream === "/session/bootstrap") {
       await json(route, 200, envelope({
-        admin: session.user, activeGame: storedSession.activeGameSessions[0], games: storedSession.activeGameSessions,
+        admin: session.user,
+        activeGame: storedSession.activeGameSessions.find(({ id }) => id === request.headers()["x-econovaria-game-id"]) || storedSession.activeGameSessions[0],
+        games: storedSession.activeGameSessions,
         permissions: ADMIN_V2_FIXTURE_PERMISSIONS.filter(permitted), roles: session.roles, adminRole: session.adminRole,
       }, "permission"));
       return;
     }
-    const secondRoster = twoClasses && upstream === `/games/${SECOND_GAME}/players`;
+    const secondRoster = twoClasses && upstream === SECOND_PLAYERS;
+    const secondSettings = metadataReadback && upstream.startsWith(`${SECOND_PLAYERS}/`);
     const chronicleMatch = upstream.match(/^\/games\/([^/]+)\/players\/(sch_[a-f0-9]{64})\/story-chronicle$/u);
-    if (upstream !== PLAYERS && !upstream.startsWith(`${PLAYERS}/`) && !secondRoster && !chronicleMatch) return route.continue();
+    if (upstream !== PLAYERS && !upstream.startsWith(`${PLAYERS}/`) && !secondRoster && !secondSettings && !chronicleMatch) return route.continue();
     calls.push({ method: request.method(), upstream, body: request.postData() || "" });
+    if (secondRoster && metadataReadback) {
+      assert.equal(request.method(), "GET");
+      assert.equal(request.headers()["x-econovaria-game-id"], SECOND_GAME);
+      if (metadataWrites && await metadataReadback(route, metadataWrites)) return;
+      return json(route, 200, envelope({ players: roster }));
+    }
     if (secondRoster) {
       return json(route, 200, envelope({ players: [{ ...player(1), displayName: "Second class player", storyHistoryRef: CHRONICLE_OTHER_CLASS }] }));
     }
@@ -133,9 +154,10 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       reads += 1;
       if (scenario === "loading" && reads === 1) await new Promise((r) => setTimeout(r, 700));
       if (scenario === "failed" || (scenario === "stale" && reads > 1)) return json(route, 503, failed(), { "x-request-id": "players-failed" });
-      return json(route, 200, envelope({ players: roster, roster, totalPlayers: roster.length }));
+      const current = metadataReadback ? [{ ...player(0), displayName: "First class fixture Student" }] : roster;
+      return json(route, 200, envelope({ players: current, roster: current, totalPlayers: current.length }));
     }
-    assertMutation(request);
+    assertMutation(request, secondSettings ? SECOND_GAME : GAME);
     const body = JSON.parse(request.postData() || "{}");
     if (request.method() === "POST" && upstream === PLAYERS) {
       assert.deepEqual(Object.keys(body).sort(), ["accessCode", "displayName", "playerIdentifier", "rosterLabel"].sort());
@@ -145,6 +167,13 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
     }
     if (request.method() === "PATCH" && upstream.endsWith("/settings")) {
       assert.deepEqual(Object.keys(body), ["settings"]);
+      if (metadataReadback) {
+        const index = roster.findIndex(({ id }) => upstream === `${SECOND_PLAYERS}/${id}/settings`);
+        assert.notEqual(index, -1);
+        const [target] = roster.splice(index, 1);
+        roster.unshift({ ...target, adminSettings: body.settings });
+        metadataWrites += 1;
+      }
       return json(route, 200, envelope({ saved: true, settings: { settings: body.settings } }));
     }
     if (request.method() === "POST" && upstream.endsWith("/access-code/reset")) {
@@ -376,8 +405,7 @@ async function mutations(browser, fixture) {
     await state(r.page, "ready");
     assert.ok(r.calls.some((c) => c.upstream.endsWith("/settings")));
 
-    await r.page.locator(".admin-data-table__row").first().getByRole("button", { name: "View" }).click();
-    await r.page.locator(".admin-players-drawer[data-open='true']").getByRole("button", { name: "Update credentials" }).click();
+    await drawer.getByRole("button", { name: "Update credentials" }).click();
     const credentials = r.page.locator(".admin-players-dialog[data-open='true']");
     assert.equal(await credentials.getByLabel("New Player ID / RFID card").inputValue(), "");
     assert.equal(await credentials.getByLabel("New Access Code").inputValue(), "");
@@ -385,6 +413,8 @@ async function mutations(browser, fixture) {
     await credentials.getByRole("button", { name: "Update credentials" }).click();
     await credentials.waitFor({ state: "hidden" });
     assert.deepEqual(JSON.parse(r.calls.find((c) => c.upstream.endsWith("/access-code/reset")).body), { accessCode: "NEW-CODE-77" });
+    await r.page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
 
     await r.page.getByRole("button", { name: "Add Player" }).first().click();
     const create = r.page.locator(".admin-players-dialog[data-open='true']");
@@ -399,6 +429,100 @@ async function mutations(browser, fixture) {
     await safeDom(r.page);
   } finally { await r.context.close(); }
   checks.push("selection-detail-create-admin-edit-credential-edit");
+}
+
+async function verifySelectedPlayerDuringMetadataRefresh(browser, fixture) {
+  const results = [];
+  const target = player(46);
+  const label = "새로운 교사용 표기 — international classroom review";
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const held = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    const run = await runtime(browser, fixture, "many", viewport, {
+      twoClasses: true,
+      async metadataReadback(route, writes) {
+        if (writes === 1) {
+          entered.resolve();
+          await held.promise;
+          return false;
+        }
+        await json(route, 503, failed());
+        return true;
+      },
+    });
+    try {
+      const { page, calls, roster } = run;
+      await page.getByText("First class fixture Student", { exact: true }).waitFor();
+      const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+      if (await navigation.isVisible()) await navigation.press("Enter");
+      await page.getByRole("button", { name: /^Select game,/ }).press("Enter");
+      await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: /^Second class ·/ }).press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("game") === SECOND_GAME);
+      await state(page, "ready");
+      await page.getByLabel("Search Players").fill("Player");
+      await page.getByLabel("Account status").selectOption("active");
+      const rosterSection = page.getByRole("region", { name: "Player roster" });
+      await rosterSection.getByRole("button", { name: "Sort by Player, ascending", exact: true }).press("Enter");
+      const row = rosterSection.getByRole("row").filter({ has: page.getByText(target.displayName, { exact: true }) });
+      const view = row.getByRole("button", { name: "View", exact: true });
+      await view.press("Enter");
+      const drawer = page.getByRole("dialog", { name: target.displayName, exact: true });
+      const detailNode = await drawer.elementHandle();
+      const action = drawer.getByRole("button", { name: "Edit admin metadata", exact: true });
+      const editor = page.getByRole("dialog", { name: "Edit admin metadata", exact: true });
+      await action.press("Enter");
+      await editor.getByLabel("Staff display label").fill(label);
+      await editor.getByRole("button", { name: "Save profile", exact: true }).press("Enter");
+      await entered.promise;
+      await drawer.getByText("Refreshing Player details…", { exact: true }).waitFor();
+      await drawer.getByText("Administrative profile saved", { exact: true }).waitFor();
+      assert.equal(await action.evaluate((button) => button === document.activeElement), true);
+      assert.equal(await drawer.getByText(label, { exact: true }).count(), 0, "No unverified label during readback");
+      held.resolve();
+      await drawer.getByText(label, { exact: true }).waitFor();
+      assert.equal(await drawer.evaluate((node, original) => node === original, detailNode), true);
+      assert.equal(await action.evaluate((button) => button === document.activeElement), true);
+      assert.equal(await drawer.getByText("Refreshing Player details…", { exact: true }).count(), 0);
+      assert.equal(roster[0].id, target.id, "Synthetic authoritative roster reordered");
+      await safeDom(page);
+      await drawer.getByText(label, { exact: true }).scrollIntoViewIfNeeded();
+      await shot(page, `metadata-readback-${viewport.width}`);
+
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await row.getByText(`Admin label: ${label}`, { exact: true }).waitFor();
+      assert.equal(await page.getByLabel("Search Players").inputValue(), "Player");
+      assert.equal(await page.getByLabel("Account status").inputValue(), "active");
+      assert.equal(await rosterSection.getByRole("columnheader", { name: "Sort by Player, descending" }).getAttribute("aria-sort"), "ascending");
+      await assertVisibleFocus(view);
+
+      await page.keyboard.press("Enter");
+      await action.press("Enter");
+      assert.equal(await editor.getByLabel("Staff display label").inputValue(), label);
+      await editor.getByLabel("Staff display label").fill("Saved while the roster is unavailable");
+      await editor.getByRole("button", { name: "Save profile", exact: true }).press("Enter");
+      await drawer.getByText(/Showing the last loaded Player details/).waitFor();
+      await drawer.getByText(label, { exact: true }).waitFor();
+      assert.equal(await drawer.getByText("Saved while the roster is unavailable", { exact: true }).count(), 0);
+      await shot(page, `metadata-readback-stale-${viewport.width}`);
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      await state(page, "stale");
+      await assertVisibleFocus(view);
+      const settings = `${SECOND_PLAYERS}/${target.id}/settings`;
+      assert.deepEqual(calls.map(({ method, upstream }) => `${method} ${upstream}`), [
+        `GET ${PLAYERS}`, `GET ${SECOND_PLAYERS}`, `PATCH ${settings}`, `GET ${SECOND_PLAYERS}`,
+        `PATCH ${settings}`, `GET ${SECOND_PLAYERS}`,
+      ]);
+      results.push({ viewport, authorizedClassSelection: true, detailRetained: true, exactRosterFocus: true,
+        filtersRetained: true, sortRetained: true, staleReadbackRetained: true, scopedSettingsWrites: 2 });
+    } finally {
+      held.resolve();
+      await run.context.close();
+    }
+  }
+  checks.push("selected-player-metadata-readback-preserves-filter-sort-and-keyboard-context");
+  return results;
 }
 
 async function lifecycle(browser, fixture) {
@@ -1751,12 +1875,13 @@ async function verifyStoryMarketBulletins(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
+let layouts, noticeWorkspace, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
+  metadataReadback = await verifySelectedPlayerDuringMetadataRefresh(browser, fixture);
   await lifecycle(browser, fixture);
   storyHistory = await verifyStoryHistory(browser, fixture);
   await verifyStoryHistoryIsolation(browser, fixture);
@@ -1788,5 +1913,5 @@ try {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

@@ -1,4 +1,4 @@
-import { routeButton, detailContent, resolvedCatalog } from "./PlayerRoutePresentation.js";
+import { detailContent, resolvedCatalog, routeButton } from "./PlayerRoutePresentation.js";
 import { AdminDialog, AdminDrawer, AdminErrorState, AdminPageFrame, AdminStaleState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
@@ -11,39 +11,21 @@ import { PlayersSkeleton } from "./PlayersSkeleton.js";
 import { openRosterCsvReview } from "./RosterCsvReview.js";
 import { createPlayerStoryChronicle } from "./PlayerStoryChronicle.js";
 
-/** Renders the source-owned Players route from the shared Admin v2 six-state contract. */
-export function PlayersRoute({
-  state,
-  filters = { query: "", status: "all", presence: "all" },
-  onFiltersChange = () => {},
-  onRefresh = async () => {},
-  onCreate = async () => ({ ok: false }),
-  onImportRoster,
-  onImportOpen,
-  onImportClose,
-  onEditProfile = async () => ({ ok: false }),
-  onUpdateCredentials = async () => ({ ok: false }),
-  storyChronicleAllowed = false,
-  readStoryChronicle,
-} = {}) {
-  let destroyed = false;
-  let detailDrawer = null;
-  let detailChronicle = null;
+/** Keeps the selected roster detail and its dialogs alive across same-class reads. */
+export function createPlayersDialogs({
+  onCreate, onImportRoster, onImportOpen, onImportClose, onEditProfile, onUpdateCredentials,
+  storyChronicleAllowed, readStoryChronicle,
+}) {
+  let detail = null;
   let activeDialog = null;
+  let focusRoster = null;
+  let rosterStatus = null;
 
   function destroyDialog() {
     const current = activeDialog;
     activeDialog = null;
     current?.form?.destroy?.();
     current?.dialog?.destroy?.();
-  }
-
-  function destroyDetailDrawer() {
-    const current = detailDrawer;
-    detailDrawer = null;
-    detailChronicle?.destroy?.();
-    detailChronicle = null;
-    current?.destroy?.();
   }
 
   function openFormDialog({ title, description, opener, createForm, submit }) {
@@ -111,53 +93,142 @@ export function PlayersRoute({
     });
   }
 
+  function closeDetail(reason) {
+    const current = detail;
+    detail = null;
+    current.chronicle.destroy?.();
+    queueMicrotask(() => current.drawer.destroy());
+    if (reason !== "destroyed") {
+      queueMicrotask(() => {
+        if (!detail && !activeDialog) focusRoster?.(current.player.resourceId, current.opener);
+      });
+    }
+  }
+
+  function chronicleFor(player) {
+    return createPlayerStoryChronicle({
+      allowed: storyChronicleAllowed(), playerRef: player.storyHistoryRef, read: readStoryChronicle,
+    });
+  }
+
+  function updateDetailStatus() {
+    if (!detail) return;
+    const message = rosterStatus === ADMIN_DATA_STATES.REFRESHING
+      ? "Refreshing Player details…"
+      : rosterStatus === ADMIN_DATA_STATES.STALE
+        ? "Showing the last loaded Player details. Close this panel and refresh the roster to try again."
+        : "";
+    detail.status.textContent = message;
+    detail.status.hidden = !message;
+  }
+
   function viewPlayer(player, opener) {
-    destroyDetailDrawer();
+    detail?.drawer.destroy();
     const actions = createElement("div", {
       className: "admin-players-route__detail-actions",
+      children: [
+        routeButton({
+          label: "Edit admin metadata", icon: "settings", quiet: true, action: "edit-profile",
+          onClick(event) { editProfile(detail.player, event.currentTarget); },
+        }),
+        routeButton({
+          label: "Update credentials", icon: "lock", action: "credentials",
+          onClick(event) { editCredentials(detail.player, event.currentTarget); },
+        }),
+      ],
     });
-    const profileButton = routeButton({
-      label: "Edit admin metadata",
-      icon: "settings",
-      quiet: true,
-      action: "edit-profile",
-      onClick(event) { editProfile(player, event.currentTarget); },
+    const status = createElement("p", {
+      className: "admin-players-route__refreshing",
+      attrs: { role: "status", "aria-live": "polite" },
     });
-    const credentialButton = routeButton({
-      label: "Update credentials",
-      icon: "lock",
-      action: "credentials",
-      onClick(event) { editCredentials(player, event.currentTarget); },
+    const confirmation = createElement("p", {
+      attrs: { role: "status", "aria-live": "polite", hidden: true },
     });
-    actions.append(profileButton, credentialButton);
-    const chronicle = createPlayerStoryChronicle({
-      allowed: storyChronicleAllowed, playerRef: player.storyHistoryRef, read: readStoryChronicle,
-    });
-    const content = detailContent(player);
-    content.append(chronicle.element);
+    const profile = detailContent(player);
+    const chronicle = chronicleFor(player);
+    const history = createElement("div", { children: chronicle.element });
     const drawer = AdminDrawer({
       title: player.displayName,
-      content,
+      content: createElement("div", {
+        className: "admin-players-route__detail",
+        children: [confirmation, status, profile, history],
+      }),
       footer: actions,
       size: "large",
       className: "admin-players-drawer",
-      onClose() {
-        chronicle.destroy?.();
-        queueMicrotask(() => {
-          if (detailDrawer === drawer) destroyDetailDrawer();
-        });
-      },
+      returnFocus: false,
+      onClose: closeDetail,
     });
-    detailDrawer = drawer;
-    detailChronicle = chronicle;
+    detail = { player, opener, confirmation, status, profile, history, chronicle, drawer };
+    updateDetailStatus();
     drawer.open(opener);
   }
 
+  function updateRoster(state, focusCurrentRoster) {
+    focusRoster = focusCurrentRoster;
+    rosterStatus = state.status;
+    if (!detail) return;
+    const player = state.data?.players.find(({ resourceId }) => resourceId === detail.player.resourceId);
+    if (!player) {
+      destroyDialog();
+      detail.drawer.close("player-removed");
+      return;
+    }
+    updateDetailStatus();
+    if (player === detail.player) return;
+    if (player.storyHistoryRef !== detail.player.storyHistoryRef) {
+      detail.chronicle.destroy?.();
+      const chronicle = chronicleFor(player);
+      detail.history.replaceChildren(chronicle.element);
+      detail.chronicle = chronicle;
+    }
+    detail.player = player;
+    detail.drawer.setTitle(player.displayName);
+    detail.profile.replaceChildren(...detailContent(player).childNodes);
+  }
+
+  function reportSaved(resourceId, title) {
+    if (!detail || detail.player.resourceId !== resourceId) return false;
+    detail.confirmation.hidden = false;
+    detail.confirmation.textContent = title;
+    return true;
+  }
+
+  function reviewRoster(opener) {
+    if (onImportOpen?.() === false) return;
+    destroyDialog();
+    activeDialog = openRosterCsvReview(opener, { onImport: onImportRoster, onReviewClose: onImportClose });
+  }
+
+  return {
+    addPlayer,
+    reviewRoster,
+    viewPlayer,
+    updateRoster,
+    reportSaved,
+    destroy() {
+      focusRoster = null;
+      destroyDialog();
+      detail?.drawer.destroy();
+    },
+  };
+}
+
+/** Renders the source-owned Players route from the shared Admin v2 six-state contract. */
+export function PlayersRoute({
+  state,
+  filters,
+  onFiltersChange,
+  sort,
+  onSortChange,
+  onRefresh,
+  dialogs,
+}) {
   const addButton = routeButton({
     label: "Add Player",
     icon: "plus",
     action: "add",
-    onClick(event) { addPlayer(event.currentTarget); },
+    onClick(event) { dialogs.addPlayer(event.currentTarget); },
   });
   const refreshButton = routeButton({
     label: state.status === ADMIN_DATA_STATES.REFRESHING ? "Refreshing…" : "Refresh",
@@ -175,9 +246,7 @@ export function PlayersRoute({
       action: "check-roster",
       disabled: [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status),
       onClick(event) {
-        if (onImportOpen?.() === false) return;
-        destroyDialog();
-        activeDialog = openRosterCsvReview(event.currentTarget, { onImport: onImportRoster, onReviewClose: onImportClose });
+        dialogs.reviewRoster(event.currentTarget);
       },
     }), addButton],
   });
@@ -190,6 +259,7 @@ export function PlayersRoute({
   });
 
   let content;
+  let focusRoster;
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     content = PlayersSkeleton();
   } else if (state.status === ADMIN_DATA_STATES.FAILED) {
@@ -201,13 +271,17 @@ export function PlayersRoute({
       retry: state.error?.retryable === false ? null : { label: "Try again", onClick: onRefresh },
     });
   } else {
-    const resolved = resolvedCatalog({
+    const catalog = resolvedCatalog({
       model: state.data,
       filters,
       onFiltersChange,
-      onView: viewPlayer,
-      onAdd: addPlayer,
+      sort,
+      onSortChange,
+      onView: dialogs.viewPlayer,
+      onAdd: dialogs.addPlayer,
     });
+    const resolved = catalog.element;
+    focusRoster = catalog.focusPlayer;
     if (state.status === ADMIN_DATA_STATES.STALE) {
       content = AdminStaleState({
         message: "Showing the last valid Player roster. Refresh to reconcile with the current game.",
@@ -235,16 +309,9 @@ export function PlayersRoute({
   });
   route.append(frame.element);
   route.addEventListener("admin-route-intent", (event) => {
-    if (event.detail?.intent === "create" && state.status !== ADMIN_DATA_STATES.STALE) addPlayer(addButton);
+    if (event.detail?.intent === "create" && state.status !== ADMIN_DATA_STATES.STALE) dialogs.addPlayer(addButton);
   });
 
-  return {
-    element: route,
-    destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      destroyDialog();
-      destroyDetailDrawer();
-    },
-  };
+  dialogs.updateRoster(state, focusRoster);
+  return { element: route };
 }

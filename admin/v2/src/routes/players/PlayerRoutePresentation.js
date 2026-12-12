@@ -149,7 +149,7 @@ function detailContent(player) {
   });
 }
 
-function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
+function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, onView, onAdd }) {
   const normalizedStatus = filters.status === "all" || model.statuses.includes(filters.status)
     ? filters.status
     : "all";
@@ -194,10 +194,21 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
     children: [search.element, status.element, presence.element],
   });
 
+  const viewButtons = new Map();
   const table = AdminDataTable({
     caption: "Players in the current game",
     reflow: true,
     rowKey: (player) => player.rowKey,
+    sort,
+    onSort(nextSort) {
+      const focusedHeading = table.table.contains(document.activeElement)
+        && document.activeElement.closest("th")?.dataset.column;
+      table.setSort(nextSort);
+      onSortChange(nextSort);
+      if (focusedHeading === nextSort.key) {
+        table.table.querySelector(`th[data-column="${nextSort.key}"] button`)?.focus({ preventScroll: true });
+      }
+    },
     columns: [
       {
         key: "displayName",
@@ -227,13 +238,17 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
         key: "actions",
         label: "Actions",
         align: "end",
-        render: (_value, player) => routeButton({
-          label: "View",
-          icon: "user",
-          quiet: true,
-          action: "view",
-          onClick(event) { onView(player, event.currentTarget); },
-        }),
+        render: (_value, player) => {
+          const view = routeButton({
+            label: "View",
+            icon: "user",
+            quiet: true,
+            action: "view",
+            onClick(event) { onView(player, event.currentTarget); },
+          });
+          viewButtons.set(player.resourceId, view);
+          return view;
+        },
       },
     ],
     emptyState: AdminEmptyState({
@@ -261,6 +276,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
         && (selectedStatus === "all" || player.status === selectedStatus)
         && (selectedPresence === "all" || player.sessionStatus === selectedPresence);
     });
+    viewButtons.clear();
     table.setRows(visiblePlayers);
     onFiltersChange({
       query: search.getValue(),
@@ -291,7 +307,16 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
       children: table.element,
     }));
   }
-  return root;
+  return {
+    element: root,
+    focusPlayer(resourceId, previousOpener) {
+      const view = viewButtons.get(resourceId);
+      const target = view?.isConnected ? view : search.control;
+      if (!target.isConnected || target.closest("[inert]")) return;
+      if (target !== previousOpener) target.scrollIntoView({ block: "center" });
+      target.focus({ preventScroll: true });
+    },
+  };
 }
 
 export {
