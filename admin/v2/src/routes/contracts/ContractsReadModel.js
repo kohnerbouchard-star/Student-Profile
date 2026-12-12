@@ -224,6 +224,23 @@ function readSubmissions(detail) {
     : Array.isArray(data.submissions) ? data.submissions : [];
 }
 
+function recordedWrittenEvidence(value) {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (!keys.length || keys.some((key) => key !== "note" && key !== "submissionUrl")) return null;
+  const note = typeof value.note === "string" ? safeText(value.note) : "";
+  let link = "";
+  if (typeof value.submissionUrl === "string") {
+    const candidate = safeText(value.submissionUrl, 2_000);
+    try {
+      if (["http:", "https:"].includes(new URL(candidate).protocol)) link = candidate;
+    } catch {
+      // The older evidence link may be malformed. The written response is still available.
+    }
+  }
+  return [note, link].filter(Boolean).join("\n");
+}
+
 function normalizeEvidence(value) {
   if (!isRecord(value)) return "";
   const priority = [
@@ -259,7 +276,7 @@ function normalizeRecordedStoryChoice(presentation, optionKey, status) {
   };
 }
 
-function normalizeProgress(progress, submission, index, sourceType) {
+function normalizeProgress(progress, submission, index, sourceType, completionMode) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
   const submissionRow = isRecord(submission) ? submission : {};
@@ -280,11 +297,17 @@ function normalizeProgress(progress, submission, index, sourceType) {
     ? normalizeRecordedStoryChoice(progress.recordedStoryPresentation, optionKey, progress.recordedStoryPresentationStatus)
     : null;
   const storyReasoning = hasStoryChoice && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
+  const writtenEvidence = sourceType !== "story_event" && completionMode === "manual_review"
+    ? recordedWrittenEvidence(progress.evidencePayload)
+    : null;
   const recordedEvidence = storyReasoning
-    || safeText(versionedSubmission.evidence || versionedSubmission.summary, 5_000)
-    || normalizeEvidence(progress.evidencePayload);
-  const evidenceUnavailable = Boolean(updatedAt) && versionedSubmission !== submissionRow
+    || (writtenEvidence ?? (
+      safeText(versionedSubmission.evidence || versionedSubmission.summary, 5_000)
+      || normalizeEvidence(progress.evidencePayload)
+    ));
+  const missingVersionedEvidence = Boolean(updatedAt) && versionedSubmission !== submissionRow
     && !recordedEvidence && isRecord(progress.evidencePayload) && Object.keys(progress.evidencePayload).length > 0;
+  const evidenceUnavailable = writtenEvidence === "" || missingVersionedEvidence;
   const evidence = recordedEvidence || (evidenceUnavailable
     ? "Submitted evidence couldn’t be displayed. Close and reopen details to read it."
     : "No submitted evidence");
@@ -331,7 +354,7 @@ export function normalizeContractDetail(result, contract) {
   });
   const participants = progressRows.slice(0, 2_000).map((row, index) => {
     const key = safeResourceId(row?.progressId || row?.id);
-    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, sourceType);
+    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, sourceType, contract.completionMode);
   }).filter(Boolean);
   return deepFreeze({
     contract,

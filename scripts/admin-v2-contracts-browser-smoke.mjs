@@ -44,6 +44,8 @@ const PUBLISHED_ITEM_REQUIREMENTS = [
 ];
 const PUBLISHED_WRITTEN_REQUIREMENTS = "Explain the reading and attach the calibration notes.\n판독 결과와 교정 기록을 설명하세요.";
 const REVIEWED_VERSION = "2026-08-07T15:30:00.123456+09:00";
+const REVISED_VERSION = "2026-08-07T15:31:00.123457+09:00";
+const SUBMITTED_EVIDENCE_LINK = "https://school.example/classroom/evidence/calibration-notes";
 const AUDIENCE_COUNTRIES = Object.freeze(Array.from({ length: 25 }, (_, index) => `COUNTRY_${String(index + 1).padStart(2, "0")}`));
 const AUDIENCE_PUBLISH_AT = "2026-11-01T06:30:12.345Z";
 const AUDIENCE_DUE_AT = "2026-11-01T06:42:23.456Z";
@@ -244,7 +246,9 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
   if (mode === "published-item-review") {
     progress.contract = { ...contractsFor(mode)[0], sourceType: "teacher" };
     progress.progress[0].updatedAt = REVIEWED_VERSION;
-    progress.progress[0].evidencePayload = { writtenResponse: "I recorded five readings. 측정값 다섯 개와 교정 오차를 기록했습니다." };
+    progress.progress[0].evidencePayload = {
+      note: "I recorded five readings. 측정값 다섯 개와 교정 오차를 기록했습니다.", submissionUrl: SUBMITTED_EVIDENCE_LINK,
+    };
     submissions.data.submissions[0].updatedAt = "2026-08-07T15:30:00.123455+09:00";
     submissions.data.submissions[0].evidence = "Earlier worksheet from a different submission version.";
   }
@@ -349,12 +353,18 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/progress`)) {
       if (rereadAfterConflict) {
-        progress.progress[0].updatedAt = "2026-08-07T15:31:00.123457+09:00";
-        progress.progress[0].evidencePayload = { writtenResponse: "I added the missing calibration result." };
+        progress.progress[0].updatedAt = REVISED_VERSION;
+        progress.progress[0].evidencePayload = {
+          note: "I added the missing calibration result.", submissionUrl: SUBMITTED_EVIDENCE_LINK,
+        };
       }
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(progress) });
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/submissions`)) {
+      if (rereadAfterConflict) {
+        submissions.data.submissions[0].updatedAt = REVISED_VERSION;
+        submissions.data.submissions[0].evidence = SUBMITTED_EVIDENCE_LINK;
+      }
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(submissions) });
     }
 
@@ -1126,7 +1136,9 @@ try {
         await revision.press("Enter");
         const dialog = page.getByRole("dialog", { name: "Request revision", exact: true });
         await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted evidence", exact: true }));
-        await dialog.getByText(/I recorded five readings/).waitFor();
+        const submittedEvidence = dialog.locator(".admin-contracts-review__evidence p");
+        assert.match(await submittedEvidence.textContent(), /I recorded five readings/);
+        assert.ok((await submittedEvidence.textContent()).includes(SUBMITTED_EVIDENCE_LINK));
         assert.equal(await dialog.getByText(/Earlier worksheet/).count(), 0);
         await dialog.getByRole("heading", { name: "Written requirements", exact: true }).waitFor();
         const listed = dialog.getByRole("region", { name: "Listed items" });
@@ -1182,10 +1194,11 @@ try {
         }
         await reload.press("Enter");
         await dialog.waitFor({ state: "detached" });
-        await drawer.getByText("I added the missing calibration result.", { exact: true }).waitFor();
+        await drawer.getByText(/I added the missing calibration result/).waitFor();
         await inDrawer.getByText(SEARCH_ITEM.name, { exact: true }).waitFor();
         await revision.press("Enter");
-        await dialog.getByText("I added the missing calibration result.", { exact: true }).waitFor();
+        await dialog.getByText(/I added the missing calibration result/).waitFor();
+        assert.ok((await submittedEvidence.textContent()).includes(SUBMITTED_EVIDENCE_LINK));
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });
         assert.equal(await revision.evaluate((node) => node === document.activeElement), true);

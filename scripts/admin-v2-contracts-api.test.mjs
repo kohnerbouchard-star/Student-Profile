@@ -206,6 +206,28 @@ test("Staff review evidence belongs to the exact version it will send for review
   assert.equal(consistent.canReview, true);
 });
 
+test("Staff written evidence preserves the recorded note and optional link in either read snapshot", () => {
+  const [assignment] = normalizeContractsReadModel([contract({ completionMode: "manual_review" })]).contracts;
+  const updatedAt = "2026-08-07T11:00:00.123456+09:00";
+  const link = "https://school.example/assignments/calibration?copy=original";
+  const read = (evidencePayload, submissionVersion = updatedAt) => normalizeContractDetail({
+    progress: { progress: [{ progressId: PROGRESS_ID, status: "submitted", evidencePayload, updatedAt }] },
+    submissions: { data: { submissions: [{ progressId: PROGRESS_ID, evidence: link, updatedAt: submissionVersion }] } },
+  }, assignment).participants[0];
+  for (const version of [updatedAt, "2026-08-07T11:00:00.123455+09:00"]) {
+    const note = "교정 결과. The second reading is more precise.";
+    assert.equal(read({ note, submissionUrl: link }, version).evidence, `${note}\n${link}`);
+    assert.equal(read({ note }, version).evidence, note);
+    assert.equal(read({ submissionUrl: link }, version).evidence, link);
+    assert.equal(read({ note, submissionUrl: "javascript:invalid()" }, version).evidence, note);
+    const malformed = read({ note: { text: "fake" }, submissionUrl: "not a URL" }, version);
+    assert.match(malformed.evidence, /Submitted evidence couldn’t be displayed/);
+    assert.equal(malformed.canReview, false);
+  }
+  const answers = { note: "Optional explanation", answers: [{ prompt: "First question", answer: "First answer" }] };
+  assert.equal(read(answers, "2026-08-07T11:00:00.123455+09:00").evidence, "First question: First answer");
+});
+
 test("Contracts API stays on the cookie-bound Admin BFF and uses existing authoritative endpoints", async () => {
   const requests = [];
   const fetchImpl = async (url, init = {}) => {
