@@ -32,7 +32,7 @@ for (const arrival of [{ required: false }, { required: true, assignment: { clas
     assert.doesNotMatch(html, /Complete Arrival Class/);
   });
 }
-for (const [status, expected] of [[{ state: "unknown" }, "Arrival status unknown"], [{ state: "loading" }, "Checking Arrival status"], [{ state: "unavailable" }, "Arrival status unavailable"], [{ state: "unavailable", code: "CAPABILITY_UNAVAILABLE" }, "Arrival runtime not supported"]]) {
+for (const [status, expected] of [[{ state: "unknown" }, "Arrival status unknown"], [{ state: "loading" }, "Checking Arrival status"], [{ state: "unavailable" }, "Arrival status unavailable"], [{ state: "unavailable", code: "CAPABILITY_UNAVAILABLE" }, "Arrival status isn’t available"]]) {
   test(`readiness distinguishes ${JSON.stringify(status)} and ignores cached Arrival`, () => {
     const data = ready({ required: true, questionnaire: {} });
     data.resourceStatus.worldRuntime = status;

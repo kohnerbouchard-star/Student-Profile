@@ -3,7 +3,7 @@ import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { isEndpointEnabled } from "../src/api/capabilities.js";
 import { normalizeWritePayload } from "../src/api/payload-normalizer.js";
 import { normalizeApiResponse } from "../src/api/response-normalizer.js";
-import { resourcesForRoute } from "../src/api/resource-plan.js";
+import { resourcesForRoute, WRITE_INVALIDATIONS } from "../src/api/resource-plan.js";
 import { PreviewTransport } from "../src/api/preview-transport.js";
 import { createResourceSupport } from "../src/api/resource-support.js";
 import { formatPlayerUtcDateTime } from "../src/core/date-time.js";
@@ -90,7 +90,18 @@ await assert.rejects(readOnlyPreview.request({
   endpointKey: "arrivalClass", method: "POST", path: "/arrival-class", payload: { answers },
 }), { name: "ApiConnectionPendingError", endpointKey: "arrivalClass" });
 
-await preview.request({ endpointKey: "arrivalClass", method: "POST", payload: { answers } });
+const arrivalResponse = await preview.request({ endpointKey: "arrivalClass", method: "POST", payload: { answers } });
+assert.deepEqual(normalizeApiResponse("arrivalClass", arrivalResponse).arrival, arrivalResponse.arrival);
+for (const invalid of [{ ok: true }, { ...arrivalResponse, ok: false }, { ok: true, arrival: { ...arrivalResponse.arrival, assignment: {} } }]) {
+  assert.throws(() => normalizeApiResponse("arrivalClass", invalid), { code: "INVALID_RESPONSE" });
+}
+assert.deepEqual(WRITE_INVALIDATIONS.arrivalClass, ["worldRuntime", "dashboard", "banking", "progression"]);
+const unconfirmedArrival = renderWorldPage(runtime, { arrivalRecovery: { status: "unconfirmed" }, capabilities: manifest.capabilities });
+assert.match(unconfirmedArrival, /Check your Arrival Class/);
+assert.doesNotMatch(unconfirmedArrival, /data-world-form="arrivalClass"|Retry original answers/);
+const checkedArrival = renderWorldPage(runtime, { arrivalRecovery: { status: "unconfirmed", checkedAbsent: true, canRetry: true }, capabilities: manifest.capabilities });
+assert.match(checkedArrival, /No Arrival Class is recorded yet/);
+assert.match(checkedArrival, /Retry original answers/);
 const quoteResponse = await preview.request({
   endpointKey: "travelQuote", method: "POST",
   payload: { toLocationId: "loc_valerion_capital_v1", allowedModes: ["land"] },

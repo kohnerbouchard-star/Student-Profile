@@ -7,11 +7,11 @@ export function dashboardArrivalGuidance(data) {
   const runtime = data.worldRuntime;
   const base = { route: "world", iconName: "globe", tone: "amber", eyebrow: "Arrival Class" };
   if (data.resourceStatus?.worldRuntime?.code === "CAPABILITY_UNAVAILABLE") {
-    return { ...base, title: "Arrival runtime not supported", detail: "This service does not expose Arrival status. Country intelligence remains available in World." };
+    return { ...base, title: "Arrival status isn’t available", detail: "You can still explore countries in World." };
   }
   if (state === "loading") return { ...base, title: "Checking Arrival status", detail: "Waiting for the World service. Other sections remain available." };
   if (state === "unavailable" || runtime?.runtimeAvailable === false) {
-    return { ...base, title: "Arrival status unavailable", detail: "Open World to retry the current Arrival status. This does not establish an economic lockout." };
+    return { ...base, title: "Arrival status unavailable", detail: "Open World to check your Arrival Class again." };
   }
   if (state !== "ready" || typeof runtime?.arrival?.required !== "boolean") {
     return { ...base, title: "Arrival status unknown", detail: "Open World to check your Arrival Class. Readiness has not been confirmed." };

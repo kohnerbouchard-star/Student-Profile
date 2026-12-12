@@ -5,6 +5,9 @@ export const WORLD_REFRESH_ADVISORY_MS = 60_000;
 const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
   model: null,
   countryOnly: false,
+  arrivalDraft: [],
+  arrivalMessage: "",
+  arrivalRecovery: null,
   quote: null,
   travelDraft: undefined,
   departureRecovery: null,

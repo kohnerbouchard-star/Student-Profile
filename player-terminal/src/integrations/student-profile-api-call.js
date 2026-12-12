@@ -187,8 +187,8 @@ export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", f
     try {
       response = await pending;
     } catch (error) {
-      // A rejected browser Fetch can leave a Marketplace settlement committed.
-      if (endpointKey !== "marketplaceSettlement" || method !== "POST" || signal?.aborted || !(error instanceof TypeError)) {
+      // These writes can be committed even when the browser never receives a reply.
+      if (!["marketplaceSettlement", "arrivalClass"].includes(endpointKey) || method !== "POST" || signal?.aborted || !(error instanceof TypeError)) {
         throw error;
       }
       throw normalizeApiError(error, {

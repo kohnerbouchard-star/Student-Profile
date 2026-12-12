@@ -5,6 +5,7 @@ import { validateBusinessRead, validateBusinessStockroom, validateBusinessRecipe
 import { validateStoreResponse } from "./response-store-validator.js";
 import { normalizeBusinessTreasurySnapshot } from "../features/business-treasury/business-treasury-read-model.js";
 import { normalizeChroniclePage } from "../features/chronicle/chronicle-read-model.js";
+import { confirmedArrivalAssignment } from "../features/world/arrival-assignment.js";
 const ARRAY_READS = new Set(["countries", "notifications"]);
 const READ_ENDPOINTS = new Set(["session", "dashboard", "countries", "country", "news", "worldRuntime", "market", "portfolio", "business", "businessWorkforce", "businessTreasury", "businessIpos", "businessStockroom", "businessRecipes", "businessEquipment", "store", "marketplace", "contracts", "inventory", "crafting", "banking", "bankingFx", "bankingFxHistory", "bankingFxOrders", "loans", "messages", "progression", "notifications", "notificationsPage", "storyDeliveries", "storyDeliveryStatus"]);
 const REQUIRED_ARRAY_FIELDS = Object.freeze({
@@ -207,6 +208,9 @@ export function normalizeApiResponse(endpointKey, raw, context = {}) {
   if (endpointKey === "storyChronicle") return normalizeChroniclePage(raw, context.intent);
   let value = sanitizeValue(unwrap(endpointKey, raw), context.config || {});
   if (endpointKey === "businessIpos" || ["businessIpoPropose", "businessIpoVote", "businessIpoSubscribe"].includes(endpointKey)) return normalizeBusinessIpoResponse(endpointKey, value, context.intent);
+  if (endpointKey === "arrivalClass" && (value?.ok !== true || !confirmedArrivalAssignment(value.arrival) || UUID.test(JSON.stringify(value)))) {
+    throw invalidResponse(endpointKey, context.requestId, context.path);
+  }
   if (!READ_ENDPOINTS.has(endpointKey)) return value;
   if (endpointKey === "businessTreasury") return normalizeBusinessTreasurySnapshot(value);
   if (ARRAY_READS.has(endpointKey)) {

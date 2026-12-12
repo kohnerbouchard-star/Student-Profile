@@ -70,7 +70,7 @@ test("World onboarding and travel lifecycle is keyboard-operable", async ({ page
     await option.focus();
     await page.keyboard.press("Space");
   }
-  await page.getByRole("button", { name: "Review and confirm class" }).click();
+  await page.getByRole("button", { name: "Submit answers" }).click();
   await expect(page.getByRole("heading", { name: "Analyst" })).toBeVisible();
 
   await page.locator('form[data-world-form="travelQuote"] select[name="toLocationId"]').selectOption("loc_valerion_capital_v1");

@@ -40,6 +40,9 @@ function renderWorldRoutePage(data, _ui, config) {
   return renderWorldPage(model, {
     state,
     message: scopeRetired ? "" : view.message,
+    arrivalDraft: scopeRetired ? [] : view.arrivalDraft,
+    arrivalMessage: scopeRetired ? "" : view.arrivalMessage,
+    arrivalRecovery: scopeRetired ? null : view.arrivalRecovery,
     quote: scopeRetired ? null : view.quote,
     travelDraft: scopeRetired ? undefined : view.travelDraft,
     countryMap: { countries, playerCountryId: countries.find((country) => country.isPlayerCountry)?.id || data.session?.countryId },

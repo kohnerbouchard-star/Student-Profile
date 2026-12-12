@@ -480,7 +480,9 @@ export class PlayerApi {
         this.freshness?.assertCurrent(ticket);
         const normalized = normalizeApiError(error, context);
         if (sessionVersion === this.sessionVersion && idempotencyKey) {
-          if (shouldReuseIdempotencyKey(normalized)) this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
+          if (shouldReuseIdempotencyKey(normalized) || (endpointKey === "arrivalClass" && normalized.code === "INVALID_RESPONSE")) {
+            this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
+          }
           else this.retryIdempotencyKeys.delete(writeKey);
         }
         throw normalized;

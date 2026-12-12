@@ -32,7 +32,7 @@ export const WRITE_INVALIDATIONS = Object.freeze({
   businessIpoPropose: Object.freeze(["businessIpos", "business"]),
   businessIpoVote: Object.freeze(["businessIpos", "business"]),
   businessIpoSubscribe: Object.freeze(["businessIpos", "business", "businessTreasury", "banking", "portfolio"]),
-  arrivalClass: Object.freeze(["worldRuntime", "dashboard"]),
+  arrivalClass: Object.freeze(["worldRuntime", "dashboard", "banking", "progression"]),
   travelQuote: Object.freeze([]),
   travelQuoteClose: Object.freeze([]),
   travelExecute: Object.freeze(["worldRuntime", "dashboard", "banking"]),

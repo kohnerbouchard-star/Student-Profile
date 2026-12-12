@@ -364,7 +364,7 @@ export class PreviewTransport {
           economicRestrictions: []
         }
       };
-      return { arrival: clone(this.worldRuntime.arrival) };
+      return { ok: true, arrival: clone(this.worldRuntime.arrival) };
     }
     if (endpointKey === "travelQuote") {
       return { quote: {

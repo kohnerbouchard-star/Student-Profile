@@ -120,11 +120,22 @@ function renderCampaign(campaign) {
   </section>`;
 }
 
-function renderArrival(arrival, capabilities) {
+function renderArrivalRecovery(recovery) {
+  const pending = recovery.status === "submitting";
+  const status = pending ? "Submitting your answers…"
+    : recovery.checkedAbsent ? "No Arrival Class is recorded yet."
+    : "We couldn’t confirm your Arrival Class. Check whether your answers were recorded.";
+  const check = pending ? "" : `<button type="button" class="player-terminal-secondary-button" data-world-arrival-control data-world-action="arrival-check"${recovery.checking ? ' aria-disabled="true"' : ""}>${recovery.checking ? "Checking your Arrival Class…" : "Check your Arrival Class"}</button>`;
+  const retry = recovery.canRetry && !recovery.checking ? '<button type="button" class="player-terminal-secondary-button" data-world-arrival-control data-world-action="arrival-retry">Retry original answers</button>' : "";
+  return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title" tabindex="-1">${pending ? "Submitting answers" : "Check your result"}</h2></div></header><p role="status">${status}</p>${check}${retry}</section>`;
+}
+
+function renderArrival(arrival, { capabilities, arrivalRecovery, arrivalDraft = [], arrivalMessage = "" }) {
+  if (arrivalRecovery) return renderArrivalRecovery(arrivalRecovery);
   const assignment = arrival?.assignment;
   if (assignment) {
     const scores = Array.isArray(assignment.scores) ? assignment.scores : [];
-    return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title">${escapeHtml(title(assignment.classId))}</h2></div>${statusPill(title(assignment.source), "good")}</header><p>${escapeHtml(assignment.explanation || "Your Arrival Class is active for this session.")}</p><dl class="player-world-facts"><div><dt>Country variant</dt><dd>${escapeHtml(title(assignment.countryId))}</dd></div><div><dt>Revision</dt><dd>${escapeHtml(assignment.revision ?? 0)}</dd></div><div><dt>Economic lockouts</dt><dd>None</dd></div></dl>${scores.length ? `<div class="player-world-score-list" aria-label="Arrival Class scoring">${scores.map((score) => `<span><strong>${escapeHtml(title(score.classId))}</strong><small>${escapeHtml(score.total)}</small></span>`).join("")}</div>` : ""}</section>`;
+    return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title" tabindex="-1">${escapeHtml(title(assignment.classId))}</h2></div>${statusPill(assignment.source === "admin_override" ? "Assigned by Staff" : "Assigned", "good")}</header><p>${escapeHtml(assignment.explanation || "Your Arrival Class is assigned.")}</p><dl class="player-world-facts"><div><dt>Country</dt><dd>${escapeHtml(title(assignment.countryId))}</dd></div></dl>${scores.length ? `<div class="player-world-score-list" aria-label="Arrival Class scoring">${scores.map((score) => `<span><strong>${escapeHtml(title(score.classId))}</strong><small>${escapeHtml(score.total)}</small></span>`).join("")}</div>` : ""}</section>`;
   }
   const questionnaire = arrival?.questionnaire;
   if (!arrival?.required) {
@@ -134,7 +145,9 @@ function renderArrival(arrival, capabilities) {
     return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title">Questionnaire unavailable</h2></div>${statusPill("Configuration required", "warn")}</header>${emptyState("Arrival Class cannot be completed", "This game requires an Arrival Class, but no questionnaire has been published.")}</section>`;
   }
   const enabled = capabilities?.actions?.arrivalClassSubmit === true;
-  return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title">Choose how you begin</h2></div>${statusPill(`Version ${questionnaire.version}`, "neutral")}</header><p>Your answers use nonsensitive preferences and produce an explainable recommendation. No class permanently blocks economic activity.</p><form data-world-form="arrivalClass" ${enabled ? "" : 'aria-disabled="true"'}><div class="player-world-questionnaire">${questionnaire.questions.map((question, questionIndex) => `<fieldset><legend>${escapeHtml(question.prompt)}</legend>${question.options.map((option, optionIndex) => `<label><input type="radio" name="world-answer-${questionIndex}" value="${escapeHtml(option.optionId)}" data-question-id="${escapeHtml(question.questionId)}" ${optionIndex === 0 ? "required" : ""} ${enabled ? "" : "disabled"}><span>${escapeHtml(option.label)}</span></label>`).join("")}</fieldset>`).join("")}</div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>Review and confirm class</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form></section>`;
+  const selected = new Map(arrivalDraft.map(({ questionId, optionId }) => [questionId, optionId]));
+  const fields = questionnaire.questions.map((question, index) => `<fieldset><legend>${escapeHtml(question.prompt)}</legend>${question.options.map((option) => `<label><input type="radio" name="world-answer-${index}" value="${escapeHtml(option.optionId)}" data-question-id="${escapeHtml(question.questionId)}" required ${selected.get(question.questionId) === option.optionId ? "checked" : ""} ${enabled ? "" : "disabled"}><span>${escapeHtml(option.label)}</span></label>`).join("")}</fieldset>`).join("");
+  return `<section class="player-world-panel" aria-labelledby="world-arrival-title"><header><div><small>ARRIVAL CLASS</small><h2 id="world-arrival-title" tabindex="-1">Choose how you begin</h2></div></header><p>Submit your answers to see your starting class and how it was chosen. No class permanently blocks economic activity.</p><form data-world-form="arrivalClass" ${enabled ? "" : 'aria-disabled="true"'}><div class="player-world-questionnaire">${fields}</div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>Submit answers</button><p class="player-world-form-status" data-world-form-status role="${arrivalMessage ? "alert" : "status"}">${escapeHtml(arrivalMessage)}</p></form></section>`;
 }
 
 function departureGuidance(recovery) {
@@ -334,7 +347,7 @@ function renderTravelUnavailable(runtime, recovery) {
 
 export function renderWorldPage(model, view = {}) {
   const state = view.state || "ready";
-  const recovering = view.residencyRecovery || view.departureRecovery;
+  const recovering = view.residencyRecovery || view.departureRecovery || view.arrivalRecovery;
   const geography = view.countryMap ? renderWorldCountryMap(view.countryMap) : "";
   if (state === "loading" && !model && !recovering) return `<section class="player-terminal-page player-world-page"${geography ? "" : ' aria-busy="true"'}>${geography}<div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
   if (state === "unavailable" && !model && !recovering) return `<section class="player-terminal-page player-world-page">${geography}<div class="player-world-error" role="alert"><small>${geography ? "TRAVEL UNAVAILABLE" : "WORLD UNAVAILABLE"}</small><h1>${geography ? "Travel could not be loaded" : "World and travel could not be loaded"}</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
@@ -353,7 +366,7 @@ export function renderWorldPage(model, view = {}) {
   const countryName = countryLabeler(view.countryMap?.countries);
   const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage, countryName, confirmedAbsent);
   const body = runtimeAvailable
-    ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery, view.travelDraft)}${residencyPanel}`
-    : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;
+    ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery, view.travelDraft)}${residencyPanel}`
+    : `${view.arrivalRecovery ? renderArrival(runtime.arrival, view) : ""}${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;
   return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div><div class="player-world-read-status" data-world-read-status role="status">${statusPill(status.label, status.tone)}${lastChecked}</div><button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${geography}${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
 }
