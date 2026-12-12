@@ -8,23 +8,23 @@ const readTime = (page) => readStatus(page).locator("time");
 
 test.describe.configure({ timeout: 60_000 });
 
-async function holdWorldRefresh(page, state) {
+async function holdWorldRefresh(page, state, { pendingText = "Refreshing World…", result = unavailable } = {}) {
   const reads = state.reads;
   let resolve;
   const promise = new Promise((complete) => { resolve = complete; });
   state.result = () => promise;
-  const fail = () => {
-    state.result = () => unavailable;
-    resolve(unavailable);
+  const release = () => {
+    state.result = () => result;
+    resolve(result);
   };
   try {
     await refreshWorld(page).press("Enter");
     await expect.poll(() => state.reads).toBeGreaterThan(reads);
-    await expect(readStatus(page)).toContainText("Refreshing World…");
+    await expect(readStatus(page)).toContainText(pendingText);
     await expect(refreshWorld(page)).toBeFocused();
-    return fail;
+    return release;
   } catch (error) {
-    fail();
+    release();
     throw error;
   }
 }
@@ -116,8 +116,15 @@ test("World distinguishes retained conditions from current while preserving the 
   await expect(page.getByRole("heading", { name: "Travel isn’t available", exact: true })).toBeVisible();
   await expect(confirm).toHaveCount(0);
 
-  state.result = () => ({ json: { ok: true, context: changedWorld } });
-  await refreshWorld(page).press("Enter");
+  const recover = await holdWorldRefresh(page, state, {
+    pendingText: "Country data only", result: { json: { ok: true, context: changedWorld } },
+  });
+  try {
+    await expect(readTime(page)).toHaveCount(0);
+    await expect(confirm).toHaveCount(0);
+  } finally {
+    recover();
+  }
   await expect(readStatus(page)).toContainText("Current conditions");
   await expect(confirm).toBeDisabled();
   await quoteFacts();

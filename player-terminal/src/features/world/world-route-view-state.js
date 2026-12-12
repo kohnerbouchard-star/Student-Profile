@@ -4,6 +4,7 @@ export const WORLD_REFRESH_ADVISORY_MS = 60_000;
 
 const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
   model: null,
+  countryOnly: false,
   quote: null,
   travelDraft: undefined,
   departureRecovery: null,
@@ -50,6 +51,7 @@ export function setWorldRouteViewState(next = {}) {
     ...worldRouteView,
     ...next,
     model: authoritativeModel,
+    countryOnly: next.model === undefined ? worldRouteView.countryOnly : candidateModel?.runtimeAvailable === false,
     quote: next.quote === undefined ? worldRouteView.quote : next.quote,
     state: String(next.state || worldRouteView.state || "idle"),
     message: String(next.message ?? worldRouteView.message ?? ""),

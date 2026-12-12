@@ -333,6 +333,16 @@ test("a definitive World fallback cannot show an earlier terminal snapshot as cu
   const fallback = f.currentRouteHtml();
   assert.match(fallback, /Country data only/);
   assert.doesNotMatch(fallback, /Current conditions|Last checked|Calculate authoritative quote/);
+
+  let resolveRead;
+  f.readHolds.push(new Promise((resolve) => { resolveRead = resolve; }));
+  const checking = f.flow.refresh();
+  await f.until(() => f.flow.getState().state === "loading");
+  assert.match(f.currentRouteHtml(), /Country data only/);
+  assert.doesNotMatch(f.currentRouteHtml(), /Current conditions|Last checked|Calculate authoritative quote/);
+  resolveRead(f.runtime);
+  await checking;
+  await f.until(() => /Current conditions/.test(f.currentRouteHtml()));
 });
 
 test("the scoped travel journal restores only an opaque quote and requires terminal confirmation for dismissal", async t => {
