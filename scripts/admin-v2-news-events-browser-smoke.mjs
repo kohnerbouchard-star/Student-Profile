@@ -636,6 +636,167 @@ async function publicationScopeScenario(browser, fixture, viewport) {
   }
 }
 
+async function publicationClassHandoffScenario(browser, fixture, viewport) {
+  const firstClass = ADMIN_V2_FIXTURE_GAME_ID;
+  const firstEffect = COMPLETED_EFFECT_ID;
+  const nextEffect = "cec_77777777777777777777777777777777";
+  const definition = "news.class-switch.reviewed-freight";
+  const nextExplanation = "Freight schedules for Regional Trade Lab · 지역 실습반 화물 시간표";
+  const nextHeadline = "Regional Trade Lab class bulletin · 지역 실습반 공지";
+  const classPath = (gameId) => `/functions/v1/web-session-api/proxy/games/${gameId}/world/campaign`;
+  const firstPublication = `${classPath(firstClass)}/effects/${firstEffect}/publication`;
+  const nextPublication = `${classPath(OTHER_GAME_ID)}/effects/${nextEffect}/publication`;
+  const focalEffect = (effectId) => newsEffect("completed", effectId, 0, {
+    payload: { newsDefinitionId: definition, audience: "all_players" },
+  });
+  const longEffects = Array.from({ length: 22 }, (_, index) => newsEffect(
+    "completed", `cec_${(index + 300).toString(16).padStart(32, "0")}`, index, {
+      payload: {
+        newsDefinitionId: `news.class-switch.freight.${index + 1}.${"classroom-regional-distribution".repeat(3)}`,
+        audience: "all_players",
+      },
+      completed_at: "2026-08-08T02:41:00.000Z",
+    },
+  ));
+  const oldRead = { started: Promise.withResolvers(), release: Promise.withResolvers(), finished: Promise.withResolvers() };
+  const currentRead = { started: Promise.withResolvers(), release: Promise.withResolvers() };
+  const publicationReads = [];
+  const bootstrapClasses = [];
+  const writes = [];
+  const runtime = await createRuntime(browser, fixture, "many", viewport, async (page, session) => {
+    await installOtherClass(page, session);
+    await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", (route) => {
+      bootstrapClasses.push(route.request().headers()["x-econovaria-game-id"]);
+      return route.fallback();
+    });
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/functions/v1/web-session-api/proxy/games/")
+          && !["GET", "HEAD"].includes(request.method())) writes.push(request.method());
+    });
+    await page.route((url) => [firstClass, OTHER_GAME_ID].some((id) =>
+      url.pathname === classPath(id) || url.pathname.startsWith(`${classPath(id)}/`)), async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      const game = pathname.startsWith(classPath(firstClass)) ? firstClass : OTHER_GAME_ID;
+      const suffix = pathname.slice(classPath(game).length);
+      assert.equal(request.method(), "GET");
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], game);
+      if (!suffix) return jsonRoute(route, 200, envelope({ campaigns: [], scheduler: { due: 0 } }));
+      if (suffix === "/history") return jsonRoute(route, 200, envelope({ history: game === firstClass ? [historyEvent()] : [] }));
+      if (suffix === "/effects") {
+        const effects = game === firstClass ? [focalEffect(firstEffect), ...longEffects] : [focalEffect(nextEffect)];
+        return jsonRoute(route, 200, envelope({ effects, summary: {} }));
+      }
+      assert.equal(pathname, game === firstClass ? firstPublication : nextPublication);
+      publicationReads.push(pathname);
+      if (game === OTHER_GAME_ID) {
+        currentRead.started.resolve();
+        await currentRead.release.promise;
+        const publication = recordedBulletin(nextEffect, {
+          bulletinRef: `mnb_${"7".repeat(64)}`, headline: nextHeadline, explanation: nextExplanation,
+        });
+        return jsonRoute(route, 200, envelope({ ok: true, publication }));
+      }
+      const response = envelope({ ok: true, publication: recordedBulletin(firstEffect) });
+      if (publicationReads.length === 1) return jsonRoute(route, 200, response);
+      oldRead.started.resolve();
+      await oldRead.release.promise;
+      try {
+        await jsonRoute(route, 200, response);
+        oldRead.finished.resolve("response offered");
+      } catch (error) {
+        oldRead.finished.resolve(error.message);
+      }
+    });
+  });
+  try {
+    const { page } = runtime;
+    const opener = page.getByRole("row").filter({ hasText: definition }).getByRole("button", { name: "View details", exact: true });
+    const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
+    const search = page.getByRole("searchbox", { name: "Search News & Events" });
+    const scope = page.getByRole("combobox", { name: "Scope / audience" });
+    const scrollOffset = () => page.evaluate(() => Math.max(window.scrollY, document.querySelector(".admin-shell__main").scrollTop));
+    const hasFocus = (locator) => locator.evaluate((node) => node === document.activeElement);
+    const images = [];
+    const capture = async (state) => {
+      const file = `news-class-handoff-${state}-${viewport.width}x${viewport.height}.png`;
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
+      images.push(file);
+    };
+    await waitForState(page, "ready");
+    await search.fill("class-switch");
+    await scope.selectOption("all_players");
+    assert.equal(await page.locator(".admin-news-events .admin-data-table__row").count(), longEffects.length + 1);
+    const rowKey = await opener.getAttribute("data-news-events-detail-opener");
+    await opener.scrollIntoViewIfNeeded();
+    await opener.press("Enter");
+    const initialOffset = await scrollOffset();
+    assert.ok(initialOffset > viewport.height, `Open from the deep timeline: ${initialOffset}`);
+    await drawer.getByRole("heading", { name: BULLETIN_HEADLINE, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await hasFocus(opener), true);
+    assert.ok(Math.abs(await scrollOffset() - initialOffset) <= 2);
+    assert.equal(await search.inputValue(), "class-switch");
+    assert.equal(await scope.inputValue(), "all_players");
+
+    await opener.press("Enter");
+    await oldRead.started.promise;
+    await drawer.getByText("Loading stored bulletin…", { exact: true }).waitFor();
+    const isolatedOpener = page.locator(`[data-news-events-detail-opener="${rowKey}"]`);
+    assert.equal(await isolatedOpener.evaluate((button) => !!button.closest("[inert]")), true);
+    await capture("outgoing-held");
+    const retired = page.waitForEvent("requestfailed", {
+      predicate: (request) => new URL(request.url()).pathname === firstPublication,
+      timeout: 10_000,
+    });
+    const selected = new URL(page.url());
+    selected.searchParams.set("game", OTHER_GAME_ID);
+    // The modal isolates the shell picker. Following an authorized class URL exercises the real rebootstrap with the drawer still open.
+    await page.goto(selected.href, { waitUntil: "domcontentloaded" });
+    const retiredRead = (await retired).failure()?.errorText;
+    assert.ok(retiredRead);
+    await waitForState(page, "ready");
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await scope.inputValue(), "all");
+    assert.ok(await scrollOffset() < viewport.height, "New class begins at its own route entry");
+    assert.equal(await drawer.count(), 0);
+    assert.equal(await opener.getAttribute("data-news-events-detail-opener"), rowKey);
+
+    await opener.press("Enter");
+    await currentRead.started.promise;
+    await drawer.getByText("Loading stored bulletin…", { exact: true }).waitFor();
+    oldRead.release.resolve();
+    const lateResponse = await oldRead.finished.promise;
+    assert.equal(lateResponse, "response offered");
+    await drawer.getByText("Loading stored bulletin…", { exact: true }).waitFor();
+    assert.equal(await page.getByText(BULLETIN_HEADLINE, { exact: true }).count(), 0);
+    currentRead.release.resolve();
+    const selectedHeadline = drawer.getByRole("heading", { name: nextHeadline, exact: true });
+    await selectedHeadline.waitFor();
+    await drawer.getByText(nextExplanation, { exact: true }).waitFor();
+    assert.equal(await page.getByText(BULLETIN_HEADLINE, { exact: true }).count(), 0);
+    await assertNoPrivateIds(page, "publication class handoff");
+    await assertNoHorizontalOverflow(page, "publication class handoff");
+    await selectedHeadline.scrollIntoViewIfNeeded();
+    await capture("selected-publication");
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await hasFocus(opener), true);
+    assert.deepEqual(bootstrapClasses, [firstClass, OTHER_GAME_ID]);
+    assert.deepEqual(publicationReads, [firstPublication, firstPublication, nextPublication]);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(runtime.mutationCalls, []);
+    assert.deepEqual(runtime.browserErrors, []);
+    return { viewport, timelineRows: longEffects.length + 1, initialOffset, retiredRead, lateResponse,
+      filtersRetainedOnClose: true, filtersResetOnClassChange: true, exactReads: publicationReads.length, writes: writes.length, images };
+  } finally {
+    oldRead.release.resolve();
+    currentRead.release.resolve();
+    await runtime.context.close();
+  }
+}
+
 async function recoveryTargetAfterRefreshScenario(browser, fixture, viewport, removed) {
   const original = newsEffect("failed", FAILED_EFFECT_ID, 0, {
     payload: { newsDefinitionId: "news.failed.reviewed_bulletin", audience: "all_players" },
@@ -1124,6 +1285,7 @@ const checks = [];
 const classSwitches = [];
 const publicationEvidence = [];
 const publicationScope = [];
+const publicationHandoffs = [];
 const recoveryTargets = [];
 const partialAvailability = [];
 const retainedScopes = [];
@@ -1139,6 +1301,8 @@ try {
     checks.push(`publication-distinct-from-delivery-and-decision-${viewport.width}x${viewport.height}`);
     publicationScope.push(await publicationScopeScenario(browser, fixture, viewport));
     checks.push(`publication-exact-target-and-retirement-${viewport.width}x${viewport.height}`);
+    publicationHandoffs.push(await publicationClassHandoffScenario(browser, fixture, viewport));
+    checks.push(`publication-class-handoff-${viewport.width}x${viewport.height}`);
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
     for (const removed of [false, true]) {
@@ -1175,6 +1339,7 @@ const result = {
   classSwitches,
   publicationEvidence,
   publicationScope,
+  publicationHandoffs,
   recoveryTargets,
   partialAvailability,
   retainedScopes,
