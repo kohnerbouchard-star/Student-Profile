@@ -77,6 +77,11 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-height: 480px) {
+  [data-player-market-chart-history] { min-height: 0; }
+  .player-terminal-chart-frame [data-player-market-chart-plot] { height: clamp(150px, 54vh, 240px); }
+}
+
 .player-terminal-market-observations {
   min-inline-size: 0;
   border: 1px solid var(--player-color-line-strong);
