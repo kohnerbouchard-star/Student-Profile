@@ -159,6 +159,7 @@ function createRuntime() {
     apiCall: async (context) => {
       calls.push({ endpointKey: context.endpointKey, idempotencyKey: context.idempotencyKey });
       if (context.endpointKey === "travelComplete") throw new ApiRequestError("", { status: 409, code: arrivalCode });
+      if (context.endpointKey === "arrivalClass") throw new ApiRequestError("", { code: "NETWORK_ERROR" });
       attempt += 1;
       if (attempt === 1) {
         throw new ApiRequestError("Network unavailable", {
@@ -206,6 +207,12 @@ function createRuntime() {
   assert.equal(events.at(-1).inlineRecovery, true);
   arrivalCode = "STALE_STATE";
   await assert.rejects(api.execute("travelComplete", journey, journey), { code: arrivalCode });
+  assert.equal(events.at(-1).inlineRecovery, false);
+
+  const questionnaire = { answers: Array.from({ length: 6 }, (_, index) => ({ questionId: `question-${index}`, optionId: "first" })) };
+  await assert.rejects(api.execute("arrivalClass", questionnaire, {}, { inlineRecovery: true }), { code: "NETWORK_ERROR" });
+  assert.equal(events.at(-1).inlineRecovery, true);
+  await assert.rejects(api.execute("arrivalClass", questionnaire), { code: "NETWORK_ERROR" });
   assert.equal(events.at(-1).inlineRecovery, false);
 
   instrumentation.destroy();

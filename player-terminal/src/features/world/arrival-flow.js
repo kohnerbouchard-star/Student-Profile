@@ -40,7 +40,7 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
     message = "";
     scheduleRender();
     try {
-      const { result } = await api.execute("arrivalClass", original.payload);
+      const { result } = await api.execute("arrivalClass", original.payload, {}, { inlineRecovery: true });
       if (scope === getScope() && attempt === original) settle(result.arrival);
     } catch (error) {
       if (scope !== getScope() || attempt !== original) return;
