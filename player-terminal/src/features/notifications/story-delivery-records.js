@@ -1,3 +1,5 @@
+import { parsePlayerInstant } from "../../core/date-time.js";
+
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
 const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
 const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
@@ -5,6 +7,22 @@ const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTION_TIMES = Object.freeze({ seen: "seenAt", dismissed: "dismissedAt", acknowledged: "acknowledgedAt" });
 export const STORY_DELIVERY_BATCH_LIMIT = 10;
+const ELIGIBILITY = new Set(["available", "expired", "prerequisite_pending"]);
+
+export function storyResponseRestriction(status, code) {
+  if (status !== 409) return "";
+  if (code === "player_story_delivery_expired") return "expired";
+  if (code === "player_story_delivery_prerequisite_pending") return "prerequisite_pending";
+  return "";
+}
+
+function responseDeadline(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    || !Number.isFinite(parsePlayerInstant(value))) return null;
+  const day = value.slice(0, 10);
+  const calendar = new Date(`${day}T00:00:00Z`);
+  return Number.isFinite(calendar.getTime()) && calendar.toISOString().slice(0, 10) === day ? value : null;
+}
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -50,6 +68,7 @@ function normalizeItem(item) {
     acknowledgedAt: optionalIso(item.acknowledgedAt),
     dismissedAt: optionalIso(item.dismissedAt),
     requiresAcknowledgement: item.requiresAcknowledgement === true,
+    respondBy: responseDeadline(item.respondBy),
     content: Object.freeze({
       videoAssetKey,
       posterAssetKey: posterAssetKey || null,
@@ -75,8 +94,9 @@ function retainConfirmedState(previous, delivery) {
   if (!previous) return delivery;
   const seenAt = previous.seenAt || delivery.seenAt;
   const requiresAcknowledgement = previous.requiresAcknowledgement || delivery.requiresAcknowledgement;
-  if (seenAt === previous.seenAt && requiresAcknowledgement === previous.requiresAcknowledgement) return previous;
-  return Object.freeze({ ...previous, seenAt, requiresAcknowledgement });
+  const respondBy = delivery.respondBy;
+  if (seenAt === previous.seenAt && requiresAcknowledgement === previous.requiresAcknowledgement && respondBy === previous.respondBy) return previous;
+  return Object.freeze({ ...previous, seenAt, requiresAcknowledgement, respondBy });
 }
 
 export function mergeStoryDeliveryQueue(queue, incoming, retired, allowNextLogin) {
@@ -141,4 +161,17 @@ export function recordedResponse(items, target) {
   const dismissed = Boolean(optionalIso(matches[0].dismissedAt));
   if (acknowledged === dismissed) return "";
   return acknowledged ? "acknowledged" : "dismissed";
+}
+
+export function readExactStoryStatus(body, target) {
+  const delivery = body?.delivery;
+  if (body?.ok !== true || delivery?.deliveryId !== target.deliveryId || delivery.notificationId !== target.notificationId) return null;
+  const terminalStamps = [delivery.acknowledgedAt, delivery.dismissedAt].filter((value) => value != null);
+  if (terminalStamps.length > 1 || terminalStamps.some((value) => !requiredIso(value))) return null;
+  const response = recordedResponse([delivery], target);
+  return {
+    response,
+    seenAt: optionalIso(delivery.seenAt),
+    eligibility: ELIGIBILITY.has(delivery.eligibility) ? delivery.eligibility : "",
+  };
 }

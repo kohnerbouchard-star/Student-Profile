@@ -213,6 +213,12 @@ function storyAssetUrl(config, key) {
   return /^(?:\.\.?\/|\/)[A-Za-z0-9_./-]+$/.test(clean) ? clean : "";
 }
 
+function storyRestrictionLabel(restriction) {
+  if (restriction === "expired") return "This briefing has expired.";
+  if (restriction === "prerequisite_pending") return "This briefing’s requirements haven’t been met yet.";
+  return "";
+}
+
 function renderStoryCutsceneModal(modal, config) {
   const delivery = modal.delivery || {};
   const content = delivery.content || {};
@@ -225,7 +231,9 @@ function renderStoryCutsceneModal(modal, config) {
   const media = videoUrl
     ? `<video class="player-story-cutscene-media" controls preload="metadata" playsinline aria-label="Story briefing video" ${posterUrl ? `poster="${escapeHtml(posterUrl)}"` : ""}><source src="${escapeHtml(videoUrl)}" /></video>`
     : `<div class="player-story-cutscene-fallback" aria-hidden="true">${icon("news")}</div>`;
-  const close = delivery.requiresAcknowledgement || modal.checkResponse
+  const restriction = storyRestrictionLabel(modal.restriction);
+  const deadline = formatPlayerUtcDateTime(delivery.respondBy, { seconds: true });
+  const close = delivery.requiresAcknowledgement || modal.checkResponse || restriction
     ? ""
     : `<button class="player-terminal-icon-button" type="button" data-player-story-action="dismissed" aria-label="Dismiss story briefing" ${modal.processing ? "disabled" : ""}>${icon("close")}</button>`;
   const action = delivery.requiresAcknowledgement ? "acknowledged" : "dismissed";
@@ -234,16 +242,21 @@ function renderStoryCutsceneModal(modal, config) {
   const responseLabel = modal.checkResponse
     ? (modal.processing ? "Checking status…" : "Check response status")
     : (modal.processing ? "Saving…" : actionLabel);
+  const actions = `${!restriction || modal.checkResponse
+    ? `<button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : 'tabindex="0"'}>${responseLabel}</button>` : ""}
+    ${restriction ? `<button class="${modal.checkResponse ? "player-terminal-secondary-button" : "player-terminal-primary-button"}" type="button" data-player-story-continue ${modal.processing ? 'aria-disabled="true"' : ""}>Continue without responding</button>` : ""}`;
   return `<div class="player-terminal-modal-backdrop player-story-cutscene-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary" aria-busy="${Boolean(modal.processing)}">
       <header class="player-terminal-modal-head"><div><small>${escapeHtml(chapter)}</small><h3 id="storyCutsceneTitle">${escapeHtml(delivery.title || "Story briefing")}</h3></div>${close}</header>
       <div class="player-terminal-modal-body" role="region" aria-label="Briefing content" tabindex="0">
         ${media}
         <p id="storyCutsceneSummary" class="player-story-cutscene-summary">${escapeHtml(delivery.summary || "A new story development is available.")}</p>
-        ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
+        ${deadline ? `<p class="player-story-cutscene-requirement">Response deadline <time datetime="${escapeHtml(delivery.respondBy)}">${escapeHtml(deadline)}</time></p>` : ""}
+        ${restriction ? `<p class="player-story-cutscene-requirement" role="status">${restriction}</p>` : ""}
+        ${delivery.requiresAcknowledgement && !restriction ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
         ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : 'tabindex="0"'}>${responseLabel}</button></footer>
+      <footer class="player-terminal-modal-footer">${actions}</footer>
     </section>
   </div>`;
 }

@@ -6,6 +6,7 @@ const player = { playerIdentifier: "CARD-42", displayName: "Story fixture player
 const csrf = "S".repeat(43);
 const expiresAt = "2099-08-25T01:03:00.000Z";
 const deliveredAt = "2026-12-10T01:00:00.000Z";
+const respondBy = "2026-12-10T01:18:00.123456Z";
 const storyPath = "/players/me/story-deliveries";
 const notificationsPath = "/players/me/notifications";
 const key = (prefix, digit) => prefix + "_" + digit.repeat(32);
@@ -40,8 +41,12 @@ function responseState(item, action) {
 
 async function mountStory(page, baseURL, testInfo, scenario) {
   const isDismissal = scenario === "lost-dismissal";
-  const exactStatus = scenario === "exact-acknowledgement";
-  const delivery = { ...first, requiresAcknowledgement: !isDismissal };
+  const exactStatus = ["exact-acknowledgement", "restricted-check", "exact-missing", "seen-conflict"].includes(scenario);
+  const delivery = { ...first, requiresAcknowledgement: !isDismissal,
+    ...(scenario === "expired" ? { respondBy } : {}),
+    ...(scenario === "seen-conflict" ? { seenAt: null } : {}),
+  };
+  let prerequisitesMet = false;
   const historyRead = latch();
   await page.setViewportSize(testInfo.project.name.includes("mobile")
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
@@ -88,7 +93,13 @@ async function mountStory(page, baseURL, testInfo, scenario) {
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
     if (path === "/players/me/world/countries") return route.fulfill({ json: { countries: [] } });
-    if (path === storyPath) return route.fulfill({ json: { ok: true, items: [delivery, next] } });
+    if (path === storyPath) {
+      const pending = [delivery, next].filter((item) => {
+        const responded = calls.some((call) => call.method === "POST" && call.path === `${storyPath}/${item.deliveryId}/state`);
+        return !responded || (item === delivery && scenario === "prerequisite_pending" && prerequisitesMet);
+      });
+      return route.fulfill({ json: { ok: true, admission: "active_session", items: pending } });
+    }
     if (path === notificationsPath) {
       const all = status === "all";
       const readCount = calls.filter((call) => call.path === path && call.status === "all").length;
@@ -119,8 +130,17 @@ async function mountStory(page, baseURL, testInfo, scenario) {
       expect(headers["x-game-session-id"]).toBeUndefined();
       const reads = calls.filter((call) => call.path === path && call.method === "GET").length;
       if (reads > 1) await historyRead.wait;
+      if (scenario === "seen-conflict") return route.fulfill({ json: { ok: true,
+        delivery: { ...responseState(delivery, "seen"), seenAt: null, eligibility: "available" },
+      } });
+      if (scenario === "exact-missing" && reads === 1) return route.fulfill({ status: 404, json: { error: {
+        code: "player_story_delivery_not_found", message: "Raw fixture missing delivery", retryable: false,
+      } } });
       const recorded = responseState(delivery, "acknowledged");
-      return route.fulfill({ json: { ok: true, delivery: reads === 1 ? { ...recorded, notificationId: next.notificationId } : recorded } });
+      const exact = scenario === "restricted-check"
+        ? { ...(reads === 1 ? responseState(delivery, "seen") : recorded), eligibility: "expired" }
+        : reads === 1 && scenario === "exact-acknowledgement" ? { ...recorded, notificationId: next.notificationId } : recorded;
+      return route.fulfill({ json: { ok: true, delivery: exact } });
     }
     if (path === firstStatePath || path === storyPath + "/" + next.deliveryId + "/state") {
       expect(method).toBe("POST");
@@ -133,6 +153,10 @@ async function mountStory(page, baseURL, testInfo, scenario) {
       const item = path === firstStatePath ? delivery : next;
       const attempt = calls.filter((call) => call.path === path && call.method === "POST").length;
       if (item === delivery && attempt === 1) {
+        if (["expired", "prerequisite_pending", "seen-conflict"].includes(scenario)) return route.fulfill({ status: 409, json: { error: {
+          code: `player_story_delivery_${scenario === "seen-conflict" ? "conflict" : scenario}`,
+          message: "Raw fixture conflict", retryable: false,
+        } } });
         if (scenario === "rejected") return route.fulfill({ status: 400, json: { error: {
           code: "invalid_player_story_delivery_request", message: "raw fixture rejection", retryable: false,
         } } });
@@ -147,7 +171,7 @@ async function mountStory(page, baseURL, testInfo, scenario) {
     }
     return route.fulfill({ status: 404, json: {} });
   });
-  return { calls, historyRead };
+  return { calls, historyRead, releasePrerequisite: () => { prerequisitesMet = true; } };
 }
 
 for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal", "exact-acknowledgement"]) {
@@ -231,3 +255,100 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal", "e
     expect(writes().at(-1)).toEqual({ path: storyPath + "/" + next.deliveryId + "/state", body: { action: "acknowledged" } });
   });
 }
+
+for (const [scenario, message] of [
+  ["expired", "This briefing has expired."],
+  ["prerequisite_pending", "This briefing’s requirements haven’t been met yet."],
+]) {
+  test(`installed Story protects a response rejected as ${scenario}`, async ({ page, baseURL }, testInfo) => {
+    await page.clock.install();
+    const { calls, releasePrerequisite } = await mountStory(page, baseURL, testInfo, scenario);
+    const writes = () => calls.filter(({ method }) => method === "POST");
+    const dialog = page.locator(".player-story-cutscene-modal");
+    const acknowledge = dialog.getByRole("button", { name: "Acknowledge and continue" });
+    const continueReading = dialog.getByRole("button", { name: "Continue without responding" });
+    await page.goto("/?api=1#dashboard");
+    await expect(dialog.getByRole("heading", { name: first.title })).toBeVisible();
+    await expect(acknowledge).toBeEnabled();
+    if (scenario === "expired") {
+      await expect(dialog.locator("time")).toHaveAttribute("datetime", respondBy);
+      await expect(dialog.locator("time")).toContainText("UTC");
+    }
+    await expect(acknowledge).toBeFocused();
+    await acknowledge.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(message);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.locator("[data-player-story-action]")).toHaveCount(0);
+    await expect(dialog.getByText(/requires acknowledgement before you continue/)).toHaveCount(0);
+    await expect(continueReading).toBeFocused();
+    await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`story-${scenario}.png`), animations: "disabled", scale: "css" });
+    expect(writes().map(({ path, body }) => [path, body.action])).toEqual([[firstStatePath, "acknowledged"]]);
+    if (scenario === "expired") await continueReading.press("Enter");
+    else await page.keyboard.press("Escape");
+    await expect(dialog.getByRole("heading", { name: next.title })).toBeVisible();
+    await expect(acknowledge).toBeFocused();
+    expect(writes()).toHaveLength(1);
+    if (scenario === "prerequisite_pending") releasePrerequisite();
+    await acknowledge.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await page.clock.fastForward(10_100);
+    await expect.poll(() => calls.filter(({ path }) => path === storyPath).length).toBeGreaterThanOrEqual(2);
+    if (scenario === "expired") await expect(dialog).toHaveCount(0);
+    else {
+      await expect(dialog.getByRole("heading", { name: first.title })).toBeVisible();
+      await expect(acknowledge).toBeEnabled();
+      await expect(dialog.getByRole("status")).toHaveCount(0);
+    }
+    expect(writes()).toHaveLength(2);
+  });
+}
+
+for (const scenario of ["restricted-check", "exact-missing"]) {
+  test(`installed Story exact lookup distinguishes ${scenario} from a recorded response`, async ({ page, baseURL }, testInfo) => {
+    const { calls, historyRead } = await mountStory(page, baseURL, testInfo, scenario);
+    const dialog = page.locator(".player-story-cutscene-modal");
+    const check = dialog.getByRole("button", { name: "Check response status" });
+    const writes = () => calls.filter(({ method }) => method === "POST");
+    await page.goto("/?api=1#dashboard");
+    await dialog.getByRole("button", { name: "Acknowledge and continue" }).press("Enter");
+    await expect(check).toBeFocused();
+    await expect(dialog.locator("[data-player-story-action]")).toHaveCount(0);
+    if (scenario === "restricted-check") {
+      await expect(dialog.getByRole("status")).toHaveText("This briefing has expired.");
+      await expect(dialog.getByRole("alert")).toHaveText("We couldn’t confirm your earlier response.");
+      await expect(dialog.getByRole("button", { name: "Continue without responding" })).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(testInfo.project.name.includes("mobile") ? 320 : 1024);
+      await page.screenshot({ path: testInfo.outputPath("restricted-check.png"), animations: "disabled", scale: "css" });
+    } else {
+      await expect(dialog.getByRole("status")).toHaveCount(0);
+      await expect(dialog.getByRole("alert")).toHaveText("We couldn’t confirm your response. Check its status before continuing.");
+      await expect(dialog.getByRole("button", { name: "Continue without responding" })).toHaveCount(0);
+    }
+    try {
+      await check.press("Enter");
+      await expect(dialog.getByRole("button", { name: "Checking status…" })).toBeDisabled();
+      expect(writes()).toHaveLength(1);
+    } finally {
+      historyRead.release();
+    }
+    await expect(dialog.getByRole("heading", { name: next.title })).toBeVisible();
+    await expect(page.getByText("This briefing was acknowledged.", { exact: true })).toBeVisible();
+    expect(writes().map(({ path, body }) => [path, body.action])).toEqual([[firstStatePath, "acknowledged"]]);
+    expect(calls.filter(({ method, path }) => method === "GET" && path === firstStatePath)).toHaveLength(2);
+    expect(calls.filter(({ path, status }) => path === notificationsPath && status === "all")).toHaveLength(0);
+  });
+}
+
+test("installed Story does not repeat a conflicting automatic seen command", async ({ page, baseURL }, testInfo) => {
+  const { calls } = await mountStory(page, baseURL, testInfo, "seen-conflict");
+  const dialog = page.locator(".player-story-cutscene-modal");
+  await page.goto("/?api=1#dashboard");
+  await expect(dialog.getByRole("alert")).toHaveText("We couldn’t confirm that this briefing was marked as seen.");
+  await expect(dialog.getByRole("heading", { name: first.title })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Acknowledge and continue" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Check response status" })).toHaveCount(0);
+  expect(calls.filter(({ method, path }) => method === "GET" && path === firstStatePath)).toHaveLength(1);
+  expect(calls.filter(({ method }) => method === "POST").map(({ body }) => body.action)).toEqual(["seen"]);
+  expect(calls.filter(({ path }) => path === storyPath)).toHaveLength(1);
+});

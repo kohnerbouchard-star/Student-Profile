@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizeWritePayload } from "../src/api/payload-normalizer.js";
 import { validateStudentProfileCapabilityManifest } from "../src/integrations/student-profile-capability-manifest.js";
-import { mergeStoryDeliveryQueue } from "../src/features/notifications/story-delivery-records.js";
+import { mergeStoryDeliveryQueue, readExactStoryStatus, storyResponseRestriction } from "../src/features/notifications/story-delivery-records.js";
 
 class FakeCustomEvent extends Event {
   constructor(type, options = {}) {
@@ -126,6 +126,16 @@ assert.equal("rawPayload" in normalized[0].content, false);
 assert.throws(() => normalizeStoryDeliveryList({ items: "not-an-array" }));
 assert.equal(normalizeStoryDeliveryList({ items: [{ deliveryId: "bad" }] }).length, 0);
 
+const exactTarget = { deliveryId: DELIVERY_A, notificationId: NOTIFICATION_A };
+const exactDelivery = { ...exactTarget, eligibility: "expired", acknowledgedAt: NOW, dismissedAt: null, seenAt: NOW };
+assert.deepEqual(readExactStoryStatus({ ok: true, delivery: exactDelivery }, exactTarget),
+  { response: "acknowledged", eligibility: "expired", seenAt: NOW });
+assert.equal(readExactStoryStatus({ ok: true, delivery: { ...exactDelivery, notificationId: NOTIFICATION_B } }, exactTarget), null);
+assert.equal(readExactStoryStatus({ ok: true, delivery: { ...exactDelivery, dismissedAt: NOW } }, exactTarget), null);
+assert.equal(readExactStoryStatus({ ok: true, delivery: { ...exactDelivery, dismissedAt: "bad" } }, exactTarget), null);
+assert.equal(storyResponseRestriction(409, "player_story_delivery_prerequisite_pending"), "prerequisite_pending");
+assert.equal(storyResponseRestriction(404, "player_story_delivery_expired"), "");
+
 function item({ deliveryId, notificationId, required }) {
   return {
     deliveryId,
@@ -157,6 +167,10 @@ eligible = mergeStoryDeliveryQueue(eligible, readDeliveries({ ...earlier, acknow
 assert.deepEqual(eligible.map(({ deliveryId }) => deliveryId), [DELIVERY_B]);
 assert.deepEqual(mergeStoryDeliveryQueue(eligible, readDeliveries(earlier), retired, false), eligible);
 assert.equal(mergeStoryDeliveryQueue([], readDeliveries(nextLogin), new Set(), true).length, 1);
+
+const deadline = "2026-11-30T02:03:04.123456+09:00";
+assert.equal(readDeliveries({ ...earlier, respondBy: deadline })[0].respondBy, deadline);
+assert.equal(readDeliveries({ ...earlier, respondBy: "2026-11-31T02:03:04.123456Z" })[0].respondBy, null);
 
 const numberedBriefing = (sequence) => ({
   ...earlier,
