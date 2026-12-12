@@ -417,6 +417,7 @@ test("V2 scanner posts once while pending across DOM replacement and paints only
   assert.equal(h.status().dataset.scannerStatus, "submitting");
   h.paint();
   const pendingInput = h.input(), pendingStatus = h.status();
+  assert.equal(pendingStatus.children[0].textContent, "Checking attendance…");
   assert.notEqual(pendingInput, oldInput);
   assert.equal(oldInput.isConnected, false);
   await h.submit("DUPLICATE-WHILE-PENDING");
@@ -441,14 +442,20 @@ test("V2 scanner posts once while pending across DOM replacement and paints only
   await submitted;
   assert.equal(h.posts.length, 1);
   assert.equal(oldInput.disabled, true);
-  assert.equal(pendingInput.isConnected, false);
-  assert.equal(pendingStatus.children[0].textContent, "Checking attendance…");
+  assert.equal(pendingInput.isConnected, true);
+  assert.equal(h.input(), pendingInput);
   const status = h.status();
+  assert.equal(status, pendingStatus);
   assert.equal(status.attrs.role, "status");
   assert.equal(status.dataset.scannerStatus, "success");
   assert.deepEqual(status.children.map(({ textContent }) => textContent), ["Fixture Student checked in.", "present · Reward 4.25 KRW"]);
   h.rearm();
   assert.equal(h.input().disabled, false);
+  h.input().value = "SYNTHETIC-NEXT-PARTIAL";
+  h.fireTimer(1_200);
+  assert.equal(h.status(), status);
+  assert.equal(h.status().dataset.scannerStatus, "ready");
+  assert.equal(h.input().value, "SYNTHETIC-NEXT-PARTIAL");
 
   respond = () => jsonResponse({
     player: { displayName: "Fixture Student" },
@@ -490,11 +497,12 @@ for (const [kind, send] of [
     const h = await mountScanner(t, send);
     const submission = h.submit("SYNTHETIC-FAILED-CARD");
     const pendingStatus = h.status();
+    assert.equal(pendingStatus.children[0].textContent, "Checking attendance…");
     await submission;
     const status = h.status();
     assert.equal(h.posts.length, 1);
-    assert.equal(pendingStatus.isConnected, false);
-    assert.equal(pendingStatus.children[0].textContent, "Checking attendance…");
+    assert.equal(status, pendingStatus);
+    assert.equal(pendingStatus.isConnected, true);
     assert.equal(status.dataset.scannerStatus, "unconfirmed");
     assert.equal(status.children[0].textContent, "Scan outcome unconfirmed.");
     assert.doesNotMatch(JSON.stringify(status), /private\.attendance|service_role|Reward|SYNTHETIC-FAILED-CARD/);

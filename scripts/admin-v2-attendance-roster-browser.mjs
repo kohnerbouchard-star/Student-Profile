@@ -160,6 +160,75 @@ async function verifyScanRecovery(browser, fixture) {
   return results;
 }
 
+async function verifyScannerResetDuringCorrection(browser, fixture) {
+  const results = [];
+  const draft = "가상 수업 메모 — synthetic correction draft";
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const run = await openAttendance(browser, fixture, viewport, {
+      configurePage: (page) => page.clock.install({ time: new Date(firstCheckIn) }),
+    });
+    try {
+      const { page, reads, writes, errors } = run;
+      const route = page.locator('.admin-attendance-route[data-admin-v2-state="ready"]');
+      const input = route.getByRole("textbox", { name: "RFID / scanner input" });
+      const status = page.locator("#adminAttendanceScannerStatus");
+      await input.waitFor();
+      await page.clock.pauseAt(new Date("2026-11-10T01:00:35Z"));
+      await input.fill("SYNTHETIC-TIMER-CARD");
+      await input.press("Enter");
+      await status.getByText(/checked in/).waitFor();
+      await page.clock.runFor(300);
+      await input.waitFor();
+      assert.equal(reads.length, 2, "The scheduled roster refresh has completed");
+      assert.equal(await input.evaluate((control) => control === document.activeElement), true);
+      await input.fill("SYNTHETIC-NEXT-PARTIAL");
+
+      const actions = route.getByRole("region", { name: "Attendance record actions", exact: true });
+      const player = actions.getByLabel("Player", { exact: true });
+      const correction = actions.getByLabel("Correction", { exact: true });
+      const reason = actions.getByLabel("Correction reason", { exact: true });
+      await player.selectOption({ label: `${longPlayer.displayName} · ${longPlayer.rosterLabel}` });
+      const selection = await player.inputValue();
+      await correction.selectOption("excused");
+      await reason.fill(draft);
+      await reason.evaluate((control) => control.scrollIntoView({ block: "center" }));
+      await reason.focus();
+      const original = await reason.elementHandle();
+      await status.getByText(/checked in/).waitFor();
+
+      await page.clock.runFor(950);
+      await status.getByText("Scanner ready.", { exact: true }).waitFor();
+      assert.equal(await input.inputValue(), "SYNTHETIC-NEXT-PARTIAL");
+      assert.equal(await player.inputValue(), selection);
+      assert.equal(await correction.inputValue(), "excused");
+      assert.equal(await reason.inputValue(), draft);
+      assert.equal(await reason.evaluate((control, prior) => {
+        const rect = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return control === prior && control === document.activeElement
+          && rect.top >= 0 && rect.bottom <= innerHeight && control === hit;
+      }, original), true);
+      assert.deepEqual(writes.map(({ action }) => action), ["scan"]);
+      assert.equal(reads.length, 2);
+      await snapshot(page, `attendance-correction-draft-retained-${viewport.width}.png`);
+
+      const sent = page.waitForRequest((request) => request.url().endsWith("/attendance/corrections"));
+      await actions.getByRole("button", { name: "Apply correction", exact: true }).press("Enter");
+      await sent;
+      assert.deepEqual(writes.at(-1), {
+        method: "POST", action: "corrections",
+        body: { playerId: longPlayer.id, attendanceDate: scanDate, status: "excused", note: draft },
+      });
+      assert.deepEqual(errors, []);
+      results.push({ viewport, draftAndFocusRetained: true, nextScannerInputRetained: true, correctionScopeVerified: true,
+        scannerStatusReset: true, reads: reads.length, writes: writes.map(({ action }) => action) });
+    } finally {
+      await run.context.close();
+    }
+  }
+  return results;
+}
+
 async function verifyAttendanceRosterReturn(browser, fixture) {
   const release = Promise.withResolvers();
   const responseSettled = Promise.withResolvers();
@@ -558,14 +627,16 @@ try {
     await empty.context.close();
   }
   const scanRecovery = await verifyScanRecovery(browser, fixture);
+  const scannerReset = await verifyScannerResetDuringCorrection(browser, fixture);
   const rosterReturn = await verifyAttendanceRosterReturn(browser, fixture);
   const classSwitch = [];
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     classSwitch.push(await verifyAttendanceClassSwitch(browser, fixture, viewport));
   }
-  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch, scanRecovery }, null, 2));
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch, scanRecovery, scannerReset }, null, 2));
   console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
   console.log("Mounted Attendance: deliberate exact scan recovery at 320x568 and 1024x540 PASS");
+  console.log("Mounted Attendance: scanner reset retains correction draft and focus at both compact sizes PASS");
   console.log("Mounted Attendance: interrupted roster read through Overview and return PASS");
   console.log("Mounted Attendance: selected-class read retirement at 320x568 and 1024x540 PASS");
 } finally {

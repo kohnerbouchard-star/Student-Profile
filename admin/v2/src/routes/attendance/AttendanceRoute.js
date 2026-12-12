@@ -293,9 +293,10 @@ function lockPanel({ model, onSetLocked }) {
 
 function resolvedContent({ model, scanner, onScan, onCheckScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
   const lock = lockPanel({ model, onSetLocked });
+  const scannerView = scannerPanel({ model, scanner, onScan, onCheckScan });
   const root = createElement("div", {
     className: "admin-attendance-route__resolved",
-    children: [scannerPanel({ model, scanner, onScan, onCheckScan }), summary(model), lock],
+    children: [scannerView.element, summary(model), lock],
   });
   if (model.isEmpty) {
     root.append(AdminEmptyState({
@@ -308,8 +309,7 @@ function resolvedContent({ model, scanner, onScan, onCheckScan, onCorrect, onSav
       playerActions({ model, onCorrect, onSaveNote, onAdjustReward }),
     );
   }
-  root._destroy = () => lock._destroy?.();
-  return root;
+  return { element: root, setScanner: scannerView.setScanner, destroy: () => lock._destroy?.() };
 }
 
 export function AttendanceRoute({
@@ -355,7 +355,7 @@ export function AttendanceRoute({
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful attendance roster. Refresh before making a correction.",
         retry: { label: "Retry", onClick: onRefresh },
-        content: resolved,
+        content: resolved.element,
       }));
     } else {
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
@@ -365,7 +365,7 @@ export function AttendanceRoute({
           children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing attendance data…"],
         }));
       }
-      route.append(resolved);
+      route.append(resolved.element);
     }
   }
 
@@ -383,10 +383,13 @@ export function AttendanceRoute({
   });
   return {
     ...pageFrame,
+    setScanner(next) {
+      if (!destroyed) resolved?.setScanner(next);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      resolved?._destroy?.();
+      resolved?.destroy();
     },
   };
 }

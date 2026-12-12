@@ -80,8 +80,8 @@ export function createAttendanceController({
   }
 
   function setScanner(next) {
-    scanner = scannerState({ ...scanner, ...next });
-    publish();
+    scanner = scannerState(next);
+    currentView?.setScanner(scanner);
   }
 
   function schedule(callback, delay) {
@@ -164,13 +164,12 @@ export function createAttendanceController({
   }
 
   function settleScanner(next, version, resetDelay) {
-    scanner = scannerState(next);
-    publish();
+    setScanner(next);
     schedule(() => {
-      if (version === scannerVersion) setScanner({ accepting: true });
+      if (version === scannerVersion) setScanner({ ...scanner, accepting: true });
     }, SCANNER_REARM_MS);
     schedule(() => {
-      if (version === scannerVersion) setScanner({ status: "ready", message: "Scanner ready.", detail: "" });
+      if (version === scannerVersion) setScanner();
     }, resetDelay);
   }
 
@@ -180,11 +179,10 @@ export function createAttendanceController({
 
   async function sendScan(intent, { recoverOnly = false } = {}) {
     const version = ++scannerVersion;
-    scanner = scannerState({
+    setScanner({
       status: "submitting", accepting: false,
       message: recoverOnly ? "Checking the original scan…" : "Checking attendance…",
     });
-    publish();
     try {
       const result = await api.scanAttendance(recoverOnly ? { ...intent, recoverOnly } : intent);
       if (!canScan()) return { ok: false, ignored: true };
@@ -209,14 +207,13 @@ export function createAttendanceController({
         }, version, ERROR_RESET_MS);
         return { ok: false, error: envelope };
       }
-      scanner = scannerState({
+      setScanner({
         status: "unconfirmed", accepting: false, message: "Scan outcome unconfirmed.",
         detail: error?.receiptUnconfirmed
           ? "No receipt has been confirmed for the original scan yet."
           : error?.scanRejection || "The original scan may already have been recorded.",
         originalDay: intent.expectedAttendanceDate, originalZone: intent.deviceTimezone,
       });
-      publish();
       return { ok: false, error: envelope, unconfirmed: true };
     }
   }
