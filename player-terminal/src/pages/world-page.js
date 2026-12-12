@@ -274,9 +274,12 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = D
   const canExecute = capabilities?.actions?.travelExecute === true;
   const canComplete = capabilities?.actions?.travelComplete === true;
   const destinations = worldTravelDestinations(model);
-  const destinationOptions = destinations.map(({ publicLocationId, availability }) => {
-    const selected = publicLocationId === draft.destination ? " selected" : "";
-    return `<option value="${escapeHtml(publicLocationId)}"${selected}>${escapeHtml(locationName(publicLocationId))} · ${escapeHtml(locationAvailability.get(availability))}</option>`;
+  const selectedDestination = destinations.find(({ publicLocationId }) => publicLocationId === draft.destination);
+  const destinationCaption = ({ publicLocationId, availability }) =>
+    `${locationName(publicLocationId)} · ${locationAvailability.get(availability)}`;
+  const destinationOptions = destinations.map((destination) => {
+    const selected = destination === selectedDestination ? " selected" : "";
+    return `<option value="${escapeHtml(destination.publicLocationId)}"${selected}>${escapeHtml(destinationCaption(destination))}</option>`;
   }).join("");
   const modeInputs = WORLD_TRAVEL_MODES.map((mode) => {
     const checked = draft.modes.includes(mode) ? " checked" : "";
@@ -289,6 +292,7 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = D
     <div class="player-world-travel-grid">
       <form data-world-form="travelQuote" class="player-world-travel-form"${reviewingReceipt ? " hidden" : ""}>
         <label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Choose a stop</option>${destinationOptions}</select></label>
+        <p class="player-world-destination-selection" data-world-destination-selection${selectedDestination ? "" : " hidden"}>${selectedDestination ? escapeHtml(destinationCaption(selectedDestination)) : ""}</p>
         <fieldset><legend>Eligible travel modes</legend>${modeInputs}</fieldset>
         <button class="player-terminal-primary-button" type="submit" ${canQuote && destinations.length ? "" : "disabled"}>Calculate authoritative quote</button>
         <p class="player-world-form-status" data-world-form-status aria-live="polite"></p>

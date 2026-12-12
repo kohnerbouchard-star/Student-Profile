@@ -18,15 +18,30 @@ test("World inspection preserves the map, travel draft, reading position, and ex
   const state = await openConnectedDepartureFixture(page, baseURL, { countries: [eldoran, northreach] });
   const map = worldMap(page);
   const destination = form(page).getByRole("combobox", { name: "Destination" });
+  const selectedDestination = form(page).locator("[data-world-destination-selection]");
+  const destinationCaption = `${state.destinationName} · Normal`;
   const modes = form(page).getByRole("checkbox");
   const locations = page.locator('[data-world-disclosure="locations"]');
   const routes = page.locator('[data-world-disclosure="routes"]');
+  await expect(destination).toBeEnabled();
+  await expect(selectedDestination).toBeHidden();
+  await destination.focus();
+  const originalControl = await destination.elementHandle();
   await destination.selectOption("loc_finish");
+  await expect(selectedDestination).toHaveText(destinationCaption);
+  await expect(destination).toBeFocused();
+  await destination.selectOption("");
+  await expect(selectedDestination).toBeHidden();
+  await expect(selectedDestination).toHaveText("");
+  await destination.selectOption("loc_finish");
+  await expect(destination).toBeFocused();
+  expect(await destination.evaluate((control, original) => control === original, originalControl)).toBe(true);
   for (const mode of await modes.all()) await mode.uncheck();
   await locations.locator("summary").press("Enter");
   await routes.locator("summary").press("Enter");
   const expectDraft = async () => {
     await expect(destination).toHaveValue("loc_finish");
+    await expect(selectedDestination).toHaveText(destinationCaption);
     await expect(form(page).locator('input[name="allowedModes"]:checked')).toHaveCount(0);
     await expect(locations).toHaveAttribute("open", "");
     await expect(routes).toHaveAttribute("open", "");
@@ -76,6 +91,31 @@ test("World inspection preserves the map, travel draft, reading position, and ex
   await expect(zoom).toHaveText("150%");
   await expect.poll(() => getPan(viewport)).toBe(pan);
   await expectDraft();
+  const fit = await selectedDestination.evaluate((text) => {
+    const panel = text.closest(".player-world-map-panel");
+    const caption = text.getBoundingClientRect();
+    const lines = document.createRange();
+    lines.selectNodeContents(text);
+    return {
+      panel: panel.scrollWidth - panel.clientWidth,
+      overhang: Math.max(...Array.from(lines.getClientRects(), line => Math.max(line.right - caption.right, caption.left - line.left))),
+      lines: lines.getClientRects().length,
+    };
+  });
+  expect(fit.panel).toBeLessThanOrEqual(1);
+  expect(fit.overhang).toBeLessThanOrEqual(1);
+  expect(fit.lines).toBeGreaterThan(1);
+  state.result = () => ({ json: { ok: true, context: {
+    ...state.missing,
+    world: { ...state.missing.world, locations: state.missing.world.locations.map((row) =>
+      row.publicLocationId === "loc_finish" ? { ...row, availability: "closed" } : row) },
+  } } });
+  await refresh.press("Enter");
+  await expect(destination).toHaveValue("");
+  await expect(selectedDestination).toBeHidden();
+  await expect(selectedDestination).toHaveText("");
+  await expect(zoom).toHaveText("150%");
+  await expect.poll(() => getPan(viewport)).toBe(pan);
   expect(state.writes).toEqual([]);
 });
 

@@ -26,6 +26,14 @@
   }
 }
 
+.player-world-destination-selection {
+  margin: 0 0 .75rem;
+  color: var(--player-color-text);
+  font-size: var(--player-text-body);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .player-world-quote .player-world-facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }

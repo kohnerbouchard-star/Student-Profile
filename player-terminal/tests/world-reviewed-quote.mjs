@@ -206,10 +206,16 @@ test("World draft events preserve an empty mode selection and retire an invalid 
     Object.defineProperty(event, "target", { value: { ...target, owner: f.mount } });
     f.mount.dispatchEvent(event);
   }
-  const form = { owner: f.mount, querySelectorAll: () => [] };
+  const selection = { hidden: true, textContent: "" };
+  const form = { owner: f.mount, querySelector: () => selection, querySelectorAll: () => [] };
   function edit(control, value) {
-    dispatch("change", { value, closest: () => form, matches: (selector) => selector.split(", ").includes(control) });
+    dispatch("change", { value, selectedOptions: [{ textContent: "Finish port · Normal" }],
+      closest: () => form, matches: (selector) => selector.split(", ").includes(control) });
   }
+  edit('select[name="toLocationId"]', "loc_finish");
+  assert.deepEqual(selection, { hidden: false, textContent: "Finish port · Normal" });
+  edit('select[name="toLocationId"]', "");
+  assert.deepEqual(selection, { hidden: true, textContent: "" });
   edit('select[name="toLocationId"]', "loc_finish");
   edit('input[name="allowedModes"]', "land");
   dispatch("toggle", { matches: () => true, dataset: { worldDisclosure: "routes" }, open: true });

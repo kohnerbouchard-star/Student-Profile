@@ -14,12 +14,16 @@ test("installed World checks the original departure and confirms only the matchi
   await expect(travelPanel.getByRole("heading", { name: state.originName })).toBeVisible();
   await expect(destination.locator('option[value="loc_finish"]')).toHaveText(`${state.destinationName} · Normal`);
   await destination.selectOption("loc_finish");
+  const selectedDestination = travelPanel.locator("[data-world-destination-selection]");
+  await expect(selectedDestination).toHaveText(`${state.destinationName} · Normal`);
+  expect(state.writes).toEqual([]);
   await page.getByRole("button", { name: "Calculate authoritative quote" }).press("Enter");
   const quoteExpiry = quote.locator("time");
   await expect(quoteExpiry).toHaveAttribute("datetime", state.quoteExpiry);
   await expect(quoteExpiry).toHaveText(/UTC$/u);
   await expect(quoteExpiry).not.toHaveText(state.quoteExpiry);
   await expect(quote.locator("ol li")).toContainText(`${state.originName} → ${state.destinationName}`);
+  await expect(selectedDestination).toHaveText(`${state.destinationName} · Normal`);
   await expect(travelPanel).not.toContainText(/\b(?:loc_|rte_)|world revision|route revision/iu);
   expect(await quote.evaluate((form) => form.scrollWidth - form.clientWidth)).toBeLessThanOrEqual(1);
   await quote.locator("ol").scrollIntoViewIfNeeded();

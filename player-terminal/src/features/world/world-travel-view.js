@@ -32,7 +32,16 @@ export function installWorldTravelView({ mount, subscribeShellRender, isCurrent,
     const control = event.target;
     const form = control.closest?.(QUOTE_FORM);
     if (!form || !mount.contains(form) || !control.matches(`${DESTINATION}, ${MODE}`) || !isCurrent()) return;
-    update(control.matches(DESTINATION) ? { destination: control.value } : { modes: selectedModes(form) });
+    if (control.matches(DESTINATION)) {
+      update({ destination: control.value });
+      const selection = form.querySelector("[data-world-destination-selection]");
+      if (selection) {
+        selection.textContent = control.value ? control.selectedOptions[0]?.textContent ?? "" : "";
+        selection.hidden = !selection.textContent;
+      }
+      return;
+    }
+    update({ modes: selectedModes(form) });
   }
 
   function toggle(event) {
