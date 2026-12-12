@@ -441,6 +441,79 @@ test("an unrelated contract edit preserves cash destination and unrepresented me
   assert.deepEqual(payload.targetingPayload.countryCodes, ["NORTHREACH"]);
 });
 
+test("an unrelated Contract edit omits saved, empty or unavailable reward-item declarations", (t) => {
+  const original = contract({ status: "draft", visibility: "public", targetingPayload: { allPlayers: true } });
+  const saved = [{ itemKey: "classroom_sensor-02", quantity: 4 }];
+  for (const rewardItems of [saved, [], undefined, [{ itemKey: PLAYER_ID, quantity: 4 }]]) {
+    const { model, form } = editForm(t, { ...original, rewardItems }, { title: "Updated classroom title" });
+    assert.deepEqual(model.rewardItems, rewardItems === saved || rewardItems?.length === 0 ? rewardItems : null);
+    // The minimal DOM fixtures do not reflect native form attributes as live values.
+    for (const input of form.element.querySelectorAll("input").filter((field) => field.getAttribute("name") === "contractRewardItemQuantity")) {
+      input.value = input.getAttribute("value");
+    }
+    const payload = form.validate();
+    assert.ok(payload);
+    assert.equal(Object.hasOwn(payload, "rewardItems"), false);
+    assert.deepEqual(payload.rewardPayload, {});
+    assert.doesNotMatch(form.element.textContent, new RegExp(PLAYER_ID));
+  }
+});
+
+test("the reward option read uses scoped Store slugs and preserves inactive exact lookups", async () => {
+  const requests = [];
+  const saved = { itemKey: "sensor_blue", catalogKey: "sensor_blue", name: "수질 센서", available: false };
+  let options = { items: [saved], nextAfter: null };
+  let purpose = "reward";
+  const api = createContractsApiClient({ fetchImpl: async (path, init) => {
+    requests.push({ path, init });
+    return response({ data: { ...options, purpose } });
+  } });
+  assert.deepEqual(await api.readItemOptions({ gameId: GAME_ID, purpose: "reward", itemKeys: [saved.itemKey] }), options);
+  assert.deepEqual(await api.readItemOptions({ gameId: GAME_ID, purpose: "reward", query: "수질 센서", after: "previous-1" }), options);
+  assert.deepEqual(requests.map(({ path: pathname }) => [...new URL(pathname, "https://example.test").searchParams]), [
+    [["purpose", "reward"], ["itemKey", saved.itemKey]],
+    [["purpose", "reward"], ["q", "수질 센서"], ["after", "previous-1"]],
+  ]);
+  assert.ok(requests.every(({ path: pathname, init }) => pathname.startsWith(`/api/admin/games/${GAME_ID}/contracts/item-options`) && init.credentials === "include"));
+  for (const itemKey of [PLAYER_ID, "Wrong case", "wrong-scope"]) {
+    options = { items: [{ ...saved, itemKey }], nextAfter: null };
+    await assert.rejects(api.readItemOptions({ gameId: GAME_ID, purpose: "reward" }), { code: "INVALID_RESPONSE" });
+  }
+  purpose = undefined;
+  options = { items: [saved], nextAfter: null };
+  await assert.rejects(api.readItemOptions({ gameId: GAME_ID, purpose: "reward" }), { code: "INVALID_RESPONSE" });
+});
+
+test("typed reward writes require the exact saved terms before confirming success", async () => {
+  const requested = [{ itemKey: "sensor_blue", quantity: 2 }];
+  let rewardItems;
+  const api = createContractsApiClient({ fetchImpl: async () => response({ contract: contract({ rewardItems }) }) });
+  const create = () => api.createContract({ gameId: GAME_ID, contract: { rewardItems: requested }, idempotencyKey: IDEMPOTENCY });
+  await assert.rejects(create, { code: "INVALID_RESPONSE", retryable: true });
+  rewardItems = [{ ...requested[0], quantity: 3 }];
+  await assert.rejects(create, { code: "INVALID_RESPONSE" });
+  rewardItems = requested;
+  assert.deepEqual((await create()).contract.rewardItems, requested);
+  const clear = () => api.updateContract({ gameId: GAME_ID, contractId: CONTRACT_ID, contract: { rewardItems: [] }, idempotencyKey: IDEMPOTENCY });
+  await assert.rejects(clear, { code: "INVALID_RESPONSE" });
+  rewardItems = [];
+  assert.deepEqual((await clear()).contract.rewardItems, []);
+});
+
+test("a changed reward from the server identifies the item reward field without exposing backend detail", async () => {
+  const api = createContractsApiClient({ fetchImpl: async () => response({
+    code: "contract_item_reward_unavailable", message: "Internal database details must stay private.",
+  }, 409) });
+  await assert.rejects(api.updateContract({ gameId: GAME_ID, contractId: CONTRACT_ID,
+    contract: { rewardItems: [{ itemKey: "sensor_blue", quantity: 2 }] }, idempotencyKey: IDEMPOTENCY,
+  }), (error) => {
+    assert.equal(error.code, "CONTRACT_ITEM_REWARD_UNAVAILABLE");
+    assert.equal(error.userMessage, "An item reward is no longer available to add or change. Remove it or choose another Store item.");
+    assert.doesNotMatch(JSON.stringify(error), /Internal database details/);
+    return true;
+  });
+});
+
 test("title-only edits preserve all country targets and exact stored instants in a repeated hour", async (t) => {
   const expectedCodes = Array.from({ length: 25 }, (_, index) => `COUNTRY_${String(index + 1).padStart(2, "0")}`);
   const countryCodes = [expectedCodes[0], expectedCodes[0], ...expectedCodes.slice(1)];

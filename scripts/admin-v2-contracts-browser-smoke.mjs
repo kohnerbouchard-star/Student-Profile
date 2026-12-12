@@ -36,6 +36,8 @@ const SEARCH_ITEM = {
   available: true,
 };
 const ARCHIVED_ITEM = { ...SAVED_ITEM, available: false };
+const STORE_REWARD = { ...SEARCH_ITEM, itemKey: "sensor-reward-blue", catalogKey: "sensor-reward-blue" };
+const RETIRED_REWARD = { itemKey: "retired-calibration-kit", catalogKey: "retired-calibration-kit", name: "Calibration kit", available: false };
 const ITEM_WITHOUT_LABEL = `itm_${"c".repeat(32)}`;
 const PUBLISHED_ITEM_REQUIREMENTS = [
   { itemKey: SEARCH_ITEM.itemKey, quantity: 2 },
@@ -127,6 +129,10 @@ function contractsFor(mode) {
   if (mode === "draft" || mode === "item-draft") return [contractRecord({
     status: "draft", publishedAt: null, deadlineAt: null, expiresAt: null,
     ...(mode === "item-draft" ? { itemRequirements: [{ itemKey: SAVED_ITEM.itemKey, quantity: 4 }] } : {}),
+  })];
+  if (mode === "reward-draft") return [contractRecord({ status: "draft", deadlineAt: null, expiresAt: null,
+    itemRequirements: [{ itemKey: SAVED_ITEM.itemKey, quantity: 1 }],
+    rewardItems: [{ itemKey: RETIRED_REWARD.itemKey, quantity: 4 }],
   })];
   if (mode === "audience-draft" || mode === "audience-scheduled") {
     const scheduled = mode === "audience-scheduled";
@@ -230,7 +236,7 @@ function responseForMutation(pathname, body) {
   if (pathname.endsWith("/rewards/issue")) {
     return { ok: true, rewardIssued: true, alreadyIssued: false, contract: contractRecord(), progress: { ...progressResponse().progress[0], status: "completed", rewardIssuedAt: "2026-08-07T06:00:00.000Z" }, rewardResult: { cash: { amount: 150, currencyCode: "ECO" } } };
   }
-  return { ok: true, contract: contractRecord({ title: body?.title || "Created Contract", status: body?.status || "draft" }) };
+  return { ok: true, contract: contractRecord({ title: body?.title || "Created Contract", status: body?.status || "draft", rewardItems: body?.rewardItems }) };
 }
 
 function contractPath(pathname) {
@@ -339,6 +345,13 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
       const query = url.searchParams.get("q");
       if (query === "paused read") return route.fulfill({ status: 503, json: { code: "contract_item_options_unavailable" } });
       const keys = url.searchParams.getAll("itemKey");
+      if (url.searchParams.get("purpose") === "reward") {
+        assert.equal(request.headers()["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(request.headers().authorization, undefined);
+        const items = keys.length ? [RETIRED_REWARD].filter(({ itemKey }) => keys.includes(itemKey))
+          : query === "sensor" ? [STORE_REWARD] : [];
+        return route.fulfill({ json: { data: { purpose: "reward", items, nextAfter: null } } });
+      }
       if (mode === "published-item-review") {
         labelReads += 1;
         assert.equal(query, null);
@@ -379,6 +392,9 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
       return route.fulfill({ status: 409, json: {
         code: "contract_item_requirement_unavailable", message: RAW_DIAGNOSTIC,
       } });
+    }
+    if (mode === "reward-draft" && request.method() === "PATCH" && body.title === "Refresh needed for reward") {
+      return route.fulfill({ status: 409, json: { code: "contract_item_reward_unavailable", message: RAW_DIAGNOSTIC } });
     }
     if (storyReview && request.method() === "POST" && pathname.endsWith(`/${PROGRESS_ID}/review`)) {
       assert.deepEqual(body, { action: "request_revision", resultPayload: { feedback: STORY_FEEDBACK } });
@@ -612,6 +628,171 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
       lateResponseAttempted: true, otherClassSnapshotHidden: true, legacyChoiceFallback: true, writes: writes.length, drawerWidth };
   } finally {
     releaseSubmission();
+    await close();
+  }
+}
+
+async function verifyRewardItemAuthoring(browser, fixture, viewport) {
+  const before = requestEvidence.length;
+  const { page, close } = await createRuntime(browser, fixture, { mode: "reward-draft", viewport });
+  const mixed = viewport.width > 320;
+  const selection = { itemKey: STORE_REWARD.itemKey, quantity: 3 };
+  const retained = { itemKey: RETIRED_REWARD.itemKey, quantity: 4 };
+  try {
+    await waitForState(page, "ready");
+    const form = page.locator(".admin-contract-form");
+    const rewards = form.getByRole("group", { name: "Item rewards" });
+    const search = rewards.getByLabel("Reward item name", { exact: true });
+    const searchReward = async (value) => {
+      await search.fill(value);
+      await search.press("Enter");
+    };
+    const add = async () => {
+      await searchReward("sensor");
+      await rewards.getByRole("button", { name: `Add ${STORE_REWARD.name}`, exact: true }).press("Enter");
+      const quantity = rewards.getByLabel(`Quantity for ${STORE_REWARD.name}`, { exact: true });
+      assert.equal(await quantity.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await rewards.getByRole("button", { name: `Added ${STORE_REWARD.name}`, exact: true }).isDisabled(), true);
+      return quantity;
+    };
+    const writes = () => requestEvidence.slice(before).filter(({ method }) => ["POST", "PATCH"].includes(method));
+    const save = (name) => page.getByRole("dialog").getByRole("button", { name, exact: true }).press("Enter");
+    const finish = async (name) => {
+      await save(name);
+      await form.waitFor({ state: "detached" });
+      await waitForState(page, "ready");
+    };
+
+    await page.getByRole("button", { name: "Create Contract", exact: true }).first().press("Enter");
+    await form.getByLabel("Title").fill("Sensor reward exercise");
+    await form.getByLabel("Objective").fill("Compare two sampled classrooms.");
+    await form.getByLabel("Instructions").fill("Write a comparison.");
+    await form.getByLabel("Evidence / submission requirements").fill("Submit a brief written report.");
+    if (mixed) await form.getByLabel("Cash reward", { exact: true }).fill("5.25");
+    await searchReward("paused read");
+    await rewards.getByText("We couldn’t load items. Try searching again.", { exact: true }).waitFor();
+    await searchReward("absent");
+    await rewards.getByText("No items match that name.", { exact: true }).waitFor();
+    let quantity = await add();
+    await quantity.fill("3");
+    await quantity.evaluate((input) => input.closest("li").scrollIntoView({ block: "center" }));
+    await quantity.focus();
+    await assertVisibleReviewFocus(quantity);
+    await noOverflow(page, "item reward editor");
+    await noUuidLeak(page, "item reward editor");
+    const dialogBody = page.getByRole("dialog").locator(".admin-dialog__body");
+    assert.equal(await dialogBody.evaluate((body) => body.scrollWidth <= body.clientWidth + 1), true);
+    await capture(page, mixed ? "mixed-reward-picker" : "item-only-reward-picker", viewport);
+    await quantity.fill("1.5");
+    await save("Create Contract");
+    await rewards.getByText("Enter a positive whole number up to 2,147,483,647.", { exact: true }).waitFor();
+    assert.equal(writes().length, 0);
+    await quantity.fill("3");
+    await finish("Create Contract");
+
+    const edit = () => page.locator('[data-contracts-action="edit"]').first().press("Enter");
+    const savedQuantity = rewards.getByLabel(`Quantity for ${RETIRED_REWARD.name}`, { exact: true });
+    await edit();
+    await savedQuantity.waitFor();
+    assert.equal(await savedQuantity.inputValue(), "4");
+    assert.equal(await savedQuantity.evaluate((node) => node.readOnly), true);
+    await rewards.getByText("Unavailable in the class catalog", { exact: true }).waitFor();
+    assert.equal(await form.getByRole("group", { name: "Listed items" }).getByLabel("Quantity for Calibration kit", { exact: true }).inputValue(), "1");
+    await form.getByLabel("Title").fill("Unrelated title change");
+    await finish("Save changes");
+
+    await edit();
+    await savedQuantity.waitFor();
+    quantity = await add();
+    await quantity.fill("3");
+    const title = form.getByLabel("Title");
+    await title.fill("Refresh needed for reward");
+    await save("Save changes");
+    await rewards.getByRole("alert").filter({ hasText: /An item reward is no longer available/ }).waitFor();
+    assert.equal(await quantity.inputValue(), "3");
+    await title.fill("Sensor and retained reward");
+    await finish("Save changes");
+
+    await edit();
+    await rewards.getByRole("button", { name: `Remove ${RETIRED_REWARD.name}`, exact: true }).press("Enter");
+    assert.equal(await search.evaluate((node) => node === document.activeElement), true);
+    await finish("Save changes");
+
+    const requests = writes();
+    assert.deepEqual(requests.map(({ method, body }) => [method, body.rewardItems]), [
+      ["POST", [selection]], ["PATCH", undefined], ["PATCH", [retained, selection]], ["PATCH", [retained, selection]], ["PATCH", []],
+    ]);
+    assert.deepEqual(requests[0].body.rewardPayload, { cash: mixed ? { amount: 5.25 } : null });
+    assert.ok(requests.slice(1).every(({ body }) => Object.keys(body.rewardPayload).length === 0));
+    assert.ok(requests.every(({ body, gameId, csrf, authorization, idempotencyKey }) =>
+      !Object.hasOwn(body, "itemRequirements") && gameId === ADMIN_V2_FIXTURE_GAME_ID && csrf === ADMIN_V2_FIXTURE_CSRF
+      && !authorization && idempotencyKey.startsWith("admin.contracts.")));
+    return { viewport, mixed, typedWrites: requests.length, preservedSavedReward: true, quantityAndFocus: true, failedCatalogAndWriteStates: true };
+  } finally { await close(); }
+}
+
+async function verifyRewardPickerClassSwitch(browser, fixture) {
+  const first = ADMIN_V2_FIXTURE_GAME_ID;
+  const second = "10000000-0000-4000-8000-000000000002";
+  const className = "Reward Catalog Class";
+  const base = (id) => `/functions/v1/web-session-api/proxy/games/${id}/contracts`;
+  const optionsPath = (id) => `${base(id)}/item-options`;
+  const scopedReads = [];
+  const held = Promise.withResolvers();
+  const settled = Promise.withResolvers();
+  const { page, close } = await createRuntime(browser, fixture, {
+    mode: "reward-draft", viewport: { width: 320, height: 568 },
+    async setupPage(page, session) {
+      const next = { ...session.activeGameSessions[0], id: second, gameSessionId: second, name: className, title: className };
+      await page.route("**/functions/v1/web-session-api/status", async (route) => {
+        const response = await route.fetch();
+        const status = await response.json();
+        return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, next] } });
+      });
+      await page.route(`**${base(second)}`, (route) => route.fulfill({ json: { data: { contracts: [contractRecord({ title: "Other class record" })] } } }));
+      await page.route((url) => url.searchParams.get("purpose") === "reward"
+        && [optionsPath(first), optionsPath(second)].includes(url.pathname), async (route) => {
+        const request = route.request();
+        const scope = new URL(request.url()).pathname === optionsPath(first) ? first : second;
+        assert.equal(request.method(), "GET");
+        assert.equal(request.headers()["x-econovaria-game-id"], scope);
+        scopedReads.push(scope);
+        const item = scope === first ? STORE_REWARD : { itemKey: "other-class-reward", catalogKey: "other-class-reward", name: "Other class Store reward", available: true };
+        if (scope === first) await held.promise;
+        try { await route.fulfill({ json: { data: { purpose: "reward", items: [item], nextAfter: null } } }); }
+        catch (error) { if (!/abort|cancel|interception|closed/i.test(error.message)) throw error; }
+        finally { if (scope === first) settled.resolve(); }
+      });
+    },
+  });
+  try {
+    await waitForState(page, "ready");
+    const form = page.locator(".admin-contract-form");
+    const open = () => page.getByRole("button", { name: "Create Contract", exact: true }).first().press("Enter");
+    const find = () => form.getByRole("button", { name: "Find reward items", exact: true }).press("Enter");
+    await open();
+    await Promise.all([page.waitForRequest((request) => new URL(request.url()).pathname === optionsPath(first)), find()]);
+    const cancelled = page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname === optionsPath(first) });
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    assert.match((await cancelled).failure().errorText, /abort|cancel/i);
+    const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+    if (await navigation.isVisible()) await navigation.press("Enter");
+    await page.getByRole("button", { name: /Select game,/ }).press("Enter");
+    await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: `${className} · active` }).press("Enter");
+    await page.waitForURL((url) => url.searchParams.get("game") === second && url.hash === "#contracts");
+    await waitForState(page, "ready");
+    await page.getByText("Other class record", { exact: true }).waitFor();
+    await open();
+    await find();
+    await form.getByRole("button", { name: "Add Other class Store reward", exact: true }).waitFor();
+    held.resolve();
+    await settled.promise;
+    assert.equal(await form.getByRole("button", { name: `Add ${STORE_REWARD.name}`, exact: true }).count(), 0);
+    assert.deepEqual(scopedReads, [first, second]);
+    return { scopedReads: scopedReads.length, cancelledOriginal: true, otherClassOnly: true };
+  } finally {
+    held.resolve();
     await close();
   }
 }
@@ -1370,6 +1551,10 @@ try {
       return { selectedGameBinding: true, lateDetailIgnored: true, cleanup: true };
     } finally { await runtime.close(); }
   });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`typed-item-reward-${viewport.width}x${viewport.height}`, () => verifyRewardItemAuthoring(browser, fixture, viewport));
+  }
+  await runCheck("typed-item-reward-class-switch", () => verifyRewardPickerClassSwitch(browser, fixture));
 } finally {
   await browser?.close();
   await fixture.close();

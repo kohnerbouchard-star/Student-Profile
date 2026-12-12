@@ -88,19 +88,23 @@ test("World offers only readable countries and supports the map when travel is u
   await expect(map.getByRole("group", { name: "Interactive country map" }).getByRole("button")).toHaveCount(1);
   await expect(country(map, "Northreach")).toHaveCount(0);
   await expect(form(page)).toHaveCount(0);
+  const regionCenter = opener.locator(".player-terminal-country-marker");
   let center;
   await expect.poll(async () => {
-    center = await page.evaluate(() => {
-      const node = document.querySelector('[data-player-country-map="world"] [data-player-country="eldoran"] .player-terminal-country-marker');
-      if (!node) return null;
-      node.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const { left, top, width, height } = node.getBoundingClientRect();
-      const x = left + width / 2;
-      const y = top + height / 2;
-      return document.elementFromPoint(x, y)?.closest("[data-player-country]")?.dataset.playerCountry === "eldoran"
-        ? { x, y } : null;
-    });
-    return center;
+    try {
+      await regionCenter.scrollIntoViewIfNeeded();
+      center = await regionCenter.evaluate((node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        const x = left + width / 2;
+        const y = top + height / 2;
+        return document.elementFromPoint(x, y)?.closest("[data-player-country]")?.dataset.playerCountry === "eldoran"
+          ? { x, y } : null;
+      });
+      return center;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("Element is not attached to the DOM")) return null;
+      throw error;
+    }
   }).not.toBeNull();
   if (testInfo.project.name.includes("mobile")) await page.touchscreen.tap(center.x, center.y);
   else await page.mouse.click(center.x, center.y);

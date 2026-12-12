@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1828,
+    "sourceFiles": 1830,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
@@ -147,7 +147,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 81,
+      "sourceFiles": 83,
       "publicBoundaryFiles": [
         "backend/src/domains/contracts/index.ts"
       ]
