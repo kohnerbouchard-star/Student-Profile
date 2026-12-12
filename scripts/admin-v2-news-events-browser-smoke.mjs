@@ -31,6 +31,7 @@ const DUE_CHECKPOINT = "2026-08-08T03:00:00.000Z";
 const FAILED_EFFECT_ID = "cec_0123456789abcdef0123456789abcdef";
 const COMPLETED_EFFECT_ID = "cec_11111111111111111111111111111111";
 const POSTED_AT = "2026-08-07T02:40:30.654321Z";
+const HEADLINE_UNAVAILABLE = "The headline and story text aren’t available here.";
 const BULLETIN_HEADLINE = "Ports reopen for scheduled freight deliveries · 항만 화물 운송 안내";
 const BULLETIN_EXPLANATION = "Rail and truck services resume at published times after the regional port repairs.\n\n"
   + "지역 항만 보수가 끝났습니다. 최신 운송 시간표와 화물 인수 일정을 확인하세요.\n\n"
@@ -362,6 +363,14 @@ async function responsiveScenario(browser, fixture, viewport) {
   }
 }
 
+function timelineRows(page) {
+  return page.locator(".admin-news-events__timeline .admin-data-table__row");
+}
+
+function timelineSearch(page) {
+  return page.getByRole("searchbox", { name: "Search News & Events" });
+}
+
 async function filtersAndRecoveryScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "ready");
   try {
@@ -376,7 +385,8 @@ async function filtersAndRecoveryScenario(browser, fixture) {
     const rows = runtime.page.locator(".admin-news-events .admin-data-table__row");
     assert.equal(await rows.count(), 1);
     const failedRow = rows.first();
-    assert.match(await failedRow.innerText(), /news\.failed\.regional_update/);
+    assert.match(await failedRow.innerText(), /Class news/);
+    assert.doesNotMatch(await failedRow.innerText(), /news\.failed\.regional_update/);
     await failedRow.getByRole("button", { name: "View details" }).click();
     await runtime.page.getByRole("heading", { name: "News publication detail" }).waitFor({ state: "visible" });
     await runtime.page.getByLabel("Recovery reason").fill("Reviewed after authoritative worker delivery recovered.");
@@ -419,18 +429,49 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
   try {
     await waitForState(page, "ready");
     assert.deepEqual(reads, []);
-    const records = page.locator(".admin-news-events__timeline");
+    const search = timelineSearch(page);
+    await search.fill("shortage.logistics.disruption");
+    const event = timelineRows(page);
+    assert.equal(await event.count(), 1);
+    await event.getByText("Rivalry → Shortage", { exact: true }).waitFor();
+    assert.doesNotMatch(await event.innerText(), /shortage\.logistics\.disruption/i);
+    const eventOpener = event.getByRole("button", { name: "View details", exact: true });
+    await eventOpener.press("Enter");
+    const eventDrawer = page.getByRole("dialog", { name: "World event detail", exact: true });
+    const eventReference = eventDrawer.locator("details");
+    const eventKey = eventReference.getByText("shortage.logistics.disruption", { exact: true });
+    await eventKey.waitFor({ state: "hidden" });
+    await eventReference.locator("summary").press("Enter");
+    await eventKey.waitFor();
+    await eventReference.getByText("scheduled.shortage.014", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await eventDrawer.waitFor({ state: "detached" });
+    assert.equal(await eventOpener.evaluate((control) => control === document.activeElement), true);
+
     for (const [record, status] of [
       ["news.pending.regional_update_1", "Queued for publication"],
       ["news.processing.regional_update_2", "Publishing"],
       ["news.completed.regional_update_3", "Published"],
       ["news.failed.regional_update", "Publication attempt failed"],
     ]) {
-      const row = records.getByRole("row").filter({ hasText: record });
-      assert.equal(await row.getByRole("cell", { name: status, exact: true }).count(), 1);
+      await search.fill(record);
+      const row = timelineRows(page);
+      assert.equal(await row.count(), 1);
+      await row.getByRole("cell", { name: status, exact: true }).waitFor();
+      await row.getByText("Class news", { exact: true }).waitFor();
+      assert.equal((await row.innerText()).includes(record), false);
     }
-    const published = records.getByRole("row").filter({ hasText: "news.completed.regional_update_3" });
-    const opener = published.getByRole("button", { name: "View details", exact: true });
+    await search.fill("news.pending.regional_update_1");
+    await timelineRows(page).getByRole("button", { name: "View details", exact: true }).press("Enter");
+    const queuedDrawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
+    await queuedDrawer.getByText(HEADLINE_UNAVAILABLE, { exact: true }).waitFor();
+    assert.equal(await queuedDrawer.getByRole("region", { name: "Stored class bulletin" }).count(), 0);
+    await page.keyboard.press("Escape");
+    await queuedDrawer.waitFor({ state: "detached" });
+    assert.deepEqual(reads, []);
+
+    await search.fill("news.completed.regional_update_3");
+    const opener = timelineRows(page).getByRole("button", { name: "View details", exact: true });
     await opener.press("Enter");
     const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
     const publication = drawer.locator("dt").filter({ hasText: /^Publication status$/ }).locator("..");
@@ -475,7 +516,7 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
     const stale = bulletin.getByText("Couldn’t refresh the bulletin. Showing the last checked content and feed status.", { exact: true });
     await stale.waitFor();
     assert.equal(await headline.count(), 1);
-    const retry = bulletin.getByRole("button", { name: "Retry publication read" });
+    const retry = bulletin.getByRole("button", { name: "Retry loading bulletin" });
     assert.equal(await retry.evaluate((button) => button === document.activeElement), true);
     await capture("stale", stale);
 
@@ -494,7 +535,9 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
 
     mode = "absent";
     await bulletin.getByRole("button", { name: "Check publication again" }).press("Enter");
-    await bulletin.getByText("The stored headline and story text are unavailable.", { exact: true }).waitFor();
+    const unavailable = bulletin.getByText(HEADLINE_UNAVAILABLE, { exact: true });
+    await unavailable.waitFor();
+    await capture("headline-unavailable", unavailable);
     assert.equal(await headline.count(), 0);
     assert.equal(await bulletin.locator("time").count(), 0);
     assert.equal(await retry.count(), 0);
@@ -505,7 +548,11 @@ async function publicationEvidenceScenario(browser, fixture, viewport) {
 
     mode = "failed";
     await opener.press("Enter");
-    await drawer.getByText("The administrator service is temporarily unavailable. Try again shortly.", { exact: true }).waitFor();
+    const unavailableRead = drawer.getByText("We couldn’t load the headline and story text.", { exact: true });
+    await unavailableRead.waitFor();
+    await retry.waitFor();
+    assert.equal((await drawer.innerText()).includes("news.completed.regional_update_3"), false);
+    await capture("headline-read-failed", unavailableRead);
     assert.equal(await headline.count(), 0);
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "detached" });
@@ -576,10 +623,12 @@ async function publicationScopeScenario(browser, fixture, viewport) {
   });
   try {
     const { page } = runtime;
-    const opener = page.getByRole("row").filter({ hasText: originalTitle }).getByRole("button", { name: "View details", exact: true });
+    const opener = timelineRows(page).getByRole("button", { name: "View details", exact: true });
     const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
     const focusRestored = () => opener.evaluate((button) => button === document.activeElement);
     await waitForState(page, "ready");
+    await timelineSearch(page).fill(originalTitle);
+    assert.equal(await timelineRows(page).count(), 1);
     const before = await opener.getAttribute("data-news-events-detail-opener");
     await page.locator(".admin-news-events").getByRole("button", { name: "Refresh", exact: true }).click();
     await refreshStarted.promise;
@@ -588,8 +637,8 @@ async function publicationScopeScenario(browser, fixture, viewport) {
     await headline.waitFor();
     refreshing.resolve();
     await page.locator('.admin-news-events[data-news-events-state="ready"]').waitFor({ state: "attached" });
-    const currentButton = page.locator(".admin-news-events .admin-data-table__row")
-      .filter({ hasText: originalTitle }).locator("[data-news-events-detail-opener]");
+    assert.equal(await timelineRows(page).count(), 1);
+    const currentButton = timelineRows(page).locator("[data-news-events-detail-opener]");
     assert.notEqual(await currentButton.getAttribute("data-news-events-detail-opener"), before);
     await drawer.getByRole("button", { name: "Check publication again" }).press("Enter");
     await drawer.getByText("Stored bulletin checked.", { exact: true }).waitFor();
@@ -719,7 +768,7 @@ async function publicationClassHandoffScenario(browser, fixture, viewport) {
   });
   try {
     const { page } = runtime;
-    const opener = page.getByRole("row").filter({ hasText: definition }).getByRole("button", { name: "View details", exact: true });
+    const opener = page.locator('[data-news-events-detail-opener="news-publication-1"]');
     const drawer = page.getByRole("dialog", { name: "News publication detail", exact: true });
     const search = page.getByRole("searchbox", { name: "Search News & Events" });
     const scope = page.getByRole("combobox", { name: "Scope / audience" });
@@ -853,14 +902,20 @@ async function recoveryTargetAfterRefreshScenario(browser, fixture, viewport, re
     await started.promise;
     await waitForState(page, "refreshing");
     const title = original.payload.newsDefinitionId;
-    await page.getByRole("row").filter({ hasText: title }).getByRole("button", { name: "View details" }).press("Enter");
+    await timelineSearch(page).fill(title);
+    await timelineRows(page).getByRole("button", { name: "View details" }).press("Enter");
     const drawer = page.getByRole("dialog", { name: "News publication detail" });
-    await drawer.getByText(title, { exact: true }).first().waitFor();
+    const reference = drawer.locator("details");
+    const definition = reference.getByText(title, { exact: true });
+    await definition.waitFor({ state: "hidden" });
     const reason = "Reviewed the failed publication of the original class bulletin.";
     await drawer.getByLabel("Recovery reason").fill(reason);
     release.resolve();
     await monitor.and(page.locator('[data-news-events-state="ready"]')).waitFor({ state: "attached" });
-    await drawer.getByText(title, { exact: true }).first().waitFor();
+    await reference.locator("summary").press("Enter");
+    await definition.waitFor();
+    await reference.locator("summary").press("Enter");
+    await definition.waitFor({ state: "hidden" });
     await drawer.getByRole("button", { name: "Recover failed publication" }).press("Enter");
     if (removed) {
       await page.getByText("Recovery unavailable", { exact: true }).waitFor();
@@ -926,7 +981,8 @@ async function recoveryReceiptScenario(browser, fixture, viewport) {
   });
   try {
     const { page } = runtime;
-    const opener = page.getByRole("row").filter({ hasText: LONG_FAILED_DEFINITION }).getByRole("button", { name: "View details" });
+    const opener = timelineRows(page).filter({ has: page.getByRole("cell", { name: "News publication", exact: true }) })
+      .getByRole("button", { name: "View details" });
     const drawer = page.getByRole("dialog", { name: "News publication detail" });
     const reason = drawer.getByRole("textbox", { name: "Recovery reason" });
     const recover = drawer.getByRole("button", { name: "Recover failed publication", exact: true });
@@ -1091,7 +1147,8 @@ async function durableRecoveryScenario(browser, fixture, viewport, scenario) {
   });
   try {
     const { page } = runtime;
-    const opener = page.getByRole("row").filter({ hasText: LONG_FAILED_DEFINITION }).getByRole("button", { name: "View details" });
+    const opener = timelineRows(page).filter({ has: page.getByRole("cell", { name: "News publication", exact: true }) })
+      .getByRole("button", { name: "View details" });
     const ordinary = page.getByRole("dialog", { name: "News publication detail" });
     const recover = ordinary.getByRole("button", { name: "Recover failed publication", exact: true });
     await waitForState(page, "ready");
@@ -1206,7 +1263,9 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
       await waitForState(page, "ready");
       const status = page.getByLabel("Lifecycle", { exact: true });
       await status.selectOption(lifecycle);
-      const failedRow = page.getByRole("row").filter({ hasText: LONG_FAILED_DEFINITION });
+      await timelineSearch(page).fill(LONG_FAILED_DEFINITION);
+      const failedRow = timelineRows(page);
+      assert.equal(await failedRow.count(), 1);
       const opener = failedRow.getByRole("button", { name: "View details" });
       await opener.focus();
       await page.keyboard.press("Enter");
@@ -1227,6 +1286,10 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
       });
       assert.deepEqual(layout, { panelContained: true, bodyContained: true, closeReachable: true }, label);
       assert.equal(await close.evaluate((button) => button === document.activeElement), true, label);
+      await drawer.getByText(HEADLINE_UNAVAILABLE, { exact: true }).waitFor();
+      const reference = drawer.locator("details");
+      await reference.getByText(LONG_FAILED_DEFINITION, { exact: true }).waitFor({ state: "hidden" });
+      assert.equal((await drawer.innerText()).includes(LONG_FAILED_DEFINITION), false, label);
       if (viewport.width === 320 && lifecycle === "all") await close.tap();
       else await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "detached" });
@@ -1420,7 +1483,7 @@ async function partialAvailabilityScenario(browser, fixture, viewport) {
     const schedule = page.getByRole("region", { name: "Campaign checkpoints" });
     const search = page.getByRole("searchbox", { name: "Search News & Events" });
     const retry = monitor.locator(".admin-news-events__warnings").getByRole("button", { name: "Retry", exact: true }).first();
-    const goodRow = timeline.getByRole("row").filter({ hasText: /shortage\.logistics\.disruption/i });
+    const goodRow = timeline.getByRole("row").filter({ hasText: "Rivalry → Shortage" });
     const metrics = () => monitor.locator("[data-news-events-metric] output").allTextContents();
     const partialCounts = ["1", "Unavailable", "Unavailable", "Unavailable", "Unavailable"];
     const images = [];
@@ -1516,8 +1579,8 @@ async function retainedScopeScenario(browser, fixture, viewport) {
     const scope = timeline.getByRole("combobox", { name: "Scope / audience" });
     const refresh = monitor.getByRole("button", { name: "Refresh", exact: true });
     const retry = monitor.locator(".admin-news-events__warnings").getByRole("button", { name: "Retry", exact: true });
-    const worldEvent = timeline.getByRole("row").filter({ hasText: /shortage\.logistics\.disruption/i });
-    const publication = timeline.getByRole("row").filter({ hasText: /news\.completed\.regional_update_3/i });
+    const worldEvent = timeline.getByRole("row").filter({ hasText: "Rivalry → Shortage" });
+    const publication = timeline.getByRole("row").filter({ has: page.getByRole("cell", { name: "Published", exact: true }) });
     await waitForState(page, "ready");
     await scope.selectOption("all_players");
     await publication.waitFor();

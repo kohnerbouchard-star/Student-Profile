@@ -1,5 +1,5 @@
 import { createElement } from "../../components/dom.js";
-import { safeText } from "./NewsEventsViewHelpers.js";
+import { HEADLINE_UNAVAILABLE, safeText } from "./NewsEventsViewHelpers.js";
 
 function publicationContent(publication) {
   const { headline, explanation, postedAt, playerAvailable } = publication;
@@ -54,7 +54,7 @@ export function createPublicationSection(readPublication) {
       hasPublication = publication.state === "recorded";
       content.replaceChildren(...(hasPublication ? [publicationContent(publication)] : []));
       status.dataset.state = hasPublication ? "ready" : "unavailable";
-      status.textContent = hasPublication ? "Stored bulletin checked." : "The stored headline and story text are unavailable.";
+      status.textContent = hasPublication ? "Stored bulletin checked." : HEADLINE_UNAVAILABLE;
       check.textContent = "Check publication again";
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -67,8 +67,8 @@ export function createPublicationSection(readPublication) {
       status.dataset.state = hasPublication ? "stale" : "failed";
       status.textContent = hasPublication
         ? "Couldn’t refresh the bulletin. Showing the last checked content and feed status."
-        : error?.userMessage || "Couldn’t load the stored bulletin.";
-      check.textContent = "Retry publication read";
+        : !retryable && error?.userMessage ? error.userMessage : "We couldn’t load the headline and story text.";
+      check.textContent = "Retry loading bulletin";
     } finally {
       pending = false;
       if (!controller.signal.aborted) check.removeAttribute("aria-disabled");

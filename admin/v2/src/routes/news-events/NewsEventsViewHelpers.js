@@ -1,6 +1,7 @@
 import { createElement } from "../../components/dom.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
+export const HEADLINE_UNAVAILABLE = "The headline and story text aren’t available here.";
 
 export function safeText(value, fallback = "", maximum = 1_000) {
   const result = String(value ?? "").trim();
@@ -13,6 +14,11 @@ export function titleCase(value, fallback = "Not available") {
   return text
     ? text.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
     : fallback;
+}
+
+export function eventTransition({ fromPhase, toPhase }) {
+  if (!fromPhase || !toPhase || fromPhase === "unknown" || toPhase === "unknown") return null;
+  return `${titleCase(fromPhase)} → ${titleCase(toPhase)}`;
 }
 
 export function formatTime(value, fallback = "Not available") {

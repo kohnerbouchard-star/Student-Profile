@@ -80,6 +80,8 @@ test("News & Events panel/column ordering and descending authoritative timeline 
   assert.equal(table.options.columns[1].rowHeader, true);
   assert.deepEqual(table.rows.map((row) => row.rowKey), ["news-1", "news-2", "news-3", "event-1"]);
   assert.equal(table.options.rowKey(table.rows[0]), "news-1");
+  assert.equal(table.cells[0][1].children[0].textContent, "Class news");
+  assert.equal(table.cells[3][1].children[0].textContent, "Rivalry → Shortage");
   assert.equal(table.cells[3][1].children[1].textContent, "가상 물류 소식");
   assert.equal(table.cells[0][2].dataset.status, "failed");
   assert.equal(panels[2].attrs["aria-labelledby"], "admin-news-events-schedule");
@@ -234,26 +236,48 @@ test("News & Events event and publication detail preserve opener and close clean
   const h = ready();
   await detail(h, 3).dispatch("click");
   assert.equal(h.drawers[0].options.title, "World event detail"); assert.strictEqual(h.drawers[0].opens[0], detail(h, 3));
-  assert.equal(h.drawers[0].options.content.children[1].children[5].children[1].textContent, "가상 물류 소식");
+  const event = h.drawers[0].options.content;
+  const eventPairs = Object.fromEntries(event.children[1].children.map(({ children }) => children.map((node) => node.textContent)));
+  assert.equal(eventPairs["Reason"], "가상 물류 소식");
+  assert.equal(eventPairs["Event key"], undefined);
+  const eventReference = event.children.find((node) => node.tag === "details");
+  assert.equal(eventReference.attrs.open, undefined);
+  assert.deepEqual(eventReference.children[1].children.map(({ children }) => children[0].textContent), ["Event key", "Trigger"]);
   assert.equal(recovery(h), undefined); h.drawers[0].close(); assert.equal(h.drawers[0].destroyed, 1);
   await detail(h, 1).dispatch("click"); assert.equal(h.drawers[1].options.title, "News publication detail");
   const pairs = Object.fromEntries(h.drawers[1].options.content.children[1].children.map((pair) =>
     pair.children.map((node) => node.textContent)));
-  assert.equal(pairs["Headline and story text"], "Unavailable in this view");
+  assert.equal(h.drawers[1].options.description, undefined);
+  assert.equal(h.drawers[1].options.content.children[2].textContent, "The headline and story text aren’t available here.");
+  assert.equal(pairs["Definition"], undefined);
   assert.equal(pairs["Publication status"], "Published");
   assert.equal(pairs["Player delivery, acknowledgements and decisions"], "Unavailable in this view");
   assert.equal(recovery(h), undefined);
+});
+
+test("News & Events searches hidden support references without using them as record titles", async () => {
+  const h = ready();
+  const search = h.fields.get("news-events-search");
+  for (const [query, rowKey, title] of [["news.completed", "news-2", "Class news"],
+    ["logistics_disruption", "event-1", "Rivalry → Shortage"], ["synthetic.trigger", "event-1", "Rivalry → Shortage"]]) {
+    search.value = query;
+    await search.control.dispatch("input");
+    assert.equal(h.tables[0].rows.length, 1);
+    assert.equal(h.tables[0].rows[0].rowKey, rowKey);
+    assert.equal(h.tables[0].cells[0][1].children[0].textContent, title);
+  }
 });
 
 test("News & Events private UUID-bearing text is suppressed in display and detail", async () => {
   const model = newsEventsModel(); const privateId = "10000000-0000-4000-8000-000000000001";
   model.news[0].newsDefinitionId = privateId; model.events[0].reason = privateId;
   const h = ready({ model });
-  assert.equal(h.tables[0].cells[0][1].children[0].textContent, "Record unavailable");
-  assert.equal(h.tables[0].cells[3][1].children[1].textContent, "No additional detail exposed");
+  assert.equal(h.tables[0].cells[0][1].children[0].textContent, "Class news");
+  assert.equal(h.tables[0].cells[3][1].children.length, 1);
   await detail(h).dispatch("click");
-  assert.equal(h.drawers[0].options.description, "News publication");
-  const definition = h.drawers[0].options.content.children[1].children.find((pair) => pair.children[0].textContent === "Definition");
+  assert.equal(h.drawers[0].options.description, undefined);
+  const reference = h.drawers[0].options.content.children.find((node) => node.tag === "details");
+  const definition = reference.children[1].children.find((pair) => pair.children[0].textContent === "Definition");
   assert.equal(definition.children[1].textContent, "Not available");
 });
 

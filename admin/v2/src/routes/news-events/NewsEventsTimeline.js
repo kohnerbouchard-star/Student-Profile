@@ -1,13 +1,13 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { formatTime, number, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
+import { eventTransition, formatTime, number, publicationStatusLabel, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
 
 function combinedRows(model) {
   const events = (model?.events || []).map((event) => ({
     ...event,
     type: "event",
-    title: titleCase(event.eventKey, "World event"),
-    detail: event.reason || `${titleCase(event.fromPhase)} → ${titleCase(event.toPhase)}`,
+    title: eventTransition(event) || "World event",
+    detail: safeText(event.reason, "", 600),
     status: event.lifecycle,
     scope: event.toPhase === "unknown" ? "world" : event.toPhase,
     timestamp: event.occurredAt || event.createdAt,
@@ -15,10 +15,8 @@ function combinedRows(model) {
   const news = (model?.news || []).map((item) => ({
     ...item,
     type: "news",
-    title: item.newsDefinitionId,
-    detail: item.lastErrorCode
-      ? `Publication error: ${titleCase(item.lastErrorCode)}`
-      : `${titleCase(item.audience)} audience`,
+    title: "Class news",
+    detail: item.lastErrorCode ? "The last publication attempt reported an error." : "",
     status: item.lifecycle,
     publicationStatus: item.status,
     scope: item.audience,
@@ -47,7 +45,7 @@ function controls({ rows, filters, onFiltersChange, table }) {
     name: "news-events-search",
     label: "Search News & Events",
     type: "search",
-    placeholder: "Event key, definition, phase, audience, or reason",
+    placeholder: "Phase, audience, reason, or reference",
     autocomplete: "off",
     value: safeText(filters?.query, "", 160),
     prefix: AdminIcon({ name: "search", size: 16 }),
@@ -101,7 +99,9 @@ function controls({ rows, filters, onFiltersChange, table }) {
       const searchable = [
         row.title,
         row.detail,
+        row.reason,
         row.eventKey,
+        row.triggerKey,
         row.newsDefinitionId,
         row.fromPhase,
         row.toPhase,
@@ -150,7 +150,7 @@ export function timeline(model, filters, onFiltersChange, onOpenDetail) {
           className: "admin-news-events__record",
           children: [
             createElement("strong", { text: safeText(value, "Record unavailable", 320) }),
-            createElement("small", { text: safeText(row.detail, "No additional detail exposed", 600) }),
+            row.detail ? createElement("small", { text: row.detail }) : null,
           ],
         }),
       },
