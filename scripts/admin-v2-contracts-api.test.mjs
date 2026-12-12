@@ -537,6 +537,14 @@ test("new Contracts keep ECO/checking cash defaults and creation metadata defaul
   assert.deepEqual(payload.metadata.submissionRequirements, []);
 });
 
+test("Contracts display the country currency policy without changing stored reward terms", () => {
+  const raw = contract({ cashRewardCurrencyMode: "player_country", rewardPayload: { cash: { amount: 5.25, currencyCode: "ECO" } } });
+  const [scoped, legacy] = normalizeContractsReadModel([raw, { ...raw, cashRewardCurrencyMode: undefined }]).contracts;
+  assert.equal(scoped.reward.label, "5.25 in the player’s country currency");
+  assert.equal(scoped.reward.currencyCode, "ECO");
+  assert.equal(legacy.reward.label, "5.25 ECO");
+});
+
 test("Contracts normalization preserves accepted envelopes, rejects malformed responses and freezes bounded projections", () => {
   const row = contract();
   const expected = normalizeContractsReadModel([row]);

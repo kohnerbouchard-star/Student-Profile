@@ -158,7 +158,11 @@ export async function handlePlayerContractPublicListRequest(
       const items = linkedItems.status === "fulfilled" ? linkedItems.value.get(contract.id) : undefined;
       const dto = toPublicPlayerContractListItemDto(contract, presentation, items?.references, items?.requirementCoverage ?? "unavailable");
       const reference = await storyContractReference(contract);
-      return reference ? { ...dto, storyContractRef: reference } : dto;
+      return {
+        ...dto,
+        ...(contract.status === "scheduled" ? { publicationAvailable: true as const } : {}),
+        ...(reference ? { storyContractRef: reference } : {}),
+      };
     }));
     return jsonResponse<PublicPlayerContractListResponseBody>(200, {
       ok: true,

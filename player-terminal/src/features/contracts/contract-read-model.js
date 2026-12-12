@@ -97,7 +97,7 @@ function statusFrom(contract, progress, now, revisionRecorded) {
   if (["active", "accepted", "in_progress"].includes(status)) return "Active";
 
   if (contractInstant(contract.expiresAt) <= now) return "Expired";
-  if (text(contract.status).toLowerCase() === "scheduled") return "Scheduled";
+  if (text(contract.status).toLowerCase() === "scheduled" && contract.publicationAvailable !== true) return "Scheduled";
   return "Available";
 }
 
@@ -228,6 +228,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       expiresAt: text(contract.expiresAt),
       urgency: urgency(contract, now),
       ...reward,
+      ...(contract.cashRewardCurrencyMode === "player_country" ? { cashRewardCurrencyMode: "player_country" } : {}),
       rewardIssued: Boolean(progress.rewardIssuedAt),
       rewardState,
       progress: progressPercent(status),

@@ -75,7 +75,7 @@ function contractArray(result) {
   return null;
 }
 
-function rewardSummary(payload) {
+function rewardSummary(payload, currencyMode) {
   const reward = isRecord(payload) ? payload : {};
   const cash = isRecord(reward.cash) ? reward.cash : {};
   const cashAmount = safeNumber(cash.amount);
@@ -85,7 +85,8 @@ function rewardSummary(payload) {
     : 0;
   const parts = [];
   if (cashAmount !== null && cashAmount > 0) {
-    parts.push(`${cashAmount.toLocaleString("en-US", { maximumFractionDigits: 2 })}${currencyCode ? ` ${currencyCode}` : ""}`);
+    const amount = cashAmount.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    parts.push(currencyMode === "player_country" ? `${amount} in the player’s country currency` : `${amount}${currencyCode ? ` ${currencyCode}` : ""}`);
   }
   if (itemCount > 0) parts.push(`${itemCount.toLocaleString("en-US")} item${itemCount === 1 ? "" : "s"}`);
   return Object.freeze({
@@ -169,7 +170,7 @@ function normalizeContract(row, index) {
       8_000,
     ),
     itemRequirements: readContractItemRequirements(row.itemRequirements),
-    reward: rewardSummary(row.rewardPayload || row.reward_payload),
+    reward: rewardSummary(row.rewardPayload || row.reward_payload, row.cashRewardCurrencyMode),
     metadata: metadataSummary(row.metadata),
     publishedAt: safeIso(row.publishedAt || row.published_at),
     deadlineAt: safeIso(row.deadlineAt || row.deadline_at),

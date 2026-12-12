@@ -1,3 +1,4 @@
+import { usesPlayerCountryCashReward } from "./contractHttpContracts.ts";
 import {
   toPublicPlayerContractListItemDto,
   toPublicPlayerContractProgressDto,
@@ -18,6 +19,16 @@ const PROGRESS_ID = "00000000-0000-4000-8000-000000000201";
 const TEMPLATE_ID = "00000000-0000-4000-8000-000000000301";
 const STAFF_ID = "00000000-0000-4000-8000-000000000401";
 const NOW = "2026-07-18T12:00:00.000Z";
+
+Deno.test("cash alias projection describes only a valid implicit country currency rule", () => {
+  assertEquals(usesPlayerCountryCashReward({ cash: { amount: 5.25, currencyCode: "ECO" } }), true);
+  assertEquals(usesPlayerCountryCashReward({ cash: { amount: "12", currencyMode: "  " } }), true);
+  for (const reward of [
+    { cash: null }, { cash: { amount: 0 } }, { cash: { amount: -5 } }, { cash: { amount: "5.251" } },
+    { cash: { amount: 5, currencyMode: "global" } }, { cash: { amount: 5, currencyMode: 1 } },
+    { cash: { amount: 5 }, checking: null }, { checking: { amount: 5 } }, { cashAmount: 5 },
+  ]) assertEquals(usesPlayerCountryCashReward(reward), false);
+});
 
 Deno.test("public Player Contract DTOs expose stable public keys and remove UUID-bearing fields", () => {
   const forgedItemKey = `itm_${"f".repeat(32)}`;

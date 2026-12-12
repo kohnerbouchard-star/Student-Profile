@@ -1,3 +1,4 @@
+import { usesPlayerCountryCashReward } from "./contractHttpContracts.ts";
 import {
   type PublicStoryPresentation,
   type RecordedStoryPresentation,
@@ -58,10 +59,13 @@ export interface PublicPlayerContractListItemDto {
   readonly instructions: string;
   readonly category: string;
   readonly status: string;
+  /** A scheduled Contract has reached its publication time for this Player. */
+  readonly publicationAvailable?: true;
   readonly visibility: string;
   readonly targetingPayload: Record<string, unknown>;
   readonly requirementsPayload: Record<string, unknown>;
   readonly rewardPayload: Record<string, unknown>;
+  readonly cashRewardCurrencyMode?: "player_country";
   readonly itemReferences?: readonly PublicPlayerContractItemReferenceDto[];
   readonly itemRequirementCoverage?: "available" | "unavailable";
   readonly completionMode: string;
@@ -113,6 +117,7 @@ export function toPublicPlayerContractListItemDto(
     targetingPayload: publicTargetingPayload(contract.targetingPayload),
     requirementsPayload: publicObject(contract.requirementsPayload, RESERVED_REQUIREMENT_FIELD),
     rewardPayload: publicObject(contract.rewardPayload),
+    ...(usesPlayerCountryCashReward(contract.rewardPayload) ? { cashRewardCurrencyMode: "player_country" } : {}),
     ...(itemReferences ? { itemReferences } : {}),
     ...(itemRequirementCoverage ? { itemRequirementCoverage } : {}),
     completionMode: contract.completionMode,

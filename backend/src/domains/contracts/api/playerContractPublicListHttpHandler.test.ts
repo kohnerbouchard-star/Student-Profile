@@ -89,6 +89,34 @@ Deno.test("Player Contract public list derives scope from the authenticated sess
   }
 });
 
+Deno.test("Player Contract list marks only an admitted scheduled publication as available", async () => {
+  const active = contractRecord();
+  const scheduled: GameSessionContractRecord = { ...active, id: "00000000-0000-4000-8000-000000000121",
+    contractKey: "due-workshop", status: "scheduled", publishedAt: NOW,
+    rewardPayload: { cash: { amount: 5.25, accountType: "checking", currencyCode: "ECO" } } };
+  const future: GameSessionContractRecord = { ...scheduled, id: "00000000-0000-4000-8000-000000000122",
+    contractKey: "later-workshop", publishedAt: new Date(Date.parse(NOW) + 1).toISOString() };
+  const otherCountry: GameSessionContractRecord = { ...scheduled, id: "00000000-0000-4000-8000-000000000123",
+    contractKey: "elsewhere-workshop", visibility: "targeted", targetingPayload: { countryCodes: ["OTHER"] } };
+  const repository = {
+    listPlayerAvailableContracts: async () => [active],
+    listGameSessionContracts: async () => [scheduled, future, otherCountry],
+    listPlayerContractProgress: async () => [],
+  } as unknown as ContractRepository;
+
+  const response = await handlePlayerContractPublicListRequest(request(), dependencies(repository));
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(body.contracts.map(({ contractKey, status, publicationAvailable }: Record<string, unknown>) =>
+    [contractKey, status, publicationAvailable]), [
+    [scheduled.contractKey, "scheduled", true],
+    [active.contractKey, "active", undefined],
+  ]);
+  assertEquals(body.contracts[0].cashRewardCurrencyMode, "player_country");
+  assertEquals(body.contracts[0].rewardPayload, scheduled.rewardPayload);
+  assertEquals(body.contracts[1].cashRewardCurrencyMode, undefined);
+});
+
 Deno.test("Player Contract list resolves only exact current listed reward items in one class-scoped batch", async () => {
   const [store, genericId, malformed, foreign, hidden, otherContractItem, reservedKey] = Array.from({ length: 7 }, (_, index) =>
     `00000000-0000-4000-8000-00000000070${index}`);

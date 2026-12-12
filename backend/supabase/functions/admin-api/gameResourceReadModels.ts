@@ -2,6 +2,7 @@ import { nullableNumber, number, object, text, todayIsoDate } from "./common.ts"
 import type { GameSessionsStaffApplicationContext } from "../../../src/domains/game-sessions/contracts/gameSessionsStaffApplicationContext.ts";
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
 import { readStaffContractItemRequirements } from "../../../src/domains/contracts/contracts/adminContractItemRequirements.ts";
+import { usesPlayerCountryCashReward } from "../../../src/domains/contracts/contracts/contractHttpContracts.ts";
 import {
   readStockMarketAssetDecimals,
   STOCK_MARKET_ASSET_DECIMAL_SELECT,
@@ -56,6 +57,7 @@ export async function loadContracts(
       ...(itemRequirements ? { itemRequirements } : {}),
       rewards: row.reward_payload || {},
       rewardPayload: row.reward_payload || {},
+      ...(usesPlayerCountryCashReward(object(row.reward_payload)) ? { cashRewardCurrencyMode: "player_country" } : {}),
       materials: object(row.metadata).materials || [],
       submissionRequirements: object(row.metadata).submissionRequirements || [],
       completionMode: row.completion_mode,

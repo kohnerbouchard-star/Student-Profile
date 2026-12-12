@@ -126,3 +126,13 @@
     padding: var(--player-space-4);
   }
 }
+
+@media (max-width: 30rem) {
+  .player-terminal-app-root .player-terminal-contract-rewards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .player-terminal-app-root .player-terminal-contract-rewards > :first-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -144,6 +144,16 @@ const PLAYER_REDACTED_KEYS = new Set([
   "acceptedAnswers",
 ]);
 
+/** The cash alias without an explicit mode uses the recipient's country in atomic issuance. */
+export function usesPlayerCountryCashReward(reward: Record<string, unknown>): boolean {
+  const cash = reward.cash;
+  if (!cash || typeof cash !== "object" || Array.isArray(cash) || Object.hasOwn(reward, "checking")) return false;
+  const { amount, currencyMode } = cash as Record<string, unknown>;
+  const implicitMode = currencyMode == null || (typeof currencyMode === "string" && currencyMode.trim() === "");
+  return implicitMode && (typeof amount === "number" || typeof amount === "string") &&
+    /^[0-9]+(?:\.[0-9]{1,2})?$/u.test(String(amount)) && Number(amount) > 0;
+}
+
 export function toStaffContractDto(
   contract: GameSessionContractRecord,
 ): StaffContractDto {

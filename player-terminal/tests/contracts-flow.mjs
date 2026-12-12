@@ -95,6 +95,31 @@ for (const privateValue of [GAME_SESSION_ID, PLAYER_ID, ...Object.values(idByKey
 }
 assert.ok(!JSON.stringify(model).includes("[object Object]"));
 
+const scheduledPublication = normalizePlayerContracts({ contracts: [
+  contract("due-schedule-confirmed", 106, { status: "scheduled", publicationAvailable: true }),
+  contract("due-schedule-legacy", 107, { status: "scheduled" }),
+  contract("due-schedule-bad-marker", 108, { status: "scheduled", publicationAvailable: "true" }),
+  contract("due-schedule-expired", 109, { status: "scheduled", publicationAvailable: true, expiresAt: new Date(now).toISOString() }),
+] }, { now });
+assert.deepEqual(Object.fromEntries(scheduledPublication.items.map(({ id, status }) => [id, status])), {
+  "due-schedule-confirmed": "Available", "due-schedule-legacy": "Scheduled",
+  "due-schedule-bad-marker": "Scheduled", "due-schedule-expired": "Expired",
+});
+const scheduledPublicationView = renderContractsPage({ ...previewData, contracts: scheduledPublication }, {
+  contractTab: "Available", contractId: "due-schedule-confirmed",
+});
+assert.match(scheduledPublicationView, /Accept contract/u);
+assert.doesNotMatch(scheduledPublicationView, /not yet open for acceptance/u);
+
+const scopedCountryReward = normalizePlayerContracts({ contracts: [contract("local-cash-plan", 105, {
+  cashRewardCurrencyMode: "player_country", rewardPayload: { cash: { amount: 5.25, currencyCode: "ECO" } },
+})] }, { now });
+const scopedCountryRewardView = renderContractsPage({ ...previewData, contracts: scopedCountryReward }, {
+  contractTab: "Available", contractId: "local-cash-plan",
+});
+assert.match(scopedCountryRewardView, /5\.25 in your country’s currency/u);
+assert.doesNotMatch(scopedCountryRewardView, /ECO 5\.25/u);
+
 const authoredRequirements = "Bring your field notes.\nUse the <ledger> template & include totals.";
 const requirementContracts = [
   contract("teacher-requirements", 110, { requirementsPayload: { manualText: authoredRequirements } }),
