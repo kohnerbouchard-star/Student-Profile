@@ -279,7 +279,7 @@ test("native World installer quote review and unchanged confirmation", async ({ 
 });
 
 test("served World quote details and confirmation fit the travel panel", async ({ page, baseURL }, testInfo) => {
-  test.skip(testInfo.project.name.includes("mobile"), "The exact viewport matrix runs once in Chromium.");
+  test.skip(testInfo.project.name.includes("mobile"), "The exact viewport matrix runs in desktop browser projects.");
   const origin = new URL(baseURL).origin;
   await page.route("**/*", (route) => {
     const request = route.request();
@@ -315,6 +315,29 @@ test("served World quote details and confirmation fit the travel panel", async (
     const destination = page.getByRole("combobox", { name: "Destination", exact: true });
     await expect(destination).toBeEnabled();
     await destination.selectOption("loc_northreach_capital_v1");
+    await destination.focus();
+    await expect(destination).toBeFocused();
+    await expect(destination).toHaveValue("loc_northreach_capital_v1");
+    const destinationFit = await destination.evaluate((select) => {
+      const label = select.closest("label");
+      const panel = select.closest(".player-world-map-panel");
+      const bounds = select.getBoundingClientRect();
+      return {
+        labelOverflow: label.scrollWidth - label.clientWidth,
+        panelOverflow: panel.scrollWidth - panel.clientWidth,
+        selectOverhang: bounds.right - label.getBoundingClientRect().right,
+        selectHeight: bounds.height,
+      };
+    });
+    expect(destinationFit.labelOverflow, `Destination label at ${viewport.width}px`).toBeLessThanOrEqual(1);
+    expect(destinationFit.panelOverflow, `Travel panel before quote at ${viewport.width}px`).toBeLessThanOrEqual(1);
+    expect(destinationFit.selectOverhang, `Destination select at ${viewport.width}px`).toBeLessThanOrEqual(1);
+    expect(destinationFit.selectHeight, `Destination touch target at ${viewport.width}px`).toBeGreaterThanOrEqual(44);
+    await expect.poll(() => destination.evaluate((select) => {
+      const rect = select.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      return [rect.top + 3, rect.bottom - 3].every(y => select.contains(document.elementFromPoint(x, y)));
+    })).toBe(true);
     const calculate = page.getByRole("button", { name: "Calculate authoritative quote", exact: true });
     if (viewport.width === 390) {
       await calculate.click();
@@ -340,7 +363,7 @@ test("served World quote details and confirmation fit the travel panel", async (
         guidance: Math.max(...Array.from(text.getClientRects(), line => line.right - panel.getBoundingClientRect().right)),
       };
     });
-    expect(overflow.pane).toBeLessThanOrEqual(1);
+    expect(overflow.pane, `Travel panel with quote at ${viewport.width}px`).toBeLessThanOrEqual(1);
     expect(overflow.quote).toBeLessThanOrEqual(1);
     expect(overflow.facts).toBeLessThanOrEqual(1);
     expect(overflow.guidance).toBeLessThanOrEqual(0);

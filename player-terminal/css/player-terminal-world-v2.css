@@ -5,6 +5,27 @@
 .player-world-status{display:inline-flex;align-items:center;min-height:1.75rem;padding:.25rem .55rem;border:1px solid rgba(148,182,197,.15);border-radius:999px;font-size:.7rem;font-weight:700;text-transform:uppercase}.player-world-status.is-good{color:var(--player-color-green);border-color:rgba(74,222,128,.32)}.player-world-status.is-warn{color:var(--player-color-amber);border-color:rgba(255,165,0,.34)}.player-world-status.is-bad{color:var(--player-color-red);border-color:rgba(255,98,104,.34)}
 .player-world-history article,.player-world-journey,.player-world-quote,.player-world-travel-form,.player-world-questionnaire fieldset,.player-world-collection article{border:1px solid rgba(148,182,197,.13);border-radius:.375rem;background:rgba(2,8,16,.4)}.player-world-history article,.player-world-journey,.player-world-quote,.player-world-travel-form,.player-world-questionnaire fieldset{padding:1rem}.player-world-questionnaire label{min-height:2.75rem;border:1px solid rgba(148,182,197,.14);border-radius:.375rem;background:rgba(10,29,52,.55)}.player-world-questionnaire label:has(input:checked){border-color:rgba(0,212,255,.55);background:rgba(0,212,255,.07)}
 .player-world-journey{display:flex;align-items:center;justify-content:space-between;gap:1rem;border-color:rgba(168,85,247,.3)}.player-world-travel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 1.25rem}.player-world-form-status{min-height:1.25rem;color:var(--player-color-text-muted);font-size:.8rem}.player-world-empty{padding:1.25rem;color:var(--player-color-text-muted)}
+.player-world-map-panel .player-world-travel-form > label {
+  display: block;
+}
+
+.player-world-map-panel .player-world-travel-form > label > select {
+  display: inline-block;
+  margin-block-start: 7px;
+  appearance: none;
+  padding-inline-end: 1.75rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 16px center, right 11px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+  .player-world-map-panel .player-world-travel-form > label > select {
+    appearance: auto;
+  }
+}
+
 .player-world-quote .player-world-facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
