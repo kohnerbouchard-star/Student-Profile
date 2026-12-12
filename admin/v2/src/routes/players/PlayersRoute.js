@@ -217,6 +217,7 @@ export function createPlayersDialogs({
 /** Renders the source-owned Players route from the shared Admin v2 six-state contract. */
 export function PlayersRoute({
   state,
+  creationConfirmed,
   filters,
   onFiltersChange,
   sort,
@@ -305,7 +306,10 @@ export function PlayersRoute({
     title: "Players",
     description: "Manage the current game's roster, supported administrative profile settings, and protected Player credentials.",
     actions,
-    content,
+    content: [creationConfirmed ? createElement("p", {
+      text: "Player created.",
+      attrs: { role: "status" },
+    }) : null, content],
   });
   route.append(frame.element);
   route.addEventListener("admin-route-intent", (event) => {

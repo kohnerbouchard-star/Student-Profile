@@ -165,6 +165,7 @@ export function createPlayersController({
   let mutationSequence = 0;
   let destroyed = false;
   let rosterSort = null;
+  let creationConfirmed = false;
   let rosterReviewOpen = false;
   let rosterRefreshPending = false;
   const rosterImport = createRosterImportController({ api, gameId: selectedGameId, hasPermission, cryptoObject });
@@ -249,7 +250,9 @@ export function createPlayersController({
       const result = successfulMutation(await request(idempotencyKey));
       pendingIdempotency.delete(fingerprint);
       if (!destroyed) {
-        if (!dialogs.reportSaved(player?.resourceId, successTitle)) {
+        if (action === "create") {
+          creationConfirmed = true;
+        } else if (!dialogs.reportSaved(player?.resourceId, successTitle)) {
           notify({ tone: "success", title: successTitle, message: successMessage });
         }
         scheduleAuthoritativeRefresh();
@@ -280,8 +283,6 @@ export function createPlayersController({
         player: input,
         idempotencyKey,
       }),
-      successTitle: "Player created",
-      successMessage: `${safeText(input?.displayName, 240) || "The Player"} was added to this game.`,
     });
   }
 
@@ -367,6 +368,7 @@ export function createPlayersController({
     if (destroyed) throw new Error("Players controller has been destroyed.");
     return PlayersRoute({
       state,
+      creationConfirmed,
       filters,
       onFiltersChange: updateFilters,
       sort: rosterSort,
@@ -393,6 +395,7 @@ export function createPlayersController({
   }
 
   function deactivate() {
+    creationConfirmed = false;
     dialogs.destroy();
     cancelReadForDeactivation();
   }

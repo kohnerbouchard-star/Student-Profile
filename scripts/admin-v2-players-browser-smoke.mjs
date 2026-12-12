@@ -431,6 +431,58 @@ async function mutations(browser, fixture) {
   checks.push("selection-detail-create-admin-edit-credential-edit");
 }
 
+async function verifyCompactCreationDetail(browser, fixture) {
+  const name = "학생 하늘 박 · Sky Park — international classroom representative";
+  const results = [];
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const { page, context, calls } = await runtime(browser, fixture, "one", viewport);
+    try {
+      await state(page, "ready");
+      await page.getByRole("button", { name: "Add Player", exact: true }).first().press("Enter");
+      const form = page.getByRole("dialog", { name: "Add Player", exact: true });
+      await assertVisibleFocus(form.getByLabel("Player name"));
+      await form.getByLabel("Player name").fill(name);
+      await form.getByLabel("Roster label").fill("경제 B반 · Economics discussion group");
+      await form.getByLabel("Player ID / RFID card").fill("NEW-PLAYER-91");
+      await form.getByLabel("Access Code").fill("JOIN-91");
+      await form.getByRole("button", { name: "Create Player", exact: true }).press("Enter");
+      await form.waitFor({ state: "hidden" });
+      const view = page.getByRole("row").filter({ has: page.getByText(name, { exact: true }) })
+        .getByRole("button", { name: "View", exact: true });
+      await view.press("Enter");
+      const detail = page.getByRole("dialog", { name, exact: true });
+      const heading = detail.getByRole("heading", { name, exact: true });
+      const close = detail.getByRole("button", { name: "Close dialog", exact: true });
+      await detail.getByText("경제 B반 · Economics discussion group", { exact: true }).waitFor();
+      await close.click({ trial: true, timeout: 1500 });
+      for (const node of [heading, close]) {
+        const hit = await node.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          return element.contains(top) ? null : { target: element.tagName, obstruction: top?.className ?? null };
+        });
+        assert.equal(hit, null, `The selected Player heading and Close button are unobstructed (${JSON.stringify(hit)})`);
+      }
+      await shot(page, `created-player-detail-${viewport.width}x${viewport.height}`);
+      await close.click();
+      assert.equal(await view.evaluate((button) => button === document.activeElement), true);
+      await view.press("Enter");
+      await page.keyboard.press("Escape");
+      await assertVisibleFocus(view);
+      const confirmation = page.getByRole("status").filter({ hasText: /^Player created\.$/u });
+      await confirmation.waitFor();
+      assert.equal(await confirmation.evaluate((node) => Boolean(node.closest(".admin-players-route"))), true);
+      assert.equal(calls.filter(({ method }) => method === "POST").length, 1);
+      await safeDom(page);
+      results.push({ viewport, pointerAndKeyboardClose: true, matchingPlayerFocus: true, singleWrite: true });
+    } finally {
+      await context.close();
+    }
+  }
+  checks.push("compact-created-player-detail-and-confirmation");
+  return results;
+}
+
 async function verifySelectedPlayerDuringMetadataRefresh(browser, fixture) {
   const results = [];
   const target = player(46);
@@ -1875,12 +1927,13 @@ async function verifyStoryMarketBulletins(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
+let layouts, noticeWorkspace, creationDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
+  creationDetail = await verifyCompactCreationDetail(browser, fixture);
   metadataReadback = await verifySelectedPlayerDuringMetadataRefresh(browser, fixture);
   await lifecycle(browser, fixture);
   storyHistory = await verifyStoryHistory(browser, fixture);
@@ -1913,5 +1966,5 @@ try {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, creationDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);
