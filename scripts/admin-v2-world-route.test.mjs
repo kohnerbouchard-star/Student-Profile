@@ -126,6 +126,21 @@ test("World partial availability remains visible alongside authoritative panels"
   assert.equal(notice.attrs.role, "status");
   assert.match(notice.children[1].children[1].textContent, /^Campaign, Travel could not be loaded/);
   assert.equal(h.tables.length, 9);
+  assert.ok(h.nodes.some((node) => node.tag === "h2" && node.textContent === "Current campaign unavailable"));
+  assert.equal(h.nodes.some((node) => node.textContent === "Scheduler due"), false);
+  assert.equal(h.button("campaign-pause"), undefined);
+  assert.strictEqual(h.table("World campaign history").rows, model.campaign.history);
+});
+
+test("World distinguishes unavailable Campaign history from confirmed lack of events", () => {
+  const model = worldModel();
+  model.panels = { campaign: { status: "ready" }, history: { status: "failed" } };
+  const h = ready({ model });
+  const history = h.table("World campaign history");
+  assert.deepEqual(history.rows, []);
+  assert.equal(history.options.emptyState.options.title, "Campaign history unavailable");
+  assert.ok(h.button("campaign-pause"));
+  assert.ok(h.nodes.some((node) => node.textContent === "Scheduler due"));
 });
 
 for (const [status, action] of [["active", "pause"], ["paused", "resume"], ["emergency_disabled", null], ["completed", null]]) {

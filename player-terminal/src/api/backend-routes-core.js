@@ -3,7 +3,7 @@ import { ApiRequestError } from "./errors.js";
 import { publicNewsQuery } from "./public-news-contract.js";
 import { BUSINESS_TREASURY_ROUTE_BUILDERS } from "./business-treasury-backend-routes.js";
 import { INVENTORY_ACQUISITION_ROUTE_BUILDERS } from "./inventory-backend-routes.js";
-import { resolveTravelReceipt } from "./world-backend-routes.js";
+import { WORLD_TRAVEL_ROUTE_BUILDERS } from "./world-backend-routes.js";
 function requiredText(value, fieldName, endpointKey) {
   const text = typeof value === "string" ? value.trim() : "";
   if (text) return text;
@@ -224,7 +224,7 @@ const ROUTE_BUILDERS = Object.freeze({
     path: `/players/me/travel/${encodeURIComponent(requiredText(params.journeyId || payload.journeyId, "journeyId", "travelComplete"))}/complete`,
     payload: {},
   }),
-  travelReceipt: resolveTravelReceipt,
+  ...WORLD_TRAVEL_ROUTE_BUILDERS,
   residencyRequest: ({ payload = {} }) => ({
     method: "POST",
     path: "/players/me/residency",

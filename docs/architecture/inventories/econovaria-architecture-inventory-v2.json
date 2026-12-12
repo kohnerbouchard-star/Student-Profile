@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1795,
+    "sourceFiles": 1797,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
@@ -407,7 +407,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 31,
+      "sourceFiles": 33,
       "publicBoundaryFiles": []
     }
   ],

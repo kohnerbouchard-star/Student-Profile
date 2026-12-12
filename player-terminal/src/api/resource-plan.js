@@ -34,6 +34,7 @@ export const WRITE_INVALIDATIONS = Object.freeze({
   businessIpoSubscribe: Object.freeze(["businessIpos", "business", "businessTreasury", "banking", "portfolio"]),
   arrivalClass: Object.freeze(["worldRuntime", "dashboard"]),
   travelQuote: Object.freeze([]),
+  travelQuoteClose: Object.freeze([]),
   travelExecute: Object.freeze(["worldRuntime", "dashboard", "banking"]),
   travelComplete: Object.freeze(["worldRuntime", "dashboard"]),
   residencyRequest: Object.freeze(["worldRuntime", "dashboard"]),

@@ -1,84 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
-
-async function openConnectedDepartureFixture(page, baseURL, { receiptScope = null } = {}) {
-  const player = { playerIdentifier: "WORLD-PLAYER", displayName: "Travel fixture", currencyCode: "ELD", status: "active" };
-  const gameSession = { name: "Travel test class", status: "active" };
-  const expiresAt = "2099-08-28T03:00:00.000Z";
-  const csrfToken = "W".repeat(43);
-  const origin = "loc_start", destination = "loc_finish";
-  const originName = "엘도란 국제 수송 터미널 · Eldoran International Transport Terminal";
-  const destinationName = "노스리치 기후연구 환승항 · NorthreachClimateResearchTransferPortForClassroomTrading";
-  const arrivalAt = "2090-02-05T12:12:20.123456+09:00";
-  const quoteId = `trq_${"1".repeat(32)}`, journeyId = `trj_${"2".repeat(32)}`;
-  const quote = { publicQuoteId: quoteId, fromLocationId: origin, toLocationId: destination, currencyCode: "ELD",
-    totalCostMinor: 125, totalDurationMinutes: 12, routeStateRevision: 7, status: "created",
-    expiresAt: new Date(Date.now() + 120000).toISOString(),
-    legs: [{ publicRouteId: "rte_test", fromLocationId: origin, toLocationId: destination, mode: "land", costMinor: 125, durationMinutes: 12, routeRevision: 3 }],
-  };
-  const runtime = {
-    campaign: null, arrival: { required: false }, residency: null,
-    travel: { state: { status: "available", currentLocationId: origin, activeJourneyId: null, arrivalAt: null, revision: 1 }, activeJourney: null },
-    world: { revision: 7, locations: [{ publicLocationId: origin, name: originName, availability: "normal" }, { publicLocationId: destination, name: destinationName, availability: "normal" }], routes: [{ publicRouteId: "rte_test", status: "open", revision: 3 }] },
-  };
-  const active = (publicQuoteId) => ({ ...runtime, travel: {
-    state: { status: "in_transit", currentLocationId: origin, activeJourneyId: journeyId, arrivalAt, revision: 2 },
-    activeJourney: { publicJourneyId: journeyId, publicQuoteId, fromLocationId: origin, toLocationId: destination,
-      currencyCode: "ELD", totalCostMinor: 125, totalDurationMinutes: 12, status: "in_transit", departedAt: "2090-02-05T03:00:00Z", arrivalAt, completedAt: null },
-  } });
-  const state = { reads: 0, writes: [], result: () => ({ json: { ok: true, context: runtime } }),
-    missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId,
-    quoteExpiry: quote.expiresAt, originName, destinationName, arrivalAt, receiptScope, receiptReads: [],
-    receiptResponse: { json: { receipt: null } },
-    executionResponse: { status: 503, json: { error: { code: "world_travel_departure_unconfirmed", retryable: true } } } };
-  const paths = { dashboard: "/players/me/game/dashboard", countries: "/players/me/world/countries",
-    bootstrap: "/players/me", worldRuntime: "/players/me/world-runtime", travelQuote: "/players/me/travel/quotes", travelExecute: "/players/me/travel",
-    ...(receiptScope ? { travelReceipt: "/players/me/travel/receipts/:quoteId", travelComplete: "/players/me/travel/:journeyId/complete" } : {}) };
-  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
-  await page.context().addCookies([{ name: "econovaria_player_session", value: "v1.world-travel-fixture.http-only", url: baseURL, httpOnly: true, sameSite: "Strict" }]);
-  await page.addInitScript(session => sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session)), {
-    authenticated: true, player, gameSession, csrfToken, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt,
-  });
-  const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
-  await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
-  await page.route("**/runtime-config.env.js", route => route.fulfill({ contentType: "application/javascript", body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({
-    environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL, supabasePublishableKey: "sb_publishable_player_world_fixture",
-  })};` }));
-  await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname.split("/proxy")[1];
-    const respond = json => route.fulfill({ json });
-    if (path === paths.bootstrap) return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt,
-      ...(state.receiptScope ? { travelRecoveryScopeRef: state.receiptScope } : {}) }, balances: [] });
-    if (path === "/players/me/capabilities") return respond({ ok: true, schemaVersion: 1, manifestVersion: "world-departure-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, world: true }, actions: { travelQuote: true, travelExecute: true, travelComplete: Boolean(receiptScope) } },
-      endpoints: Object.entries(paths).map(([key, pathTemplate]) => ({ key, operations: [{ method: ["travelQuote", "travelExecute", "travelComplete"].includes(key) ? "POST" : "GET", pathTemplate }] })),
-    });
-    if (path === paths.dashboard) return respond({ gameSession, me: player, public: {} });
-    if (path === paths.countries) return respond({ ok: true, items: [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
-    if (path === paths.worldRuntime && request.method() === "GET") {
-      state.reads++;
-      return route.fulfill(state.result()).catch(() => {});
-    }
-    if (receiptScope && path.startsWith("/players/me/travel/receipts/")) {
-      expect(request.method()).toBe("GET");
-      expect(path).toBe(paths.travelReceipt.replace(":quoteId", quoteId));
-      expect(new URL(request.url()).search).toBe("");
-      state.receiptReads.push(path);
-      return route.fulfill(state.receiptResponse).catch(() => {});
-    }
-    if (request.method() === "POST") {
-      const headers = await request.allHeaders();
-      expect(headers["x-econovaria-csrf-token"]).toBe(csrfToken);
-      state.writes.push({ path, payload: request.postDataJSON(), idempotencyKey: headers["idempotency-key"] });
-      if (path === paths.travelQuote) return respond({ quote });
-      if (path === paths.travelExecute) return route.fulfill(state.executionResponse);
-    }
-    return route.fulfill({ status: 404, json: {} });
-  });
-  await page.goto("/?api=1#world");
-  return state;
-}
+import { openConnectedDepartureFixture } from "../fixtures/world-departure-browser.mjs";
 
 test("installed World checks the original departure and confirms only the matching active trip", async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
@@ -186,6 +107,7 @@ test("installed World restores only the scoped trip receipt across reload and ar
   await expect(page.getByRole("status").filter({ hasText: "No trip receipt was found. Your departure is still unconfirmed." })).toBeVisible();
   await expect(check).toBeFocused();
   await expect(dismiss).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close quote if expired" })).toHaveCount(0);
   state.receiptResponse = { status: 403, json: { error: { code: "denied" } } };
   await check.press("Enter");
   await expect(page.getByText("We couldn’t check your trip receipt. Your departure is still unconfirmed.")).toBeVisible();

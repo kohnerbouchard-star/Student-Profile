@@ -90,6 +90,27 @@ function renderDepartureCheck(checking) {
   return `<button id="worldDepartureCheck" class="player-terminal-secondary-button" type="button" data-world-action="departure-refresh"${checking ? ' aria-disabled="true"' : ""}>${checking ? "Checking your trip…" : "Check your trip"}</button>`;
 }
 
+function renderDepartureClose(recovery) {
+  const close = recovery.stored?.close;
+  if (!close?.offered || ["pending", "committed"].includes(recovery.status)) return "";
+  const notice = {
+    unresolved: "The quote is still unresolved. Check your trip or try closing the quote again.",
+    cooldown: "You just tried to close this quote. Wait a moment before trying again.",
+    unavailable: "We couldn’t confirm that the quote was closed. Check your trip or try again.",
+  }[close.status];
+  return `<div class="player-world-departure-close">
+    ${notice ? `<p role="status">${escapeHtml(notice)}</p>` : ""}
+    <button id="worldDepartureClose" class="player-terminal-secondary-button" type="button" data-world-action="departure-close"${recovery.checking ? ' aria-disabled="true"' : ""}>${close.pending ? "Closing quote…" : "Close quote if expired"}</button>
+  </div>`;
+}
+
+function renderClosedQuote() {
+  return `<section class="player-world-confirmation" aria-labelledby="worldClosedQuoteHeading">
+    <h3 id="worldClosedQuoteHeading" tabindex="-1">Expired quote closed</h3>
+    <p>This quote expired without a departure. It can no longer start a trip.</p>
+  </section>`;
+}
+
 function renderStoredDeparture(recovery, locationName) {
   const { receipt } = recovery.stored;
   const completed = receipt?.status === "completed";
@@ -98,7 +119,7 @@ function renderStoredDeparture(recovery, locationName) {
   const details = receipt ? `<p>${escapeHtml(locationName(receipt.fromLocationId))} → ${escapeHtml(locationName(receipt.toLocationId))}</p>
     <dl class="player-world-facts"><div><dt>Status</dt><dd>${completed ? "Completed" : "In progress when checked"}</dd></div><div><dt>Settled fare</dt><dd>${escapeHtml(formatMinorCurrency(receipt.totalCostMinor, receipt.currencyCode))}</dd></div><div><dt>Departed</dt><dd>${travelTime(receipt.departedAt, "Unavailable")}</dd></div><div><dt>${completed ? "Completed" : "Expected arrival"}</dt><dd>${travelTime(completed ? receipt.completedAt : receipt.arrivalAt, "Unavailable")}</dd></div></dl>` : "";
   return `<section class="player-world-trip-receipt" aria-labelledby="worldTravelReceiptHeading"><h3 id="worldTravelReceiptHeading" tabindex="-1">${heading}</h3>${details}
-    ${notice ? `<p role="status">${escapeHtml(notice)}</p>` : ""}${renderDepartureCheck(recovery.checking)}
+    ${notice ? `<p role="status">${escapeHtml(notice)}</p>` : ""}${renderDepartureCheck(recovery.checking)}${renderDepartureClose(recovery)}
     ${completed ? '<button class="player-terminal-secondary-button" type="button" data-world-action="departure-dismiss">Dismiss receipt</button>' : ""}</section>`;
 }
 
@@ -112,7 +133,7 @@ function renderQuote(quote, model, canExecute, recovery, locationName = location
   const guidance = recovery ? departureGuidance(recovery) : review.message;
   const enabled = canExecute && (recovery ? recovery.canRetry && !recovery.checking : review.usable);
   const canCheck = recovery && recovery.status !== "pending";
-  const tripCheck = canCheck ? renderDepartureCheck(recovery.checking) : "";
+  const tripCheck = canCheck ? renderDepartureCheck(recovery.checking) + renderDepartureClose(recovery) : "";
   return `<form data-world-form="travelExecute">${review.valid ? "<small>AUTHORITATIVE QUOTE</small>" : ""}<h3>${recovery ? "Check departure" : "Review travel quote"}</h3>${details}<p role="status">${escapeHtml(guidance)}</p><input type="hidden" name="quoteId" value="${review.usable || recovery ? escapeHtml(quote.publicQuoteId) : ""}">${tripCheck}<button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${recovery ? "Recover departure result" : "Confirm travel"}</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>`;
 }
 
@@ -127,15 +148,16 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery) {
   const resolvedJourney = receipt?.status === "completed" && receipt.publicJourneyId === travel.activeJourney?.publicJourneyId;
   const activeJourney = resolvedJourney ? null : travel.activeJourney;
   const reviewingReceipt = Boolean(recovery?.stored);
-  const canQuote = capabilities?.actions?.travelQuote === true && !recovery && canStartTravelQuote(model);
+  const canQuote = capabilities?.actions?.travelQuote === true && (!recovery || recovery.closed) && canStartTravelQuote(model);
   const canExecute = capabilities?.actions?.travelExecute === true;
   const canComplete = capabilities?.actions?.travelComplete === true;
   const destinationOptions = locations.filter((item) => item.publicLocationId !== state?.currentLocationId && item.availability !== "closed");
   return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title" tabindex="-1">${escapeHtml(currentLocation)}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
     <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(currentLocation)}</dd></div><div><dt>Arrival</dt><dd>${travelTime(state?.arrivalAt, state?.status === "available" ? "Not in transit" : "Arrival time unavailable")}</dd></div></dl>
     ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(locationName(activeJourney.fromLocationId))} → ${escapeHtml(locationName(activeJourney.toLocationId))}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
+    ${recovery?.closed ? renderClosedQuote() : ""}
     <div class="player-world-travel-grid"><form data-world-form="travelQuote" class="player-world-travel-form"${reviewingReceipt ? " hidden" : ""}><label>Destination<select name="toLocationId" required ${canQuote ? "" : "disabled"}><option value="">Select an open location</option>${destinationOptions.map((item) => `<option value="${escapeHtml(item.publicLocationId)}">${escapeHtml(locationName(item.publicLocationId))} · ${escapeHtml(title(item.availability))}</option>`).join("")}</select></label><fieldset><legend>Eligible travel modes</legend>${["land", "sea", "air", "meridian"].map((mode) => `<label><input type="checkbox" name="allowedModes" value="${mode}" checked ${canQuote ? "" : "disabled"}><span>${escapeHtml(title(mode))}</span></label>`).join("")}</fieldset><button class="player-terminal-primary-button" type="submit" ${canQuote && destinationOptions.length ? "" : "disabled"}>Calculate authoritative quote</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>
-    <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery, locationName)}</div></div>
+    <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery?.closed ? null : recovery, locationName)}</div></div>
     <details class="player-world-collection"><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
     <details class="player-world-collection"><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(referenceLabel(item.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable"))}</strong>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
   </section>`;
@@ -165,7 +187,7 @@ function renderCountryDirectory(countries) {
 function renderTravelUnavailable(runtime, recovery) {
   return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title">
     <header><h2 id="world-travel-title" tabindex="-1">Travel isn’t available</h2></header>
-    ${recovery ? `<div class="player-world-quote">${renderQuote(null, runtime, false, recovery)}</div>` : ""}
+    ${recovery?.closed ? renderClosedQuote() : recovery ? `<div class="player-world-quote">${renderQuote(null, runtime, false, recovery)}</div>` : ""}
   </section>`;
 }
 

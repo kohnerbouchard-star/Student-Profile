@@ -1,6 +1,6 @@
 import { createResidencyRecovery, residencyIdentity } from "./residency-recovery.js";
 import { canStartTravelQuote, reviewTravelQuote } from "./travel-quote-review.js";
-import { checkDeparture, definitiveDepartureRejection, hasMatchingActiveDeparture, returnFromDepartureReceipt, unconfirmedDeparture } from "./travel-departure-recovery.js";
+import { createTravelDepartureControls, definitiveDepartureRejection, hasMatchingActiveDeparture, unconfirmedDeparture } from "./travel-departure-recovery.js";
 import { createTravelReceiptRecovery } from "./travel-receipt-recovery.js";
 import { selectedAnswers, selectedModes, setFormStatus, setProcessing } from "./world-form-actions.js";
 import { PlayerApi } from "../../api/player-api.js";
@@ -64,7 +64,9 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     const terminalState = terminal.getState();
     const nextSession = api.sessionVersion, active = isWorldRoute(terminalState);
     departureReceipts.bind(terminalState?.status === "ready" && terminalState.data?.session?.travelRecoveryScopeRef,
-      terminalState?.status === "ready" && terminalState.data?.capabilities?.endpointKeys?.travelReceipt === true);
+      terminalState?.status === "ready" && terminalState.data?.capabilities?.endpointKeys?.travelReceipt === true,
+      terminalState?.status === "ready" && terminalState.data?.capabilities?.endpointKeys?.travelQuoteClose === true
+        && isEndpointEnabled(terminalState.data.capabilities, "travelQuoteClose"));
     const scope = JSON.stringify([nextSession, residencyIdentity(terminalState?.data?.session)]);
     const scopeChanged = scope !== residencyScope;
     if (scopeChanged) {
@@ -75,7 +77,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       departureIntent = null;
     }
     if (scopeChanged || active !== ownsRoute) {
-      departureReceipts.retireRead();
+      departureReceipts.retireRequests();
       ownership += 1;
       requestVersion += 1;
       quote = null;
@@ -117,7 +119,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     if (destroyed || !reconcileOwnership()) return;
     const terminalState = terminal.getState();
     syncTerminalWorldModel(terminalState);
-    const storedDeparture = departureReceipts.view();
+    const storedDeparture = departureReceipts.view(departureIntent?.quote);
     setWorldRouteViewState({
       model,
       quote,
@@ -125,8 +127,12 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       residencyRecovery: residency.status,
       residencyMessage,
       residencyIdentity: residencyIdentity(terminalState?.data?.session),
-      departureRecovery: departureIntent || storedDeparture ? { quote: departureIntent?.quote, status: departureIntent?.status, stored: storedDeparture,
-        checking: state === "loading" || storedDeparture?.checking, canRetry: departureIntent?.status === "uncertain" && api.retainedWriteState("travelExecute", { quoteId: departureIntent.quote.publicQuoteId }) === "retryable" } : null,
+      departureRecovery: departureReceipts.closed() ? { closed: true } : departureIntent || storedDeparture ? {
+        quote: departureIntent?.quote, status: departureIntent?.status, stored: storedDeparture,
+        checking: state === "loading" || storedDeparture?.checking || storedDeparture?.close?.pending,
+        canRetry: departureIntent?.status === "uncertain" && !departureReceipts.blocksReplay(departureIntent.quote)
+          && api.retainedWriteState("travelExecute", { quoteId: departureIntent.quote.publicQuoteId }) === "retryable",
+      } : null,
       state: state === "loading" && !model ? "loading" : state === "unavailable" && !model ? "unavailable" : "ready",
       message,
       updatedAt,
@@ -243,6 +249,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       const result = operation.result || {};
       if (endpointKey === "travelQuote") {
         quote = result.quote || null;
+        if (quote) departureReceipts.clearClosed();
         message = quote ? "Your travel quote is ready to review." : "We couldn’t load a travel quote.";
         restore(quote ? "Quote ready" : "Completed");
         scheduleRender();
@@ -368,7 +375,8 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       const data = new FormData(form);
       if (departureIntent) {
         const original = departureIntent.quote.publicQuoteId;
-        if (data.get("quoteId") !== original || departureIntent.status !== "uncertain" || api.retainedWriteState("travelExecute", { quoteId: original }) !== "retryable") {
+        if (data.get("quoteId") !== original || departureIntent.status !== "uncertain"
+          || departureReceipts.blocksReplay(departureIntent.quote) || api.retainedWriteState("travelExecute", { quoteId: original }) !== "retryable") {
           message = "We couldn’t confirm your departure. Check your trip before trying again.";
           setFormStatus(form, message, true); scheduleRender(); return;
         }
@@ -397,35 +405,29 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     if (operation === "residencyRequest") await submitResidency(form);
   }
 
-  function handleClick(event) {
-    const action = event.target.closest?.("[data-world-action]");
-    if (!action || !mount.contains(action)) return;
-    if (action.dataset.worldAction === "departure-refresh") {
+  const handleDepartureControl = createTravelDepartureControls({
+    mount, receipts: departureReceipts, intent: () => departureIntent,
+    captureOwner() {
+      reconcileOwnership();
       const token = ownership;
-      void checkDeparture({ mount, action, refresh: () => refreshDepartureReceipt(token), isCurrent: () => isCurrent(token),
-        focusTarget: () => departureReceipts.view()?.receipt ? "#worldTravelReceiptHeading" : departureIntent || departureReceipts.held() ? "#worldDepartureCheck" : "#worldActiveJourneyHeading" }).catch(scheduleRender);
-    } else if (action.dataset.worldAction === "departure-dismiss") {
-      const token = ownership;
-      returnFromDepartureReceipt({ mount, dismiss: departureReceipts.dismiss, render: scheduleRender, isCurrent: () => isCurrent(token) });
-    } else if (["retry", "refresh", "residency-refresh"].includes(action.dataset.worldAction)) {
-      void load({ force: true, reconcileResidency: true }).catch(scheduleRender);
-    }
-  }
-
-  async function refreshDepartureReceipt(token) {
-    if (!departureReceipts.held()) return load({ force: true });
-    if (departureIntent?.status === "pending" || !isCurrent(token)) return null;
-    const request = departureReceipts.check();
-    scheduleRender();
-    if (await request && isCurrent(token)) {
-      departureIntent = null;
-      quote = null;
+      return () => isCurrent(token);
+    },
+    loadWorld: () => load({ force: true }), refreshSession: () => terminal.refresh(), render: scheduleRender,
+    async settle(result, current) {
+      departureIntent = quote = null;
+      if (result === "expired") { message = ""; return; }
       const headline = departureReceipts.view().receipt.status === "completed" ? "Your trip is complete." : "Departure confirmed. Your trip is in progress.";
       message = headline;
       const refreshed = await load({ force: true, preserveMessage: true, afterReceipt: true });
-      if (isCurrent(token) && refreshed?.runtimeAvailable !== true) message = `${headline} Refresh World to check your current location.`;
-    }
-    if (isCurrent(token)) scheduleRender();
+      if (current() && refreshed?.runtimeAvailable !== true) message = `${headline} Refresh World to check your current location.`;
+    },
+  });
+
+  function handleClick(event) {
+    const action = event.target.closest?.("[data-world-action]");
+    if (!action || !mount.contains(action)) return;
+    if (["retry", "refresh", "residency-refresh"].includes(action.dataset.worldAction)) void load({ force: true, reconcileResidency: true }).catch(scheduleRender);
+    else handleDepartureControl(action);
   }
 
   function handleConnectivity() {
@@ -474,7 +476,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       destroyed = true;
       ownership += 1;
       departureIntent = null;
-      departureReceipts.retireRead();
+      departureReceipts.retireRequests();
       residency.reset();
       quote = null;
       model = null;

@@ -278,7 +278,7 @@ test("the scoped travel journal restores only an opaque quote and requires termi
 
   response = new Promise(resolve => { resolveRetired = resolve; });
   const retired = restored.check();
-  restored.retireRead();
+  restored.retireRequests();
   assert.equal(calls.at(-1).signal.aborted, true);
   resolveRetired({ receipt: terminalJourney });
   assert.equal(await retired, false);

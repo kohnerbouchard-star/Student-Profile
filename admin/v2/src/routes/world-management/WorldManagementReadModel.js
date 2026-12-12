@@ -342,6 +342,9 @@ function failedEffects(effects) {
 function emptyWorld(model) {
   return !model.runtime
     && model.campaign.campaigns.length === 0
+    && model.campaign.history.length === 0
+    && model.panels?.campaign?.status !== "failed"
+    && model.panels?.history?.status !== "failed"
     && model.effects.length === 0
     && model.arrivals.length === 0
     && model.geography.locations.length === 0

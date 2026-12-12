@@ -187,3 +187,4 @@ assert.match(controllerSource, /isEndpointEnabled\(currentCapabilities\(\), endp
 console.log("World runtime Player publication checks passed");
 
 await import("./world-reviewed-quote.mjs");
+await import("./world-travel-close.mjs");

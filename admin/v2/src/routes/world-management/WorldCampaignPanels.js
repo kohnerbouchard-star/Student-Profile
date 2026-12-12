@@ -7,7 +7,9 @@ import { safeText } from "./WorldReadValues.js";
 import { actionButton, displayNumber, displayTime, factGrid, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
 export function campaignSection(model, { mutationsDisabled, onReviewedAction, selectedClassName, canManageWorld }) {
-  const campaign = model.campaign.current;
+  const currentUnavailable = model.panels?.campaign?.status === "failed";
+  const historyUnavailable = model.panels?.history?.status === "failed";
+  const campaign = currentUnavailable ? null : model.campaign.current;
   const checkpoint = campaign?.scheduledAt ? formatAdminDateTime(campaign.scheduledAt, { timeZone: "UTC", includeTimeZone: true }) : "";
   const actions = [];
   if (campaign && ["active", "paused"].includes(campaign.status)) {
@@ -88,7 +90,7 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
 
   const historyTable = AdminDataTable({
     caption: "World campaign history",
-    rows: model.campaign.history,
+    rows: historyUnavailable ? [] : model.campaign.history,
     rowKey: (row) => row.rowKey,
     columns: [
       {
@@ -115,8 +117,9 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No campaign history",
-      message: "No committed World campaign transitions were returned.",
+      title: historyUnavailable ? "Campaign history unavailable" : "No campaign history",
+      message: historyUnavailable ? "Refresh World Management to try loading the event history again."
+        : "No campaign events have been recorded.",
       compact: true,
     }),
   });
@@ -124,12 +127,15 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction, se
   return sectionCard({
     id: "world-campaign",
     eyebrow: "Simulation lifecycle",
-    title: campaign
-      ? `${titleCase(campaign.currentPhase)} · ${titleCase(campaign.status)}`
-      : "No campaign initialized",
+    title: currentUnavailable ? "Current campaign unavailable"
+      : campaign ? `${titleCase(campaign.currentPhase)} · ${titleCase(campaign.status)}`
+      : model.campaign.history.length ? "No current campaign" : "No campaign initialized",
+    description: currentUnavailable
+      ? "Refresh World Management to check the current campaign and its schedule."
+      : undefined,
     actions,
     children: [
-      factGrid([
+      currentUnavailable ? null : factGrid([
         ["Campaign revision", campaign ? displayNumber(campaign.revision) : "—"],
         [campaign?.status === "paused" ? "Paused checkpoint" : "Next checkpoint", checkpoint
           || (campaign?.status === "paused" ? "No checkpoint time recorded" : "No time set")],

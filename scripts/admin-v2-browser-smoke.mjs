@@ -922,6 +922,119 @@ async function verifyCompactWorldEffectRecovery(browser, fixture, viewport) {
   }
 }
 
+async function verifyCompactCampaignAvailability(browser, fixture, viewport) {
+  const worldPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/`;
+  const responses = {
+    campaign: { campaigns: [], scheduler: { due: 0, active: 0, paused: 0, emergencyDisabled: 0 } },
+    "campaign/history?limit=100": { history: [] },
+    "campaign/effects?status=all&limit=100": { effects: [], summary: { pending: 0, processing: 0, completed: 0, failed: 0 } },
+    "arrival-classes?limit=100": { assignments: [] },
+    geography: { runtime: null, locations: [], routes: [] },
+    "travel?limit=100": { states: [], journeys: [] },
+    "residency?limit=100": { residency: [] },
+  };
+  const history = { history: [{
+    public_id: `cev_${"f".repeat(32)}`, event_key: "market_evidence_checkpoint",
+    from_phase: "arrival", to_phase: "shortage", sequence: 2, occurred_at: "2026-12-11T05:30:00Z",
+  }] };
+  const visibleCampaign = {
+    campaigns: [{
+      public_id: `cmp_${"e".repeat(32)}`, status: "active",
+      current_phase: "shortage", revision: 4, scheduled_at: "2026-12-11T05:30:00Z",
+    }],
+    scheduler: { due: 1, active: 1, paused: 0, emergencyDisabled: 0 },
+  };
+  const held = Promise.withResolvers();
+  let phase = "current-unavailable";
+  const writes = [];
+  const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
+    hash: "world-management",
+    async configureContext(context) {
+      await context.route((url) => url.pathname.startsWith(worldPath), async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const resource = url.pathname.slice(worldPath.length) + url.search;
+        const requestedPhase = phase;
+        if (request.method() !== "GET") {
+          writes.push(resource);
+          return route.fulfill({ status: 409, json: { code: "CONFLICT" } });
+        }
+        if ((requestedPhase === "current-unavailable" && resource === "campaign")
+          || (requestedPhase === "history-unavailable" && resource === "campaign/history?limit=100")) {
+          return route.fulfill({ status: 503, json: { code: "SERVICE_UNAVAILABLE", retryable: true } });
+        }
+        if (requestedPhase === "history-unavailable" && resource === "campaign") {
+          await held.promise;
+          return route.fulfill({ json: { data: visibleCampaign } });
+        }
+        assert.ok(Object.hasOwn(responses, resource), resource);
+        const hasHistory = ["current-unavailable", "history-only"].includes(requestedPhase)
+          && resource === "campaign/history?limit=100";
+        return route.fulfill({ json: { data: hasHistory ? history : responses[resource] } });
+      });
+    },
+  });
+  const { page } = runtime;
+  try {
+    const root = page.locator(".admin-world-route");
+    const section = root.locator("#world-campaign");
+    const refresh = page.locator('.admin-page-frame__actions [data-world-action="refresh"]');
+    const retry = async () => {
+      await refresh.focus();
+      assert.equal(await refresh.evaluate((button) => button === document.activeElement), true);
+      await page.keyboard.press("Enter");
+    };
+    const unavailable = section.getByRole("heading", { name: "Current campaign unavailable", exact: true });
+    const event = section.getByRole("row", { name: /Market Evidence Checkpoint/ });
+    await unavailable.waitFor();
+    await event.waitFor();
+    assert.equal(await section.getByText("Scheduler due", { exact: true }).count(), 0);
+    assert.equal(await section.getByText("No time set", { exact: true }).count(), 0);
+    assert.equal(await section.getByRole("button", { name: "Resume", exact: true }).count(), 0);
+    await unavailable.scrollIntoViewIfNeeded();
+    const currentScreenshot = await capture(page, screenshotName("campaign-current-unavailable", viewport));
+
+    phase = "history-unavailable";
+    await retry();
+    await page.locator('.admin-world-route[data-admin-v2-state="refreshing"]').waitFor();
+    await event.waitFor();
+    assert.equal(await section.getByText("Scheduler due", { exact: true }).count(), 0);
+    held.resolve();
+    await section.getByRole("heading", { name: "Shortage · Active", exact: true }).waitFor();
+    const historyUnavailable = section.getByText("Campaign history unavailable", { exact: true });
+    await historyUnavailable.waitFor();
+    await section.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    const due = section.locator(".admin-world-route__facts > div").filter({ hasText: "Scheduler due" }).locator("dd");
+    assert.equal(await due.textContent(), "1");
+    assert.equal(await section.getByText("No campaign history", { exact: true }).count(), 0);
+    await historyUnavailable.scrollIntoViewIfNeeded();
+    const historyScreenshot = await capture(page, screenshotName("campaign-history-unavailable", viewport));
+
+    phase = "history-only";
+    await retry();
+    await section.getByRole("heading", { name: "No current campaign", exact: true }).waitFor();
+    await event.waitFor();
+    assert.equal(await due.textContent(), "0");
+    assert.equal(await section.getByRole("button", { name: "Pause", exact: true }).count(), 0);
+
+    phase = "empty";
+    await retry();
+    await root.getByText("World runtime is not initialized", { exact: true }).waitFor();
+    assert.deepEqual(writes, []);
+    await assertNoDocumentHorizontalOverflow(page, "compact Campaign read availability");
+    await assertNoRawBackendDetails(page, "compact Campaign read availability");
+    assert.deepEqual(runtime.httpFailures.map(({ url, status }) => [new URL(url).pathname, status]), [
+      [worldPath + "campaign", 503],
+      [worldPath + "campaign/history", 503],
+    ]);
+    await assertNoRuntimeErrors(runtime, "compact Campaign read availability", { allowExpectedHttpConsoleError: true });
+    return [currentScreenshot, historyScreenshot];
+  } finally {
+    held.resolve();
+    await runtime.close();
+  }
+}
+
 async function verifyCompactCampaignReview(browser, fixture, viewport) {
   const worldPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world`;
   const current = `cmp_${"a".repeat(32)}`;
@@ -1726,6 +1839,10 @@ try {
     await verifyMarketplaceReadOwnership(browser, fixture);
     checks.push({ scenario: "marketplace-scoped-read-ownership", viewport: "1024x540", status: "passed" });
     for (const viewport of [{ width: 320, height: 568 }, SHORT_DESKTOP_VIEWPORT]) {
+      for (const capturePath of await verifyCompactCampaignAvailability(browser, fixture, viewport)) {
+        evidence.push(path.relative(REPOSITORY_ROOT, capturePath));
+      }
+      checks.push({ scenario: "campaign-read-availability", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
       await verifyCompactWorldEffectRecovery(browser, fixture, viewport);
       checks.push({ scenario: "world-effect-recovery-review", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
       const { screenshot, pauseResumeScreenshot, checkpointScreenshot } = await verifyCompactCampaignReview(browser, fixture, viewport);

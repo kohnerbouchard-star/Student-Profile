@@ -449,6 +449,25 @@ test("World model treats an uninitialized authoritative runtime as empty", () =>
   assert.equal(model.currencies.length, 0);
 });
 
+test("World model retains an available history row or a failed Campaign read in an otherwise empty snapshot", () => {
+  const empty = emptyWorldBatch();
+  const historyOnly = normalizeWorldManagementReadModel({
+    ...empty,
+    panels: { ...empty.panels, history: populatedWorldBatch().panels.history },
+  });
+  assert.equal(historyOnly.campaign.current, null);
+  assert.equal(historyOnly.campaign.history.length, 1);
+  assert.equal(historyOnly.isEmpty, false);
+  for (const panel of ["campaign", "history"]) {
+    const partial = normalizeWorldManagementReadModel({
+      ...empty,
+      panels: { ...empty.panels, [panel]: { status: "rejected" } },
+    });
+    assert.equal(partial.panels[panel].status, "failed");
+    assert.equal(partial.isEmpty, false);
+  }
+});
+
 function controllerApi(readImpl, effectImpl = async () => ({ data: { operation: "effect" } })) {
   const calls = {
     read: 0,

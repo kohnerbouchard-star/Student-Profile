@@ -179,6 +179,7 @@ export function normalizeWritePayload(endpointKey, raw = {}) {
     if (!allowedModes.length || allowedModes.length > 4 || allowedModes.some((mode) => !TRAVEL_MODES.has(mode))) throw invalidPayload(endpointKey, "allowedModes");
     return { toLocationId: requirePattern(raw.toLocationId, PUBLIC_LOCATION_ID, endpointKey, "toLocationId"), allowedModes };
   }
+  if (endpointKey === "travelQuoteClose") return {};
   if (endpointKey === "travelExecute") return { quoteId: requirePattern(raw.quoteId, PUBLIC_QUOTE_ID, endpointKey, "quoteId") };
   if (endpointKey === "travelComplete") return { journeyId: requirePattern(raw.journeyId, PUBLIC_JOURNEY_ID, endpointKey, "journeyId") };
   if (endpointKey === "residencyRequest") {

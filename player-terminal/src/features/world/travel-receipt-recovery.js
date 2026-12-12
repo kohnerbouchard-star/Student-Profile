@@ -35,25 +35,41 @@ function readReceipt(value, quoteId) {
   return { publicJourneyId, status, fromLocationId, toLocationId, totalCostMinor, currencyCode, departedAt, arrivalAt, completedAt };
 }
 
+function matchesReviewedTrip(journey, quote) {
+  return !quote || ["fromLocationId", "toLocationId", "currencyCode", "totalCostMinor", "totalDurationMinutes"]
+    .every((field) => journey?.[field] === quote[field]);
+}
+
 export function createTravelReceiptRecovery(api) {
   let scope = "", quoteId = null, activeRead = null, receipt = null, status = "idle", admitted = false;
+  let closeAdmitted = false, activeClose = null, closeStatus = "idle";
 
   function retireRead() {
     activeRead?.abort();
     activeRead = null;
   }
 
-  function bind(ref, supported) {
-    if (admitted !== supported) retireRead();
+  function retireRequests() {
+    retireRead();
+    if (activeClose) {
+      activeClose.abort();
+      activeClose = null;
+      closeStatus = "unavailable";
+    }
+  }
+
+  function bind(ref, supported, canClose = false) {
+    if (admitted !== supported || closeAdmitted !== canClose) retireRequests();
     admitted = supported;
+    closeAdmitted = canClose;
     const next = matches(ref, SCOPE_REF) ? ref : "";
     if (next === scope) return;
-    retireRead();
+    retireRequests();
     scope = next;
     const stored = scope ? storageEntry(scope) : null;
     quoteId = matches(stored, QUOTE_REF) ? stored : null;
     receipt = null;
-    status = "idle";
+    status = closeStatus = "idle";
   }
 
   function remember(ref) {
@@ -72,7 +88,7 @@ export function createTravelReceiptRecovery(api) {
   }
 
   async function check() {
-    if (!quoteId || activeRead) return false;
+    if (!quoteId || activeRead || activeClose) return false;
     if (!admitted) {
       status = "unavailable";
       return false;
@@ -92,12 +108,52 @@ export function createTravelReceiptRecovery(api) {
     return false;
   }
 
+  function knownExpiryPassed(quote) {
+    return Boolean(quoteId && quote?.publicQuoteId === quoteId && parsePlayerInstant(quote.expiresAt) <= Date.now());
+  }
+
+  function offerClose(quote) {
+    return closeAdmitted && Boolean(quoteId && !receipt && (status === "missing" || closeStatus !== "idle" || knownExpiryPassed(quote)));
+  }
+
+  async function close(quote) {
+    if (!offerClose(quote) || activeRead || activeClose) return null;
+    const target = quoteId;
+    const request = new AbortController();
+    activeClose = request;
+    try {
+      const { result } = await api.execute("travelQuoteClose", {}, { quoteId: target }, { signal: request.signal });
+      if (activeClose !== request) return null;
+      if (result?.ok === true && result.quoteId === target) {
+        if (result.outcome === "expired" && result.journey === null && !receipt) {
+          activeClose = null;
+          release();
+          closeStatus = "expired";
+          return "expired";
+        }
+        if (result.outcome === "committed" && matchesReviewedTrip(result.journey, quote) && observe(result.journey)) return "committed";
+        if (result.outcome === "unresolved" && result.journey === null) {
+          closeStatus = "unresolved";
+          return null;
+        }
+      }
+      closeStatus = "unavailable";
+    } catch (error) {
+      if (activeClose !== request) return null;
+      closeStatus = error?.code === "ACTION_COOLDOWN" ? "cooldown" : "unavailable";
+      if (Number(error?.status) === 401) return "session-invalid";
+    } finally {
+      if (activeClose === request) activeClose = null;
+    }
+    return null;
+  }
+
   function release() {
-    retireRead();
+    retireRequests();
     storageEntry(scope, null);
     quoteId = null;
     receipt = null;
-    status = "idle";
+    status = closeStatus = "idle";
     return true;
   }
 
@@ -105,7 +161,14 @@ export function createTravelReceiptRecovery(api) {
     return Boolean(quoteId && ref === quoteId && !receipt && release());
   }
 
-  return { bind, remember, observe, check, clearUnsentOrRejected, dismiss: () => receipt?.status === "completed" && release(),
-    retireRead, held: () => Boolean(quoteId),
-    view: () => quoteId ? { receipt, checking: Boolean(activeRead), status } : null };
+  return {
+    bind, remember, observe, check, close, clearUnsentOrRejected, retireRequests,
+    dismiss: () => receipt?.status === "completed" && release(),
+    held: () => Boolean(quoteId),
+    closed: () => closeStatus === "expired",
+    clearClosed() { if (closeStatus === "expired") closeStatus = "idle"; },
+    blocksReplay(quote) { return closeAdmitted && (Boolean(activeClose) || closeStatus !== "idle" || knownExpiryPassed(quote)); },
+    view: (quote) => quoteId ? { receipt, checking: Boolean(activeRead), status,
+      close: { offered: offerClose(quote), pending: Boolean(activeClose), status: closeStatus } } : null,
+  };
 }

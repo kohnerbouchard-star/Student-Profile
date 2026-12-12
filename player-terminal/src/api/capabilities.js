@@ -63,7 +63,8 @@ export const PLAYER_ACTION_CAPABILITIES = Object.freeze([
   "storyDeliveryState",
   "travelComplete",
   "travelExecute",
-  "travelQuote"
+  "travelQuote",
+  "travelQuoteClose"
 ]);
 
 const LOCAL_ACTION_CAPABILITIES = new Set([
