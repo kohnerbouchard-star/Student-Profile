@@ -1392,6 +1392,8 @@ try {
             const fields = {
               currentPrice: Number(higher), previousClose: Number(lower),
               currentPriceDecimal: higher, previousCloseDecimal: lower,
+              dayOpenDecimal: "99999999999999.1234", dayHighDecimal: higher, dayLowDecimal: "99999999999999.0123",
+              change: -999_999_999, changePct: -99,
               marketCapDecimal: "9999999999999999.9999", listingCurrencyCode: "NRC",
             };
             if (routePath.endsWith(`${assetPath}/chart`)) {
@@ -1415,8 +1417,23 @@ try {
       try {
         const { page } = runtime;
         await waitForReady(page);
+        const overviewReads = marketRequests(fixture, runtime.runId).length;
+        assert.equal(overviewReads, 3);
+        await page.getByRole("searchbox", { name: "Search Market instruments" }).fill("NRCX");
+        await waitUntil(async () => (await instrumentRows(page).count()) === 1, "Market filter narrowed the directory");
+        assert.equal(marketRequests(fixture, runtime.runId).length, overviewReads);
         const row = page.getByRole("row").filter({ has: page.getByText("NRCX", { exact: true }) }).first();
         assert.match(await row.innerText(), /99,999,999,999,999\.9999[\s\S]*NRC/);
+        const movementCell = row.locator('[data-column="change"]');
+        assert.equal(await movementCell.textContent(), "Up +0.0001 (<0.0001%)");
+        if (viewport.width < 768) {
+          assert.equal(await movementCell.evaluate((node) => getComputedStyle(node, "::before").content),
+            '"Change from reference"');
+        } else {
+          assert.equal(await page.getByRole("columnheader", { name: "Change from reference" }).count(), 1);
+        }
+        await movementCell.scrollIntoViewIfNeeded();
+        await capture(page, "reference-movement-directory", viewport);
         const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
         const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
         await chart.waitFor({ state: "visible" });
@@ -1431,16 +1448,42 @@ try {
         observationLabels.forEach((label) => assert.ok(description.includes(label)));
         assert.ok(await timeline.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 11));
         const metrics = dialog.locator('[aria-label="Instrument price and market metrics"]');
-        assert.match(await metrics.innerText(), /9,999,999,999,999,999\.9999/);
-        assert.match(await metrics.innerText(), /Up \+0\.0001/);
+        const ordered = [
+          ["Current price", "99,999,999,999,999.9999"],
+          ["Change from reference", "Up +0.0001 (<0.0001%)"],
+          ["Reference price", "99,999,999,999,999.9998"],
+          ["Stored opening price", "99,999,999,999,999.1234"],
+          ["Stored high", "99,999,999,999,999.9999"],
+          ["Stored low", "99,999,999,999,999.0123"],
+          ["Market cap", "9,999,999,999,999,999.9999"],
+        ];
+        for (const [label, value] of ordered) {
+          const fact = metrics.getByText(label, { exact: true }).locator("..");
+          assert.equal(await fact.locator("dd").textContent(), value);
+          assert.equal(await fact.locator("small").textContent(), "NRC");
+        }
+        assert.doesNotMatch(await metrics.innerText(), /Daily movement|Previous close|Day high|Day low/iu);
+        assert.match(await dialog.innerText(), /Session status and session closing prices are unavailable/i);
+        assert.equal(marketRequests(fixture, runtime.runId).length, overviewReads + 3);
+        await metrics.getByText("Reference price", { exact: true }).scrollIntoViewIfNeeded();
+        await capture(page, "reference-movement-detail", viewport);
         await assertNoHorizontalOverflow(page, "Exact Market detail");
         await assertNoPrivateIdsOrRawDetails(page, "Exact Market detail");
         await chart.scrollIntoViewIfNeeded();
         await capture(page, mixed ? "instrument-detail-mixed-history" : "instrument-detail-exact-history", viewport);
         await closeAndAssertFocus(page, opener, dialog, "Exact Market detail");
-        await assertCleanRuntime(runtime, "Exact Market detail");
-        assert.ok(marketRequests(fixture, runtime.runId).every(({ method }) => method === "GET"));
-        return { scenario, distinctPoints: true, readableObservationLabels: true, writes: 0, viewport };
+        if (browserEngine.name() === "chromium") {
+          await assertCleanRuntime(runtime, "Exact Market detail");
+        } else {
+          assert.ok(runtime.errors.every((entry) =>
+            runtime.securityWarnings.includes(entry.replace(/^console: /, "error: "))));
+          assert.deepEqual(runtime.httpFailures, []);
+          assert.deepEqual(runtime.failedRequests, []);
+        }
+        assertSameOriginBffRequests(fixture, runtime.runId, "Exact Market detail");
+        return { scenario, distinctPoints: true, readableObservationLabels: true, exactReference: true,
+          filterReads: 0, boardReads: overviewReads, detailReads: 3, writes: 0, viewport,
+          browserConsoleDiagnostics: runtime.errors.length };
       } finally {
         await runtime.close();
       }
@@ -1476,10 +1519,10 @@ try {
       await prices.waitFor({ state: "visible" });
       const observed = (label) => prices.getByText(label, { exact: true }).locator("..").locator("dd");
       assert.equal(await observed("Current price").textContent(), "9,876,543,210.1234");
-      assert.equal(await observed("Daily movement").textContent(), "Flat 0 (0%)");
+      assert.equal(await observed("Change from reference").textContent(), "Flat 0 (0%)");
       assert.equal(await observed("Market cap").textContent(), "Not available");
       assert.equal(await observed("Beta").textContent(), "Not available");
-      assert.match(await prices.innerText(), /Currency not exposed/);
+      assert.match(await prices.innerText(), /Currency unavailable/);
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Malformed Market metadata");
       await assertNoHorizontalOverflow(runtime.page, "Malformed Market metadata");
       await observed("Market cap").scrollIntoViewIfNeeded();

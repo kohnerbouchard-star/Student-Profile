@@ -1,7 +1,7 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import {
-  displayMarketAmount, displayMarketPercentage, displayNumber, filterKey, marketAmount, marketButton,
+  displayMarketAmount, displayNumber, filterKey, marketAmount, marketButton,
   marketMovement, publicRowKey, safeText, titleCase,
 } from "./MarketViewHelpers.js";
 
@@ -12,30 +12,18 @@ function priceCell(value, instrument) {
     children: [
       createElement("strong", { text: amount }),
       amount !== "Not available"
-        ? createElement("small", { text: instrument?.listingCurrencyCode || "Currency not exposed" })
+        ? createElement("small", { text: instrument?.listingCurrencyCode || "Currency unavailable" })
         : null,
     ],
   });
 }
 
 function movementCell(instrument) {
-  const { direction, changeLabel, percentage } = marketMovement(instrument);
-  if (direction === "unknown") {
-    return createElement("span", {
-      className: "admin-market-route__movement",
-      dataset: { tone: "unknown" },
-      text: "Daily movement unavailable",
-    });
-  }
-  const tone = direction === "up" ? "positive" : direction === "down" ? "negative" : "flat";
-  const label = tone === "positive" ? "Up" : tone === "negative" ? "Down" : "Flat";
-  const parts = [label];
-  if (changeLabel) parts.push(changeLabel);
-  if (percentage !== null) parts.push(`(${displayMarketPercentage(percentage)})`);
+  const { direction, label } = marketMovement(instrument);
   return createElement("span", {
     className: "admin-market-route__movement",
-    dataset: { tone },
-    text: parts.join(" "),
+    dataset: { tone: direction === "up" ? "positive" : direction === "down" ? "negative" : direction },
+    text: label,
   });
 }
 
@@ -153,7 +141,7 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
       { key: "sector", label: "Sector", render: (value) => safeText(value, "Not available", 160) },
       { key: "countryCode", label: "Country", render: (value) => safeText(value, "Not available", 80) },
       { key: "currentPrice", label: "Current price", align: "end", render: priceCell },
-      { key: "change", label: "Daily movement", align: "end", render: (_value, instrument) => movementCell(instrument) },
+      { key: "change", label: "Change from reference", align: "end", render: (_value, instrument) => movementCell(instrument) },
       { key: "status", label: "Listing marker", render: listingCell },
       {
         key: "detail",

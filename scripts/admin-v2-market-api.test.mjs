@@ -16,6 +16,8 @@ import {
   createMarketHistoryRefresh, MARKET_HISTORY_REFRESH_MS,
 } from "../admin/v2/src/routes/market/MarketHistoryRefresh.js";
 
+import { marketMovement } from "../admin/v2/src/routes/market/MarketViewHelpers.js";
+
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const ASSET_ID = "20000000-0000-4000-8000-000000000002";
 const TRADE_ID = "30000000-0000-4000-8000-000000000003";
@@ -746,4 +748,34 @@ test("Selected Market history honors server pacing and stops after a nonretryabl
   await clock.advance(1);
   assert.equal(calls, 3);
   scheduler.destroy();
+});
+
+
+test("Market identifies movement from its observed listing reference and requires a usable basis", () => {
+  const change = (fields) => marketMovement(normalizeMarketReadModel(marketBatch({ assets: [asset(fields)] })).instruments[0]);
+  assert.deepEqual(change({ currentPrice: 12, previousClose: 10, change: -1000, changePct: -88 }), {
+    direction: "up", label: "Up +2 (+20%)",
+  });
+  assert.deepEqual(change({
+    currentPrice: 100_000_000_000_000, previousClose: 100_000_000_000_000,
+    currentPriceDecimal: "99999999999999.9999", previousCloseDecimal: "99999999999999.9998",
+  }), { direction: "up", label: "Up +0.0001 (<0.0001%)" });
+  assert.deepEqual(change({ currentPriceDecimal: "2.0001", previousCloseDecimal: "0.0000" }), {
+    direction: "up", label: "Up +2.0001",
+  });
+  assert.deepEqual(change({ currentPriceDecimal: "0", previousCloseDecimal: "2.0001" }), {
+    direction: "down", label: "Down −2.0001 (−100%)",
+  });
+  assert.deepEqual(change({ currentPrice: 0, previousClose: 0, change: 1, changePct: 6 }), {
+    direction: "flat", label: "Flat 0",
+  });
+  for (const fields of [
+    { previousClose: null, change: 0, changePct: 0 },
+    { currentPrice: null, change: 0, changePct: 0 },
+    { currentPriceDecimal: "6.0001", previousCloseDecimal: null },
+    { currentPriceDecimal: null, previousCloseDecimal: "5" },
+    { currentPriceDecimal: "25", previousCloseDecimal: "-1" },
+  ]) {
+    assert.deepEqual(change(fields), { direction: "unknown", label: "Not available" });
+  }
 });

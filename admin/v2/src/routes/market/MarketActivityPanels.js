@@ -36,9 +36,9 @@ export function sessionContractNotice() {
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
         children: [
-          createElement("strong", { text: "Some exchange context is not available in Admin" }),
+          createElement("strong", { text: "Exchange session information unavailable" }),
           createElement("span", {
-            text: "Session open/closed state, composite index, total volume, and asset currency are not included in this view. Values are shown only when the game provides them.",
+            text: "An exchange index and total market volume are unavailable. Prices show the listing currency when supplied.",
           }),
         ],
       }),

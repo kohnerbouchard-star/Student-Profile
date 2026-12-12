@@ -18,7 +18,7 @@ test("Market public module links and retains its sole route export", async () =>
 });
 
 test("Market extraction retains all original functions and private-ID/public-symbol guards", () => {
-  // Retained extraction digests from c616ece3 and the intentional MarketRoute observation changes.
+  // Retained extraction digests from c616ece3 and intentional changes to the Market display.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-market-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/market";
   const actual = {};
@@ -88,11 +88,13 @@ test("Market panel/column order, Unicode and public row keys stay intact", () =>
   const table = h.tables[0];
   assert.equal(table.options.caption, "Listed financial Market instruments");
   assert.deepEqual(table.options.columns.map((c) => c.key), ["name", "type", "sector", "countryCode", "currentPrice", "change", "status", "detail"]);
+  assert.equal(table.options.columns.find(({ key }) => key === "change").label, "Change from reference");
+  assert.match(panels[1].children[1].children[1].textContent, /Prices show the listing currency when supplied/);
   assert.strictEqual(table.rows[0], h.model.instruments[0]);
   assert.equal(table.options.rowKey({ symbol: "fgrm" }, 1), "FGRM");
   assert.equal(table.options.rowKey({ symbol: "invalid/symbol" }, 4), "market-instrument-5");
   assert.equal(table.cells[0][0].children[1].textContent, "서리문 희토류 광업");
-  assert.equal(table.cells[0][5].textContent, "Up +2.5 (+3.04%)");
+  assert.equal(table.cells[0][5].textContent, "Up +2.5 (+3.0488%)");
   assert.equal(table.cells[1][4].children[0].textContent, "0.00456");
   assert.equal(table.cells[1][5].dataset.tone, "negative");
 });

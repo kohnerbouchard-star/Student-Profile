@@ -8,7 +8,7 @@ import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketChart } from "./MarketChart.js";
 import {
-  displayMarketAmount, displayMarketPercentage, displayNumber, finiteNumber,
+  displayMarketAmount, displayNumber, finiteNumber,
   marketAmount, marketMovement,
 } from "./MarketViewHelpers.js";
 
@@ -42,18 +42,6 @@ function titleCase(value, fallback = "Not available") {
 function listingState(value) {
   const state = String(value || "").trim().toLowerCase();
   return LISTING_STATES.has(state) ? state : "unknown";
-}
-
-function movement(instrument) {
-  const { direction, changeLabel, percentage } = marketMovement(instrument);
-  if (direction === "unknown") {
-    return Object.freeze({ tone: "unknown", label: "Daily movement unavailable" });
-  }
-  const directionLabel = direction === "up" ? "Up" : direction === "down" ? "Down" : "Flat";
-  const parts = [directionLabel];
-  if (changeLabel) parts.push(changeLabel);
-  if (percentage !== null) parts.push(`(${displayMarketPercentage(percentage, 2)})`);
-  return Object.freeze({ tone: direction, label: parts.join(" ") });
 }
 
 function metric(label, value, detail = "") {
@@ -98,8 +86,8 @@ function instrumentIdentity(instrument) {
 }
 
 function priceMetrics(instrument) {
-  const dailyMovement = movement(instrument);
-  const currency = instrument?.listingCurrencyCode || "Currency not exposed";
+  const movement = marketMovement(instrument);
+  const currency = instrument?.listingCurrencyCode || "Currency unavailable";
   const priceMetric = (label, key, decimalKey) =>
     metric(label, displayMarketAmount(marketAmount(instrument, decimalKey, instrument?.[key])), currency);
   return createElement("dl", {
@@ -107,11 +95,11 @@ function priceMetrics(instrument) {
     attrs: { "aria-label": "Instrument price and market metrics" },
     children: [
       priceMetric("Current price", "currentPrice", "currentPriceDecimal"),
-      metric("Daily movement", dailyMovement.label),
-      priceMetric("Previous close", "previousClose", "previousCloseDecimal"),
-      priceMetric("Open", "open", "dayOpenDecimal"),
-      priceMetric("Day high", "high", "dayHighDecimal"),
-      priceMetric("Day low", "low", "dayLowDecimal"),
+      metric("Change from reference", movement.label, movement.direction === "unknown" ? "" : currency),
+      priceMetric("Reference price", "previousClose", "previousCloseDecimal"),
+      priceMetric("Stored opening price", "open", "dayOpenDecimal"),
+      priceMetric("Stored high", "high", "dayHighDecimal"),
+      priceMetric("Stored low", "low", "dayLowDecimal"),
       priceMetric("Market cap", "marketCap", "marketCapDecimal"),
       metric("Beta", displayNumber(instrument?.beta)),
       metric("Volatility", displayNumber(instrument?.volatility)),
@@ -211,9 +199,7 @@ function resolvedContent(detailState, fallbackInstrument, onRetry, observation) 
       panelFailure(panels.profile, "Instrument profile is partially unavailable", onRetry),
       createElement("p", {
         className: "admin-market-detail__contract-note",
-        text: instrument.listingCurrencyCode
-          ? "Values use the instrument’s reported listing currency. Exchange-session state is unavailable."
-          : "Asset currency and exchange-session state are not included in this Admin view, so values are shown without an assumed currency or open/closed label.",
+        text: "The reference, opening price, high, and low are stored listing values. Exchange session status and session closing prices are unavailable.",
       }),
       priceMetrics(instrument),
       description

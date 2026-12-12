@@ -620,7 +620,7 @@
   .admin-market-route__catalog .admin-data-table__cell[data-column="sector"]::before { content: "Sector"; }
   .admin-market-route__catalog .admin-data-table__cell[data-column="countryCode"]::before { content: "Country"; }
   .admin-market-route__catalog .admin-data-table__cell[data-column="currentPrice"]::before { content: "Current price"; }
-  .admin-market-route__catalog .admin-data-table__cell[data-column="change"]::before { content: "Daily movement"; }
+  .admin-market-route__catalog .admin-data-table__cell[data-column="change"]::before { content: "Change from reference"; }
   .admin-market-route__catalog .admin-data-table__cell[data-column="status"]::before { content: "Listing marker"; }
 
   .admin-market-route__catalog .admin-data-table__cell[data-column="detail"] {

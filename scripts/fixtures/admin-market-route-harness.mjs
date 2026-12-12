@@ -98,8 +98,8 @@ export function marketModel() {
     summary: { listedCount: 2, sectorCount: 2, recentTradeCount: 1, markedActiveEventCount: 1 },
     isEmpty: false, sectors: ["Rare Minerals", "Technology", " rare   minerals "], countries: ["NORTHREACH", "HANSEONG"],
     instruments: [
-      { rowKey: "FGRM", symbol: "FGRM", name: "서리문 희토류 광업", description: "Fictional listed company", type: "stock", sector: "Rare Minerals", countryCode: "NORTHREACH", currentPrice: 84.5, change: 2.5, changePct: 3.04, status: "active" },
-      { rowKey: "TECH", symbol: "TECH", name: "Technology", type: "stock", sector: "Technology", countryCode: "HANSEONG", currentPrice: 0.00456, change: -0.001, changePct: -2, status: "inactive" },
+      { rowKey: "FGRM", symbol: "FGRM", name: "서리문 희토류 광업", description: "Fictional listed company", type: "stock", sector: "Rare Minerals", countryCode: "NORTHREACH", currentPrice: 84.5, previousClose: 82, change: 2.5, changePct: 3.04, status: "active" },
+      { rowKey: "TECH", symbol: "TECH", name: "Technology", type: "stock", sector: "Technology", countryCode: "HANSEONG", currentPrice: 0.00456, previousClose: 0.00556, change: -0.001, changePct: -2, status: "inactive" },
     ],
     panels: { trades: { status: "ready" }, events: { status: "ready" } },
     trades: [{ symbol: "FGRM", assetName: "서리문 희토류 광업", side: "buy", quantity: 3, executionPrice: 84.5 }],

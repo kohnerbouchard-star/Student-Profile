@@ -37,25 +37,20 @@ export function displayMarketAmount(value) {
 }
 
 export function marketMovement(instrument) {
-  if (Object.hasOwn(instrument || {}, "currentPriceDecimal")
-    || Object.hasOwn(instrument || {}, "previousCloseDecimal")) {
-    const current = marketPriceUnits(instrument.currentPriceDecimal);
-    const previous = marketPriceUnits(instrument.previousCloseDecimal);
-    if (current === null || previous === null) {
-      return { direction: "unknown", changeLabel: "", percentage: null };
-    }
-    const change = current - previous;
-    return {
-      direction: change > 0n ? "up" : change < 0n ? "down" : "flat",
-      changeLabel: `${change > 0n ? "+" : ""}${displayPriceUnits(change)}`,
-      percentage: previous > 0n ? Number(change) / Number(previous) * 100 : null,
-    };
+  const exact = Object.hasOwn(instrument || {}, "currentPriceDecimal")
+    || Object.hasOwn(instrument || {}, "previousCloseDecimal");
+  const current = exact ? marketPriceUnits(instrument.currentPriceDecimal) : finiteNumber(instrument?.currentPrice);
+  const reference = exact ? marketPriceUnits(instrument.previousCloseDecimal) : finiteNumber(instrument?.previousClose);
+  if (current === null || reference === null || current < 0 || reference < 0) {
+    return { direction: "unknown", label: "Not available" };
   }
-  const change = finiteNumber(instrument?.change);
-  const percentage = finiteNumber(instrument?.changePct);
-  const direction = change === null && percentage === null ? "unknown"
-    : (percentage ?? change) > 0 ? "up" : (percentage ?? change) < 0 ? "down" : "flat";
-  return { direction, percentage, changeLabel: change === null ? "" : displayNumber(change, { sign: true }) };
+  const change = current - reference;
+  const direction = change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const directionLabel = direction === "up" ? "Up" : direction === "down" ? "Down" : "Flat";
+  const amount = exact ? `${change > 0 ? "+" : ""}${displayPriceUnits(change)}` : displayNumber(change, { sign: true });
+  const percentage = reference > 0 ? finiteNumber(Number(change) / Number(reference) * 100) : null;
+  const percentageLabel = percentage === null ? "" : ` (${displayMarketPercentage(percentage)})`;
+  return { direction, label: `${directionLabel} ${amount}${percentageLabel}` };
 }
 
 export function displayMarketPercentage(value, fractionDigits = 4) {
