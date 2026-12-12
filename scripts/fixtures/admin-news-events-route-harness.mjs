@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ADMIN_DATA_STATES } from "../../admin/v2/src/core/data-state.js";
+import * as errorEnvelope from "../../admin/v2/src/core/error-envelope.js";
 
 // Route graph executes unchanged; component doubles record trees and callbacks.
 // Real drawer focus/layout and transport remain separate browser qualifications.
@@ -47,16 +48,17 @@ export function createNewsEventsHarness() {
     [path.resolve(directory, "../../components/index.js"), components],
     [path.resolve(directory, "../../components/dom.js"), { createElement }],
     [path.resolve(directory, "../../core/data-state.js"), { ADMIN_DATA_STATES }],
+    [path.resolve(directory, "../../core/error-envelope.js"), errorEnvelope],
   ]);
   function load(filename) {
     if (seams.has(filename)) return seams.get(filename);
     if (modules.has(filename)) return modules.get(filename);
     if (path.dirname(filename) !== directory) throw new Error(`Unexpected route dependency: ${filename}`);
     const source = readFileSync(filename, "utf8");
-    const exports = [...source.matchAll(/export function (\w+)/g)].map((match) => match[1]);
+    const exports = [...source.matchAll(/export (?:function|const) (\w+)/g)].map((match) => match[1]);
     const executable = source.replace(/import\s+\{([\s\S]*?)\}\s+from\s+"([^"]+)";/g,
       (_match, names, specifier) => `const {${names}} = load(${JSON.stringify(path.resolve(path.dirname(filename), specifier))});`)
-      .replace(/export function /g, "function ");
+      .replace(/export (function|const) /g, "$1 ");
     const loaded = new Function("load", `${executable}\nreturn { ${exports.join(", ")} };`)(load);
     modules.set(filename, loaded); return loaded;
   }

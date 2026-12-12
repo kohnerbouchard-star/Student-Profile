@@ -52,6 +52,13 @@ function envelope(data) {
   return { data, error: null, meta: { requestId: "news-events-browser-fixture" } };
 }
 
+function recoveryReceipt(effectId, outcome = "recovered", status = "pending") {
+  return envelope({ outcome: {
+    recovery_outcome: outcome, command_id: effectId, command_status: status,
+    attempt_count: 3, recovered_at: "2026-08-07T02:45:00+00:00",
+  }, operation: "campaign effect recovery" });
+}
+
 function campaign(overrides = {}) {
   return {
     public_id: "cmp_0123456789abcdef0123456789abcdef",
@@ -233,7 +240,7 @@ async function installWorldContract(page, scenario, mutationCalls) {
       assert.equal(body.requestId, headers["idempotency-key"]);
       assert.match(body.reason, /reviewed/i);
       mutationCalls.push({ effectId: recoveryMatch[1], body, headers });
-      return jsonRoute(route, 200, envelope({ outcome: [{ status: "pending" }], operation: "campaign effect recovery" }));
+      return jsonRoute(route, 200, recoveryReceipt(recoveryMatch[1]));
     }
 
     assert.equal(request.method(), "GET");
@@ -834,7 +841,7 @@ async function recoveryTargetAfterRefreshScenario(browser, fixture, viewport, re
         effectId: new URL(request.url()).pathname.split("/").at(-2),
         reason: body.reason,
       });
-      return jsonRoute(route, 200, envelope({ outcome: [{ status: "pending" }], operation: "campaign effect recovery" }));
+      return jsonRoute(route, 200, recoveryReceipt(posts.at(-1).effectId));
     });
   });
   try {
@@ -864,6 +871,143 @@ async function recoveryTargetAfterRefreshScenario(browser, fixture, viewport, re
       assert.deepEqual(posts, [{ effectId: FAILED_EFFECT_ID, reason }]);
     }
     return { viewport, removed, effectsReads, fixturePosts: posts.length };
+  } finally {
+    release.resolve();
+    await runtime.context.close();
+  }
+}
+
+async function recoveryReceiptScenario(browser, fixture, viewport) {
+  const effectsPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
+  const recoveryPath = `${effectsPath}/${FAILED_EFFECT_ID}/recover`;
+  const release = Promise.withResolvers();
+  const writes = [];
+  let failRead = false;
+  let omitPublication = false;
+  let currentStatus = "failed";
+  const runtime = await createRuntime(browser, fixture, "compact-recovery", viewport, async (page) => {
+    await page.route(`**${effectsPath}?*`, (route) => {
+      assert.equal(route.request().method(), "GET");
+      if (failRead) return jsonRoute(route, 503, { code: "UPSTREAM_UNAVAILABLE", retryable: true });
+      const effects = omitPublication ? [] : [newsEffect(currentStatus, FAILED_EFFECT_ID, 0, {
+        payload: { newsDefinitionId: LONG_FAILED_DEFINITION, audience: "all_players" },
+      })];
+      return jsonRoute(route, 200, envelope({ effects, summary: {} }));
+    });
+    await page.route(`**${recoveryPath}`, async (route) => {
+      const request = route.request();
+      const headers = await request.allHeaders();
+      assert.equal(request.method(), "POST");
+      assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+      const body = request.postDataJSON();
+      assert.equal(body.requestId, headers["idempotency-key"]);
+      writes.push(body);
+      if (writes.length === 1) {
+        await release.promise;
+        return jsonRoute(route, 503, { code: "UPSTREAM_UNAVAILABLE" });
+      }
+      if (writes.length === 2) return jsonRoute(route, 403, { code: "staff_mfa_required" });
+      assert.equal(writes.length, 3);
+      failRead = true;
+      return jsonRoute(route, 200, recoveryReceipt(FAILED_EFFECT_ID, "replayed"));
+    });
+  });
+  try {
+    const { page } = runtime;
+    const opener = page.getByRole("row").filter({ hasText: LONG_FAILED_DEFINITION }).getByRole("button", { name: "View details" });
+    const drawer = page.getByRole("dialog", { name: "News publication detail" });
+    const reason = drawer.getByRole("textbox", { name: "Recovery reason" });
+    const recover = drawer.getByRole("button", { name: "Recover failed publication", exact: true });
+    const check = drawer.getByRole("button", { name: "Check publication status", exact: true });
+    const resend = drawer.getByRole("button", { name: "Resend same recovery request", exact: true });
+    const unconfirmed = drawer.getByText(/We couldn’t confirm that the recovery request was queued\./);
+    const unavailable = drawer.getByText(/The latest status of this publication could not be checked\./);
+    const images = [];
+    const capture = async (state, control) => {
+      const file = `news-recovery-${state}-${viewport.width}x${viewport.height}.png`;
+      await control.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
+      images.push(file);
+    };
+
+    await waitForState(page, "ready");
+    await opener.press("Enter");
+    const reviewedReason = "Reviewed this class bulletin after the outage · 교실 공지 재시도 검토";
+    await reason.fill(reviewedReason);
+    const started = page.waitForRequest((request) => new URL(request.url()).pathname === recoveryPath);
+    await recover.press("Enter");
+    await started;
+    await drawer.getByText("Sending the recovery request…", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    await opener.press("Enter");
+    await drawer.getByText("Sending the recovery request…", { exact: true }).waitFor();
+    release.resolve();
+    await unconfirmed.waitFor();
+    await drawer.getByText("Publication status when opened", { exact: true }).waitFor();
+    assert.equal(await reason.inputValue(), reviewedReason);
+    assert.equal(await reason.getAttribute("readonly"), "");
+    assert.equal(await recover.count(), 0);
+    assert.equal(await resend.isDisabled(), true);
+    assert.equal(writes.length, 1);
+
+    failRead = true;
+    if (viewport.width === 320) await check.tap();
+    else await check.press("Enter");
+    await unavailable.waitFor();
+    assert.equal(await resend.isDisabled(), true);
+    assert.equal(writes.length, 1);
+    await capture("unconfirmed", unavailable);
+
+    failRead = false;
+    omitPublication = true;
+    await check.press("Enter");
+    await drawer.getByText(/This publication wasn’t in the latest monitor results\./).waitFor();
+    assert.equal(await resend.isDisabled(), true);
+    assert.equal(writes.length, 1);
+    omitPublication = false;
+    await check.press("Enter");
+    await drawer.getByText(/Latest publication status is “Publication attempt failed”/).waitFor();
+    assert.equal(await resend.isEnabled(), true);
+    assert.equal(writes.length, 1);
+    const denied = page.waitForResponse((response) => new URL(response.url()).pathname === recoveryPath && response.status() === 403);
+    await resend.press("Enter");
+    await denied;
+    await unconfirmed.waitFor();
+    assert.equal(await reason.inputValue(), reviewedReason);
+    assert.equal(writes.length, 2);
+    assert.equal(await resend.isDisabled(), true);
+    await check.press("Enter");
+    await drawer.getByText(/Latest publication status is “Publication attempt failed”/).waitFor();
+
+    await resend.press("Enter");
+    const queued = drawer.getByText(/Recovery queued\. Publication and Player delivery have separate statuses\./);
+    await queued.waitFor();
+    await unavailable.waitFor();
+    assert.equal(await drawer.getByRole("button", { name: "Close dialog", exact: true }).evaluate((button) => {
+      const { left, right, top, bottom } = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+    }), true);
+    assert.equal(await resend.count(), 0);
+    assert.equal(await recover.count(), 0);
+    await capture("queued-read-unavailable", queued);
+    assert.deepEqual(writes, Array(3).fill(writes[0]));
+    assert.equal(writes[0].reason, reviewedReason);
+
+    currentStatus = "processing";
+    failRead = false;
+    await check.press("Enter");
+    await drawer.waitFor({ state: "detached" });
+    await page.getByText("Publishing", { exact: true }).waitFor();
+    await assertNoHorizontalOverflow(page, "publication recovery receipt");
+    await assertNoPrivateIds(page, "publication recovery receipt");
+    assert.deepEqual(runtime.browserErrors.toSorted(), [
+      "console: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      ...Array(3).fill("console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"),
+    ].toSorted());
+    assert.deepEqual(runtime.mutationCalls, []);
+    return { viewport, syntheticSends: writes.length, distinctKeys: new Set(writes.map(({ requestId }) => requestId)).size, images };
   } finally {
     release.resolve();
     await runtime.context.close();
@@ -911,7 +1055,7 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
       await drawer.getByText("Tell us why you’re retrying this event (12–1,000 characters).", { exact: true }).waitFor();
       await reason.fill("too short");
       await recover.press("Enter");
-      await drawer.getByText("Enter at least 12 characters explaining the recovery.").waitFor();
+      await drawer.getByText("Enter a reason between 12 and 1,000 characters.", { exact: true }).waitFor();
       assert.equal(await reason.evaluate((textarea) => textarea === document.activeElement), true, label);
       assert.equal(mutationCalls.length, 0);
 
@@ -1287,6 +1431,7 @@ const publicationEvidence = [];
 const publicationScope = [];
 const publicationHandoffs = [];
 const recoveryTargets = [];
+const recoveryReceipts = [];
 const partialAvailability = [];
 const retainedScopes = [];
 try {
@@ -1305,6 +1450,8 @@ try {
     checks.push(`publication-class-handoff-${viewport.width}x${viewport.height}`);
     await compactRecoveryScenario(browser, fixture, viewport);
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
+    recoveryReceipts.push(await recoveryReceiptScenario(browser, fixture, viewport));
+    checks.push(`publication-recovery-receipt-${viewport.width}x${viewport.height}`);
     for (const removed of [false, true]) {
       recoveryTargets.push(await recoveryTargetAfterRefreshScenario(browser, fixture, viewport, removed));
       checks.push(`reviewed-recovery-${removed ? "removed" : "reordered"}-${viewport.width}x${viewport.height}`);
@@ -1341,6 +1488,7 @@ const result = {
   publicationScope,
   publicationHandoffs,
   recoveryTargets,
+  recoveryReceipts,
   partialAvailability,
   retainedScopes,
   checks,

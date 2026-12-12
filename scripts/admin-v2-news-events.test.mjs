@@ -8,6 +8,7 @@ import {
   normalizeNewsEventsReadModel,
 } from "../admin/v2/src/routes/news-events/NewsEventsController.js";
 import { isAdminErrorEnvelope } from "../admin/v2/src/core/error-envelope.js";
+import { createNewsEventsRecovery } from "../admin/v2/src/routes/news-events/NewsEventsRecovery.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const PRIVATE_UUID = "20000000-0000-4000-8000-000000000002";
@@ -431,9 +432,12 @@ test("News & Events recovery is limited to failed publish_news effects and sends
   const calls = [];
   let readCount = 0;
   const api = {
-    async readNewsEvents() { readCount += 1; return batch(); },
+    async readNewsEvents() {
+      readCount += 1;
+      return calls.length ? batch({ effects: [newsEffect("pending", FAILED_EFFECT_ID)] }) : batch();
+    },
     async readNewsPublication() { throw new Error("should not run"); },
-    async recoverNewsPublication(input) { calls.push(input); return { data: { outcome: [{ status: "pending" }] } }; },
+    async recoverNewsPublication(input) { calls.push(input); return { status: "pending", attemptCount: 3 }; },
     cancelNewsEventsRequest() {},
   };
   const notices = [];
@@ -447,9 +451,9 @@ test("News & Events recovery is limited to failed publish_news effects and sends
   await controller.load();
   const completed = controller.getState().data.news.find((row) => row.status === "completed");
   const failed = controller.getState().data.news.find((row) => row.status === "failed");
-  assert.equal(await controller.recover(completed.rowKey, "Reviewed and approved recovery."), false);
+  assert.equal((await controller.recover(completed.rowKey, "Reviewed and approved recovery.")).phase, "unavailable");
   assert.equal(calls.length, 0);
-  assert.equal(await controller.recover(failed.rowKey, "Reviewed after delivery service recovery."), true);
+  assert.equal((await controller.recover(failed.rowKey, "Reviewed after delivery service recovery.")).phase, "confirmed");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].gameId, GAME_ID);
   assert.equal(calls[0].effectId, FAILED_EFFECT_ID);
@@ -458,6 +462,115 @@ test("News & Events recovery is limited to failed publish_news effects and sends
   assert.equal(readCount, 2, "successful recovery refreshes authoritative state");
   assert.equal(notices.some((notice) => notice.title === "Recovery queued"), true);
   controller.destroy();
+});
+
+test("News & Events checks the original failed attempt before each same-key resend", async () => {
+  let row = { status: "failed", attemptCount: 3 };
+  let failRead = false;
+  const calls = [];
+  const recovery = createNewsEventsRecovery({
+    canOperate: () => true,
+    effectFor: () => failRead ? null : row,
+    refresh: async () => failRead ? null : row.status,
+    async send(input) {
+      calls.push(input);
+      if (calls.length === 1) throw new TypeError("Lost acknowledgment");
+      if (calls.length === 2) throw { recoveryRejected: true, status: 403 };
+      if (calls.length === 3) failRead = true;
+      return { status: "pending", attemptCount: row.attemptCount };
+    },
+    notify() {},
+  });
+  const reason = "Reviewed before sending this publication again.";
+  const otherReason = "Different reason for a later confirmed failure.";
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, reason)).phase, "unconfirmed");
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason)).phase, "unconfirmed");
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason, { resend: true })).resendAvailable, false);
+  assert.equal(calls.length, 1);
+  assert.equal((await recovery.check(FAILED_EFFECT_ID)).resendAvailable, true);
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason, { resend: true })).phase, "unconfirmed");
+  assert.deepEqual(calls[1], calls[0]);
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason, { resend: true })).resendAvailable, false);
+  assert.equal((await recovery.check(FAILED_EFFECT_ID)).resendAvailable, true);
+  const confirmed = await recovery.submit(FAILED_EFFECT_ID, otherReason, { resend: true });
+  assert.equal(confirmed.phase, "confirmed");
+  assert.equal(confirmed.latestStatus, null);
+  assert.deepEqual(calls[2], calls[0]);
+  failRead = false;
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason)).phase, "confirmed");
+  assert.equal(calls.length, 3);
+  row = { status: "failed", attemptCount: 4 };
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, otherReason)).phase, "confirmed");
+  assert.equal(calls.length, 4);
+  assert.notEqual(calls[3].requestId, calls[0].requestId);
+  assert.equal(calls[3].reason, otherReason);
+});
+
+test("News recovery verifies the exact receipt and distinguishes rejection from an unconfirmed response", async () => {
+  let response;
+  const api = createNewsEventsApi({ fetchImpl: async () => response });
+  const terms = { gameId: GAME_ID, effectId: FAILED_EFFECT_ID, reason: "I reviewed the failed bulletin.", requestId: "news-recover:test:12345678" };
+  const receipt = { recovery_outcome: "recovered", command_id: FAILED_EFFECT_ID, command_status: "pending",
+    attempt_count: 3, recovered_at: "2026-08-07T02:45:00+00:00" };
+  for (const outcome of [[], { ...receipt, command_id: COMPLETED_EFFECT_ID }, { ...receipt, recovered_at: null }, { ...receipt, command_status: "completed" }]) {
+    response = jsonResponse({ data: { outcome } });
+    await assert.rejects(api.recoverNewsPublication(terms), { code: "INVALID_RESPONSE", recoveryRejected: false });
+  }
+  response = jsonResponse({ error: { code: "world_transition_invalid" } }, { status: 409 });
+  await assert.rejects(api.recoverNewsPublication(terms), { code: "CONFLICT", recoveryRejected: false });
+  response = jsonResponse({ error: { code: "world_admin_operation_failed" } }, { status: 400 });
+  await assert.rejects(api.recoverNewsPublication(terms), { code: "INVALID_REQUEST", recoveryRejected: false });
+  response = jsonResponse({ error: { code: "staff_mfa_required" } }, { status: 403 });
+  await assert.rejects(api.recoverNewsPublication(terms), { code: "MFA_REQUIRED", recoveryRejected: true });
+  response = jsonResponse({ error: { code: "UPSTREAM_UNAVAILABLE" } }, { status: 503 });
+  await assert.rejects(api.recoverNewsPublication(terms), { code: "SERVICE_UNAVAILABLE", recoveryRejected: false });
+  response = jsonResponse({ data: { outcome: receipt } });
+  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "pending", attemptCount: 3 });
+  response = jsonResponse({ data: { outcome: { ...receipt, recovery_outcome: "replayed", command_status: "completed" } } });
+  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "completed", attemptCount: 3 });
+});
+
+test("News recovery keeps an unresolved request on hold after the recorded worker attempt changes", async () => {
+  let row = { status: "failed", attemptCount: 3 };
+  const sends = [];
+  const recovery = createNewsEventsRecovery({
+    canOperate: () => true,
+    effectFor: () => row,
+    refresh: async () => row.status,
+    send: async (terms) => { sends.push(terms); throw new TypeError("Lost acknowledgment"); },
+  });
+  const reason = "Reviewed the publication attempt for this class.";
+  await recovery.submit(FAILED_EFFECT_ID, reason);
+  row = { status: "failed", attemptCount: 4 };
+  const checked = await recovery.check(FAILED_EFFECT_ID);
+  assert.equal(checked.phase, "unconfirmed");
+  assert.equal(checked.latestStatus, "failed");
+  assert.equal(checked.failureChanged, true);
+  const skipped = await recovery.submit(FAILED_EFFECT_ID, reason, { resend: true });
+  assert.equal(skipped.resendAvailable, false);
+  assert.equal(sends.length, 1);
+});
+
+test("News recovery settlement updates an exact reopened drawer without letting a retired origin refresh or toast", async () => {
+  const held = Promise.withResolvers();
+  const refreshes = [], notices = [], subscribed = [];
+  let current = true;
+  const recovery = createNewsEventsRecovery({
+    canOperate: () => true,
+    effectFor: () => ({ status: "failed", attemptCount: 3 }),
+    refresh: async (target) => refreshes.push(target),
+    send: () => held.promise,
+    notify: (notice) => notices.push(notice),
+  });
+  const pending = recovery.submit(FAILED_EFFECT_ID, "Reviewed the publication attempt for this class.", { originIsCurrent: () => current });
+  current = false;
+  const close = recovery.subscribe(FAILED_EFFECT_ID, ({ phase }) => subscribed.push(phase));
+  held.resolve({ status: "pending", attemptCount: 3 });
+  assert.equal((await pending).phase, "confirmed");
+  assert.deepEqual(subscribed, ["confirmed"]);
+  assert.deepEqual(refreshes, []);
+  assert.deepEqual(notices, []);
+  close();
 });
 
 test("News & Events API recovery posts only reason/requestId and surfaces safe errors", async () => {

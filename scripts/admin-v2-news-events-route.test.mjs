@@ -9,7 +9,14 @@ function ready({ model = newsEventsModel(), status = "ready", onRecover = () => 
   const h = createNewsEventsHarness();
   const route = h.NewsEventsRoute({
     state: { status, data: model },
-    onOpenDetail: (row, trigger) => h.openDetail(row, trigger, { onRecover }),
+    onOpenDetail: (row, trigger) => h.openDetail(row, trigger, {
+      recovery: row.status === "failed" ? {
+        state: () => ({ phase: "idle" }),
+        submit: async (reason) => await onRecover(row.rowKey, reason)
+          ? { phase: "confirmed", reportedStatus: "pending", latestStatus: "pending" }
+          : { phase: "rejected", message: "Review this publication and try again." },
+      } : null,
+    }),
     ...options,
   });
   return { ...h, route, model };
@@ -256,7 +263,11 @@ test("News & Events recovery validates reason before controller action", async (
   assert.equal(field.options.hint, "Tell us why you’re retrying this event (12–1,000 characters).");
   assert.equal(field.control.minLength, 12); assert.equal(field.control.maxLength, 1000); assert.equal(field.control.rows, 5);
   field.value = "too short"; await recovery(h).dispatch("click");
-  assert.match(field.error, /at least 12/); assert.equal(field.focused, 1); assert.deepEqual(calls, []);
+  assert.equal(field.error, "Enter a reason between 12 and 1,000 characters.");
+  field.value = "a".repeat(1_001); await recovery(h).dispatch("click");
+  assert.equal(field.error, "Enter a reason between 12 and 1,000 characters.");
+  field.value = "😀".repeat(6); await recovery(h).dispatch("click");
+  assert.equal(field.focused, 3); assert.deepEqual(calls, []);
 });
 
 for (const succeeded of [false, true]) {

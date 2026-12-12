@@ -1,4 +1,5 @@
 import { normalizeAdminError } from "../../core/error-envelope.js";
+import { RECOVERY_REASON_ERROR, recoveryReason } from "./NewsEventsRecovery.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const EFFECT_ID_PATTERN = /^cec_[0-9a-f]{32}$/i;
@@ -7,6 +8,12 @@ const OPAQUE_GAME_PATTERN = /^[a-z0-9][a-z0-9._~-]{15,127}$/i;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/;
 const BULLETIN_REFERENCE = /^mnb_[0-9a-f]{64}$/u;
 const PUBLICATION_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u;
+const RECOVERY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
+const PRE_WRITE_REJECTIONS = new Map([
+  ["invalid_proxy_path", 400], ["invalid_game_scope", 400],
+  ["csrf_validation_failed", 403], ["staff_permission_denied", 403], ["staff_mfa_required", 403],
+  ["admin_rate_limit_exceeded", 429],
+]);
 
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -30,14 +37,6 @@ function requireRequestId(value) {
   const requestId = String(value || "").trim();
   if (!REQUEST_ID_PATTERN.test(requestId)) throw new TypeError("News publication recovery request identity is invalid.");
   return requestId;
-}
-
-function requireReason(value) {
-  const reason = String(value || "").trim();
-  if (reason.length < 12 || reason.length > 1_000) {
-    throw new TypeError("Recovery reason must be between 12 and 1,000 characters.");
-  }
-  return reason;
 }
 
 function panelValidator(key, payload) {
@@ -65,6 +64,17 @@ function readPublicationData(body, effectId) {
     typeof playerAvailable !== "boolean"
   ) return null;
   return Object.freeze({ state: "recorded", bulletinRef, headline, explanation, postedAt, playerAvailable });
+}
+
+function readRecoveryReceipt(body, effectId) {
+  const outcome = body?.data?.outcome;
+  if (!isRecord(outcome) || outcome.command_id !== effectId || !Number.isSafeInteger(outcome.attempt_count)
+    || outcome.attempt_count < 0 || typeof outcome.recovered_at !== "string" || !RECOVERY_TIME.test(outcome.recovered_at)
+    || !Number.isFinite(Date.parse(outcome.recovered_at))) return null;
+  const status = outcome.command_status;
+  const confirmsRecovery = outcome.recovery_outcome === "recovered" && status === "pending";
+  const confirmsReplay = outcome.recovery_outcome === "replayed" && ["pending", "processing", "completed", "failed"].includes(status);
+  return confirmsRecovery || confirmsReplay ? Object.freeze({ status, attemptCount: outcome.attempt_count }) : null;
 }
 
 function headerRequestId(response) {
@@ -237,10 +247,13 @@ export function createNewsEventsApi({
     const id = requireGameId(gameId);
     const target = requireEffectId(effectId);
     const identity = requireRequestId(requestId);
-    const reviewedReason = requireReason(reason);
+    const reviewedReason = recoveryReason(reason);
+    if (!reviewedReason) throw new TypeError(RECOVERY_REASON_ERROR);
     const path = `/api/admin/games/${id}/world/campaign/effects/${target}/recover`;
     let response;
     let body;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), boundedTimeout);
     try {
       response = await fetchImpl(path, {
         method: "POST",
@@ -252,16 +265,25 @@ export function createNewsEventsApi({
         credentials: "include",
         cache: "no-store",
         redirect: "error",
+        signal: controller.signal,
         body: JSON.stringify({ reason: reviewedReason, requestId: identity }),
       });
       body = await safeJson(response);
       if (!response.ok) throw responseError(response, body);
-      if (!isRecord(body?.data)) throw invalidResponse(response);
-      return Object.freeze({ data: body.data, requestId: headerRequestId(response) });
+      const receipt = readRecoveryReceipt(body, target);
+      if (!receipt) throw invalidResponse(response);
+      return receipt;
     } catch (error) {
-      throw normalizeAdminError(error, {
+      const rawCode = body?.code ?? body?.error?.code;
+      const safe = normalizeAdminError(error, {
+        code: rawCode === "staff_mfa_required" ? "MFA_REQUIRED" : undefined,
+        timedOut: controller.signal.reason?.name === "TimeoutError",
         networkError: error instanceof TypeError && !Number(error?.status),
       });
+      const recoveryRejected = !controller.signal.aborted && Boolean(response) && PRE_WRITE_REJECTIONS.get(rawCode) === response.status;
+      throw Object.freeze({ ...safe, recoveryRejected });
+    } finally {
+      clearTimeout(timer);
     }
   }
 

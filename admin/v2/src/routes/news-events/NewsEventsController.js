@@ -12,6 +12,7 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { openDetail } from "./NewsEventsDetail.js";
+import { createNewsEventsRecovery } from "./NewsEventsRecovery.js";
 import { NewsEventsRoute } from "./NewsEventsRoute.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -249,11 +250,6 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
   return Object.freeze({ model, resourceIds });
 }
 
-function makeRequestId() {
-  const random = String(globalThis.crypto?.randomUUID?.() || "").replace(/[^A-Za-z0-9]/g, "");
-  return `news-recover:${Date.now()}:${random || Math.random().toString(36).slice(2)}`.slice(0, 160);
-}
-
 export function createNewsEventsController({
   api,
   selectedGameId,
@@ -271,7 +267,17 @@ export function createNewsEventsController({
   let resourceIds = new Map();
   let filters = Object.freeze({ query: "", type: "all", status: "all", scope: "all" });
   let openDrawer = null;
+  let drawerGeneration = 0;
   let destroyed = false;
+  let active = true;
+  let activation = 0;
+  const recovery = createNewsEventsRecovery({
+    canOperate: () => active && !destroyed && hasPermission("world.manage"),
+    effectFor,
+    refresh: refreshEffect,
+    send: (terms) => api.recoverNewsPublication({ gameId: selectedGameId, ...terms }),
+    notify,
+  });
 
   function publish() {
     if (!destroyed) onChange(state);
@@ -301,39 +307,32 @@ export function createNewsEventsController({
     return state;
   }
 
-  async function recover(rowKey, reason, reviewedResourceIds = resourceIds) {
-    if (destroyed || !hasPermission("world.manage")) return false;
-    const target = reviewedResourceIds.get(String(rowKey || ""));
-    const row = target && state.data?.news?.find((item) => resourceIds.get(item.rowKey) === target);
-    if (!target || row?.status !== "failed") {
-      notify({ tone: "error", title: "Recovery unavailable", message: "Only failed authoritative news publication effects can be recovered." });
-      return false;
-    }
-    const reviewedReason = String(reason || "").trim();
-    if (reviewedReason.length < 12 || reviewedReason.length > 1_000) {
-      notify({ tone: "error", title: "Recovery reason required", message: "Enter a reason between 12 and 1,000 characters before retrying publication." });
-      return false;
-    }
-    try {
-      await api.recoverNewsPublication({
-        gameId: selectedGameId,
-        effectId: target,
-        reason: reviewedReason,
-        requestId: makeRequestId(),
-      });
-      notify({ tone: "success", title: "Recovery queued", message: "The failed news publication effect was returned to the authoritative campaign worker." });
-      await load();
-      return true;
-    } catch (error) {
-      const safe = safeError(error);
-      notify({ tone: "error", title: "Recovery failed", message: safe.userMessage });
-      return false;
-    }
+  function effectsAreCurrent() {
+    return [ADMIN_DATA_STATES.READY, ADMIN_DATA_STATES.EMPTY].includes(state.status) && state.data?.panels?.effects?.status === "ready";
+  }
+
+  function effectFor(target) {
+    if (!target || !effectsAreCurrent()) return null;
+    return state.data.news.find((item) => resourceIds.get(item.rowKey) === target);
+  }
+
+  async function refreshEffect(target) {
+    const version = requestVersion + 1;
+    await load();
+    if (!active || destroyed || requestVersion !== version || !effectsAreCurrent()) return null;
+    return effectFor(target)?.status ?? "absent";
+  }
+
+  function recover(rowKey, reason, options) {
+    const origin = activation;
+    return recovery.submit(resourceIds.get(rowKey), reason, { ...options, originIsCurrent: () => activation === origin });
   }
 
   function showDetail(row, trigger, reviewedResourceIds) {
     if (destroyed || !hasPermission("world.manage")) return;
     openDrawer?.close("news-scope-retired");
+    const generation = ++drawerGeneration;
+    const originIsCurrent = () => drawerGeneration === generation;
     const target = reviewedResourceIds.get(row.rowKey);
     const readPublication = row.type === "news" && row.publicationStatus === "completed" && target
       ? (signal) => {
@@ -341,12 +340,21 @@ export function createNewsEventsController({
         return api.readNewsPublication({ gameId: selectedGameId, effectId: target, signal });
       }
       : null;
+    const recoveryActions = row.type === "news" && target
+      && (row.publicationStatus === "failed" || recovery.state(target).phase !== "idle") ? {
+      state: () => recovery.state(target),
+      subscribe: (listener) => recovery.subscribe(target, listener),
+      submit: (reason) => recovery.submit(target, reason, { originIsCurrent }),
+      resend: () => recovery.submit(target, undefined, { resend: true, originIsCurrent }),
+      check: () => recovery.check(target),
+    } : null;
     openDrawer = openDetail(row, trigger, {
       readPublication,
-      onRecover: (rowKey, reason) => recover(rowKey, reason, reviewedResourceIds),
+      recovery: recoveryActions,
       onClose(reason) {
+        drawerGeneration += 1;
         openDrawer = null;
-        if (!readPublication || reason === "news-scope-retired" || trigger.isConnected) return;
+        if ((!readPublication && !recoveryActions) || reason === "news-scope-retired" || trigger.isConnected) return;
         const scope = trigger.ownerDocument.querySelector(".admin-news-events");
         const current = state.data?.news?.find((item) => resourceIds.get(item.rowKey) === target);
         const opener = current && scope?.querySelector(`[data-news-events-detail-opener="${current.rowKey}"]`);
@@ -372,6 +380,7 @@ export function createNewsEventsController({
     getState: () => state,
     getFilters: () => filters,
     render() {
+      active = true;
       // A drawer can outlast a refreshed timeline. Its row key belongs to this render.
       const reviewedResourceIds = resourceIds;
       return NewsEventsRoute({
@@ -383,6 +392,8 @@ export function createNewsEventsController({
       });
     },
     deactivate() {
+      active = false;
+      activation += 1;
       requestVersion += 1;
       api.cancelNewsEventsRequest?.();
       openDrawer?.close("news-scope-retired");
