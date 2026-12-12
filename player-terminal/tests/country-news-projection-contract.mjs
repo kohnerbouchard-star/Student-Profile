@@ -22,9 +22,10 @@ const countryRead = (items, data = seed()) => mergeTerminalRead(data, "countries
 const defaultCountry = {
   id: "", profileId: "", name: "Unknown country", capital: "Not available", currencyCode: "",
   mapRegion: "", mapColor: "", tone: "cyan", market: "Unavailable", condition: "No live snapshot",
-  index: 0, growth: null, inflation: null, unemployment: 0, baseRate: 0, currencyTrend: 0,
+  index: null, growth: null, inflation: null, unemployment: null, baseRate: null, currencyTrend: null,
+  exchangeRateIndex: null, politicalStabilityIndex: null, marketRiskIndex: null, effectiveAt: null, snapshotSequence: null,
   stability: null, risk: "Unavailable", resources: [], exports: [], tradePartners: [],
-  policy: "No live economic policy snapshot is available.", isPlayerCountry: false,
+  policy: "No economic policy rates available.", isPlayerCountry: false,
   economy: null, relatedAssetIds: [], eventIds: []
 };
 const defaultMarketNews = {
@@ -205,25 +206,32 @@ test("Countries preserve default fields, title casing and numeric policy formatt
   const economy = {
     difficultyPreset: " very_hARD-mode ", label: " Current condition ", realGdpIndex: "2.5", gdpGrowthRate: "-0.125",
     inflationRate: "0.1", unemploymentRate: "0.04", interestRate: "0.025", exchangeRateIndex: "1.5",
-    politicalStabilityIndex: "1.33", marketRiskIndex: "1.4", taxRate: "0.07", subsidyRate: "0.015"
+    politicalStabilityIndex: "1.33", marketRiskIndex: "1.4", taxRate: "0.07", subsidyRate: "0.015",
+    effectiveAt: "2026-11-19T03:04:05.123456+09:00", sequence: 0
   };
   const item = { id: " profile ", countryCode: " AB ", countryName: " Country ", capitalName: " Capital ", currencyCode: " alt ", map: { region: " North ", color: " ViOlEt " }, economy, isPlayerCountry: "true", internalId: "ignored" };
   assert.deepEqual(countryRead([item]).countries[0], {
     id: "ab", profileId: "profile", name: "Country", capital: "Capital", currencyCode: "alt", mapRegion: "North", mapColor: "ViOlEt", tone: "purple",
     market: "Very HARD Mode", condition: "Current condition", index: 2.5, growth: -12.5, inflation: 10, unemployment: 4, baseRate: 2.5, currencyTrend: 50,
-    stability: 67, risk: "High", resources: [], exports: [], tradePartners: [],
-    policy: "Tax 7.00% · subsidy 1.50% · base rate 2.50%.", isPlayerCountry: false, economy, relatedAssetIds: [], eventIds: []
+    exchangeRateIndex: 1.5, politicalStabilityIndex: 1.33, marketRiskIndex: 1.4,
+    effectiveAt: economy.effectiveAt, snapshotSequence: 0, stability: 67, risk: "High", resources: [], exports: [], tradePartners: [],
+    policy: "Tax 7.00% · Subsidy 1.50% · Base rate 2.50%.", isPlayerCountry: false, economy, relatedAssetIds: [], eventIds: []
   });
   assert.equal(countryRead([{ countryCode: " AB ", countryName: " " }]).countries[0].name, "AB");
   assert.equal(countryRead([{ countryCode: 17, countryName: false }]).countries[0].name, "Unknown country");
-  assert.equal(countryRead([{ economy: { taxRate: "bad", subsidyRate: null, interestRate: Infinity } }]).countries[0].policy, "Tax 0.00% · subsidy 0.00% · base rate 0.00%.");
+  assert.equal(countryRead([{ economy: { taxRate: "bad", subsidyRate: null, interestRate: Infinity } }]).countries[0].policy, "No economic policy rates available.");
+  const measuredZero = countryRead([{ economy: { inflationRate: 0, unemploymentRate: 0, interestRate: 0, marketRiskIndex: 0, politicalStabilityIndex: 0 } }]).countries[0];
+  assert.deepEqual([measuredZero.inflation, measuredZero.unemployment, measuredZero.baseRate, measuredZero.marketRiskIndex, measuredZero.politicalStabilityIndex], [0, 0, 0, 0, 0]);
+  assert.equal(measuredZero.index, null);
+  assert.equal(measuredZero.exchangeRateIndex, null);
+  assert.equal(measuredZero.policy, "Base rate 0.00%.");
 });
 
 test("Country colors, risk and stability preserve exact thresholds and coercion", () => {
   for (const [color, tone] of [[" RED ", "red"], ["orange", "amber"], ["Gold", "amber"], ["yellow", "amber"], ["amber", "amber"], ["purple", "purple"], ["violet", "purple"], ["GREEN", "green"], ["blue", "cyan"], [7, "cyan"]]) {
     assert.equal(countryRead([{ map: { color } }]).countries[0].tone, tone);
   }
-  for (const [marketRiskIndex, risk] of [[1.4, "High"], [1.399, "Moderate"], [0.9, "Moderate"], [0.899, "Low"], [undefined, "Moderate"], ["bad", "Moderate"], [null, "Low"], [false, "Low"]]) {
+  for (const [marketRiskIndex, risk] of [[1.4, "High"], [1.399, "Moderate"], [0.9, "Moderate"], [0.899, "Low"], [0, "Low"], [undefined, "Unavailable"], ["bad", "Unavailable"], [null, "Unavailable"], [false, "Unavailable"]]) {
     assert.equal(countryRead([{ economy: { marketRiskIndex } }]).countries[0].risk, risk);
   }
   for (const [politicalStabilityIndex, stability] of [[3, 100], [-1, 0], [1.01, 51], [undefined, null], ["bad", null], [null, null], ["", null]]) {
@@ -231,16 +239,16 @@ test("Country colors, risk and stability preserve exact thresholds and coercion"
   }
 });
 
-test("Country economy accepts arrays by reference, while news tick excludes arrays", () => {
-  for (const economy of [[], {}, new Date("2026-01-01T00:00:00Z")]) {
+test("Country economy and news ticks accept object records and exclude arrays", () => {
+  for (const economy of [{}, new Date("2026-01-01T00:00:00Z")]) {
     const country = countryRead([{ economy }]).countries[0];
     assert.strictEqual(country.economy, economy);
     assert.equal(country.market, "Current");
     assert.equal(country.condition, "Current snapshot");
-    assert.equal(country.risk, "Moderate");
-    assert.equal(country.policy, "Tax 0.00% · subsidy 0.00% · base rate 0.00%.");
+    assert.equal(country.risk, "Unavailable");
+    assert.equal(country.policy, "No economic policy rates available.");
   }
-  for (const economy of [undefined, null, 0, false, "snapshot"]) assert.equal(countryRead([{ economy }]).countries[0].economy, null);
+  for (const economy of [[], undefined, null, 0, false, "snapshot"]) assert.equal(countryRead([{ economy }]).countries[0].economy, null);
   for (const tick of [{ index: 1 }, new Date("2026-01-01T00:00:00Z")]) assert.strictEqual(worldRead([{ tick }]).news.items[0].tick, tick);
   for (const tick of [[], null, undefined, false, 9, "tick"]) {
     const item = worldRead([{ tick }]).news.items[0];
@@ -389,7 +397,7 @@ test("malformed rows and unsupported coercions preserve exact existing TypeError
   typeError(() => countryRead([{}], data), "Cannot read properties of null (reading 'countryIds')");
   typeError(() => mergeTerminalRead({}, "news", {}), "Cannot read properties of undefined (reading 'assets')");
   typeError(() => mergeTerminalRead({}, "countries", {}), "Cannot read properties of undefined (reading 'assets')");
-  typeError(() => countryRead([{ economy: { realGdpIndex: Symbol("number") } }]), "Cannot convert a Symbol value to a number");
+  assert.equal(countryRead([{ economy: { realGdpIndex: Symbol("number") } }]).countries[0].index, null);
   typeError(() => worldRead([{ impact: { magnitude: Symbol("number") } }]), "Cannot convert a Symbol value to a number");
   typeError(() => worldRead([{ createdAt: Symbol("date") }]), "Cannot convert a Symbol value to a string");
   typeError(() => marketBootstrap([{ createdAt: Symbol("date") }]), "Cannot convert a Symbol value to a string");

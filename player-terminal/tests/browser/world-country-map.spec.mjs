@@ -105,7 +105,8 @@ test("World offers only readable countries and supports the map when travel is u
   else await page.mouse.click(center.x, center.y);
   const inspector = page.getByRole("dialog", { name: "Eldoran" });
   await expect(inspector.getByText("Eldor City")).toBeVisible();
-  await expect(inspector.getByText("104.4 INDEX")).toBeVisible();
+  await expect(inspector.getByText("Real GDP index", { exact: true })).toBeVisible();
+  await expect(inspector.getByText("104.4000", { exact: true })).toBeVisible();
   await inspector.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(inspector).toHaveCount(0);
   await expect(opener).toBeFocused();

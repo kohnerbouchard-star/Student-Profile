@@ -1,12 +1,12 @@
 import { isRouteEnabled } from "../../api/capabilities.js";
+import { publicCountryReference } from "../../api/country-news-read-model.js";
 
-const COUNTRY = /^[A-Za-z][A-Za-z0-9_]{2,31}$/u;
 const TICKER = /^[A-Za-z0-9][A-Za-z0-9.-]{0,15}$/u;
 
 export function publicRelatedNewsKey(kind, value) {
   const key = typeof value === "string" ? value.trim() : "";
-  const pattern = kind === "country" ? COUNTRY : kind === "ticker" ? TICKER : null;
-  return pattern?.test(key) ? key.toUpperCase() : "";
+  if (kind === "country") return publicCountryReference(key);
+  return kind === "ticker" && TICKER.test(key) ? key.toUpperCase() : "";
 }
 
 export function canReadNewsEntity(data, kind) {

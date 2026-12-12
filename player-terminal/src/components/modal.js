@@ -282,6 +282,35 @@ function inspectorNumber(value, digits, unit) {
   return Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : "Unavailable";
 }
 
+function renderWorldMacroSnapshot(macro) {
+  const snapshot = macro.snapshot;
+  const reported = [
+    ["GDP growth", snapshot?.growth, 2, "%"], ["Inflation", snapshot?.inflation, 2, "%"],
+    ["Unemployment", snapshot?.unemployment, 2, "%"], ["Interest rate", snapshot?.baseRate, 2, "%"],
+    ["Exchange rate index", snapshot?.exchangeRateIndex, 4, ""],
+    ["Political stability index", snapshot?.politicalStabilityIndex, 4, ""],
+    ["Market risk index", snapshot?.marketRiskIndex, 4, ""],
+  ];
+  if (Number.isFinite(snapshot?.index)) reported.push(["Real GDP index", snapshot.index, 4, ""]);
+  const hasReadings = reported.some(([, value]) => Number.isFinite(value));
+  const message = {
+    checking: "Checking economy details…",
+    retained: "Economy refresh couldn’t be confirmed. Showing the last recorded snapshot.",
+    unavailable: "Economy details aren’t available here.",
+  }[macro.status] || (hasReadings ? "" : "Current economy details are unavailable.");
+  const time = hasReadings ? inspectorTime(snapshot.effectiveAt, {
+    prefix: "Economy snapshot from ", unavailable: "Economy snapshot time unavailable.",
+  }) : "";
+  return `<section class="player-terminal-world-macro" aria-labelledby="worldCountryMacroTitle">
+    <h4 id="worldCountryMacroTitle">Economy snapshot</h4>
+    ${message ? `<p role="status">${escapeHtml(message)}</p>` : ""}
+    ${time ? `<p>${time}</p>` : ""}
+    ${macro.canRefresh ? `<button class="player-terminal-secondary-button" type="button" data-player-local-action="refresh-world-country"${macro.status === "checking" ? ' aria-disabled="true"' : ""}>Refresh economy</button>` : ""}
+    ${hasReadings ? `<div class="player-terminal-country-indicators">${reported.map(([label, value, digits, unit]) =>
+      `<span><small>${label}</small><strong>${escapeHtml(inspectorNumber(value, digits, unit))}</strong></span>`).join("")}</div>` : ""}
+  </section>`;
+}
+
 export function renderModal(modal, config = {}) {
   if (!modal) return "";
 
@@ -312,16 +341,17 @@ export function renderModal(modal, config = {}) {
     const relatedContracts = modal.relatedContracts || [];
     const relatedContext = modal.contextual === true;
     const relatedUnavailable = modal.relatedAvailability;
+    const worldMacro = modal.worldMacro;
     const missingWorldSnapshot = Boolean(relatedUnavailable) && country.economy === null;
-    const countrySummary = relatedContext
+    const countrySummary = worldMacro ? "" : relatedContext
       ? inspectorTime(country.effectiveAt, { prefix: "Economy snapshot from ", unavailable: "Economy snapshot time unavailable." })
       : missingWorldSnapshot ? "Current economy details are unavailable." : `${escapeHtml(country.market)} economy · ${escapeHtml(country.condition)} · ${escapeHtml(country.risk)} risk`;
     return `<div class="player-terminal-modal-backdrop${relatedContext ? " player-terminal-news-inspector-backdrop" : ""}" data-player-modal-backdrop>
-      <section class="player-terminal-modal player-terminal-country-modal${relatedContext ? " player-terminal-news-inspector" : ""}" role="dialog" aria-modal="true" aria-labelledby="countryModalTitle">
+      <section class="player-terminal-modal player-terminal-country-modal${relatedContext ? " player-terminal-news-inspector" : ""}${worldMacro ? " player-terminal-world-country-inspector" : ""}" role="dialog" aria-modal="true" aria-labelledby="countryModalTitle">
         <header class="player-terminal-modal-head"><div><small>WORLD INTELLIGENCE</small><h3 id="countryModalTitle">${escapeHtml(country.name)}</h3></div><button class="player-terminal-icon-button" type="button" data-player-local-action="close-modal" aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body">
-          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4><p>${countrySummary}</p></div>${!missingWorldSnapshot && Number.isFinite(country.index) ? renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone) : ""}</div>
-          ${missingWorldSnapshot ? "" : `<div class="player-terminal-country-indicators">
+          <div class="player-terminal-country-hero"><span class="is-${escapeHtml(country.tone)}">${icon("globe")}</span><div><small>CAPITAL</small><h4>${escapeHtml(country.capital)}</h4>${countrySummary ? `<p>${countrySummary}</p>` : ""}</div>${!worldMacro && !missingWorldSnapshot && Number.isFinite(country.index) ? renderStatusPill(`${country.index.toFixed(1)} INDEX`, country.tone) : ""}</div>
+          ${worldMacro ? renderWorldMacroSnapshot(worldMacro) : missingWorldSnapshot ? "" : `<div class="player-terminal-country-indicators">
             <span><small>GROWTH</small><strong class="${Number.isFinite(country.growth) ? (country.growth >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.growth) ? formatPercent(country.growth) : "Unavailable")}</strong></span>
             <span><small>INFLATION</small><strong>${escapeHtml(Number.isFinite(country.inflation) ? `${country.inflation.toFixed(1)}%` : "Unavailable")}</strong></span>
             <span><small>UNEMPLOYMENT</small><strong>${escapeHtml(inspectorNumber(country.unemployment, 1, "%"))}</strong></span>
@@ -331,7 +361,7 @@ export function renderModal(modal, config = {}) {
               : `<span><small>CURRENCY</small><strong class="${Number.isFinite(country.currencyTrend) ? (country.currencyTrend >= 0 ? "is-good" : "is-bad") : ""}">${escapeHtml(Number.isFinite(country.currencyTrend) ? formatPercent(country.currencyTrend) : "Unavailable")}</strong></span>`}
             <span><small>STABILITY</small><strong>${escapeHtml(Number.isFinite(country.stability) ? `${country.stability}/100` : "Unavailable")}</strong></span>
           </div>`}
-          ${relatedContext || missingWorldSnapshot ? "" : `<div class="player-terminal-country-intel-grid">
+          ${relatedContext || worldMacro || missingWorldSnapshot ? "" : `<div class="player-terminal-country-intel-grid">
             <section><small>POLICY SIGNAL</small><p>${escapeHtml(country.policy)}</p></section>
             <section><small>KEY RESOURCES</small><div>${country.resources.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>
             <section><small>MAJOR EXPORTS</small><div>${country.exports.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div></section>

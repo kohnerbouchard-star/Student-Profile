@@ -2,6 +2,7 @@ import { createManualContractSubmission } from "./features/contracts/manual-cont
 import { createInventoryInspectionView } from "./features/inventory/inventory-inspection.js";
 import { createInventoryRelationships } from "./features/inventory/inventory-relationships.js";
 import { createNewsWorkspace } from "./features/news/news-workspace.js";
+import { createWorldCountryInspection } from "./features/world/world-country-inspection.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { captureMessageView } from "./features/messages/message-view-state.js";
 import { PlayerApi } from "./api/player-api.js";
@@ -87,9 +88,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame, selectorForElement });
   const inventoryRelated = createInventoryRelationships({ mount, store, api, lifecycle, inventoryInspection, render: () => render() });
   const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement, openModal });
+  const worldCountryInspection = createWorldCountryInspection({ store, api, lifecycle });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated
+    restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated, worldCountryInspection
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
@@ -134,6 +136,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         modal?.setAttribute("tabindex", "-1");
         if (state.modal.type === "inventoryInspection") {
           if (!modal?.contains(document.activeElement)) modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+        } else if (state.modal.worldMacro) {
+          if (store.getState().modal?.worldMacro?.ticket === state.modal.worldMacro.ticket && !modal?.contains(document.activeElement)) {
+            modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+          }
         } else focusCurrent(modal);
         return;
       }
@@ -164,6 +170,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const newsView = news.view(state);
     const manualContractView = manualSubmission.view(state);
     const inventoryModal = inventoryRelated.modal(state);
+    const modal = worldCountryInspection.view(inventoryModal, state);
+    const previousCountry = modal?.worldMacro && mount.querySelector(".player-terminal-world-country-inspector");
+    const countryFocus = previousCountry && previousCountry.contains(document.activeElement) ? selectorForElement(document.activeElement) : "";
+    const countryScroll = previousCountry?.querySelector?.(".player-terminal-modal-body")?.scrollTop;
     const inventoryRoute = inventoryRelated.routeContext(state);
     const restoreInventoryView = inventoryInspection.beforeRender(state);
     news.beforeRender(state);
@@ -211,7 +221,11 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     const restoreMessageView = state.route === "messages" ? captureMessageView(mount) : null;
-    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(inventoryModal, config)}`;
+    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(modal, config)}`;
+    const countryDialog = modal?.worldMacro && mount.querySelector(".player-terminal-world-country-inspector");
+    const countryBody = countryScroll && countryDialog?.querySelector(".player-terminal-modal-body");
+    if (countryBody) countryBody.scrollTop = countryScroll;
+    if (countryFocus) countryDialog?.querySelector(countryFocus)?.focus({ preventScroll: true });
     if (openWorkforce) {
       const replacement = mount.querySelector("[data-player-workforce-disclosure]");
       if (replacement) {
@@ -446,6 +460,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     destroy() {
       friendControls.destroy();
       news.destroy();
+      worldCountryInspection.destroy();
       inventoryRelated.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);

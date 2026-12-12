@@ -97,6 +97,47 @@
   overflow-wrap: anywhere;
 }
 
+.player-terminal-modal.player-terminal-world-country-inspector {
+  background: var(--player-color-canvas);
+}
+
+.player-terminal-world-country-inspector :is(h3, h4, p, small, strong) {
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-world-macro {
+  display: grid;
+  gap: var(--player-space-2);
+  min-width: 0;
+}
+
+.player-terminal-world-macro :is(h4, p) {
+  margin: 0;
+}
+
+.player-terminal-world-macro > button {
+  justify-self: start;
+  min-height: var(--player-control-md);
+}
+
+.player-terminal-world-country-inspector .player-terminal-world-macro .player-terminal-country-indicators {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 40rem) {
+  .player-terminal-world-country-inspector .player-terminal-world-macro .player-terminal-country-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .player-terminal-world-macro .player-terminal-country-indicators > span {
+    padding: var(--player-space-2);
+  }
+
+  .player-terminal-world-macro .player-terminal-country-indicators strong {
+    font-size: var(--player-text-meta);
+  }
+}
+
 .player-world-route-card dl {
   display: grid;
   gap: .5rem;

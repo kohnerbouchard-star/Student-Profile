@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 export async function openConnectedDepartureFixture(page, baseURL, {
-  receiptScope = null, quoteClose = false, countries = null, travelUnavailable = false, residencyRequest = false,
+  receiptScope = null, quoteClose = false, countries = null, travelUnavailable = false, residencyRequest = false, countryDetail = false,
 } = {}) {
   const player = { playerIdentifier: "WORLD-PLAYER", displayName: "Travel fixture", currencyCode: "ELD", status: "active" };
   const gameSession = { name: "Travel test class", status: "active" };
@@ -32,11 +32,13 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     ? { status: 503, json: { error: { code: "world_unavailable" } } }
     : { json: { ok: true, context: runtime } },
     missing: runtime, mismatch: active(`trq_${"3".repeat(32)}`), matched: active(quoteId), quoteId,
-    quoteExpiry: quote.expiresAt, originName, destinationName, arrivalAt, receiptScope, receiptReads: [],
+    quoteExpiry: quote.expiresAt, originName, destinationName, arrivalAt, receiptScope, receiptReads: [], countryDetailReads: [],
+    countryDetailResponse: () => ({ status: 404, json: { error: { code: "player_world_country_not_found" } } }),
     receiptResponse: { json: { receipt: null } }, closeResponse: () => ({ json: { ok: true, quoteId, outcome: "unresolved", journey: null } }),
     executionResponse: { status: 503, json: { error: { code: "world_travel_departure_unconfirmed", retryable: true } } } };
   const paths = { dashboard: "/players/me/game/dashboard", countries: "/players/me/world/countries",
     bootstrap: "/players/me", worldRuntime: "/players/me/world-runtime", travelQuote: "/players/me/travel/quotes", travelExecute: "/players/me/travel",
+    ...(countryDetail ? { country: "/players/me/world/countries/:countryId" } : {}),
     ...(receiptScope ? { travelReceipt: "/players/me/travel/receipts/:quoteId", travelComplete: "/players/me/travel/:journeyId/complete" } : {}),
     ...(residencyRequest ? { residencyRequest: "/players/me/residency" } : {}),
     ...(quoteClose ? { travelQuoteClose: "/players/me/travel/quotes/:quoteId/close-expired" } : {}), };
@@ -62,6 +64,12 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     });
     if (path === paths.dashboard) return respond({ gameSession, me: player, public: {} });
     if (path === paths.countries) return respond({ ok: true, items: countries ?? [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
+    if (countryDetail && path.startsWith(paths.countries + "/")) {
+      expect(request.method()).toBe("GET");
+      expect(new URL(request.url()).search).toBe("");
+      state.countryDetailReads.push(path);
+      return route.fulfill(await state.countryDetailResponse()).catch(() => {});
+    }
     if (path === paths.worldRuntime && request.method() === "GET") {
       state.reads++;
       return route.fulfill(await state.result()).catch(() => {});

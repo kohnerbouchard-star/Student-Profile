@@ -13,7 +13,7 @@ function storeBoolean(key, value) {
 // Focus state and listener lifetime remain owned by the terminal shell.
 export function createPlayerTerminalActions({
   store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated
+  restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated, worldCountryInspection
 }) {
   const { loadData, loadRouteData, executeEndpoint } = lifecycle;
 
@@ -41,6 +41,9 @@ export function createPlayerTerminalActions({
       case "close-modal":
         restoreFocus();
         store.setState({ modal: null });
+        break;
+      case "refresh-world-country":
+        await worldCountryInspection?.refresh(target);
         break;
       case "copy-game-code": {
         const code = target.closest("[data-game-code]")?.dataset.gameCode || state.data.session.gameCode;
@@ -176,7 +179,9 @@ export function createPlayerTerminalActions({
         .filter((item) => country.eventIds?.includes(item.id));
       const relatedContracts = relatedAvailability?.contracts === false ? [] : (data.contracts?.items || [])
         .filter((item) => item.location === country.name || item.location === "All Nations").slice(0, 3);
-      const worldOptions = fromWorld ? { relatedAvailability, canOpenNews: isRouteEnabled(data.capabilities, "news") } : {};
+      const worldOptions = fromWorld ? {
+        relatedAvailability, canOpenNews: isRouteEnabled(data.capabilities, "news"), worldMacro: worldCountryInspection?.begin(country)
+      } : {};
       return openModal({ type: "country", country, relatedAssets, relatedNews, relatedContracts, ...worldOptions }, countryButton);
     }
 

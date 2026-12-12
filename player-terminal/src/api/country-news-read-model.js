@@ -100,17 +100,40 @@ function countryTone(color) {
 }
 
 function countryRisk(marketRiskIndex) {
-  const value = number(marketRiskIndex, 1);
+  const value = optionalNumber(marketRiskIndex);
+  if (value === null) return "Unavailable";
   if (value >= 1.4) return "High";
   if (value >= 0.9) return "Moderate";
   return "Low";
 }
 
 function countryPolicy(economy) {
-  if (!economy || typeof economy !== "object") {
-    return "No live economic policy snapshot is available.";
-  }
-  return `Tax ${(number(economy.taxRate) * 100).toFixed(2)}% · subsidy ${(number(economy.subsidyRate) * 100).toFixed(2)}% · base rate ${(number(economy.interestRate) * 100).toFixed(2)}%.`;
+  const rates = [["Tax", economy?.taxRate], ["Subsidy", economy?.subsidyRate], ["Base rate", economy?.interestRate]];
+  const reported = rates.flatMap(([label, raw]) => {
+    const value = ratePercent(raw);
+    return value === null ? [] : [`${label} ${value.toFixed(2)}%`];
+  });
+  return reported.length ? `${reported.join(" · ")}.` : "No economic policy rates available.";
+}
+
+function ratePercent(raw) {
+  const value = optionalNumber(raw);
+  return value === null ? null : value * 100;
+}
+
+const COUNTRY_REFERENCE = /^[A-Za-z][A-Za-z0-9_]{2,31}$/u;
+
+export function publicCountryReference(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  return COUNTRY_REFERENCE.test(value) ? value.toUpperCase() : "";
+}
+
+export function readScopedCountryDetail(response, key, data) {
+  const row = response?.country;
+  if (!key || response?.ok !== true || response.availability !== "available" || row?.id !== key
+    || row.countryCode !== key || row.availability !== "available"
+    || typeof row.countryName !== "string" || !row.countryName.trim()) return null;
+  return normalizeCountriesRead({ items: [row] }, data)[0] ?? null;
 }
 
 export function linkCountryRelations(countries, marketAssets, newsItems) {
@@ -127,13 +150,12 @@ export function linkCountryRelations(countries, marketAssets, newsItems) {
 
 export function normalizeCountriesRead(response, data) {
   const countries = list(object(response).items).map((item) => {
-    const economy = item.economy && typeof item.economy === "object"
+    const economy = item.economy && typeof item.economy === "object" && !Array.isArray(item.economy)
       ? item.economy
       : null;
     const id = text(item.countryCode).toLowerCase();
     const stabilityIndex = optionalNumber(economy?.politicalStabilityIndex);
-    const growth = optionalNumber(economy?.gdpGrowthRate);
-    const inflation = optionalNumber(economy?.inflationRate);
+    const exchangeRateIndex = optionalNumber(economy?.exchangeRateIndex);
     return {
       id,
       profileId: text(item.id),
@@ -145,12 +167,17 @@ export function normalizeCountriesRead(response, data) {
       tone: countryTone(object(item.map).color),
       market: economy ? titleCase(economy.difficultyPreset, "Current") : "Unavailable",
       condition: economy ? text(economy.label, "Current snapshot") : "No live snapshot",
-      index: number(economy?.realGdpIndex),
-      growth: growth === null ? null : growth * 100,
-      inflation: inflation === null ? null : inflation * 100,
-      unemployment: number(economy?.unemploymentRate) * 100,
-      baseRate: number(economy?.interestRate) * 100,
-      currencyTrend: (number(economy?.exchangeRateIndex, 1) - 1) * 100,
+      index: optionalNumber(economy?.realGdpIndex),
+      growth: ratePercent(economy?.gdpGrowthRate),
+      inflation: ratePercent(economy?.inflationRate),
+      unemployment: ratePercent(economy?.unemploymentRate),
+      baseRate: ratePercent(economy?.interestRate),
+      exchangeRateIndex,
+      politicalStabilityIndex: stabilityIndex,
+      marketRiskIndex: optionalNumber(economy?.marketRiskIndex),
+      effectiveAt: Number.isFinite(parsePlayerInstant(economy?.effectiveAt)) ? economy.effectiveAt : null,
+      snapshotSequence: Number.isSafeInteger(economy?.sequence) && economy.sequence >= 0 ? economy.sequence : null,
+      currencyTrend: exchangeRateIndex === null ? null : (exchangeRateIndex - 1) * 100,
       stability: stabilityIndex === null ? null : Math.round(Math.max(0, Math.min(100, stabilityIndex * 50))),
       risk: economy ? countryRisk(economy.marketRiskIndex) : "Unavailable",
       resources: [],

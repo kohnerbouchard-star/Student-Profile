@@ -321,7 +321,7 @@ to{background-position:0 0,56px 56px,56px 56px}
 .player-terminal-leaderboard-metrics{grid-template-columns:1fr}
 }
 .player-terminal-modal::before,.player-terminal-modal::after{display:none !important;content:none !important;background:transparent !important;border:0 !important}
-.player-terminal-modal:where(:not(.player-terminal-news-inspector)),.player-terminal-modal.is-amber{border:0 !important;box-shadow:none !important;background:transparent !important}
+.player-terminal-modal:where(:not(.player-terminal-news-inspector,.player-terminal-world-country-inspector)),.player-terminal-modal.is-amber{border:0 !important;box-shadow:none !important;background:transparent !important}
 .player-terminal-scanner-video-container,.player-terminal-scanner-video-container::before{border:0 !important;outline:0 !important}
 .player-terminal-scanner-video-container::before{display:none !important;content:none !important}
 .player-terminal-scanner-video-container[data-scan-mode="manual"][data-player-terminal-manual-panel]{display:grid !important}

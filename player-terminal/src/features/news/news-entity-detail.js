@@ -1,5 +1,5 @@
 import { isRouteEnabled } from "../../api/capabilities.js";
-import { normalizeCountriesRead } from "../../api/country-news-read-model.js";
+import { readScopedCountryDetail } from "../../api/country-news-read-model.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { marketValueLabel, reportedMarketDecimals } from "../market/market-values.js";
 import { normalizeMarketObservations } from "../market/price-history.js";
@@ -11,12 +11,9 @@ function percent(value, scale = 100) {
 }
 
 export function readNewsCountryDetail(response, key, data, article) {
-  const row = response?.country;
-  if (response?.ok !== true || response.availability !== "available" || row?.id !== key
-    || row.countryCode !== key || row.availability !== "available"
-    || typeof row.countryName !== "string" || !row.countryName.trim()) return null;
-  const [profile] = normalizeCountriesRead({ items: [row] }, data);
-  const economy = row.economy;
+  const profile = readScopedCountryDetail(response, key, data);
+  if (!profile) return null;
+  const economy = profile.economy;
   const country = {
     ...profile,
     index: Number.isFinite(economy?.realGdpIndex) ? economy.realGdpIndex : null,
@@ -25,7 +22,6 @@ export function readNewsCountryDetail(response, key, data, article) {
     unemployment: percent(economy?.unemploymentRate),
     baseRate: percent(economy?.interestRate),
     exchangeRateIndex: Number.isFinite(economy?.exchangeRateIndex) ? economy.exchangeRateIndex : null,
-    effectiveAt: economy?.effectiveAt,
   };
   return {
     type: "country", country, contextual: true,
