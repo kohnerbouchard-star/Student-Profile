@@ -2,6 +2,7 @@ import { SupabasePlayerStoryDeliveryRepository } from "./supabasePlayerStoryDeli
 
 export const GAME = "00000000-0000-4000-8000-000000000001";
 export const PLAYER = "00000000-0000-4000-8000-000000000021";
+export const SESSION = "00000000-0000-4000-8000-000000000031";
 export const DELIVERY_UUID = "00000000-0000-4000-8000-000000000101";
 export const NOTIFICATION_UUID = "00000000-0000-4000-8000-000000000201";
 export const DELIVERY = "ndl_00000000000000000000000000000001";
@@ -70,6 +71,10 @@ export function harness(responses: readonly Response[]) {
     return Promise.resolve(next);
   }
   const client = {
+    rpc(name: string, args: unknown) {
+      trace.push(["rpc", name, args]);
+      return response();
+    },
     from(table: string) {
       trace.push(["from", table]);
       const builder = {
@@ -123,7 +128,7 @@ export function harness(responses: readonly Response[]) {
   };
 }
 
-export const listInput = { gameId: GAME, playerUuid: PLAYER, limit: 10 };
+export const listInput = { gameId: GAME, playerUuid: PLAYER, playerSessionId: SESSION, limit: 10 };
 export const stateInput = {
   gameId: GAME,
   playerUuid: PLAYER,

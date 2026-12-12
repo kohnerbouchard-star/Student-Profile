@@ -89,6 +89,13 @@ export const SOCIAL_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDescr
     routeCapabilities: ["chronicle"],
   },
   {
+    key: "storyDeliveryStatus",
+    operations: [{
+      method: "GET",
+      pathTemplate: "/players/me/story-deliveries/:deliveryId/state",
+    }],
+  },
+  {
     key: "storyDeliveryState",
     operations: [{
       method: "POST",

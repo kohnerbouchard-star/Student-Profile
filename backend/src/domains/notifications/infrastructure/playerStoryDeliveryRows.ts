@@ -36,6 +36,15 @@ export interface QueryBuilder {
 
 export interface PlayerStoryDeliveryClient {
   from(tableName: "notifications" | "notification_deliveries"): QueryBuilder;
+  rpc(
+    fn: "read_pending_story_deliveries_v1",
+    args: {
+      readonly p_game_session_id: string;
+      readonly p_player_id: string;
+      readonly p_player_session_id: string;
+      readonly p_limit: number;
+    },
+  ): PromiseLike<QueryResponse<readonly Record<string, unknown>[]>>;
 }
 
 export const DELIVERY_SELECT = [
@@ -67,5 +76,3 @@ export const MODAL_DISPLAY_MODES = [
   "modal_immediate",
   "modal_on_next_login",
 ] as const;
-
-export const MAX_NOTIFICATION_CANDIDATES = 50;

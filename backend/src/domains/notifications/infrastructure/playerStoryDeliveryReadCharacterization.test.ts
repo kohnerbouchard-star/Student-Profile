@@ -1,83 +1,65 @@
 import {
   DELIVERY,
   delivery,
-  DELIVERY_SELECT,
   equal,
   errorCode,
   fail,
   GAME,
   harness,
-  LATER,
   listInput,
   notification,
-  NOTIFICATION_SELECT,
-  NOTIFICATION_UUID,
   NOW,
   ok,
   PLAYER,
+  SESSION,
 } from "./playerStoryDeliveryCharacterizationSupport.ts";
 
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
 };
 
-Deno.test("story rows retain exact scoped read admission and selects", async () => {
-  const h = harness([ok([notification()]), ok([delivery()])]);
+function batch(owed = delivery(), notice = notification()) {
+  return ok([{ delivery: owed, notification: notice }]);
+}
+
+Deno.test("story batch reads one RPC with exact class, player, stored session and limit", async () => {
+  const h = harness([batch()]);
   await h.repo.listPendingDeliveries(listInput);
-  equal(h.trace, [
-    ["from", "notifications"],
-    ["select", NOTIFICATION_SELECT],
-    ["eq", "game_session_id", GAME],
-    ["eq", "notification_type", "story_cutscene"],
-    ["in", "display_mode", ["modal_immediate", "modal_on_next_login"]],
-    ["order", "published_at", { ascending: false }],
-    ["limit", 50],
-    ["await"],
-    ["from", "notification_deliveries"],
-    ["select", DELIVERY_SELECT],
-    ["eq", "game_session_id", GAME],
-    ["eq", "player_id", PLAYER],
-    ["in", "notification_id", [NOTIFICATION_UUID]],
-    ["is", "dismissed_at", null],
-    ["order", "delivered_at", { ascending: false }],
-    ["limit", 50],
-    ["await"],
-  ]);
+  equal(h.trace, [["rpc", "read_pending_story_deliveries_v1", {
+    p_game_session_id: GAME,
+    p_player_id: PLAYER,
+    p_player_session_id: SESSION,
+    p_limit: 10,
+  }]]);
 });
 
 for (const data of [null, []]) {
-  Deno.test(`story rows empty notifications ${JSON.stringify(data)} stop the dependent read`, async () => {
+  Deno.test(`story batch empty result ${JSON.stringify(data)} completes without other reads`, async () => {
     const h = harness([ok(data)]);
     equal(await h.repo.listPendingDeliveries(listInput), []);
     equal(h.consumed(), 1);
   });
 }
-Deno.test("story rows null deliveries produce an empty result", async () => {
-  const h = harness([ok([notification()]), ok(null)]);
-  equal(await h.repo.listPendingDeliveries(listInput), []);
-});
 
 for (
   const [message, code, expected] of [
     ["missing", "42P01", "schema_not_applied"],
     ["missing", "42703", "schema_not_applied"],
+    ["missing function", "PGRST202", "schema_not_applied"],
     ["Relation DOES NOT EXIST", undefined, "schema_not_applied"],
     ["SCHEMA CACHE outdated", undefined, "schema_not_applied"],
     ["timeout", "57014", "read_failed"],
   ] as const
 ) {
-  for (const stage of ["notifications", "deliveries"]) {
-    Deno.test(`story rows ${stage} error ${message}/${code} retains precedence`, async () => {
-      const responses = stage === "notifications" ? [] : [ok([notification()])];
-      const h = harness([...responses, fail(message, code)]);
-      const error = await errorCode(
-        () => h.repo.listPendingDeliveries(listInput),
-        `player_story_delivery_${expected}`,
-      );
-      equal(error.message, "Story deliveries could not be loaded.");
-      equal(h.consumed(), responses.length + 1);
-    });
-  }
+  Deno.test(`story batch error ${message}/${code} is private and stops recovery`, async () => {
+    const h = harness([fail(message, code)]);
+    const error = await errorCode(
+      () => h.repo.listPendingDeliveries(listInput),
+      `player_story_delivery_${expected}`,
+    );
+    equal(error.message, "Story deliveries could not be loaded.");
+    equal(h.consumed(), 1);
+  });
 }
 
 for (
@@ -86,8 +68,8 @@ for (
     null,
   ], ["id", "bad"]] as const
 ) {
-  Deno.test(`story rows invalid notification ${field}/${value} fails before delivery read`, async () => {
-    const h = harness([ok([notification({ [field]: value })])]);
+  Deno.test(`story rows invalid notification ${field}/${value} fails closed`, async () => {
+    const h = harness([batch(delivery(), notification({ [field]: value }))]);
     await errorCode(
       () => h.repo.listPendingDeliveries(listInput),
       "player_story_delivery_read_failed",
@@ -110,10 +92,7 @@ for (
   ] as const
 ) {
   Deno.test(`story rows invalid delivery ${field} fails closed`, async () => {
-    const h = harness([
-      ok([notification()]),
-      ok([delivery({ [field]: value })]),
-    ]);
+    const h = harness([batch(delivery({ [field]: value }))]);
     await errorCode(
       () => h.repo.listPendingDeliveries(listInput),
       "player_story_delivery_read_failed",
@@ -132,10 +111,7 @@ for (
   ] as const
 ) {
   Deno.test(`story rows invalid projection ${field} fails closed`, async () => {
-    const h = harness([
-      ok([notification({ [field]: value })]),
-      ok([delivery()]),
-    ]);
+    const h = harness([batch(delivery(), notification({ [field]: value }))]);
     await errorCode(
       () => h.repo.listPendingDeliveries(listInput),
       "player_story_delivery_read_failed",
@@ -145,7 +121,7 @@ for (
 
 for (const payload of [null, [], false, "payload"]) {
   Deno.test(`story rows invalid payload container ${JSON.stringify(payload)}`, async () => {
-    const h = harness([ok([notification({ payload })]), ok([delivery()])]);
+    const h = harness([batch(delivery(), notification({ payload }))]);
     await errorCode(
       () => h.repo.listPendingDeliveries(listInput),
       "player_story_delivery_payload_invalid",
@@ -173,10 +149,10 @@ const invalidPayloadFields: readonly [string, unknown][] = [
 for (const [field, value] of invalidPayloadFields) {
   Deno.test(`story rows invalid content ${field}/${JSON.stringify(value)}`, async () => {
     const h = harness([
-      ok([
+      batch(
+        delivery(),
         notification({ payload: { videoAssetKey: "good", [field]: value } }),
-      ]),
-      ok([delivery()]),
+      ),
     ]);
     await errorCode(
       () => h.repo.listPendingDeliveries(listInput),
@@ -209,7 +185,7 @@ Deno.test("story rows preserve normalization, bounded content, coercion and inpu
     acknowledged_at: undefined,
   });
   const before = JSON.stringify([row, del]);
-  const h = harness([ok([row]), ok([del])]);
+  const h = harness([batch(del, row)]);
   const [record] = await h.repo.listPendingDeliveries(listInput);
   equal(record.title, "t".repeat(180));
   equal(record.summary, "s".repeat(1200));
@@ -233,20 +209,18 @@ Deno.test("story rows preserve normalization, bounded content, coercion and inpu
 
 for (const value of [null, undefined, ""]) {
   Deno.test(`story rows optional content defaults ${JSON.stringify(value)}`, async () => {
-    const h = harness([
-      ok([
-        notification({
-          payload: {
-            videoAssetKey: "video",
-            posterAssetKey: value,
-            tone: value,
-            act: value,
-            sequence: value,
-          },
-        }),
-      ]),
-      ok([delivery()]),
-    ]);
+    const h = harness([batch(
+      delivery(),
+      notification({
+        payload: {
+          videoAssetKey: "video",
+          posterAssetKey: value,
+          tone: value,
+          act: value,
+          sequence: value,
+        },
+      }),
+    )]);
     const [record] = await h.repo.listPendingDeliveries(listInput);
     equal(record.content, {
       videoAssetKey: "video",
@@ -259,72 +233,70 @@ for (const value of [null, undefined, ""]) {
   });
 }
 
-Deno.test("story rows preserve pending filter and priority/date/public-id ordering", async () => {
-  const levels = [
-    "minor",
-    "normal",
-    "major",
-    "critical",
-    "major",
-    "major",
-    "custom",
-  ];
-  const notifications = levels.map((priority, index) =>
-    notification({
-      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-      priority,
-      published_at: index >= 4 ? LATER : NOW,
-    })
-  );
-  const deliveries = notifications.map((n, index) =>
-    delivery({
-      notification_id: n.id,
-      public_delivery_id: `ndl_${String(index + 1).padStart(32, "0")}`,
-    })
-  );
-  deliveries.push(
-    delivery({ dismissed_at: NOW }),
-    delivery({ acknowledged_at: NOW }),
-  );
-  const h = harness([ok([...notifications, notification()]), ok(deliveries)]);
+Deno.test("story batch preserves the authoritative database order", async () => {
+  const h = harness([ok([3, 1, 2].map((number) => ({
+    delivery: delivery({
+      public_delivery_id: `ndl_${String(number).padStart(32, "0")}`,
+    }),
+    notification: notification({
+      priority: number === 1 ? "critical" : "normal",
+    }),
+  })))]);
   const records = await h.repo.listPendingDeliveries(listInput);
-  equal(records.map((r) => Number(r.publicDeliveryId.slice(4))), [
-    4,
-    6,
-    5,
-    3,
-    2,
-    7,
-    1,
-  ]);
+  equal(records.map((r) => Number(r.publicDeliveryId.slice(4))), [3, 1, 2]);
 });
 
 for (
-  const [limit, count] of [[0, 1], [-3, 1], [1.9, 1], [3, 3], [20, 10], [
+  const [limit, expected] of [[0, 1], [-3, 1], [1.9, 1], [3, 3], [20, 10], [
     NaN,
     0,
   ], [Infinity, 10]]
 ) {
-  Deno.test(`story rows preserve caller limit slicing ${limit}`, async () => {
-    const h = harness([
-      ok([notification()]),
-      ok(Array.from({ length: 12 }, () => delivery())),
-    ]);
+  Deno.test(`story batch preserves caller limit ${limit}`, async () => {
+    const h = harness([ok([])]);
+    equal(await h.repo.listPendingDeliveries({ ...listInput, limit }), []);
     equal(
-      (await h.repo.listPendingDeliveries({ ...listInput, limit })).length,
-      count,
+      h.trace,
+      expected === 0 ? [] : [["rpc", "read_pending_story_deliveries_v1", {
+        p_game_session_id: GAME,
+        p_player_id: PLAYER,
+        p_player_session_id: SESSION,
+        p_limit: expected,
+      }]],
     );
   });
 }
 
-Deno.test("story rows duplicate notification keys retain the final row and do not deduplicate delivery records", async () => {
-  const h = harness([
-    ok([notification({ title: "first" }), notification({ title: "last" })]),
-    ok([delivery(), delivery()]),
-  ]);
+Deno.test("story batch fails closed for terminal or excessive rows", async () => {
+  for (
+    const rows of [
+      [{
+        delivery: delivery({ acknowledged_at: NOW }),
+        notification: notification(),
+      }],
+      Array.from(
+        { length: 11 },
+        () => ({ delivery: delivery(), notification: notification() }),
+      ),
+    ]
+  ) {
+    const h = harness([ok(rows)]);
+    await errorCode(
+      () => h.repo.listPendingDeliveries(listInput),
+      "player_story_delivery_read_failed",
+    );
+  }
+});
+
+Deno.test("story batch retains independent records for the same notification", async () => {
+  const another = "ndl_00000000000000000000000000000002";
+  const h = harness([ok([DELIVERY, another].map((public_delivery_id) => ({
+    delivery: delivery({ public_delivery_id }),
+    notification: notification({ title: "Briefing" }),
+  })))]);
   const records = await h.repo.listPendingDeliveries(listInput);
   equal(records.map((r) => [r.publicDeliveryId, r.title]), [
-    [DELIVERY, "last"],
-    [DELIVERY, "last"],
+    [DELIVERY, "Briefing"],
+    [another, "Briefing"],
   ]);
 });

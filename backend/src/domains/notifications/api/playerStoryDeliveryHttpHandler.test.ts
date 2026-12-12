@@ -19,10 +19,30 @@ Deno.test("story delivery handler returns purpose-built private payloads", async
   const body = await response.json();
   assertPrivate(response);
   assertEquals(response.status, 200);
+  assertEquals(body.admission, "active_session");
   assertEquals(body.items[0].deliveryId, DELIVERY);
   assertEquals(body.items[0].category, "story");
   assertEquals(body.items[0].content.videoAssetKey, "cutscene-1");
   if ("payload" in body.items[0]) throw new Error("Raw payload leaked.");
+  assertNoUuid(body);
+});
+
+Deno.test("scoped status GET confirms the exact saved response without writing", async () => {
+  const repo = repository();
+  const response = await handlePlayerStoryDeliveryRequest(
+    request("GET", `/players/me/story-deliveries/${DELIVERY}/state`),
+    { kind: "state", publicDeliveryId: DELIVERY },
+    dependencies(repo),
+  );
+  assertPrivate(response);
+  assertEquals(response.status, 200);
+  const body = await response.json();
+  assertEquals(Object.keys(body), ["ok", "delivery"]);
+  assertEquals(body.delivery.deliveryId, DELIVERY);
+  assertEquals(body.delivery.notificationId, NOTIFICATION);
+  assertEquals(body.delivery.acknowledgedAt, NOW);
+  assertEquals(repo.statusInput, { gameId: GAME, playerUuid: PLAYER, publicDeliveryId: DELIVERY });
+  assertEquals(repo.lastAction, "");
   assertNoUuid(body);
 });
 
@@ -109,7 +129,13 @@ function dependencies(repo: ReturnType<typeof repository>) {
 function repository(failure: { status: number; code: "player_story_delivery_not_found" | "player_story_delivery_conflict" } | null = null) {
   return new class implements PlayerStoryDeliveryRepository {
     lastAction = "";
+    statusInput: unknown = null;
     async listPendingDeliveries(): Promise<readonly PlayerStoryDeliveryRecord[]> { return [record()]; }
+    async readDeliveryState(input: unknown) {
+      if (failure) throw new PlayerStoryDeliveryError(failure.code, "Unavailable.", failure.status, false);
+      this.statusInput = input;
+      return { ...record(), seenAt: NOW, acknowledgedAt: NOW };
+    }
     async updateDeliveryState(input: any) {
       if (failure) throw new PlayerStoryDeliveryError(failure.code, "Unavailable.", failure.status, false);
       this.lastAction = input.action;

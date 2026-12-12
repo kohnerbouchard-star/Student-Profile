@@ -86,24 +86,6 @@ export function isPending(record: PlayerStoryDeliveryRecord): boolean {
   return !record.dismissedAt && !record.acknowledgedAt;
 }
 
-export function compareDeliveries(
-  left: PlayerStoryDeliveryRecord,
-  right: PlayerStoryDeliveryRecord,
-): number {
-  const priorityDelta = priorityRank(right.priority) - priorityRank(left.priority);
-  if (priorityDelta !== 0) return priorityDelta;
-  const publishedDelta = Date.parse(right.publishedAt) - Date.parse(left.publishedAt);
-  if (publishedDelta !== 0) return publishedDelta;
-  return right.publicDeliveryId.localeCompare(left.publicDeliveryId);
-}
-
-function priorityRank(priority: string): number {
-  if (priority === "critical") return 4;
-  if (priority === "major") return 3;
-  if (priority === "normal") return 2;
-  return 1;
-}
-
 
 export function terminalConflict(): PlayerStoryDeliveryError {
   return new PlayerStoryDeliveryError(
@@ -173,6 +155,7 @@ export function mapPersistenceError(
 ): PlayerStoryDeliveryPersistenceError {
   const message = error.message.toLowerCase();
   const schemaMissing = error.code === "42P01" || error.code === "42703" ||
+    error.code === "PGRST202" ||
     message.includes("does not exist") || message.includes("schema cache");
   return new PlayerStoryDeliveryPersistenceError(
     schemaMissing

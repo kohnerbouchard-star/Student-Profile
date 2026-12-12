@@ -187,6 +187,7 @@ export type PlayerCapabilityEndpointKey =
   | "storeQuote"
   | "storePurchase"
   | "storyDeliveries"
+  | "storyDeliveryStatus"
   | "storyDeliveryState"
   | "storyChronicle"
   | "travelComplete"

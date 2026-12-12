@@ -13,6 +13,7 @@ import {
 } from "../../../platform/supabase/edgeStaffSession.ts";
 import { resolveActivePlayerSession } from "../../players/index.ts";
 import {
+  type PlayerRequestApplicationContext,
   type PlayerRequestScope,
   resolvePlayerRequestScope,
 } from "../../players/index.ts";
@@ -25,6 +26,7 @@ import {
   type PlayerStoryDeliveryRepository,
   type PlayerStoryDeliveryRoute,
   type PlayerStoryDeliveryStateResponseBody,
+  type PlayerStoryDeliveryStatusResponseBody,
 } from "../contracts/playerStoryDeliveryContracts.ts";
 import { SupabasePlayerStoryDeliveryRepository } from "../infrastructure/supabasePlayerStoryDeliveryRepository.ts";
 
@@ -48,23 +50,32 @@ export async function handlePlayerStoryDeliveryRequest(
   request: Request,
   route: PlayerStoryDeliveryRoute,
   dependencies: PlayerStoryDeliveryHttpHandlerDependencies,
+  applicationContext?: PlayerRequestApplicationContext,
 ): Promise<Response> {
   if (route.kind === "list" && request.method !== "GET") {
     return privateMethodNotAllowed("Use GET to load story deliveries.");
   }
-  if (route.kind === "state" && request.method !== "POST") {
-    return privateMethodNotAllowed("Use POST to update story delivery state.");
+  if (
+    route.kind === "state" && request.method !== "POST" &&
+    request.method !== "GET"
+  ) {
+    return privateMethodNotAllowed(
+      "Use GET to check or POST to update story delivery state.",
+    );
   }
   if (route.kind === "malformed") {
     return privateRequestError("Player story delivery route is malformed.");
   }
   if (request.headers.has("x-stock-market-runner-secret")) {
-    return privateRequestError("Player story delivery requests must not send a runner secret.", "stock_runner_secret_not_allowed");
+    return privateRequestError(
+      "Player story delivery requests must not send a runner secret.",
+      "stock_runner_secret_not_allowed",
+    );
   }
 
   try {
     rejectQueryString(request);
-    const action = route.kind === "state"
+    const action = route.kind === "state" && request.method === "POST"
       ? await readStateAction(request)
       : null;
     const envResult = (dependencies.readSupabaseEnv ?? readSupabaseEnv)();
@@ -78,11 +89,12 @@ export async function handlePlayerStoryDeliveryRequest(
 
     const client = dependencies.createServiceClient(envResult.value);
     const now = dependencies.now?.() ?? new Date();
-    const scope = await (dependencies.resolveScope ?? defaultResolveScope)(
-      request,
-      client,
-      now,
-    );
+    const scope = applicationContext ??
+      await (dependencies.resolveScope ?? defaultResolveScope)(
+        request,
+        client,
+        now,
+      );
     const repository = dependencies.createRepository
       ? dependencies.createRepository(client)
       : new SupabasePlayerStoryDeliveryRepository(client as never);
@@ -91,10 +103,12 @@ export async function handlePlayerStoryDeliveryRequest(
       const items = await repository.listPendingDeliveries({
         gameId: scope.gameId,
         playerUuid: scope.playerUuid,
+        playerSessionId: scope.activeSessionId,
         limit: 10,
       });
       const body: PlayerStoryDeliveryListResponseBody = {
         ok: true,
+        admission: "active_session",
         generatedAt: now.toISOString(),
         items: items.map((item) => ({
           deliveryId: item.publicDeliveryId,
@@ -118,17 +132,20 @@ export async function handlePlayerStoryDeliveryRequest(
       return privateJsonResponse(200, body);
     }
 
-    const delivery = await repository.updateDeliveryState({
+    const deliveryInput = {
       gameId: scope.gameId,
       playerUuid: scope.playerUuid,
       publicDeliveryId: route.publicDeliveryId,
-      action: action!,
-      markedAt: now.toISOString(),
-    });
-    const body: PlayerStoryDeliveryStateResponseBody = {
+    };
+    const delivery = action
+      ? await repository.updateDeliveryState({
+        ...deliveryInput,
+        action,
+        markedAt: now.toISOString(),
+      })
+      : await repository.readDeliveryState(deliveryInput);
+    const status: PlayerStoryDeliveryStatusResponseBody = {
       ok: true,
-      action: action!,
-      processedAt: now.toISOString(),
       delivery: {
         deliveryId: delivery.publicDeliveryId,
         notificationId: delivery.publicNotificationId,
@@ -138,6 +155,12 @@ export async function handlePlayerStoryDeliveryRequest(
         acknowledgedAt: delivery.acknowledgedAt,
         requiresAcknowledgement: delivery.requiresAcknowledgement,
       },
+    };
+    if (!action) return privateJsonResponse(200, status);
+    const body: PlayerStoryDeliveryStateResponseBody = {
+      ...status,
+      action,
+      processedAt: now.toISOString(),
     };
     return privateJsonResponse(200, body);
   } catch (error) {
@@ -241,7 +264,10 @@ function invalidBody(message: string): PlayerStoryDeliveryError {
   );
 }
 
-function privateRequestError(message: string, code = "invalid_player_story_delivery_request"): Response {
+function privateRequestError(
+  message: string,
+  code = "invalid_player_story_delivery_request",
+): Response {
   return privateJsonError(400, { code, message, retryable: false });
 }
 
@@ -263,7 +289,11 @@ function privateJsonResponse<T>(status: number, body: T): Response {
 
 function privateJsonError(
   status: number,
-  error: { readonly code: string; readonly message: string; readonly retryable: boolean },
+  error: {
+    readonly code: string;
+    readonly message: string;
+    readonly retryable: boolean;
+  },
 ): Response {
   const response = jsonError(status, error);
   response.headers.set("cache-control", "private, no-store");

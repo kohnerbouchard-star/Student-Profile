@@ -27,6 +27,14 @@ Deno.test("story delivery routes retain reviewed rate-limit actions", () => {
     readReviewedPlayerRateLimitOperation("storyDeliveryState", "GET"),
     null,
   );
+  assertEquals(
+    readReviewedPlayerRateLimitOperation("storyDeliveryStatus", "GET"),
+    {
+      action: "player.story.deliveries.read",
+      profile: "read",
+    },
+  );
+  assertEquals(readReviewedPlayerRateLimitOperation("storyDeliveryStatus", "POST"), null);
 });
 
 function assertEquals(actual: unknown, expected: unknown): void {

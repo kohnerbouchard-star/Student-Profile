@@ -264,16 +264,17 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
 
   if (playerStoryDeliveryRoute) {
     const endpointKey = playerStoryDeliveryRoute.kind === "state"
-      ? "storyDeliveryState"
+      ? request.method === "GET" ? "storyDeliveryStatus" : "storyDeliveryState"
       : "storyDeliveries";
     return dispatchRateLimitedReviewedPlayerRequest(
       request,
       endpointKey,
-      () =>
+      (context) =>
         handlePlayerStoryDeliveryRequest(
           request,
           playerStoryDeliveryRoute,
           { createServiceClient },
+          context,
         ),
       { createServiceClient },
     );

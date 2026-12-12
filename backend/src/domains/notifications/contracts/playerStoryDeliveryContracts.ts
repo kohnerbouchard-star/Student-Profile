@@ -10,9 +10,9 @@ export type PlayerStoryDeliveryAction =
 export type PlayerStoryDeliveryRoute =
   | { readonly kind: "list" }
   | {
-      readonly kind: "state";
-      readonly publicDeliveryId: string;
-    }
+    readonly kind: "state";
+    readonly publicDeliveryId: string;
+  }
   | { readonly kind: "malformed" };
 
 export interface PlayerStoryDeliveryScope {
@@ -66,8 +66,15 @@ export interface PlayerStoryDeliveryRepository {
   listPendingDeliveries(input: {
     readonly gameId: string;
     readonly playerUuid: string;
+    readonly playerSessionId: string;
     readonly limit: number;
   }): Promise<readonly PlayerStoryDeliveryRecord[]>;
+
+  readDeliveryState(input: {
+    readonly gameId: string;
+    readonly playerUuid: string;
+    readonly publicDeliveryId: string;
+  }): Promise<PlayerStoryDeliveryStateRecord>;
 
   updateDeliveryState(input: {
     readonly gameId: string;
@@ -96,6 +103,7 @@ export interface PlayerStoryDeliveryItemDto {
 
 export interface PlayerStoryDeliveryListResponseBody {
   readonly ok: true;
+  readonly admission: "active_session";
   readonly generatedAt: string;
   readonly items: readonly PlayerStoryDeliveryItemDto[];
   readonly emptyState: {
@@ -103,10 +111,8 @@ export interface PlayerStoryDeliveryListResponseBody {
   } | null;
 }
 
-export interface PlayerStoryDeliveryStateResponseBody {
+export interface PlayerStoryDeliveryStatusResponseBody {
   readonly ok: true;
-  readonly action: PlayerStoryDeliveryAction;
-  readonly processedAt: string;
   readonly delivery: {
     readonly deliveryId: string;
     readonly notificationId: string;
@@ -116,6 +122,12 @@ export interface PlayerStoryDeliveryStateResponseBody {
     readonly acknowledgedAt: string | null;
     readonly requiresAcknowledgement: boolean;
   };
+}
+
+export interface PlayerStoryDeliveryStateResponseBody
+  extends PlayerStoryDeliveryStatusResponseBody {
+  readonly action: PlayerStoryDeliveryAction;
+  readonly processedAt: string;
 }
 
 export class PlayerStoryDeliveryError extends Error {

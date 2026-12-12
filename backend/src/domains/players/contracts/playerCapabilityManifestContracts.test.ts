@@ -210,6 +210,7 @@ Deno.test("player capability manifest is generated from the reviewed endpoint al
     "storeQuote",
     "storePurchase",
     "storyDeliveries",
+    "storyDeliveryStatus",
     "storyDeliveryState",
     "storyChronicle",
     "worldRuntime",
@@ -373,6 +374,7 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
           operation.key === "notificationsRead"
       ? readPlayerNotificationRoutePath(operation.path)
       : operation.key === "storyDeliveries" ||
+          operation.key === "storyDeliveryStatus" ||
           operation.key === "storyDeliveryState"
       ? readPlayerStoryDeliveryRoutePath(operation.path)
       : operation.key === "storyChronicle"

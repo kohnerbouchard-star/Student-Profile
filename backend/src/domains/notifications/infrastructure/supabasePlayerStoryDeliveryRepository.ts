@@ -7,27 +7,25 @@ import {
 } from "../contracts/playerStoryDeliveryContracts.ts";
 import {
   DELIVERY_SELECT,
-  MAX_NOTIFICATION_CANDIDATES,
   MODAL_DISPLAY_MODES,
   NOTIFICATION_SELECT,
   type PlayerStoryDeliveryClient,
 } from "./playerStoryDeliveryRows.ts";
 import {
-  toDeliveryRecord,
-  mergeDeliveryState,
-  toStateRecord,
-  isPending,
-  compareDeliveries,
-  terminalConflict,
-  fieldForAction,
-  fieldToColumn,
-  valuesForAction,
-  assertReadResponse,
   assertDeliveryScope,
   assertNotificationScope,
+  assertReadResponse,
+  fieldForAction,
+  fieldToColumn,
+  isPending,
   mapPersistenceError,
+  mergeDeliveryState,
   readFailed,
   requireUuid,
+  terminalConflict,
+  toDeliveryRecord,
+  toStateRecord,
+  valuesForAction,
 } from "./playerStoryDeliveryProjection.ts";
 
 export class SupabasePlayerStoryDeliveryRepository
@@ -37,49 +35,46 @@ export class SupabasePlayerStoryDeliveryRepository
   async listPendingDeliveries(input: {
     readonly gameId: string;
     readonly playerUuid: string;
+    readonly playerSessionId: string;
     readonly limit: number;
   }): Promise<readonly PlayerStoryDeliveryRecord[]> {
-    const notificationResponse = await this.client
-      .from("notifications")
-      .select(NOTIFICATION_SELECT)
-      .eq("game_session_id", input.gameId)
-      .eq("notification_type", "story_cutscene")
-      .in("display_mode", MODAL_DISPLAY_MODES)
-      .order("published_at", { ascending: false })
-      .limit(MAX_NOTIFICATION_CANDIDATES);
-    assertReadResponse(notificationResponse);
+    const limit = Math.trunc(Math.max(1, Math.min(10, input.limit)));
+    if (Number.isNaN(limit)) return [];
 
-    const notifications = notificationResponse.data ?? [];
-    if (notifications.length === 0) return [];
-    assertNotificationScope(notifications, input.gameId);
+    const result = await this.client.rpc("read_pending_story_deliveries_v1", {
+      p_game_session_id: input.gameId,
+      p_player_id: input.playerUuid,
+      p_player_session_id: input.playerSessionId,
+      p_limit: limit,
+    });
+    assertReadResponse(result);
+    const rows = result.data ?? [];
+    if (!Array.isArray(rows) || rows.length > limit) throw readFailed();
+    return rows.map((row) => {
+      const delivery = readStoryQueueRow(row?.delivery);
+      const notification = readStoryQueueRow(row?.notification);
+      assertDeliveryScope(delivery, input.gameId, input.playerUuid);
+      assertNotificationScope([notification], input.gameId);
+      if (requireUuid(notification.id) !== delivery.notification_id) {
+        throw readFailed();
+      }
+      const record = toDeliveryRecord(delivery, notification);
+      if (!isPending(record)) throw readFailed();
+      return record;
+    });
+  }
 
-    const notificationIds = notifications.map((row) => requireUuid(row.id));
-    const deliveryResponse = await this.client
-      .from("notification_deliveries")
-      .select(DELIVERY_SELECT)
-      .eq("game_session_id", input.gameId)
-      .eq("player_id", input.playerUuid)
-      .in("notification_id", notificationIds)
-      .is("dismissed_at", null)
-      .order("delivered_at", { ascending: false })
-      .limit(MAX_NOTIFICATION_CANDIDATES);
-    assertReadResponse(deliveryResponse);
-
-    const notificationById = new Map(
-      notifications.map((row) => [requireUuid(row.id), row]),
+  async readDeliveryState(input: {
+    readonly gameId: string;
+    readonly playerUuid: string;
+    readonly publicDeliveryId: string;
+  }): Promise<PlayerStoryDeliveryStateRecord> {
+    const record = await this.readDelivery(
+      input.gameId,
+      input.playerUuid,
+      input.publicDeliveryId,
     );
-    return (deliveryResponse.data ?? [])
-      .map((delivery) => {
-        assertDeliveryScope(delivery, input.gameId, input.playerUuid);
-        const notification = notificationById.get(
-          requireUuid(delivery.notification_id),
-        );
-        if (!notification) throw readFailed();
-        return toDeliveryRecord(delivery, notification);
-      })
-      .filter((record) => isPending(record))
-      .sort(compareDeliveries)
-      .slice(0, Math.max(1, Math.min(10, input.limit)));
+    return toStateRecord(record);
   }
 
   async updateDeliveryState(input: {
@@ -116,7 +111,11 @@ export class SupabasePlayerStoryDeliveryRepository
     const field = fieldForAction(input.action);
     if (current[field]) return toStateRecord(current);
 
-    const values = valuesForAction(input.action, input.markedAt, current.seenAt);
+    const values = valuesForAction(
+      input.action,
+      input.markedAt,
+      current.seenAt,
+    );
     let updateBuilder = this.client
       .from("notification_deliveries")
       .update(values)
@@ -132,7 +131,9 @@ export class SupabasePlayerStoryDeliveryRepository
     const updateResponse = await updateBuilder
       .select(DELIVERY_SELECT)
       .maybeSingle();
-    if (updateResponse.error) throw mapPersistenceError(updateResponse.error, true);
+    if (updateResponse.error) {
+      throw mapPersistenceError(updateResponse.error, true);
+    }
 
     if (updateResponse.data) {
       const updated = mergeDeliveryState(current, updateResponse.data);
@@ -165,7 +166,9 @@ export class SupabasePlayerStoryDeliveryRepository
       .eq("game_session_id", gameId)
       .eq("player_id", playerUuid)
       .maybeSingle();
-    if (deliveryResponse.error) throw mapPersistenceError(deliveryResponse.error);
+    if (deliveryResponse.error) {
+      throw mapPersistenceError(deliveryResponse.error);
+    }
     if (!deliveryResponse.data) {
       throw new PlayerStoryDeliveryError(
         "player_story_delivery_not_found",
@@ -198,4 +201,11 @@ export class SupabasePlayerStoryDeliveryRepository
     assertNotificationScope([notificationResponse.data], gameId);
     return toDeliveryRecord(deliveryResponse.data, notificationResponse.data);
   }
+}
+
+function readStoryQueueRow(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw readFailed();
+  }
+  return value as Record<string, unknown>;
 }

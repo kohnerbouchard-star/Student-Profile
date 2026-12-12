@@ -5,6 +5,12 @@ declare const Deno: { test(name: string, run: () => void | Promise<void>): void 
 
 const GAME = "00000000-0000-4000-8000-000000000001";
 const PLAYER = "00000000-0000-4000-8000-000000000021";
+const LIST = {
+  gameId: GAME,
+  playerUuid: PLAYER,
+  playerSessionId: "00000000-0000-4000-8000-000000000031",
+  limit: 10,
+};
 const DELIVERY_UUID = "00000000-0000-4000-8000-000000000101";
 const NOTIFICATION_UUID = "00000000-0000-4000-8000-000000000201";
 const DELIVERY = "ndl_00000000000000000000000000000001";
@@ -17,7 +23,7 @@ Deno.test("story repository projects only bounded categorized cutscene content",
     notification_deliveries: [[deliveryRow()]],
   });
   const repo = new SupabasePlayerStoryDeliveryRepository(harness.client as never);
-  const rows = await repo.listPendingDeliveries({ gameId: GAME, playerUuid: PLAYER, limit: 10 });
+  const rows = await repo.listPendingDeliveries(LIST);
   assertEquals(rows[0].publicDeliveryId, DELIVERY);
   assertEquals(rows[0].category, "story");
   assertEquals(rows[0].content, {
@@ -36,7 +42,7 @@ Deno.test("seen optional deliveries remain active until dismissed", async () => 
     notification_deliveries: [[deliveryRow({ seenAt: NOW })]],
   });
   const repo = new SupabasePlayerStoryDeliveryRepository(harness.client as never);
-  const rows = await repo.listPendingDeliveries({ gameId: GAME, playerUuid: PLAYER, limit: 10 });
+  const rows = await repo.listPendingDeliveries(LIST);
   assertEquals(rows.length, 1);
   assertEquals(rows[0].seenAt, NOW);
 });
@@ -114,7 +120,7 @@ Deno.test("malformed raw payload is rejected rather than exposed", async () => {
     notification_deliveries: [[deliveryRow()]],
   });
   const repo = new SupabasePlayerStoryDeliveryRepository(harness.client as never);
-  await assertCode(() => repo.listPendingDeliveries({ gameId: GAME, playerUuid: PLAYER, limit: 10 }), "player_story_delivery_payload_invalid");
+  await assertCode(() => repo.listPendingDeliveries(LIST), "player_story_delivery_payload_invalid");
 });
 
 function notificationRow(overrides: Record<string, unknown> = {}) {
@@ -166,6 +172,15 @@ function client(
   return {
     updateCalls,
     client: {
+      rpc() {
+        return Promise.resolve({
+          data: [{
+            delivery: responses.notification_deliveries?.[0]?.[0],
+            notification: responses.notifications?.[0]?.[0],
+          }],
+          error: null,
+        });
+      },
       from(table: string) {
         return {
           select() {
