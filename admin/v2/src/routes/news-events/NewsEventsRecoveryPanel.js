@@ -39,6 +39,7 @@ export function createNewsRecoveryPanel(row, actions, closeAfterRecovery) {
 
   function update(result) {
     const { phase, latestStatus, reportedStatus, failureChanged, resendAvailable, receiptStatus, recoveredAt, storageIssue } = result;
+    element.dataset.recoveryState = phase;
     const unconfirmed = phase === "unconfirmed";
     const confirmed = phase === "confirmed";
     const sending = phase === "sending";
@@ -79,6 +80,7 @@ export function createNewsRecoveryPanel(row, actions, closeAfterRecovery) {
     busy = true;
     const moveFocus = state.ownerDocument?.activeElement === control;
     for (const item of [recover, check, resend]) item.disabled = true;
+    if (control !== check) element.dataset.recoveryState = "sending";
     state.textContent = busyMessage;
     if (moveFocus) state.focus({ preventScroll: true });
     const result = await action();
@@ -120,13 +122,12 @@ export function createNewsRecoveryPanel(row, actions, closeAfterRecovery) {
     return run(() => actions.resend(reason.getValue()), resend, "Sending the same recovery request…");
   });
   check.addEventListener("click", () => run(actions.check, check, "Checking the recovery receipt…"));
-  update(initial);
-  const unsubscribe = actions.subscribe?.((snapshot) => { if (!busy) update(snapshot); });
-
   const element = createElement("section", {
     className: "admin-news-events__recovery",
     attrs: { "aria-label": "Failed news publication recovery" },
     children: [heading, guidance, reason.element, recover, state, recordTime, check, resend],
   });
+  update(initial);
+  const unsubscribe = actions.subscribe?.((snapshot) => { if (!busy) update(snapshot); });
   return { element, close: () => unsubscribe?.() };
 }

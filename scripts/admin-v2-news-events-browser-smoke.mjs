@@ -944,18 +944,21 @@ async function recoveryReceiptScenario(browser, fixture, viewport) {
 
     await waitForState(page, "ready");
     await opener.press("Enter");
+    await drawer.locator('.admin-news-events__recovery[data-recovery-state="idle"]').waitFor();
     const reviewedReason = "Reviewed this class bulletin after the outage · 교실 공지 재시도 검토";
     await reason.fill(reviewedReason);
     const started = page.waitForRequest((request) => new URL(request.url()).pathname === recoveryPath);
     await recover.press("Enter");
     await started;
     await drawer.getByText("Sending the recovery request…", { exact: true }).waitFor();
+    await drawer.locator('.admin-news-events__recovery[data-recovery-state="sending"]').waitFor();
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "detached" });
     await opener.press("Enter");
     await drawer.getByText("Sending the recovery request…", { exact: true }).waitFor();
     release.resolve();
     await unconfirmed.waitFor();
+    await drawer.locator('.admin-news-events__recovery[data-recovery-state="unconfirmed"]').waitFor();
     await drawer.getByText("Publication status when opened", { exact: true }).waitFor();
     assert.equal(await reason.inputValue(), reviewedReason);
     assert.equal(await reason.getAttribute("readonly"), "");
@@ -996,6 +999,7 @@ async function recoveryReceiptScenario(browser, fixture, viewport) {
     const queued = drawer.getByText(/Recovery queued\. Publication and Player delivery have separate statuses\./);
     await queued.waitFor();
     await unavailable.waitFor();
+    await drawer.locator('.admin-news-events__recovery[data-recovery-state="confirmed"]').waitFor();
     assert.equal(await drawer.getByRole("button", { name: "Close dialog", exact: true }).evaluate((button) => {
       const { left, right, top, bottom } = button.getBoundingClientRect();
       return button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
@@ -1125,6 +1129,7 @@ async function durableRecoveryScenario(browser, fixture, viewport, scenario) {
 
     if (scenario === "confirmed") {
       await drawer.getByText(/The recovery request was confirmed/).waitFor();
+      await drawer.locator('.admin-news-events__recovery[data-recovery-state="confirmed"]').waitFor();
       await drawer.getByText(/This publication wasn’t in the latest monitor results/).waitFor();
       assert.equal(await drawer.locator("time").getAttribute("datetime"), POSTED_AT);
       assert.equal(await resend.count(), 0);
