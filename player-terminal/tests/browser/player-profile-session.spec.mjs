@@ -117,7 +117,7 @@ test("installed compact Profile refreshes read-only details and signs out", asyn
   });
   const refresh = profile.getByRole("button", { name: "Refresh this section" });
   const signOut = profile.getByRole("button", { name: "Sign out", exact: true });
-  const actions = await profile.locator(".player-terminal-session-actions").evaluate((panel) =>
+  const actionSizes = () => profile.locator(".player-terminal-session-actions").evaluate((panel) =>
     Array.from(panel.querySelectorAll("button"), (button) => {
       const { width, height } = button.getBoundingClientRect();
       return [width, height];
@@ -125,8 +125,9 @@ test("installed compact Profile refreshes read-only details and signs out", asyn
   expect(geometry.viewport).toBe(geometry.page);
   expect(geometry.idEnd).toBeLessThanOrEqual(geometry.panel[1]);
   expect(geometry.firstNameWordLines).toBe(1);
-  expect(actions).toHaveLength(2);
-  expect(actions.every((bounds) => bounds.every((dimension) => dimension >= 44))).toBe(true);
+  await expect.poll(async () => (await actionSizes()).map((bounds) =>
+    bounds.every((dimension) => dimension >= 44))).toEqual([true, true]);
+  const actions = await actionSizes();
   await playerId.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.screenshot({ path: testInfo.outputPath("profile-identity.png"), scale: "css", animations: "disabled" });
   await writeFile(testInfo.outputPath("profile-layout.json"), JSON.stringify({ geometry, actions }));
