@@ -60,3 +60,6 @@ Staff follow-up `ab42af4d88f8ba6b826b289b7532f2dab999a400` explicitly reads the 
 | WebKit mounted, matched installed browser | `eaccbace9cde54e5cc477f670a267d775d305f30a9f1513b4a61b77b1f167148` |
 | Compact note and link capture | `d2fdc590e0f37497279a5d82b9b2c18b2ce1a5269d4de0ebf1a09b146e7719ae` |
 | Reconciled Admin suite | `c0d2f106d77315cb2e600834ea701a3b81f6bff67f2740fa456be66412898bed` |
+| Reconciled root `npm test` | `a7789f46256402a54af8a5b02cf0a70a29457bb9e4d3855b1016fd33f24e7ef0` |
+
+The reconciled root suite passed with local HTTP access. Its two explicit skips were the archive comparison requiring GNU tar and the opt-in mixed-reservation PostgreSQL case. The root and Admin runs in the restricted environment had failed to bind their local fixtures before rerun.
