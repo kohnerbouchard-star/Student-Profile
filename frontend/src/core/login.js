@@ -189,6 +189,20 @@ window.Econovaria.login = window.Econovaria.login || {};
     runtime.location.assign(new URL("player-terminal/", runtime.document.baseURI).href);
   }
 
+  function playerSignInMessage(result) {
+    if (result?.code === "invalid_player_login") {
+      return "Check your Game Code, Player ID or card, and Access Code.";
+    }
+    if (result?.status === 429) {
+      return Number(result.retryAfterSeconds) > 0
+        ? errorMessage({ retryAfterSeconds: result.retryAfterSeconds }, "Too many sign-in attempts.")
+        : "Too many sign-in attempts. Try again later.";
+    }
+    if (result?.status === 401) return "Sign in again to open your game.";
+    if (result?.status === 0) return "Couldn’t connect to Econovaria. Check your connection and try again.";
+    return "We couldn’t sign you in. Try again.";
+  }
+
   async function handlePlayerLogin(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -198,32 +212,38 @@ window.Econovaria.login = window.Econovaria.login || {};
     const accessCode = text("playerAccessCode");
     clearMessage(node);
     if (!gameCode || !playerIdentifier || !accessCode) {
-      showMessage(node, "Enter the Game Code, Player ID, and Access Code.", "bad");
+      showMessage(node, "Enter your Game Code, Player ID or card, and Access Code.", "bad");
       return;
     }
-    setFormBusy(form, true, "Opening session...");
+    setFormBusy(form, true, "Signing in…");
     try {
       runtime.sessionStorage.removeItem(playerStorageKey());
       const login = await api().callPlayerLoginApi?.(gameCode, playerIdentifier, accessCode);
       if (!login?.ok || login.session?.authenticated !== true) {
-        showMessage(node, errorMessage(login, "Player login failed."), "bad");
+        showMessage(node, playerSignInMessage(login), "bad");
         return;
       }
       const status = await api().callPlayerBootstrapApi?.();
       if (!status?.ok || status.session?.authenticated !== true) {
         await api().callPlayerLogoutApi?.().catch?.(() => {});
-        showMessage(node, errorMessage(status, "Your Player session could not be loaded."), "bad");
+        showMessage(node, playerSignInMessage(status), "bad");
         return;
       }
       persistPlayerSession(status);
       form.reset();
-      showMessage(node, "Access granted.");
+      showMessage(node, "Signed in. Opening your game…");
       openPlayerTerminal();
     } catch (error) {
       runtime.sessionStorage.removeItem(playerStorageKey());
-      showMessage(node, errorMessage(error, "Player login failed."), "bad");
+      showMessage(node, playerSignInMessage(error), "bad");
     } finally {
       setFormBusy(form, false);
+      if (form && node?.classList.contains("bad")) {
+        const active = runtime.document.activeElement;
+        const submit = form.querySelector("button[type='submit']");
+        if (active === runtime.document.body) submit?.focus();
+        else if (form.contains(active)) submit?.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 
