@@ -23,7 +23,8 @@ export async function readPlayerContractItemReferences(
   return new Map(contracts.filter((contract) => contract.gameSessionId === gameSessionId).map((contract) => {
     const declared = requirements?.get(contract.id);
     return [contract.id, {
-      references: [...(rewards.get(contract.id) ?? []), ...(declared?.references ?? [])],
+      references: [...(rewards.get(contract.id)?.references ?? []), ...(declared?.references ?? [])],
+      listedRewardNames: rewards.get(contract.id)?.names,
       requirementCoverage: contract.completionMode !== "manual_review" || declared?.complete ? "available" as const : "unavailable" as const,
     }];
   }));
@@ -33,35 +34,30 @@ async function readPlayerContractRewards(
   client: Pick<EdgeSupabaseClient, "from">,
   gameSessionId: string,
   contracts: readonly GameSessionContractRecord[],
-): Promise<
-  ReadonlyMap<string, readonly PublicPlayerContractItemReferenceDto[]>
-> {
-  const candidates = new Map<string, Set<string>>();
+) {
+  const candidates = new Map<string, (string | null)[]>();
   const ids = new Set<string>();
   for (const contract of contracts) {
     if (contract.gameSessionId !== gameSessionId) continue;
-    const items = new Set<string>();
-    if (Array.isArray(contract.rewardPayload.items)) {
-      for (const item of contract.rewardPayload.items) {
-        const id = listedRewardStoreId(item);
-        if (!id) continue;
-        items.add(id);
-        ids.add(id);
-        if (ids.size > MAX_LOOKUP_ITEMS) {
-          throw new Error(
-            "Contract item reference read exceeds the supported limit.",
-          );
-        }
-      }
+    const items = Array.isArray(contract.rewardPayload.items)
+      ? contract.rewardPayload.items.map(listedRewardStoreId)
+      : [];
+    for (const id of items) {
+      if (!id) continue;
+      ids.add(id);
+      if (ids.size > MAX_LOOKUP_ITEMS) throw new Error("Contract item reference read exceeds the supported limit.");
     }
     candidates.set(contract.id, items);
   }
 
-  const references = new Map<string, PublicPlayerContractItemReferenceDto>();
+  const references = new Map<string, {
+    readonly reference: PublicPlayerContractItemReferenceDto;
+    readonly name: string;
+  }>();
   if (ids.size) {
     const response = await client.from("store_items")
       .select(
-        "id,game_session_id,game_item_id,item_key,status,visibility,game_item:game_items!store_items_game_item_scope_fk!inner(id,game_session_id,canonical_key,status)",
+        "id,game_session_id,game_item_id,item_key,name,status,visibility,game_item:game_items!store_items_game_item_scope_fk!inner(id,game_session_id,canonical_key,status)",
       )
       .eq("game_session_id", gameSessionId)
       .eq("status", "active")
@@ -96,25 +92,26 @@ async function readPlayerContractRewards(
         !publicKey(row.item_key, STORE_KEY) ||
         !publicKey(item.canonical_key, ITEM_KEY)
       ) continue;
+      const name = typeof row.name === "string" ? row.name.trim() : "";
       references.set(id, {
-        relationship: "listed_reward",
-        canonicalItemKey: item.canonical_key,
-        storeItemKey: row.item_key,
+        reference: { relationship: "listed_reward", canonicalItemKey: item.canonical_key, storeItemKey: row.item_key },
+        name: name && Array.from(name).length <= 160 && !PRIVATE_ID.test(name) ? name : "",
       });
     }
   }
 
-  return new Map(
-    [...candidates].map((
-      [contractId, storeIds],
-    ) => [
-      contractId,
-      [...storeIds].flatMap((id) => {
-        const reference = references.get(id);
-        return reference ? [reference] : [];
-      }),
-    ]),
-  );
+  return new Map([...candidates].map(([contractId, storeIds]) => {
+    const names = new Map<number, string>();
+    const unique = new Map<string, PublicPlayerContractItemReferenceDto>();
+    storeIds.forEach((id, index) => {
+      if (!id) return;
+      const approved = references.get(id);
+      if (!approved) return;
+      unique.set(id, approved.reference);
+      if (approved.name) names.set(index, approved.name);
+    });
+    return [contractId, { names, references: [...unique.values()] }];
+  }));
 }
 
 function listedRewardStoreId(value: unknown): string | null {

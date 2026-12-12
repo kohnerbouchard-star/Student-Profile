@@ -103,6 +103,7 @@ export function toPublicPlayerContractListItemDto(
   storyPresentation?: PublicStoryPresentation,
   itemReferences?: readonly PublicPlayerContractItemReferenceDto[],
   itemRequirementCoverage?: "available" | "unavailable",
+  listedRewardNames?: ReadonlyMap<number, string>,
 ): PublicPlayerContractListItemDto {
   const presentation = readPublicStoryPresentation(storyPresentation);
   return {
@@ -116,7 +117,7 @@ export function toPublicPlayerContractListItemDto(
     visibility: contract.visibility,
     targetingPayload: publicTargetingPayload(contract.targetingPayload),
     requirementsPayload: publicObject(contract.requirementsPayload, RESERVED_REQUIREMENT_FIELD),
-    rewardPayload: publicObject(contract.rewardPayload),
+    rewardPayload: publicRewardPayload(contract.rewardPayload, listedRewardNames),
     ...(usesPlayerCountryCashReward(contract.rewardPayload) ? { cashRewardCurrencyMode: "player_country" } : {}),
     ...(itemReferences ? { itemReferences } : {}),
     ...(itemRequirementCoverage ? { itemRequirementCoverage } : {}),
@@ -129,6 +130,14 @@ export function toPublicPlayerContractListItemDto(
     createdAt: contract.createdAt,
     updatedAt: contract.updatedAt,
   };
+}
+
+function publicRewardPayload(reward: Record<string, unknown>, listedNames?: ReadonlyMap<number, string>) {
+  if (!listedNames?.size || !Array.isArray(reward.items)) return publicObject(reward);
+  return publicObject({ ...reward, items: reward.items.map((entry, index) => {
+    const name = listedNames.get(index);
+    return name ? { ...entry, name } : entry;
+  }) });
 }
 
 export function toPublicPlayerContractProgressDto(

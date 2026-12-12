@@ -149,7 +149,7 @@ Deno.test("Player Contract list resolves only exact current listed reward items 
     listPlayerContractProgress: async () => [progressRecord()],
   } as unknown as ContractRepository;
   function row(id: string, alias: string, canonical: string) {
-    return { id, game_session_id: GAME_ID, item_key: alias, status: "active", visibility: "visible", game_item_id: canonicalId,
+    return { id, game_session_id: GAME_ID, item_key: alias, name: `Store name for ${alias}`, status: "active", visibility: "visible", game_item_id: canonicalId,
       game_item: { id: canonicalId, game_session_id: GAME_ID, canonical_key: canonical, status: "active" } };
   }
   const query: unknown[] = [];
@@ -185,11 +185,15 @@ Deno.test("Player Contract list resolves only exact current listed reward items 
   assertEquals(query.slice(2), [["game_session_id", GAME_ID], ["status", "active"], ["visibility", "visible"],
     ["game_item.game_session_id", GAME_ID], ["game_item.status", "active"],
     ["id", [store, genericId, malformed, foreign, hidden, reservedKey]]]);
+  assertEquals(body.contracts[0].rewardPayload.items.map(({ name, quantity }: Record<string, unknown>) => [name, quantity]), [
+    ["Store name for trade-permit", 1], ["Store name for trade-permit", "2"], ["Store name for trade-license", 1],
+    [undefined, 1], [undefined, 1], [undefined, 1], [undefined, 1], [undefined, 1], [undefined, 1], [undefined, 0],
+  ]);
   assertEquals(query[0], "store_items");
   assertEquals(body.contracts[0].itemRequirementCoverage, "unavailable");
   assert(String(query[1]).includes("game_items!store_items_game_item_scope_fk!inner"), "Use the exact Store-to-item foreign key.");
   assertEquals(body.progress[0].rewardIssuedAt, null);
-  for (const value of [store, genericId, canonicalId, foreignGame, otherContractItem, "foreign-canonical", "hidden-listing"]) {
+  for (const value of [store, genericId, canonicalId, foreignGame, otherContractItem, "foreign-canonical", "foreign-listing", "hidden-listing", "wrong-mapping"]) {
     assert(!JSON.stringify(body).includes(value), `Contract item lookup must not expose ${value}.`);
   }
 });
