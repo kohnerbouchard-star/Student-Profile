@@ -23,7 +23,7 @@ class Element extends EventTarget {
 const residencyRow = (revision = 3, pendingCountryId = null) => ({
   currentCountryId: "eldoran", currencyCode: "ELD", eligibleCountryIds: ["valerion", "meridian"], pendingCountryId, revision
 });
-async function fixture(t, { residency = false } = {}) {
+async function fixture(t, { residency = false, countries = [] } = {}) {
   const runtime = await model();
   if (residency) runtime.residency = residencyRow();
   const keys = ["HTMLElement","FormData","addEventListener","removeEventListener","setInterval","clearInterval","setTimeout"];
@@ -33,6 +33,10 @@ async function fixture(t, { residency = false } = {}) {
   const mount = new Element(), calls = [], holds = [], readHolds = [], sessionRefreshHolds = [];
   const capabilities = {routes:{world:true},actions:{travelQuote:true,travelExecute:true,residencyRequest:true}};
   let state = {status:"ready",route:"world",data:{worldRuntime:runtime,capabilities,session:{playerId:"fixture-player",gameSessionId:"fixture-one"},resourceStatus:{worldRuntime:{state:"ready"}}}}, subscriber;
+  if (countries.length) {
+    state.data.countries = countries;
+    state.data.resourceStatus.countries = { state: "ready" };
+  }
   const config = { authenticated:true,csrfToken:"A".repeat(43),gameSessionId:"fixture-one",requestTimeoutMs:5000,writeCooldownMs:0,capabilities,allowedImageHosts:[],apiCall:async context=>{
     calls.push(context);
     if (context.method === "GET") return readHolds.length ? await readHolds.shift() : runtime;
@@ -318,6 +322,17 @@ test("World retains the last checked time through a held and failed refresh", as
   assert.match(f.currentRouteHtml(), /Showing last known conditions/);
   assert.match(f.currentRouteHtml(), /datetime="2026-12-12T10:00:20\.000Z"/);
   assert.equal(f.calls.filter(({ method }) => method === "POST").length, 0);
+});
+
+test("a definitive World fallback cannot show an earlier terminal snapshot as current", async (t) => {
+  const f = await fixture(t, { countries: [{ id: "eldoran", name: "Eldoran" }] });
+  await f.until(() => /Current conditions/.test(f.currentRouteHtml()));
+  f.readHolds.push(Promise.reject(Object.assign(new Error("World travel unavailable"), { status: 404 })));
+  await f.flow.refresh();
+  await f.until(() => /Country data only/.test(f.currentRouteHtml()));
+  const fallback = f.currentRouteHtml();
+  assert.match(fallback, /Country data only/);
+  assert.doesNotMatch(fallback, /Current conditions|Last checked|Calculate authoritative quote/);
 });
 
 test("the scoped travel journal restores only an opaque quote and requires terminal confirmation for dismissal", async t => {

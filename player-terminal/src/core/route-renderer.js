@@ -33,8 +33,9 @@ function renderWorldRoutePage(data, _ui, config) {
   const view = getWorldRouteViewState();
   const scopeRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
   const countries = isResourceReady(data, "countries") || config?.usePreviewData === true ? data.countries || [] : [];
-  const model = (!scopeRetired && view.model) || liveWorldModel(confirmedWorldResource(data)) || countryDirectoryWorldModel({ countries });
   const state = !scopeRetired && view.state !== "idle" ? view.state : resourceState(data, "worldRuntime");
+  const terminalModel = state === "unavailable" ? null : liveWorldModel(confirmedWorldResource(data));
+  const model = (!scopeRetired && view.model) || terminalModel || countryDirectoryWorldModel({ countries });
   return renderWorldPage(model, {
     state,
     message: scopeRetired ? "" : view.message,

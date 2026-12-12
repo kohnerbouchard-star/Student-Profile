@@ -108,6 +108,20 @@ test("World distinguishes retained conditions from current while preserving the 
   await expect(quote).toContainText("A quoted route changed or is unavailable in the loaded World view.");
   await quoteFacts();
   await draft();
+
+  state.result = () => ({ status: 404, json: { error: { code: "world_not_available" } } });
+  await refreshWorld(page).press("Enter");
+  await expect(readStatus(page)).toContainText("Country data only");
+  await expect(readTime(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Travel isn’t available", exact: true })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+
+  state.result = () => ({ json: { ok: true, context: changedWorld } });
+  await refreshWorld(page).press("Enter");
+  await expect(readStatus(page)).toContainText("Current conditions");
+  await expect(confirm).toBeDisabled();
+  await quoteFacts();
+  await draft();
   expect(state.writes.map(({ path, payload }) => ({ path, payload }))).toEqual([{
     path: "/players/me/travel/quotes",
     payload: { toLocationId: "loc_finish", allowedModes: ["land", "air", "meridian"] },

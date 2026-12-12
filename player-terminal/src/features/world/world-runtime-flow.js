@@ -109,7 +109,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       terminalWorldCheckedAt = Date.now();
     }
     // A separate route snapshot cannot settle an explicit refresh of retained conditions.
-    if (model?.runtimeAvailable && (sameSnapshot || state !== "ready")) return false;
+    if (model && (sameSnapshot || (model.runtimeAvailable && state !== "ready"))) return false;
     model = liveWorldModel(source);
     if (state !== "loading") state = "ready";
     updatedAt = terminalWorldCheckedAt;
@@ -203,7 +203,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       const fallback = countryDirectoryWorldModel(terminal.getState()?.data);
       if (Number(normalized.status) === 404 && fallback) {
         model = fallback;
-        state = "ready";
+        state = "unavailable";
         updatedAt = 0;
         message = unconfirmedIntent ? "This check didn’t confirm your departure." : "Travel isn’t available. You can still explore countries.";
         scheduleRender();
