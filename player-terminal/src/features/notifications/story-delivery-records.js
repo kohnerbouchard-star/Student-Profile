@@ -4,6 +4,7 @@ const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
 const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTION_TIMES = Object.freeze({ seen: "seenAt", dismissed: "dismissedAt", acknowledged: "acknowledgedAt" });
+const MAX_DELIVERIES = 10;
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -63,15 +64,24 @@ export function normalizeStoryDeliveryList(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) {
     throw new TypeError("Story delivery response is invalid.");
   }
-  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, 10));
+  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, MAX_DELIVERIES));
 }
 
 function hasStorySequence({ content }) {
   return content.act !== null && content.sequence !== null;
 }
 
+function retainConfirmedState(previous, delivery) {
+  if (!previous) return delivery;
+  const seenAt = previous.seenAt || delivery.seenAt;
+  const requiresAcknowledgement = previous.requiresAcknowledgement || delivery.requiresAcknowledgement;
+  if (seenAt === previous.seenAt && requiresAcknowledgement === previous.requiresAcknowledgement) return previous;
+  return Object.freeze({ ...previous, seenAt, requiresAcknowledgement });
+}
+
 export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
   const pending = new Map(queue.map((delivery) => [delivery.deliveryId, delivery]));
+  const retained = new Set(pending.keys());
   for (const delivery of incoming) {
     const { deliveryId, notificationId } = delivery;
     if (retired.has(deliveryId)) continue;
@@ -80,10 +90,11 @@ export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
     const terminal = Boolean(delivery.acknowledgedAt) !== Boolean(delivery.dismissedAt);
     if (terminal) {
       pending.delete(deliveryId);
+      retained.delete(deliveryId);
       retired.add(deliveryId);
     } else if (!delivery.acknowledgedAt && !delivery.dismissedAt
       && (previous || initial || delivery.displayMode === "modal_immediate")) {
-      pending.set(deliveryId, previous || delivery);
+      pending.set(deliveryId, retainConfirmedState(previous, delivery));
     }
   }
   // A numbered scene can precede another numbered scene without guessing where
@@ -92,7 +103,16 @@ export function mergeStoryDeliveryQueue(queue, incoming, retired, initial) {
   const scenes = queued.filter(hasStorySequence).sort((left, right) =>
     left.content.act - right.content.act || left.content.sequence - right.content.sequence);
   let index = 0;
-  return queued.map((delivery) => hasStorySequence(delivery) ? scenes[index++] : delivery).slice(0, 10);
+  // A partial read may omit a still-required briefing already waiting behind a review.
+  // Keep admitted deliveries, using the same presentation order for open slots.
+  let freeSlots = Math.max(0, MAX_DELIVERIES - retained.size);
+  return queued.map((delivery) => hasStorySequence(delivery) ? scenes[index++] : delivery)
+    .filter(({ deliveryId }) => {
+      if (retained.has(deliveryId)) return true;
+      if (freeSlots === 0) return false;
+      freeSlots -= 1;
+      return true;
+    });
 }
 
 export function normalizeCommittedState(body, target, expectedAction) {

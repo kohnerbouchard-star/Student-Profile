@@ -31,7 +31,7 @@ const endpoint = (key, pathTemplate, method = "GET") => ({ key, operations: [{ m
 const dialog = (page) => page.locator('[aria-labelledby="storyCutsceneTitle"]');
 
 async function mountStory(page, baseURL, routeName) {
-  const state = { reads: 0, readsFinished: 0, writes: [], bootstraps: 0, list: () => [], progress: {
+  const state = { reads: 0, readsFinished: 0, writes: [], bootstraps: 0, list: () => [], deliveries: [first, second, nextLogin, late], progress: {
     contractKey: storyContractKey, status: "in_progress", submittedAt: null, evidencePayload: {},
   } };
   const initialCookie = "v1.story-active-fixture.http-only";
@@ -97,7 +97,7 @@ async function mountStory(page, baseURL, routeName) {
           evidencePayload: body.evidencePayload, recordedStoryPresentation: originalStoryPresentation };
         return respond({ ok: true, progress: state.progress });
       }
-      const target = [first, second, nextLogin, late].find(({ deliveryId }) => path === `/proxy${storyPath}/${deliveryId}/state`);
+      const target = state.deliveries.find(({ deliveryId }) => path === `/proxy${storyPath}/${deliveryId}/state`);
       expect(target).toBeDefined();
       const { deliveryId, notificationId } = target;
       return respond({ ok: true, action: body.action, delivery: { deliveryId, notificationId, deliveredAt: at, seenAt: at,
@@ -137,7 +137,8 @@ test("an active Story arrives in recorded order after the current choice and ign
   try {
     await save.press("Enter");
     await expect.poll(() => state.writes.filter(({ path }) => path === `/proxy${submitPath}`).length).toBe(1);
-    await expect(save).toBeDisabled();
+    await expect(form.locator('button[type="submit"]')).toBeDisabled();
+    await expect(form.getByText("Saving your choice…", { exact: true })).toBeVisible();
     await expect(dialog(page)).toHaveCount(0);
     await expect(response).toHaveValue(explanation);
   } finally { state.submit.resolve(); }
@@ -166,6 +167,76 @@ test("an active Story arrives in recorded order after the current choice and ign
   ]);
   expect(state.writes.filter(({ path }) => path === `/proxy${submitPath}`)).toHaveLength(1);
   expect(state.bootstraps).toBe(1);
+});
+
+test("full Story batches keep previously admitted required briefings behind the protected choice", async ({ page, baseURL }, testInfo) => {
+  const state = await mountStory(page, baseURL, "contracts");
+  const backlogRow = (sequence) => ({
+    ...delivery("0", `Required river briefing ${sequence}`, sequence),
+    deliveryId: `ndl_${(100 + sequence).toString(16).padStart(32, "0")}`,
+    notificationId: `ntf_${(100 + sequence).toString(16).padStart(32, "0")}`,
+  });
+  const admitted = Array.from({ length: 10 }, (_, index) => backlogRow(index + 21));
+  const later = Array.from({ length: 10 }, (_, index) => backlogRow(index + 11));
+  state.deliveries.push(...admitted, ...later);
+
+  const form = page.locator(".player-terminal-story-decision");
+  const response = form.getByRole("textbox", { name: "Your explanation" });
+  await form.getByRole("radio", { name: /Multilateral governance/ }).check();
+  await response.fill(explanation);
+  await response.focus();
+  const publish = async (items, expectedRead) => {
+    state.list = () => items;
+    await page.clock.fastForward(10_100);
+    await expect.poll(() => state.readsFinished).toBe(expectedRead);
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  await publish([...admitted].reverse(), 2);
+  await publish([{ ...admitted[0], seenAt: at }, ...later.slice(0, 9)], 3);
+  await publish([...later].reverse(), 4);
+  await expect(response).toBeFocused();
+  await expect(response).toHaveValue(explanation);
+  expect(state.writes).toEqual([]);
+
+  state.submit = Promise.withResolvers();
+  const save = form.getByRole("button", { name: "Save choice" });
+  try {
+    await save.press("Enter");
+    await expect.poll(() => state.writes.filter(({ path }) => path === `/proxy${submitPath}`).length).toBe(1);
+    await expect(form.locator('button[type="submit"]')).toBeDisabled();
+    await expect(form.getByText("Saving your choice…", { exact: true })).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+  } finally { state.submit.resolve(); }
+  const conversation = page.getByRole("dialog", { name: "Story conversation" });
+  await expect(conversation).toContainText("Your choice was saved.");
+  await expect(dialog(page)).toHaveCount(0);
+  await conversation.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+
+  const acknowledgement = dialog(page).getByRole("button", { name: "Acknowledge and continue", exact: true });
+  for (const [index, record] of admitted.entries()) {
+    await expect(dialog(page).getByRole("heading", { name: record.title, exact: true })).toBeVisible();
+    await expect(acknowledgement).toBeEnabled();
+    if (index === 0) {
+      await expect(acknowledgement).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath("admitted-required-briefing-after-choice.png"), animations: "disabled", scale: "css" });
+    }
+    await acknowledgement.press("Enter");
+  }
+  await expect(dialog(page)).toHaveCount(0);
+  const storyWrites = () => state.writes.filter(({ path }) => path.includes(storyPath))
+    .map(({ path, body }) => [path.split("/").at(-2), body.action]);
+  expect(storyWrites()).toEqual(admitted.flatMap(({ deliveryId }, index) => [
+    ...(index ? [[deliveryId, "seen"]] : []), [deliveryId, "acknowledged"],
+  ]));
+  expect(state.writes.filter(({ path }) => path === `/proxy${submitPath}`)).toHaveLength(1);
+  expect(state.bootstraps).toBe(1);
+
+  state.list = () => [admitted[0], ...later.slice(0, 9)];
+  await page.clock.fastForward(10_100);
+  await expect.poll(() => state.readsFinished).toBe(5);
+  await expect(dialog(page).getByRole("heading", { name: later[0].title, exact: true })).toBeVisible();
+  await expect(acknowledgement).toBeEnabled();
+  expect(storyWrites().at(-1)).toEqual([later[0].deliveryId, "seen"]);
 });
 
 test("background and duplicate signals share one Story read, and signout retires its held result", async ({ page, baseURL }) => {

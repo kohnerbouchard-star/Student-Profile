@@ -143,6 +143,25 @@ assert.deepEqual(eligible.map(({ deliveryId }) => deliveryId), [DELIVERY_B]);
 assert.deepEqual(mergeStoryDeliveryQueue(eligible, readDeliveries(earlier), retired, false), eligible);
 assert.equal(mergeStoryDeliveryQueue([], readDeliveries(nextLogin), new Set(), true).length, 1);
 
+const numberedBriefing = (sequence) => ({
+  ...earlier,
+  deliveryId: `ndl_${sequence.toString(16).padStart(32, "0")}`,
+  notificationId: `ntf_${sequence.toString(16).padStart(32, "0")}`,
+  content: { ...earlier.content, sequence },
+});
+const admittedBatch = readDeliveries(...Array.from({ length: 10 }, (_, index) => numberedBriefing(index + 21)));
+const recentBatch = readDeliveries(...Array.from({ length: 10 }, (_, index) => numberedBriefing(index + 11)));
+const backlogRetired = new Set();
+assert.deepEqual(mergeStoryDeliveryQueue(admittedBatch, recentBatch, backlogRetired, false), admittedBatch);
+const overlap = { ...admittedBatch[0], seenAt: NOW, requiresAcknowledgement: false, title: "Untrusted changed title" };
+const confirmedSeen = mergeStoryDeliveryQueue(admittedBatch, readDeliveries(overlap), backlogRetired, false)[0];
+assert.deepEqual(confirmedSeen, { ...admittedBatch[0], seenAt: NOW });
+const next = mergeStoryDeliveryQueue([confirmedSeen, ...admittedBatch.slice(1)],
+  readDeliveries({ ...admittedBatch[0], acknowledgedAt: NOW }, ...recentBatch.slice(0, 9)), backlogRetired, false);
+assert.deepEqual(next, [recentBatch[0], ...admittedBatch.slice(1)]);
+assert.ok(backlogRetired.has(admittedBatch[0].deliveryId));
+assert.deepEqual(mergeStoryDeliveryQueue(next, readDeliveries(admittedBatch[0]), backlogRetired, false), next);
+
 function terminalHarness() {
   const subscribers = new Set();
   const state = {
