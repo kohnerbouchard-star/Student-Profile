@@ -249,14 +249,71 @@ export async function recoverEffect(
   input: Input,
   effectId: string,
 ): Promise<OperationResult> {
-  const body = await strictBody(input.request, ["reason", "requestId"]);
-  const result = await service.rpc("recover_campaign_effect_command_v1", {
+  const body = await strictBody(input.request, (value) =>
+    Object.hasOwn(value, "expectedAttemptCount")
+      ? ["reason", "requestId", "expectedAttemptCount"]
+      : ["reason", "requestId"]
+  );
+  const expectedAttemptCount = body.expectedAttemptCount;
+  if (Object.hasOwn(body, "expectedAttemptCount") && (
+    typeof expectedAttemptCount !== "number" ||
+    !Number.isInteger(expectedAttemptCount) ||
+    expectedAttemptCount < 0 || expectedAttemptCount > 25
+  )) {
+    return errorResult(400, "invalid_world_admin_request", "The reviewed publication attempt is invalid.");
+  }
+  const args = {
     p_game_session_id: input.gameId,
     p_command_public_id: publicId(effectId, EFFECT_ID, "effectId"),
     p_actor_staff_user_id: uuid(input.staffUserId),
     p_reason: text(body.reason, 12, 1000),
     p_idempotency_key: idempotency(body.requestId),
     p_recovered_at: new Date().toISOString(),
-  });
+  };
+  const result = expectedAttemptCount === undefined
+    ? await service.rpc("recover_campaign_effect_command_v1", args)
+    : await service.rpc("recover_campaign_effect_command_v2", {
+      ...args,
+      p_expected_attempt_count: expectedAttemptCount,
+    });
+  if (result.error?.code === "PT409") {
+    if (result.error.message === "CAMPAIGN_EFFECT_ATTEMPT_CHANGED") {
+      return errorResult(409, "campaign_effect_attempt_changed", "The attempt has changed. Review the current attempt before retrying.");
+    }
+    if (result.error.message === "CAMPAIGN_EFFECT_RECOVERY_KEY_CONFLICT") {
+      return errorResult(409, "campaign_effect_recovery_key_conflict", "This request ID has already been used for a different recovery request.");
+    }
+  }
   return rpcResult(result, "campaign effect recovery");
+}
+
+
+export async function readEffectRecoveryReceipt(
+  service: WorldRuntimeAdminService,
+  input: Input,
+  effectId: string,
+): Promise<OperationResult> {
+  rejectQuery(input.request, ["requestId"]);
+  const params = new URL(input.request.url).searchParams;
+  const result = await service.rpc("read_campaign_effect_recovery_receipt_v1", {
+    p_game_session_id: input.gameId,
+    p_command_public_id: publicId(effectId, EFFECT_ID, "effectId"),
+    p_actor_staff_user_id: uuid(input.staffUserId),
+    p_idempotency_key: idempotency(params.get("requestId")),
+  });
+  if (result.error || !Array.isArray(result.data) || result.data.length > 1) {
+    return errorResult(503, "campaign_effect_receipt_unavailable", "The recovery receipt could not be checked.", true);
+  }
+  if (result.data.length === 0) return success({ receipt: null });
+  const row = result.data[0];
+  if (!row || row.command_id !== effectId) {
+    return errorResult(503, "campaign_effect_receipt_unavailable", "The recovery receipt could not be checked.", true);
+  }
+  return success({ receipt: {
+    command_id: row.command_id,
+    command_status: row.command_status,
+    attempt_count: row.attempt_count,
+    recovered_at: row.recovered_at,
+    recovered_attempt_count: row.recovered_attempt_count,
+  } });
 }

@@ -10,6 +10,7 @@ import {
   controlCampaign,
   manualTrigger,
   recoverEffect,
+  readEffectRecoveryReceipt,
 } from "./campaignOperations.ts";
 import { readCampaignPublication } from "./campaignPublicationRead.ts";
 import {
@@ -74,8 +75,14 @@ export async function handleWorldRuntimeAdminOperation(
     const recovery = input.suffix.match(
       /^\/world\/campaign\/effects\/(cec_[0-9a-f]{32})\/recover$/u,
     );
-    if (recovery && input.request.method === "POST") {
-      return await recoverEffect(service, input, recovery[1]!);
+    if (recovery) {
+      if (input.request.method === "POST") {
+        return await recoverEffect(service, input, recovery[1]!);
+      }
+      if (input.request.method === "GET") {
+        return await readEffectRecoveryReceipt(service, input, recovery[1]!);
+      }
+      return errorResult(405, "method_not_allowed", "Use GET to check a recovery receipt or POST to request recovery.");
     }
 
     if (

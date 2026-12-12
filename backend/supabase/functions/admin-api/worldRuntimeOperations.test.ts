@@ -232,6 +232,96 @@ Deno.test("Admin World effect recovery is public-ID and audit scoped", async () 
   assertEquals(calls[0]?.args.p_actor_staff_user_id, STAFF_ID);
 });
 
+Deno.test("Admin World binds the recovery command to the reviewed attempt and server scope", async () => {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const suffix = `/world/campaign/effects/${EFFECT_ID}/recover`;
+  const body = { reason: "Check the failed Campaign publication again.", requestId: "effect-recovery-0003" };
+  const run = (value: unknown) => handleWorldRuntimeAdminOperation(service(calls), {
+    request: jsonRequest(suffix, value), gameId: GAME_ID, staffUserId: STAFF_ID, suffix,
+  });
+  assertEquals((await run({ ...body, expectedAttemptCount: 0 })).status, 200);
+  const call = calls.pop()!;
+  assertEquals(call.name, "recover_campaign_effect_command_v2");
+  assertEquals({ ...call.args, p_recovered_at: "server clock" }, {
+    p_game_session_id: GAME_ID,
+    p_command_public_id: EFFECT_ID,
+    p_actor_staff_user_id: STAFF_ID,
+    p_reason: body.reason,
+    p_idempotency_key: body.requestId,
+    p_recovered_at: "server clock",
+    p_expected_attempt_count: 0,
+  });
+  for (const invalid of [null, "0", false, -1, 1.5, 26]) {
+    assertEquals((await run({ ...body, expectedAttemptCount: invalid })).status, 400);
+  }
+  assertEquals((await run({ ...body, expectedAttemptCount: 0, staffUserId: STAFF_ID })).status, 400);
+  assertEquals(calls, []);
+});
+
+Deno.test("Admin World maps explicit recovery conflicts without treating other failures as stale reviews", async () => {
+  const suffix = `/world/campaign/effects/${EFFECT_ID}/recover`;
+  const run = (code: string, message: string) => handleWorldRuntimeAdminOperation({
+    from: () => { throw new Error("Expected exact recovery RPC"); },
+    rpc: () => Promise.resolve({ data: null, error: { code, message } }),
+  }, {
+    request: jsonRequest(suffix, {
+      reason: "Check the failed Campaign publication again.",
+      requestId: "effect-recovery-0003",
+      expectedAttemptCount: 3,
+    }), gameId: GAME_ID, staffUserId: STAFF_ID, suffix,
+  });
+  for (const [signal, code] of [
+    ["CAMPAIGN_EFFECT_ATTEMPT_CHANGED", "campaign_effect_attempt_changed"],
+    ["CAMPAIGN_EFFECT_RECOVERY_KEY_CONFLICT", "campaign_effect_recovery_key_conflict"],
+  ]) {
+    const result = await run("PT409", signal!);
+    assertEquals(result.status, 409);
+    assertEquals((result.body as { code: string }).code, code);
+  }
+  assertEquals((await run("P0001", "CAMPAIGN_EFFECT_ATTEMPT_CHANGED")).status, 400);
+});
+
+Deno.test("Admin World receipt read is exact, read-only and distinguishes absence from a failed read", async () => {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const suffix = `/world/campaign/effects/${EFFECT_ID}/recover`;
+  const key = "effect-recovery-0003";
+  const query = `?requestId=${key}`;
+  const receipt = {
+    command_id: EFFECT_ID, command_status: "completed", attempt_count: 4,
+    recovered_at: "2026-12-12T10:02:30.123456+00:00", recovered_attempt_count: 3,
+  };
+  const run = (search: string, data: unknown, error: unknown = null) => handleWorldRuntimeAdminOperation({
+    from: () => { throw new Error("Expected a single receipt lookup"); },
+    rpc: (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      return Promise.resolve({ data, error });
+    },
+  }, {
+    request: new Request(`https://example.test/admin-api/games/${GAME_ID}${suffix}${search}`),
+    gameId: GAME_ID, staffUserId: STAFF_ID, suffix,
+  });
+  const found = await run(query, [{ ...receipt, actor_staff_user_id: STAFF_ID, reason: "Private reason" }]);
+  assertEquals(found.status, 200);
+  assertEquals(found.body, { data: { receipt } });
+  assertEquals(calls.pop(), {
+    name: "read_campaign_effect_recovery_receipt_v1",
+    args: {
+      p_game_session_id: GAME_ID, p_command_public_id: EFFECT_ID,
+      p_actor_staff_user_id: STAFF_ID, p_idempotency_key: key,
+    },
+  });
+  assertEquals((await run(query, [])).body, { data: { receipt: null } });
+  assertEquals((await run(query, null, { code: "42883", message: "missing function" })).status, 503);
+  assertEquals((await run(query, [null])).status, 503);
+  assertEquals((await run(query, [{ ...receipt, command_id: CAMPAIGN_ID }])).status, 503);
+  assertEquals((await run(query, [receipt, receipt])).status, 503);
+  calls.length = 0;
+  for (const invalid of ["", "?requestId=short", `${query}&requestId=${key}`, `${query}&staffUserId=${STAFF_ID}`]) {
+    assertEquals((await run(invalid, [])).status, 400);
+  }
+  assertEquals(calls, []);
+});
+
 Deno.test("Admin World returns actionable rejection from the Campaign recovery authority", async () => {
   const suffix = `/world/campaign/effects/${EFFECT_ID}/recover`;
   const result = await handleWorldRuntimeAdminOperation({
