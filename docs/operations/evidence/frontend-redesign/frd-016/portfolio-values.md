@@ -55,3 +55,22 @@ A second nonce-owned project prepared the latest 481-version migration tree `998
 On 11 December 2026 at 14:38 Asia/Seoul, the elevated server-version and Engine `/_ping` checks for `default` and `desktop-linux` returned connection refusal. Both contexts resolve to the same Engine socket. The direct raw Engine socket used for the earlier replay was absent. The read-only Desktop status check timed out at eight seconds. Desktop and VM processes existed. There was no Engine listener on either local TCP socket and the isolated replay ports were clear. This preflight created no resources and applied no migrations. Its SHA-256 is `c0fd40a694709f867013a7a9cca3a3386009fac0e149a1694aaf0a3dd3d2bd30`.
 
 The unchanged migration tree `82bb2b7f4d5689c1580f1ebb7f4689edb5e63ce2` contains 489 versions. The prepared plan used pinned CLI 2.109.1 and a frozen Portfolio adapter at source `9628c129a7525961bdce00df6493e5e1c24b766d`. The migration version manifest SHA-256 is `8eb2781e219f38dc0da63fa7c3ddfee1cf08d254ff001bb462655acc7bb2e141`. The later isolated command against that source also stopped at the Engine version check. Its log SHA-256 is `68c2a3075baf5553dcbead6ab19b18f04555c41615a144f1a51f5771c2ff45a5`. The source adapter and 489 inputs are ready for the isolated full replay, schema lint and actual Portfolio HTTP proof when the Engine answers.
+
+## Clean 494-version Docker replay and connected Portfolio
+
+On 12 December 2026 Asia/Seoul, Docker Engine 29.5.3 responded. Two isolated starts from the exact application `bbe5e1f9dc2749459a3667970c03833ff49b67ca` applied all 494 expected versions with identical ordered ledgers, migration tree `7f596372c21108de5e02341f7d8c38f55c6c4d38`. The pinned stack used Supabase CLI 2.109.1, PostgreSQL image `public.ecr.aws/supabase/postgres:17.6.1.143`, and PostgREST image `public.ecr.aws/supabase/postgrest:v14.14`. The frozen SDK 2.108.2 reached the real local gateway and PostgREST. It verified both classes, exact adjacent `0.0001` gain, extreme signed amounts, Business position basis and original listing-currency totals. The same ticker in the second class retained its own `0.0049` price and `0.0002` gain. The public response excluded internal identifiers, and wrong-role and cross-class cases returned their expected responses. Both runs removed the disposable project's containers, volumes and network.
+
+The standard CLI lint returned exit 1 for `42P01` in `private.create_purchase_funding_quote_core_v1` because its owning temporary funding relation was absent from the isolated function context. The context-aware verifier from draft [#1128](https://github.com/kohnerbouchard-star/Student-Profile/pull/1128) at `1d9ea2a792bfa5cfa12cb4f57bd15a1c4b824e0e` passed locally against the same 494-version schema with the exact fixture from that draft. Both negative controls reported their expected errors, followed by coverage of 555 PL/pgSQL functions and zero errors with the intended context. A separate disposable stack completed two pinned CLI resets from the same source, reproduced all 494 versions on each reset, and matched the exported effective schema and runtime catalog using the repository's comparator. Cleanup confirmed that the stack had no remaining resources. The draft remains the owner of the canonical replay gate. Exact-head hosted and protected classroom checks remain open. [Database workflow](../../../../../.github/workflows/database-replay.yml).
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Expected and applied version ledgers | `df039d1c7698299e744d65f0818176f5a70a237c0defe1edcbc0b4edfcf52857` |
+| Native SQL inspection | `10a8ae5e9c479f7b5172d5fdb2dbb1be36f955d7bc30ba80ce58e3f0787c0d98` |
+| Connected Portfolio HTTP proof | `7be76dee25eca2c0df6f7e5479605c3c49433f115936ecc8a4636f97b662190b` |
+| Standard CLI lint output | `56da70a571252f96b70c72e630ea3ec2c9a21144f47009335843002676b1e517` |
+| Pinned contextual lint program | `44700258fe445ba3ebf2c8635f325ad02e673b6149fbc86b1efbd6914ef3f8db` |
+| Pinned contextual SQL fixture | `dd45da6157a820e5b4ee29145f994b1d425164cb711e179ed756e04aa9fc443f` |
+| Contextual lint output | `0a09786a2a81ee08963c2338a71e4d6e5ade58fb3eb7c70c04579ace8bed43ec` |
+| Two-reset effective-schema comparison | `9ce9e4b69079ccde7f76923786b120cc58108835d1cb3541593b8bd244dc0332` |
+| Two-reset runtime-catalog comparison | `578d185141a95a125bc49693e746cdfb17cab3d043f3427964cdd61e4567d95d` |
+| Empty version diff and no residual resources | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |

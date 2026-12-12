@@ -25,4 +25,29 @@ The fixture exercised 25 authoring and scoped Staff catalog scenarios, seven pub
 
 ## Remaining qualification
 
-Complete the mounted compact written submission recovery and Staff record comparison on the same behavior source. The protected classroom journey and the prepared 494-version Docker replay remain open.
+The protected classroom journey needs the same published Contract to connect Staff authoring and review, Player submission and recovery, and verification of the original issuance record. The local native and mounted fixtures below cover different evidence dimensions.
+
+The next bounded runtime review can carry plain written requirements, submission recovery and Staff version matching through the existing Contracts owners on current main. The typed class item declarations have their own migration, authoring and read contract. Split them from the first review unless the first review explicitly carries that dependency. The current cumulative branch also includes Inventory, Story, Banking and World work. The isolated candidate needs its own mounted, connected and protected receipts before merge.
+
+## Mounted Player and Staff terminals
+
+Assembled application `bbe5e1f9dc2749459a3667970c03833ff49b67ca` (tree `b86b549145c3d92cefb95db13ddd8c179ba6091b`). The reviewed source files were compared against that commit. Browser mounts used local controlled response fixtures. The connected database journey above exercised the authoritative writes and exact replay.
+
+Player keeps the exact Contract and submitted text while delivery is uncertain, disables repeat sending, and offers a read-only check. The check restores the recorded submission, Staff revision, rejection or approval after a fresh scoped read, including original feedback. A retired read preserves the draft within that session. Story submission still uses its reviewed selection. The Player browser run passed 26 cases with six expected profile exclusions. Sixteen cases covered the written flow in Chromium and WebKit at 320×568 and 1024×540. The compact unconfirmed view was inspected with the original send control disabled and the check control focused. [Player review form](../../../../../player-terminal/src/features/contracts/manual-contract-submission.js).
+
+Staff displays published written requirements, the listed item quantities and the student's recorded evidence. The selected review version is sent as the expected version. A submission side read contributes evidence only when its revision matches the authoritative progress row, including microseconds. If the row changes, the explicit reload preserves the open review and typed feedback. The mounted Staff run passed 34 cases and captured 22 screenshots. A focused Node run passed 37 tests. The compact review capture was inspected. [Staff Contracts controller](../../../../../admin/v2/src/routes/contracts/ContractsController.js).
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Player source manifest, 10 paths | `6334a4759dcf4cee92d31602bd967c18eaa2f83956d8b40af18cbd2b0169a1fd` |
+| Player mounted results | `48bbf8d8cb6c32b6b5bbc90dc099eb690ac295ec70d655dc1c6a613f67b89667` |
+| Player screenshot manifest | `a71f513e3fec9f455a93a1fa72a9fe9ea1a3987818f8478c390a23c61cc5b042` |
+| Staff source Git blob manifest, eight paths | `83609054ee519a50c26c2d8817c8986866e37306ddb5b1616f69ed6111e366b7` |
+| Staff mounted results | `8d451f9a8a4d82f50e3ce37c274b854443b479d7926ea0fce64b798769b74f67` |
+| Staff focused Node tests | `ff9ba3a03516ca8e702ea886e605088612bfaef2d7306d618f9fde62cf1225ca` |
+| Staff compact review capture | `23921c1dd9ae09a7a0ffc91acb18827baef7eee0c76937aec6ddfdaee2b46cc5` |
+| Staff short desktop review capture | `d9850aa90bf22acc453afd860b59c0d2a0d89f8713bd8b4174d27e86e659d5dc` |
+
+The guarded dispatch witness at `7101adc974799e80174e578650cc4a25a59d423c` extends the exact reviewed source check for both Inventory entry points. Full backend smoke passed on that revision, SHA-256 `b32dc011790eb0294db9dba3d703eed19e7d40bee0d9532eea2720515e1868dc`. The earlier assembled root suite passed with two explicit skips for the platform-specific deterministic archive and opt-in mixed Marketplace database test. Player verification and all 28 Edge typechecks passed.
+
+Staff follow-up `ab42af4d88f8ba6b826b289b7532f2dab999a400` explicitly reads the installed Player's versioned `note` and optional link from the authoritative progress row. A stale or partial supplemental row cannot hide the saved note. The isolated Admin source snapshot hashes to `ff228e4a8f415d7fc22c216ea631c9346b81c86c6a44a128cf74bf27b33199f7`. The focused Node tests passed 38 cases. [Staff read model](../../../../../admin/v2/src/routes/contracts/ContractsReadModel.js).
