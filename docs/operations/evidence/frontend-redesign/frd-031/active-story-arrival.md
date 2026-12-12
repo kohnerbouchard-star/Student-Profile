@@ -1,0 +1,43 @@
+# FRD-031 Active Story arrivals
+
+Application source `eea957171c3a36bba63db846624183ea89426d36`, tree `a80e890c2c8f65cf55bcaa767871b9f8d4f645b3`. On the archived Player baseline `0eb6c23a3`, the installed session made its initial Story request and received an empty list. Advancing through the existing ten-second freshness interval produced no second read and the new briefing remained undiscovered. [Existing Story delivery owner](../../../../../player-terminal/src/features/notifications/story-delivery-flow.js).
+
+The Story controller uses the existing scoped `GET /players/me/story-deliveries`. While the Player is visible and connected, the controller starts at most one logical read per freshness interval. Visibility, reconnection and authorized resource hints share the same schedule. A held read is retired when its actor or session changes, the page goes offline or hidden, the capability is withdrawn, or the Player signs out. An open Story briefing or response holds further checks. Queuing a briefing waits for the active Store review and receipt, or a Story decision, record check and conversation, before changing focus. The generic Market and route refresh owners keep their current jobs. [Decision transition](../../../../../player-terminal/src/features/contracts/story-decision-flow.js).
+
+The first admitted list includes the existing next-login eligibility. Later active checks admit immediate briefings and keep eligible earlier entries. The queue deduplicates exact public delivery references, uses published Act and sequence within the bounded list, and excludes an exact already-resolved record. Existing acknowledgement and dismissal operations supply their own confirmed timestamps. The current delivery contract provides a ten-item pending list. Chronicle independently provides the retained journal. Backlog pagination, unsupported expiry or prerequisite rules, and qualification of the final update adapter remain open. [Queue and recorded responses](../../../../../player-terminal/src/features/notifications/story-delivery-records.js) · [Authoritative pending list](../../../../../backend/src/domains/notifications/infrastructure/supabasePlayerStoryDeliveryRepository.ts) · [Recorded delivery journal](../frd-033/story-delivery-chronicle.md).
+
+The installed fixture starts with an empty list and then makes an immediate briefing available without a second login. It includes duplicated and next-login rows, two authored sequences in reverse response order, a held Story submission and a held Story list during signout. The Store fixtures retain the quote and focus, and show the briefing after the review closes or its completed receipt closes. Tests also retain the existing recovery for uncertain acknowledgement and dismissal. Visual inspection caught the previous page showing through the briefing and the final Story surface uses the opaque Player canvas token. [Mounted active arrival](../../../../../player-terminal/tests/browser/player-story-active-delivery.spec.mjs) · [Mounted Store interruption](../../../../../player-terminal/tests/browser/player-store-story-coexistence.spec.mjs).
+
+Forty installed cases passed in Chromium and WebKit at 320×568 and 1024×540. The fixture waits for the actual focused Dismiss control before sending Escape to an optional briefing. The retained Market-to-Chronicle regression passed eight additional cases. The mounted matrix uses synthetic scoped API responses. [Original Market and Story journey](../frd-032/market-story-recorded-outcome.md).
+
+| Evidence | Exact source or SHA-256 |
+| --- | --- |
+| Archived no-arrival baseline | `11d0dc0dab177aa986d240f0df8387a87606bb09371e7fb74dc96b9fea76151f` |
+| Delivery controller | `8d9514e7d728a7f8998cacd0f646d0bab088e801` |
+| Delivery projection and queue | `11a4073a97e94e5b3418729c42f278f317254b15`. The 40-case matrix used `13eb7dba559a95f4e226f236a98e8746bb9586ed`. Only a blank line at end of file was removed before the candidate commit. |
+| Decision projection | `662ba4f147d45d3c8622de22745977babb6079c1` |
+| Decision controller | `41fa225ed0c8d0625e19ff6071d3089917da38cb` |
+| Briefing stylesheet | `0a127e20f6996e95539516b79382d5fbb872c683` |
+| Recovery cascade | `1bbe8b5985a9cb353539548674fc020791329304` |
+| Active arrival fixture | `10ef018764339e13276ea2524a2e7672bb2d63ad` |
+| Store interruption fixture | `3c12b5bf11af0165d40926760bc9f675611beba8` |
+| Focused source and CSS gates | `f459b6b92ce9ba2aeca1de9e89acc073627467afcda9b241f98724bc2914009a` |
+| Final 40 installed cases | `89bdff3c9caf3a782e180af9ce7b4cba9299ed8c573d8791ce4b026e0d169c55` |
+| 40-image capture manifest | `0c0758c67ea7f820639cf216a70adb2a45e28a262bef61a37772ba9ad2d78bf7` |
+| Inspected WebKit briefing at 320×568 | `9acbf6eb6683b5d596cab017e241f64a23026da259376e01847e97ddaa66f61f` |
+| Inspected WebKit briefing at 1024×540 | `6a03f7b6a354227810379cf67da11155403c335a67306b3cf4745871873be213` |
+| Eight Market-to-Chronicle mounted regressions | `c069e0140fd2d345ffba842a1fec5fd137bc14bc02df8aabcf893b8f5ad30e9a` |
+
+## Connected local delivery
+
+The committed runtime ran against PostgreSQL 17.6 and PostgREST 14.14 with the pinned backend client and selected Story delivery migrations. The local fixture invoked the repository's Story publisher, and actual Player reads and responses resolved a stored synthetic session through the existing delivery handler. The browser used a synthetic shell bootstrap. This run did not use an authenticated Staff publisher screen or the protected host.
+
+At 320×568 in Chromium, an already-open Player first read an empty list. The publisher saved an immediate briefing, a next-login briefing and a briefing for a different class. Its replay added no duplicate. The next visible freshness check showed the immediate briefing without reauthentication, and the exact acknowledgement persisted once. The next-login briefing waited for a fresh stored session. The other class remained isolated. The rendered screenshot shows the opaque briefing surface, readable body and reachable action. The database stopped and its temporary data directory was removed.
+
+| Connected evidence in `work/frd031-live-story-browser/run.6AW4gf/` | SHA-256 |
+| --- | --- |
+| Application and migration blobs, matching before and after | `39e35b8e933004750d634b203e17d0c3e50b2fd71f69bbb881ce0ea383ccfa38` |
+| Fixture file manifest | `5b632fd4cd93ce410dfb73ae4f812879c07074fc41c256299b96472885fe8150` |
+| Browser assertions and request outcomes | `6b0d4b972a21dd5dc71ae13862a44bf675294efbbf5a9298a158d34d0918b7ed` |
+| Inspected active briefing at 320×568 | `25dd777d81c81215c05a00a8bce51d72e9713e701c0ffdbd27d3364b222ebcc7` |
+| PostgreSQL shutdown | `ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d` |
