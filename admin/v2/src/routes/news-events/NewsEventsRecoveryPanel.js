@@ -70,8 +70,10 @@ export function createNewsRecoveryPanel(row, actions, closeAfterRecovery) {
     else if (unconfirmed && latestStatus === undefined && !resendAvailable) state.textContent += " Check the recovery receipt before resending.";
     recordTime.hidden = !recoveredAt;
     if (recoveredAt) {
+      const utcSeconds = new Date(recoveredAt).toISOString().slice(0, 19).replace("T", " ");
+      const fraction = recoveredAt.match(/\.\d{1,6}/u)?.[0] || "";
       receiptTime.setAttribute("datetime", recoveredAt);
-      receiptTime.textContent = recoveredAt.replace("T", " ").replace(/(?:Z|\+00:00)$/u, " UTC");
+      receiptTime.textContent = `${utcSeconds}${fraction} UTC`;
     }
   }
 

@@ -1337,6 +1337,8 @@ async function filteredSavedRecoveryScenario(browser, fixture, viewport) {
   const effectsPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
   const recoveryPath = `${effectsPath}/${FAILED_EFFECT_ID}/recover`;
   const otherDefinition = "news.classroom.separate_bulletin";
+  const recordedAt = viewport.width === 320 ? "2026-08-08T00:10:30.654321+09:00" : "2026-08-07T09:25:30.123456-05:45";
+  const displayedAt = viewport.width === 320 ? "2026-08-07 15:10:30.654321 UTC" : "2026-08-07 15:10:30.123456 UTC";
   const effects = [
     newsEffect("failed", FAILED_EFFECT_ID, 0, {
       payload: { newsDefinitionId: LONG_FAILED_DEFINITION, audience: "all_players" },
@@ -1375,7 +1377,7 @@ async function filteredSavedRecoveryScenario(browser, fixture, viewport) {
       effects[0] = { ...effects[0], status: "processing", attempt_count: 4 };
       return jsonRoute(route, 200, envelope({ receipt: {
         command_id: FAILED_EFFECT_ID, command_status: "processing", attempt_count: 4,
-        recovered_attempt_count: 3, recovered_at: POSTED_AT,
+        recovered_attempt_count: 3, recovered_at: recordedAt,
       } }));
     });
   });
@@ -1423,7 +1425,8 @@ async function filteredSavedRecoveryScenario(browser, fixture, viewport) {
     await check.press("Enter");
     await saved.getByText(/The recovery request was confirmed/).waitFor();
     const recordedTime = saved.locator("time");
-    assert.equal(await recordedTime.getAttribute("datetime"), POSTED_AT);
+    assert.equal(await recordedTime.getAttribute("datetime"), recordedAt);
+    assert.equal(await recordedTime.textContent(), displayedAt);
     assert.equal(await resend.count(), 0);
     await recordedTime.scrollIntoViewIfNeeded();
     const receiptImage = `news-filtered-saved-receipt-${viewport.width}x${viewport.height}.png`;
