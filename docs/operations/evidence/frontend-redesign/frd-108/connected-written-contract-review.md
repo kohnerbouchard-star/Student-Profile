@@ -50,4 +50,13 @@ Staff displays published written requirements, the listed item quantities and th
 
 The guarded dispatch witness at `7101adc974799e80174e578650cc4a25a59d423c` extends the exact reviewed source check for both Inventory entry points. Full backend smoke passed on that revision, SHA-256 `b32dc011790eb0294db9dba3d703eed19e7d40bee0d9532eea2720515e1868dc`. The earlier assembled root suite passed with two explicit skips for the platform-specific deterministic archive and opt-in mixed Marketplace database test. Player verification and all 28 Edge typechecks passed.
 
-Staff follow-up `ab42af4d88f8ba6b826b289b7532f2dab999a400` explicitly reads the installed Player's versioned `note` and optional link from the authoritative progress row. A stale or partial supplemental row cannot hide the saved note. The isolated Admin source snapshot hashes to `ff228e4a8f415d7fc22c216ea631c9346b81c86c6a44a128cf74bf27b33199f7`. The focused Node tests passed 38 cases. [Staff read model](../../../../../admin/v2/src/routes/contracts/ContractsReadModel.js).
+Staff follow-up `ab42af4d88f8ba6b826b289b7532f2dab999a400` explicitly reads the installed Player's versioned `note` and optional link from the authoritative progress row. A stale or partial supplemental row cannot hide the saved note. The 38 focused cases passed. Chromium and WebKit passed the recovery at 320×568 and 1024×540, covering both stale and current link-only supplemental evidence. WebKit used the installed matched Playwright 1.61.1 and WebKit 26.5 revision 2311 because the checkout's pinned browser revision 2388 was unavailable. The branch's tracked dependencies stayed the same. The compact note and link capture was visually checked. The reconciled application `89dae15d49d5e2d9c4394c914f676103aaf729e3` passed all 440 Admin tests with its ordinary local test listener available. [Staff read model](../../../../../admin/v2/src/routes/contracts/ContractsReadModel.js).
+
+| Follow-up evidence | SHA-256 |
+| --- | --- |
+| Exact Admin source snapshot | `ff228e4a8f415d7fc22c216ea631c9346b81c86c6a44a128cf74bf27b33199f7` |
+| Focused Node results | `e8bf58d68c17d8a4b05ebbffd194880db4c3908380fa1bf3f87bfbed60fc40fa` |
+| Chromium mounted | `04fd8c8ce0d2b8ee3cb219d9c8d9e10f31a077342e7bd9738c0ede745f478805` |
+| WebKit mounted, matched installed browser | `eaccbace9cde54e5cc477f670a267d775d305f30a9f1513b4a61b77b1f167148` |
+| Compact note and link capture | `d2fdc590e0f37497279a5d82b9b2c18b2ce1a5269d4de0ebf1a09b146e7719ae` |
+| Reconciled Admin suite | `c0d2f106d77315cb2e600834ea701a3b81f6bff67f2740fa456be66412898bed` |
