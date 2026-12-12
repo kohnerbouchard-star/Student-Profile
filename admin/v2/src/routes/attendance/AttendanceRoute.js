@@ -237,7 +237,7 @@ function playerActions({ model, blockedReason, onCorrect, onSaveNote, onAdjustRe
     getSelectedRowKey: player.getValue,
     hasDraft: () => correction.getValue() !== "present"
       || [correctionNote, adminNote, amount, rewardNote].some((field) => field.getValue() !== ""),
-    focusFallback: () => player.control.disabled ? status : player.control,
+    getRefreshFocusTarget: () => player.control.disabled ? status : player.control,
     updateRoster(nextModel, nextBlockedReason, selectedRowKey) {
       if (model !== nextModel) {
         model = nextModel;
@@ -408,7 +408,7 @@ export function AttendanceRoute({
       queueMicrotask(() => {
         if (destroyed) return;
         const target = recordActions && !focusedControl.disabled ? focusedControl
-          : resetNotice || resolved.recordActions?.focusFallback();
+          : resetNotice || resolved.recordActions?.getRefreshFocusTarget();
         if (!target?.isConnected) return;
         target.focus({ preventScroll: true });
         const bounds = target.getBoundingClientRect();
