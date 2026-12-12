@@ -6,6 +6,7 @@ import { normalizeApiResponse } from "../src/api/response-normalizer.js";
 import { resourcesForRoute } from "../src/api/resource-plan.js";
 import { PreviewTransport } from "../src/api/preview-transport.js";
 import { createResourceSupport } from "../src/api/resource-support.js";
+import { formatPlayerUtcDateTime } from "../src/core/date-time.js";
 import { formatCurrency } from "../src/core/format.js";
 import { renderWorldPage } from "../src/pages/world-page.js";
 import { validateStudentProfileCapabilityManifest } from "../src/integrations/student-profile-capability-manifest.js";
@@ -156,18 +157,38 @@ assert.match(campaignTargeting(undefined), /<dt>Location targeting<\/dt><dd>Unav
 assert.doesNotMatch(campaignTargeting(true), /Local impact|>Affected</);
 assert.doesNotMatch(campaignTargeting(false), />Not affected</);
 
-const campaignHistoryHtml = renderWorldPage({
-  ...completed,
-  campaign: {
-    ...completed.campaign,
-    history: [
-      { eventKey: "first retained event", phase: "opportunity", occurredAt: "2026-07-21T08:00:00.000Z" },
-      { eventKey: "second retained event", phase: "open_conflict", occurredAt: "2026-07-21T09:00:00.000Z" },
-    ],
-  },
-}, { state: "ready", capabilities: manifest.capabilities });
-assert.match(campaignHistoryHtml, /aria-label="Campaign history"><article><small>2026-07-21T08:00:00.000Z<\/small><strong>First Retained Event<\/strong><p>Opportunity<\/p><\/article><article><small>2026-07-21T09:00:00.000Z<\/small><strong>Second Retained Event<\/strong><p>Open Conflict<\/p>/);
-assert.doesNotMatch(campaignHistoryHtml, /Start to Current/);
+const recordedOccurrence = "2026-12-01T08:10:11.123456+09:00";
+const recordedFallback = "2026-11-30T22:33:44.654321-05:00";
+const suppliedCreation = "2026-12-01T08:10:12.000000+09:00";
+const campaignHtml = (campaign) => renderWorldPage({ ...completed, campaign }, { capabilities: manifest.capabilities });
+const campaignHistoryHtml = campaignHtml({
+  status: "completed", phase: "continued_conflict", outcome: "continued_conflict", sequence: 61,
+  history: [
+    { eventKey: "campaign.arrival.v1", summaryDefinitionId: "news.internal.v1", phase: "opportunity", sequence: 51,
+      occurredAt: recordedOccurrence, createdAt: suppliedCreation, summary: "Opening the <regional market>" },
+    { eventKey: "campaign.emergency.v1", toPhase: "open_conflict", sequence: 56, occurredAt: "2026-11-31T04:56:00+09:00",
+      createdAt: recordedFallback, reason: "Private operator reason" },
+    null,
+    { eventKey: "campaign.new.v1", phase: "unrecognized_phase", sequence: 61, occurredAt: "unknown", createdAt: "missing" },
+  ],
+});
+assert.match(campaignHistoryHtml, /<dt>Latest update<\/dt><dd>#61<\/dd>/u);
+assert.match(campaignHistoryHtml, /<dt>Outcome<\/dt><dd>Continued conflict<\/dd>/u);
+assert.match(campaignHistoryHtml, /Opportunity phase[\s\S]+Update 51[\s\S]+Open conflict phase[\s\S]+Update 56[\s\S]+Campaign update[\s\S]+Update 61/u);
+assert.ok(campaignHistoryHtml.includes(`Occurred <time datetime="${recordedOccurrence}">${formatPlayerUtcDateTime(recordedOccurrence, { seconds: true })}</time>`));
+assert.ok(campaignHistoryHtml.includes(`Recorded <time datetime="${recordedFallback}">${formatPlayerUtcDateTime(recordedFallback, { seconds: true })}</time>`));
+assert.ok(!campaignHistoryHtml.includes(suppliedCreation));
+assert.match(campaignHistoryHtml, /Opening the &lt;regional market&gt;/u);
+assert.match(campaignHistoryHtml, /Time unavailable[\s\S]+Some campaign updates aren’t available/u);
+assert.doesNotMatch(campaignHistoryHtml, /campaign\.arrival|news\.internal|Private operator reason|unrecognized_phase|2026-11-31/u);
+
+const malformedHistory = campaignHtml({ phase: "unrecognized_phase", status: "unknown_status", history: [null] });
+assert.match(malformedHistory, /Phase unavailable[\s\S]+Status unavailable/u);
+assert.match(malformedHistory, /<dt>Latest update<\/dt><dd>Unavailable<\/dd>/u);
+assert.match(malformedHistory, /Campaign history isn’t available[\s\S]+data-world-form="travelQuote"/u);
+assert.doesNotMatch(malformedHistory, /No campaign updates recorded yet|unrecognized_phase|unknown_status/u);
+assert.match(campaignHtml({ phase: "arrival", status: "emergency_disabled", sequence: 0, history: [] }), /Disabled[\s\S]+None yet[\s\S]+No campaign updates recorded yet/u);
+assert.match(campaignHtml(null), /Campaign details aren’t available/u);
 
 const fallbackHtml = renderWorldPage({
   runtimeAvailable: false,

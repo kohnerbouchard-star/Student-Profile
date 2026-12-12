@@ -50,20 +50,62 @@ function worldReadStatus(view, runtimeAvailable) {
 }
 
 function emptyState(titleText, detail) {
-  return `<div class="player-world-empty" role="status"><strong>${escapeHtml(titleText)}</strong><p>${escapeHtml(detail)}</p></div>`;
+  const body = detail ? `<p>${escapeHtml(detail)}</p>` : "";
+  return `<div class="player-world-empty" role="status"><strong>${escapeHtml(titleText)}</strong>${body}</div>`;
+}
+
+const campaignPhases = new Map([
+  ["arrival", "Arrival"], ["opportunity", "Opportunity"], ["rivalry", "Rivalry"], ["shortage", "Shortage"],
+  ["meridian_disruption", "Meridian disruption"], ["open_conflict", "Open conflict"], ["adaptation", "Adaptation"],
+  ["reconstruction", "Reconstruction"], ["continued_conflict", "Continued conflict"],
+]);
+
+const campaignStatuses = new Map([
+  ["active", "Active"], ["paused", "Paused"], ["emergency_disabled", "Disabled"], ["completed", "Completed"],
+]);
+
+function campaignHistoryTime(value) {
+  const day = typeof value === "string" ? value.match(/^(\d{4}-\d{2}-\d{2})T/u)?.[1] : null;
+  if (!day) return "";
+  const calendar = new Date(`${day}T00:00:00Z`);
+  return Number.isFinite(calendar.getTime()) && calendar.toISOString().slice(0, 10) === day ? travelTime(value, "") : "";
+}
+
+function renderCampaignHistory(history) {
+  const entries = Array.isArray(history) ? history.filter((item) => item && typeof item === "object" && !Array.isArray(item)) : [];
+  const records = entries.map((item) => {
+    const phase = campaignPhases.get(item.phase) ?? campaignPhases.get(item.toPhase);
+    const name = phase ? `${phase} phase` : "Campaign update";
+    const update = Number.isSafeInteger(item.sequence) && item.sequence > 0 ? `<small>Update ${item.sequence}</small>` : "";
+    const occurred = campaignHistoryTime(item.occurredAt);
+    const recorded = occurred ? "" : campaignHistoryTime(item.createdAt);
+    const instant = occurred ? `Occurred ${occurred}` : recorded ? `Recorded ${recorded}` : "Time unavailable";
+    const summary = typeof item.summary === "string" ? item.summary.trim() : "";
+    return `<article><header><strong>${escapeHtml(name)}</strong>${update}</header><small>${instant}</small>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}</article>`;
+  }).join("");
+  const unavailable = emptyState("Campaign history isn’t available");
+  const content = records ? `<div class="player-world-history">${records}</div>`
+    + (entries.length < history.length ? emptyState("Some campaign updates aren’t available") : "")
+    : Array.isArray(history) && history.length === 0 ? emptyState("No campaign updates recorded yet") : unavailable;
+  return `<section class="player-world-campaign-history" aria-labelledby="world-campaign-history-title"><h3 id="world-campaign-history-title">Campaign history</h3>${content}</section>`;
 }
 
 function renderCampaign(campaign) {
-  if (!campaign) return emptyState("Campaign context unavailable", "No active campaign is published for this game.");
-  const history = Array.isArray(campaign.history) ? campaign.history : [];
+  if (!campaign) return emptyState("Campaign details aren’t available");
   // The legacy field records locations named in Campaign commands.
   const locationTargeting = campaign.currentLocationAffected === true
     ? "Current location listed"
     : campaign.currentLocationAffected === false ? "No match shown" : "Unavailable";
+  const phase = campaignPhases.get(campaign.phase) ?? "Phase unavailable";
+  const status = campaignStatuses.get(campaign.status) ?? "Status unavailable";
+  const latest = Number.isSafeInteger(campaign.sequence) && campaign.sequence >= 0
+    ? (campaign.sequence ? `#${campaign.sequence}` : "None yet") : "Unavailable";
+  const outcome = campaign.outcome === "reconstruction" || campaign.outcome === "continued_conflict"
+    ? campaignPhases.get(campaign.outcome) : campaign.outcome === null ? "No outcome recorded" : "Unavailable";
   return `<section class="player-world-panel" aria-labelledby="world-campaign-title">
-    <header><div><small>CAMPAIGN</small><h2 id="world-campaign-title">${escapeHtml(title(campaign.phase, "Campaign status"))}</h2></div>${statusPill(title(campaign.status), campaign.status === "active" ? "good" : campaign.status === "paused" ? "warn" : "neutral")}</header>
-    <dl class="player-world-facts"><div><dt>Sequence</dt><dd>${escapeHtml(campaign.sequence ?? 0)}</dd></div><div><dt>Location targeting</dt><dd>${locationTargeting}</dd></div><div><dt>Outcome</dt><dd>${escapeHtml(title(campaign.outcome, "Pending"))}</dd></div></dl>
-    <div class="player-world-history" aria-label="Campaign history">${history.length ? history.map((item) => `<article><small>${escapeHtml(item.occurredAt || item.createdAt || "Time unavailable")}</small><strong>${escapeHtml(title(item.eventKey || item.toPhase || "Campaign update"))}</strong><p>${escapeHtml(item.summary || item.reason || title(item.phase || item.toPhase, "Phase unavailable"))}</p></article>`).join("") : emptyState("No completed events", "Campaign history will appear after the first committed event.")}</div>
+    <header><div><small>CAMPAIGN</small><h2 id="world-campaign-title">${escapeHtml(phase)}</h2></div>${statusPill(status, campaign.status === "active" ? "good" : campaign.status === "paused" || campaign.status === "emergency_disabled" ? "warn" : "neutral")}</header>
+    <dl class="player-world-facts"><div><dt>Latest update</dt><dd>${escapeHtml(latest)}</dd></div><div><dt>Location targeting</dt><dd>${locationTargeting}</dd></div><div><dt>Outcome</dt><dd>${escapeHtml(outcome)}</dd></div></dl>
+    ${renderCampaignHistory(campaign.history)}
   </section>`;
 }
 
