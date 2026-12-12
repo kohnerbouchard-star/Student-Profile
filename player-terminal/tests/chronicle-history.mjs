@@ -149,6 +149,10 @@ test("pending Story choices use accepted unsent progress and distinguish missing
   assert.deepEqual(read(story, [pending]), {
     pendingChoices: [{ contractKey: storyContractKey, title: story.title }], unavailablePresentation: false,
   });
+  const storyContractRef = `scl_${"e".repeat(64)}`;
+  assert.deepEqual(read({ ...story, storyContractRef }, [pending]), {
+    pendingChoices: [{ contractKey: storyContractKey, title: story.title, storyContractRef }], unavailablePresentation: false,
+  });
   assert.deepEqual(read(story), { pendingChoices: [], unavailablePresentation: false });
   assert.deepEqual(read(story, [{ ...pending, submittedAt: instant, evidencePayload: { storyDecision: { optionKey: "multilateral", rationale: "The response is already saved." } } }]),
     { pendingChoices: [], unavailablePresentation: false });

@@ -137,6 +137,13 @@ for (const progress of [
 const initial = { contractId: CONTRACT_KEY, response: currentResponse, revision: false };
 const revision = { ...initial, previousRecordedAt: recordedAt, revision: true };
 assert.equal(readRecordedStoryDecision(model, initial), "confirmed");
+const storyContractRef = `scl_${"a".repeat(64)}`;
+const exactModel = { ...model, items: [{ ...item, storyContractRef }] };
+assert.equal(readRecordedStoryDecision(exactModel, { ...initial, storyContractRef }), "confirmed");
+assert.equal(readRecordedStoryDecision(exactModel, { ...initial, storyContractRef: `scl_${"b".repeat(64)}` }), "");
+assert.equal(readRecordedStoryDecision({ ...exactModel, items: [exactModel.items[0], exactModel.items[0]] }, {
+  ...initial, storyContractRef,
+}), "");
 assert.equal(readRecordedStoryDecision(freshModel({ recordedStoryPresentation: undefined }), initial), "");
 assert.equal(readRecordedStoryDecision(freshModel({ recordedStoryPresentation: changedStoryPresentation }), initial), "different");
 assert.equal(readRecordedStoryDecision(model, revision), "", "An old record with the same wording is not revision confirmation.");
@@ -164,6 +171,15 @@ assert.ok(html.includes("Shared governance is slower"));
 assert.ok(!html.includes(GAME_SESSION_ID));
 assert.ok(!html.includes(INTERNAL_CONTRACT_ID));
 assert.ok(!html.includes(PLAYER_ID));
+const linkedTarget = { contractKey: CONTRACT_KEY, storyContractRef };
+const renderLinked = (contracts, storyChoiceTarget = linkedTarget) => renderContractsPage({ ...data, contracts }, {
+  contractTab: "Active", storyChoiceTarget,
+});
+assert.match(renderLinked(exactModel), /data-player-contract-tab="Submitted" aria-pressed="true"/);
+assert.match(renderLinked(exactModel), /Decision committed/);
+assert.doesNotMatch(renderLinked(exactModel), /Save choice|no longer pending/);
+assert.match(renderLinked(model), /This linked Story choice is no longer available/);
+assert.doesNotMatch(renderLinked(model), /Decision committed|Save choice/);
 
 const revisionStatus = { status: "in_progress" };
 const revisionItem = freshModel(revisionStatus).items[0];

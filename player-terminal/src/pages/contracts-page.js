@@ -5,6 +5,7 @@ import { renderStatusPill } from "../components/ui.js";
 import { renderChoiceSet, renderProgressRail, renderReceipt } from "../components/player-interior.js";
 import { isManualWrittenContract, locked, renderContractReviewRefresh, renderManualContractStatus } from "../features/contracts/manual-contract-submission.js";
 import { isAwaitingFirstStoryChoice } from "../features/contracts/contract-read-model.js";
+import { hasRecordedStoryDecision } from "../features/contracts/story-decision-result.js";
 import { findRecordedStoryOption } from "../features/contracts/story-presentation.js";
 
 function contractTone(contract) {
@@ -236,14 +237,17 @@ export function renderContractsPage(data, ui) {
   const pinnedKey = !ui.storyChoiceTarget && manual?.pinnedKey;
   const pinned = pinnedKey && data.contracts.items.filter((item) => item.id === pinnedKey);
   const pinnedContract = pinned?.length === 1 ? pinned[0] : null;
+  const targetKey = ui.storyChoiceTarget?.contractKey;
+  const targetRef = ui.storyChoiceTarget?.storyContractRef;
+  const targetRows = targetKey && data.contracts.items.filter(({ id }) => id === targetKey);
+  const target = targetRows?.length === 1 ? targetRows[0] : null;
+  const referenceMatches = !targetRef || target?.storyContractRef === targetRef;
+  const targetRecorded = referenceMatches && hasRecordedStoryDecision(target);
+  const targetAvailable = referenceMatches && (targetRecorded || (isAwaitingFirstStoryChoice(target) && Boolean(target.interaction.presentation)));
   const requestedTab = ui.contractTab;
   const fallbackTab = data.contracts.tabs.find((candidate) => data.contracts.items.some((item) => item.status === candidate)) || data.contracts.tabs[0] || "Active";
-  const tab = linked?.status || pinnedContract?.status || (data.contracts.tabs.includes(requestedTab) ? requestedTab : fallbackTab);
+  const tab = linked?.status || pinnedContract?.status || (targetRecorded ? target.status : null) || (data.contracts.tabs.includes(requestedTab) ? requestedTab : fallbackTab);
   const contracts = data.contracts.items.filter((item) => item.status === tab);
-  const target = ui.storyChoiceTarget && contracts.find((item) => item.id === ui.storyChoiceTarget.contractKey);
-  const targetRef = ui.storyChoiceTarget?.storyContractRef;
-  const referenceMatches = !targetRef || target?.storyContractRef === targetRef;
-  const targetAvailable = referenceMatches && isAwaitingFirstStoryChoice(target) && Boolean(target.interaction.presentation);
   const selectedId = linked?.id || (ui.storyChoiceTarget ? (targetAvailable ? target.id : null)
     : pinnedKey ? pinnedContract?.id : ui.contractId && contracts.some((item) => item.id === ui.contractId) ? ui.contractId : contracts[0]?.id);
   const selected = data.contracts.items.find((item) => item.id === selectedId);

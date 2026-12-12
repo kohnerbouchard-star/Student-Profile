@@ -245,7 +245,8 @@ export function createPlayerTerminalActions({
       if (stateAtClick.route === "chronicle") openPendingStoryContract(contractKey);
       else {
         inventoryRelated?.selectContract();
-        updateUi({ contractId: contractKey, storyChoiceTarget: null });
+        const displayedTab = stateAtClick.ui.storyChoiceTarget && stateAtClick.data.contracts?.items.find(({ id }) => id === contractKey)?.status;
+        updateUi({ contractId: contractKey, storyChoiceTarget: null, ...(displayedTab ? { contractTab: displayedTab } : {}) });
       }
       return;
     }

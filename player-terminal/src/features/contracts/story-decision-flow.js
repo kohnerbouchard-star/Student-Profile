@@ -378,7 +378,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       draftOption: raw.storyOption,
       draft: raw.storyRationale,
       reviewVersion: presentationVersion || "",
-      contractId,
+      contractId, storyContractRef: contract.storyContractRef,
       button: form.querySelector('button[type="submit"]'),
       ticket: session,
       viewVersion,

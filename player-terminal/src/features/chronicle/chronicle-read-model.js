@@ -239,6 +239,6 @@ export function canReadPendingStoryChoices(capabilities) {
 export function readPendingStoryChoices(contracts) {
   const candidates = contracts.items.filter(isAwaitingFirstStoryChoice);
   const pendingChoices = candidates.filter((contract) => contract.interaction.presentation)
-    .map((contract) => ({ contractKey: contract.id, title: contract.title }));
+    .map(({ id, title, storyContractRef }) => ({ contractKey: id, title, ...(storyContractRef ? { storyContractRef } : {}) }));
   return { pendingChoices, unavailablePresentation: pendingChoices.length < candidates.length };
 }

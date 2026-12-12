@@ -373,9 +373,10 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (state.route !== "chronicle" || state.status !== "ready" || state.modal || !canReadPendingStoryChoices(state.data?.capabilities)) return;
     const linked = view?.section === "deliveries" && isStoryDecisionContract(contractKey) && readStoryContractRef(storyContractRef);
     const listed = storyContractRef === undefined && view?.section === "pending" &&
-      view.lanes.pending?.page?.pendingChoices.some((choice) => choice.contractKey === contractKey);
+      view.lanes.pending?.page?.pendingChoices.find((choice) => choice.contractKey === contractKey);
     if (!linked && !listed) return;
-    pendingStoryContract = { contractKey, ...(linked ? { storyContractRef } : {}), ticket: capture() };
+    const reference = linked ? storyContractRef : listed.storyContractRef;
+    pendingStoryContract = { contractKey, ...(reference ? { storyContractRef: reference } : {}), ticket: capture() };
     navigate("contracts");
   }
 

@@ -36,11 +36,17 @@ export function confirmsStoryDecision(result, contractId, response) {
       || (presentation?.presentationVersion === response.presentationVersion && Boolean(findRecordedStoryOption(presentation, recorded))));
 }
 
+export function hasRecordedStoryDecision(contract) {
+  return contract?.interaction?.type === "story_decision" && RECORDED_STATUSES.has(contract.status) &&
+    Boolean(contract.submission?.storyDecision) && Number.isFinite(contractInstant(contract.submission.recordedAt));
+}
+
 export function readRecordedStoryDecision(contracts, attempt) {
-  const contract = contracts?.items?.find(({ id }) => id === attempt.contractId);
-  const record = contract?.submission;
-  const recordedAt = contractInstant(record?.recordedAt);
-  if (!record?.storyDecision || !RECORDED_STATUSES.has(contract.status) || !Number.isFinite(recordedAt)) return "";
+  const matches = contracts?.items?.filter(({ id }) => id === attempt.contractId);
+  const contract = matches?.length === 1 ? matches[0] : null;
+  if (!hasRecordedStoryDecision(contract) || (attempt.storyContractRef && contract.storyContractRef !== attempt.storyContractRef)) return "";
+  const record = contract.submission;
+  const recordedAt = contractInstant(record.recordedAt);
 
   const priorAt = contractInstant(attempt.previousRecordedAt);
   if (Number.isFinite(priorAt) ? recordedAt <= priorAt : attempt.revision) return "";
