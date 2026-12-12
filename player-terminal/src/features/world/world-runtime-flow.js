@@ -109,7 +109,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       terminalWorldCheckedAt = Date.now();
     }
     // A separate route snapshot cannot settle an explicit refresh of retained conditions.
-    if (model && (sameSnapshot || (model.runtimeAvailable && state !== "ready"))) return false;
+    if (model && (sameSnapshot || state !== "ready")) return false;
     model = liveWorldModel(source);
     if (state !== "loading") state = "ready";
     updatedAt = terminalWorldCheckedAt;

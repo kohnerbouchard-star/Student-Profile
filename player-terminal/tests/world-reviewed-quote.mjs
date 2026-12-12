@@ -58,7 +58,7 @@ async function fixture(t, { residency = false, countries = [] } = {}) {
     flow,mount,config,runtime,calls,holds,readHolds,sessionRefreshHolds,submit,until,capabilities,
     currentRouteHtml:(overrides = {})=>renderPlayerRoute({route:"world",data:{ ...state.data, ...overrides },ui:{},config}),
     setRoute(route){state={...state,route};subscriber?.(state);},
-    setModel(worldRuntime, resourceState="ready"){state={...state,data:{...state.data,worldRuntime,resourceStatus:{worldRuntime:{state:resourceState}}}};subscriber?.(state);},
+    setModel(worldRuntime, resourceState="ready"){state={...state,data:{...state.data,worldRuntime,resourceStatus:{...state.data.resourceStatus,worldRuntime:{state:resourceState}}}};subscriber?.(state);},
     changePlayer(){state={...state,data:{...state.data,session:{...state.data.session,playerId:"fixture-another"}}};subscriber?.(state);},
     changeSession(){config.csrfToken="B".repeat(43);config.gameSessionId="fixture-two";subscriber?.(state);},
     refreshResidency(){
@@ -338,6 +338,7 @@ test("a definitive World fallback cannot show an earlier terminal snapshot as cu
   f.readHolds.push(new Promise((resolve) => { resolveRead = resolve; }));
   const checking = f.flow.refresh();
   await f.until(() => f.flow.getState().state === "loading");
+  f.setModel({ ...f.runtime, world: { ...f.runtime.world, revision: 9 } });
   assert.match(f.currentRouteHtml(), /Country data only/);
   assert.doesNotMatch(f.currentRouteHtml(), /Current conditions|Last checked|Calculate authoritative quote/);
   resolveRead(f.runtime);
