@@ -1,4 +1,4 @@
-import { normalizeApiError } from "../../api/errors.js";
+import { normalizeApiError, playerSafeErrorMessage } from "../../api/errors.js";
 import { confirmedArrivalAssignment } from "./arrival-assignment.js";
 import { selectedAnswers, setFormStatus } from "./world-form-actions.js";
 
@@ -44,13 +44,16 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
     } catch (error) {
       if (scope !== getScope() || attempt !== original) return;
       const failure = normalizeApiError(error);
-      if (Number(failure.status) === 401) {
+      const status = Number(failure.status);
+      if (status === 401) {
         await terminal.refresh().catch(scheduleRender);
         return;
       }
-      if (!retrying && [400, 403, 404, 422, 429].includes(Number(failure.status))) {
+      if (!retrying && [400, 403, 404, 422, 429].includes(status)) {
         attempt = null;
-        message = failure.message;
+        message = [400, 422].includes(status)
+          ? "Your answers weren’t accepted. Review them and submit again."
+          : playerSafeErrorMessage(failure);
       } else original.status = "unconfirmed";
       scheduleRender();
     }
@@ -82,6 +85,7 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
         return;
       }
       draft = answers;
+      form.querySelector('button[type="submit"]')?.focus({ preventScroll: true });
       await send({ payload: { answers } });
     },
     handleAction(action, checking) {
@@ -115,7 +119,16 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
       const answer = focused.matches('[data-question-id][type="radio"]') ? mount.querySelector(
         '[data-question-id="' + CSS.escape(focused.dataset.questionId) + '"][value="' + CSS.escape(focused.value) + '"]',
       ) : null;
-      (answer || mount.querySelector(CHECK) || mount.querySelector(TITLE))?.focus();
+      const status = message && mount.querySelector(FORM + " [data-world-form-status]");
+      const target = answer || status || mount.querySelector(CHECK) || mount.querySelector(TITLE);
+      if (!target) return;
+      target.focus({ preventScroll: true });
+      const bounds = target.getBoundingClientRect();
+      const navigation = mount.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+      const visibleBottom = navigation?.height ? navigation.top : globalThis.innerHeight;
+      if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+        target.scrollIntoView({ block: "center", inline: "nearest" });
+      }
     },
   };
 }

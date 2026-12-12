@@ -6,6 +6,8 @@ The older form said “You’ll see a confirmation when your response is receive
 
 Installed Chromium at 320 × 568 and WebKit at 1024 × 540 both reproduced the missing status check on baseline `7784ab8bf4be35a5e7ffbcf91d8295119951b388`. The corrected suite passed 14 checks across the two profiles, including the existing written and multiple-choice submissions. The added attendance-mode scenario confirms a saved bilingual note and link after one write and a read-only check. It verifies the held submit control, the focused retry-free recovery action, the confirmed review state and the draft restored for a revision. The review panel remains within one pixel of its available width. The browser used synthetic scoped HTTP responses. Screenshots from both profiles were inspected. [Mounted regression](../../../../../player-terminal/tests/browser/player-manual-contract-submission.spec.mjs#L230)
 
+The guarded local Staff and Player commands also verified the installed stored attendance mode with real PostgreSQL and PostgREST. They recorded the same note and link, a Staff revision, resubmission and final approval without any reward change. The candidate rendered the correct revision from that same response. The native run reproduced the loss of the Player’s completed receipt at exact expiry. [Native compatibility and expiry](../frd-302/attendance-completion-scope.md)
+
 | Artifact within `work/frd108-saved-mode-review/` | SHA-256 |
 | --- | --- |
 | `source.git-blobs` | `f8a372e747fcacf88b7bc951ccf17b5c01bf76693aa8a5c7a99b2a5dab7f0992` |

@@ -29,6 +29,7 @@ const CONTRACT_ID = "60000000-0000-4000-8000-000000000006";
 const SECOND_CONTRACT_ID = "61000000-0000-4000-8000-000000000007";
 const THIRD_CONTRACT_ID = "62000000-0000-4000-8000-000000000008";
 const PROGRESS_ID = "63000000-0000-4000-8000-000000000009";
+const OTHER_PROGRESS_ID = "66000000-0000-4000-8000-000000000011";
 const SAVED_ITEM = { itemKey: `itm_${"a".repeat(32)}`, catalogKey: "calibration-kit", name: "Calibration kit", available: true };
 const SEARCH_ITEM = {
   itemKey: `itm_${"b".repeat(32)}`, catalogKey: "estuary-water-quality-sensor",
@@ -259,6 +260,7 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
   let choiceDraft = mode === "choice-draft" ? contractsFor(mode)[0] : null;
   let labelReads = 0;
   let rereadAfterConflict = false;
+  let failedReload = false;
   if (mode === "published-item-review") {
     progress.contract = { ...contractsFor(mode)[0], sourceType: "teacher" };
     progress.progress[0].updatedAt = REVIEWED_VERSION;
@@ -377,23 +379,42 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/progress`)) {
       if (rereadAfterConflict) {
-        progress.progress[0].updatedAt = REVISED_VERSION;
-        progress.progress[0].evidencePayload = {
-          note: "I added the missing calibration result.", submissionUrl: SUBMITTED_EVIDENCE_LINK,
-        };
+        if (!failedReload) {
+          failedReload = true;
+          return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE", message: RAW_DIAGNOSTIC } });
+        }
+        if (progress.progress.length === 1) {
+          const reviewed = progress.progress[0];
+          reviewed.updatedAt = REVISED_VERSION;
+          reviewed.evidencePayload = {
+            note: "I added the missing calibration result.", submissionUrl: SUBMITTED_EVIDENCE_LINK,
+          };
+          progress.progress.unshift({ ...reviewed, id: OTHER_PROGRESS_ID, progressId: OTHER_PROGRESS_ID,
+            evidencePayload: { note: "Same display name, different submitted work." } });
+        }
       }
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(progress) });
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/submissions`)) {
       if (rereadAfterConflict) {
-        submissions.data.submissions[0].updatedAt = REVISED_VERSION;
-        submissions.data.submissions[0].evidence = SUBMITTED_EVIDENCE_LINK;
+        const reviewed = submissions.data.submissions[0];
+        reviewed.updatedAt = REVISED_VERSION;
+        reviewed.evidence = SUBMITTED_EVIDENCE_LINK;
+        if (submissions.data.submissions.length === 1) {
+          submissions.data.submissions.push({ ...reviewed, id: OTHER_PROGRESS_ID, progressId: OTHER_PROGRESS_ID });
+        }
       }
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(submissions) });
     }
 
     if (failReview && request.method() === "POST" && pathname.endsWith("/review")) {
       if (mode === "published-item-review") {
+        if (rereadAfterConflict && body.expectedUpdatedAt === REVISED_VERSION && pathname.endsWith(`/${PROGRESS_ID}/review`)) {
+          const reviewed = progress.progress.find(({ progressId }) => progressId === PROGRESS_ID);
+          reviewed.status = "in_progress";
+          reviewed.resultPayload = body.resultPayload;
+          return route.fulfill({ json: { ok: true, contract: progress.contract, progress: reviewed } });
+        }
         rereadAfterConflict = true;
         return route.fulfill({ status: 409, json: { error: { code: "contract_progress_changed" } } });
       }
@@ -1532,20 +1553,42 @@ try {
           }), true);
         }
         await reload.press("Enter");
-        await dialog.waitFor({ state: "detached" });
-        await drawer.getByText(/I added the missing calibration result/).waitFor();
-        await inDrawer.getByText(SEARCH_ITEM.name, { exact: true }).waitFor();
-        await revision.press("Enter");
+        await dialog.getByText("Couldn’t reload the submission. Try again.", { exact: true }).waitFor();
+        assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
+        assert.equal(await submit.isVisible(), false);
+        assert.equal(await reload.evaluate((node) => node === document.activeElement), true);
+        await reload.press("Enter");
         await dialog.getByText(/I added the missing calibration result/).waitFor();
         assert.ok((await submittedEvidence.textContent()).includes(SUBMITTED_EVIDENCE_LINK));
-        await page.keyboard.press("Escape");
+        assert.doesNotMatch(await submittedEvidence.textContent(), /I recorded five readings|Same display name/);
+        await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted evidence", exact: true }));
+        await page.keyboard.press("Tab");
+        await assertVisibleReviewFocus(feedback);
+        assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
+        assert.equal(requestEvidence.slice(start).filter(({ method }) => method === "POST").length, 1);
+        await page.locator(".admin-toast").first().waitFor({ state: "hidden" });
+        await capture(page, "published-item-reloaded-review", viewport);
+        if (viewport.width > 320) {
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "detached" });
+          const latestRow = drawer.getByRole("row").filter({ hasText: /I added the missing calibration result/ });
+          const latestAction = latestRow.getByRole("button", { name: "Revision", exact: true });
+          assert.equal(await latestAction.evaluate((node) => node === document.activeElement), true);
+          await latestAction.press("Enter");
+          await feedback.fill("Please clarify how you checked each reading.");
+        }
+        const accepted = page.waitForResponse((response) => response.url().endsWith("/review") && response.status() === 200);
+        await submit.press("Enter");
+        await accepted;
         await dialog.waitFor({ state: "detached" });
-        assert.equal(await revision.evaluate((node) => node === document.activeElement), true);
-        await page.keyboard.press("Escape");
-        await drawer.waitFor({ state: "hidden" });
-        assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
+        const [initial, confirmed] = requestEvidence.slice(start).filter(({ method }) => method === "POST");
+        assert.equal(confirmed.pathname, initial.pathname);
+        assert.equal(confirmed.gameId, initial.gameId);
+        assert.notEqual(confirmed.idempotencyKey, initial.idempotencyKey);
+        assert.deepEqual(confirmed.body, { ...initial.body, expectedUpdatedAt: REVISED_VERSION });
         assert.equal(requestEvidence.slice(start).filter(({ pathname }) => pathname.endsWith("/item-options")).length, 2);
-        return { listedItems: 3, scopedLabelReads: 2, activeReviewRetained: true, staleWriteCount: writes.length };
+        return { listedItems: 3, scopedLabelReads: 2, activeReviewRetained: true, reloadFailureRetainedFeedback: true,
+          exactReviewedVersion: true, staleWriteCount: writes.length, exactNewActionFocus: viewport.width > 320 };
       } finally {
         names.resolve();
         await close();

@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 export async function openConnectedDepartureFixture(page, baseURL, {
+  arrivalResponse, arrivalModel,
   receiptScope = null, quoteClose = false, countries = null, travelUnavailable = false, residencyRequest = false, countryDetail = false,
 } = {}) {
   const player = { playerIdentifier: "WORLD-PLAYER", displayName: "Travel fixture", currencyCode: "ELD", status: "active" };
@@ -19,7 +20,7 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     legs: [{ publicRouteId: "rte_test", fromLocationId: origin, toLocationId: destination, mode: "land", costMinor: 125, durationMinutes: 12, routeRevision: 3 }],
   };
   const runtime = {
-    campaign: null, arrival: { required: false }, residency: null,
+    campaign: null, arrival: arrivalModel || { required: false }, residency: null,
     travel: { state: { status: "available", currentLocationId: origin, activeJourneyId: null, arrivalAt: null, revision: 1 }, activeJourney: null },
     world: { revision: 7, locations: [{ publicLocationId: origin, name: originName, availability: "normal" }, { publicLocationId: destination, name: destinationName, availability: "normal" }], routes: [{ publicRouteId: "rte_test", status: "open", revision: 3 }] },
   };
@@ -38,6 +39,7 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     executionResponse: { status: 503, json: { error: { code: "world_travel_departure_unconfirmed", retryable: true } } } };
   const paths = { dashboard: "/players/me/game/dashboard", countries: "/players/me/world/countries",
     bootstrap: "/players/me", worldRuntime: "/players/me/world-runtime", travelQuote: "/players/me/travel/quotes", travelExecute: "/players/me/travel",
+    ...(arrivalModel ? { arrivalClass: "/players/me/arrival-class" } : {}),
     ...(countryDetail ? { country: "/players/me/world/countries/:countryId" } : {}),
     ...(receiptScope ? { travelReceipt: "/players/me/travel/receipts/:quoteId", travelComplete: "/players/me/travel/:journeyId/complete" } : {}),
     ...(residencyRequest ? { residencyRequest: "/players/me/residency" } : {}),
@@ -59,8 +61,8 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     if (path === paths.bootstrap) return respond({ ok: true, player, gameSession, session: { status: "active", expiresAt,
       ...(state.receiptScope ? { travelRecoveryScopeRef: state.receiptScope } : {}) }, balances: [] });
     if (path === "/players/me/capabilities") return respond({ ok: true, schemaVersion: 1, manifestVersion: "world-departure-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, world: true }, actions: { travelQuote: true, travelExecute: true, travelComplete: Boolean(receiptScope), ...(quoteClose ? { travelQuoteClose: true } : {}), ...(residencyRequest ? { residencyRequest: true } : {}) } },
-      endpoints: Object.entries(paths).map(([key, pathTemplate]) => ({ key, operations: [{ method: ["travelQuote", "travelExecute", "travelComplete", "travelQuoteClose", "residencyRequest"].includes(key) ? "POST" : "GET", pathTemplate }] })),
+      capabilities: { routes: { dashboard: true, world: true }, actions: { travelQuote: true, travelExecute: true, travelComplete: Boolean(receiptScope), ...(arrivalModel ? { arrivalClassSubmit: true } : {}), ...(quoteClose ? { travelQuoteClose: true } : {}), ...(residencyRequest ? { residencyRequest: true } : {}) } },
+      endpoints: Object.entries(paths).map(([key, pathTemplate]) => ({ key, operations: [{ method: ["arrivalClass", "travelQuote", "travelExecute", "travelComplete", "travelQuoteClose", "residencyRequest"].includes(key) ? "POST" : "GET", pathTemplate }] })),
     });
     if (path === paths.dashboard) return respond({ gameSession, me: player, public: {} });
     if (path === paths.countries) return respond({ ok: true, items: countries ?? [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
@@ -85,6 +87,7 @@ export async function openConnectedDepartureFixture(page, baseURL, {
       const headers = await request.allHeaders();
       expect(headers["x-econovaria-csrf-token"]).toBe(csrfToken);
       state.writes.push({ path, payload: request.postDataJSON(), idempotencyKey: headers["idempotency-key"] });
+      if (path === paths.arrivalClass) return route.fulfill(await arrivalResponse());
       if (path === paths.travelQuote) return respond({ quote });
       if (path === paths.travelExecute) return route.fulfill(state.executionResponse);
       if (quoteClose && path === paths.travelQuoteClose.replace(":quoteId", quoteId)) {

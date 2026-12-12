@@ -34,17 +34,22 @@ export function recordedContractAnswers(answers, context) {
 }
 
 /** Presentation only: the route retains formatting, action styling and orchestration. */
-export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, contractButton, statusBadge, titleCase, displayDate }) {
+export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, contractButton, statusBadge, titleCase, displayDate, bindReviewAction }) {
   if (detail.isEmpty) {
     return AdminEmptyState({ title: "No participant progress yet", message: "This contract has no participant progress records for the selected game.", compact: true });
   }
   function participantActions(progress) {
     const actions = createElement("div", { className: "admin-contracts-detail__participant-actions" });
     if (progress.canReview) {
+      function reviewButton(action, options) {
+        const control = contractButton({ ...options, quiet: true, onClick: (event) => onReview(progress, action, event.currentTarget) });
+        bindReviewAction?.(progress, action, control);
+        return control;
+      }
       actions.append(
-        contractButton({ label: "Approve", icon: "success", quiet: true, action: "approve", onClick: (event) => onReview(progress, "approve", event.currentTarget) }),
-        contractButton({ label: progress.storyReasoning ? "Request revised explanation" : "Revision", icon: "refresh", quiet: true, action: "request-revision", onClick: (event) => onReview(progress, "request_revision", event.currentTarget) }),
-        contractButton({ label: "Reject", icon: "warning", quiet: true, tone: "danger", action: "reject", onClick: (event) => onReview(progress, "reject", event.currentTarget) }),
+        reviewButton("approve", { label: "Approve", icon: "success", action: "approve" }),
+        reviewButton("request_revision", { label: progress.storyReasoning ? "Request revised explanation" : "Revision", icon: "refresh", action: "request-revision" }),
+        reviewButton("reject", { label: "Reject", icon: "warning", tone: "danger", action: "reject" }),
       );
     } else if (progress.canIssueReward) {
       actions.append(contractButton({ label: "Issue rewards", icon: "plus", quiet: true, action: "issue-rewards", onClick: (event) => onIssueRewards(progress, event.currentTarget) }));
