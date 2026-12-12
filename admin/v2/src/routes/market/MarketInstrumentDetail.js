@@ -172,7 +172,11 @@ function fundamentalsPanel(values = {}, panel, onRetry) {
   });
 }
 
-function chartPanel(history, panel, instrument, onRetry, observation, refreshing) {
+export function MarketHistoryPanel({ detailState, instrument, onRetry, observation }) {
+  const data = detailState.data;
+  const history = Array.isArray(data?.chart) ? data.chart : instrument.history;
+  const panel = data?.panels?.chart;
+  const refreshing = detailState.status === ADMIN_DATA_STATES.REFRESHING;
   const refresh = typeof onRetry === "function" ? createElement("button", {
     className: "admin-button admin-button--quiet admin-market-detail__history-refresh",
     attrs: { type: "button", "data-market-detail-refresh": "", "aria-disabled": refreshing ? "true" : null },
@@ -181,21 +185,24 @@ function chartPanel(history, panel, instrument, onRetry, observation, refreshing
   refresh?.addEventListener("click", () => { if (!refreshing) onRetry(); });
   return createElement("section", {
     className: "admin-market-detail__section admin-market-detail__chart-section",
-    attrs: { "aria-label": "Instrument price history" },
+    attrs: { "aria-label": "Instrument price history", "data-market-history-panel": "" },
     children: [
       refresh,
+      panel?.status === "stale" ? createElement("p", {
+        className: "admin-market-detail__contract-note",
+        attrs: { role: "status" },
+        text: "Couldn’t refresh price history. Showing the last loaded prices.",
+      }) : null,
       panelFailure(panel, "Price history could not be loaded", onRetry)
         || MarketChart({ history, instrument, currency: instrument.listingCurrencyCode, ...observation }),
     ],
   });
 }
 
-function resolvedContent(data, fallbackInstrument, onRetry, observation, refreshing) {
+function resolvedContent(detailState, fallbackInstrument, onRetry, observation) {
+  const data = detailState.data;
   const instrument = data?.profile || fallbackInstrument || {};
   const panels = data?.panels || {};
-  const history = Array.isArray(data?.chart)
-    ? data.chart
-    : instrument.history;
   const description = safeText(instrument.description, "", 2_000);
   return createElement("div", {
     className: "admin-market-detail__resolved",
@@ -218,7 +225,7 @@ function resolvedContent(data, fallbackInstrument, onRetry, observation, refresh
           ],
         })
         : null,
-      chartPanel(history, panels.chart, instrument, onRetry, observation, refreshing),
+      MarketHistoryPanel({ detailState, instrument, onRetry, observation }),
       fundamentalsPanel(data?.fundamentals || instrument.fundamentals, panels.financials, onRetry),
     ],
   });
@@ -276,7 +283,7 @@ export function MarketInstrumentDetail({
     return root;
   }
 
-  const content = resolvedContent(detailState.data, instrument, onRetry, observation, status === ADMIN_DATA_STATES.REFRESHING);
+  const content = resolvedContent(detailState, instrument, onRetry, observation);
   if (status === ADMIN_DATA_STATES.STALE) {
     root.append(AdminStaleState({
       message: safeText(

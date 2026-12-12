@@ -12,6 +12,9 @@ import {
   createMarketController,
   normalizeMarketReadModel,
 } from "../admin/v2/src/routes/market/MarketController.js";
+import {
+  createMarketHistoryRefresh, MARKET_HISTORY_REFRESH_MS,
+} from "../admin/v2/src/routes/market/MarketHistoryRefresh.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const ASSET_ID = "20000000-0000-4000-8000-000000000002";
@@ -573,4 +576,174 @@ test("Market controller retires detail when the directory changes the resource f
   await controller.loadDetail("FGRM");
   assert.deepEqual(calls, [{ gameId: GAME_ID, resourceId: ASSET_ID }, { gameId: GAME_ID, resourceId: replacement }]);
   controller.destroy();
+});
+
+test("Market chart-only projection reuses the guarded URL and cancellable detail slot", async () => {
+  const calls = [];
+  const turn = Promise.withResolvers();
+  const client = createAdminApiClient({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, method: init.method, signal: init.signal, headers: init.headers });
+      if (calls.length === 1) await turn.promise;
+      return jsonResponse({ data: { candles: [], chart: [] } });
+    },
+  });
+  const older = client.readMarketDetail({ gameId: GAME_ID, resourceId: ASSET_ID, chartOnly: true });
+  assert.equal(calls.length, 1);
+  assert.equal(client.cancelMarketDetailRequest(), true);
+  assert.equal(calls[0].signal.aborted, true);
+  turn.resolve();
+  assert.equal((await older).current, false);
+  const result = await client.readMarketDetail({ gameId: GAME_ID, resourceId: ASSET_ID, chartOnly: true });
+  assert.equal(result.current, true);
+  assert.deepEqual(Object.keys(result.panels), ["chart"]);
+  assert.equal(result.panels.chart.status, "fulfilled");
+  for (const { url, method, headers } of calls) {
+    assert.equal(url, `/api/admin/games/${GAME_ID}/market/assets/${ASSET_ID}/chart`);
+    assert.equal(method, "GET");
+    assert.equal(new Headers(headers).get("authorization"), null);
+  }
+});
+
+function historyClock() {
+  const runtime = new EventTarget();
+  runtime.document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  runtime.navigator = { onLine: true };
+  const timers = new Map();
+  let now = 0;
+  let id = 0;
+  runtime.setTimeout = (run, delay) => {
+    const token = ++id;
+    timers.set(token, { run, due: now + delay });
+    return token;
+  };
+  runtime.clearTimeout = (token) => timers.delete(token);
+  return {
+    runtime,
+    count: () => timers.size,
+    async advance(elapsed) {
+      const target = now + elapsed;
+      for (;;) {
+        const [token, next] = [...timers].sort(([, left], [, right]) => left.due - right.due)[0] || [];
+        if (!next || next.due > target) break;
+        now = next.due;
+        timers.delete(token);
+        void next.run();
+        await Promise.resolve();
+      }
+      now = target;
+    },
+    visibility(next) {
+      runtime.document.visibilityState = next;
+      runtime.document.dispatchEvent(new Event("visibilitychange"));
+    },
+    network(online) {
+      runtime.navigator.onLine = online;
+      runtime.dispatchEvent(new Event(online ? "online" : "offline"));
+    },
+  };
+}
+
+test("Selected Market history uses one due timer and waits a full interval after completion", async () => {
+  assert.equal(MARKET_HISTORY_REFRESH_MS, 60_000);
+  const clock = historyClock();
+  const calls = [];
+  let eligible = false;
+  const scheduler = createMarketHistoryRefresh({
+    runtime: clock.runtime, eligible: () => eligible,
+    refresh(signal) {
+      const pending = Promise.withResolvers();
+      calls.push({ signal, ...pending });
+      return pending.promise;
+    },
+  });
+  scheduler.sync();
+  assert.equal(clock.count(), 0);
+  eligible = true;
+  scheduler.sync();
+  scheduler.sync();
+  assert.equal(clock.count(), 1);
+  await clock.advance(59_999);
+  assert.equal(calls.length, 0);
+  await clock.advance(1);
+  assert.equal(calls.length, 1);
+  await clock.advance(300_000);
+  assert.equal(calls.length, 1);
+  calls[0].resolve();
+  await Promise.resolve();
+  await clock.advance(59_999);
+  assert.equal(calls.length, 1);
+  await clock.advance(1);
+  assert.equal(calls.length, 2);
+  eligible = false;
+  scheduler.sync();
+  assert.equal(calls[1].signal.aborted, true);
+  calls[1].resolve();
+  await clock.advance(300_000);
+  assert.equal(calls.length, 2);
+  scheduler.destroy();
+});
+
+test("Selected Market history pauses on hidden, offline and pagehide and resumes without a burst", async () => {
+  const clock = historyClock();
+  const calls = [];
+  const scheduler = createMarketHistoryRefresh({
+    runtime: clock.runtime, eligible: () => true,
+    refresh(signal) {
+      const pending = Promise.withResolvers();
+      calls.push({ signal, ...pending });
+      return pending.promise;
+    },
+  });
+  scheduler.sync();
+  await clock.advance(60_000);
+  clock.visibility("hidden");
+  assert.equal(calls[0].signal.aborted, true);
+  calls[0].resolve();
+  await clock.advance(180_000);
+  clock.network(false);
+  clock.visibility("visible");
+  await clock.advance(180_000);
+  assert.equal(calls.length, 1);
+  clock.network(true);
+  clock.runtime.dispatchEvent(new Event("pagehide"));
+  await clock.advance(180_000);
+  assert.equal(calls.length, 1);
+  clock.runtime.dispatchEvent(new Event("pageshow"));
+  await clock.advance(59_999);
+  assert.equal(calls.length, 1);
+  await clock.advance(1);
+  assert.equal(calls.length, 2);
+  scheduler.destroy();
+  assert.equal(calls[1].signal.aborted, true);
+  calls[1].resolve();
+  clock.runtime.dispatchEvent(new Event("pageshow"));
+  await clock.advance(180_000);
+  assert.equal(calls.length, 2);
+});
+
+test("Selected Market history honors server pacing and stops after a nonretryable response", async () => {
+  const clock = historyClock();
+  const decisions = [120_000, null, 0];
+  let calls = 0;
+  const scheduler = createMarketHistoryRefresh({
+    runtime: clock.runtime, eligible: () => true,
+    refresh: async () => decisions[calls++],
+  });
+  scheduler.sync();
+  await clock.advance(60_000);
+  await clock.advance(119_999);
+  assert.equal(calls, 1);
+  await clock.advance(1);
+  assert.equal(calls, 2);
+  clock.visibility("hidden");
+  clock.visibility("visible");
+  await clock.advance(180_000);
+  assert.equal(calls, 2);
+  scheduler.restart(90_000);
+  await clock.advance(89_999);
+  assert.equal(calls, 2);
+  await clock.advance(1);
+  assert.equal(calls, 3);
+  scheduler.destroy();
 });

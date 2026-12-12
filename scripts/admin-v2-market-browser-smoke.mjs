@@ -1092,6 +1092,168 @@ try {
     });
   }
 
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`market-history-cadence-${viewport.width}x${viewport.height}`, async () => {
+      const historyPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
+      const points = [{
+        tickIndex: 7, timestamp: "2026-12-10T00:05:00.123456Z", close: 7.0125, closeDecimal: "7.0125", volume: 0,
+      }];
+      const newest = { tickIndex: 8, timestamp: "2026-12-10T00:06:00.123459Z", close: 7.0126, closeDecimal: "7.0126", volume: 0 };
+      let prices = points;
+      let responseMode = "ready";
+      let chartReads = 0;
+      const chartScopes = [];
+      const retired = Promise.withResolvers();
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.pages()[0].clock.install();
+          await context.addInitScript(() => {
+            let visibility = "visible";
+            let online = true;
+            Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+            window.marketFixtureAvailability = ({ visible, network }) => {
+              if (visible !== undefined) {
+                visibility = visible ? "visible" : "hidden";
+                document.dispatchEvent(new Event("visibilitychange"));
+              }
+              if (network !== undefined) {
+                online = network;
+                window.dispatchEvent(new Event(online ? "online" : "offline"));
+              }
+            };
+          });
+          await context.route((url) => url.pathname.endsWith(historyPath), async (route) => {
+            chartReads += 1;
+            const request = route.request();
+            chartScopes.push([request.method(), request.headers()["x-econovaria-game-id"], request.headers().authorization]);
+            const mode = responseMode;
+            if (mode === "hold") await retired.promise;
+            try {
+              if (mode === "failed") {
+                return await route.fulfill({
+                  status: 429, headers: { "retry-after": "120" },
+                  json: { error: { code: "RATE_LIMITED", message: "Market read limited", retryable: true } },
+                });
+              }
+              const recorded = mode === "hold" ? [{ ...newest, close: 91.25, closeDecimal: "91.25" }] : prices;
+              return await route.fulfill({ json: { data: { candles: recorded, chart: recorded } } });
+            } catch (error) {
+              if (mode !== "hold" || !/abort|cancel|interception|closed/i.test(error.message)) throw error;
+            }
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const reads = () => marketRequests(fixture, runtime.runId);
+        const count = (suffix) => reads().filter(({ pathname }) => pathname.endsWith(suffix)).length;
+        await page.clock.fastForward(61_000);
+        assert.equal(chartReads, 0, "A closed detail must not request chart history");
+        const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
+        const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        const selected = "recorded:7:2026-12-10T00:05:00.123456Z";
+        await picker.selectOption(selected);
+        await picker.focus();
+        const savedPanels = [".admin-market-route__catalog", ".admin-market-detail__metrics",
+          ".admin-market-detail__section:has(#admin-market-detail-fundamentals)"];
+        const saved = await page.evaluate((selectors) => {
+          window.marketUnchangedPanels = selectors.map((selector) => document.querySelector(selector));
+          return window.marketUnchangedPanels.map((node) => node?.textContent);
+        }, savedPanels);
+        assert.ok(saved.every(Boolean), "The directory, current quote and financials must be rendered");
+        const setAvailability = (availability) => page.evaluate((value) => window.marketFixtureAvailability(value), availability);
+        await setAvailability({ visible: false });
+        await page.clock.fastForward(181_000);
+        assert.equal(chartReads, 1);
+        await setAvailability({ visible: true, network: false });
+        await page.clock.fastForward(181_000);
+        assert.equal(chartReads, 1);
+        prices = [...points, newest];
+        await setAvailability({ network: true });
+        await setAvailability({ network: true });
+        await page.clock.fastForward(50_000);
+        assert.equal(chartReads, 1, "Reconnection must not trigger an immediate or duplicate read");
+        await page.clock.fastForward(12_000);
+        await waitUntil(async () => (await picker.locator("option").count()) === 3, "New observation from the chart-only check");
+        assert.equal(chartReads, 2);
+        assert.equal(await picker.inputValue(), selected);
+        assert.equal(await picker.evaluate((node) => document.activeElement === node), true);
+        assert.equal(await page.evaluate((selectors) => selectors.every((selector, index) =>
+          document.querySelector(selector) === window.marketUnchangedPanels[index]), savedPanels), true);
+        assert.deepEqual(await page.evaluate(() => window.marketUnchangedPanels.map((node) => node.textContent)), saved);
+        assert.equal(count("/profile"), 1);
+        assert.equal(count("/financials"), 1);
+        assert.equal(count("/market/assets"), 1);
+        responseMode = "failed";
+        await page.clock.fastForward(61_000);
+        const stale = dialog.getByText("Couldn’t refresh price history. Showing the last loaded prices.");
+        await stale.waitFor();
+        assert.equal(chartReads, 3);
+        assert.equal(await picker.inputValue(), selected);
+        assert.equal(await picker.evaluate((node) => document.activeElement === node), true);
+        await stale.scrollIntoViewIfNeeded();
+        await capture(page, "history-cadence-last-loaded", viewport);
+        responseMode = "hold";
+        await page.clock.fastForward(100_000);
+        assert.equal(chartReads, 3, "Automatic history checks must honor Retry-After");
+        await page.clock.fastForward(22_000);
+        await waitUntil(() => chartReads === 4, "The held background request");
+        responseMode = "ready";
+        await dialog.getByRole("button", { name: "Refresh instrument detail" }).click();
+        await waitUntil(() => chartReads === 5 && count("/profile") === 2, "Manual full refresh during the background check");
+        await stale.waitFor({ state: "hidden" });
+        retired.resolve();
+        assert.equal(await picker.inputValue(), selected);
+        assert.doesNotMatch(await dialog.innerText(), /91\.25/);
+        responseMode = "failed";
+        await dialog.getByRole("button", { name: "Refresh instrument detail" }).click();
+        const unavailable = dialog.getByText("Price history could not be loaded", { exact: true });
+        await unavailable.waitFor();
+        assert.equal(chartReads, 6);
+        responseMode = "ready";
+        await page.clock.fastForward(100_000);
+        assert.equal(chartReads, 6, "A manual 429 must defer subsequent automatic reads");
+        await page.clock.fastForward(22_000);
+        await unavailable.waitFor({ state: "hidden" });
+        assert.equal(chartReads, 7);
+        assert.equal(await picker.inputValue(), selected);
+        assert.equal(count("/profile"), 3, "The post-429 recovery needs the chart only");
+        await closeAndAssertFocus(page, opener, dialog, "Market cadence drawer");
+        await page.clock.fastForward(181_000);
+        assert.equal(chartReads, 7);
+        const nextRoute = Promise.all(["/lifecycle", "/dashboard", "/notifications"].map((suffix) =>
+          page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(suffix))));
+        await page.evaluate(() => { location.hash = "overview"; });
+        await page.waitForURL((url) => url.hash === "#overview");
+        await nextRoute;
+        await page.locator('.admin-overview-route[data-admin-v2-state="ready"], .admin-overview-route[data-admin-v2-state="empty"]').waitFor();
+        await page.clock.fastForward(181_000);
+        assert.equal(chartReads, 7);
+        assert.equal(chartScopes.length, 7);
+        assert.ok(chartScopes.every(([method, gameId, authorization]) => method === "GET"
+          && gameId === ADMIN_V2_FIXTURE_GAME_ID && authorization === undefined));
+        assert.ok(runtime.failedRequests.every((entry) => entry.includes(historyPath) && /abort|cancel/i.test(entry)),
+          runtime.failedRequests.join("\n"));
+        assertSameOriginBffRequests(fixture, runtime.runId, "Market history cadence");
+        if (browserEngine.name() === "chromium") {
+          await assertCleanRuntime(runtime, "Market history cadence", { expectedHttpStatuses: [429], allowRedirectAbort: true });
+        } else {
+          assert.ok(runtime.errors.every((entry) => entry.startsWith("console:") &&
+            (expectedResourceConsoleError(entry) || runtime.securityWarnings.includes(entry.replace(/^console: /, "error: ")))));
+          assert.ok(runtime.httpFailures.every(({ status }) => status === 429));
+        }
+        return { viewport: `${viewport.width}x${viewport.height}`, historyReads: chartReads, manualDetailReads: count("/profile"),
+          protectedPanelsRetained: saved.length, duplicateResumeReads: 0, hiddenOrOfflineReads: 0, offRouteReads: 0,
+          recoveryAfter429: true, browserConsoleDiagnostics: runtime.errors.length };
+      } finally {
+        retired.resolve();
+        await runtime.close();
+      }
+    });
+  }
+
   await runCheck("market-observation-class-scope", async () => {
     const otherGameId = "55000000-0000-4000-8000-000000000005";
     const otherGameName = "Harbor Market Class";
@@ -1111,6 +1273,7 @@ try {
     let initialReads = 0;
     const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 }, {
       async configureContext(context) {
+        await context.pages()[0].clock.install();
         await context.route("**/functions/v1/web-session-api/status", async (route) => {
           const response = await route.fetch();
           const body = await response.json();
@@ -1154,8 +1317,8 @@ try {
       const { dialog } = await openInstrumentDetail(runtime.page, "NRCX");
       const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
       await picker.selectOption("recorded:7:2026-12-10T00:00:00Z");
-      await dialog.getByRole("button", { name: "Refresh instrument detail" }).click();
-      await waitUntil(async () => initialReads === 2, "the old class refresh to begin");
+      await runtime.page.clock.fastForward(61_000);
+      await waitUntil(async () => initialReads === 2, "the old class background refresh to begin");
       await runtime.page.keyboard.press("Escape");
       const menu = runtime.page.getByRole("button", { name: "Open navigation" });
       if (await menu.isVisible()) await menu.click();

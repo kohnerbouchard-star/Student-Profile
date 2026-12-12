@@ -7,11 +7,13 @@ import {
 } from "../../core/data-state.js";
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
 import { MarketRoute } from "./MarketRoute.js";
+import { createMarketHistoryRefresh } from "./MarketHistoryRefresh.js";
 
 import {
   isRecord,
   normalizeMarketBatch,
   normalizeMarketDetail,
+  normalizeMarketHistory,
   safeError,
   safeFilterText,
   safeText,
@@ -21,12 +23,19 @@ import {
 // Preserve the existing public controller module's read-model entry point.
 export { normalizeMarketReadModel } from "./MarketReadModel.js";
 
+function historyRetryAfter(error) {
+  if (error?.retryable === false) return null;
+  const seconds = error?.retryAfterSeconds;
+  return Number.isSafeInteger(seconds) ? Math.min(seconds * 1000, 2_147_483_647) : undefined;
+}
+
 /** Owns Market reads, filters, lazy detail state, and deterministic cancellation. */
 export function createMarketController({
   api,
   selectedGameId,
   hasPermission = () => false,
   onChange = () => {},
+  historyRuntime = globalThis,
 } = {}) {
   for (const method of ["readMarket", "readMarketDetail"]) {
     if (typeof api?.[method] !== "function") throw new TypeError(`Market API ${method} is unavailable.`);
@@ -48,6 +57,54 @@ export function createMarketController({
   let detailResourceId = "";
   let destroyed = false;
   let currentView = null;
+  let fullDetailVersion = null;
+
+  function canRefreshHistory() {
+    return !destroyed && fullDetailVersion === null && hasPermission("market.manage")
+      && detailResourceId && resourceIds.get(selectedRowKey) === detailResourceId
+      && detailState.data?.rowKey === selectedRowKey && currentView?.hasOpenDetail(selectedRowKey);
+  }
+
+  const historyRefresh = createMarketHistoryRefresh({
+    runtime: historyRuntime,
+    eligible: canRefreshHistory,
+    refresh: refreshHistory,
+  });
+
+  async function refreshHistory(signal) {
+    const rowKey = selectedRowKey;
+    const resourceId = detailResourceId;
+    const version = detailRequestVersion;
+    let result;
+    try {
+      result = await api.readMarketDetail({ gameId: selectedGameId, resourceId, signal, chartOnly: true });
+    } catch (error) {
+      result = { panels: { chart: { status: "rejected", reason: error } } };
+    }
+    if (signal.aborted || !canRefreshHistory() || rowKey !== selectedRowKey ||
+      resourceId !== detailResourceId || version !== detailRequestVersion || result?.current === false) return;
+
+    const { status, observations } = normalizeMarketHistory(result);
+    const previous = detailState.data;
+    const history = observations ?? previous.chart;
+    const chart = status.status === "failed" && history.length
+      ? Object.freeze({ ...status, status: "stale" }) : status;
+    const priorChart = previous.panels.chart;
+    if (chart.status !== priorChart.status || chart.error?.code !== priorChart.error?.code
+      || chart.error?.userMessage !== priorChart.error?.userMessage
+      || chart.error?.retryAfterSeconds !== priorChart.error?.retryAfterSeconds
+      || chart.error?.retryable !== priorChart.error?.retryable
+      || JSON.stringify(history) !== JSON.stringify(previous.chart)) {
+      detailState = createAdminDataState({
+        ...detailState,
+        data: Object.freeze({
+          ...previous, chart: history, panels: Object.freeze({ ...previous.panels, chart }),
+        }),
+      });
+      currentView.updateHistory(detailState, rowKey);
+    }
+    return historyRetryAfter(chart.error);
+  }
 
   function publish() {
     if (!destroyed) onChange(state);
@@ -80,6 +137,8 @@ export function createMarketController({
         detailResourceId = "";
         detailRequestVersion += 1;
         detailState = createAdminDataState({ requestVersion: detailRequestVersion });
+        fullDetailVersion = null;
+        historyRefresh.sync();
       }
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
@@ -97,6 +156,8 @@ export function createMarketController({
     api.cancelMarketDetailRequest?.();
     detailRequestVersion += 1;
     const version = detailRequestVersion;
+    fullDetailVersion = version;
+    historyRefresh.sync();
     selectedRowKey = rowKey;
     detailState = beginAdminDataLoad(
       rowKey === detailState.data?.rowKey && resourceId === detailResourceId ? detailState : createAdminDataState(),
@@ -110,6 +171,7 @@ export function createMarketController({
         createAdminErrorEnvelope({ code: "NOT_FOUND", retryable: false }),
         { requestVersion: version },
       );
+      fullDetailVersion = null;
       publishDetail();
       return detailState;
     }
@@ -133,6 +195,11 @@ export function createMarketController({
       detailState = rejectAdminDataLoad(detailState, safeError(error), {
         requestVersion: version,
       });
+    } finally {
+      if (fullDetailVersion === version) {
+        fullDetailVersion = null;
+        historyRefresh.restart(historyRetryAfter(detailState.error || detailState.data?.panels.chart.error));
+      }
     }
     publishDetail();
     return detailState;
@@ -166,12 +233,17 @@ export function createMarketController({
       onFiltersChange: updateFilters,
       onRefresh: load,
       onSelect: loadDetail,
+      onDetailVisibilityChange: historyRefresh.sync,
       loadDetail,
     });
     if (openDetail?.rowKey === selectedRowKey && resourceIds.get(selectedRowKey) === detailResourceId) {
       queueMicrotask(() => {
-        if (!destroyed && currentView === nextView) nextView.restoreOpenDetail?.(openDetail);
+        if (destroyed || currentView !== nextView) return;
+        nextView.restoreOpenDetail?.(openDetail);
+        historyRefresh.sync();
       });
+    } else {
+      historyRefresh.sync();
     }
     return nextView;
   }
@@ -195,6 +267,7 @@ export function createMarketController({
     }
     if (api.cancelMarketDetailRequest?.() === true) {
       detailRequestVersion += 1;
+      fullDetailVersion = null;
       detailState = settleCancelledState(detailState, detailRequestVersion);
     }
   }
@@ -212,10 +285,12 @@ export function createMarketController({
       cancelForDeactivation();
       currentView?.destroy?.();
       currentView = null;
+      historyRefresh.sync();
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      historyRefresh.destroy();
       requestVersion += 1;
       detailRequestVersion += 1;
       api.cancelMarketRequest?.();

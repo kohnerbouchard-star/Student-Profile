@@ -204,6 +204,7 @@ export function createAdminApiClient({
     gameId,
     resourceId,
     signal,
+    chartOnly = false,
     timeoutMs: requestTimeoutMs,
   } = {}) {
     activeMarketDetailRequestVersion += 1;
@@ -217,7 +218,8 @@ export function createAdminApiClient({
     const requestTimeout = normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs));
 
     try {
-      const entries = await Promise.all(ADMIN_MARKET_DETAIL_RESOURCE_KEYS.map(async (key) => [
+      const keys = chartOnly === true ? ["chart"] : ADMIN_MARKET_DETAIL_RESOURCE_KEYS;
+      const entries = await Promise.all(keys.map(async (key) => [
         key,
         await settlePanel(fetchImpl, specs[key], {
           signal: detailController.signal,

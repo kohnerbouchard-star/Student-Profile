@@ -7,7 +7,7 @@ import {
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { MarketInstrumentDetail } from "./MarketInstrumentDetail.js";
+import { MarketHistoryPanel, MarketInstrumentDetail } from "./MarketInstrumentDetail.js";
 import { MarketSkeleton } from "./MarketSkeleton.js";
 import { marketButton, publicRowKey, safeText } from "./MarketViewHelpers.js";
 import { instrumentDirectory } from "./MarketInstrumentDirectory.js";
@@ -43,6 +43,7 @@ export function MarketRoute({
   selectedRowKey = "",
   onFiltersChange = () => {},
   onSelect = null,
+  onDetailVisibilityChange = () => {},
   onRefresh = async () => {},
   loadDetail = null,
 } = {}) {
@@ -81,12 +82,8 @@ export function MarketRoute({
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  function renderDrawerContent() {
-    if (!drawer || !currentInstrument) return;
-    const position = drawerPosition();
-    drawer.setTitle(`${safeText(currentInstrument.symbol, "Instrument", 24)} instrument detail`);
-    drawer.setDescription("Instrument details, recorded prices, and financial data.");
-    drawer.setContent(MarketInstrumentDetail({
+  function detailOptions() {
+    return {
       instrument: currentInstrument,
       detailState: detailFor(currentRowKey),
       onRetry: typeof requestDetail === "function" ? () => requestDetail(currentRowKey) : null,
@@ -94,7 +91,15 @@ export function MarketRoute({
         selection: observationSelection,
         onSelect: (key) => { observationSelection = key; },
       },
-    }));
+    };
+  }
+
+  function renderDrawerContent() {
+    if (!drawer || !currentInstrument) return;
+    const position = drawerPosition();
+    drawer.setTitle(`${safeText(currentInstrument.symbol, "Instrument", 24)} instrument detail`);
+    drawer.setDescription("Instrument details, recorded prices, and financial data.");
+    drawer.setContent(MarketInstrumentDetail(detailOptions()));
     restoreDrawerPosition(position);
   }
 
@@ -109,6 +114,7 @@ export function MarketRoute({
       protectUnsavedChanges: false,
       onClose() {
         if (drawer) drawer.panel.dataset.open = "false";
+        onDetailVisibilityChange();
       },
     });
     drawer.element.dataset.marketDrawer = "instrument-detail";
@@ -128,6 +134,7 @@ export function MarketRoute({
     renderDrawerContent();
     activeDrawer.panel.dataset.open = "true";
     activeDrawer.open(opener);
+    onDetailVisibilityChange();
     if (typeof requestDetail === "function") {
       try {
         void Promise.resolve(requestDetail(rowKey, opener)).catch(() => {});
@@ -209,6 +216,18 @@ export function MarketRoute({
     ...pageFrame,
     updateFilters(nextFilters) {
       directory?.updateFilters(nextFilters);
+    },
+    hasOpenDetail(rowKey) {
+      return drawer?.isOpen() === true && rowKey === currentRowKey;
+    },
+    updateHistory(nextDetailState, rowKey) {
+      if (destroyed || rowKey !== currentRowKey || !drawer?.isOpen()) return;
+      currentDetailState = nextDetailState;
+      const panel = drawer.body.querySelector("[data-market-history-panel]");
+      if (!panel) return;
+      const position = drawerPosition();
+      panel.replaceWith(MarketHistoryPanel(detailOptions()));
+      restoreDrawerPosition(position);
     },
     getOpenDetail() {
       if (!drawer?.isOpen()) return null;

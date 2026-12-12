@@ -313,6 +313,14 @@ function normalizeChart(result) {
   }).filter(Boolean));
 }
 
+function normalizeMarketHistory(result) {
+  const status = panelStatus(result, "chart");
+  return {
+    status,
+    observations: status.status === "ready" ? normalizeChart(result) : null,
+  };
+}
+
 function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
   const fulfilled = ["profile", "chart", "financials"]
     .filter((key) => panel(result, key)?.status === "fulfilled");
@@ -350,6 +358,7 @@ export {
   isRecord,
   normalizeMarketBatch,
   normalizeMarketDetail,
+  normalizeMarketHistory,
   safeError,
   safeFilterText,
   safeText,
