@@ -67,8 +67,8 @@ test("World onboarding and travel lifecycle is keyboard-operable", async ({ page
   expect(await questions.count()).toBe(6);
   for (let index = 0; index < 6; index += 1) {
     const option = questions.nth(index).locator('input[type="radio"]').first();
-    await option.focus();
-    await page.keyboard.press("Space");
+    await option.press("Space");
+    await expect(option).toBeChecked();
   }
   await page.getByRole("button", { name: "Submit answers" }).click();
   await expect(page.getByRole("heading", { name: "Analyst" })).toBeVisible();
@@ -79,7 +79,8 @@ test("World onboarding and travel lifecycle is keyboard-operable", async ({ page
   await page.getByRole("button", { name: "Confirm travel" }).click();
   await expect(page.getByText("ACTIVE JOURNEY")).toBeVisible();
   await page.getByRole("button", { name: "Complete eligible arrival" }).click();
-  await expect(page.getByText("loc_valerion_capital_v1", { exact: true }).first()).toBeVisible();
+  const currentLocation = page.getByText("Current location", { exact: true }).locator("..");
+  await expect(currentLocation.getByText("Valerion Capital", { exact: true })).toBeVisible();
 
   await page.locator('form[data-world-form="residencyRequest"] select[name="countryId"]').selectOption("valerion");
   await page.getByRole("button", { name: "Request residency review" }).click();

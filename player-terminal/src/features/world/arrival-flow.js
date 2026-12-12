@@ -1,5 +1,4 @@
 import { normalizeApiError } from "../../api/errors.js";
-import { WRITE_INVALIDATIONS } from "../../api/resource-plan.js";
 import { confirmedArrivalAssignment } from "./arrival-assignment.js";
 import { selectedAnswers, setFormStatus } from "./world-form-actions.js";
 
@@ -7,7 +6,7 @@ const CHECK = '[data-world-action="arrival-check"]';
 const TITLE = "#world-arrival-title";
 const FORM = '[data-world-form="arrivalClass"]';
 
-export function createWorldArrivalFlow({ mount, api, terminal, active, getScope, enabled, record, scheduleRender, check }) {
+export function createWorldArrivalFlow({ mount, api, terminal, active, getScope, enabled, record, refreshEffects, scheduleRender, check }) {
   let attempt = null;
   let draft = [];
   let message = "";
@@ -21,7 +20,7 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
   function settle(arrival) {
     reset();
     record(arrival);
-    void terminal.refreshResources(WRITE_INVALIDATIONS.arrivalClass).catch(scheduleRender);
+    void refreshEffects().catch(scheduleRender);
     scheduleRender();
   }
 

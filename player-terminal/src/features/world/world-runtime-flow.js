@@ -6,6 +6,7 @@ import { selectedModes, setFormStatus, setProcessing, worldStateMessage } from "
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { normalizeApiError } from "../../api/errors.js";
+import { WRITE_INVALIDATIONS } from "../../api/resource-plan.js";
 import { createWorldArrivalFlow } from "./arrival-flow.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { confirmedWorldResource, countryDirectoryWorldModel, liveWorldModel, resetWorldRouteViewState, setWorldRouteViewState, WORLD_REFRESH_ADVISORY_MS } from "./world-route-view-state.js";
@@ -44,6 +45,9 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     mount, api, terminal, active: reconcileOwnership, scheduleRender, check: () => load({ force: true }),
     getScope() { reconcileOwnership(); return residencyScope; },
     enabled: () => isEndpointEnabled(currentCapabilities(), "arrivalClass"),
+    refreshEffects: () => config.usePreviewData === true
+      ? load({ force: true, preserveMessage: true })
+      : terminal.refreshResources(WRITE_INVALIDATIONS.arrivalClass),
     record(result) {
       if (model?.runtimeAvailable) model = { ...model, arrival: result };
       message = "Your Arrival Class is assigned.";
