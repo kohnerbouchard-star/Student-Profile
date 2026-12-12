@@ -80,7 +80,7 @@
       "symbols": ["dispatchClassroomMessagingRequest"],
       "reason": "REF-006 retains this path as explicit one-way value/type exports of the single Messaging-owned dispatcher. Classroom still imports this module; canonical Player imports the domain owner directly. The domain implementation preserves lifecycle-first parsing and reviewed Player rate-limit dispatch without a Classroom HTTP hop or duplicated wrapper.",
       "sourceEvidence": ["backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts", "backend/supabase/functions/player-api/runtime.ts", "backend/supabase/functions/classroom-api/index.ts", "backend/src/domains/messaging/api/playerMessagingDispatch.ts"],
-      "sourceEvidenceBlobs": {"backend/supabase/functions/player-api/runtime.ts": "eee60f487c139b503864f95351af1eb5b3ea2a71", "backend/supabase/functions/classroom-api/index.ts": "3d4ed4e97ac857b612212805b297344cb466b60b", "backend/src/domains/messaging/api/playerMessagingDispatch.ts": "278568b8f2a55bc9add6a8257aed9747aae1375f", "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts": "56ee16968dbab521c637179bfda57a5418fdf682"},
+      "sourceEvidenceBlobs": {"backend/supabase/functions/player-api/runtime.ts": "eee60f487c139b503864f95351af1eb5b3ea2a71", "backend/supabase/functions/classroom-api/index.ts": "3d4ed4e97ac857b612212805b297344cb466b60b", "backend/src/domains/messaging/api/playerMessagingDispatch.ts": "278568b8f2a55bc9add6a8257aed9747aae1375f", "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts": "eb099d608b5f6f115631c9da88ae4978db064f3c"},
       "inboundRoots": ["Retained Classroom composition root imports this compatibility export", "Canonical Player imports the same domain implementation directly, not this path"],
       "consumerAudit": {"HTTP": "Routes are invoked through composition roots; this module itself does not serve", "SQL_RPC": "Delegates to existing Messaging handlers; no consumer-absence claim", "jobs": "External consumers not certified"},
       "externalUsage": "UNKNOWN; no hosted Classroom retirement proof",
@@ -753,6 +753,16 @@
       "previousRegisterBlobSha": "e6107ee6743fcdb8036097fc8c0e119c2ae549ce",
       "evidence": "backend/src/domains/contracts/api/playerContractPublicItemRequirements.test.ts",
       "review": "Register the split item-requirement regressions in the existing Player Contract acceptance command. Preserve its strict neutral config, frozen lock and original commands."
+    },
+    {
+      "task": "FRD-113-CRAFTING-ACQUISITION-HISTORY",
+      "sourcePath": "backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts",
+      "previousBlobSha": "56ee16968dbab521c637179bfda57a5418fdf682",
+      "reviewedBlobSha": "eb099d608b5f6f115631c9da88ae4978db064f3c",
+      "sourceInspectionSha": "bbe5e1f9dc2749459a3667970c03833ff49b67ca",
+      "previousRegisterBlobSha": "8ef02486788cf260c830e8182b48132432c0c860",
+      "evidence": "backend/src/domains/inventory/api/playerInventoryCraftingAcquisitionsHttpHandler.test.ts",
+      "review": "Register the exact scoped GET with the existing rate-limit dispatch in both roots. Preserve existing Inventory and direct Messaging dispatch."
     }
   ]
 }
