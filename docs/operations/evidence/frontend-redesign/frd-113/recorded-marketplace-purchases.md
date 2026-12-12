@@ -27,6 +27,8 @@ Sixteen mounted cases passed in Chromium and WebKit, including Marketplace histo
 | Compact WebKit purchase capture | `3d09a8cc08d6039b4e2fba546cfde719b4917df292e3ef16ecc01fc8a53c5200` |
 | Focused Inventory results | `1bca7b91f722c88112e93022f2696404680b250740d6f1aba6167745351dd820` |
 | Guarded Player proxy fixture | `a5b9ec6232947a0d99264c19f5b8561aebdc06d2a4b7447ed73069985a52a3fe` |
+| All 28 Edge typechecks | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
+| Final backend smoke | `a7eed9ac1123caa4f15b6d08a455b1991d708a4625427338328eb07a0cad56e8` |
 | Root suite | `aea99bc819f6f7094d114ca77c863a44fde251581de146db9b8d86935a274a8d` |
 | Player suite | `f331124975ae2d7278f3451c69539450be8c861b7fac744084ef8a6a48467c5c` |
 

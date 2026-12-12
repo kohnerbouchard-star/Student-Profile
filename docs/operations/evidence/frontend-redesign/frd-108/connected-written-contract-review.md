@@ -89,6 +89,7 @@ The mounted Staff review reopens the latest submission in the same dialog after 
 | Isolated Player suite | `96d74ab6e35160ae00ef4665b3fbd303eef2580fb7c14208116fc771e910304f` |
 | Isolated root suite | `a6be9beae8a97481ad9b0f85d851e615f09f9af8539dba3c45d46b81bc49d5c1` |
 | Isolated Edge typechecks | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
+| Isolated backend smoke | `5b0e97da6a7e561fcaabe471b2b625ad9069bd366622c008551e0be0c70591d8` |
 | Verified isolated patch | `195188ffe97b3fe019f06b1cf79eb951d13a9ab175a63e0d428bc9d2f8112d8a` |
 
 The Player run passed 24 mounted cases. Sixteen exercise the changed written flow in Chromium and WebKit at 320×568 and 1024×540. The mounted form confirms only the exact recorded response. It keeps an unconfirmed draft available for a safe read-only check and displays saved Staff feedback after refresh. The root suite and all 28 Edge typechecks passed. The root skips were the archive comparison requiring GNU tar and the opt-in mixed-reservation PostgreSQL case. The focused Player acceptance, lifecycle and Admin API commands passed 126, 21 and 385 cases respectively.
