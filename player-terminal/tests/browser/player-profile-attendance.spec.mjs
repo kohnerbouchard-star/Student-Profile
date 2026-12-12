@@ -9,7 +9,7 @@ const expiresAt = "2099-08-28T03:00:00.000Z";
 
 test.use({ locale: "ko-KR", timezoneId: "America/Los_Angeles" });
 
-test("Profile presents the scoped class-day attendance and its stored scan time", async ({ page, baseURL }, testInfo) => {
+test("Profile presents the scoped class-day attendance and its recorded time", async ({ page, baseURL }, testInfo) => {
   if (testInfo.project.name.includes("mobile")) await page.setViewportSize({ width: 320, height: 568 });
   await page.context().addCookies([{
     name: "econovaria_player_session", value: "v1.attendance-fixture.http-only-envelope",
@@ -71,7 +71,9 @@ test("Profile presents the scoped class-day attendance and its stored scan time"
   await expect(timestamp).toHaveAttribute("datetime", instant);
   await expect(timestamp).toContainText(/오전 01:03:04.*Asia\/Seoul/);
   await expect(profile).toContainText("Attendance · 2026-07-19");
-  await expect(profile).toContainText("Late");
+  const todayAttendance = profile.getByText("Attendance · 2026-07-19", { exact: true }).locator("..");
+  await expect(todayAttendance).toContainText("Late");
+  await expect(todayAttendance).toContainText("Attendance recorded at");
   await timestamp.scrollIntoViewIfNeeded();
   await expect.poll(() => timestamp.evaluate((element) => {
     const range = document.createRange();
@@ -82,6 +84,12 @@ test("Profile presents the scoped class-day attendance and its stored scan time"
       element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)));
   })).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("profile-attendance.png") });
+
+  mode.today = { state: "recorded", ...classDay, status: "excused", clockedInAt: null };
+  await profile.getByRole("button", { name: "Refresh this section" }).click();
+  await expect(todayAttendance).toContainText("Excused");
+  await expect(todayAttendance.locator("time")).toHaveCount(0);
+  await expect(todayAttendance).not.toContainText("Attendance recorded at");
 
   mode.today = { state: "not_recorded", ...classDay, recentCheckIn: {
     attendanceDate: "2026-07-18", clockedInAt: instant,

@@ -11,7 +11,7 @@ function renderAttendance(today) {
   const status = today.state === "recorded" ? ATTENDANCE_LABELS[today.status] : "No attendance recorded for this class day";
   const instant = formatPlayerZonedDateTime(today.clockedInAt, today.timezone);
   let time = "";
-  if (instant) time = `<br>Recorded scan <time datetime="${escapeHtml(today.clockedInAt)}">${escapeHtml(instant)}</time>`;
+  if (instant) time = `<br>Attendance recorded at <time datetime="${escapeHtml(today.clockedInAt)}">${escapeHtml(instant)}</time>`;
   else if (today.status === "present" || today.status === "late") time = "<br>Check-in time unavailable";
   const checkIn = today.recentCheckIn;
   const checkInTime = formatPlayerZonedDateTime(checkIn?.clockedInAt, today.timezone);
