@@ -1533,6 +1533,7 @@ try {
         await submit.press("Enter");
         const conflict = dialog.getByText("The submission may have changed. Reload it and reread the evidence before recording a decision.", { exact: true });
         await conflict.waitFor();
+        assert.equal(await page.locator(".admin-toast").filter({ hasText: "Contract action failed" }).count(), 0);
         assert.equal(await dialog.locator('[data-contracts-action="confirm-request_revision"]').isDisabled(), true);
         assert.equal(await submit.isVisible(), false);
         assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
@@ -1566,7 +1567,6 @@ try {
         await assertVisibleReviewFocus(feedback);
         assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
         assert.equal(requestEvidence.slice(start).filter(({ method }) => method === "POST").length, 1);
-        await page.locator(".admin-toast").first().waitFor({ state: "hidden" });
         await capture(page, "published-item-reloaded-review", viewport);
         if (viewport.width > 320) {
           await page.keyboard.press("Escape");
@@ -1581,6 +1581,7 @@ try {
         await submit.press("Enter");
         await accepted;
         await dialog.waitFor({ state: "detached" });
+        await page.locator(".admin-toast").getByText("Submission reviewed", { exact: true }).waitFor();
         const [initial, confirmed] = requestEvidence.slice(start).filter(({ method }) => method === "POST");
         assert.equal(confirmed.pathname, initial.pathname);
         assert.equal(confirmed.gameId, initial.gameId);

@@ -10,6 +10,7 @@ import {
   isAdminErrorEnvelope,
   normalizeAdminError,
 } from "../../core/error-envelope.js";
+import { isContractReviewVersionConflict } from "../../api/contracts-api-client.js";
 import { ContractsRoute } from "./ContractsRoute.js";
 
 import {
@@ -113,7 +114,7 @@ export function createContractsController({
     return `admin.contracts.${action}.${uuid}.${mutationSequence}`.slice(0, 159);
   }
 
-  async function mutate({ action, contract = null, progress = null, input = null, request, successTitle, successMessage }) {
+  async function mutate({ action, contract = null, progress = null, input = null, request, successTitle, successMessage, inlineReviewConflict = false }) {
     if (destroyed || !hasPermission("contracts.manage")) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }) };
     }
@@ -147,7 +148,8 @@ export function createContractsController({
     } catch (error) {
       const envelope = safeError(error);
       if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
-      if (!destroyed) notify({ tone: "error", title: "Contract action failed", message: envelope.userMessage });
+      const handledInline = inlineReviewConflict && isContractReviewVersionConflict(envelope);
+      if (!destroyed && !handledInline) notify({ tone: "error", title: "Contract action failed", message: envelope.userMessage });
       return { ok: false, error: envelope };
     } finally {
       activeMutations.delete(fingerprint);
@@ -238,6 +240,7 @@ export function createContractsController({
     const reviewed = progress.updatedAt ? { expectedUpdatedAt: progress.updatedAt } : {};
     return mutate({
       action: `review-${action}`,
+      inlineReviewConflict: true,
       contract,
       progress,
       input: { action, feedback, ...reviewed },

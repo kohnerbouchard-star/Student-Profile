@@ -8,6 +8,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OPAQUE_GAME_PATTERN = /^[a-z0-9][a-z0-9._~-]{15,127}$/i;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/;
+const reviewVersionConflicts = new WeakSet();
+export const isContractReviewVersionConflict = (error) => reviewVersionConflicts.has(error);
 
 class ContractTransportDiagnostic extends Error {
   constructor({
@@ -144,12 +146,15 @@ function serializeJsonBody(body) {
 function safeError(error, { timedOut = false, aborted = false } = {}) {
   if (error && typeof error === "object" && "userMessage" in error) return error;
   const networkError = !timedOut && !aborted && !(error instanceof ContractTransportDiagnostic);
-  return normalizeAdminError(error, {
+  const envelope = normalizeAdminError(error, {
     timedOut,
     networkError,
     code: aborted ? "REQUEST_ABORTED" : "",
     fieldErrors: error?.fieldErrors,
   });
+  if (error instanceof ContractTransportDiagnostic && error.status === 409 && error.code === "contract_progress_changed")
+    reviewVersionConflicts.add(envelope);
+  return envelope;
 }
 
 async function requestJson(fetchImpl, path, {

@@ -932,6 +932,41 @@ test("Contracts controller preserves scoped mutations, retry identity and duplic
   } finally { controller.destroy(); }
 });
 
+test("Only a confirmed Staff review version conflict uses the dialog without a notification", async () => {
+  const replies = [
+    response({ error: { code: "contract_progress_changed" } }, 409),
+    response({ error: { code: "contract_reward_already_issued" } }, 409),
+    response({ error: { code: "contract_progress_changed" } }, 503),
+    response({ error: { code: "contract_progress_changed" } }, 409),
+    response({ ok: true, contract: contract(), progress: { progressId: PROGRESS_ID } }),
+  ];
+  const notifications = [];
+  const api = createContractsApiClient({ fetchImpl: async () => replies.shift() });
+  const controller = createContractsController({
+    api, selectedGameId: GAME_ID, hasPermission: () => true,
+    notify: (notification) => notifications.push(notification),
+  });
+  const row = normalizeContractsReadModel([contract()]).contracts[0];
+  const progress = { resourceId: PROGRESS_ID, playerName: "Player", updatedAt: "2026-08-07T11:00:00.123456+09:00" };
+  const review = () => controller.reviewProgress(row, progress, "approve");
+  try {
+    assert.equal((await review()).error.code, "CONFLICT");
+    assert.deepEqual(notifications, []);
+    assert.equal((await review()).error.code, "CONFLICT");
+    assert.equal((await review()).error.code, "SERVICE_UNAVAILABLE");
+    assert.equal((await controller.createContract({ title: "New assignment" })).error.code, "CONFLICT");
+    assert.equal((await review()).ok, true);
+    assert.deepEqual(notifications.map(({ tone, title }) => [tone, title]), [
+      ["error", "Contract action failed"],
+      ["error", "Contract action failed"],
+      ["error", "Contract action failed"],
+      ["success", "Submission reviewed"],
+    ]);
+  } finally {
+    controller.destroy();
+  }
+});
+
 test("Contracts use scoped stock-market timezone, not attendance, without a permission expansion", async () => {
   const urls = [];
   const api = createContractsApiClient({ fetchImpl: async (url) => {
