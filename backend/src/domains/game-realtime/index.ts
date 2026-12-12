@@ -2,3 +2,4 @@
 export * from "./gamePublicRealtimeEvents.ts";
 export * from "./gamePublicRealtimePublisher.ts";
 export * from "./gamePublicRealtimeStockTick.ts";
+export * from "./gamePrivateStockTick.ts";

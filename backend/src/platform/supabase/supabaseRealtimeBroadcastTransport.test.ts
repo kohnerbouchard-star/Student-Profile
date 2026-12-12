@@ -1,4 +1,5 @@
 import {
+  sendSupabasePrivateRealtimeBroadcast,
   type SupabaseRealtimeBroadcastPayload,
   SupabaseRealtimeBroadcastTransport,
 } from "./supabaseRealtimeBroadcastTransport.ts";
@@ -84,6 +85,52 @@ Deno.test("supabase realtime broadcast transport returns failure when client thr
       retryable: true,
     },
   });
+});
+
+Deno.test("private Realtime refuses to send credentials to non-loopback HTTP and malformed provider URLs", async () => {
+  const payload = {
+    private: true,
+    channel: "game:stock:v2:fixture",
+    event: "stock_tick_v2",
+    payload: {},
+  } as const;
+  let calls = 0;
+  const capture = async () => {
+    calls++;
+    return new Response(null, { status: 202 });
+  };
+  for (
+    const supabaseUrl of [
+      "http://example.supabase.co",
+      "http://kong:8000",
+      "http://127.0.0.1.example.test",
+      "https://username@example.supabase.co",
+      "https://example.supabase.co?credential=query",
+    ]
+  ) {
+    const result = await sendSupabasePrivateRealtimeBroadcast(
+      { supabaseUrl, supabaseServiceRoleKey: "synthetic-fixture-key" },
+      payload,
+      capture,
+    );
+    assertEquals(result.ok, false);
+  }
+  assertEquals(calls, 0);
+  for (
+    const supabaseUrl of [
+      "https://example.supabase.co",
+      "http://127.0.0.1:54321",
+      "http://[::1]:54321",
+    ]
+  ) {
+    const result = await sendSupabasePrivateRealtimeBroadcast(
+      { supabaseUrl, supabaseServiceRoleKey: "synthetic-fixture-key" },
+      payload,
+      capture,
+    );
+    assertEquals(result.ok, true);
+  }
+  assertEquals(calls, 3);
 });
 
 class CapturingBroadcastClient {

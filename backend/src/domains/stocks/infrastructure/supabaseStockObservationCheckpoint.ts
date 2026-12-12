@@ -1,3 +1,4 @@
+import { parseStockObservationRevision } from "../../game-realtime/index.ts";
 import { sha256Hex } from "../../../platform/supabase/edgeCrypto.ts";
 
 interface StockObservationCheckpointClient {
@@ -8,8 +9,6 @@ interface StockObservationCheckpointClient {
 }
 
 const GAME_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-const REVISION = /^(?:0|[1-9][0-9]{0,18})$/u;
-const MAX_REVISION = 9223372036854775807n;
 
 export interface StockObservationCheckpoint {
   readonly version: 1;
@@ -33,8 +32,7 @@ export async function readStockObservationCheckpoint(
       },
     );
     if (
-      error || typeof data !== "string" || !REVISION.test(data) ||
-      BigInt(data) > MAX_REVISION
+      error || typeof data !== "string" || parseStockObservationRevision(data) === null
     ) return null;
 
     const digest = await sha256Hex(`econovaria:stock-observation:v1:${gameId}`);

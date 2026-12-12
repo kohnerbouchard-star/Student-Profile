@@ -84,6 +84,41 @@ export class SupabaseRealtimeBroadcastTransport {
   }
 }
 
+export async function sendSupabasePrivateRealtimeBroadcast(
+  endpoint: { readonly supabaseUrl: string; readonly supabaseServiceRoleKey: string },
+  message: SupabaseRealtimeBroadcastMessage & { readonly private: true },
+  send: typeof fetch = fetch,
+): Promise<SupabaseRealtimeBroadcastTransportResult> {
+  try {
+    const url = new URL(endpoint.supabaseUrl);
+    const loopback = url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if (
+      (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+      !endpoint.supabaseServiceRoleKey || url.username || url.password ||
+      url.hash || url.search
+    ) return mapBroadcastSendResult("error");
+
+    url.pathname = url.pathname.replace(/\/$/u, "") +
+      `/realtime/v1/api/broadcast/${encodeURIComponent(message.channel)}/events/${encodeURIComponent(message.event)}`;
+    url.searchParams.set("private", "true");
+    // Build the REST request here because the SDK may copy the API key into
+    // its channel URL. The server credential belongs only in the header.
+    const response = await send(url, {
+      method: "POST",
+      headers: {
+        apikey: endpoint.supabaseServiceRoleKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(message.payload),
+      redirect: "error",
+      signal: AbortSignal.timeout(2000),
+    });
+    return mapBroadcastSendResult(response.status === 202 ? "ok" : "error");
+  } catch {
+    return mapBroadcastSendResult("error");
+  }
+}
+
 function mapBroadcastSendResult(
   result: SupabaseRealtimeBroadcastSendResult,
 ): SupabaseRealtimeBroadcastTransportResult {

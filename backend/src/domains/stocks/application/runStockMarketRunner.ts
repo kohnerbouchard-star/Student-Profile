@@ -1,3 +1,7 @@
+import {
+  prepareStockMarketRunnerPrivateTick,
+  type StockMarketRunnerPrivateTickPublisher,
+} from "./stockMarketRunnerPrivateTick.ts";
 import type { JsonObject, JsonValue } from "../../../supabase/tableTypes.ts";
 import { calculateNextStockMarketTick } from "../calculations/stockMarketEngine.ts";
 import type {
@@ -42,6 +46,7 @@ export async function runStockMarketRunner(
     readonly repository: StockMarketRunnerRepository;
     readonly calculateNextTick?: CalculateStockMarketTick;
     readonly publicRealtimePublisher?: StockMarketRunnerPublicRealtimePublisher;
+    readonly privateTickPublisher?: StockMarketRunnerPrivateTickPublisher;
     readonly logPublicRealtimePublishFailure?: (
       failure: StockMarketRunnerPublicRealtimePublishFailure,
     ) => void;
@@ -82,17 +87,29 @@ export async function runStockMarketRunner(
     );
   }
 
-  const applyResult = await dependencies.repository.apply(
-    buildStockMarketRunnerPersistencePayload({ loaded, result }),
-  );
+  const persistencePayload = buildStockMarketRunnerPersistencePayload({ loaded, result });
+  const publishPrivateTick = dependencies.privateTickPublisher
+    ? await prepareStockMarketRunnerPrivateTick(
+      dependencies.privateTickPublisher,
+      input.gameSessionId,
+      loaded.assets,
+      persistencePayload,
+    )
+    : undefined;
+  const applyResult = await dependencies.repository.apply(persistencePayload);
 
-  await publishStockTickPublicRealtimeBestEffort({
+  const publicNotice = publishStockTickPublicRealtimeBestEffort({
     publisher: dependencies.publicRealtimePublisher,
     loaded,
     result,
     onFailure: dependencies.logPublicRealtimePublishFailure ??
       logPublicRealtimePublishFailure,
   });
+  if (publishPrivateTick) {
+    await Promise.all([publicNotice, publishPrivateTick(applyResult)]);
+  } else {
+    await publicNotice;
+  }
 
   return {
     gameSessionId: loaded.gameSessionId,

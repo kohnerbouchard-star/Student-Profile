@@ -10,6 +10,7 @@ import {
   jsonResponse,
 } from "../../../platform/supabase/edgeResponse.ts";
 import {
+  sendSupabasePrivateRealtimeBroadcast,
   type SupabaseRealtimeBroadcastClient,
   SupabaseRealtimeBroadcastTransport,
 } from "../../../platform/supabase/supabaseRealtimeBroadcastTransport.ts";
@@ -25,6 +26,8 @@ import {
   type GamePublicRealtimePublishResult,
 } from "../../game-realtime/index.ts";
 import { calculateNextStockMarketTick } from "../calculations/stockMarketEngine.ts";
+import { readStockObservationCheckpoint } from "../infrastructure/supabaseStockObservationCheckpoint.ts";
+import type { StockMarketRunnerPrivateTickPublisher } from "../application/stockMarketRunnerPrivateTick.ts";
 import {
   readStockMarketOpenState,
 } from "../infrastructure/supabaseStockMarketWindowRepository.ts";
@@ -65,6 +68,8 @@ interface StockMarketRunnerHttpDependencies {
     | { readonly ok: true; readonly value: SupabaseEnv }
     | { readonly ok: false; readonly missing: readonly string[] };
   readonly readRunnerSecret?: () => string | undefined;
+  readonly readPrivateTickPreviewGame?: () => string | undefined;
+  readonly fetchPrivateTickPreview?: typeof fetch;
   readonly createRepository?: (
     client: EdgeSupabaseClient,
   ) => StockMarketRunnerRepository;
@@ -212,6 +217,13 @@ export async function handleStockMarketRunnerRequest(
       calculateNextTick: dependencies.calculateNextTick ??
         calculateNextStockMarketTick,
       publicRealtimePublisher,
+      privateTickPublisher: createConfiguredPrivateTickPublisher(
+        serviceClient,
+        envResult.value,
+        body.gameSessionId,
+        dependencies.readPrivateTickPreviewGame ?? readPrivateTickPreviewGame,
+        dependencies.fetchPrivateTickPreview,
+      ),
       logPublicRealtimePublishFailure: dependencies
         .logPublicRealtimePublishFailure,
     });
@@ -422,6 +434,34 @@ function createDefaultPublicRealtimePublisher(
       client as unknown as SupabaseRealtimeBroadcastClient,
     ),
   );
+}
+
+function createConfiguredPrivateTickPublisher(
+  client: EdgeSupabaseClient,
+  environment: SupabaseEnv,
+  gameId: string,
+  readPreviewGame: () => string | undefined,
+  fetchPreview?: typeof fetch,
+): StockMarketRunnerPrivateTickPublisher | undefined {
+  const previewGameId = readPreviewGame();
+  if (
+    previewGameId !== gameId ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(gameId)
+  ) return;
+
+  return {
+    readCheckpoint: (classId) => readStockObservationCheckpoint(client, classId),
+    publish: async (message) =>
+      (await sendSupabasePrivateRealtimeBroadcast(environment, message, fetchPreview)).ok,
+  };
+}
+
+function readPrivateTickPreviewGame(): string | undefined {
+  try {
+    return Deno.env.get("STOCK_MARKET_PRIVATE_TICK_V2_PREVIEW_GAME_ID");
+  } catch {
+    return undefined;
+  }
 }
 
 function logStorylineRunnerFailure(

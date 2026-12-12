@@ -207,7 +207,7 @@ export class GamePublicRealtimePublisher {
   ): Promise<GamePublicRealtimePublishResult<TEvent>> {
     const validation = validateGamePublicRealtimeEnvelope(envelope);
 
-    if (!validation.ok) {
+    if (validation.ok === false) {
       return validation;
     }
 
@@ -216,7 +216,7 @@ export class GamePublicRealtimePublisher {
     try {
       const result = await this.transport.send(message);
 
-      if (!result.ok) {
+      if (result.ok === false) {
         return {
           ok: false,
           error: {
