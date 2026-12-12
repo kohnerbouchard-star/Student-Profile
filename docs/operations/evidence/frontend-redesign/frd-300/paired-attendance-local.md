@@ -33,3 +33,30 @@ The mounted output directory is `work/frd300-paired-attendance-browser/paired-co
 | Mounted processes and temporary data cleared | `87cc46b6b173489ca3beb77846b1580c566fcd85c48b79b607e461fffa0bb090` |
 
 The committed candidate passed repository `npm test` (log `1ed610ec020a6a72dc04523a38ccf22a918c37f5a5544b72693e6b23761152ca`). The deterministic release archive test required GNU tar, and the mixed-reservation database case was opt-in. Both were skipped. Player `verify` passed its prior byte-equivalent runtime before the final whitespace cleanup (log `1cd06af304a1e425ec68026f2360670e132865fd64dc4a236934aae55456c97a`). All 28 Edge roots typechecked (log `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa`) and the backend smoke groups completed (log `1f76ca182eac3b16bb07e316d6e11ff8d99e1492ee0edfeb884665c551817edb`). The selected migration tree is `ab1274062d8d050864a3358261865308f41e446c`. The local Docker API was unreachable during this verification. The hosted AAL2 check and cleanup check for the earlier Docker gateway remain open.
+
+## Retained focus on the updated scanner
+
+The interim combined application `06aa63d90a5142224539680ba96c319a71fd03a2` passed both representative engines. It still primes the scanner on rearm when the operator works there. When the operator moves to the roster search, the scanner reset leaves that focus in place. The mounted harness now checks both behaviors and explicitly returns to the scanner for the duplicate. The retained check-ins were `2026-12-12T13:26:42.335025Z` in Chromium and `2026-12-12T13:26:46.398578Z` in WebKit. Both Players received a single `12.34 ECO` credit. WebKit checked the original same-key receipt after discarding the first reply. Other Players and the foreign class remained unchanged. [Attendance correction continuity](../frd-203/scanner-reset-retains-correction.md).
+
+| Evidence in `work/frd300-paired-attendance-browser/paired-06aa63d90-focus.mrwkix/` | SHA-256 |
+| --- | --- |
+| Paired browser receipt | `77a704dfab17b922e3494bc5503157b69617078262b1b680985770041d6c426d` |
+| Browser source manifest | `c01175d2bc7ff6a10f109f9cfd7d3d5624bbbd577896dcc83f63dc43e540e05f` |
+| Screenshots manifest | `c3866741cb673773ac1610edd2d04ac21f5e9567897d25386bfed3f08649d9f1` |
+
+## Final paired candidate
+
+The same application used for the [connected Player reference](paired-player-local.md) passed the exact Attendance journey at `b6fc7bac62a174afddcf0aefbb2e1f02c8801fd9`, tree `ecb8dc75c35785e943884ca3a201633d3920eb63`. On Chromium 320×568 the normal scanner path stored `2026-12-12T13:32:37.540429Z`. On WebKit 1024×540 **Check original scan** returned the existing `2026-12-12T13:32:42.876535Z` after the browser lost the original reply. The selected Player in each run saw the exact stamp and one `12.34 ECO` Checking credit, with posted balances `22.34 ECO` and `32.34 ECO`. The duplicate added zero. The in-class same-name decoy and the other class stayed unchanged. The scanner rearmed while focus belonged to it and left focus in the roster after the operator moved there. The capture waited for the actual refreshed roster entry so the result did not depend on a transient success element.
+
+The final harness used the same authorized synthetic Staff scope, actual Attendance and Player handlers, and the selected native migration fixture. Its temporary services, database and generated configuration were removed. Ordinary protected sign-in, representative zoom and physical scanner qualification remain open.
+
+| Exact final evidence | SHA-256 |
+| --- | --- |
+| `work/frd300-paired-attendance-browser/paired-b6fc7bac6-stable.ySSZxt/admin-player-attendance.json` | `75858563ec09f2757ed9b9019a68fdcdc0b5d2bbda1a5133d6c89c14513a1b73` |
+| Exact browser source manifest | `6d6a4396f2c97ecf0fa570b886d0d0597721ad2b35e543355f47a8d04f470b2c` |
+| Nine-capture manifest | `5f19d85ba5b870b4388dcdb6e6546c8dc4cc192208106f0bf5c254cf0dfa94e9` |
+| Combined mounted verification log | `c21a60e5354e247554cab532fedfe446c4ee0e1c3b62fb294b2d43ff75177fb9` |
+| Exact native fixture manifest | `71ca071147cf4c2aaf8301e639a288ca4adb6f24cad5da7fc4ea91c2fe14cea0` |
+| Loaded native production blob manifest | `bed6b34cef70290ad4318d6b001a5760e8f8d9a7db8960ca705038b4ad660c4a` |
+| `work/frd300-paired-attendance-native/run.svsdTq/verification.log` | `e4574bb945780911200a39140a98d7c9bfeb3dda14e13e917c9c2ba41d0e882f` |
+| Final database shutdown | `ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d` |
