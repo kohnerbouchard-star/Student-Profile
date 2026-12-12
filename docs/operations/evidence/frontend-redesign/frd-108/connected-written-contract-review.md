@@ -63,3 +63,32 @@ Staff follow-up `ab42af4d88f8ba6b826b289b7532f2dab999a400` explicitly reads the 
 | Reconciled root `npm test` | `a7789f46256402a54af8a5b02cf0a70a29457bb9e4d3855b1016fd33f24e7ef0` |
 
 The reconciled root suite passed with local HTTP access. Its two explicit skips were the archive comparison requiring GNU tar and the opt-in mixed-reservation PostgreSQL case. The root and Admin runs in the restricted environment had failed to bind their local fixtures before rerun.
+
+## Written workflow on the current main baseline
+
+The isolated review candidate `e3167a2cfb7bc8dd4341f4ed132ac1efb17f725c` (tree `b3af24dc47bbef9a4e00fb0cbd48e2835e90c0ce`) starts at `1eb26624f0ca4aec344905f3e6fbf2dff948c13c`. It carries plain written requirements, scoped Player confirmation, Staff review version matching and exact recovery through the existing installed routes. The cumulative branch retains the separately typed item declarations and Inventory handoff. The isolated candidate uses the existing schema and original Staff authority. [Player route](../../../../../player-terminal/src/pages/contracts-page.js) · [Staff controller](../../../../../admin/v2/src/routes/contracts/ContractsController.js) · [Scoped Staff write](../../../../../backend/src/domains/contracts/api/staffContractProgressHttpHandler.ts).
+
+In a disposable PostgreSQL 17.6 and PostgREST 14.14 fixture, Staff created and published the targeted written assignment and Player recovered the original multiline requirements. The same authority accepted the intended Player, kept same-class peers and the other class out, retained the recorded note and Staff feedback through resubmission, rejected both stale writes, approved the latest version and posted exactly one HWC 5.25 credit across original issuance and its replay. The original typed proof remains recorded above. Both proofs keep the exact source paths and SQL witnesses distinct.
+
+The mounted Staff review reopens the latest submission in the same dialog after a version conflict. It preserves the written decision, puts focus on the current evidence and requires separate explicit confirmation. The follow-up submits the new microsecond version. Local Chromium passed 23 cases and the matched installed WebKit passed two compact cases. The source and browser evidence cover 320×568 and 1024×540. Protected classroom evidence for the isolated revision is still required.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Exact native source manifest | `fea0cc34fc991b8ec0ec3d2bc3f8350a1eb0b63ff8c455d8d8c9da0fe3a539a9` |
+| Native connected journey | `97ddde6fece308de27c90cc05a689191129f4db1d545681e3493c63af26e960e` |
+| Native fixture manifest | `088045fc2c9c7165b8b1b2d0d0276b5b91ef7daba98ae4b70623a60758b240c7` |
+| Native teardown | `ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d` |
+| Staff source manifest | `9d54e4ad12a9a865e91638162059267eef7f6549c6676732842f5151bd061bf2` |
+| Staff Chromium results | `2c9d373606360f1ca0615d6263c2438598fd6ede419c38abe055128b3b60f009` |
+| Staff compact WebKit results | `47237aeee43703a55864d26383455788436a8c86be607a79541ce570beb301fd` |
+| Staff focused Node results | `f5d103812d08170f0e7e36c938898e881a7c84d7e6690a8fe059d8888c7a806a` |
+| Player source manifest | `0162840f25a200bb40e6c17f8ef3d3ff42ea2ed48fa8563e580c0d6f80908efc` |
+| Player focused source checks | `78dfb99c5ea03c616bfa850988f2d937f9403f5aab441d8a85f1afeeb191fbdd` |
+| Player Chromium and WebKit mounted results | `16ad1ac9b15cf4ee8d3795f953a03f4ac7e04db6b83d329a0ee60063567f8583` |
+| Player compact capture manifest | `07b9b8f4a1b13c6db067083ac546fbeec1c2d15703edeea8c4a3cf5712cebc14` |
+| Isolated Player suite | `96d74ab6e35160ae00ef4665b3fbd303eef2580fb7c14208116fc771e910304f` |
+| Isolated root suite | `a6be9beae8a97481ad9b0f85d851e615f09f9af8539dba3c45d46b81bc49d5c1` |
+| Isolated Edge typechecks | `65e7b02f888bb9275fddbb962a2d81d44f589183f213ec4e308fcf4d720194fa` |
+| Verified isolated patch | `195188ffe97b3fe019f06b1cf79eb951d13a9ab175a63e0d428bc9d2f8112d8a` |
+
+The Player run passed 24 mounted cases. Sixteen exercise the changed written flow in Chromium and WebKit at 320×568 and 1024×540. The mounted form confirms only the exact recorded response. It keeps an unconfirmed draft available for a safe read-only check and displays saved Staff feedback after refresh. The root suite and all 28 Edge typechecks passed. The root skips were the archive comparison requiring GNU tar and the opt-in mixed-reservation PostgreSQL case. The focused Player acceptance, lifecycle and Admin API commands passed 126, 21 and 385 cases respectively.
