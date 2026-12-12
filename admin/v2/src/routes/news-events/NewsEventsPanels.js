@@ -1,6 +1,7 @@
 import { AdminEmptyState, AdminErrorState, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { formatTime, number, titleCase } from "./NewsEventsViewHelpers.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
+import { number, titleCase } from "./NewsEventsViewHelpers.js";
 import { timeline } from "./NewsEventsTimeline.js";
 
 function metric(key, label, value, detail) {
@@ -24,7 +25,7 @@ function summary(model) {
       metric("events", "World events", values.eventCount, "Executed campaign events"),
       metric("news", "News publications", values.newsPublicationCount, "Campaign publish-news effects"),
       metric("active", "Publishing now", values.activeCount, "Effects being processed"),
-      metric("upcoming", "Upcoming", values.upcomingCount, "Pending publications or future checkpoint times"),
+      metric("queued", "Queued for publication", values.queuedPublicationCount, "Waiting for the publication worker"),
       metric("failed", "Needs attention", values.failedCount, "Failed news publication effects"),
     ],
   });
@@ -48,16 +49,21 @@ function contractNotice() {
   });
 }
 
-function schedulerDue(model) {
+function schedulerCounts(model) {
   return createElement("p", {
     attrs: { role: "status" },
     children: [
-      "Checkpoints due among campaigns shown (last successful campaign read): ",
+      "Due checkpoints ",
       createElement("strong", {
         dataset: { newsEventsDue: "count" },
         text: model.dueCount == null ? "Not available" : number(model.dueCount),
       }),
-      ". This count does not identify individual checkpoints or confirm execution or publication.",
+      " · Future checkpoints ",
+      createElement("strong", {
+        dataset: { newsEventsFuture: "count" },
+        text: model.futureCount == null ? "Not available" : number(model.futureCount),
+      }),
+      ". Counts reflect the last successful Campaign read for the campaigns shown.",
     ],
   });
 }
@@ -67,8 +73,8 @@ function scheduledPanel(model) {
   const checkpoints = model.checkpoints || [];
   if (!checkpoints.length) {
     return AdminEmptyState({
-      title: "No campaign checkpoint exposed",
-      message: "The returned campaigns do not report a stored checkpoint time for this game.",
+      title: "No campaign checkpoints to show",
+      message: "No active or paused campaign or saved checkpoint time was returned for this class.",
       compact: true,
     });
   }
@@ -88,12 +94,15 @@ function scheduledPanel(model) {
             }),
           ],
         }),
-        createElement("p", {
+        campaign.scheduledAt ? createElement("p", {
           children: [
-            "Stored campaign checkpoint: ",
-            createElement("time", { attrs: { datetime: campaign.scheduledAt }, text: formatTime(campaign.scheduledAt) }),
+            "Saved checkpoint ",
+            createElement("time", {
+              attrs: { datetime: campaign.scheduledAt },
+              text: formatAdminDateTime(campaign.scheduledAt, { timeZone: "UTC", includeTimeZone: true }),
+            }),
           ],
-        }),
+        }) : createElement("p", { text: campaign.checkpointMissing ? "No checkpoint time recorded" : "Checkpoint time unavailable" }),
         createElement("small", {
           text: campaign.eventSequence == null
             ? "Event sequence not exposed"
@@ -149,7 +158,7 @@ export function resolvedContent(model, filters, onFiltersChange, onRefresh, onOp
               }),
             ],
           }),
-          schedulerDue(model),
+          schedulerCounts(model),
           scheduledPanel(model),
         ],
       }),

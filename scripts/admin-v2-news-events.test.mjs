@@ -237,7 +237,7 @@ test("News publication read follows its own abort without affecting the monitor"
 });
 
 test("News & Events read model covers past events and active/upcoming/past/failed publications", () => {
-  const { model } = normalizeNewsEventsReadModel(batch(), Date.parse("2026-08-07T03:00:00.000Z"));
+  const { model } = normalizeNewsEventsReadModel(batch());
 
   assert.equal(model.events.length, 1);
   assert.equal(model.events[0].eventKey, "shortage.logistics.disruption");
@@ -247,7 +247,7 @@ test("News & Events read model covers past events and active/upcoming/past/faile
   assert.equal(model.summary.eventCount, 1);
   assert.equal(model.summary.newsPublicationCount, 4);
   assert.equal(model.summary.activeCount, 1);
-  assert.equal(model.summary.upcomingCount, 2, "pending publication plus scheduled campaign checkpoint");
+  assert.equal(model.summary.queuedPublicationCount, 1);
   assert.equal(model.summary.failedCount, 1);
   assert.equal(model.news.some((item) => item.newsDefinitionId === "market.shortage"), false);
 });
@@ -257,24 +257,23 @@ test("News & Events read model handles zero records without inventing lifecycle 
   assert.equal(model.isEmpty, true);
   assert.deepEqual(model.events, []);
   assert.deepEqual(model.news, []);
-  assert.deepEqual(model.summary, { eventCount: 0, newsPublicationCount: 0, activeCount: 0, upcomingCount: 0, failedCount: 0 });
+  assert.deepEqual(model.summary, { eventCount: 0, newsPublicationCount: 0, activeCount: 0, queuedPublicationCount: 0, failedCount: 0 });
 });
 
 test("News & Events counts require their owning feeds to load", () => {
   const missing = new Error("Feed unavailable");
-  const now = Date.parse("2026-08-07T03:00:00.000Z");
   for (const [failures, expected] of [
     [{ effects: missing }, [1, null, null, null, null]],
-    [{ history: missing }, [null, 4, 1, 2, 1]],
-    [{ campaign: missing }, [1, 4, 1, null, 1]],
+    [{ history: missing }, [null, 4, 1, 1, 1]],
+    [{ campaign: missing }, [1, 4, 1, 1, 1]],
     [{ effects: missing, history: missing }, [null, null, null, null, null]],
   ]) {
-    const { model } = normalizeNewsEventsReadModel(batch({ failures }), now);
+    const { model } = normalizeNewsEventsReadModel(batch({ failures }));
     assert.deepEqual(Object.values(model.summary), expected);
     assert.equal(model.isEmpty, false);
   }
 
-  const emptyPartial = normalizeNewsEventsReadModel(batch({ campaigns: [], history: [], failures: { effects: missing } }), now).model;
+  const emptyPartial = normalizeNewsEventsReadModel(batch({ campaigns: [], history: [], failures: { effects: missing } })).model;
   assert.equal(emptyPartial.summary.eventCount, 0);
   assert.equal(emptyPartial.summary.newsPublicationCount, null);
   assert.equal(emptyPartial.isEmpty, false);

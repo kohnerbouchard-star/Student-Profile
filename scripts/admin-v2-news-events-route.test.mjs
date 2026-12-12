@@ -91,36 +91,37 @@ test("News & Events panel/column ordering and descending authoritative timeline 
 test("News & Events empty data preserves schedule/timeline absence without invented entries", () => {
   const model = newsEventsModel(); model.events = []; model.news = []; model.checkpoints = [];
   const h = ready({ model, status: "empty" }); const panels = h.frames[0].options.content.children;
-  assert.equal(panels[2].children.at(-1).options.title, "No campaign checkpoint exposed");
+  assert.equal(panels[2].children.at(-1).options.title, "No campaign checkpoints to show");
   assert.equal(panels[3].children.at(-1).options.title, "No authoritative news or events yet");
   assert.deepEqual(h.tables[0].rows, []);
 });
 
 const CHECKPOINT_AT = "2026-11-11T01:00:00.000Z";
-const CHECKPOINT_TIME = Date.parse(CHECKPOINT_AT);
 const activeCheckpoint = { status: "active", current_phase: "shortage", scheduled_at: CHECKPOINT_AT };
 
-function monitorSnapshot({ due, now = CHECKPOINT_TIME, campaigns = [activeCheckpoint], history = [], effects = [], campaignFailed = false } = {}) {
+function monitorSnapshot({ due, campaigns = [activeCheckpoint], history = [], effects = [], campaignFailed = false } = {}) {
   const fulfilled = (data) => ({ status: "fulfilled", value: { data } });
   return normalizeNewsEventsReadModel({ panels: {
     campaign: campaignFailed ? { status: "rejected", reason: new Error("Campaign unavailable") } : fulfilled({ campaigns, scheduler: { due } }),
     history: fulfilled({ history }),
     effects: fulfilled({ effects }),
-  } }, now).model;
+  } }).model;
 }
 
-for (const [offset, due] of [[-1, 0], [0, 1], [1, 1]]) {
-  test(`News & Events mounts the stored active checkpoint at schedule boundary ${offset} ms`, () => {
-    const model = monitorSnapshot({ due, now: CHECKPOINT_TIME + offset });
+for (const [due, future] of [[0, 1], [1, 0]]) {
+  test(`News & Events uses the server reading for ${due} due and ${future} future checkpoints`, () => {
+    const model = monitorSnapshot({ due });
     const h = ready({ model, status: model.isEmpty ? "empty" : "ready" });
     const times = h.nodes.filter((node) => node.tag === "time");
     assert.deepEqual(times.map((node) => node.attrs.datetime), [CHECKPOINT_AT]);
+    assert.match(times[0].textContent, /UTC/);
     assert.equal(h.route.element.dataset.newsEventsState, "ready");
     const schedule = h.frames[0].options.content.children[2];
     assert.equal(schedule.children.at(-1).children.length, 1);
     assert.equal(schedule.children.at(-1).children[0].children[0].children[1].textContent, "Active");
     assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, String(due));
-    assert.equal(model.summary.upcomingCount, offset < 0 ? 1 : 0);
+    assert.equal(h.nodes.find((node) => node.dataset.newsEventsFuture === "count")?.textContent, String(future));
+    assert.equal(model.summary.queuedPublicationCount, 0);
     assert.deepEqual(h.tables[0].rows, []);
   });
 }
@@ -131,6 +132,7 @@ test("News & Events mounted scheduler separates a bounded count from rows and au
     { ...activeCheckpoint, current_phase: "adaptation", scheduled_at: "2026-11-12T01:00:00.000Z" },
     ...["paused", "emergency_disabled", "completed"].map((status) => ({ ...activeCheckpoint, status })),
     { ...activeCheckpoint, scheduled_at: null },
+    { ...activeCheckpoint, status: "paused", scheduled_at: "invalid" },
   ];
   const model = monitorSnapshot({
     due: 1, campaigns,
@@ -139,8 +141,11 @@ test("News & Events mounted scheduler separates a bounded count from rows and au
   });
   const h = ready({ model });
   const checkpointRows = h.nodes.find((node) => node.className === "admin-news-events__schedule-list").children;
-  assert.deepEqual(checkpointRows.map((row) => row.children[0].children[1].textContent), ["Active", "Active", "Paused", "Emergency disabled", "Completed"]);
+  assert.deepEqual(checkpointRows.map((row) => row.children[0].children[1].textContent), ["Active", "Active", "Paused", "Emergency disabled", "Completed", "Active", "Paused"]);
+  assert.equal(checkpointRows[5].children[1].textContent, "No checkpoint time recorded");
+  assert.equal(checkpointRows[6].children[1].textContent, "Checkpoint time unavailable");
   assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "1");
+  assert.equal(h.nodes.find((node) => node.dataset.newsEventsFuture === "count")?.textContent, "1");
   assert.deepEqual(h.tables[0].rows.map(({ kind, lifecycle }) => [kind, lifecycle]).sort(), [["event", "past"], ["news", "failed"]]);
   assert.equal(model.summary.failedCount, 1);
 });
@@ -149,6 +154,7 @@ test("News & Events shows missing or invalid scheduler counts as unknown, never 
   for (const value of [undefined, null, false, "0", -1, 0.5, Number.NaN, 2]) {
     const h = ready({ model: monitorSnapshot({ due: value }) });
     assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "Not available");
+    assert.equal(h.nodes.find((node) => node.dataset.newsEventsFuture === "count")?.textContent, "Not available");
   }
   const stale = ready({ model: monitorSnapshot({ due: 1 }), status: "stale" });
   assert.equal(stale.frames[0].options.content.kind, "stale");
@@ -156,6 +162,8 @@ test("News & Events shows missing or invalid scheduler counts as unknown, never 
   assert.equal(stale.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "1");
   const zero = ready({ model: monitorSnapshot({ due: 0 }) });
   assert.equal(zero.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "0");
+  assert.equal(zero.nodes.find((node) => node.dataset.newsEventsFuture === "count")?.textContent, "1");
+  assert.equal(monitorSnapshot({ due: 0, campaigns: [{ ...activeCheckpoint, scheduled_at: "invalid" }] }).futureCount, null);
   for (const options of [{ campaignFailed: true }, { campaigns: {} }]) {
     const h = ready({ model: monitorSnapshot({ ...options, due: 0 }) });
     assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "Not available");

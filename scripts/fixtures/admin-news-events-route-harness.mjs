@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ADMIN_DATA_STATES } from "../../admin/v2/src/core/data-state.js";
+import { formatAdminDateTime } from "../../admin/v2/src/core/date-time.js";
 import * as errorEnvelope from "../../admin/v2/src/core/error-envelope.js";
 
 // Route graph executes unchanged; component doubles record trees and callbacks.
@@ -48,6 +49,7 @@ export function createNewsEventsHarness() {
     [path.resolve(directory, "../../components/index.js"), components],
     [path.resolve(directory, "../../components/dom.js"), { createElement }],
     [path.resolve(directory, "../../core/data-state.js"), { ADMIN_DATA_STATES }],
+    [path.resolve(directory, "../../core/date-time.js"), { formatAdminDateTime }],
     [path.resolve(directory, "../../core/error-envelope.js"), errorEnvelope],
   ]);
   function load(filename) {
@@ -71,9 +73,9 @@ export function createNewsEventsHarness() {
 
 export function newsEventsModel() {
   return {
-    summary: { eventCount: 1, newsPublicationCount: 3, activeCount: 1, upcomingCount: 1, failedCount: 1 },
+    summary: { eventCount: 1, newsPublicationCount: 3, activeCount: 1, queuedPublicationCount: 0, failedCount: 1 },
     panels: { history: { status: "ready" }, effects: { status: "ready" }, campaign: { status: "ready" } },
-    checkpoints: [{ status: "active", temporalStatus: "upcoming", phase: "shortage", scheduledAt: "2026-11-11T01:00:00Z", eventSequence: 14 }],
+    checkpoints: [{ status: "active", phase: "shortage", scheduledAt: "2026-11-11T01:00:00Z", eventSequence: 14 }],
     events: [{ rowKey: "event-1", eventKey: "logistics_disruption", reason: "가상 물류 소식", fromPhase: "rivalry", toPhase: "shortage", lifecycle: "past", occurredAt: "2026-11-10T01:00:00Z", sequence: 14, actorType: "system", triggerKey: "synthetic.trigger" }],
     news: [
       { rowKey: "news-1", newsDefinitionId: "news.failed", audience: "all_players", status: "failed", lifecycle: "failed", createdAt: "2026-11-10T04:00:00Z", lastErrorCode: "delivery_failed", attemptCount: 3 },

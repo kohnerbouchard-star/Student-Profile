@@ -92,25 +92,19 @@ function enumValue(value, allowed, fallback = "unknown") {
   return allowed.has(result) ? result : fallback;
 }
 
-function normalizeCampaign(row, index, now) {
+function normalizeCampaign(row, index) {
   if (!isRecord(row)) return null;
   const status = enumValue(row.status, CAMPAIGN_STATUSES);
   const phase = enumValue(row.current_phase ?? row.currentPhase, PUBLIC_PHASES);
-  const scheduledAt = safeTimestamp(row.scheduled_at ?? row.scheduledAt);
+  const rawCheckpoint = Object.hasOwn(row, "scheduled_at") ? row.scheduled_at : row.scheduledAt;
   return Object.freeze({
     rowKey: `campaign-${index + 1}`,
     status,
     phase,
     eventSequence: safeInteger(row.event_sequence ?? row.eventSequence),
-    scheduledAt,
+    scheduledAt: safeTimestamp(rawCheckpoint),
+    checkpointMissing: rawCheckpoint === null,
     updatedAt: safeTimestamp(row.updated_at ?? row.updatedAt),
-    temporalStatus: status === "active" && scheduledAt && Date.parse(scheduledAt) > now
-      ? "upcoming"
-      : status === "active"
-      ? "active"
-      : status === "completed"
-      ? "past"
-      : "paused",
   });
 }
 
@@ -184,7 +178,7 @@ function firstPanelFailure(result) {
     .find(Boolean);
 }
 
-export function normalizeNewsEventsReadModel(result, now = Date.now()) {
+export function normalizeNewsEventsReadModel(result) {
   const campaignData = panelData(result, "campaign");
   const campaignRows = campaignData?.campaigns;
   const historyRows = panelData(result, "history")?.history;
@@ -200,7 +194,7 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
   }
 
   const campaigns = (campaignAvailable ? campaignRows : []).slice(0, 20)
-    .map((row, index) => normalizeCampaign(row, index, now)).filter(Boolean);
+    .map(normalizeCampaign).filter(Boolean);
   const events = (historyAvailable ? historyRows : []).slice(0, 250)
     .map(normalizeHistoryEvent).filter(Boolean);
   const resourceIds = new Map();
@@ -215,20 +209,25 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
     .sort((left, right) => left.localeCompare(right));
   const audiences = [...new Set(news.map((item) => item.audience).filter((value) => value !== "unknown"))]
     .sort((left, right) => left.localeCompare(right));
-  const checkpoints = campaigns.filter((item) => item.scheduledAt && item.status !== "unknown");
+  const checkpoints = campaigns.filter((item) => item.status !== "unknown"
+    && (item.scheduledAt || item.status === "active" || item.status === "paused"));
   // The endpoint counts only the returned campaigns using the server's read time.
   // Validate the count without using this browser's clock to assign it to rows.
   const reportedDue = campaignData?.scheduler?.due;
-  const activeCheckpointCount = checkpoints.filter((item) => item.status === "active").length;
+  const activeCheckpointCount = checkpoints.filter((item) => item.status === "active" && item.scheduledAt).length;
   const dueCount = campaignAvailable && Number.isSafeInteger(reportedDue) &&
       reportedDue >= 0 && reportedDue <= activeCheckpointCount
     ? reportedDue
     : null;
+  const scheduleKnown = campaigns.length === campaignRows?.length && campaigns.every(({ status, scheduledAt, checkpointMissing }) =>
+    status !== "unknown" && (status !== "active" || scheduledAt || checkpointMissing));
+  const futureCount = dueCount != null && scheduleKnown ? activeCheckpointCount - dueCount : null;
 
   const model = deepFreeze({
     campaigns,
     checkpoints,
     dueCount,
+    futureCount,
     events,
     news,
     categories,
@@ -237,9 +236,7 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
       eventCount: historyAvailable ? events.length : null,
       newsPublicationCount: effectsAvailable ? news.length : null,
       activeCount: effectsAvailable ? news.filter((item) => item.lifecycle === "active").length : null,
-      upcomingCount: effectsAvailable && campaignAvailable
-        ? news.filter((item) => item.lifecycle === "upcoming").length + checkpoints.filter((item) => item.temporalStatus === "upcoming").length
-        : null,
+      queuedPublicationCount: effectsAvailable ? news.filter((item) => item.status === "pending").length : null,
       failedCount: effectsAvailable ? news.filter((item) => item.lifecycle === "failed").length : null,
     },
     panels: {
@@ -260,7 +257,6 @@ export function createNewsEventsController({
   hasPermission = () => false,
   onChange = () => {},
   notify = () => {},
-  now = () => Date.now(),
 } = {}) {
   for (const method of ["readNewsEvents", "readNewsPublication", "recoverNewsPublication"]) {
     if (typeof api?.[method] !== "function") throw new TypeError(`News & Events API ${method} is unavailable.`);
@@ -301,7 +297,7 @@ export function createNewsEventsController({
       if (settled.status === "rejected") throw settled.reason;
       const result = settled.value;
       if (destroyed || version !== requestVersion || result?.current === false) return state;
-      const normalized = normalizeNewsEventsReadModel(result, now());
+      const normalized = normalizeNewsEventsReadModel(result);
       resourceIds = normalized.resourceIds;
       state = resolveAdminDataLoad(state, normalized.model, {
         empty: normalized.model.isEmpty,

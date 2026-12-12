@@ -1623,12 +1623,112 @@ async function retainedScopeScenario(browser, fixture, viewport) {
   }
 }
 
+async function campaignTimingScenario(browser, fixture, viewport) {
+  const prefix = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign`;
+  const recordedTime = "2099-08-08T03:00:00.000Z";
+  const reads = [];
+  let mode = "due";
+  const runtime = await createRuntime(browser, fixture, "compact-recovery", viewport, async (page) => {
+    await page.route(`**${prefix}**`, async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      const suffix = pathname.slice(prefix.length);
+      assert.ok(["", "/history", "/effects"].includes(suffix));
+      assert.equal(request.method(), "GET");
+      assert.equal((await request.allHeaders())["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+      reads.push({ mode, suffix });
+      if (mode === "stale" || (mode === "failed" && suffix === "")) {
+        return jsonRoute(route, 503, { code: "UPSTREAM_UNAVAILABLE", retryable: true });
+      }
+      if (suffix === "/history") return jsonRoute(route, 200, envelope({ history: [historyEvent()] }));
+      if (suffix === "/effects") return jsonRoute(route, 200, envelope({
+        effects: [newsEffect("pending", FAILED_EFFECT_ID)], summary: { pending: 1 },
+      }));
+      const status = mode === "paused" || mode === "missing" ? "paused" : "active";
+      return jsonRoute(route, 200, envelope({
+        campaigns: [campaign({ status, scheduled_at: mode === "missing" ? null : recordedTime })],
+        scheduler: { due: mode === "due" ? 1 : 0 },
+      }));
+    });
+  });
+  try {
+    const { page } = runtime;
+    const monitor = page.locator(".admin-news-events");
+    const schedule = page.getByRole("region", { name: "Campaign checkpoints" });
+    const refresh = monitor.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true });
+    const banner = monitor.getByText(/Showing the most recently resolved News & Events data/);
+    const queued = monitor.locator('[data-news-events-metric="queued"] output');
+    const due = schedule.locator("[data-news-events-due]");
+    const future = schedule.locator("[data-news-events-future]");
+    const images = [];
+    const assertCounts = async (dueText, futureText) => {
+      assert.equal(await due.textContent(), dueText);
+      assert.equal(await future.textContent(), futureText);
+      assert.equal(await queued.textContent(), "1");
+    };
+    const load = async (next) => {
+      mode = next;
+      await refresh.press("Enter");
+      await waitForState(page, mode === "stale" ? "stale" : "ready");
+    };
+    const capture = async (name, target) => {
+      const file = `news-campaign-timing-${name}-${viewport.width}x${viewport.height}.png`;
+      await target.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, file), animations: "disabled" });
+      images.push(file);
+    };
+    await waitForState(page, "ready");
+    assert.equal(await page.evaluate((value) => Date.parse(value) > Date.now(), recordedTime), true);
+    await assertCounts("1", "0");
+    assert.deepEqual(await schedule.locator("li [data-status]").allTextContents(), ["Active"]);
+    assert.equal(await schedule.locator("time").getAttribute("datetime"), recordedTime);
+    assert.match(await schedule.locator("time").textContent(), /UTC/);
+    await capture("server-due", schedule.getByRole("status"));
+
+    await load("future");
+    await assertCounts("0", "1");
+    await load("stale");
+    await banner.waitFor();
+    await assertCounts("0", "1");
+    assert.equal(await schedule.locator("time").getAttribute("datetime"), recordedTime);
+
+    await load("paused");
+    await assertCounts("0", "0");
+    assert.deepEqual(await schedule.locator("li [data-status]").allTextContents(), ["Paused"]);
+    assert.equal(await schedule.locator("time").getAttribute("datetime"), recordedTime);
+
+    await load("missing");
+    await assertCounts("0", "0");
+    await schedule.getByText("No checkpoint time recorded", { exact: true }).waitFor();
+    assert.deepEqual(await schedule.locator("li [data-status]").allTextContents(), ["Paused"]);
+    assert.equal(await schedule.locator("time").count(), 0);
+    await capture("paused-no-time", schedule.getByText("No checkpoint time recorded", { exact: true }));
+
+    await load("failed");
+    await monitor.getByText("Campaign schedule status is unavailable", { exact: true }).waitFor();
+    await assertCounts("Not available", "Not available");
+    assert.equal(await schedule.locator("li").count(), 0);
+    await capture("schedule-unavailable", schedule.getByRole("status"));
+    await assertNoHorizontalOverflow(page, "campaign timing");
+    await assertNoPrivateIds(page, "campaign timing");
+    assert.deepEqual(runtime.mutationCalls, []);
+    assert.deepEqual(runtime.browserErrors, Array(4).fill(
+      "console: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"));
+    assert.deepEqual(reads.map(({ mode, suffix }) => `${mode}:${suffix}`).sort(),
+      ["due", "future", "stale", "paused", "missing", "failed"].flatMap((stage) =>
+        ["", "/effects", "/history"].map((suffix) => `${stage}:${suffix}`)).sort());
+    return { viewport, reads: reads.length, serverDeterminesTiming: true, writes: runtime.mutationCalls.length, images };
+  } finally {
+    await runtime.context.close();
+  }
+}
+
 async function dueCheckpointScenario(browser, fixture) {
   const runtime = await createRuntime(browser, fixture, "due", VIEWPORTS.at(-1));
   try {
     await waitForState(runtime.page, "ready");
     const schedule = runtime.page.getByRole("region", { name: "Campaign checkpoints" });
-    assert.match(await schedule.getByRole("status").innerText(), /Checkpoints due among campaigns shown .*: 1\./);
+    assert.match(await schedule.getByRole("status").innerText(), /Due checkpoints 1 · Future checkpoints 0/);
     assert.equal(await schedule.locator("time").getAttribute("datetime"), DUE_CHECKPOINT);
     assert.deepEqual(await schedule.locator("li [data-status]").allTextContents(), ["Active"]);
     assert.match(await runtime.page.locator("body").innerText(), /No authoritative news or events yet/);
@@ -1682,6 +1782,7 @@ const recoveryReceipts = [];
 const durableRecoveries = [];
 const partialAvailability = [];
 const retainedScopes = [];
+const campaignTiming = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
@@ -1716,6 +1817,8 @@ try {
     checks.push(`partial-availability-${viewport.width}x${viewport.height}`);
     retainedScopes.push(await retainedScopeScenario(browser, fixture, viewport));
     checks.push(`retained-scope-${viewport.width}x${viewport.height}`);
+    campaignTiming.push(await campaignTimingScenario(browser, fixture, viewport));
+    checks.push(`server-campaign-timing-${viewport.width}x${viewport.height}`);
   }
   await emptyScenario(browser, fixture);
   checks.push("empty");
@@ -1744,6 +1847,7 @@ const result = {
   durableRecoveries,
   partialAvailability,
   retainedScopes,
+  campaignTiming,
   checks,
   mutationBoundary: "failed publish_news recovery only",
   rawBackendDetailExposed: false,
