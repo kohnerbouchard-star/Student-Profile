@@ -66,7 +66,7 @@ test("explicit continue reuses same-origin password-reset function and carries r
   const fixture = loadRecoveryStart({
     fetchImpl: async () => ({
       ok: true,
-      json: async () => ({ ok: true, verified: true, accessToken, projectRef: STAGING_REF }),
+      json: async () => ({ ok: true, verified: true, type: "recovery", accessToken, projectRef: STAGING_REF }),
     }),
   });
 
@@ -76,6 +76,8 @@ test("explicit continue reuses same-origin password-reset function and carries r
   assert.equal(url, "/api/password-reset?operation=verify-auth");
   assert.equal(options.method, "POST");
   assert.equal(options.credentials, "same-origin");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.referrerPolicy, "no-referrer");
   assert.deepEqual(JSON.parse(options.body), {
     tokenHash: TOKEN_HASH,
     type: "recovery",
@@ -97,6 +99,50 @@ test("invalid recovery input is rejected without network activity", () => {
   assert.equal(fixture.fetchCalls.length, 0);
   assert.equal(fixture.button.hidden, true);
   assert.equal(fixture.classes.has("is-error"), true);
+});
+
+test("recovery start rejects blank, malformed, and repeated project declarations before verification", () => {
+  for (const projectQuery of ["", "malformed", `${STAGING_REF}&project_ref=${STAGING_REF}`]) {
+    const fixture = loadRecoveryStart({ search: `?token_hash=${TOKEN_HASH}&type=recovery&project_ref=${projectQuery}` });
+    assert.equal(fixture.button.hidden, true);
+    assert.equal(fixture.fetchCalls.length, 0);
+    assert.equal(fixture.historyCalls.length, 1);
+  }
+});
+
+test("recovery start requires exact verified project and operation before handing off a bearer", async () => {
+  const accessToken = "header.payload.signature";
+  const success = { ok: true, verified: true, type: "recovery", accessToken, projectRef: STAGING_REF };
+  for (const data of [
+    { ...success, projectRef: "cgiukdjwicykrmtkhudh" },
+    { ...success, projectRef: "missing" },
+    { ...success, type: "magiclink" },
+    { ...success, accessToken: "invalid" },
+  ]) {
+    const fixture = loadRecoveryStart({
+      search: `?token_hash=${TOKEN_HASH}&type=recovery&project_ref=${STAGING_REF}`,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => data }),
+    });
+    await fixture.listeners.get("click")();
+    assert.equal(JSON.parse(fixture.fetchCalls[0][1].body).projectRef, STAGING_REF);
+    assert.deepEqual(fixture.navigation, []);
+    assert.equal(fixture.button.hidden, true);
+    assert.match(fixture.message.textContent, /invalid or has expired/u);
+  }
+});
+
+test("recovery start uses local messages for provider refusals and service errors", async () => {
+  for (const [status, expected] of [[400, /invalid or has expired/u], [503, /couldn’t verify/u]]) {
+    const fixture = loadRecoveryStart({
+      fetchImpl: async () => ({
+        ok: false, status, json: async () => ({ error: { message: "Synthetic provider diagnostics" } }),
+      }),
+    });
+    await fixture.listeners.get("click")();
+    assert.match(fixture.message.textContent, expected);
+    assert.doesNotMatch(fixture.message.textContent, /Synthetic provider diagnostics/u);
+    assert.deepEqual(fixture.navigation, []);
+  }
 });
 
 test("recovery review stays browser-hosted and never targets Supabase HTML functions", () => {

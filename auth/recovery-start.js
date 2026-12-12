@@ -2,17 +2,17 @@
   "use strict";
 
   const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{16,256}$/u;
-  const PROJECT_REFS = new Set([
-    "eecvbssdvarfcykcfrny",
-    "cgiukdjwicykrmtkhudh"
-  ]);
+  const PROJECT_REF_PATTERN = /^[a-z0-9]{20}$/u;
+  const INVALID_RECOVERY_LINK = "This password recovery request is invalid or has expired. Request a new email from the administrator login page.";
+  const RECOVERY_UNAVAILABLE = "We couldn’t verify the recovery request. Request a fresh email from the administrator login page.";
   const button = document.getElementById("continueRecovery");
   const message = document.getElementById("recoveryMessage");
   const intro = document.getElementById("recoveryIntro");
   const params = new URLSearchParams(window.location.search);
   let tokenHash = String(params.get("token_hash") || "").trim();
   const recoveryType = String(params.get("type") || "").trim().toLowerCase();
-  const requestedProjectRef = String(params.get("project_ref") || "").trim().toLowerCase();
+  const requestedProjectRefs = params.getAll("project_ref");
+  const requestedProjectRef = (requestedProjectRefs[0] ?? "").trim().toLowerCase();
 
   function setMessage(text, isError = false) {
     if (!message) return;
@@ -36,11 +36,10 @@
   if (
     recoveryType !== "recovery" ||
     !TOKEN_HASH_PATTERN.test(tokenHash) ||
-    (requestedProjectRef && !PROJECT_REFS.has(requestedProjectRef))
+    requestedProjectRefs.length > 1 ||
+    (requestedProjectRefs.length === 1 && !PROJECT_REF_PATTERN.test(requestedProjectRef))
   ) {
-    invalidateRecovery(
-      "This password recovery request is invalid or has expired. Request a new email from the administrator login page."
-    );
+    invalidateRecovery(INVALID_RECOVERY_LINK);
     return;
   }
 
@@ -50,7 +49,7 @@
   );
 
   button?.addEventListener("click", async () => {
-    if (!tokenHash) return;
+    if (!tokenHash || button.disabled) return;
 
     button.disabled = true;
     button.textContent = "Verifying Recovery Request...";
@@ -76,20 +75,17 @@
         data = await response.json();
       } catch (_) {}
 
-      const accessToken = String(data?.accessToken || "").trim();
-      const projectRef = String(data?.projectRef || "").trim().toLowerCase();
+      const { accessToken, projectRef } = data ?? {};
       if (
         !response.ok ||
         data?.ok !== true ||
         data?.verified !== true ||
-        !PROJECT_REFS.has(projectRef) ||
+        data.type !== "recovery" ||
+        typeof projectRef !== "string" || !PROJECT_REF_PATTERN.test(projectRef) ||
         (requestedProjectRef && requestedProjectRef !== projectRef) ||
-        !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(accessToken)
+        typeof accessToken !== "string" || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(accessToken)
       ) {
-        invalidateRecovery(
-          data?.error?.message ||
-            "This password recovery request is invalid or has expired. Request a new email from the administrator login page."
-        );
+        invalidateRecovery(response.status >= 500 ? RECOVERY_UNAVAILABLE : INVALID_RECOVERY_LINK);
         return;
       }
 

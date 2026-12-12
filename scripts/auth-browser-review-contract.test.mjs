@@ -84,7 +84,10 @@ test("email scanner GET renders review UI without consuming signup token", () =>
 
 test("explicit signup confirmation reuses only the same-origin password-reset function", async () => {
   const fixture = loadReview({
-    fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, verified: true }) }),
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ ok: true, verified: true, projectRef: STAGING_REF, type: "signup" }),
+    }),
   });
   await fixture.listeners.get("click")();
   assert.equal(fixture.fetchCalls.length, 1);
@@ -92,12 +95,56 @@ test("explicit signup confirmation reuses only the same-origin password-reset fu
   assert.equal(url, "/api/password-reset?operation=verify-auth");
   assert.equal(options.method, "POST");
   assert.equal(options.credentials, "same-origin");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.referrerPolicy, "no-referrer");
   assert.deepEqual(JSON.parse(options.body), {
     tokenHash: TOKEN_HASH,
     type: "signup",
     projectRef: "",
   });
   assert.equal(fixture.navigation[0], "../?mode=admin&reason=email-verified");
+});
+
+test("explicit sign-in review admits only the exact requested project and operation", async () => {
+  const verified = { ok: true, verified: true, projectRef: STAGING_REF, type: "magiclink" };
+  for (const claims of [{}, { projectRef: PRODUCTION_REF }, { projectRef: "" }, { type: "signup" }]) {
+    const fixture = loadReview({
+      search: `?token_hash=${TOKEN_HASH}&type=magiclink&project_ref=${STAGING_REF}`,
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ...verified, ...claims }) }),
+    });
+    await fixture.listeners.get("click")();
+    assert.equal(JSON.parse(fixture.fetchCalls[0][1].body).projectRef, STAGING_REF);
+    assert.equal(fixture.button.hidden, true);
+    if (Object.keys(claims).length > 0) {
+      assert.deepEqual(fixture.navigation, []);
+      assert.match(fixture.message.textContent, /invalid, expired, or already used/u);
+    } else assert.deepEqual(fixture.navigation, ["../?mode=admin&reason=email-verified"]);
+  }
+});
+
+test("sign-in review filters malformed and repeated project refs and keeps provider prose private", async () => {
+  for (const projectQuery of ["", "malformed", `${STAGING_REF}&project_ref=${PRODUCTION_REF}`]) {
+    const fixture = loadReview({ search: `?token_hash=${TOKEN_HASH}&type=signup&project_ref=${projectQuery}` });
+    assert.equal(fixture.button.hidden, true);
+    assert.equal(fixture.fetchCalls.length, 0);
+  }
+  for (const [type, status, code, expected] of [
+    ["signup", 400, "auth_review_unavailable", /invalid, expired, or already used/u],
+    ["signup", 503, "auth_review_unavailable", /couldn’t verify the request/u],
+    ["signup", 503, "auth_review_cleanup_pending", /Your email was verified, but we couldn’t close/u],
+    ["magiclink", 503, "auth_review_cleanup_pending", /Your sign-in link was verified, but we couldn’t close/u],
+  ]) {
+    const fixture = loadReview({
+      search: `?token_hash=${TOKEN_HASH}&type=${type}`,
+      fetchImpl: async () => ({
+        ok: false, status, json: async () => ({ error: { code, message: "Synthetic provider diagnostics" } }),
+      }),
+    });
+    await fixture.listeners.get("click")();
+    assert.match(fixture.message.textContent, expected);
+    assert.doesNotMatch(fixture.message.textContent, /Synthetic provider diagnostics/u);
+    assert.deepEqual(fixture.navigation, []);
+  }
 });
 
 test("server review resolves staging token only after explicit POST and revokes temporary session", async () => {
@@ -136,10 +183,50 @@ test("server review resolves staging token only after explicit POST and revokes 
   assert.equal(body.ok, true);
   assert.equal(body.verified, true);
   assert.equal(body.projectRef, STAGING_REF);
+  assert.equal(body.type, "signup");
+  assert.equal(body.accessToken, undefined);
   assert.equal(calls.length, 3);
   assert.match(calls[0].url, new RegExp(PRODUCTION_REF));
   assert.match(calls[1].url, new RegExp(STAGING_REF));
   assert.match(calls[2].url, /logout/u);
+});
+
+test("same-origin proxy denies an unsupported shaped project across recovery operations before contacting providers", async () => {
+  const projectRef = "x".repeat(20);
+  const factorHandle = `mfa1.${"a".repeat(16)}.${"b".repeat(64)}`;
+  const grant = "g".repeat(43);
+  const password = "SyntheticPassword123!";
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls++;
+    throw new Error("unexpected provider request");
+  };
+  for (const [operation, fields, code] of [
+    ["verify-auth", { tokenHash: TOKEN_HASH, type: "recovery" }, "invalid_auth_review_request"],
+    ["", { password }, "invalid_request_body"],
+    ["mfa-status", {}, "invalid_mfa_request"],
+    ["mfa-verify", { factorHandle, code: "123456" }, "invalid_mfa_request"],
+    ["recovery-claim", { grant }, "invalid_recovery_request"],
+    ["recovery-verify", { grant, slot: "primary", factorHandle, code: "123456" }, "invalid_recovery_request"],
+    ["recovery-complete", { grant, password }, "invalid_recovery_request"],
+  ]) {
+    const response = mockResponse();
+    await passwordResetProxy({
+      method: "POST",
+      url: operation ? `/api/password-reset?operation=${operation}` : "/api/password-reset",
+      body: { projectRef, ...fields },
+      headers: {
+        host: "www.econovaria.com",
+        origin: "https://www.econovaria.com",
+        authorization: "Bearer header12345.payload12345.signature12345",
+        "x-real-ip": "192.0.2.33",
+        "content-type": "application/json",
+      },
+    }, response);
+    assert.equal(response.statusCode, 400, operation);
+    assert.equal(JSON.parse(response.text()).error.code, code, operation);
+  }
+  assert.equal(upstreamCalls, 0);
 });
 
 test("review page is served by the application rather than Supabase Edge HTML", () => {

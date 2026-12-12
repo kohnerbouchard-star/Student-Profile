@@ -2,10 +2,8 @@
   "use strict";
 
   const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{16,256}$/u;
-  const PROJECT_REFS = new Set([
-    "eecvbssdvarfcykcfrny",
-    "cgiukdjwicykrmtkhudh"
-  ]);
+  const PROJECT_REF_PATTERN = /^[a-z0-9]{20}$/u;
+  const INVALID_REVIEW_LINK = "This authentication request is invalid, expired, or already used. Request a new email from Econovaria.";
   const REVIEW_TYPES = new Set(["signup", "magiclink"]);
   const button = document.getElementById("continueReview");
   const message = document.getElementById("reviewMessage");
@@ -15,7 +13,8 @@
   const params = new URLSearchParams(window.location.search);
   let tokenHash = String(params.get("token_hash") || "").trim();
   const reviewType = String(params.get("type") || "").trim().toLowerCase();
-  const projectRef = String(params.get("project_ref") || "").trim().toLowerCase();
+  const requestedProjectRefs = params.getAll("project_ref");
+  const projectRef = (requestedProjectRefs[0] ?? "").trim().toLowerCase();
 
   function setMessage(text, isError = false) {
     if (!message) return;
@@ -43,9 +42,10 @@
   if (
     !TOKEN_HASH_PATTERN.test(tokenHash) ||
     !REVIEW_TYPES.has(reviewType) ||
-    (projectRef && !PROJECT_REFS.has(projectRef))
+    requestedProjectRefs.length > 1 ||
+    (requestedProjectRefs.length === 1 && !PROJECT_REF_PATTERN.test(projectRef))
   ) {
-    invalidateReview("This authentication request is invalid or has expired. Request a new email from Econovaria.");
+    invalidateReview(INVALID_REVIEW_LINK);
     return;
   }
 
@@ -53,7 +53,7 @@
   setMessage("The request is ready. Continue only if you initiated it.");
 
   button?.addEventListener("click", async () => {
-    if (!tokenHash) return;
+    if (!tokenHash || button.disabled) return;
     button.disabled = true;
     button.textContent = isMagicLink ? "Verifying Sign-In..." : "Confirming Email...";
     setMessage("Verifying the one-time authentication request.");
@@ -71,8 +71,20 @@
 
       let data = null;
       try { data = await response.json(); } catch (_) {}
-      if (!response.ok || data?.ok !== true || data?.verified !== true) {
-        invalidateReview(data?.error?.message || "This authentication request is invalid, expired, or already used.");
+      if (
+        !response.ok || data?.ok !== true || data?.verified !== true || data.type !== reviewType ||
+        typeof data.projectRef !== "string" || !PROJECT_REF_PATTERN.test(data.projectRef) ||
+        (projectRef && projectRef !== data.projectRef)
+      ) {
+        let statusMessage = INVALID_REVIEW_LINK;
+        if (response.status === 503 && data?.error?.code === "auth_review_cleanup_pending") {
+          statusMessage = isMagicLink
+            ? "Your sign-in link was verified, but we couldn’t close the temporary session. Return to administrator sign-in shortly."
+            : "Your email was verified, but we couldn’t close the temporary session. Return to administrator sign-in shortly.";
+        } else if (response.status >= 500) {
+          statusMessage = "We couldn’t verify the request. Request a new email from Econovaria.";
+        }
+        invalidateReview(statusMessage);
         return;
       }
 

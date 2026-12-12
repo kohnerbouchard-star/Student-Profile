@@ -8,10 +8,11 @@
 
   const SUPABASE_PUBLISHABLE_KEY = runtimeConfig.supabasePublishableKey;
   const PASSWORD_RESET_API_URL = runtimeConfig.passwordResetApiUrl;
-  const PROJECT_REFS = new Set([
-    "eecvbssdvarfcykcfrny",
-    "cgiukdjwicykrmtkhudh"
-  ]);
+  const USES_RECOVERY_BFF = PASSWORD_RESET_API_URL === "/api/password-reset";
+  const PROJECT_REF_PATTERN = /^[a-z0-9]{20}$/u;
+  const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
+  const INVALID_RESET_LINK = "This password recovery link is invalid or has expired. Request a new email from the administrator login page.";
+  const RESET_NOT_CONFIRMED = "We couldn’t confirm the password update. Contact your administrator before trying again.";
   const PASSWORD_MIN_LENGTH = 15;
   const PASSWORD_MAX_LENGTH = 128;
   const form = document.getElementById("resetPasswordForm");
@@ -28,12 +29,9 @@
   ).trim();
   const recoveryType = String(hash.get("type") || query.get("type") || "").trim();
   const explicitProjectRefs = [...hash.getAll("project_ref"), ...query.getAll("project_ref")];
-  const projectRef = String(
-    hash.get("project_ref") || query.get("project_ref") || runtimeConfig.projectRef || ""
-  ).trim().toLowerCase();
-  const authError = String(
-    hash.get("error_description") || query.get("error_description") || ""
-  );
+  const runtimeProjectRef = String(runtimeConfig.projectRef || "").trim().toLowerCase();
+  const projectRef = (explicitProjectRefs[0] ?? runtimeProjectRef).trim().toLowerCase();
+  const authError = ["error", "error_code", "error_description"].some((key) => hash.has(key) || query.has(key));
 
   let systemGrant = String(hash.get("recovery_grant") || "");
   let systemTokenHash = String(hash.get("token_hash") || "");
@@ -51,7 +49,7 @@
     document.getElementById("systemRecoverySecret").textContent = "";
   }
   async function systemCall(operation, fields = {}) {
-    if (PASSWORD_RESET_API_URL !== "/api/password-reset" || !PROJECT_REFS.has(projectRef)) throw Error("Unsupported recovery origin");
+    if (!USES_RECOVERY_BFF) throw new Error("Unsupported recovery origin");
     const response = await fetch(`${PASSWORD_RESET_API_URL}?operation=recovery-${operation}`, {
       method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${accessToken}`},
       body:JSON.stringify({projectRef,grant:systemGrant,...fields}),credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",
@@ -90,7 +88,8 @@
       const verified=await response.json();
       if(closed) return;
       systemTokenHash="";
-      if(!response.ok || verified.ok!==true || verified.projectRef!==projectRef || !verified.accessToken) throw Error("Invalid email verification");
+      if (!response.ok || verified?.ok !== true || verified.verified !== true || verified.type !== "recovery" ||
+        verified.projectRef !== projectRef || !isRecoveryBearer(verified.accessToken)) throw new Error("Invalid email verification");
       accessToken=verified.accessToken;
       const state=await systemCall("claim");
       if(!state || state.setupInterrupted) throw Error("Setup interrupted");
@@ -107,13 +106,18 @@
     systemForm.elements.code.value="";
     try {
       const verified=await systemCall("verify",{slot:systemSlot,factorHandle:systemFactor,code});
-      if(!verified || closed) return;
-      accessToken=verified.accessToken;
+      if (!verified || closed) return;
+      if (!isRecoveryBearer(verified.accessToken)) throw new Error("Invalid recovery bearer");
+      accessToken = verified.accessToken;
       if(systemSlot==="primary") await showSystemSetup("backup");
       else { clearSystemSetup(); form.hidden=false; intro.textContent="Choose a new password with at least 15 characters, uppercase, lowercase, number and symbol."; setMessage("Both authenticators verified. Choose your new password."); }
     } catch { if(!closed) endRecovery("Recovery remains restricted. Contact the system operator if setup was interrupted."); }
     finally { busy=false; }
   });
+
+  function isRecoveryBearer(value) {
+    return typeof value === "string" && JWT_PATTERN.test(value);
+  }
 
   function setMessage(text, isError = false) {
     message.textContent = String(text || "");
@@ -143,7 +147,7 @@
     endRecovery("Contact your administrator for verified account recovery. Do not remove or replace an authenticator yourself."));
 
   async function recoveryMfa(operation, fields = {}) {
-    if (PASSWORD_RESET_API_URL !== "/api/password-reset") throw new Error("Recovery MFA requires the hosted recovery page.");
+    if (!USES_RECOVERY_BFF) throw new Error("Recovery MFA requires the hosted recovery page.");
     const response = await fetch(`${PASSWORD_RESET_API_URL}?operation=${operation}`, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ projectRef, ...fields }), credentials: "same-origin",
@@ -152,9 +156,13 @@
     const data = await response.json();
     if (closed) return null;
     if (!response.ok || data?.ok !== true) {
-      if (response.status === 401 && data?.error?.code !== "mfa_verification_failed") {
+      if (data?.error?.code === "mfa_verification_failed") {
+        setMessage("The authenticator code is invalid or expired.", true);
+      } else if (response.status === 401) {
         endRecovery("Recovery expired. Request a fresh recovery email.");
-      } else setMessage(data?.error?.message || "Recovery verification is unavailable.", true);
+      } else {
+        setMessage("Recovery verification is unavailable. Request a fresh recovery email or contact your administrator.", true);
+      }
       return null;
     }
     return data;
@@ -192,6 +200,9 @@
         factorHandle: mfaForm.elements.factorHandle.value, code: mfaForm.elements.code.value.trim()
       });
       if (!data) return;
+      if (!isRecoveryBearer(data.accessToken)) {
+        return endRecovery("We couldn’t confirm authenticator verification. Request a fresh recovery email.");
+      }
       accessToken = data.accessToken;
       mfaForm.hidden = true;
       form.hidden = false;
@@ -218,38 +229,33 @@
     return "";
   }
 
+  clearRecoveryUrl();
   if (authError) {
-    setMessage(decodeURIComponent(authError.replace(/\+/g, " ")), true);
     intro.textContent = "This recovery link could not be used.";
-    clearRecoveryUrl();
-    return;
-  }
-
-  if (
-    (!accessToken && !systemGrant) ||
-    (recoveryType && recoveryType !== "recovery") ||
-    !PROJECT_REFS.has(projectRef)
-  ) {
-    setMessage(
-      "This password recovery link is invalid or has expired. Request a new email from the administrator login page.",
-      true
-    );
-    intro.textContent = "A valid one-time recovery link is required.";
-    clearRecoveryUrl();
+    endRecovery(INVALID_RESET_LINK);
     return;
   }
 
   if (systemGrant) {
-    if(explicitProjectRefs.length !== 1 || !PROJECT_REFS.has(explicitProjectRefs[0]) || !PROJECT_REFS.has(projectRef) || !/^[A-Za-z0-9_-]{43}$/.test(systemGrant) || !/^[A-Za-z0-9_-]{16,256}$/.test(systemTokenHash)) {
-      endRecovery("This approved recovery link is invalid."); clearRecoveryUrl(); return;
+    if (!USES_RECOVERY_BFF || explicitProjectRefs.length !== 1 || explicitProjectRefs[0] !== projectRef ||
+      !PROJECT_REF_PATTERN.test(projectRef) || (recoveryType && recoveryType !== "recovery") ||
+      !/^[A-Za-z0-9_-]{43}$/u.test(systemGrant) || !/^[A-Za-z0-9_-]{16,256}$/u.test(systemTokenHash)) {
+      endRecovery("This approved recovery link is invalid.");
+      return;
     }
     form.hidden=true; systemBegin.hidden=false;
     setMessage("Continue to verify your email and set up replacement authenticators.");
   } else {
+    if (!isRecoveryBearer(accessToken) || (recoveryType && recoveryType !== "recovery") ||
+      explicitProjectRefs.length > 1 || !PROJECT_REF_PATTERN.test(projectRef) ||
+      (!USES_RECOVERY_BFF && projectRef !== runtimeProjectRef)) {
+      intro.textContent = "A valid one-time recovery link is required.";
+      endRecovery(INVALID_RESET_LINK);
+      return;
+    }
     form.hidden = false;
-    setMessage("Recovery link verified. Choose a new administrator password.");
+    setMessage("Choose a new administrator password.");
   }
-  clearRecoveryUrl();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -277,10 +283,14 @@
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          apikey: SUPABASE_PUBLISHABLE_KEY,
+          ...(!USES_RECOVERY_BFF ? { apikey: SUPABASE_PUBLISHABLE_KEY } : {}),
           Authorization: `Bearer ${accessToken}`
         },
-        body: JSON.stringify({ password, projectRef, ...(systemGrant ? {grant:systemGrant} : {}) }),
+        body: JSON.stringify({
+          password,
+          ...(USES_RECOVERY_BFF ? { projectRef } : {}),
+          ...(systemGrant ? { grant: systemGrant } : {})
+        }),
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
@@ -293,16 +303,24 @@
       } catch (_) {}
 
       if (closed) return;
-      if (systemGrant && (!response.ok || data?.ok !== true)) return endRecovery("Recovery remains restricted. Contact the system operator to reconcile this attempt before trying again.");
-      if (data?.error?.code === "staff_mfa_required") return await showMfa();
-      if (response.status === 401) return endRecovery("Recovery expired. Request a fresh recovery email.");
-
-      if (!response.ok || data?.ok !== true) {
-        return setMessage(
-          data?.error?.message || data?.message ||
-            "The administrator password could not be updated.",
-          true
-        );
+      const completed = response.ok && data?.ok === true && data.passwordReset === true && data.sessionsRevoked === true;
+      if (systemGrant && !completed) return endRecovery("Recovery remains restricted. Contact the system operator to reconcile this attempt before trying again.");
+      if (!completed) {
+        const errorCode = response.ok ? null : data?.error?.code;
+        if (errorCode === "staff_mfa_required") {
+          if (USES_RECOVERY_BFF) return await showMfa();
+          return endRecovery("This account needs authenticator verification. Request a fresh recovery email from the administrator sign-in page.");
+        }
+        if (response.status === 401) return endRecovery("Recovery expired. Request a fresh recovery email.");
+        if (errorCode === "password_reset_security_transition_failed") {
+          return endRecovery("Your password changed, but the account security update did not finish. Contact support before signing in.");
+        }
+        if (errorCode === "password_reset_session_revocation_failed") {
+          return setMessage("We couldn’t revoke existing sessions. Your password was not changed.", true);
+        }
+        if (errorCode === "password_reset_failed") return setMessage("Your password could not be updated.", true);
+        if (response.status >= 500 || response.ok) return endRecovery(RESET_NOT_CONFIRMED);
+        return setMessage("The password reset request was not accepted.", true);
       }
 
       accessToken = "";
@@ -324,10 +342,7 @@
     } catch (_) {
       if (closed) return;
       if (systemGrant) return endRecovery("Recovery remains restricted. Contact the system operator to reconcile this attempt before trying again.");
-      setMessage(
-        "Could not connect to password recovery. Check your connection and try again.",
-        true
-      );
+      endRecovery(RESET_NOT_CONFIRMED);
     } finally {
       busy = false;
       button.disabled = false;

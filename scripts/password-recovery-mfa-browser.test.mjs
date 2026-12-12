@@ -3,11 +3,22 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 const proxy = createRequire(import.meta.url)("../api/password-reset.js");
 const project = "eecvbssdvarfcykcfrny";
 const low = "header123.payload123.signature123", high = "header456.payload456.signature456";
 const factor = `mfa1.${"a".repeat(16)}.${"b".repeat(80)}`;
+const phone = { width: 320, height: 568 };
+const shortDesktop = { width: 1024, height: 540 };
+
+function launchRecoveryBrowser() {
+  const useWebKit = process.env.ECONOVARIA_RECOVERY_BROWSER === "webkit";
+  const browserType = useWebKit ? webkit : chromium;
+  const executablePath = useWebKit
+    ? process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH
+    : process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  return browserType.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+}
 
 test("disposable browser recovery: MFA, isolation, expiry, missing/lost factors and memory-only handoff", async () => {
   const originalFetch = globalThis.fetch;
@@ -18,7 +29,7 @@ test("disposable browser recovery: MFA, isolation, expiry, missing/lost factors 
     const body = options.body ? JSON.parse(options.body) : {};
     if (url.endsWith("password-reset-api")) {
       return options.headers.Authorization === `Bearer ${high}`
-        ? Response.json({ ok: true })
+        ? Response.json({ ok: true, passwordReset: true, sessionsRevoked: true })
         : Response.json({ error: { code: "staff_mfa_required" } }, { status: 403 });
     }
     if (mode === "expired") return Response.json({ error: { code: "session_expired" } }, { status: 401 });
@@ -53,9 +64,8 @@ test("disposable browser recovery: MFA, isolation, expiry, missing/lost factors 
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}) });
-    const page = await browser.newPage();
+    browser = await launchRecoveryBrowser();
+    const page = await browser.newPage({ viewport: phone });
     const origin = `http://127.0.0.1:${server.address().port}`;
     await page.route("**/*", route => route.request().url().startsWith(origin) &&
       !(mode === "offline" && route.request().url().includes("operation=mfa-status")) ? route.continue() : route.abort());
@@ -106,6 +116,10 @@ test("disposable browser recovery: MFA, isolation, expiry, missing/lost factors 
     await page.goto(`${origin}/auth/reset-password.html#access_token=${low}&type=recovery&project_ref=wrongproject`);
     await page.getByText(/invalid or has expired/).waitFor();
     assert.equal(calls.length, count);
+    await start("x".repeat(20));
+    await page.getByText("The password reset request was not accepted.", { exact: true }).waitFor();
+    assert.equal(calls.length, 0, "a shaped but unsupported ref is denied by the same-origin proxy before upstream");
+    assert.equal(await page.locator("#recoveryMfaForm").isVisible(), false);
   } finally {
     globalThis.fetch = originalFetch;
     await browser?.close();
@@ -156,9 +170,10 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin=`http://127.0.0.1:${server.address().port}`;
-  const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+  let browser;
   try {
-    const page=await browser.newPage();
+    browser = await launchRecoveryBrowser();
+    const page=await browser.newPage({ viewport: shortDesktop });
     await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
     for(const suffix of ['',`&project_ref=${project}&project_ref=${project}`]) {
       await page.goto(`${origin}/auth/reset-password.html#recovery_grant=${'g'.repeat(43)}&token_hash=${'t'.repeat(32)}&type=recovery${suffix}`);
@@ -187,8 +202,105 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
     await page.getByText(/Password updated and existing administrator sessions revoked/).waitFor();
     assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
     assert.equal(verified,2);
-  } finally {await browser.close();await new Promise(resolve=>server.close(resolve));globalThis.fetch=originalFetch;
+  } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));globalThis.fetch=originalFetch;
     if(priorUrl===undefined)delete process.env.ECONOVARIA_SUPABASE_URL;else process.env.ECONOVARIA_SUPABASE_URL=priorUrl;
     if(priorKey===undefined)delete process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY;else process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY=priorKey;
+  }
+});
+
+test("disposable browser direct recovery uses only the approved runtime project and Edge body", async () => {
+  const localRef = "localdevelopment0000";
+  const publishableKey = "sb_publishable_direct_recovery_fixture";
+  const password = "SyntheticPassword123!";
+  const providerMessage = "Synthetic provider diagnostics %";
+  const acceptedCommands = [];
+  const resetPath = "/functions/v1/password-reset-api";
+  const staticPaths = new Set([
+    "/auth/reset-password.html", "/auth/reset-password.js", "/auth/reset-password.css",
+    "/frontend/src/core/runtime-config.js",
+  ]);
+  let mode = "unavailable";
+  let origin;
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url, origin).pathname;
+    if (path === "/runtime-config.env.js") {
+      const config = { environment: "development", projectRef: localRef, supabaseUrl: origin, supabasePublishableKey: publishableKey };
+      res.setHeader("Content-Type", "text/javascript");
+      return res.end(`window.__ECONOVARIA_RUNTIME_CONFIG__=${JSON.stringify(config)};`);
+    }
+    if (path === resetPath && req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      acceptedCommands.push({ body: JSON.parse(body), headers: req.headers });
+      res.setHeader("Content-Type", "application/json");
+      if (mode === "unavailable") {
+        res.statusCode = 503;
+        return res.end(JSON.stringify({ error: { message: providerMessage } }));
+      }
+      if (mode === "partial") return res.end(JSON.stringify({ ok: true, passwordReset: true }));
+      return res.end(JSON.stringify({ ok: true, passwordReset: true, sessionsRevoked: true }));
+    }
+    if (staticPaths.has(path)) {
+      res.setHeader("Content-Type", path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" : "text/javascript");
+      return res.end(await readFile(`.${path}`));
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await launchRecoveryBrowser();
+    const page = await browser.newPage({ viewport: phone });
+    const scriptErrors = [];
+    const unexpectedRequests = [];
+    page.on("pageerror", error => scriptErrors.push(error));
+    await page.route("**/*", route => {
+      const request = new URL(route.request().url());
+      if (request.origin === origin && request.pathname !== "/api/password-reset") return route.continue();
+      unexpectedRequests.push(request.href);
+      return route.abort();
+    });
+    const load = async (fragment, query = "") => {
+      await page.goto("about:blank");
+      await page.goto(`${origin}/auth/reset-password.html${query}#${fragment}`);
+      assert.equal(new URL(page.url()).hash, "");
+      assert.equal(new URL(page.url()).search, "");
+    };
+    const link = `access_token=${low}&type=recovery`;
+    for (const [fragment, query] of [
+      [`${link}&project_ref=${project}`, ""],
+      [`${link}&project_ref=${localRef}`, `?project_ref=${localRef}`],
+      [`${link}&error_description=${encodeURIComponent(providerMessage)}`, ""],
+    ]) {
+      await load(fragment, query);
+      await page.getByText(/invalid or has expired/u).waitFor();
+      assert.equal(await page.locator("#resetPasswordForm").isVisible(), false);
+      assert.equal(acceptedCommands.length, 0);
+      assert.equal(await page.getByText(providerMessage, { exact: false }).count(), 0);
+    }
+    for (const outcome of ["unavailable", "partial", "success"]) {
+      mode = outcome;
+      await load(`${link}&project_ref=${localRef}`);
+      await page.locator('[name="password"]').fill(password);
+      await page.locator('[name="confirmPassword"]').fill(password);
+      await page.getByRole("button", { name: "Update Password" }).click();
+      await page.getByText(outcome === "success" ? /Password updated and existing administrator sessions revoked/u
+        : "We couldn’t confirm the password update. Contact your administrator before trying again.").waitFor();
+      assert.equal(await page.locator("#resetPasswordForm").isVisible(), false);
+      assert.equal(await page.getByText(providerMessage, { exact: false }).count(), 0);
+    }
+    assert.equal(acceptedCommands.length, 3);
+    for (const command of acceptedCommands) {
+      assert.deepEqual(command.body, { password });
+      assert.equal(command.headers.authorization, `Bearer ${low}`);
+      assert.equal(command.headers.apikey, publishableKey);
+    }
+    assert.deepEqual(unexpectedRequests, []);
+    assert.deepEqual(scriptErrors, []);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
   }
 });
