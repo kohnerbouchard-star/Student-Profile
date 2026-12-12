@@ -54,7 +54,9 @@ export function createAttendanceController({
   let mutationSequence = 0;
   let destroyed = false;
   let currentView = null;
-  let playerReferences = new Map();
+  let roster = { references: new Map(), reviewedDate: null };
+  let mountedRoster = null;
+  let rosterReadError = null;
   const activeMutations = new Set();
   const pendingIdempotency = new Map();
   const timers = new Set();
@@ -95,14 +97,16 @@ export function createAttendanceController({
       const result = await api.readAttendance({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion || result?.current === false) return state;
       const normalized = normalizeAttendancePayload(result);
-      playerReferences = normalized.references;
+      roster = normalized;
+      rosterReadError = null;
       state = resolveAdminDataLoad(state, normalized.model, {
         empty: normalized.model.isEmpty,
         requestVersion: version,
       });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
-      state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
+      rosterReadError = safeError(error);
+      state = rejectAdminDataLoad(state, rosterReadError, { requestVersion: version });
     }
     publish();
     scan.onRosterUpdated();
@@ -117,7 +121,9 @@ export function createAttendanceController({
   }
 
   function resolvePlayer(rowKeyValue) {
-    return playerReferences.get(String(rowKeyValue || "")) || "";
+    if (state.status !== ADMIN_DATA_STATES.READY || !roster.reviewedDate
+      || state.data.lock.locked || !isScanActorCurrent()) return "";
+    return roster.references.get(String(rowKeyValue || "")) || "";
   }
 
   async function mutate({ fingerprint, action, request, successTitle, successMessage }) {
@@ -161,7 +167,7 @@ export function createAttendanceController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
-      fingerprint: `correction:${rowKeyValue}:${normalizedStatusValue}:${String(note || "").trim()}`,
+      fingerprint: `correction:${roster.reviewedDate}:${id}:${normalizedStatusValue}:${String(note || "").trim()}`,
       action: "correction",
       request: (key) => api.correctAttendance({
         gameId: selectedGameId,
@@ -172,7 +178,6 @@ export function createAttendanceController({
         idempotencyKey: key,
       }),
       successTitle: "Attendance corrected",
-      successMessage: "The authoritative attendance record was updated.",
     });
   }
 
@@ -183,7 +188,7 @@ export function createAttendanceController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
-      fingerprint: `note:${rowKeyValue}:${normalizedNote}`,
+      fingerprint: `note:${roster.reviewedDate}:${id}:${normalizedNote}`,
       action: "note",
       request: (key) => api.saveAttendanceNote({
         gameId: selectedGameId,
@@ -193,7 +198,6 @@ export function createAttendanceController({
         idempotencyKey: key,
       }),
       successTitle: "Attendance note saved",
-      successMessage: "The note was saved to the authoritative attendance record.",
     });
   }
 
@@ -206,7 +210,7 @@ export function createAttendanceController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
-      fingerprint: `reward:${rowKeyValue}:${amount}:${currencyCode}:${accountType}:${String(input.note || "").trim()}`,
+      fingerprint: `reward:${roster.reviewedDate}:${id}:${amount}:${currencyCode}:${accountType}:${String(input.note || "").trim()}`,
       action: "reward-adjustment",
       request: (key) => api.adjustAttendanceReward({
         gameId: selectedGameId,
@@ -244,10 +248,32 @@ export function createAttendanceController({
 
   function render() {
     if (destroyed) throw new Error("Attendance controller has been destroyed.");
+    const previousActions = currentView?.recordActions;
+    const focusedControl = previousActions?.getFocusedControl();
+    const previousRowKey = previousActions?.getSelectedRowKey();
+    const sameDay = Boolean(roster.reviewedDate && roster.reviewedDate === mountedRoster?.reviewedDate);
+    const previousPlayerId = mountedRoster?.references.get(previousRowKey);
+    const selectedRowKey = sameDay && previousPlayerId
+      ? [...roster.references].find(([, playerId]) => playerId === previousPlayerId)?.[0]
+      : "";
+    const sameActor = isScanActorCurrent();
+    const keepActions = sameActor && sameDay && !state.data?.isEmpty && (!previousRowKey || selectedRowKey);
+    let resetMessage = "";
+    if (sameActor && !keepActions && previousActions?.hasDraft()) {
+      if (!roster.reviewedDate) resetMessage = "The attendance date couldn’t be verified.";
+      else if (!sameDay) resetMessage = "The attendance date changed.";
+      else resetMessage = "The selected player is no longer on this roster.";
+      resetMessage += " Unsaved changes were cleared.";
+    }
     currentView?.destroy?.();
     currentView = AttendanceRoute({
       state,
       scanner: scan.getState(),
+      recordActions: keepActions ? previousActions : null,
+      selectedRowKey,
+      focusedControl: sameActor ? focusedControl : null,
+      resetMessage,
+      rosterDateKnown: Boolean(roster.reviewedDate),
       onRefresh: load,
       onScan: scan.submit,
       onCheckScan: scan.check,
@@ -257,23 +283,28 @@ export function createAttendanceController({
       onAdjustReward: adjustReward,
       onSetLocked: setDayLocked,
     });
+    mountedRoster = roster;
     return currentView;
   }
 
   function deactivate() {
     currentView?.destroy?.();
     currentView = null;
+    mountedRoster = null;
     if (api.cancelAttendanceRequest?.() !== true) return;
     requestVersion += 1;
     if (!state.hasResolved) {
       state = createAdminDataState();
-      playerReferences = new Map();
+      roster = { references: new Map(), reviewedDate: null };
+      rosterReadError = null;
     } else if (state.status === ADMIN_DATA_STATES.REFRESHING) {
-      state = resolveAdminDataLoad(state, state.data, {
-        empty: state.data?.isEmpty === true,
-        requestVersion,
-        updatedAt: state.updatedAt,
-      });
+      state = rosterReadError
+        ? rejectAdminDataLoad(state, rosterReadError, { requestVersion })
+        : resolveAdminDataLoad(state, state.data, {
+          empty: state.data?.isEmpty === true,
+          requestVersion,
+          updatedAt: state.updatedAt,
+        });
     }
   }
 
@@ -293,7 +324,8 @@ export function createAttendanceController({
       activeMutations.clear();
       pendingIdempotency.clear();
       scan.release();
-      playerReferences.clear();
+      roster.references.clear();
+      mountedRoster = null;
       currentView?.destroy?.();
       currentView = null;
     },

@@ -7,13 +7,25 @@ import {
   createAttendanceController,
   normalizeAttendanceReadModel,
 } from "../admin/v2/src/routes/attendance/AttendanceController.js";
-import { safeScanOutcome } from "../admin/v2/src/routes/attendance/AttendanceReadModel.js";
+import { normalizeAttendancePayload, safeScanOutcome } from "../admin/v2/src/routes/attendance/AttendanceReadModel.js";
 
 const PLAYER_A = "20000000-0000-4000-8000-000000000001";
 const PLAYER_B = "20000000-0000-4000-8000-000000000002";
 const GAME = "10000000-0000-4000-8000-000000000001";
 const DATE = "2026-11-13";
 const payload = (daily = {}, enhanced = {}) => ({ daily: { attendanceDate: DATE, ...daily }, enhanced });
+
+test("Attendance keeps the reviewed date separate from the display fallback", () => {
+  assert.equal(normalizeAttendancePayload(payload()).reviewedDate, DATE);
+  assert.equal(normalizeAttendancePayload(payload({ attendanceDate: undefined }, { attendanceDate: "2028-02-29" })).reviewedDate,
+    "2028-02-29");
+  for (const attendanceDate of [undefined, "2026-02-30", "2026-13-11"]) {
+    const { model, reviewedDate } = normalizeAttendancePayload(payload({ attendanceDate }));
+    assert.equal(reviewedDate, "");
+    assert.match(model.attendanceDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.notEqual(model.attendanceDate, attendanceDate);
+  }
+});
 
 function controllerHarness(readAttendance) {
   const calls = [];
@@ -36,6 +48,31 @@ function controllerHarness(readAttendance) {
   });
   return { controller, api, calls, timers };
 }
+
+test("Canceling a roster retry after failure leaves the last loaded attendance stale", async () => {
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  const roster = payload({ attendanceRows: [{ player: { id: PLAYER_A, displayName: "Sample Student" }, status: "present" }] });
+  const { controller, api } = controllerHarness(() => {
+    reads += 1;
+    if (reads === 1) return roster;
+    if (reads === 2) throw new Error("Fixture read failed");
+    return pending.promise;
+  });
+  await controller.load();
+  const failed = await controller.load();
+  assert.equal(failed.status, "stale");
+  const retry = controller.load();
+  api.cancelAttendanceRequest = () => true;
+  controller.deactivate();
+  pending.resolve(roster);
+  await retry;
+  const returned = controller.getState();
+  assert.equal(returned.status, "stale");
+  assert.strictEqual(returned.data, failed.data);
+  assert.strictEqual(returned.error, failed.error);
+  controller.destroy();
+});
 
 test("Attendance projection preserves payload precedence, aliases and frozen safe display fields", () => {
   const result = payload({

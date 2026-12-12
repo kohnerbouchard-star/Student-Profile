@@ -45,20 +45,20 @@ function button({ label, icon = null, quiet = false, disabled = false, disabledR
 }
 
 
-function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
+function playerActions({ model, blockedReason, onCorrect, onSaveNote, onAdjustReward }) {
+  const playerOptions = () => [
+    { value: "", label: "Select a player", disabled: true },
+    ...model.rows.map((row) => ({
+      value: row.rowKey,
+      label: `${row.displayName}${row.rosterLabel ? ` · ${row.rosterLabel}` : ""}`,
+    })),
+  ];
   const player = AdminField({
     name: "attendance-player",
     label: "Player",
     type: "select",
     value: "",
-    options: [
-      { value: "", label: "Select a player", disabled: true },
-      ...model.rows.map((row) => ({
-        value: row.rowKey,
-        label: `${row.displayName}${row.rosterLabel ? ` · ${row.rosterLabel}` : ""}`,
-      })),
-    ],
-    hint: "Player selection is required. No roster entry is preselected.",
+    options: playerOptions(),
   });
   const correction = AdminField({
     name: "attendance-correction",
@@ -102,7 +102,7 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
   const selectedHost = createElement("div");
   const status = createElement("div", {
     className: "admin-attendance-route__action-status",
-    attrs: { role: "status", "aria-live": "polite" },
+    attrs: { role: "status", "aria-live": "polite", tabindex: "-1" },
   });
   const controls = [player, correction, correctionNote, adminNote, amount, rewardNote];
   let busy = false;
@@ -116,13 +116,11 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
     updateButtons();
   }
   function updateButtons() {
-    const selected = Boolean(selectedRow());
-    const unavailable = busy || model.lock.locked || !selected;
+    const reason = blockedReason || (model.lock.locked ? "Unlock the attendance day before making changes."
+      : !selectedRow() ? "Select a player first." : "");
     actionButtons.forEach((entry) => {
-      entry.element.disabled = unavailable;
-      entry.element.title = !selected
-        ? "Select a player first."
-        : model.lock.locked ? "Unlock the attendance day before making changes." : "";
+      entry.element.disabled = busy || Boolean(reason);
+      entry.element.title = reason;
     });
   }
   function setBusy(next) {
@@ -130,14 +128,15 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
     controls.forEach((field) => field.setDisabled(busy));
     updateButtons();
   }
-  async function run(action, successMessage) {
-    if (busy || !selectedRow()) return;
+  async function run(action, successMessage, clearSavedFields) {
+    if (busy || blockedReason || model.lock.locked || !selectedRow()) return;
     status.dataset.tone = "neutral";
     status.textContent = "Saving…";
     setBusy(true);
     try {
       const result = await action();
       const ok = result?.ok === true;
+      if (ok) clearSavedFields();
       status.dataset.tone = ok ? "success" : "error";
       status.textContent = ok ? successMessage : result?.error?.userMessage || "The action could not be completed.";
     } finally {
@@ -160,10 +159,15 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
   const correctionButton = actionButton("Apply correction", "correct", () => run(
     () => onCorrect(player.getValue(), correction.getValue(), correctionNote.getValue()),
     "Attendance correction saved.",
+    () => {
+      correction.setValue("present");
+      correctionNote.setValue("");
+    },
   ));
   const noteButton = actionButton("Save note", "note", () => run(
     () => onSaveNote(player.getValue(), adminNote.getValue()),
     "Administrative note saved.",
+    () => adminNote.setValue(""),
   ), true);
   const rewardButton = actionButton("Adjust reward", "reward", () => {
     const numericAmount = Number(amount.getValue());
@@ -176,13 +180,17 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
     void run(
       () => onAdjustReward(player.getValue(), { amount: amount.getValue(), note: rewardNote.getValue() }),
       "Reward adjustment saved.",
+      () => {
+        amount.setValue("");
+        rewardNote.setValue("");
+      },
     );
   }, true);
 
   player.control.addEventListener("change", refreshSelection);
   refreshSelection();
 
-  return createElement("section", {
+  const element = createElement("section", {
     className: "admin-attendance-route__actions-panel",
     attrs: { "aria-label": "Attendance record actions" },
     children: [
@@ -190,7 +198,7 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
         className: "admin-attendance-route__section-heading",
         children: [createElement("div", { children: [
           createElement("h2", { text: "Record actions" }),
-          createElement("p", { text: "Choose the player first, then use the action-specific fields below. No player is selected automatically." }),
+          createElement("p", { text: "Choose a player to correct attendance, save a note or adjust a reward." }),
         ] })],
       }),
       player.element,
@@ -220,6 +228,27 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
       status,
     ],
   });
+  return {
+    element,
+    getFocusedControl() {
+      const active = document.activeElement;
+      return active && element.contains(active) ? active : null;
+    },
+    getSelectedRowKey: player.getValue,
+    hasDraft: () => correction.getValue() !== "present"
+      || [correctionNote, adminNote, amount, rewardNote].some((field) => field.getValue() !== ""),
+    focusFallback: () => player.control.disabled ? status : player.control,
+    updateRoster(nextModel, nextBlockedReason, selectedRowKey) {
+      if (model !== nextModel) {
+        model = nextModel;
+        player.control.replaceChildren(...playerOptions().map(({ value, label, disabled }) =>
+          createElement("option", { text: label, attrs: { value, disabled } })));
+        player.setValue(selectedRowKey);
+      }
+      blockedReason = nextBlockedReason;
+      refreshSelection();
+    },
+  };
 }
 
 function lockPanel({ model, onSetLocked }) {
@@ -291,7 +320,8 @@ function lockPanel({ model, onSetLocked }) {
   return root;
 }
 
-function resolvedContent({ model, scanner, onScan, onCheckScan, onReviewAbandon, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
+function resolvedContent({ model, scanner, onScan, onCheckScan, onReviewAbandon, recordActions, selectedRowKey,
+  blockedReason, resetNotice, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
   const lock = lockPanel({ model, onSetLocked });
   const scannerView = scannerPanel({ model, scanner, onScan, onCheckScan, onReviewAbandon });
   const root = createElement("div", {
@@ -304,12 +334,15 @@ function resolvedContent({ model, scanner, onScan, onCheckScan, onReviewAbandon,
       message: "Attendance will appear here when the current game has active players or records for the day.",
     }));
   } else {
+    if (recordActions) recordActions.updateRoster(model, blockedReason, selectedRowKey);
+    else recordActions = playerActions({ model, blockedReason, onCorrect, onSaveNote, onAdjustReward });
     root.append(
       attendanceRoster(model),
-      playerActions({ model, onCorrect, onSaveNote, onAdjustReward }),
+      recordActions.element,
     );
   }
-  return { element: root, setScanner: scannerView.setScanner, destroy() {
+  if (resetNotice) root.insertBefore(resetNotice, recordActions?.element || null);
+  return { element: root, recordActions, setScanner: scannerView.setScanner, destroy() {
     scannerView.destroy();
     lock._destroy?.();
   } };
@@ -318,6 +351,11 @@ function resolvedContent({ model, scanner, onScan, onCheckScan, onReviewAbandon,
 export function AttendanceRoute({
   state,
   scanner,
+  recordActions,
+  selectedRowKey = "",
+  focusedControl,
+  resetMessage = "",
+  rosterDateKnown = true,
   onRefresh = async () => {},
   onScan = async () => ({ ok: false }),
   onCheckScan = async () => ({ ok: false }),
@@ -354,10 +392,32 @@ export function AttendanceRoute({
       retry: state.error?.retryable ? { label: "Retry Attendance", onClick: onRefresh } : null,
     }));
   } else if (state.data) {
-    resolved = resolvedContent({ model: state.data, scanner, onScan, onCheckScan, onReviewAbandon, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
+    const blockedReason = {
+      [ADMIN_DATA_STATES.REFRESHING]: "Wait for the attendance roster to finish refreshing.",
+      [ADMIN_DATA_STATES.STALE]: "Refresh attendance before changing a player’s record.",
+    }[state.status] || (rosterDateKnown ? "" : "The attendance date couldn’t be verified. Refresh attendance before changing a player’s record.");
+    const notice = resetMessage || (!rosterDateKnown ? blockedReason : "");
+    const resetNotice = notice ? createElement("p", {
+      className: "admin-attendance-route__refresh-state",
+      attrs: { role: "status", tabindex: "-1" },
+      text: notice,
+    }) : null;
+    resolved = resolvedContent({ model: state.data, scanner, onScan, onCheckScan, onReviewAbandon, recordActions, selectedRowKey,
+      blockedReason, resetNotice, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
+    if (focusedControl) {
+      queueMicrotask(() => {
+        if (destroyed) return;
+        const target = recordActions && !focusedControl.disabled ? focusedControl
+          : resetNotice || resolved.recordActions?.focusFallback();
+        if (!target?.isConnected) return;
+        target.focus({ preventScroll: true });
+        const bounds = target.getBoundingClientRect();
+        if (bounds.top < 0 || bounds.bottom > globalThis.innerHeight) target.scrollIntoView({ block: "center" });
+      });
+    }
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
-        message: state.error?.userMessage || "Showing the last successful attendance roster. Refresh before making a correction.",
+        message: "Showing the last loaded roster. Refresh before changing a player’s record.",
         retry: { label: "Retry", onClick: onRefresh },
         content: resolved.element,
       }));
@@ -399,6 +459,7 @@ export function AttendanceRoute({
   });
   return {
     ...pageFrame,
+    recordActions: resolved?.recordActions,
     setScanner(next) {
       if (destroyed) return;
       if (resolved) resolved.setScanner(next);

@@ -22,7 +22,9 @@ function safeNumber(value) {
 
 function safeDate(value) {
   const text = String(value || "").trim();
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+  const midnight = `${text}T00:00:00.000Z`;
+  return safeTimestamp(midnight) === midnight ? text : "";
 }
 
 export function safeTimestamp(value) {
@@ -167,7 +169,8 @@ export function normalizeAttendancePayload(result) {
   });
 
   const timezone = normalizeAttendanceTimeZone(daily.timezone) || normalizeAttendanceTimeZone(enhanced.timezone);
-  const attendanceDate = safeDate(daily.attendanceDate) || safeDate(enhanced.attendanceDate)
+  const reviewedDate = safeDate(daily.attendanceDate) || safeDate(enhanced.attendanceDate);
+  const attendanceDate = reviewedDate
     || new Intl.DateTimeFormat("en-CA", {
       timeZone: timezone || ADMIN_DEFAULT_TIME_ZONE,
       year: "numeric",
@@ -183,7 +186,7 @@ export function normalizeAttendancePayload(result) {
     lock: normalizedLock(daily, enhanced),
     isEmpty: rows.length === 0,
   });
-  return { model, references };
+  return { model, references, reviewedDate };
 }
 
 /** Public Attendance projection; internal player UUID references are deliberately omitted. */
