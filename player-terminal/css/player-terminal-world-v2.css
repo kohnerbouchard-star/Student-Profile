@@ -73,24 +73,28 @@
   color: var(--player-color-text-muted);
 }
 
-.player-world-routes > div {
+.player-world-geography-list > div {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
-.player-world-route-card {
+:is(.player-world-route-card, .player-world-location-card) {
   align-content: start;
 }
 
-.player-world-route-card h3 {
+:is(.player-world-route-card, .player-world-location-card) h3 {
   margin: 0;
   font-size: var(--player-text-body);
   overflow-wrap: anywhere;
 }
 
-.player-world-route-card .player-world-status {
+:is(.player-world-route-card, .player-world-location-card) .player-world-status {
   justify-self: start;
   max-width: 100%;
   white-space: normal;
+}
+
+.player-world-residency h2 {
+  overflow-wrap: anywhere;
 }
 
 .player-world-route-card dl {

@@ -21,16 +21,34 @@ function referenceLabel(value, pattern, fallback) {
   return title(suffix?.replace(/_v\d+$/u, ""), fallback);
 }
 
+const LOCATION_REFERENCE = /^loc_([a-z0-9_]+)$/u;
+const COUNTRY_REFERENCE = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
+const isCountryReference = (id) => typeof id === "string" && COUNTRY_REFERENCE.test(id);
+
 function locationLabeler(locations = []) {
   const names = new Map();
-  for (const { publicLocationId, name } of locations) {
-    const label = typeof name === "string" ? name.trim() : "";
+  for (const location of locations) {
+    const publicLocationId = location?.publicLocationId;
+    if (typeof publicLocationId !== "string" || !LOCATION_REFERENCE.test(publicLocationId)) continue;
+    const label = typeof location.name === "string" ? location.name.trim() : "";
     names.set(publicLocationId, !names.has(publicLocationId) && label !== publicLocationId ? label : "");
   }
-  return (publicId) => names.get(publicId) || referenceLabel(publicId, /^loc_([a-z0-9_]+)$/u, "Location unavailable");
+  return (publicId) => names.get(publicId) || referenceLabel(publicId, LOCATION_REFERENCE, "Location unavailable");
+}
+
+function countryLabeler(countries) {
+  const items = Array.isArray(countries) ? countries : [];
+  return (id) => {
+    if (!isCountryReference(id)) return "Country unavailable";
+    return items.find((country) => country?.id === id)?.name || title(id);
+  };
 }
 
 function travelTime(value, fallback) {
+  const day = typeof value === "string" ? value.match(/^(\d{4}-\d{2}-\d{2})T/u)?.[1] : null;
+  if (!day) return escapeHtml(fallback);
+  const calendar = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== day) return escapeHtml(fallback);
   const label = formatPlayerUtcDateTime(value, { seconds: true });
   return label ? `<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>` : escapeHtml(fallback);
 }
@@ -64,21 +82,14 @@ const campaignStatuses = new Map([
   ["active", "Active"], ["paused", "Paused"], ["emergency_disabled", "Disabled"], ["completed", "Completed"],
 ]);
 
-function campaignHistoryTime(value) {
-  const day = typeof value === "string" ? value.match(/^(\d{4}-\d{2}-\d{2})T/u)?.[1] : null;
-  if (!day) return "";
-  const calendar = new Date(`${day}T00:00:00Z`);
-  return Number.isFinite(calendar.getTime()) && calendar.toISOString().slice(0, 10) === day ? travelTime(value, "") : "";
-}
-
 function renderCampaignHistory(history) {
   const entries = Array.isArray(history) ? history.filter((item) => item && typeof item === "object" && !Array.isArray(item)) : [];
   const records = entries.map((item) => {
     const phase = campaignPhases.get(item.phase) ?? campaignPhases.get(item.toPhase);
     const name = phase ? `${phase} phase` : "Campaign update";
     const update = Number.isSafeInteger(item.sequence) && item.sequence > 0 ? `<small>Update ${item.sequence}</small>` : "";
-    const occurred = campaignHistoryTime(item.occurredAt);
-    const recorded = occurred ? "" : campaignHistoryTime(item.createdAt);
+    const occurred = travelTime(item.occurredAt, "");
+    const recorded = occurred ? "" : travelTime(item.createdAt, "");
     const instant = occurred ? `Occurred ${occurred}` : recorded ? `Recorded ${recorded}` : "Time unavailable";
     const summary = typeof item.summary === "string" ? item.summary.trim() : "";
     return `<article><header><strong>${escapeHtml(name)}</strong>${update}</header><small>${instant}</small>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}</article>`;
@@ -197,6 +208,8 @@ const routeReasons = new Map([
   ["normal", "Normal conditions"], ["shortage", "Shortage"], ["meridian_disruption", "Meridian disruption"],
   ["war", "War"], ["recovery", "Recovery"],
 ]);
+const locationAvailability = new Map([["normal", "Normal"], ["shortage", "Shortage"], ["conflict", "Conflict"], ["closed", "Closed"]]);
+const travelStatuses = new Map([["available", "Available"], ["in_transit", "In transit"]]);
 
 function routeModifier(basisPoints) {
   if (basisPoints === 0) return "×0 (outside current range)";
@@ -220,15 +233,26 @@ function renderRouteCard(route) {
   </article>`;
 }
 
+function renderWorldCollection(key, label, rows, open, renderCard) {
+  const items = Array.isArray(rows) ? rows : null;
+  const content = items === null ? emptyState(`${label} unavailable`)
+    : items.length ? items.map(renderCard).join("") : emptyState(`No ${label.toLowerCase()} available`);
+  return `<details class="player-world-collection player-world-geography-list" data-world-disclosure="${key}"${open ? " open" : ""}><summary>${label} <span>${items?.length ?? "Unavailable"}</span></summary><div>${content}</div></details>`;
+}
+
 function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = DEFAULT_TRAVEL_DRAFT) {
   const travel = model.travel || {};
   const state = travel.state;
-  const locations = Array.isArray(model.world?.locations) ? model.world.locations : [];
-  const locationName = locationLabeler(locations);
+  const locations = model.world?.locations;
+  const locationName = locationLabeler(Array.isArray(locations) ? locations : []);
   const currentLocation = locationName(state?.currentLocationId);
-  const routes = Array.isArray(model.world?.routes) ? model.world.routes : null;
-  const routeCards = routes === null ? emptyState("Routes unavailable")
-    : routes.length ? routes.map(renderRouteCard).join("") : emptyState("No routes available");
+  const arrival = state?.status === "in_transit" ? travelTime(state.arrivalAt, "Arrival time unavailable")
+    : state?.status === "available" ? "Not in transit" : "Arrival time unavailable";
+  const locationCard = (location) => {
+    const key = location?.availability;
+    const tone = key === "normal" ? "good" : key === "closed" ? "bad" : "warn";
+    return `<article class="player-world-location-card"><h3>${escapeHtml(locationName(location?.publicLocationId))}</h3>${statusPill(locationAvailability.get(key) ?? "Availability unknown", tone)}</article>`;
+  };
   const receipt = recovery?.stored?.receipt;
   const resolvedJourney = receipt?.status === "completed" && receipt.publicJourneyId === travel.activeJourney?.publicJourneyId;
   const activeJourney = resolvedJourney ? null : travel.activeJourney;
@@ -239,14 +263,14 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = D
   const destinations = worldTravelDestinations(model);
   const destinationOptions = destinations.map(({ publicLocationId, availability }) => {
     const selected = publicLocationId === draft.destination ? " selected" : "";
-    return `<option value="${escapeHtml(publicLocationId)}"${selected}>${escapeHtml(locationName(publicLocationId))} · ${escapeHtml(title(availability))}</option>`;
+    return `<option value="${escapeHtml(publicLocationId)}"${selected}>${escapeHtml(locationName(publicLocationId))} · ${escapeHtml(locationAvailability.get(availability))}</option>`;
   }).join("");
   const modeInputs = WORLD_TRAVEL_MODES.map((mode) => {
     const checked = draft.modes.includes(mode) ? " checked" : "";
     return `<label><input type="checkbox" name="allowedModes" value="${mode}"${checked}${canQuote ? "" : " disabled"}><span>${escapeHtml(title(mode))}</span></label>`;
   }).join("");
-  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title" tabindex="-1">${escapeHtml(currentLocation)}</h2></div>${statusPill(title(state?.status, "Unavailable"), state?.status === "available" ? "good" : "warn")}</header>
-    <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(currentLocation)}</dd></div><div><dt>Arrival</dt><dd>${travelTime(state?.arrivalAt, state?.status === "available" ? "Not in transit" : "Arrival time unavailable")}</dd></div></dl>
+  return `<section class="player-world-panel player-world-map-panel" aria-labelledby="world-travel-title"><header><div><small>GEOGRAPHY & TRAVEL</small><h2 id="world-travel-title" tabindex="-1">${escapeHtml(currentLocation)}</h2></div>${statusPill(travelStatuses.get(state?.status) ?? "Travel status unavailable", state?.status === "available" ? "good" : "warn")}</header>
+    <dl class="player-world-facts"><div><dt>Current location</dt><dd>${escapeHtml(currentLocation)}</dd></div><div><dt>Expected arrival</dt><dd>${arrival}</dd></div></dl>
     ${activeJourney ? `<article class="player-world-journey" role="status"><div><small>ACTIVE JOURNEY</small><strong id="worldActiveJourneyHeading" tabindex="-1">${escapeHtml(locationName(activeJourney.fromLocationId))} → ${escapeHtml(locationName(activeJourney.toLocationId))}</strong><p>${escapeHtml(activeJourney.totalDurationMinutes)} minutes · ${escapeHtml(formatMinorCurrency(activeJourney.totalCostMinor, activeJourney.currencyCode))}</p></div><form data-world-form="travelComplete" data-journey-id="${escapeHtml(activeJourney.publicJourneyId)}"><button class="player-terminal-primary-button" type="submit" ${canComplete ? "" : "disabled"}>Complete eligible arrival</button></form></article>` : ""}
     ${recovery?.closed ? renderClosedQuote() : ""}
     <div class="player-world-travel-grid">
@@ -257,12 +281,12 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = D
         <p class="player-world-form-status" data-world-form-status aria-live="polite"></p>
       </form>
     <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery?.closed ? null : recovery, locationName)}</div></div>
-    <details class="player-world-collection" data-world-disclosure="locations"${draft.locations ? " open" : ""}><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
-    <details class="player-world-collection player-world-routes" data-world-disclosure="routes"${draft.routes ? " open" : ""}><summary>Routes <span>${routes?.length ?? "Unavailable"}</span></summary><div>${routeCards}</div></details>
+    ${renderWorldCollection("locations", "Locations", locations, draft.locations, locationCard)}
+    ${renderWorldCollection("routes", "Routes", model.world?.routes, draft.routes, renderRouteCard)}
   </section>`;
 }
 
-function renderResidency(residency, capabilities, recovery, feedback) {
+function renderResidency(residency, capabilities, recovery, feedback, countryName, confirmedAbsent) {
   const statusMessage = {
     submitting: "Submitting residency request.",
     confirmed: "The residency request was confirmed. Refresh to check the latest review state.",
@@ -271,11 +295,28 @@ function renderResidency(residency, capabilities, recovery, feedback) {
     stale: "Current residency is unavailable. Refresh residency before submitting a request.",
   }[recovery];
   const recoveryPanel = statusMessage ? `<div class="player-world-confirmation" role="status"><p>${escapeHtml(statusMessage)}</p>${recovery === "submitting" ? "" : '<button type="button" class="player-terminal-secondary-button" data-world-action="residency-refresh">Refresh residency</button>'}</div>` : "";
-  if (!residency) return `<section class="player-world-panel" aria-labelledby="world-residency-title"><header><div><small>RESIDENCY</small><h2 id="world-residency-title">Unavailable</h2></div></header>${emptyState("Residency not initialized", "Residency state will appear after onboarding.")}${recoveryPanel}</section>`;
-  const eligible = Array.isArray(residency.eligibleCountryIds) ? residency.eligibleCountryIds : [];
-  const enabled = capabilities?.actions?.residencyRequest === true && !residency.pendingCountryId && !recovery;
+  if (!residency) return `<section class="player-world-panel" aria-labelledby="world-residency-title"><header><div><small>RESIDENCY</small><h2 id="world-residency-title">${confirmedAbsent ? "No residency record" : "Residency unavailable"}</h2></div></header>${recoveryPanel}</section>`;
+  const declared = residency.eligibleCountryIds;
+  const eligible = Array.isArray(declared) && declared.every(isCountryReference)
+    ? [...new Set(declared)].filter((id) => id !== residency.currentCountryId) : null;
+  const enabled = capabilities?.actions?.residencyRequest === true && !residency.pendingCountryId && !recovery && Boolean(eligible?.length);
   const pill = residency.pendingCountryId ? "Request pending" : recovery ? "Not reconciled" : "Current";
-  return `<section class="player-world-panel" aria-labelledby="world-residency-title"><header><div><small>RESIDENCY</small><h2 id="world-residency-title">${escapeHtml(title(residency.currentCountryId))}</h2></div>${statusPill(pill, pill === "Current" ? "good" : "warn")}</header><dl class="player-world-facts"><div><dt>Country</dt><dd>${escapeHtml(residency.currentCountryId)}</dd></div><div><dt>Settlement currency</dt><dd>${escapeHtml(residency.currencyCode)}</dd></div><div><dt>Revision</dt><dd>${escapeHtml(residency.revision)}</dd></div></dl><form data-world-form="residencyRequest"><label>Eligible destination<select name="countryId" required ${enabled ? "" : "disabled"}><option value="">Select country</option>${eligible.map((countryId) => `<option value="${escapeHtml(countryId)}">${escapeHtml(title(countryId))}</option>`).join("")}</select></label><input type="hidden" name="expectedRevision" value="${escapeHtml(residency.revision)}"><button class="player-terminal-primary-button" type="submit" ${enabled && eligible.length ? "" : "disabled"}>Request residency review</button><p class="player-world-form-status" data-world-form-status aria-live="polite">${residency.pendingCountryId ? `Pending: ${escapeHtml(title(residency.pendingCountryId))}` : escapeHtml(feedback || "")}</p></form>${recoveryPanel}</section>`;
+  const currency = /^[A-Z]{3}$/u.test(residency.currencyCode) ? residency.currencyCode : "Unavailable";
+  const availability = eligible === null ? "Eligible destinations unavailable" : eligible.length ? "" : "No eligible destinations";
+  const formMessage = residency.pendingCountryId ? `Pending: ${countryName(residency.pendingCountryId)}` : feedback || availability;
+  const options = (eligible || []).map((countryId) => `<option value="${escapeHtml(countryId)}">${escapeHtml(countryName(countryId))}</option>`).join("");
+  return `<section class="player-world-panel player-world-residency" aria-labelledby="world-residency-title">
+    <header><div><small>RESIDENCY</small><h2 id="world-residency-title">${escapeHtml(countryName(residency.currentCountryId))}</h2></div>${statusPill(pill, pill === "Current" ? "good" : "warn")}</header>
+    <dl class="player-world-facts">
+      <div><dt>Settlement currency</dt><dd>${escapeHtml(currency)}</dd></div>
+      <div><dt>Record updated</dt><dd>${travelTime(residency.updatedAt, "Time unavailable")}</dd></div>
+    </dl>
+    <form data-world-form="residencyRequest">
+      <label>Eligible destination<select name="countryId" required ${enabled ? "" : "disabled"}><option value="">Select country</option>${options}</select></label>
+      <input type="hidden" name="expectedRevision" value="${escapeHtml(residency.revision)}">
+      <button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>Request residency review</button>
+      <p class="player-world-form-status" data-world-form-status aria-live="polite">${escapeHtml(formMessage)}</p>
+    </form>${recoveryPanel}</section>`;
 }
 
 function renderCountryDirectory(countries) {
@@ -308,7 +349,9 @@ export function renderWorldPage(model, view = {}) {
   const lastChecked = runtimeAvailable && checkTime.getTime() > 0
     ? `<span class="player-world-check-time">Last checked ${travelTime(checkTime.toISOString(), "Time unavailable")}</span>` : "";
   const residency = view.residency === undefined ? runtime.residency : view.residency;
-  const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage);
+  const confirmedAbsent = runtimeAvailable && state === "ready" && runtime.residency === null;
+  const countryName = countryLabeler(view.countryMap?.countries);
+  const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage, countryName, confirmedAbsent);
   const body = runtimeAvailable
     ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery, view.travelDraft)}${residencyPanel}`
     : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;

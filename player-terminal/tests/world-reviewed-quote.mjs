@@ -103,6 +103,35 @@ test("World travel labels exact names, readable public suffixes and localized re
   assert.match(renderWorldPage({ ...runtime, travel: { state: { ...runtime.travel.state, arrivalAt: "unknown" } } }), /Arrival time unavailable/u);
 });
 
+test("World separates location availability, residency record time, and an actual expected arrival", async () => {
+  const runtime = await model();
+  const arrivalAt = "2026-12-15T16:12:38.123456+09:00";
+  const updatedAt = "2026-12-16T03:04:05.234567-05:00";
+  const travel = { state: { ...runtime.travel.state, arrivalAt }, activeJourney: null };
+  const residency = { ...residencyRow(0), eligibleCountryIds: [], updatedAt };
+  const html = renderWorldPage({ ...runtime, travel, residency, world: null });
+  assert.match(html, /Locations <span>Unavailable<\/span>/u);
+  assert.match(html, /Locations unavailable/u);
+  assert.match(html, /<dt>Expected arrival<\/dt><dd>Not in transit<\/dd>/u);
+  assert.ok(!html.includes(arrivalAt));
+  assert.ok(html.includes(`<dt>Record updated</dt><dd><time datetime="${updatedAt}">`));
+  assert.match(html, /No eligible destinations/u);
+  assert.match(html, /disabled>Request residency review/u);
+  assert.doesNotMatch(html, /<dt>Revision<\/dt>/u);
+
+  const empty = renderWorldPage({ ...runtime, residency: null, world: { ...runtime.world, locations: [] } });
+  assert.match(empty, /Locations <span>0<\/span>/u);
+  assert.match(empty, /No locations available/u);
+  assert.match(empty, /No residency record/u);
+  assert.doesNotMatch(empty, /data-world-form="residencyRequest"/u);
+
+  const current = renderWorldPage({ ...runtime, travel: { ...travel, state: { ...travel.state, status: "in_transit" } },
+    residency: { ...residency, eligibleCountryIds: undefined, updatedAt: "2026-11-31T00:00:00Z" } });
+  assert.ok(current.includes(`<dt>Expected arrival</dt><dd><time datetime="${arrivalAt}">`));
+  assert.match(current, /<dt>Record updated<\/dt><dd>Time unavailable<\/dd>/u);
+  assert.match(current, /Eligible destinations unavailable/u);
+});
+
 test("World route terms preserve exact factors without inventing a neutral modifier or a reason", async () => {
   const runtime = await model();
   runtime.world.routes = [
