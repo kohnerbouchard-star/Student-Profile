@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1810,
+    "sourceFiles": 1812,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 211,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 150
@@ -2326,6 +2326,12 @@
         ]
       },
       {
+        "file": "backend/src/platform/supabase/adminMutation.test.ts",
+        "markers": [
+          "fallback"
+        ]
+      },
+      {
         "file": "backend/src/platform/supabase/adminMutation.ts",
         "markers": [
           "compatibilityheader",
@@ -2901,7 +2907,8 @@
       {
         "capability": "attendance.scan",
         "locations": [
-          "backend/src/domains/attendance/infrastructure/supabaseAttendanceRecordRepository.ts"
+          "backend/src/domains/attendance/infrastructure/supabaseAttendanceRecordRepository.ts",
+          "backend/src/platform/supabase/adminMutation.test.ts"
         ]
       },
       {
