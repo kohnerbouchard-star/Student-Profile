@@ -3,6 +3,7 @@ import type { GameSessionsStaffApplicationContext } from "../../../src/domains/g
 import type { GameSettingsReadRepository } from "../../../src/domains/game-sessions/application/readGameSettings.ts";
 import { readStaffContractItemRequirements } from "../../../src/domains/contracts/contracts/adminContractItemRequirements.ts";
 import { readStaffContractRewardPlans } from "../../../src/domains/contracts/infrastructure/supabaseStaffContractItemOptions.ts";
+import { staffContractChoiceQuestions } from "../../../src/domains/contracts/contracts/contractChoiceQuestions.ts";
 import { usesPlayerCountryCashReward } from "../../../src/domains/contracts/contracts/contractHttpContracts.ts";
 import {
   readStockMarketAssetDecimals,
@@ -42,6 +43,7 @@ export async function loadContracts(
   return contracts.map((row, index) => {
     const progress = progressByContract.get(String(row.id)) || [];
     const itemRequirements = readStaffContractItemRequirements(row.manual_item_requirements);
+    const choices = staffContractChoiceQuestions(object(row.metadata));
     return {
       id: row.id,
       contractId: row.id,
@@ -58,6 +60,7 @@ export async function loadContracts(
       requirements: row.requirements_payload || {},
       requirementsPayload: row.requirements_payload || {},
       ...(itemRequirements ? { itemRequirements } : {}),
+      ...(choices ? { choiceQuestions: choices } : {}),
       rewards: row.reward_payload || {},
       rewardPayload: row.reward_payload || {},
       ...(rewardPlans[index] ? { rewardItems: rewardPlans[index] } : {}),

@@ -277,6 +277,40 @@ function request(options: {
   );
 }
 
+Deno.test("Staff-reviewed choices capture exact shown terms and replay pending answers without another write", async () => {
+  const choiceQuestions = [{ questionKey: "q1", prompt: "Which sample?",
+    options: [{ optionKey: "a", label: "Shaded water" }, { optionKey: "b", label: "Sunny water" }] }];
+  const contract = { ...contractRecord(), metadata: {
+    choiceQuestions, materials: [{ type: "quiz", questions: [{ answerKey: "private-score" }] }],
+  } };
+  const accepted = progressRecord();
+  const capture = { available: [], progress: [], upsert: [] };
+  const route = { kind: "submit" as const, contractKey: CONTRACT_KEY };
+  const send = (evidencePayload: unknown, current = accepted) => handlePlayerContractPublicSubmitRequest(
+    request({ body: { evidencePayload } }), route, dependencies(repositoryFor({ contract, existingProgress: current, capture })),
+  );
+  const answers = [{ questionKey: "q1", optionKey: "b" }];
+  for (const bad of [[], [{ questionKey: "q1", optionKey: "invalid" }], [{ ...answers[0], answer: "Unverified" }],
+    [{ questionKey: "q2", optionKey: "b" }]]) {
+    await assertError(await send({ answers: bad }), 400, "contract_choice_answers_invalid");
+  }
+  assertEquals(capture.upsert.length, 0);
+  const valid = { answers, note: "I compared both.\nSecond reading." };
+  const result = await send(valid);
+  assertEquals(result.status, 200);
+  const saved = await result.json();
+  assertEquals(saved.contract.metadata.materials, [{ type: "quiz", questions: choiceQuestions }]);
+  const evidencePayload = { answers: [{ ...answers[0], prompt: "Which sample?", answer: "Sunny water" }], note: valid.note };
+  assertEquals(saved.progress.evidencePayload, evidencePayload);
+  assert(!JSON.stringify(saved).includes("private-score"), "Generic quiz metadata must stay private");
+  const progress = progressRecord({ status: "submitted", evidencePayload, submittedAt: NOW });
+  const replay = await send(valid, progress);
+  assertEquals(replay.status, 200);
+  assertEquals(await replay.json(), saved);
+  await assertError(await send({ answers: [{ questionKey: "q1", optionKey: "a" }] }, progress), 409, "contract_choice_already_submitted");
+  assertEquals(capture.upsert.length, 1);
+});
+
 function dependencies(
   repository: ContractRepository,
   options: { readonly sessionValid?: boolean } = {},
@@ -321,13 +355,14 @@ function dependencies(
 
 function repositoryFor(options: {
   readonly existingProgress: PlayerContractProgressRecord | null;
+  readonly contract?: GameSessionContractRecord;
   readonly capture?: {
     readonly available: unknown[];
     readonly progress: unknown[];
     readonly upsert: unknown[];
   };
 }): ContractRepository {
-  const contract = contractRecord();
+  const contract = options.contract ?? contractRecord();
   return {
     listPlayerAvailableContracts: async (input: unknown) => {
       options.capture?.available.push(input);

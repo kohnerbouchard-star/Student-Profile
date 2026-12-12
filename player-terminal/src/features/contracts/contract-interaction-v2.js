@@ -63,7 +63,9 @@ export function publicSubmittedAnswers(evidence) {
     const answer = object(answerValue);
     const questionKey = text(answer.questionKey || answer.question);
     const optionKey = text(answer.optionKey || answer.option);
-    return questionKey && optionKey ? [{ questionKey, optionKey }] : [];
+    const prompt = text(answer.prompt);
+    const label = text(answer.answer);
+    return questionKey && optionKey ? [{ questionKey, optionKey, ...(prompt && label ? { prompt, label } : {}) }] : [];
   });
 }
 

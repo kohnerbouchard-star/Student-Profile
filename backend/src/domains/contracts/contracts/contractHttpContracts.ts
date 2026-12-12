@@ -3,6 +3,7 @@ import type {
   PlayerContractProgressRecord,
 } from "./contractRepositoryContracts.ts";
 import type { PublicStoryPresentation } from "../../storylines/index.ts";
+import { staffContractChoiceQuestions, type ContractChoiceQuestion } from "./contractChoiceQuestions.ts";
 import type { StaffContractItemReward } from "./adminContractItemRewards.ts";
 import type { StaffContractItemRequirement } from "./adminContractItemRequirements.ts";
 
@@ -21,6 +22,7 @@ export interface StaffContractDto {
   readonly visibility: string;
   readonly targetingPayload: Record<string, unknown>;
   readonly requirementsPayload: Record<string, unknown>;
+  readonly choiceQuestions?: readonly ContractChoiceQuestion[];
   readonly itemRequirements?: readonly StaffContractItemRequirement[];
   readonly rewardItems?: readonly StaffContractItemReward[];
   readonly rewardPayload: Record<string, unknown>;
@@ -159,6 +161,7 @@ export function usesPlayerCountryCashReward(reward: Record<string, unknown>): bo
 export function toStaffContractDto(
   contract: GameSessionContractRecord,
 ): StaffContractDto {
+  const choices = staffContractChoiceQuestions(contract.metadata);
   return {
     contractId: contract.id,
     gameSessionId: contract.gameSessionId,
@@ -174,6 +177,7 @@ export function toStaffContractDto(
     visibility: contract.visibility,
     targetingPayload: contract.targetingPayload,
     requirementsPayload: contract.requirementsPayload,
+    ...(choices ? { choiceQuestions: choices } : {}),
     rewardPayload: contract.rewardPayload,
     completionMode: contract.completionMode,
     publishedAt: contract.publishedAt,

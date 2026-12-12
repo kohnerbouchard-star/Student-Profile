@@ -10,7 +10,7 @@ const CHECK = "[data-player-contract-submission-check]";
 const REVIEW = "[data-player-contract-review-refresh]";
 const SUBMIT = `${FORM} button[type="submit"]`;
 const RECORDED = new Set(["Submitted", "Revision Required", "Approved", "Completed", "Rejected"]);
-const RECONCILE = new Set(["CONTRACT_PROGRESS_CHANGED", "CONTRACT_PROGRESS_LOCKED", "CONTRACT_PROGRESS_NOT_SUBMITTABLE", "CONTRACT_NOT_ACCEPTED", "CONTRACT_NOT_AVAILABLE"]);
+const RECONCILE = new Set(["CONTRACT_PROGRESS_CHANGED", "CONTRACT_PROGRESS_LOCKED", "CONTRACT_PROGRESS_NOT_SUBMITTABLE", "CONTRACT_NOT_ACCEPTED", "CONTRACT_NOT_AVAILABLE", "CONTRACT_CHOICE_ALREADY_SUBMITTED"]);
 const MESSAGES = {
   saving: "Sending your response…",
   checking: "Checking the recorded submission…",
@@ -20,6 +20,7 @@ const MESSAGES = {
   different: "A different response is recorded for this Contract. Your draft is still here.",
   missing: "Your draft is still here. Check its status again if this Contract returns.",
   invalid: "Check your response and evidence link before submitting again.",
+  invalidChoices: "Check that you chose one available answer for each question.",
   denied: "You don’t have permission to submit this response.",
 };
 
@@ -32,8 +33,17 @@ export function isManualWrittenContract(contract) {
   return contract?.completionMode === "manual_review" && contract.interaction?.type === "written";
 }
 
+export function isManualChoiceContract(contract) {
+  return contract?.completionMode === "manual_review" && contract.interaction?.type === "multiple_choice"
+    && contract.interaction.questions?.length > 0;
+}
+
+function isManualContract(contract) {
+  return isManualWrittenContract(contract) || isManualChoiceContract(contract);
+}
+
 function canSubmit(contract) {
-  return isManualWrittenContract(contract)
+  return isManualContract(contract)
     && ["Active", "Revision Required"].includes(contract.status)
     && ["active", "accepted", "in_progress", "revision_requested", "request_revision", "needs_revision"].includes(contract.backendStatus);
 }
@@ -52,8 +62,18 @@ function freshRecord(previousAt, submittedAt) {
   return fraction(submittedAt) > fraction(previousAt);
 }
 
-function sameEvidence(note, url, sent) {
-  return typeof note === "string" && note === sent.note && (url ?? "") === (sent.submissionUrl ?? "");
+function sameEvidence(evidence, sent) {
+  if (!evidence) return false;
+  const expected = sent.evidencePayload;
+  if (!expected) {
+    return typeof evidence.note === "string" && evidence.note === sent.note
+      && (evidence.submissionUrl ?? "") === (sent.submissionUrl ?? "");
+  }
+  const answers = evidence.answers;
+  return evidence.note === expected.note && evidence.submissionUrl === undefined
+    && Array.isArray(answers) && answers.length === expected.answers.length
+    && expected.answers.every(({ questionKey, optionKey }, index) =>
+      questionKey === answers[index]?.questionKey && optionKey === answers[index]?.optionKey);
 }
 
 function confirmsSubmission(result, attempt) {
@@ -61,22 +81,24 @@ function confirmsSubmission(result, attempt) {
   const evidence = progress?.evidencePayload;
   return result?.ok === true && progress?.contractKey === attempt.id && progress.status === "submitted"
     && freshRecord(attempt.previousAt, progress.submittedAt)
-    && sameEvidence(evidence?.note, evidence?.submissionUrl, attempt.sent);
+    && sameEvidence(evidence, attempt.sent);
 }
 
 export function renderManualContractStatus(attempt, detached = false) {
   if (!attempt) return "";
   const check = ["unconfirmed", "confirmed", "conflict", "different", "missing"].includes(attempt.phase);
-  const showDraft = (detached || attempt.detached) && attempt.draft.note;
+  const { note, submissionUrl, choiceLabels } = attempt.draft;
+  const showDraft = (detached || attempt.detached) && (note || choiceLabels?.length);
+  const labels = choiceLabels?.map(({ prompt, label }) => `<li><strong>${escapeHtml(prompt)}</strong><p>${escapeHtml(label)}</p></li>`).join("");
   return `<section class="player-terminal-contract-section player-terminal-contract-submission-status" aria-label="Submission status">
     <p role="status" tabindex="-1" data-player-contract-submission-message>${MESSAGES[attempt.phase]}</p>
-    ${showDraft ? `<details><summary>Read your draft</summary><p>${escapeHtml(attempt.draft.note).replace(/\r\n?|\n/g, "<br>")}</p>${attempt.draft.submissionUrl ? `<p>${escapeHtml(attempt.draft.submissionUrl)}</p>` : ""}</details>` : ""}
+    ${showDraft ? `<details><summary>Read your draft</summary>${labels ? `<ol>${labels}</ol>` : ""}${note ? `<p>${escapeHtml(note).replace(/\r\n?|\n/g, "<br>")}</p>` : ""}${submissionUrl ? `<p>${escapeHtml(submissionUrl)}</p>` : ""}</details>` : ""}
     ${check ? '<button type="button" class="player-terminal-secondary-button" data-player-contract-submission-check>Check submission status</button>' : ""}
   </section>`;
 }
 
 export function renderContractReviewRefresh(contract, manual) {
-  if (!manual || !isManualWrittenContract(contract) || !RECORDED.has(contract.status) || locked(manual.attemptFor(contract))) return "";
+  if (!manual || !isManualContract(contract) || !RECORDED.has(contract.status) || locked(manual.attemptFor(contract))) return "";
   const phase = manual.reviewPhase(contract.id);
   return `<div class="player-terminal-contract-section">
     <button type="button" class="player-terminal-secondary-button" data-player-contract-review-refresh ${phase === "checking" ? 'disabled aria-busy="true"' : ""}>${phase === "checking" ? "Checking review status…" : "Refresh review status"}</button>
@@ -128,11 +150,19 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
   }
 
   function formDraft(form, contract) {
-    return {
+    const draft = {
       version: submissionVersion(contract),
       note: form.elements.namedItem("note").value,
-      submissionUrl: form.elements.namedItem("submissionUrl").value,
+      submissionUrl: form.elements.namedItem("submissionUrl")?.value,
     };
+    if (!isManualChoiceContract(contract)) return draft;
+    const choices = Object.fromEntries([...form.querySelectorAll("input[data-player-contract-question-id]:checked")]
+      .map((input) => [input.dataset.playerContractQuestionId, input.value]));
+    const choiceLabels = contract.interaction.questions.flatMap(({ questionKey, prompt, options }) => {
+      const option = options.find(({ optionKey }) => optionKey === choices[questionKey]);
+      return option ? [{ prompt, label: option.label }] : [];
+    });
+    return { ...draft, choices, choiceLabels };
   }
 
   function handleInput(event) {
@@ -199,7 +229,7 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
     const state = store.getState();
     const id = button.closest("[data-player-contract-detail-key]")?.dataset.playerContractDetailKey;
     const contract = selectedContract(state, id);
-    if (!isManualWrittenContract(contract) || !RECORDED.has(contract.status) || review?.phase === "checking"
+    if (!isManualContract(contract) || !RECORDED.has(contract.status) || review?.phase === "checking"
       || state.route !== "contracts" || state.status !== "ready" || state.modal || locked(attempts.get(id))) return;
     follow = { id, selection: selection(state) };
     const request = { id, phase: "checking", ticket: scope, viewVersion, focus: true };
@@ -220,7 +250,7 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
     if (current && RECORDED.has(current.status)
       && freshRecord(attempt.previousAt, current.submission?.recordedAt)) {
       const response = current.submission?.manualEvidence;
-      if (sameEvidence(response?.note, response?.submissionUrl, attempt.sent)) {
+      if (sameEvidence(response, attempt.sent)) {
         showRecorded(attempt, current);
         return;
       }
@@ -248,25 +278,32 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
       || locked(attempts.get(contract.id)) || !isEndpointEnabled(state.data.capabilities, "contractSubmit")) return;
     const note = form.elements.namedItem("note");
     const url = form.elements.namedItem("submissionUrl");
-    note.setCustomValidity(note.value.trim() ? "" : "Enter a response.");
-    url.setCustomValidity("");
+    const choice = isManualChoiceContract(contract);
+    note.setCustomValidity(choice || note.value.trim() ? "" : "Enter a response.");
+    url?.setCustomValidity("");
     form.classList.add("was-validated");
     if (!form.checkValidity()) {
       const field = firstInvalidPlayerField(form);
-      showFormError(form, field?.validationMessage || "Check your response and evidence link.", field);
+      showFormError(form, choice ? MESSAGES.invalidChoices : field?.validationMessage || MESSAGES.invalid, field);
       field?.focus();
       return;
     }
     const draft = formDraft(form, contract);
+    const fields = choice ? Object.fromEntries(Object.entries(draft.choices)
+      .map(([questionKey, optionKey]) => [`contractChoice-${questionKey}`, optionKey])) : {};
     let payload;
     try {
-      payload = normalizeWritePayload("contractSubmit", draft);
+      payload = normalizeWritePayload("contractSubmit", { note: draft.note.trim(), submissionUrl: draft.submissionUrl, ...fields });
     } catch {
-      showFormError(form, "Enter a valid HTTP or HTTPS evidence link.", url);
-      url.focus();
+      showFormError(form, choice ? MESSAGES.invalidChoices : "Enter a valid HTTP or HTTPS evidence link.", url);
+      url?.focus();
       return;
     }
-    if (!payload.note) {
+    if (choice && payload.evidencePayload?.answers.length !== contract.interaction.questions.length) {
+      showFormError(form, MESSAGES.invalidChoices);
+      return;
+    }
+    if (!choice && !payload.note) {
       showFormError(form, "Enter a response.", note);
       note.focus();
       return;
@@ -288,10 +325,11 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
       const code = String(error?.code || "").toUpperCase();
       const status = Number(error?.status);
       attempt.rejected = RECONCILE.has(code) && [404, 409].includes(status);
+      const invalid = status === 400 && ["CONTRACT_CHOICE_ANSWERS_INVALID", "INVALID_PLAYER_CONTRACT_SUBMIT_REQUEST"].includes(code);
       attempt.phase = attempt.rejected ? "conflict"
-        : status === 400 && code === "INVALID_PLAYER_CONTRACT_SUBMIT_REQUEST" ? "invalid"
+        : invalid ? (choice ? "invalidChoices" : "invalid")
         : status === 403 ? "denied" : "unconfirmed";
-      paint(attempt, ["invalid", "denied"].includes(attempt.phase) ? STATUS : CHECK);
+      paint(attempt, locked(attempt) ? CHECK : STATUS);
       return;
     }
     if (!lifecycle.current(attempt.ticket)) return;
@@ -342,5 +380,5 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
 }
 
 export function locked(attempt) {
-  return Boolean(attempt && !["invalid", "denied"].includes(attempt.phase));
+  return Boolean(attempt && !["invalid", "invalidChoices", "denied"].includes(attempt.phase));
 }

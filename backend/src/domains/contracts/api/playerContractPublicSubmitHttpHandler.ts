@@ -23,6 +23,7 @@ import {
   resolveActivePlayerSession,
 } from "../../players/index.ts";
 import type { ContractRepository } from "../contracts/contractRepositoryContracts.ts";
+import { activeContractChoiceQuestions, captureContractChoiceAnswers, matchesRecordedChoiceAnswers } from "../contracts/contractChoiceQuestions.ts";
 import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
   toPublicPlayerContractListItemDto,
@@ -139,6 +140,22 @@ export async function handlePlayerContractPublicSubmitRequest(
       return jsonError(409, { code: "contract_progress_not_submittable", message: "Contract progress is not ready for submission.", retryable: false });
     }
 
+    const questions = storyDecision ? null : activeContractChoiceQuestions(contract);
+    const answers = questions ? captureContractChoiceAnswers(questions, submitBody.evidencePayload) : null;
+    if (questions && !answers) {
+      return jsonError(400, { code: "contract_choice_answers_invalid", message: "Choose one available answer for each question.", retryable: false });
+    }
+    if (answers && existingProgress.status === "submitted") {
+      if (!matchesRecordedChoiceAnswers(existingProgress.evidencePayload, answers)) {
+        return jsonError(409, { code: "contract_choice_already_submitted", message: "Your answers are already under review. Wait for feedback before changing them.", retryable: false });
+      }
+      return jsonResponse(200, {
+        ok: true,
+        contract: toPublicPlayerContractListItemDto(contract),
+        progress: toPublicPlayerContractProgressDto(existingProgress, contract.contractKey),
+      });
+    }
+
     // Preserve the manual progress just read if another command commits first.
     // Story decisions retain their existing atomic choice and capture trigger.
     const progress = await repository.upsertPlayerContractProgress({
@@ -146,7 +163,7 @@ export async function handlePlayerContractPublicSubmitRequest(
       contractId: contract.id,
       playerId,
       status: "submitted",
-      evidencePayload: submitBody.evidencePayload,
+      evidencePayload: answers ?? submitBody.evidencePayload,
       resultPayload: existingProgress.resultPayload,
       submittedAt,
       ...(!storyDecision ? { expectedUpdatedAt: existingProgress.updatedAt } : {}),

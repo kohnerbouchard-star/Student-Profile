@@ -243,7 +243,7 @@ export async function handleGameRead(
   if (suffix === "/contracts") {
     const contracts = await loadContracts(context.service, gameId);
     return json(request, 200, {
-      data: { contracts, assignments: contracts },
+      data: { contracts, assignments: contracts, authoring: { choiceQuestions: true } },
     });
   }
 

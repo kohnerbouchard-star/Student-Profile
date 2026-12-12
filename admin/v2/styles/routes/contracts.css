@@ -367,6 +367,70 @@
   grid-column: 1 / -1;
 }
 
+.admin-contract-questions[hidden] {
+  display: none;
+}
+
+.admin-contract-questions,
+.admin-contract-questions__question {
+  min-inline-size: 0;
+}
+
+.admin-contract-questions__list,
+.admin-contract-questions__question {
+  display: grid;
+  gap: var(--admin-space-3);
+}
+
+.admin-contract-questions__question {
+  margin: 0;
+  padding: var(--admin-space-3);
+  border: 1px solid var(--admin-color-line);
+}
+
+.admin-contract-questions__option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--admin-space-2);
+}
+
+.admin-contract-questions__option .admin-button {
+  align-self: end;
+}
+
+.admin-contract-questions__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-2);
+}
+
+.admin-contract-questions > .admin-button {
+  justify-self: start;
+}
+
+.admin-contracts-choice-answers {
+  display: grid;
+  gap: var(--admin-space-3);
+  overflow-wrap: anywhere;
+}
+
+.admin-contracts-choice-answers dl {
+  display: grid;
+  gap: var(--admin-space-3);
+  margin: 0;
+}
+
+.admin-contracts-choice-answers dt {
+  font-weight: 600;
+}
+
+.admin-contracts-choice-answers dd,
+.admin-contracts-choice-answers p {
+  margin: var(--admin-space-1) 0 0;
+  white-space: pre-wrap;
+}
+
 .admin-contract-items,
 .admin-contract-items__picker,
 .admin-contract-items__rows {
@@ -420,6 +484,10 @@
 }
 
 @media (max-width: 540px) {
+  .admin-contract-questions__option {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .admin-contract-items__row {
     grid-template-columns: minmax(0, 1fr) auto;
   }

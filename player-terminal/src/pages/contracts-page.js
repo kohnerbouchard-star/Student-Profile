@@ -3,7 +3,7 @@ import { escapeHtml, formatCurrency, formatNumber } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderStatusPill } from "../components/ui.js";
 import { renderChoiceSet, renderProgressRail, renderReceipt } from "../components/player-interior.js";
-import { isManualWrittenContract, locked, renderContractReviewRefresh, renderManualContractStatus } from "../features/contracts/manual-contract-submission.js";
+import { isManualChoiceContract, isManualWrittenContract, locked, renderContractReviewRefresh, renderManualContractStatus } from "../features/contracts/manual-contract-submission.js";
 import { isAwaitingFirstStoryChoice } from "../features/contracts/contract-read-model.js";
 import { hasRecordedStoryDecision } from "../features/contracts/story-decision-result.js";
 import { findRecordedStoryOption } from "../features/contracts/story-presentation.js";
@@ -134,10 +134,19 @@ function renderStoryDecisionSubmission(contract, revision = false) {
   </form>`;
 }
 
-function renderMultipleChoiceSubmission(contract, revision = false) {
-  const questions = contract.interaction?.questions || [];
-  const chosen = revision ? selectedAnswers(contract) : {};
-  return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit player-terminal-contract-submit--choices" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}"><div class="player-terminal-v2-panel player-terminal-contract-response-intro"><small>DECISION RESPONSE</small><h4>Choose one answer for every question</h4><p>Your selections are submitted to the authoritative contract record.</p></div>${renderChoiceSet(questions, { namePrefix: "contractChoice", selected: chosen })}<label class="player-terminal-contract-optional-note">OPTIONAL REASONING OR CONTEXT<textarea name="note" rows="3">${revision ? escapeHtml(contract.submission?.note || "") : ""}</textarea></label><input type="hidden" name="contractId" value="${escapeHtml(contract.id)}" /><div class="player-terminal-contract-submit-footer"><span>${icon("shield")} Answers are saved only after backend confirmation.</span><button class="player-terminal-primary-button" type="submit">${icon("send")} ${revision ? "Resubmit answers" : "Submit answers"}</button></div></form>`;
+function renderMultipleChoiceSubmission(contract, revision, manual) {
+  const controlled = Boolean(manual && isManualChoiceContract(contract));
+  const draft = controlled && manual.draftFor(contract);
+  const pending = controlled && locked(manual.attemptFor(contract));
+  const selected = draft?.choices ?? (revision ? selectedAnswers(contract) : {});
+  const note = draft?.note ?? (revision ? contract.submission?.note || "" : "");
+  return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit player-terminal-contract-submit--choices" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}" ${controlled ? "data-player-manual-contract-form" : ""}>
+    <div class="player-terminal-v2-panel player-terminal-contract-response-intro"><h4>Choose one answer for each question</h4></div>
+    ${renderChoiceSet(contract.interaction.questions, { selected, disabled: pending, noDraft: controlled })}
+    <label class="player-terminal-contract-optional-note">Add context (optional)<textarea name="note" rows="3" maxlength="4000" ${controlled ? 'data-no-draft="true"' : ""} ${pending ? "readonly" : ""}>${escapeHtml(note)}</textarea></label>
+    <input type="hidden" name="contractId" value="${escapeHtml(contract.id)}" />
+    <div class="player-terminal-contract-submit-footer">${isManualChoiceContract(contract) ? "<span>Your teacher reviews your answers.</span>" : ""}<button class="player-terminal-primary-button" type="submit" ${pending ? "disabled" : ""}>${icon("send")} ${revision ? "Resubmit answers" : "Submit answers"}</button></div>
+  </form>`;
 }
 function renderWrittenSubmission(contract, revision, manual) {
   const controlled = Boolean(manual && isManualWrittenContract(contract));
@@ -157,7 +166,7 @@ function renderWrittenSubmission(contract, revision, manual) {
 function renderEvidenceSubmission(contract, revision = false) { return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}"><label>EVIDENCE LINK<input name="submissionUrl" type="url" required placeholder="https://..." value="${revision ? escapeHtml(contract.submission?.url || "") : ""}" /></label><label>CONTEXT<textarea name="note" rows="4">${revision ? escapeHtml(contract.submission?.note || "") : ""}</textarea></label><input type="hidden" name="contractId" value="${escapeHtml(contract.id)}" /><div class="player-terminal-contract-submit-footer"><span>${icon("document")} Verify the evidence link before submitting.</span><button class="player-terminal-primary-button" type="submit">${icon("upload")} ${revision ? "Resubmit evidence" : "Submit evidence"}</button></div></form>`; }
 function renderSubmissionForm(contract, revision, manual) {
   if (contract.interaction?.type === "story_decision") return renderStoryDecisionSubmission(contract, revision);
-  if (contract.interaction?.type === "multiple_choice" && contract.interaction.questions?.length) return renderMultipleChoiceSubmission(contract, revision);
+  if (contract.interaction?.type === "multiple_choice" && contract.interaction.questions?.length) return renderMultipleChoiceSubmission(contract, revision, manual);
   if (contract.interaction?.type === "evidence") return renderEvidenceSubmission(contract, revision);
   return renderWrittenSubmission(contract, revision, manual);
 }
@@ -168,16 +177,23 @@ function renderSubmittedAnswers(contract) {
     return `<div class="player-terminal-contract-section"><small>COMMITTED STORY DECISION</small>${option ? `<p>${escapeHtml(recordedStoryPresentation.question)}</p>` : ""}<p><strong>${escapeHtml(option?.label || "Original choice wording unavailable")}</strong></p><p>${escapeHtml(storyDecision.rationale)}</p></div>`;
   }
   if (contract.interaction?.type !== "multiple_choice" || !contract.submission?.answers?.length) return "";
-  const answers = selectedAnswers(contract);
-  return `<div class="player-terminal-contract-section"><small>SUBMITTED ANSWERS</small><ol class="player-terminal-contract-answer-summary">${contract.interaction.questions.map((question, index) => { const selected = question.options.find((option) => option.optionKey === answers[question.questionKey]); return `<li><span>${index + 1}</span><div><strong>${escapeHtml(question.prompt)}</strong><p>${escapeHtml(selected?.label || "Answer recorded")}</p></div></li>`; }).join("")}</ol></div>`;
+  const rows = contract.submission.answers.map(({ questionKey, optionKey, prompt, label }, index) => {
+    const question = contract.interaction.questions.find((entry) => entry.questionKey === questionKey);
+    const option = question?.options.find((entry) => entry.optionKey === optionKey);
+    return `<li><span>${index + 1}</span><div><strong>${escapeHtml(prompt || question?.prompt || "Question wording unavailable")}</strong><p>${escapeHtml(label || option?.label || "Answer recorded")}</p></div></li>`;
+  }).join("");
+  return `<div class="player-terminal-contract-section"><small>SUBMITTED ANSWERS</small><ol class="player-terminal-contract-answer-summary">${rows}</ol></div>`;
 }
 function renderReviewedSubmission(contract) {
-  if (!["Approved", "Rejected", "Completed"].includes(contract.status) && !(isManualWrittenContract(contract) && contract.status === "Submitted")) return "";
+  const activeReview = (isManualWrittenContract(contract) && contract.status === "Submitted")
+    || (isManualChoiceContract(contract) && ["Submitted", "Revision Required"].includes(contract.status));
+  if (!["Approved", "Rejected", "Completed"].includes(contract.status) && !activeReview) return "";
   const submission = contract.submission;
   const response = submission
     ? `${renderSubmittedAnswers(contract)}${submission.note ? `<p>${responseLines(submission.note)}</p>` : ""}${submission.url ? `<p><strong>EVIDENCE LINK</strong> ${escapeHtml(submission.url)}</p>` : ""}`
     : "";
-  return `<section class="player-terminal-contract-section player-terminal-contract-recorded-submission" aria-label="Recorded submission"><small>RECORDED SUBMISSION</small><p>This is the latest recorded response, not a history of every revision.</p>${submission?.time ? `<p>${escapeHtml(submission.time)}</p>` : ""}${response || `<p>No submission content is available in this record.</p>`}${contract.reviewFeedback ? `<div><small>REVIEW FEEDBACK</small><p>${responseLines(contract.reviewFeedback)}</p></div>` : ""}</section>`;
+  const reviewFeedback = contract.status === "Revision Required" ? "" : contract.reviewFeedback;
+  return `<section class="player-terminal-contract-section player-terminal-contract-recorded-submission" aria-label="Recorded submission"><small>RECORDED SUBMISSION</small><p>This is the latest recorded response, not a history of every revision.</p>${submission?.time ? `<p>${escapeHtml(submission.time)}</p>` : ""}${response || `<p>No submission content is available in this record.</p>`}${reviewFeedback ? `<div><small>REVIEW FEEDBACK</small><p>${responseLines(reviewFeedback)}</p></div>` : ""}</section>`;
 }
 function rewardSummary(contract) {
   switch (contract.rewardState?.kind) {
@@ -192,7 +208,7 @@ function renderContractAction(contract, manual) {
   if (contract.status === "Available") return `<div class="player-terminal-contract-action-panel"><div><small>READY TO BEGIN</small><strong>Accept this contract?</strong><p>Acceptance adds the mission to your active workload after the backend confirms eligibility and capacity.</p></div><button class="player-terminal-primary-button" type="button" data-player-contract-accept="${escapeHtml(contract.id)}">${icon("contracts")} Accept contract</button></div>`;
   if (contract.status === "Active") return renderSubmissionForm(contract, false, manual);
   if (contract.status === "Revision Required") return renderSubmissionForm(contract, true, manual);
-  if (contract.status === "Submitted") return `<div class="player-terminal-review-banner">${icon("clock")}<div><strong>${hasStoryDecision ? "Decision committed" : "Submission received"}</strong><p>${escapeHtml(hasStoryDecision ? "Your selected answer is now part of your Story history." : contract.interaction?.type === "multiple_choice" ? "Your answers are locked while this contract is under review." : isManualWrittenContract(contract) ? "Your work is awaiting review." : contract.submission?.note || "Your work is awaiting review.")}</p><small>${escapeHtml(contract.submission?.time || "Submission time not recorded")}</small></div>${renderStatusPill("UNDER REVIEW", "purple")}</div>${renderSubmittedAnswers(contract)}`;
+  if (contract.status === "Submitted") return `<div class="player-terminal-review-banner">${icon("clock")}<div><strong>${hasStoryDecision ? "Decision committed" : "Submission received"}</strong><p>${escapeHtml(hasStoryDecision ? "Your selected answer is now part of your Story history." : contract.interaction?.type === "multiple_choice" ? "Your teacher is reviewing your answers." : isManualWrittenContract(contract) ? "Your work is awaiting review." : contract.submission?.note || "Your work is awaiting review.")}</p><small>${escapeHtml(contract.submission?.time || "Submission time not recorded")}</small></div>${renderStatusPill("UNDER REVIEW", "purple")}</div>${isManualChoiceContract(contract) ? "" : renderSubmittedAnswers(contract)}`;
   if (contract.status === "Approved") return renderReceipt({ title: "Submission approved", summary: rewardSummary(contract) });
   if (contract.status === "Rejected") return `<div class="player-terminal-review-banner">${icon("close")}<div><strong>Submission rejected</strong><p>${isManualWrittenContract(contract) ? "Your reviewer declined this submission." : responseLines(contract.reviewFeedback || "Your reviewer declined this submission.")}</p></div>${renderStatusPill("CLOSED", "red")}</div>`;
   if (contract.status === "Expired") return `<div class="player-terminal-review-banner">${icon("clock")}<div><strong>Contract expired</strong><p>This contract can no longer be accepted or submitted.</p></div>${renderStatusPill("EXPIRED", "red")}</div>`;

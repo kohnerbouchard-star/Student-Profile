@@ -28,7 +28,7 @@ function deferred() {
   return { pending, release };
 }
 
-async function mountSubmission(page, baseURL, testInfo, { startAvailable = false } = {}) {
+async function mountSubmission(page, baseURL, testInfo, { startAvailable = false, choiceQuestions } = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const player = { playerIdentifier: "CARD-44", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
@@ -40,6 +40,7 @@ async function mountSubmission(page, baseURL, testInfo, { startAvailable = false
     requirementsPayload: { manualText: "Complete the worksheet.\nAdd the comparison." },
     itemReferences: [{ relationship: "listed_requirement", canonicalItemKey: "workshop-sample", itemName: material, quantity: 3, availability: "active" }],
     itemRequirementCoverage: "available",
+    ...(choiceQuestions ? { metadata: { materials: [{ type: "quiz", questions: choiceQuestions }] } } : {}),
   };
   const contracts = [defaultContract, { ...defaultContract, contractKey: other, title: "Other classroom work", itemReferences: [] }];
   const state = { record: startAvailable ? null : progress("in_progress"), accepts: [], reads: [], writes: [] };
@@ -101,6 +102,10 @@ async function mountSubmission(page, baseURL, testInfo, { startAvailable = false
       state.writes.push({ path, query: url.search, csrf: headers["x-econovaria-csrf-token"],
         player: headers["x-player-id"], game: headers["x-game-session-id"], token: headers["x-player-session-token"], body });
       if (state.holdWrite) await state.holdWrite;
+      if (state.saveAndLose) {
+        state.record = recorded(state.saveAndLose);
+        return route.abort("failed");
+      }
       if (state.reply) return route.fulfill(state.reply);
       state.record = recorded(body.evidencePayload, state.writes.length > 1 ? { submittedAt: secondStamp } : {});
       return respond({ ok: true, progress: state.record });
@@ -220,6 +225,76 @@ test("manual Contract retains an unconfirmed draft and reconciles only its own r
   await expect(submit).toHaveCount(0);
   expectOnlyScopedWrite(state);
   expect(state.reads.every(({ query }) => query === "")).toBe(true);
+});
+
+test("manual Contract confirms exact chosen answers after a lost reply and preserves them for a revision", async ({ page, baseURL }, testInfo) => {
+  const questions = [
+    { questionKey: "field_sample", prompt: "Which classroom sample did you use?",
+      options: [{ optionKey: "pond", label: "Pond sample" }, { optionKey: "market", label: material }] },
+    { questionKey: "next_step", prompt: "What do you do next?",
+      options: [{ optionKey: "measure", label: "Measure a second sample" }, { optionKey: "repeat", label: "Repeat the observation" }] },
+  ];
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo, { choiceQuestions: questions });
+  const sample = detail.getByRole("radio", { name: new RegExp(material) });
+  const repeat = detail.getByRole("radio", { name: /Repeat the observation/ });
+  const submit = detail.getByRole("button", { name: "Submit answers" });
+  const check = detail.getByRole("button", { name: "Check submission status" });
+  const sampleCard = detail.locator(".player-terminal-v2-choice-card").filter({ hasText: material });
+  const sampleLabel = sampleCard.getByText(material, { exact: true });
+  await sampleLabel.scrollIntoViewIfNeeded();
+  expect(await sampleCard.evaluate((card) => card.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await sampleLabel.evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await detail.evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("manual-contract-choice-labels.png"), animations: "disabled", scale: "css" });
+  await sample.check();
+  await activate(submit);
+  await expect(repeat).not.toBeChecked();
+  expect(state.writes).toHaveLength(0);
+  await repeat.check();
+  const answers = [{ questionKey: "field_sample", optionKey: "market" }, { questionKey: "next_step", optionKey: "repeat" }];
+  const savedAnswers = answers.map((answer, index) => ({
+    ...answer, prompt: questions[index].prompt, answer: questions[index].options[1].label,
+  }));
+  state.saveAndLose = { answers: savedAnswers };
+  await activate(submit);
+  await expect(check).toBeFocused();
+  await expect(sample).toBeChecked();
+  await expect(repeat).toBeChecked();
+  await expect(sample).toBeDisabled();
+  await expect(submit).toBeDisabled();
+  expect(state.writes.map(({ body }) => body)).toEqual([{ evidencePayload: { answers } }]);
+
+  state.readError = true;
+  await activate(check);
+  await expect(detail.getByText(/We couldn’t confirm/)).toBeVisible();
+  await expect(check).toBeFocused();
+  state.readError = false;
+  await activate(check);
+  const submission = detail.getByRole("region", { name: "Recorded submission" });
+  await expect(submission).toContainText(material);
+  await expect(submission).toContainText("Repeat the observation");
+  await expect(detail.getByText("Submission received", { exact: true })).toBeVisible();
+  await expect(check).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+
+  state.record = { ...state.record, status: "in_progress", resultPayload: { feedback: "Measure a second sample." } };
+  await activate(detail.getByRole("button", { name: "Refresh review status" }));
+  await expect(detail.getByText("Revision requested", { exact: true })).toBeVisible();
+  await expect(sample).toBeChecked();
+  await expect(repeat).toBeChecked();
+  await expect(submission).toContainText("Repeat the observation");
+  await detail.getByRole("radio", { name: /Measure a second sample/ }).check();
+  await detail.getByRole("textbox", { name: "Add context (optional)" }).fill(note);
+  await expect(submission).toContainText("Repeat the observation");
+  state.saveAndLose = null;
+  await activate(detail.getByRole("button", { name: "Resubmit answers" }));
+  await expect(submission).toContainText("Measure a second sample");
+  await expect(submission).toContainText(note);
+  await expect(submission).not.toContainText("Repeat the observation");
+  expect(state.writes.map(({ body }) => body)).toEqual([
+    { evidencePayload: { answers } },
+    { evidencePayload: { answers: [answers[0], { questionKey: "next_step", optionKey: "measure" }], note } },
+  ]);
 });
 
 test("Contract acceptance and unconfirmed submission have distinct feedback", async ({ page, baseURL }, testInfo) => {

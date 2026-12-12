@@ -91,6 +91,17 @@
   overflow-wrap: anywhere;
 }
 
+.player-terminal-v2-choice-question,
+.player-terminal-v2-choice-card {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-v2-choice-card:has(input:disabled) {
+  cursor: default;
+  transform: none;
+}
+
 .player-terminal-contract-section li > svg {
   flex: none;
 }

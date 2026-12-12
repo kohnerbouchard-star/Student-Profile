@@ -19,6 +19,10 @@ const CONTRACT_ID = "20000000-0000-4000-8000-000000000002";
 const PROGRESS_ID = "30000000-0000-4000-8000-000000000003";
 const PLAYER_ID = "40000000-0000-4000-8000-000000000004";
 const IDEMPOTENCY = "admin.contracts.test.50000000-0000-4000-8000-000000000005.1";
+const CHOICE_QUESTIONS = [{
+  questionKey: "q1", prompt: "어떤 선택이 관측값으로 뒷받침됩니까?",
+  options: [{ optionKey: "o1", label: "Review the readings" }, { optionKey: "o2", label: "측정값을 비교하세요" }],
+}];
 
 function response(payload, status = 200, headers = {}) {
   return new Response(JSON.stringify(payload), {
@@ -358,7 +362,7 @@ test("Contracts controller denies reads and writes without contracts.manage and 
 
 const formGlobalSnapshots = new WeakMap();
 
-function editForm(t, original, changes = {}, mode = "edit", timeZone = "Asia/Seoul") {
+function editForm(t, original, changes = {}, mode = "edit", timeZone = "Asia/Seoul", choiceAuthoring = false) {
   if (!formGlobalSnapshots.has(t)) {
     const saved = Object.fromEntries(["document", "Node", "HTMLElement"].map((key) => [key, globalThis[key]]));
     formGlobalSnapshots.set(t, saved);
@@ -374,21 +378,90 @@ function editForm(t, original, changes = {}, mode = "edit", timeZone = "Asia/Seo
   document.createElementNS = (_namespace, tag) => document.createElement(tag);
   Object.assign(globalThis, { document, Node: Element, HTMLElement: Element });
   const model = normalizeContractsReadModel({ contracts: [original] }).contracts[0];
-  const form = ContractForm({ mode, contract: model, timeZone });
+  const form = ContractForm({ mode, contract: model, timeZone, choiceAuthoring });
   const initialDates = Object.fromEntries(["scheduledAt", "deadlineAt", "expiresAt"].map((key) => [key, form.fields[key].control.getAttribute("value") || ""]));
   // This minimal DOM is not a native input implementation. Seed actual control
   // values explicitly; production validation and payload construction stay real.
   const values = {
     title: model.title, description: model.description, instructions: model.instructions,
     category: model.category, status: model.status, visibility: model.visibility,
-    countryCodes: model.targetCountryCodes.join(", "), completionMode: model.completionMode,
+    countryCodes: model.targetCountryCodes.join(", "), submissionFormat: model.choiceQuestions?.length ? "multiple_choice" : "written",
     requirementsText: model.requirementsText, rewardAmount: String(model.reward.cashAmount ?? ""),
     difficulty: model.metadata.difficulty, reviewNote: model.metadata.reviewNote,
     scheduledAt: "", deadlineAt: "", expiresAt: "", ...changes,
   };
   for (const [key, value] of Object.entries(values)) form.fields[key].setValue(value);
+  if (choiceAuthoring) form.fields.submissionFormat.control.dispatchEvent({ type: "change" });
   return { model, form, initialDates };
 }
+
+test("Staff draft choice authoring preserves saved keys and unknown formats, validating exact configured text", (t) => {
+  const draft = contract({ status: "draft", targetingPayload: { allPlayers: true }, visibility: "public", deadlineAt: null });
+  const make = (row, changes, enabled = true) => editForm(t, row, changes, "edit", "Asia/Seoul", enabled).form;
+  const form = make({ ...draft, choiceQuestions: CHOICE_QUESTIONS });
+  assert.equal(form.fields.submissionFormat.element.hidden, false);
+  assert.equal(form.validate().choiceQuestions, undefined);
+  const option = form.element.querySelectorAll("textarea").filter((input) => input.getAttribute("name") === "contractQuestionOption")[1];
+  option.value = PLAYER_ID;
+  assert.equal(form.validate(), null);
+  assert.match(form.element.textContent, /Remove the private reference/);
+  option.value = " Compare verified observations ";
+  assert.deepEqual(form.validate().choiceQuestions, [{
+    ...CHOICE_QUESTIONS[0], options: [CHOICE_QUESTIONS[0].options[0], { optionKey: "o2", label: "Compare verified observations" }],
+  }]);
+  form.fields.submissionFormat.setValue("written");
+  assert.deepEqual(form.validate().choiceQuestions, []);
+  assert.equal(form.validate().completionMode, "manual_review");
+
+  for (const row of [
+    { ...draft, metadata: { materials: [{ type: "quiz", questions: [{ question: "Earlier assignment" }] }] } },
+    { ...draft, choiceQuestions: [{ ...CHOICE_QUESTIONS[0], questionKey: "bad/key" }] },
+    { ...draft, completionMode: "purchase_check", choiceQuestions: [] },
+  ]) {
+    const retained = make(row, { title: "Retitled without converting its submission" });
+    assert.equal(retained.fields.submissionFormat.element.hidden, true);
+    assert.equal(retained.validate().completionMode, row.completionMode);
+    assert.equal(retained.validate().choiceQuestions, undefined);
+  }
+  const disabled = make({ ...draft, choiceQuestions: [] }, { submissionFormat: "multiple_choice" }, false);
+  assert.equal(disabled.fields.submissionFormat.element.hidden, true);
+  assert.equal(disabled.validate().choiceQuestions, undefined);
+  assert.equal(normalizeContractsReadModel({ data: { contracts: [], authoring: { choiceQuestions: true } } }).choiceAuthoring, true);
+  assert.equal(normalizeContractsReadModel({ data: { contracts: [], authoring: { choiceQuestions: "true" } } }).choiceAuthoring, false);
+});
+
+test("Staff choice mutation needs the exact server acknowledgement, even when clearing questions", async () => {
+  for (const expected of [CHOICE_QUESTIONS, []]) {
+    let echo = expected;
+    const api = createContractsApiClient({ fetchImpl: async () => response({ ok: true, contract: contract({ choiceQuestions: echo }) }) });
+    const args = { gameId: GAME_ID, contractId: CONTRACT_ID, contract: { choiceQuestions: expected }, idempotencyKey: IDEMPOTENCY };
+    await api.updateContract(args);
+    echo = undefined;
+    await assert.rejects(api.updateContract(args), (error) => error.code === "INVALID_RESPONSE");
+    echo = [{ ...CHOICE_QUESTIONS[0], prompt: "Changed in transit" }];
+    await assert.rejects(api.createContract(args), (error) => error.code === "INVALID_RESPONSE");
+  }
+});
+
+test("Staff reviews ordered recorded answer wording from progress before stale auxiliary summaries", () => {
+  const [assignment] = normalizeContractsReadModel([contract({ choiceQuestions: CHOICE_QUESTIONS })]).contracts;
+  const recorded = { questionKey: "q1", optionKey: "o2", prompt: "Earlier exact  질문?", answer: "The wording the player saw" };
+  const updatedAt = "2026-08-07T12:00:00.123456+09:00";
+  const make = (answers) => ({
+    progress: { progress: [{ id: PROGRESS_ID, status: "submitted", updatedAt, evidencePayload: { answers, note: "Recorded context" } }] },
+    submissions: { data: { submissions: [{ id: PROGRESS_ID, evidence: "Other response", updatedAt: "2026-08-07T12:00:00.123455+09:00" }] } },
+  });
+  const [participant] = normalizeContractDetail(make([recorded]), assignment).participants;
+  assert.deepEqual(participant.answers, [{ prompt: recorded.prompt, answer: recorded.answer }]);
+  assert.equal(participant.evidence, "Recorded context");
+  assert.equal(participant.canReview, true);
+  for (const invalid of [[], [{ ...recorded, optionKey: "not-an-option" }], [{ ...recorded, answer: undefined }]]) {
+    const [unavailable] = normalizeContractDetail(make(invalid), assignment).participants;
+    assert.equal(unavailable.answers, null);
+    assert.equal(unavailable.canReview, false);
+    assert.match(unavailable.evidence, /couldn’t be displayed/);
+  }
+});
 
 async function normalizeFormPayload(form, method = "PATCH") {
   const payload = form.validate();

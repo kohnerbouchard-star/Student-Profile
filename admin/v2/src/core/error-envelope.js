@@ -12,6 +12,8 @@ const MESSAGE_BY_CODE = Object.freeze({
   CONTRACT_ITEM_REQUIREMENTS_MANUAL_REVIEW_ONLY: "Remove the listed items before switching away from manual review.",
   CONTRACT_ITEM_REWARD_UNAVAILABLE: "An item reward is no longer available to add or change. Remove it or choose another Store item.",
   CONTRACT_ITEM_REWARDS_INVALID: "Check the reward items and enter a positive whole quantity for each item.",
+  CONTRACT_CHOICE_QUESTIONS_INVALID: "Check the questions and choices, then try again.",
+  CONTRACT_CHOICE_QUESTIONS_LOCKED: "This Contract can no longer change its questions. Reopen the Contract to see its current state.",
   VALIDATION_FAILED: "Some information could not be accepted. Review the highlighted fields.",
   RATE_LIMITED: "Too many requests were sent. Wait a moment and try again.",
   REQUEST_TIMEOUT: "The administrator service took too long to respond. Try again.",

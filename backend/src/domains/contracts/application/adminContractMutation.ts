@@ -20,6 +20,7 @@ import {
   type StaffContractItemRequirement,
 } from "../contracts/adminContractItemRequirements.ts";
 import { readStaffContractItemRewards, type StaffContractItemReward } from "../contracts/adminContractItemRewards.ts";
+import { readContractChoiceQuestions, type ContractChoiceQuestion } from "../contracts/contractChoiceQuestions.ts";
 import type { CreateGameSessionContractInput } from "../contracts/contractRepositoryContracts.ts";
 import {
   type GameSessionContractRow,
@@ -54,6 +55,8 @@ const ITEM_REWARD_ERRORS = {
     "contract_item_reward_unavailable", "A reward item is no longer available for this class. Choose an available item or remove it.", 409,
   ],
 } as const;
+
+const CHOICE_QUESTIONS_INVALID = "List at most ten questions with two to six choices each for Staff review.";
 
 export type AdminContractMutationOperation =
   | "create"
@@ -91,7 +94,8 @@ export async function mutateAdminContract(
   const normalized = normalizeMutation(input, dependencies);
   const mutation = await executeAdminMutationRpc(
     client,
-    hasOwn(normalized.contractPayload, "rewardItems") ? "admin_mutate_contract_reward_items_v1" : "admin_mutate_contract_v1",
+    hasOwn(normalized.contractPayload, "choiceQuestions") ? "admin_mutate_contract_choices_v1"
+      : hasOwn(normalized.contractPayload, "rewardItems") ? "admin_mutate_contract_reward_items_v1" : "admin_mutate_contract_v1",
     {
       p_game_session_id: input.gameSessionId,
       p_staff_user_id: input.staffUserId,
@@ -116,6 +120,12 @@ export async function mutateAdminContract(
         if (hasOwn(ITEM_REWARD_ERRORS, message)) {
           const [code, detail, status] = ITEM_REWARD_ERRORS[message as keyof typeof ITEM_REWARD_ERRORS];
           return new AdminMutationError(code, detail, status);
+        }
+        if (message === "ADMIN_CONTRACT_CHOICE_QUESTIONS_INVALID") {
+          return new AdminMutationError("contract_choice_questions_invalid", CHOICE_QUESTIONS_INVALID, 400);
+        }
+        if (message === "ADMIN_CONTRACT_CHOICE_QUESTIONS_LOCKED") {
+          return new AdminMutationError("contract_choice_questions_locked", "Questions can’t change after a Contract opens or a Player accepts it.", 409);
         }
       },
     },
@@ -147,6 +157,7 @@ export function normalizeAdminContractCreateInput(
 ): CreateGameSessionContractInput & {
   readonly itemRequirements?: readonly StaffContractItemRequirement[];
   readonly rewardItems?: readonly StaffContractItemReward[];
+  readonly choiceQuestions?: readonly ContractChoiceQuestion[];
 } {
   if (hasOwn(body, "createdByStaffId")) {
     throw new AdminMutationError(
@@ -186,11 +197,19 @@ export function normalizeAdminContractCreateInput(
     metadata: body.metadata as CreateGameSessionContractInput["metadata"],
   });
   validateAdminContractTargeting(parsed.visibility, parsed.targetingPayload);
+  const choices = hasOwn(body, "choiceQuestions") ? readContractChoiceQuestions(body.choiceQuestions) : undefined;
+  if (choices === null || (choices?.length && parsed.completionMode !== "manual_review")) {
+    throw new AdminMutationError("contract_choice_questions_invalid", CHOICE_QUESTIONS_INVALID, 400);
+  }
   const rewardItems = hasOwn(body, "rewardItems") ? readStaffContractItemRewards(body.rewardItems) : undefined;
   if (rewardItems === null || (rewardItems && hasOwn(parsed.rewardPayload, "items"))) {
     throw new AdminMutationError(...ITEM_REWARD_ERRORS.ADMIN_CONTRACT_ITEM_REWARDS_INVALID);
   }
-  const withRewards = rewardItems ? { ...parsed, rewardItems } : parsed;
+  const withRewards = {
+    ...parsed,
+    ...(rewardItems ? { rewardItems } : {}),
+    ...(choices ? { choiceQuestions: choices } : {}),
+  };
   if (!hasOwn(body, "itemRequirements")) return withRewards;
   const itemRequirements = readStaffContractItemRequirements(body.itemRequirements);
   if (!itemRequirements) throw contractItemRequirementsError("ADMIN_CONTRACT_ITEM_REQUIREMENTS_INVALID");

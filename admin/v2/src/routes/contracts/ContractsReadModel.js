@@ -1,6 +1,7 @@
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../../core/contract-time-zone.js";
 import { readContractItemRequirements, readContractRewardItems } from "../../core/contract-item-requirements.js";
+import { readContractChoiceQuestions, readRecordedContractAnswers } from "../../core/contract-choice-questions.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
@@ -131,6 +132,9 @@ function normalizeContract(row, index) {
   const sourceType = safeIdentifier(row.sourceType || row.source_type, SOURCE_TYPES, "teacher");
   const visibility = safeIdentifier(row.visibility, VISIBILITIES, "public");
   const completionMode = safeIdentifier(row.completionMode || row.completion_mode, COMPLETION_MODES, "manual_review");
+  const choiceQuestions = readContractChoiceQuestions(row.choiceQuestions);
+  const hasSavedChoiceMaterial = Array.isArray(row.metadata?.materials) &&
+    row.metadata.materials.some((material) => typeof material?.type === "string" && material.type.trim().toLowerCase() === "quiz");
   const progressCount = safeCount(row.progressCount);
   const submittedCount = safeCount(row.submittedCount ?? row.submissionCount);
   const completedCount = safeCount(row.completedCount);
@@ -157,6 +161,8 @@ function normalizeContract(row, index) {
     sourceType,
     visibility,
     completionMode,
+    choiceQuestions,
+    savedChoiceFormat: hasSavedChoiceMaterial && !choiceQuestions?.length,
     sourceLabel: sourceType === "teacher" ? "Teacher-created" : sourceType === "system" ? "System/template" : "Story event",
     targeting: targetingSummary(rawTargeting),
     targetCountryCodes: Object.freeze(countryCodesEditable ? [...countryCodes] : []),
@@ -201,6 +207,7 @@ export function normalizeContractsReadModel(result) {
   return deepFreeze({
     contracts,
     timeZone: normalizeContractTimeZone(result?.data?.timeZone),
+    choiceAuthoring: result?.data?.authoring?.choiceQuestions === true,
     statuses,
     categories,
     summary: {
@@ -278,7 +285,7 @@ function normalizeRecordedStoryChoice(presentation, optionKey, status) {
   };
 }
 
-function normalizeProgress(progress, submission, index, sourceType, completionMode) {
+function normalizeProgress(progress, submission, index, sourceType, contract) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
   const submissionRow = isRecord(submission) ? submission : {};
@@ -299,18 +306,24 @@ function normalizeProgress(progress, submission, index, sourceType, completionMo
     ? normalizeRecordedStoryChoice(progress.recordedStoryPresentation, optionKey, progress.recordedStoryPresentationStatus)
     : null;
   const storyReasoning = hasStoryChoice && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
-  const writtenEvidence = sourceType !== "story_event" && completionMode === "manual_review"
+  const typedChoices = sourceType === "teacher" && contract.completionMode === "manual_review" && contract.choiceQuestions?.length;
+  const answerData = progress.evidencePayload?.answers;
+  const answers = typedChoices ? readRecordedContractAnswers(answerData, contract.choiceQuestions) : null;
+  const choiceContext = typeof progress.evidencePayload?.note === "string" ? safeText(progress.evidencePayload.note, 4_000) : "";
+  const olderAnswerKeys = !typedChoices && Array.isArray(answerData) && answerData.some((answer) => answer?.questionKey && answer?.optionKey);
+  const writtenEvidence = sourceType !== "story_event" && contract.completionMode === "manual_review"
     ? recordedWrittenEvidence(progress.evidencePayload)
     : null;
-  const recordedEvidence = storyReasoning
+  const recordedEvidence = typedChoices ? "" : storyReasoning
     || (writtenEvidence ?? (
       safeText(versionedSubmission.evidence || versionedSubmission.summary, 5_000)
       || normalizeEvidence(progress.evidencePayload)
     ));
   const missingVersionedEvidence = Boolean(updatedAt) && versionedSubmission !== submissionRow
     && !recordedEvidence && isRecord(progress.evidencePayload) && Object.keys(progress.evidencePayload).length > 0;
-  const evidenceUnavailable = writtenEvidence === "" || missingVersionedEvidence;
-  const evidence = recordedEvidence || (evidenceUnavailable
+  const evidenceUnavailable = typedChoices ? !answers && (status === "submitted" || Boolean(progress.submittedAt))
+    : writtenEvidence === "" || missingVersionedEvidence;
+  const evidence = answers ? choiceContext : recordedEvidence || (olderAnswerKeys ? "Answers were recorded. Their wording is unavailable here." : evidenceUnavailable
     ? "Submitted evidence couldn’t be displayed. Close and reopen details to read it."
     : "No submitted evidence");
   const feedback = safeText(
@@ -328,6 +341,7 @@ function normalizeProgress(progress, submission, index, sourceType, completionMo
     country,
     status,
     evidence,
+    answers,
     storyChoice,
     storyReasoning,
     feedback,
@@ -356,7 +370,7 @@ export function normalizeContractDetail(result, contract) {
   });
   const participants = progressRows.slice(0, 2_000).map((row, index) => {
     const key = safeResourceId(row?.progressId || row?.id);
-    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, sourceType, contract.completionMode);
+    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, sourceType, contract);
   }).filter(Boolean);
   return deepFreeze({
     contract,

@@ -8,6 +8,7 @@ import {
   toAdminDateTimeLocalValue,
 } from "../../core/date-time.js";
 import { ContractItemRequirements } from "./ContractItemRequirements.js";
+import { ContractChoiceQuestions, savedCompletionSetting } from "./ContractChoiceQuestions.js";
 
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
 const REWARD_ITEM_ERROR_CODES = new Set(["CONTRACT_ITEM_REWARD_UNAVAILABLE", "CONTRACT_ITEM_REWARDS_INVALID"]);
@@ -40,6 +41,7 @@ export function ContractForm({
   mode = "create",
   contract = null,
   timeZone = null,
+  choiceAuthoring = false,
   readItemOptions,
   onCancel = () => {},
   onSubmit = async () => ({ ok: false }),
@@ -60,6 +62,15 @@ export function ContractForm({
   const advancedTargeting = editing && contract?.targetingEditable === false;
   const initialStatus = editing && ["draft", "scheduled"].includes(contract?.status) ? contract.status : "draft";
   const initialVisibility = contract?.visibility || "public";
+  const completionMode = editing ? contract?.completionMode || "manual_review" : "manual_review";
+  const savedSetting = savedCompletionSetting(completionMode);
+  const storedQuestions = editing ? contract?.choiceQuestions || [] : [];
+  const savedChoiceFormat = editing && contract?.savedChoiceFormat;
+  const unknownFormat = editing && choiceAuthoring && !Array.isArray(contract?.choiceQuestions);
+  const choiceEditable = choiceAuthoring && !savedSetting && !savedChoiceFormat && !unknownFormat;
+  const savedFormatNotice = savedSetting
+    ? `Saved completion setting (${savedSetting}). This editor keeps the setting when you make other changes.`
+    : "This draft has a saved submission format. This editor keeps it when you make other changes.";
   const fields = {
     title: field({ name: "title", label: "Title", required: true, placeholder: "e.g. Market Evidence Review", value: contract?.title || "" }),
     description: field({ name: "description", label: "Objective", type: "textarea", rows: 4, required: true, hint: "What the player is expected to accomplish.", value: contract?.description || "" }),
@@ -103,18 +114,17 @@ export function ContractForm({
       placeholder: "NORTHREACH, YRETHIA",
       hint: "For Targeted visibility. Separate country codes with commas.",
     }),
-    completionMode: field({
-      name: "completionMode",
-      label: "Completion mode",
+    submissionFormat: field({
+      name: "submissionFormat",
+      label: "Submission format",
       type: "select",
-      value: contract?.completionMode || "manual_review",
+      value: storedQuestions.length || savedChoiceFormat ? "multiple_choice" : "written",
+      hint: storedQuestions.length
+        ? "Switching to Written response removes the saved questions when you save."
+        : "Staff review submissions in either format.",
       options: [
-        { value: "manual_review", label: "Manual review" },
-        { value: "auto_check", label: "Automatic check" },
-        { value: "attendance_scan", label: "Attendance scan" },
-        { value: "purchase_check", label: "Purchase check" },
-        { value: "stock_trade_check", label: "Stock trade check" },
-        { value: "story_flag_check", label: "Story flag check" },
+        { value: "written", label: "Written response" },
+        { value: "multiple_choice", label: "Multiple choice" },
       ],
     }),
     deadlineAt: field({ name: "deadlineAt", label: "Due time", type: "datetime-local", value: localDate(contract?.deadlineAt) }),
@@ -136,10 +146,14 @@ export function ContractForm({
     reviewNote: field({ name: "reviewNote", label: "Reviewer note", type: "textarea", rows: 3, hint: "Staff-facing guidance stored with the contract.", value: contract?.metadata?.reviewNote || "" }),
   };
 
+  fields.submissionFormat.element.hidden = !choiceEditable;
+  const savedFormat = createElement("p", { text: savedFormatNotice });
+  savedFormat.hidden = choiceEditable || !(savedSetting || savedChoiceFormat || unknownFormat || storedQuestions.length);
+  const choiceQuestions = ContractChoiceQuestions(storedQuestions);
   const itemRequirements = ContractItemRequirements({
-    initial: editing ? contract?.itemRequirements ?? null : [],
+    initial: editing && !savedSetting ? contract?.itemRequirements ?? null : [],
     readOptions: readItemOptions,
-    focusCompletionMode: () => fields.completionMode.control.focus(),
+    focusCompletionMode: () => fields.requirementsText.focus(),
   });
   const rewardItems = ContractItemRequirements({
     purpose: "reward", initial: editing ? contract?.rewardItems ?? null : [], readOptions: readItemOptions,
@@ -157,6 +171,7 @@ export function ContractForm({
     Object.values(fields).forEach((entry) => entry.setError(""));
     itemRequirements.clearErrors();
     rewardItems.clearErrors();
+    choiceQuestions.clearErrors();
     validation.setErrors([]);
     validation.element.hidden = true;
   }
@@ -202,9 +217,7 @@ export function ContractForm({
     if (!Number.isFinite(rewardAmount) || rewardAmount < 0) addError("rewardAmount", "Cash reward", "Cash reward must be zero or greater.");
     const itemRequirementPatch = itemRequirements.validate(errors);
     const rewardItemPatch = rewardItems.validate(errors);
-    if (itemRequirementPatch === null) {
-      addError("completionMode", "Completion mode", "Remove the listed items before using a different completion mode.");
-    }
+    const choicePatch = choiceQuestions.validate({ editable: choiceEditable, multipleChoice: fields.submissionFormat.getValue() === "multiple_choice", errors });
 
     if (errors.length) {
       validation.setErrors(errors, { focus: true });
@@ -222,7 +235,7 @@ export function ContractForm({
       category: fields.category.getValue().trim() || "general",
       status,
       visibility,
-      completionMode: fields.completionMode.getValue(),
+      completionMode,
       ...(!advancedTargeting ? {
         targetingPayload: visibility === "public"
           ? { allPlayers: true }
@@ -231,6 +244,7 @@ export function ContractForm({
       requirementsPayload: requirementsText ? { manualText: requirementsText } : {},
       ...(itemRequirementPatch === undefined ? {} : { itemRequirements: itemRequirementPatch }),
       ...(rewardItemPatch === undefined ? {} : { rewardItems: rewardItemPatch }),
+      ...(choicePatch === undefined ? {} : { choiceQuestions: choicePatch }),
       rewardPayload: {
         cash: rewardAmount > 0 ? { amount: Math.round(rewardAmount * 100) / 100 } : null,
       },
@@ -268,7 +282,8 @@ export function ContractForm({
     fields.countryCodes.element.hidden = !targeted;
     fields.countryCodes.control.required = targeted && !advancedTargeting;
     if (!targeted) fields.countryCodes.setValue("");
-    itemRequirements.setCompletionMode(fields.completionMode.getValue());
+    itemRequirements.setCompletionMode(completionMode);
+    choiceQuestions.setVisible(choiceEditable && fields.submissionFormat.getValue() === "multiple_choice");
   }
   if (advancedTargeting) {
     fields.visibility.setReadOnly(true, "This contract includes player, roster, or story targeting that is not safely exposed by this editor. Duplicate the contract to define a new target set.");
@@ -276,12 +291,12 @@ export function ContractForm({
   }
   fields.status.control.addEventListener("change", syncConditionalFields);
   fields.visibility.control.addEventListener("change", syncConditionalFields);
-  fields.completionMode.control.addEventListener("change", syncConditionalFields);
+  fields.submissionFormat.control.addEventListener("change", syncConditionalFields);
 
   const groups = [
     ["Core", fields.title, fields.description, fields.instructions, fields.category],
-    ["Lifecycle", fields.status, fields.scheduledAt, fields.visibility, fields.countryCodes, fields.completionMode, fields.deadlineAt, fields.expiresAt],
-    ["Requirements & cash reward", fields.requirementsText, fields.rewardAmount],
+    ["Lifecycle", fields.status, fields.scheduledAt, fields.visibility, fields.countryCodes, fields.deadlineAt, fields.expiresAt],
+    ["Requirements & cash reward", fields.requirementsText, fields.submissionFormat, fields.rewardAmount, { element: savedFormat }],
     ["Metadata", fields.difficulty, fields.reviewNote],
   ].map(([legend, ...entries]) => createElement("fieldset", {
     className: "admin-contract-form__group",
@@ -290,7 +305,7 @@ export function ContractForm({
       createElement("div", { className: "admin-contract-form__grid", children: entries.map((entry) => entry.element) }),
     ],
   }));
-  groups.splice(3, 0, itemRequirements.element, rewardItems.element);
+  groups.splice(3, 0, choiceQuestions.element, itemRequirements.element, rewardItems.element);
 
   const element = createElement("form", {
     className: "admin-contract-form",

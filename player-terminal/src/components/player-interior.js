@@ -53,19 +53,19 @@ export function renderActionCard({ title, detail = "", meta = "", iconName = "ch
   return `<button class="player-terminal-v2-action-card is-${cleanTone(tone)}" type="button"${attr}${disabled ? " disabled aria-disabled=\"true\"" : ""}><span class="player-terminal-v2-action-icon">${icon(iconName)}</span><span class="player-terminal-v2-action-copy">${badge ? `<small>${escapeHtml(badge)}</small>` : ""}<strong>${escapeHtml(title || "")}</strong>${detail ? `<p>${escapeHtml(detail)}</p>` : ""}${meta ? `<em>${escapeHtml(meta)}</em>` : ""}</span><span class="player-terminal-v2-action-chevron" aria-hidden="true">${icon("chevronRight")}</span></button>`;
 }
 
-export function renderChoiceQuestion(question, { namePrefix = "contractChoice", selected = {} } = {}) {
-  const questionId = safeText(question?.id || question?.questionId || question?.key);
+export function renderChoiceQuestion(question, { namePrefix = "contractChoice", selected = {}, disabled = false, noDraft = false } = {}) {
+  const questionId = safeText(question?.questionKey || question?.id || question?.questionId || question?.key);
   const prompt = safeText(question?.prompt || question?.question || question?.title, "Choose an answer");
   const detail = safeText(question?.detail || question?.description);
   const options = safeList(question?.options || question?.choices);
   const name = `${namePrefix}-${questionId || "question"}`;
   return `<fieldset class="player-terminal-v2-choice-question" data-player-choice-question="${escapeHtml(questionId)}"><legend>${escapeHtml(prompt)}</legend>${detail ? `<p>${escapeHtml(detail)}</p>` : ""}<div class="player-terminal-v2-choice-grid">${options.map((option, index) => {
     const optionObject = option && typeof option === "object" && !Array.isArray(option) ? option : { label: option };
-    const optionId = safeText(optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
+    const optionId = safeText(optionObject.optionKey || optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
     const label = safeText(optionObject.label || optionObject.text || optionObject.title || optionId);
     const explanation = safeText(optionObject.detail || optionObject.description);
     const checked = String(selected?.[questionId] || "") === optionId;
-    return `<label class="player-terminal-v2-choice-card"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(optionId)}" data-player-contract-question-id="${escapeHtml(questionId)}" ${checked ? "checked" : ""} required /><span class="player-terminal-v2-choice-key">${escapeHtml(String.fromCharCode(65 + index))}</span><span class="player-terminal-v2-choice-copy"><strong>${escapeHtml(label)}</strong>${explanation ? `<small>${escapeHtml(explanation)}</small>` : ""}</span><span class="player-terminal-v2-choice-check" aria-hidden="true">${icon("check")}</span></label>`;
+    return `<label class="player-terminal-v2-choice-card"><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(optionId)}" data-player-contract-question-id="${escapeHtml(questionId)}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""} ${noDraft ? 'data-no-draft="true"' : ""} required /><span class="player-terminal-v2-choice-key">${escapeHtml(String.fromCharCode(65 + index))}</span><span class="player-terminal-v2-choice-copy"><strong>${escapeHtml(label)}</strong>${explanation ? `<small>${escapeHtml(explanation)}</small>` : ""}</span><span class="player-terminal-v2-choice-check" aria-hidden="true">${icon("check")}</span></label>`;
   }).join("")}</div></fieldset>`;
 }
 

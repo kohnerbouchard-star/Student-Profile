@@ -14,7 +14,8 @@ import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { formatContractDateTime } from "../../core/contract-time-zone.js";
 import { ContractForm } from "./ContractForm.js";
-import { ContractSubmissionDetail, recordedStoryChoice } from "./ContractSubmissionDetail.js";
+import { savedCompletionSetting } from "./ContractChoiceQuestions.js";
+import { ContractSubmissionDetail, recordedContractAnswers, recordedStoryChoice } from "./ContractSubmissionDetail.js";
 import { ContractsSkeleton } from "./ContractsSkeleton.js";
 import { createPublishedContractItems, isPublishedManualAssignment } from "./PublishedContractItems.js";
 
@@ -23,6 +24,12 @@ function titleCase(value, fallback = "Not available") {
   return text ? text.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) : fallback;
 }
 function displayCount(value) { return Number.isFinite(Number(value)) ? Number(value).toLocaleString("en-US") : "0"; }
+function completionLabel(contract) {
+  const savedSetting = savedCompletionSetting(contract.completionMode);
+  if (savedSetting) return `Saved setting (${savedSetting})`;
+  if (contract.choiceQuestions?.length || contract.savedChoiceFormat) return "Multiple choice · Staff review";
+  return titleCase(contract.completionMode);
+}
 function metric(label, value, detail) {
   return createElement("article", { className: "admin-contracts-route__metric", children: [
     createElement("span", { text: label }), createElement("output", { text: displayCount(value) }), createElement("small", { text: detail }),
@@ -66,7 +73,7 @@ function detailSummary(contract, displayDate, listedItems) {
       definition("Instructions", contract.instructions || "No instructions", { pre: true }),
       definition(listedItems ? "Written requirements" : "Requirements", contract.requirementsText || "No additional requirements", { pre: true }),
       definition("Category", titleCase(contract.category)),
-      definition("Completion", titleCase(contract.completionMode)),
+      definition("Completion", completionLabel(contract)),
       definition("Participants", contract.targeting),
       definition("Reward", contract.reward.label),
       definition("Due", displayDate(contract.deadlineAt)),
@@ -132,7 +139,7 @@ function catalog({ model, filters, onFiltersChange, onOpenDetail, onEdit, onPubl
     caption: "Contracts Management directory",
     rowKey: (contract) => contract.rowKey,
     columns: [
-      { key: "title", label: "Contract", rowHeader: true, render: (_value, contract) => createElement("div", { className: "admin-contracts-route__contract-copy", children: [createElement("strong", { text: contract.title }), contract.description ? createElement("small", { text: contract.description }) : null, createElement("span", { text: `${contract.sourceLabel} · ${titleCase(contract.completionMode)}` })] }) },
+      { key: "title", label: "Contract", rowHeader: true, render: (_value, contract) => createElement("div", { className: "admin-contracts-route__contract-copy", children: [createElement("strong", { text: contract.title }), contract.description ? createElement("small", { text: contract.description }) : null, createElement("span", { text: `${contract.sourceLabel} · ${completionLabel(contract)}` })] }) },
       { key: "category", label: "Category", render: (value) => titleCase(value) },
       { key: "status", label: "Status", render: (value) => statusBadge(value) },
       { key: "deadlineAt", label: "Due / term", sortValue: (value) => Date.parse(value || "") || 0, render: (value, contract) => createElement("div", { className: "admin-contracts-route__dates", children: [createElement("span", { text: displayDate(value) }), contract.expiresAt ? createElement("small", { text: `Expires ${displayDate(contract.expiresAt)}` }) : null] }) },
@@ -203,7 +210,7 @@ export function ContractsRoute({
     destroyLayer(formDialog);
     let dialog;
     const form = ContractForm({
-      mode, contract, timeZone, readItemOptions: onReadItemOptions,
+      mode, contract, timeZone, readItemOptions: onReadItemOptions, choiceAuthoring: state.data?.choiceAuthoring,
       onCancel: () => dialog.close("cancelled"),
       async onSubmit(payload) {
         dialog.setBusy(true);
@@ -276,7 +283,10 @@ export function ContractsRoute({
     const actionLabel = revisingReasoning ? "Request revised explanation"
       : action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision";
     const participantStatus = `${progress.playerName} · ${titleCase(progress.status)}`;
-    const evidenceHeading = createElement("h3", { text: progress.storyReasoning ? "Submitted reasoning" : "Submitted evidence", attrs: { tabindex: "-1" } });
+    const evidenceHeading = createElement("h3", {
+      text: progress.answers ? "Submitted answers" : progress.storyReasoning ? "Submitted reasoning" : "Submitted evidence",
+      attrs: { tabindex: "-1" },
+    });
     const feedback = AdminField({ name: "feedback", label: action === "approve" ? "Feedback (optional)" : "Feedback", type: "textarea", rows: 4, required: action !== "approve",
       hint: revisingReasoning ? "Tell the player what to clarify in their explanation."
         : action === "request_revision" ? "Tell the participant what needs to change."
@@ -325,7 +335,8 @@ export function ContractsRoute({
         : participantStatus,
       content: createElement("div", { className: "admin-contracts-review", children: [
         createElement("div", { className: "admin-contracts-review__evidence", children: [
-          evidenceHeading, createElement("p", { text: progress.evidence }), recordedStoryChoice(progress.storyChoice),
+          evidenceHeading, recordedContractAnswers(progress.answers, progress.evidence) || createElement("p", { text: progress.evidence }),
+          recordedStoryChoice(progress.storyChoice),
         ] }),
         listedItems ? createElement("section", {
           className: "admin-contracts-review__requirements",
@@ -344,7 +355,7 @@ export function ContractsRoute({
         queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } });
       },
     });
-    if (revisingReasoning || listedItems) {
+    if (revisingReasoning || listedItems || progress.answers) {
       feedback.control.addEventListener("focus", () => {
         const field = feedback.control.getBoundingClientRect();
         const body = dialog.body.getBoundingClientRect();

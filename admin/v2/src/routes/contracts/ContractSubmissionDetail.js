@@ -21,6 +21,18 @@ export function recordedStoryChoice(choice) {
   ] });
 }
 
+export function recordedContractAnswers(answers, context) {
+  if (!answers) return null;
+  return createElement("div", { className: "admin-contracts-choice-answers", children: [
+    createElement("dl", { children: answers.map(({ prompt, answer }) => createElement("div", { children: [
+      createElement("dt", { text: prompt }), createElement("dd", { text: answer }),
+    ] })) }),
+    context ? createElement("div", { children: [
+      createElement("strong", { text: "Player’s note" }), createElement("p", { text: context }),
+    ] }) : null,
+  ] });
+}
+
 /** Presentation only: the route retains formatting, action styling and orchestration. */
 export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, contractButton, statusBadge, titleCase, displayDate }) {
   if (detail.isEmpty) {
@@ -52,7 +64,7 @@ export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, con
         className: "admin-contracts-detail__evidence", children: [
           recordedStoryChoice(progress.storyChoice),
           progress.storyReasoning ? createElement("strong", { text: "Submitted reasoning" }) : null,
-          createElement("span", { text: value }),
+          recordedContractAnswers(progress.answers, value) || createElement("span", { text: value }),
           progress.storyChoice ? createElement("small", { text: "Story outcome is unavailable here." }) : null,
           progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null,
         ],

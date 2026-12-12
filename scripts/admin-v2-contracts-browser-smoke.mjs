@@ -81,6 +81,10 @@ const STORY_PRESENTATION = {
 const RECORDED_CHOICE = STORY_PRESENTATION.options[0].label;
 const UNSELECTED_CHOICE = STORY_PRESENTATION.options[1].label;
 const CURRENT_AUTHOR_LABEL = "New wording replaces the earlier choice";
+const CHOICE_PROMPT = "공급이 줄었을 때 어떤 증거를 먼저 검토하겠습니까? Which source should your group check before explaining the classroom supply change?";
+const CHOICE_ONE = "Review the warehouse logs from the previous lesson";
+const CHOICE_TWO = "교실별 수량 기록을 비교해 관측 차이를 확인합니다 — Compare each classroom’s recorded inventory.";
+const CHOICE_CONTEXT = "한 곳만 비교하면 표본이 작아집니다. Comparing the classroom records gives a larger sample.";
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 
@@ -117,6 +121,11 @@ function contractRecord(overrides = {}) {
 
 function contractsFor(mode) {
   if (mode === "empty") return [];
+  if (mode === "choice-draft" || mode === "choice-disabled" || mode === "saved-auto-mode") {
+    return [contractRecord({ status: "draft", deadlineAt: null, expiresAt: null, choiceQuestions: [],
+      ...(mode === "saved-auto-mode" ? { completionMode: "purchase_check" } : {}),
+    })];
+  }
   if (mode === "published-item-review") return [contractRecord({
     sourceType: undefined, publishedAt: "2026-08-04T03:00:00.000Z",
     itemRequirements: PUBLISHED_ITEM_REQUIREMENTS, requirementsPayload: { manualText: PUBLISHED_WRITTEN_REQUIREMENTS },
@@ -247,6 +256,7 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
   const progress = progressResponse();
   const submissions = submissionsResponse();
   const storyReview = mode === "story-review";
+  let choiceDraft = mode === "choice-draft" ? contractsFor(mode)[0] : null;
   let labelReads = 0;
   let rereadAfterConflict = false;
   if (mode === "published-item-review") {
@@ -337,9 +347,10 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
 
     if (request.method() === "GET" && pathname.endsWith("/contracts")) {
-      const contracts = contractsFor(mode);
+      const contracts = choiceDraft ? [choiceDraft] : contractsFor(mode);
       if (storyReview && progress.progress[0].status === "in_progress") contracts[0].submittedCount = 0;
-      return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ data: { contracts, assignments: contracts } }) });
+      const authoring = choiceDraft || mode === "saved-auto-mode" ? { choiceQuestions: true } : undefined;
+      return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify({ data: { contracts, assignments: contracts, authoring } }) });
     }
     if (request.method() === "GET" && pathname.endsWith("/contracts/item-options")) {
       const query = url.searchParams.get("q");
@@ -395,6 +406,26 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
     if (mode === "reward-draft" && request.method() === "PATCH" && body.title === "Refresh needed for reward") {
       return route.fulfill({ status: 409, json: { code: "contract_item_reward_unavailable", message: RAW_DIAGNOSTIC } });
+    }
+    if (choiceDraft && (pathname.endsWith("/contracts") || pathname.endsWith(`/${CONTRACT_ID}`) || pathname.endsWith("/publish"))) {
+      if (body.title === "Locked choice draft") {
+        return route.fulfill({ status: 409, json: { code: "contract_choice_questions_locked", message: RAW_DIAGNOSTIC } });
+      }
+      if (pathname.endsWith("/publish")) {
+        choiceDraft.status = "active";
+        const [question] = choiceDraft.choiceQuestions;
+        progress.contract = choiceDraft;
+        progress.progress[0].evidencePayload = {
+          answers: [{ questionKey: question.questionKey, optionKey: question.options[1].optionKey, prompt: question.prompt, answer: question.options[1].label }],
+          note: CHOICE_CONTEXT,
+        };
+        progress.progress[0].updatedAt = REVIEWED_VERSION;
+        submissions.data.submissions[0].evidence = "Older summary should not appear in this review.";
+        submissions.data.submissions[0].updatedAt = "2026-08-07T15:30:00.123455+09:00";
+      } else {
+        choiceDraft = { ...choiceDraft, ...body, rewardPayload: { ...choiceDraft.rewardPayload, ...body.rewardPayload } };
+      }
+      return route.fulfill({ status: request.method() === "POST" && pathname.endsWith("/contracts") ? 201 : 200, json: { ok: true, contract: choiceDraft } });
     }
     if (storyReview && request.method() === "POST" && pathname.endsWith(`/${PROGRESS_ID}/review`)) {
       assert.deepEqual(body, { action: "request_revision", resultPayload: { feedback: STORY_FEEDBACK } });
@@ -797,6 +828,136 @@ async function verifyRewardPickerClassSwitch(browser, fixture) {
   }
 }
 
+async function verifyChoiceAuthoring(browser, fixture, viewport) {
+  const before = requestEvidence.length;
+  const { page, close } = await createRuntime(browser, fixture, { mode: "choice-draft", viewport });
+  const title = "Classroom supply choices";
+  const dialog = page.getByRole("dialog");
+  const form = dialog.locator(".admin-contract-form");
+  const format = form.getByLabel("Submission format", { exact: true });
+  const choices = form.getByRole("group", { name: "Multiple-choice questions" });
+  const question = choices.getByRole("group", { name: "Question 1", exact: true });
+  const prompt = question.getByLabel("Question 1 text", { exact: true });
+  const option = (number) => question.getByLabel(`Option ${number}`, { exact: true });
+  const writes = () => requestEvidence.slice(before).filter(({ method }) => method !== "GET");
+  const save = (name) => dialog.getByRole("button", { name, exact: true }).press("Enter");
+  const finish = async (name) => {
+    await save(name);
+    await form.waitFor({ state: "detached" });
+    await waitForState(page, "ready");
+  };
+  const edit = () => page.locator('[data-contracts-action="edit"]').first().press("Enter");
+  try {
+    await waitForState(page, "ready");
+    await page.getByRole("button", { name: "Create Contract", exact: true }).first().press("Enter");
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Objective").fill("Find evidence for the local supply change.");
+    await form.getByLabel("Instructions").fill("Use the classroom ledger while choosing an answer.");
+    await form.getByLabel("Evidence / submission requirements").fill("Choose one answer per question.");
+    await form.getByLabel("Cash reward", { exact: true }).fill("5.25");
+    assert.deepEqual(await format.locator("option").allTextContents(), ["Written response", "Multiple choice"]);
+    await format.selectOption("multiple_choice");
+    await prompt.fill(CHOICE_PROMPT);
+    await option(1).fill(CHOICE_ONE);
+    await save("Create Contract");
+    await question.getByText("Enter 1–160 characters.", { exact: true }).waitFor();
+    assert.equal(writes().length, 0);
+    await option(2).fill(CHOICE_TWO);
+    await question.getByRole("button", { name: "Add option", exact: true }).press("Enter");
+    await assertVisibleReviewFocus(option(3));
+    await question.getByRole("button", { name: "Remove option 3", exact: true }).press("Enter");
+    await assertVisibleReviewFocus(option(2));
+    await capture(page, "choice-options", viewport);
+    await choices.getByRole("button", { name: "Add question", exact: true }).press("Enter");
+    await assertVisibleReviewFocus(choices.getByLabel("Question 2 text", { exact: true }));
+    await choices.getByRole("button", { name: "Remove question 2", exact: true }).press("Enter");
+    await assertVisibleReviewFocus(prompt);
+    await noOverflow(page, "multiple-choice editor");
+    await capture(page, "choice-editor", viewport);
+    await finish("Create Contract");
+    const created = writes()[0].body;
+    assert.equal(created.completionMode, "manual_review");
+    assert.deepEqual(created.rewardPayload, { cash: { amount: 5.25 } });
+    assert.deepEqual(created.choiceQuestions, [{
+      questionKey: "q1", prompt: CHOICE_PROMPT, options: [{ optionKey: "o1", label: CHOICE_ONE }, { optionKey: "o2", label: CHOICE_TWO }],
+    }]);
+
+    await edit();
+    assert.equal(await prompt.inputValue(), CHOICE_PROMPT);
+    assert.equal(await option(2).inputValue(), CHOICE_TWO);
+    await form.getByLabel("Title").fill("Locked choice draft");
+    await option(2).fill("Updated option awaiting save");
+    await save("Save changes");
+    await dialog.getByRole("alert").filter({ hasText: /can no longer change its questions/ }).waitFor();
+    assert.equal(await option(2).inputValue(), "Updated option awaiting save");
+    await option(2).fill(CHOICE_TWO);
+    await form.getByLabel("Title").fill(`${title} review`);
+    await finish("Save changes");
+    assert.equal(Object.hasOwn(writes()[2].body, "choiceQuestions"), false);
+
+    await edit();
+    await format.selectOption("written");
+    assert.equal(await choices.isVisible(), false);
+    await finish("Save changes");
+    assert.deepEqual(writes()[3].body.choiceQuestions, []);
+    await edit();
+    await format.selectOption("multiple_choice");
+    await prompt.fill(CHOICE_PROMPT);
+    await option(1).fill(CHOICE_ONE);
+    await option(2).fill(CHOICE_TWO);
+    await finish("Save changes");
+    assert.deepEqual(writes()[4].body.choiceQuestions, created.choiceQuestions);
+
+    await page.locator('[data-contracts-action="publish"]').first().press("Enter");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Publish contract", exact: true }).press("Enter");
+    await page.locator('[data-contracts-action="edit"]').first().waitFor({ state: "detached" });
+    await waitForState(page, "ready");
+    await page.locator(".admin-toast").first().waitFor({ state: "hidden" });
+    await page.locator('[data-contracts-action="details"]').first().press("Enter");
+    const approve = page.getByRole("button", { name: "Approve", exact: true });
+    await approve.press("Enter");
+    const answerHeading = dialog.getByRole("heading", { name: "Submitted answers", exact: true });
+    await assertVisibleReviewFocus(answerHeading);
+    await dialog.getByText(CHOICE_PROMPT, { exact: true }).waitFor();
+    await dialog.getByText(CHOICE_TWO, { exact: true }).waitFor();
+    assert.equal(await dialog.getByText(CHOICE_ONE, { exact: true }).count(), 0);
+    await dialog.getByText(CHOICE_CONTEXT, { exact: true }).waitFor();
+    assert.equal(await dialog.getByText(/Older summary/).count(), 0);
+    await capture(page, "choice-review", viewport);
+    await page.keyboard.press("Tab");
+    await assertVisibleReviewFocus(dialog.getByRole("textbox", { name: /^Feedback/ }));
+    await page.keyboard.press("Escape");
+    assert.equal(await approve.evaluate((node) => node === document.activeElement), true);
+    await noOverflow(page, "multiple-choice submission");
+    await noUuidLeak(page, "multiple-choice submission");
+    assert.equal(writes().length, 6);
+    assert.ok(writes().every(({ gameId, csrf, authorization }) =>
+      gameId === ADMIN_V2_FIXTURE_GAME_ID && csrf === ADMIN_V2_FIXTURE_CSRF && !authorization));
+    return { viewport, create: true, invalidFieldAndServerFailure: true, draftEditAndRemoval: true, reviewedSnapshot: true, keyboardFocus: true };
+  } finally { await close(); }
+}
+
+async function verifyChoiceCapabilities(browser, fixture) {
+  for (const mode of ["choice-disabled", "saved-auto-mode"]) {
+    const before = requestEvidence.length;
+    const { page, close } = await createRuntime(browser, fixture, { mode, viewport: { width: 320, height: 568 } });
+    try {
+      await waitForState(page, "ready");
+      await page.locator('[data-contracts-action="edit"]').first().press("Enter");
+      const editor = page.locator(".admin-contract-form");
+      assert.equal(await editor.getByLabel("Submission format").isVisible(), false);
+      if (mode === "saved-auto-mode") await editor.getByText(/Saved completion setting \(Purchase check\)/).waitFor();
+      await editor.getByLabel("Title").fill("Retitled through the existing editor");
+      await page.getByRole("dialog").getByRole("button", { name: "Save changes", exact: true }).press("Enter");
+      await editor.waitFor({ state: "detached" });
+      const [write] = requestEvidence.slice(before).filter(({ method }) => method === "PATCH");
+      assert.equal(write.body.completionMode, mode === "saved-auto-mode" ? "purchase_check" : "manual_review");
+      assert.equal(Object.hasOwn(write.body, "choiceQuestions"), false);
+    } finally { await close(); }
+  }
+  return { missingCapability: true, savedSettingRetained: true };
+}
+
 const staticRoot = path.resolve(REPOSITORY_ROOT, process.env.ADMIN_V2_CONTRACTS_STATIC_ROOT || ".");
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: staticRoot });
 let browser;
@@ -1040,11 +1201,8 @@ try {
 
         await open();
         await original.waitFor();
-        await form.getByLabel("Completion mode").selectOption("auto_check");
-        await save();
-        await form.getByText("Remove the listed items before using a different completion mode.").first().waitFor();
         await form.getByRole("button", { name: "Remove Calibration kit", exact: true }).click();
-        assert.equal(await form.getByLabel("Completion mode").evaluate((node) => document.activeElement === node), true);
+        assert.equal(await form.getByLabel("Item name", { exact: true }).evaluate((node) => document.activeElement === node), true);
         await finish();
         const writes = requestEvidence.slice(before).filter(({ method }) => method === "PATCH");
         assert.equal(writes.length, 4);
@@ -1054,7 +1212,7 @@ try {
           { itemKey: SAVED_ITEM.itemKey, quantity: 4 }, { itemKey: SEARCH_ITEM.itemKey, quantity: 3 },
         ]);
         assert.deepEqual(writes[3].body.itemRequirements, []);
-        assert.equal(writes[3].body.completionMode, "auto_check");
+        assert.equal(writes[3].body.completionMode, "manual_review");
         assert.ok(writes.every(({ body }) => body.requirementsPayload.manualText === "Submit a written response with evidence."));
         return { viewport, draftRead: true, validDeclaration: true, explicitClear: true, failedReadRecovery: true, keyboardFocus: true };
       } finally { await runtime.close(); }
@@ -1555,6 +1713,10 @@ try {
     await runCheck(`typed-item-reward-${viewport.width}x${viewport.height}`, () => verifyRewardItemAuthoring(browser, fixture, viewport));
   }
   await runCheck("typed-item-reward-class-switch", () => verifyRewardPickerClassSwitch(browser, fixture));
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`choice-authoring-${viewport.width}x${viewport.height}`, () => verifyChoiceAuthoring(browser, fixture, viewport));
+  }
+  await runCheck("choice-authoring-supported-capability", () => verifyChoiceCapabilities(browser, fixture));
 } finally {
   await browser?.close();
   await fixture.close();

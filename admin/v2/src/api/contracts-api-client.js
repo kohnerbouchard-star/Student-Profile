@@ -1,6 +1,7 @@
 import { normalizeAdminError } from "../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../core/contract-time-zone.js";
 import { matchesContractRewardItems, readContractItemOptions } from "../core/contract-item-requirements.js";
+import { matchesContractChoiceQuestions } from "../core/contract-choice-questions.js";
 
 const ADMIN_API_BASE_PATH = "/api/admin";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -217,9 +218,10 @@ function validateSubmissions(payload, response) {
   return payload;
 }
 
-function validateContractMutation(payload, response, rewardItems) {
+function validateContractMutation(payload, response, { rewardItems, choiceQuestions } = {}) {
   const contract = payload?.contract || payload?.data?.contract;
-  if (!isRecord(contract) || (rewardItems !== undefined && !matchesContractRewardItems(rewardItems, contract.rewardItems))) {
+  if (!isRecord(contract) || (rewardItems !== undefined && !matchesContractRewardItems(rewardItems, contract.rewardItems)) ||
+    (choiceQuestions !== undefined && !matchesContractChoiceQuestions(choiceQuestions, contract.choiceQuestions))) {
     throw invalidResponse(response);
   }
   return payload;
@@ -389,7 +391,7 @@ export function createContractsApiClient({
       body: contract,
       idempotencyKey,
       signal,
-      validate: (payload, response) => validateContractMutation(payload, response, contract?.rewardItems),
+      validate: (payload, response) => validateContractMutation(payload, response, contract),
     });
   }
 
@@ -400,7 +402,7 @@ export function createContractsApiClient({
       body: contract,
       idempotencyKey,
       signal,
-      validate: (payload, response) => validateContractMutation(payload, response, contract?.rewardItems),
+      validate: (payload, response) => validateContractMutation(payload, response, contract),
     });
   }
 

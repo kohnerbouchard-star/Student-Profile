@@ -1,3 +1,4 @@
+import { activeContractChoiceQuestions } from "./contractChoiceQuestions.ts";
 import { usesPlayerCountryCashReward } from "./contractHttpContracts.ts";
 import {
   type PublicStoryPresentation,
@@ -125,7 +126,7 @@ export function toPublicPlayerContractListItemDto(
     publishedAt: contract.publishedAt,
     deadlineAt: contract.deadlineAt,
     expiresAt: contract.expiresAt,
-    metadata: publicMetadata(contract.metadata),
+    metadata: publicMetadata(contract),
     ...(presentation ? { storyPresentation: presentation } : {}),
     createdAt: contract.createdAt,
     updatedAt: contract.updatedAt,
@@ -180,12 +181,14 @@ function publicTargetingPayload(
   return output;
 }
 
-function publicMetadata(metadata: Record<string, unknown>): Record<string, unknown> {
-  const issuer = publicString(metadata.issuer);
-  const summary = publicString(metadata.summary);
+function publicMetadata(contract: GameSessionContractRecord): Record<string, unknown> {
+  const issuer = publicString(contract.metadata.issuer);
+  const summary = publicString(contract.metadata.summary);
+  const questions = activeContractChoiceQuestions(contract);
   return {
     ...(issuer ? { issuer } : {}),
     ...(summary ? { summary } : {}),
+    ...(questions ? { materials: [{ type: "quiz", questions }] } : {}),
   };
 }
 
