@@ -30,6 +30,10 @@ export interface PlayerStoryCutsceneContentDto {
 }
 
 export type PlayerStoryDeliveryCategory = "story";
+export type PlayerStoryDeliveryEligibility =
+  | "available"
+  | "expired"
+  | "prerequisite_pending";
 
 export interface PlayerStoryDeliveryRecord {
   readonly internalDeliveryUuid: string;
@@ -48,6 +52,7 @@ export interface PlayerStoryDeliveryRecord {
   readonly seenAt: string | null;
   readonly dismissedAt: string | null;
   readonly acknowledgedAt: string | null;
+  readonly respondBy?: string | null;
   readonly requiresAcknowledgement: boolean;
   readonly content: PlayerStoryCutsceneContentDto;
 }
@@ -60,6 +65,8 @@ export interface PlayerStoryDeliveryStateRecord {
   readonly dismissedAt: string | null;
   readonly acknowledgedAt: string | null;
   readonly requiresAcknowledgement: boolean;
+  readonly respondBy?: string | null;
+  readonly eligibility?: PlayerStoryDeliveryEligibility;
 }
 
 export interface PlayerStoryDeliveryRepository {
@@ -98,6 +105,7 @@ export interface PlayerStoryDeliveryItemDto {
   readonly seenAt: string | null;
   readonly acknowledgedAt: string | null;
   readonly requiresAcknowledgement: boolean;
+  readonly respondBy?: string | null;
   readonly content: PlayerStoryCutsceneContentDto;
 }
 
@@ -121,6 +129,8 @@ export interface PlayerStoryDeliveryStatusResponseBody {
     readonly dismissedAt: string | null;
     readonly acknowledgedAt: string | null;
     readonly requiresAcknowledgement: boolean;
+    readonly respondBy?: string | null;
+    readonly eligibility?: PlayerStoryDeliveryEligibility;
   };
 }
 
@@ -136,6 +146,8 @@ export class PlayerStoryDeliveryError extends Error {
       | "invalid_player_story_delivery_request"
       | "player_story_delivery_not_found"
       | "player_story_delivery_acknowledgement_required"
+      | "player_story_delivery_expired"
+      | "player_story_delivery_prerequisite_pending"
       | "player_story_delivery_conflict"
       | "player_story_delivery_service_unavailable",
     message: string,

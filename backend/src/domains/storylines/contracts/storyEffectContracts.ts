@@ -5,6 +5,7 @@ import {
   readEnum,
   readJsonObjectWithDefault,
   readJsonValue,
+  readOptionalArray,
   readOptionalEnum,
   readOptionalIsoDateTimeText,
   readOptionalPositiveInteger,
@@ -14,6 +15,7 @@ import {
   readRecord,
   readRequiredText,
 } from "./storylineContractPrimitives.ts";
+import { invalidStorylineContract } from "./storylineContractErrors.ts";
 
 export const STORY_EFFECT_TYPES = [
   "cash_credit",
@@ -171,7 +173,13 @@ export interface StoryRevealPayload {
   readonly headline: string;
   readonly summary: string;
   readonly requiresAcknowledgement: boolean;
+  readonly responsePolicy?: StoryBriefingResponsePolicy;
   readonly payload: JsonObject;
+}
+
+export interface StoryBriefingResponsePolicy {
+  readonly expiresAfterSeconds: number | null;
+  readonly afterAcknowledging: readonly string[];
 }
 
 export interface StoryPolicyPayload {
@@ -309,18 +317,23 @@ export function parseStoryRevealPayload(
     return null;
   }
 
+  const displayMode = readOptionalEnum(
+    record.displayMode,
+    "reveal.displayMode",
+    STORY_NOTIFICATION_DISPLAY_MODES,
+    "modal_on_next_login",
+  );
+  const responsePolicy = parseBriefingResponsePolicy(record.responsePolicy);
+  if (responsePolicy && displayMode === "notification_only") {
+    throw invalidStorylineContract("reveal.responsePolicy requires a briefing that accepts a response.");
+  }
   return {
     notificationType: readEnum(
       record.notificationType,
       "reveal.notificationType",
       ["story_cutscene"] as const,
     ),
-    displayMode: readOptionalEnum(
-      record.displayMode,
-      "reveal.displayMode",
-      STORY_NOTIFICATION_DISPLAY_MODES,
-      "modal_on_next_login",
-    ),
+    displayMode,
     videoAssetKey: readRequiredText(record.videoAssetKey, "reveal.videoAssetKey"),
     posterAssetKey: readOptionalText(record.posterAssetKey, "reveal.posterAssetKey"),
     headline: readRequiredText(record.headline, "reveal.headline"),
@@ -330,8 +343,34 @@ export function parseStoryRevealPayload(
       "reveal.requiresAcknowledgement",
       false,
     ),
+    ...(responsePolicy ? { responsePolicy } : {}),
     payload: readJsonObjectWithDefault(record.payload, "reveal.payload"),
   };
+}
+
+function parseBriefingResponsePolicy(value: unknown): StoryBriefingResponsePolicy | null {
+  const policy = readOptionalRecord(value, "reveal.responsePolicy");
+  if (!policy) return null;
+  if (Object.keys(policy).some((key) => key !== "expiresAfterSeconds" && key !== "afterAcknowledging")) {
+    throw invalidStorylineContract("reveal.responsePolicy contains an unsupported field.");
+  }
+  const expiresAfterSeconds = readOptionalPositiveInteger(
+    policy.expiresAfterSeconds,
+    "reveal.responsePolicy.expiresAfterSeconds",
+  );
+  const afterAcknowledging = readOptionalArray(
+    policy.afterAcknowledging,
+    "reveal.responsePolicy.afterAcknowledging",
+  ).map((key) => readRequiredText(key, "reveal.responsePolicy.afterAcknowledging"));
+  if (
+    (!expiresAfterSeconds && afterAcknowledging.length === 0) ||
+    afterAcknowledging.length > 8 ||
+    new Set(afterAcknowledging).size !== afterAcknowledging.length ||
+    afterAcknowledging.some((key) => key.length > 256)
+  ) {
+    throw invalidStorylineContract("Reveal response policy requires a deadline or up to eight distinct prior Story event keys.");
+  }
+  return { expiresAfterSeconds, afterAcknowledging };
 }
 
 export function parseStoryPolicyPayload(value: unknown): StoryPolicyPayload {

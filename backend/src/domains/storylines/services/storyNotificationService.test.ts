@@ -9,6 +9,7 @@ import type {
   StoryNotificationRepository,
 } from "../contracts/storyNotificationContracts.ts";
 import { createStoryCutsceneNotificationForPlayers } from "./storyNotificationService.ts";
+import { parseStoryRevealPayload } from "../contracts/storyEffectContracts.ts";
 
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
@@ -66,6 +67,39 @@ Deno.test("story notification service creates cutscene notification and per-play
     "player-1",
     "player-2",
   ]);
+});
+
+Deno.test("a Story publisher binds the authored deadline to its recorded effective time", async () => {
+  const repository = new FakeStoryNotificationRepository();
+  const reveal = parseStoryRevealPayload({
+    notificationType: "story_cutscene",
+    displayMode: "modal_immediate",
+    videoAssetKey: "carrier-brief",
+    headline: "Read the exchange update",
+    responsePolicy: {
+      expiresAfterSeconds: 90,
+      afterAcknowledging: ["opening-briefing"],
+    },
+    payload: { storyResponsePolicy: { version: 2 } },
+  });
+  if (!reveal) throw new Error("Missing authored briefing.");
+  await createStoryCutsceneNotificationForPlayers({
+    gameSessionId: "game-1",
+    storylineEventId: "event-1",
+    targetPlayerIds: ["player-1"],
+    priority: "normal",
+    now: "2026-06-25T12:00:00.000Z",
+    reveal,
+    repository,
+  });
+  assertEquals(
+    repository.createdNotifications[0]?.payload.storyResponsePolicy,
+    {
+      version: 1,
+      expiresAt: "2026-06-25T12:01:30.000Z",
+      afterAcknowledging: ["opening-briefing"],
+    },
+  );
 });
 
 class FakeStoryNotificationRepository implements StoryNotificationRepository {

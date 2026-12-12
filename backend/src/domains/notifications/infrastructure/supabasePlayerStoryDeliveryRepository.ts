@@ -23,7 +23,9 @@ import {
   readFailed,
   requireUuid,
   terminalConflict,
+  throwStoryResponseWriteError,
   toDeliveryRecord,
+  toExactStoryBriefingState,
   toStateRecord,
   valuesForAction,
 } from "./playerStoryDeliveryProjection.ts";
@@ -69,12 +71,27 @@ export class SupabasePlayerStoryDeliveryRepository
     readonly playerUuid: string;
     readonly publicDeliveryId: string;
   }): Promise<PlayerStoryDeliveryStateRecord> {
-    const record = await this.readDelivery(
-      input.gameId,
-      input.playerUuid,
-      input.publicDeliveryId,
-    );
-    return toStateRecord(record);
+    const result = await this.client.rpc("read_story_briefing_state_v1", {
+      p_game_session_id: input.gameId,
+      p_player_id: input.playerUuid,
+      p_delivery_ref: input.publicDeliveryId,
+    });
+    assertReadResponse(result);
+    const rows = result.data ?? [];
+    if (!Array.isArray(rows) || rows.length > 1) throw readFailed();
+    if (rows.length === 0) {
+      throw new PlayerStoryDeliveryError(
+        "player_story_delivery_not_found",
+        "Story delivery was not found.",
+        404,
+        false,
+      );
+    }
+    const row = readStoryQueueRow(rows[0]);
+    assertDeliveryScope(row, input.gameId, input.playerUuid);
+    const record = toExactStoryBriefingState(row);
+    if (record.publicDeliveryId !== input.publicDeliveryId) throw readFailed();
+    return record;
   }
 
   async updateDeliveryState(input: {
@@ -132,7 +149,7 @@ export class SupabasePlayerStoryDeliveryRepository
       .select(DELIVERY_SELECT)
       .maybeSingle();
     if (updateResponse.error) {
-      throw mapPersistenceError(updateResponse.error, true);
+      throwStoryResponseWriteError(updateResponse.error);
     }
 
     if (updateResponse.data) {

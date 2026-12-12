@@ -123,6 +123,7 @@ export async function handlePlayerStoryDeliveryRequest(
           seenAt: item.seenAt,
           acknowledgedAt: item.acknowledgedAt,
           requiresAcknowledgement: item.requiresAcknowledgement,
+          respondBy: item.respondBy ?? null,
           content: item.content,
         })),
         emptyState: items.length === 0
@@ -154,6 +155,8 @@ export async function handlePlayerStoryDeliveryRequest(
         dismissedAt: delivery.dismissedAt,
         acknowledgedAt: delivery.acknowledgedAt,
         requiresAcknowledgement: delivery.requiresAcknowledgement,
+        respondBy: delivery.respondBy ?? null,
+        ...(delivery.eligibility ? { eligibility: delivery.eligibility } : {}),
       },
     };
     if (!action) return privateJsonResponse(200, status);

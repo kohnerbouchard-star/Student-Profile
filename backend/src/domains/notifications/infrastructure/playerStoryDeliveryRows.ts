@@ -45,6 +45,14 @@ export interface PlayerStoryDeliveryClient {
       readonly p_limit: number;
     },
   ): PromiseLike<QueryResponse<readonly Record<string, unknown>[]>>;
+  rpc(
+    fn: "read_story_briefing_state_v1",
+    args: {
+      readonly p_game_session_id: string;
+      readonly p_player_id: string;
+      readonly p_delivery_ref: string;
+    },
+  ): PromiseLike<QueryResponse<readonly Record<string, unknown>[]>>;
 }
 
 export const DELIVERY_SELECT = [

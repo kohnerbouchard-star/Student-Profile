@@ -37,11 +37,25 @@ export async function createStoryCutsceneNotificationForPlayers(
 function toCutsceneNotificationPayload(
   input: CreateStoryCutsceneNotificationForPlayersInput,
 ): JsonObject {
+  const payload = { ...input.reveal.payload };
+  delete payload.storyResponsePolicy;
+  const policy = input.reveal.responsePolicy;
   return {
-    ...input.reveal.payload,
+    ...payload,
     storylineEventId: input.storylineEventId,
     videoAssetKey: input.reveal.videoAssetKey,
     posterAssetKey: input.reveal.posterAssetKey,
     requiresAcknowledgement: input.reveal.requiresAcknowledgement,
+    ...(policy
+      ? {
+        storyResponsePolicy: {
+          version: 1,
+          expiresAt: policy.expiresAfterSeconds === null ? null : new Date(
+            Date.parse(input.now) + policy.expiresAfterSeconds * 1000,
+          ).toISOString(),
+          afterAcknowledging: [...policy.afterAcknowledging],
+        },
+      }
+      : {}),
   };
 }

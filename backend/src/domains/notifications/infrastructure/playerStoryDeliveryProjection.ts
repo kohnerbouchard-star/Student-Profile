@@ -36,12 +36,71 @@ export function toDeliveryRecord(
     seenAt: optionalIsoDateTime(delivery.seen_at),
     dismissedAt: optionalIsoDateTime(delivery.dismissed_at),
     acknowledgedAt: optionalIsoDateTime(delivery.acknowledged_at),
+    respondBy: optionalIsoDateTime(notification.respond_by),
     requiresAcknowledgement: readBoolean(
       asRecord(notification.payload).requiresAcknowledgement,
       false,
     ),
     content,
   };
+}
+
+export function toExactStoryBriefingState(
+  row: Record<string, unknown>,
+): PlayerStoryDeliveryStateRecord {
+  const eligibility = row.eligibility;
+  if (
+    eligibility !== "available" && eligibility !== "expired" &&
+    eligibility !== "prerequisite_pending"
+  ) {
+    throw readFailed();
+  }
+  return {
+    publicDeliveryId: requirePublicId(
+      row.public_delivery_id,
+      /^ndl_[0-9a-f]{32}$/u,
+    ),
+    publicNotificationId: requirePublicId(
+      row.public_notification_id,
+      /^ntf_[0-9a-f]{32}$/u,
+    ),
+    deliveredAt: requireIsoDateTime(row.delivered_at),
+    seenAt: optionalIsoDateTime(row.seen_at),
+    dismissedAt: optionalIsoDateTime(row.dismissed_at),
+    acknowledgedAt: optionalIsoDateTime(row.acknowledged_at),
+    requiresAcknowledgement: readBoolean(row.requires_acknowledgement, false),
+    respondBy: optionalIsoDateTime(row.respond_by),
+    eligibility,
+  };
+}
+
+export function throwStoryResponseWriteError(error: QueryError): never {
+  if (error.code === "P0001") {
+    switch (error.message) {
+      case "PLAYER_STORY_DELIVERY_EXPIRED":
+        throw new PlayerStoryDeliveryError(
+          "player_story_delivery_expired",
+          "The response deadline for this briefing has passed.",
+          409,
+          false,
+        );
+      case "PLAYER_STORY_DELIVERY_PREREQUISITE_PENDING":
+        throw new PlayerStoryDeliveryError(
+          "player_story_delivery_prerequisite_pending",
+          "An earlier briefing still needs your acknowledgement.",
+          409,
+          false,
+        );
+      case "PLAYER_STORY_DELIVERY_ACKNOWLEDGEMENT_REQUIRED":
+        throw new PlayerStoryDeliveryError(
+          "player_story_delivery_acknowledgement_required",
+          "This story delivery must be acknowledged.",
+          409,
+          false,
+        );
+    }
+  }
+  throw mapPersistenceError(error, true);
 }
 
 export function mergeDeliveryState(
@@ -86,7 +145,6 @@ export function isPending(record: PlayerStoryDeliveryRecord): boolean {
   return !record.dismissedAt && !record.acknowledgedAt;
 }
 
-
 export function terminalConflict(): PlayerStoryDeliveryError {
   return new PlayerStoryDeliveryError(
     "player_story_delivery_conflict",
@@ -104,8 +162,9 @@ export function fieldForAction(
   return "acknowledgedAt";
 }
 
-export function fieldToColumn(field: "seenAt" | "dismissedAt" | "acknowledgedAt"):
-  "seen_at" | "dismissed_at" | "acknowledged_at" {
+export function fieldToColumn(
+  field: "seenAt" | "dismissedAt" | "acknowledgedAt",
+): "seen_at" | "dismissed_at" | "acknowledged_at" {
   if (field === "seenAt") return "seen_at";
   if (field === "dismissedAt") return "dismissed_at";
   return "acknowledged_at";
