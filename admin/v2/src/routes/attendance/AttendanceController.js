@@ -1,4 +1,3 @@
-import { ADMIN_DEFAULT_TIME_ZONE, toAdminDateTimeLocalValue } from "../../core/date-time.js";
 import {
   ADMIN_DATA_STATES,
   beginAdminDataLoad,
@@ -12,31 +11,18 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { AttendanceRoute } from "./AttendanceRoute.js";
+import { createAttendanceScanController } from "./AttendanceScanController.js";
 
 import {
   UUID_PATTERN,
   normalizeAttendancePayload,
-  safeScanOutcome,
 } from "./AttendanceReadModel.js";
 export { normalizeAttendanceReadModel } from "./AttendanceReadModel.js";
 
 const CORRECTION_STATUSES = new Set(["present", "late", "absent", "excused"]);
-const SUCCESS_RESET_MS = 1_200;
-const ERROR_RESET_MS = 2_000;
-const SCANNER_REARM_MS = 250;
 
 function safeError(error) {
   return isAdminErrorEnvelope(error) ? error : normalizeAdminError(error, { fieldErrors: error?.fieldErrors });
-}
-
-function scannerState(overrides = {}) {
-  return Object.freeze({
-    status: "ready",
-    accepting: true,
-    message: "Scanner ready.",
-    detail: "",
-    ...overrides,
-  });
 }
 
 /** Owns Attendance reads, scanner timing, supported corrections/actions, idempotency, and cancellation. */
@@ -45,6 +31,7 @@ export function createAttendanceController({
   selectedGameId,
   hasPermission = () => false,
   isScanActorCurrent = () => true,
+  scanJournal,
   onChange = () => {},
   notify = () => {},
   cryptoObject = globalThis.crypto,
@@ -63,9 +50,6 @@ export function createAttendanceController({
   }
 
   let state = createAdminDataState();
-  let scanner = scannerState();
-  let pendingScan = null;
-  let scannerVersion = 0;
   let requestVersion = 0;
   let mutationSequence = 0;
   let destroyed = false;
@@ -79,10 +63,15 @@ export function createAttendanceController({
     if (!destroyed) onChange(state);
   }
 
-  function setScanner(next) {
-    scanner = scannerState(next);
-    currentView?.setScanner(scanner);
-  }
+  const scan = createAttendanceScanController({
+    api, gameId: selectedGameId, journal: scanJournal,
+    canScan: () => !destroyed && hasPermission("attendance.manage") && isScanActorCurrent(),
+    canStartScan: () => Boolean(state.data && !state.data.lock.locked),
+    nextLegacyKey: () => nextIdempotencyKey("scan"),
+    publish: (scanner) => currentView?.setScanner(scanner),
+    schedule,
+    refreshRoster: () => void load(),
+  });
 
   function schedule(callback, delay) {
     if (typeof setTimeoutImpl !== "function") return null;
@@ -96,6 +85,7 @@ export function createAttendanceController({
 
   async function load() {
     if (destroyed || !hasPermission("attendance.manage")) return state;
+    void scan.prepare();
     api.cancelAttendanceRequest?.();
     requestVersion += 1;
     const version = requestVersion;
@@ -115,6 +105,7 @@ export function createAttendanceController({
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
     }
     publish();
+    scan.onRosterUpdated();
     return state;
   }
 
@@ -161,92 +152,6 @@ export function createAttendanceController({
     } finally {
       activeMutations.delete(fingerprint);
     }
-  }
-
-  function settleScanner(next, version, resetDelay) {
-    setScanner(next);
-    schedule(() => {
-      if (version === scannerVersion) setScanner({ ...scanner, accepting: true });
-    }, SCANNER_REARM_MS);
-    schedule(() => {
-      if (version === scannerVersion) setScanner();
-    }, resetDelay);
-  }
-
-  function canScan() {
-    return !destroyed && hasPermission("attendance.manage") && isScanActorCurrent();
-  }
-
-  async function sendScan(intent, { recoverOnly = false } = {}) {
-    const version = ++scannerVersion;
-    setScanner({
-      status: "submitting", accepting: false,
-      message: recoverOnly ? "Checking the original scan…" : "Checking attendance…",
-    });
-    try {
-      const result = await api.scanAttendance(recoverOnly ? { ...intent, recoverOnly } : intent);
-      if (!canScan()) return { ok: false, ignored: true };
-      const outcome = safeScanOutcome(result, intent);
-      pendingScan = null;
-      settleScanner({
-        status: "success",
-        accepting: false,
-        message: outcome.created ? `${outcome.name} checked in.` : `${outcome.name} was already recorded.`,
-        detail: [outcome.status, outcome.recordedAt ? `Recorded ${outcome.recordedAt}` : "",
-          outcome.rewardText ? `Reward ${outcome.rewardText}` : ""].filter(Boolean).join(" · "),
-      }, version, SUCCESS_RESET_MS);
-      schedule(() => void load(), 0);
-      return { ok: true, result: outcome };
-    } catch (error) {
-      if (!canScan()) return { ok: false, ignored: true };
-      const envelope = safeError(error);
-      if (!recoverOnly && error?.scanRejection) {
-        pendingScan = null;
-        settleScanner({
-          status: "rejected", accepting: false, message: error.scanRejection, detail: "Scan not recorded.",
-        }, version, ERROR_RESET_MS);
-        return { ok: false, error: envelope };
-      }
-      setScanner({
-        status: "unconfirmed", accepting: false, message: "Scan outcome unconfirmed.",
-        detail: error?.receiptUnconfirmed
-          ? "No receipt has been confirmed for the original scan yet."
-          : error?.scanRejection || "The original scan may already have been recorded.",
-        originalDay: intent.expectedAttendanceDate, originalZone: intent.deviceTimezone,
-      });
-      return { ok: false, error: envelope, unconfirmed: true };
-    }
-  }
-
-  function submitScan(scanValue) {
-    const value = String(scanValue || "").trim();
-    if (!value || pendingScan || !scanner.accepting || state.data?.lock.locked || !canScan()) {
-      return Promise.resolve({ ok: false, ignored: true });
-    }
-    try {
-      const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ADMIN_DEFAULT_TIME_ZONE;
-      pendingScan = Object.freeze({
-        gameId: selectedGameId,
-        scanValue: value,
-        deviceTimezone,
-        expectedAttendanceDate: toAdminDateTimeLocalValue(new Date(), { timeZone: deviceTimezone }).slice(0, 10),
-        idempotencyKey: nextIdempotencyKey("scan"),
-      });
-    } catch (error) {
-      const envelope = safeError(error);
-      settleScanner({
-        status: "rejected", accepting: false, message: envelope.userMessage, detail: "Scan not recorded.",
-      }, ++scannerVersion, ERROR_RESET_MS);
-      return Promise.resolve({ ok: false, error: envelope });
-    }
-    return sendScan(pendingScan);
-  }
-
-  function checkScan() {
-    if (!pendingScan || scanner.status !== "unconfirmed" || !canScan()) {
-      return Promise.resolve({ ok: false, ignored: true });
-    }
-    return sendScan(pendingScan, { recoverOnly: true });
   }
 
   function correct(rowKeyValue, status, note = "") {
@@ -342,10 +247,10 @@ export function createAttendanceController({
     currentView?.destroy?.();
     currentView = AttendanceRoute({
       state,
-      scanner,
+      scanner: scan.getState(),
       onRefresh: load,
-      onScan: submitScan,
-      onCheckScan: checkScan,
+      onScan: scan.submit,
+      onCheckScan: scan.check,
       onCorrect: correct,
       onSaveNote: saveNote,
       onAdjustReward: adjustReward,
@@ -374,7 +279,7 @@ export function createAttendanceController({
     render,
     deactivate,
     getState: () => state,
-    getScannerState: () => scanner,
+    getScannerState: scan.getState,
     destroy() {
       if (destroyed) return;
       destroyed = true;
@@ -384,7 +289,7 @@ export function createAttendanceController({
       timers.clear();
       activeMutations.clear();
       pendingIdempotency.clear();
-      pendingScan = null;
+      scan.release();
       playerReferences.clear();
       currentView?.destroy?.();
       currentView = null;

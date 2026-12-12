@@ -2,6 +2,7 @@ import { AdminActionButton } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
 export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
+  const locked = model?.lock.locked ?? true;
   const input = createElement("input", {
     className: "admin-attendance-route__scanner-input",
     attrs: {
@@ -46,7 +47,7 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
   let sending = false;
 
   function updateControls() {
-    input.disabled = sending || !current.accepting || model.lock.locked;
+    input.disabled = sending || !current.accepting || locked;
     submit.setDisabled(input.disabled);
     submit.setBusy(sending || current.status === "submitting");
   }
@@ -73,22 +74,27 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
 
   function setScanner(next) {
     const initial = current === null;
-    const recovering = next.status === "unconfirmed";
-    const focusStatus = recovering && current?.status !== "unconfirmed";
-    const focusInput = next.accepting && !current?.accepting && !model.lock.locked;
+    const recovering = next.canCheck === true;
+    const receiptHasFocus = next.showWithoutRoster === true && !next.accepting
+      && (initial ? !model : [recovery.button, status].includes(document.activeElement));
+    const focusStatus = receiptHasFocus || (recovering && current?.canCheck !== true);
+    const focusInput = next.accepting && !current?.accepting && !locked;
     const moveFocus = (focusStatus || focusInput) && (initial || scannerHasFocus());
     current = next;
     updateControls();
     recovery.element.hidden = !recovering;
-    if (recovering) status.setAttribute("tabindex", "-1");
+    if (recovering || focusStatus) status.setAttribute("tabindex", "-1");
     else status.removeAttribute("tabindex");
     status.dataset.scannerStatus = next.status;
     status.replaceChildren(...[
       createElement("strong", { text: next.message }),
       next.detail ? createElement("span", { text: next.detail }) : null,
       recovering ? createElement("span", {
-        text: `Original scanner day ${next.originalDay} · ${next.originalZone}. Check this scan before scanning another card.`,
+        text: next.originalDay && next.originalZone
+          ? `Original scanner day ${next.originalDay} · ${next.originalZone}. Check this scan before scanning another card.`
+          : "Check this scan before scanning another card.",
       }) : null,
+      next.storageNote ? createElement("span", { text: next.storageNote }) : null,
     ].filter(Boolean));
 
     if (moveFocus) {
@@ -118,12 +124,16 @@ export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
         children: [
           createElement("div", { children: [
             createElement("h2", { text: "Scanner" }),
-            createElement("p", { text: model.lock.locked ? "This attendance day is locked." : "Scan or enter an existing player credential. Enter submits from the keyboard." }),
+            createElement("p", {
+              text: model ? (locked ? "This attendance day is locked."
+                : "Scan or enter an existing player credential. Enter submits from the keyboard.")
+                : "New scans require the attendance roster.",
+            }),
           ] }),
-          createElement("span", {
+          model ? createElement("span", {
             className: "admin-attendance-route__date",
             text: `${model.attendanceDate} · ${model.timezone ? `Class time zone ${model.timezone}` : "Class time zone unavailable"}`,
-          }),
+          }) : null,
         ],
       }),
       workspace,

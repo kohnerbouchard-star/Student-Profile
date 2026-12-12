@@ -125,10 +125,27 @@ test("Attendance roster retains a six-place UTC clock after applying a source of
   assert.equal(model.rows[0].clockedInAt, "2026-11-10T01:00:05.683248Z");
 });
 
+test("Attendance durable receipt accepts a recorded duplicate with explicitly absent time and zero reward", () => {
+  const attendance = { attendanceDate: DATE, status: "excused", wasCreated: false, timezone: "Asia/Seoul", clockedInAt: null };
+  const reward = { amount: 0, currencyCode: "ECO" };
+  const scope = { gameId: GAME, durable: true, receiptOnly: true };
+  const received = { player: { displayName: "Synthetic Student" }, attendance, reward };
+  const result = safeScanOutcome(received, scope);
+  assert.equal(result.created, false);
+  assert.equal(result.recordedAt, "");
+  assert.equal(result.rewardText, "0 ECO");
+  assert.throws(() => safeScanOutcome({ ...received, reward: { ...reward, amount: 1 } }, scope));
+  assert.throws(() => safeScanOutcome({ ...received, attendance: { ...attendance, attendanceDate: "2026-02-30" } }, scope));
+  assert.throws(() => safeScanOutcome({ ...received, attendance: { ...attendance, wasCreated: true, status: "present" } }, scope));
+  assert.doesNotThrow(() => safeScanOutcome({ ...received, attendance: { ...attendance, wasCreated: true, status: "present",
+    clockedInAt: "2026-11-13T10:00:15.683248+09:00" }, reward: { ...reward, amount: 1.25 } },
+  { gameId: GAME, expectedAttendanceDate: DATE, durable: true }));
+});
+
 test("Attendance extraction retains complete normalization and controller function bodies", async () => {
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-attendance-controller-function-hashes.json", "utf8"));
   const actual = {};
-  for (const file of ["AttendanceController.js", "AttendanceReadModel.js"]) {
+  for (const file of ["AttendanceController.js", "AttendanceScanController.js", "AttendanceReadModel.js"]) {
     const source = readFileSync(`admin/v2/src/routes/attendance/${file}`, "utf8");
     for (const match of source.matchAll(/^(?:export )?function (\w+)\(/gm)) {
       const end = match.index + source.slice(match.index).match(/^}$/m).index + 1;

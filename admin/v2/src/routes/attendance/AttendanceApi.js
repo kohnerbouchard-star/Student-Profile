@@ -1,4 +1,5 @@
 import { normalizeAdminError } from "../../core/error-envelope.js";
+import { ATTENDANCE_SCAN_REFERENCE } from "./AttendanceScanJournal.js";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -7,7 +8,10 @@ const SCAN_REJECTIONS = Object.freeze({
   "400:invalid_attendance_date": "The scanner date was invalid.",
   "404:player_not_found": "This card or code did not match an active Player in this class.",
   "409:attendance_scan_day_changed": "The scanner day changed.",
+  "409:game_lifecycle_terminal": "This class has ended or been archived. Scans are unavailable.",
+  "409:game_lifecycle_unknown": "The class status is unavailable. Scans are paused until it can be checked.",
   "423:attendance_period_locked": "Attendance for the scanner day is locked.",
+  "423:game_mutations_paused": "This class is paused. Resume the class before scanning.",
 });
 
 function gameToken(value) {
@@ -222,6 +226,21 @@ export function createAttendanceApi({
     ).then(payloadData);
   }
 
+  async function readScanReceipt({ gameId, receiptRef, signal } = {}) {
+    if (typeof receiptRef !== "string" || !ATTENDANCE_SCAN_REFERENCE.test(receiptRef)) {
+      throw safeFailure({ status: 400, code: "INVALID_REQUEST" });
+    }
+    const payload = payloadData(await requestAdminJson(
+      fetchImpl,
+      `${attendanceBase(gameId)}/scan`,
+      mutationOptions("POST", { scanReceiptRef: receiptRef }, receiptRef, { signal, timeoutMs, scan: true }),
+    ));
+    if (payload?.ok !== true || !payload.receipt || typeof payload.receipt !== "object" || Array.isArray(payload.receipt)) {
+      throw safeFailure({ status: 502, code: "INVALID_RESPONSE" });
+    }
+    return payload.receipt;
+  }
+
   function correctAttendance({ gameId, playerId, attendanceDate, status, note, idempotencyKey: key, signal } = {}) {
     return requestAdminJson(
       fetchImpl,
@@ -273,6 +292,7 @@ export function createAttendanceApi({
     readAttendance,
     cancelAttendanceRequest,
     scanAttendance,
+    readScanReceipt,
     correctAttendance,
     saveAttendanceNote,
     adjustAttendanceReward,

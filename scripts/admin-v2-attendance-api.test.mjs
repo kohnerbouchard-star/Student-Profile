@@ -5,6 +5,7 @@ import "./admin-v2-attendance-route.test.mjs";
 import "./admin-v2-attendance-read-model.test.mjs";
 import { createAttendanceRouteHarness } from "./fixtures/admin-attendance-route-harness.mjs";
 
+import { createAttendanceScanJournal } from "../admin/v2/src/routes/attendance/AttendanceScanJournal.js";
 import { createAttendanceApi } from "../admin/v2/src/routes/attendance/AttendanceApi.js";
 import {
   createAttendanceController,
@@ -331,7 +332,7 @@ test("Attendance controller fails closed on permission denial and owns empty/sta
 });
 
 test("Attendance scanner source preserves legacy timing, keyboard focus, and responsive desktop/tablet/mobile behavior", async () => {
-  const controllerSource = await readFile(new URL("../admin/v2/src/routes/attendance/AttendanceController.js", import.meta.url), "utf8");
+  const controllerSource = await readFile(new URL("../admin/v2/src/routes/attendance/AttendanceScanController.js", import.meta.url), "utf8");
   const routeSource = await readFile(new URL("../admin/v2/src/routes/attendance/AttendanceRoute.js", import.meta.url), "utf8");
   const scannerSource = await readFile(new URL("../admin/v2/src/routes/attendance/AttendanceScannerPanel.js", import.meta.url), "utf8");
   assert.match(routeSource, /import \{ scannerPanel \} from "\.\/AttendanceScannerPanel\.js"/);
@@ -350,7 +351,7 @@ test("Attendance scanner source preserves legacy timing, keyboard focus, and res
   assert.match(cssSource, /overflow-wrap:\s*anywhere/);
 });
 
-async function mountScanner(t, sendScan, { isScanActorCurrent } = {}) {
+async function mountScanner(t, sendScan, { isScanActorCurrent, scanJournal } = {}) {
   const h = createAttendanceRouteHarness();
   const posts = [], timers = new Map();
   const api = createAttendanceApi({
@@ -373,6 +374,7 @@ async function mountScanner(t, sendScan, { isScanActorCurrent } = {}) {
     api, selectedGameId: GAME_ID, hasPermission: (key) => key === "attendance.manage",
     onChange: paint,
     isScanActorCurrent,
+    scanJournal,
     cryptoObject: { randomUUID: () => "40000000-0000-4000-8000-000000000004" },
     setTimeoutImpl(callback, delay) { const id = Symbol(); timers.set(id, { callback, delay }); return id; },
     clearTimeoutImpl: (id) => timers.delete(id),
@@ -569,4 +571,133 @@ test("V2 scanner checks only the original scoped receipt despite timer, actor an
   assert.notEqual(h.posts[0].init.headers.get("Idempotency-Key"), original.init.headers.get("Idempotency-Key"));
   h.rearm();
   assert.equal(h.input().disabled, false);
+});
+
+
+const SCAN_REFERENCE = `asr_${"a".repeat(32)}`;
+
+test("Attendance puts only one opaque pending reference in the matching Staff and class tab scope", async () => {
+  const entries = new Map();
+  const storage = () => ({
+    getItem: (key) => entries.get(key) ?? null,
+    setItem(key, value) { entries.set(key, value); },
+    removeItem(key) { entries.delete(key); },
+  });
+  const staffId = "11000000-0000-4000-8000-000000000001";
+  const gameId = GAME_ID;
+  const otherGame = "11000000-0000-4000-8000-000000000003";
+  const start = (scope = {}) => createAttendanceScanJournal({ staffId, gameId, storage, ...scope });
+  const journal = start();
+  assert.deepEqual(await journal.restore(), { state: "available", reference: null });
+  const { reference, reserved } = journal.reserve();
+  assert.equal(reserved, true);
+  assert.match(reference, /^asr_[a-f0-9]{32}$/u);
+  const [[key, value]] = entries;
+  assert.equal(entries.size, 1);
+  assert.match(key, /\.[a-f0-9]{64}$/u);
+  assert.doesNotMatch(key, /11000000|10000000-/);
+  assert.equal(value, reference);
+  assert.deepEqual(journal.reserve(), { state: "available", reference });
+
+  const reopened = start();
+  assert.deepEqual(await reopened.restore(), { state: "available", reference });
+  assert.deepEqual(await start({ gameId: otherGame }).restore(), { state: "available", reference: null });
+  assert.deepEqual(await start({ staffId: PLAYER_ID }).restore(), { state: "available", reference: null });
+  assert.equal(reopened.retire(SCAN_REFERENCE), false);
+  assert.equal(entries.size, 1);
+  assert.equal(reopened.retire(reference), true);
+  assert.equal(entries.size, 0);
+});
+
+test("Attendance journal distinguishes disabled storage from an unreadable saved reference", async () => {
+  const scope = { staffId: PLAYER_ID, gameId: GAME_ID };
+  const blockedWrite = createAttendanceScanJournal({
+    ...scope, storage: () => ({ getItem: () => null, setItem() { throw new Error("Synthetic unavailable storage"); } }),
+  });
+  assert.deepEqual(await blockedWrite.restore(), { state: "available", reference: null });
+  assert.deepEqual(blockedWrite.reserve(), { state: "unavailable" });
+  const malformed = createAttendanceScanJournal({
+    ...scope, storage: () => ({ getItem: () => "bad-stored-marker" }),
+  });
+  assert.deepEqual(await malformed.restore(), { state: "blocked" });
+  assert.deepEqual(malformed.reserve(), { state: "blocked" });
+});
+
+test("Attendance checks a stored reference on the original protected route without a card field", async () => {
+  const calls = [];
+  const scanReceipt = { player: { displayName: "Synthetic Player" } };
+  const api = createAttendanceApi({ fetchImpl: async (url, init) => {
+    calls.push({ url, init });
+    return calls.length === 1
+      ? jsonResponse({ error: { code: "attendance_scan_receipt_unconfirmed" } }, { status: 409 })
+      : jsonResponse({ data: { ok: true, receipt: scanReceipt } });
+  } });
+  await assert.rejects(api.readScanReceipt({ gameId: GAME_ID, receiptRef: "bad-ref" }));
+  assert.equal(calls.length, 0);
+  const lookup = { gameId: GAME_ID, receiptRef: SCAN_REFERENCE };
+  await assert.rejects(api.readScanReceipt(lookup), (error) => error.receiptUnconfirmed === true);
+  assert.deepEqual(await api.readScanReceipt(lookup), scanReceipt);
+  for (const { url, init } of calls) {
+    assert.equal(url, `/api/admin/games/${GAME_ID}/attendance/scan`);
+    assert.equal(init.method, "POST");
+    assert.equal(init.credentials, "include");
+    assert.equal(init.headers.get("Idempotency-Key"), SCAN_REFERENCE);
+    assert.deepEqual(JSON.parse(init.body), { scanReceiptRef: SCAN_REFERENCE });
+  }
+});
+
+test("Durable Attendance keeps the marker through incomplete original success and retires it on the exact receipt", async (t) => {
+  let retired = null;
+  let originalDate;
+  const h = await mountScanner(t, (init) => {
+    const body = JSON.parse(init.body);
+    if (Object.hasOwn(body, "scanReceiptRef")) {
+      return jsonResponse({ data: { ok: true, receipt: {
+        player: { displayName: "Synthetic Student" },
+        attendance: { attendanceDate: originalDate, timezone: "Asia/Seoul", status: "present", wasCreated: true,
+          clockedInAt: `${originalDate}T01:00:15.683248Z` },
+        reward: { amount: 4.25, currencyCode: "ECO" },
+      } } });
+    }
+    originalDate = body.expectedAttendanceDate;
+    return jsonResponse({ ok: true, player: {}, attendance: { attendanceDate: originalDate, status: "present", wasCreated: true } });
+  }, { scanJournal: {
+    async restore() { return { state: "available", reference: null }; },
+    reserve() { return { state: "available", reference: SCAN_REFERENCE, reserved: true }; },
+    retire(reference) { retired = reference; return true; },
+  } });
+
+  await h.submit("SYNTHETIC-INCOMPLETE-REPLY");
+  assert.equal(h.status().dataset.scannerStatus, "unconfirmed");
+  assert.equal(h.input().disabled, true);
+  assert.equal(retired, null);
+  assert.equal(h.posts[0].init.headers.get("Idempotency-Key"), SCAN_REFERENCE);
+  await h.checkOriginal();
+  assert.equal(h.status().dataset.scannerStatus, "success");
+  assert.equal(retired, SCAN_REFERENCE);
+  assert.equal(h.posts.length, 2);
+});
+
+test("Attendance releases a new marker only for a proven paused-class rejection and retains it during a denied check", async (t) => {
+  const settled = [];
+  const pause = () => jsonResponse({ error: { code: "game_mutations_paused" } }, { status: 423 });
+  const journal = {
+    async restore() { return { state: "available", reference: null }; },
+    reserve() { return { state: "available", reference: SCAN_REFERENCE, reserved: true }; },
+    retire(reference) { settled.push(reference); return true; },
+  };
+  const rejected = await mountScanner(t, pause, { scanJournal: journal });
+  await rejected.submit("SYNTHETIC-PAUSED-CARD");
+  assert.equal(rejected.status().dataset.scannerStatus, "rejected");
+  assert.deepEqual(settled, [SCAN_REFERENCE]);
+  rejected.rearm();
+  assert.equal(rejected.input().disabled, false);
+
+  const restored = await mountScanner(t, pause, { scanJournal: {
+    ...journal, async restore() { return { state: "available", reference: SCAN_REFERENCE }; },
+  } });
+  await restored.checkOriginal();
+  assert.equal(restored.status().dataset.scannerStatus, "unconfirmed");
+  assert.equal(restored.input().disabled, true);
+  assert.deepEqual(settled, [SCAN_REFERENCE]);
 });

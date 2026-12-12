@@ -19,7 +19,8 @@
   "safeError": "1bb93f60286e56c6b1e531a5dda9006f6fbf114507e53d47228048285effed2b",
   "scannerState": "4567bac9aa96d2b992785c2d1a1975c56c858e4482b353e3097ad252bfa4d583",
   "mutationResultPayload": "5a2a5dc23313dc6232e3a689fbbf509770a7d4a21622b39b9fca4e5dc1f444a2",
-  "safeScanOutcome": "a57a9cf897fe68e65abeb142c343256a6f177fa18fcc20a750d97ba4e934db10",
-  "createAttendanceController": "65706f4d18fcc54767bb5decff0ba660731fc921d25b3876bc3050b0483ae644",
-  "normalizeAttendanceTimeZone": "5abe8ac35155fe65fd02b59246c47cc5efa99a7d815e0ccceb85dcda5094ddea"
+  "safeScanOutcome": "9248c2c9f1feef320b70faae3bbf14ffb6f8fae58a6242e2a1a9f41d56f4f1f5",
+  "createAttendanceController": "67a7ed959a1622d3cf10dc45dd906557f6268576a79695e9ece3dae2c2da98b2",
+  "normalizeAttendanceTimeZone": "5abe8ac35155fe65fd02b59246c47cc5efa99a7d815e0ccceb85dcda5094ddea",
+  "createAttendanceScanController": "b015929e577d5c3c231bede2a7e98b1175d3876e8379ce812ae800cf159748e8"
 }

@@ -105,7 +105,7 @@ async function startUpstream(backendOrigin, requests) {
           && req.headers["x-econovaria-csrf-token"] === csrfToken
           && typeof req.headers["x-econovaria-device-id"] === "string"
           && /^[0-9a-f-]{36}$/u.test(req.headers["x-econovaria-device-id"])
-          && /^admin\.attendance\.scan\.[0-9a-f-]{36}\.1$/u.test(req.headers["idempotency-key"] || "")
+          && /^asr_[a-f0-9]{32}$/u.test(req.headers["idempotency-key"] || "")
           && !req.headers.authorization
           && Object.keys(body ?? {}).sort().join(",") === "deviceTimezone,expectedAttendanceDate,playerId"
           && body.playerId === screenCard && typeof body.deviceTimezone === "string" && body.deviceTimezone.length > 0
@@ -114,7 +114,8 @@ async function startUpstream(backendOrigin, requests) {
         if (!event.valid) return json(res, 403, { code: "invalid_fixture_scan" });
         json(res, 200, { data: {
           player: { displayName: "Synthetic Player" },
-          attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate },
+          attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate,
+              clockedInAt: new Date().toISOString(), timezone: body.deviceTimezone },
           reward: { amount: 4, currencyCode: "ECO" },
         } });
       } else if (req.method === "GET" && signed && hasSession && game === selectedGameId) {
@@ -241,7 +242,7 @@ async function verifyHttpJourney(requests) {
     method: "POST",
     headers: {
       ...scoped, "content-type": "application/json", "x-econovaria-csrf-token": statusBody.csrfToken,
-      "x-econovaria-device-id": fixtureDevice, "idempotency-key": `admin.attendance.scan.${randomUUID()}.1`,
+      "x-econovaria-device-id": fixtureDevice, "idempotency-key": `asr_${randomUUID().replaceAll("-", "")}`,
     },
     body: JSON.stringify({ playerId: screenCard, deviceTimezone: "Asia/Seoul", expectedAttendanceDate: "2026-08-07" }),
     redirect: "error",
@@ -290,7 +291,7 @@ async function verifyBrowser(requests) {
     const scanStatus = scanner.getByRole("status");
     await scanStatus.getByText("Synthetic Player checked in.", { exact: true })
       .waitFor({ state: "visible", timeout: 10_000 });
-    assert.match(await scanStatus.innerText(), /present · Reward 4 ECO/u);
+    assert.match(await scanStatus.innerText(), /present · Recorded .+ · Reward 4 ECO/u);
     await scanner.locator("#adminAttendanceScannerInput:not(:disabled)")
       .waitFor({ state: "visible", timeout: 10_000 });
     const afterScan = new URL(page.url());

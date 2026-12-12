@@ -369,6 +369,18 @@ export function AttendanceRoute({
     }
   }
 
+  let recoveryView = null;
+  function updateRecovery(next) {
+    if (!recoveryView && next?.showWithoutRoster === true) {
+      recoveryView = scannerPanel({ scanner: next, onScan, onCheckScan });
+      route.append(recoveryView.element);
+    } else if (recoveryView) {
+      recoveryView.element.hidden = next.showWithoutRoster !== true;
+      recoveryView.setScanner(next);
+    }
+  }
+  if (!state.data) updateRecovery(scanner);
+
   const pageFrame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Attendance",
@@ -384,7 +396,9 @@ export function AttendanceRoute({
   return {
     ...pageFrame,
     setScanner(next) {
-      if (!destroyed) resolved?.setScanner(next);
+      if (destroyed) return;
+      if (resolved) resolved.setScanner(next);
+      else updateRecovery(next);
     },
     destroy() {
       if (destroyed) return;

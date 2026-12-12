@@ -9,6 +9,7 @@ import { createContractsApiClient } from "./api/contracts-api-client.js";
 import { createAdminInventoryRedemptionQueueClient } from "../../inventory-redemption-queue-client.js";
 import { createAttendanceApi } from "./routes/attendance/AttendanceApi.js";
 import { createAttendanceController } from "./routes/attendance/AttendanceController.js";
+import { createAttendanceScanJournal } from "./routes/attendance/AttendanceScanJournal.js";
 import { createBankingApiClient } from "./routes/banking/BankingApi.js";
 import { createBankingController } from "./routes/banking/BankingController.js";
 import { createBankingCorrectionJournal } from "./routes/banking/BankingCorrectionJournal.js";
@@ -70,6 +71,7 @@ export function createAppControllers({
     selectedGameId,
     hasPermission,
     isScanActorCurrent: () => Boolean(staffId && globalThis.EconovariaAdminAuthSession?.read?.()?.user?.id === staffId),
+    scanJournal: createAttendanceScanJournal({ staffId, gameId: selectedGameId }),
     onChange: () => renderControllerChange("attendance"),
     notify: notify,
   });

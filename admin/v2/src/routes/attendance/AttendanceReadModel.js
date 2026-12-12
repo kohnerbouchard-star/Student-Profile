@@ -202,7 +202,7 @@ export function safeScanOutcome(result, scope) {
   const reward = isRecord(payload.reward) ? payload.reward : {};
   if (scope && (payload.ok === false || !isRecord(payload.player)
     || (payload.gameSession != null && payload.gameSession.id !== scope.gameId)
-    || attendance.attendanceDate !== scope.expectedAttendanceDate
+    || (scope.expectedAttendanceDate && attendance.attendanceDate !== scope.expectedAttendanceDate)
     || typeof attendance.wasCreated !== "boolean" || !ATTENDANCE_STATUSES.has(attendance.status))) {
     throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
   }
@@ -212,6 +212,23 @@ export function safeScanOutcome(result, scope) {
   const status = normalizedStatus(attendance, "present");
   const clockedInAt = safeTimestamp(attendance.clockedInAt);
   const scanTimeZone = normalizeAttendanceTimeZone(attendance.timezone);
+  if (scope?.durable || scope?.receiptOnly) {
+    const receiptDay = `${attendance.attendanceDate}T00:00:00.000Z`;
+    const rawClock = attendance.clockedInAt;
+    const wallDay = typeof rawClock === "string" ? `${rawClock.slice(0, 10)}T00:00:00.000Z` : "";
+    const exactClock = typeof rawClock === "string" && safeTimestamp(wallDay) === wallDay
+      && (scope.receiptOnly
+        ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(rawClock) && clockedInAt === rawClock
+        : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(rawClock) && Boolean(clockedInAt));
+    if (typeof player.displayName !== "string" || !safeText(player.displayName, 240)
+      || !safeDate(attendance.attendanceDate) || safeTimestamp(receiptDay) !== receiptDay || !scanTimeZone
+      || (created ? !["present", "late"].includes(status) : status === "missing")
+      || (!exactClock && (created || attendance.clockedInAt !== null))
+      || !Number.isFinite(reward.amount) || reward.amount < 0 || (!created && reward.amount !== 0)
+      || typeof reward.currencyCode !== "string" || !/^[A-Z0-9]{3,16}$/u.test(reward.currencyCode)) {
+      throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+    }
+  }
   return Object.freeze({
     name: safeText(player.displayName, 240) || "Player",
     status,

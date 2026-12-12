@@ -1598,7 +1598,7 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
             && headers["x-econovaria-game-id"] === ADMIN_V2_FIXTURE_GAME_ID
             && headers["x-econovaria-csrf-token"] === ADMIN_V2_FIXTURE_CSRF
             && headers["x-econovaria-device-id"] === DEVICE_ID
-            && /^admin\.attendance\.scan\.[0-9a-f-]{36}\.1$/u.test(headers["idempotency-key"] || "")
+            && /^asr_[a-f0-9]{32}$/u.test(headers["idempotency-key"] || "")
             && !headers.authorization
             && (headers.cookie || "").split(/;\s*/u).includes(`admin-v2-run=${runId}`);
           writes.push({ method, path: url.pathname, valid });
@@ -1608,7 +1608,8 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
           }
           return route.fulfill({ status: 200, json: { data: {
             player: { displayName: "Synthetic Player" },
-            attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate },
+            attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate,
+              clockedInAt: new Date().toISOString(), timezone: body.deviceTimezone },
             reward: { amount: 4, currencyCode: "ECO" },
           } } });
         });
@@ -1623,7 +1624,7 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
     await input.press("Enter");
     const status = scanner.getByRole("status");
     await status.getByText("Synthetic Player checked in.", { exact: true }).waitFor({ state: "visible" });
-    assert.match(await status.innerText(), /present · Reward 4 ECO/);
+    assert.match(await status.innerText(), /present · Recorded .+ · Reward 4 ECO/);
     await scanner.locator("#adminAttendanceScannerInput:not(:disabled)").waitFor({ state: "visible" });
     assert.deepEqual(writes, [{ method: "POST", path: scannerPath, valid: true }]);
     assert.deepEqual(denied, []);
