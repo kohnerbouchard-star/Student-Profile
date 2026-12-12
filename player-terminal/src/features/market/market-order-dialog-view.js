@@ -3,6 +3,16 @@ import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
 import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 
+function saleSupportDetails(accountKey, settlementKey) {
+  if (!accountKey && !settlementKey) return "";
+  return `<details class="player-terminal-disclosure"><summary>Support details</summary>
+    <dl class="player-terminal-connector-meta">
+      ${accountKey ? `<div><dt>Account reference</dt><dd>${escapeHtml(accountKey)}</dd></div>` : ""}
+      ${settlementKey ? `<div><dt>Settlement reference</dt><dd>${escapeHtml(settlementKey)}</dd></div>` : ""}
+    </dl>
+  </details>`;
+}
+
 export function renderMarketOrderDialogView(transaction, {
   listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
 }) {
@@ -43,6 +53,7 @@ export function renderMarketOrderDialogView(transaction, {
 
   if (transaction.stage === "sell-review") {
     const destination = transaction.destinationAccount || {};
+    const destinationCurrency = String(destination.currencyCode || code).toUpperCase();
     return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Sale review</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
@@ -53,9 +64,9 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(transaction.expectedPrice, code))}</dd></div>
             <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatBankingCurrency(transaction.estimatedGross, code))}</dd></div>
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
-            <div><dt>DESTINATION</dt><dd>${escapeHtml(destination.accountKey || transaction.payload?.destinationAccountKey || "")}</dd></div>
-            <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(String(destination.currencyCode || code).toUpperCase())}</dd></div>
-          </dl>${error}
+            <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
+            <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(destinationCurrency)}</dd></div>
+          </dl>${saleSupportDetails(destination.accountKey || transaction.payload?.destinationAccountKey)}${error}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${canConfirm ? "" : " disabled"}>${icon("send")} ${unconfirmed && canConfirm ? "Retry same order" : "Confirm sale"}</button></footer>
       </section>
@@ -80,8 +91,8 @@ export function renderMarketOrderDialogView(transaction, {
           <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(formatNumber(settlement.holdingQuantityAfter))} shares</dd></div>
           <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatBankingCurrency(settlement.averageCostAfter, code))}</dd></div>
           <div><dt>FILLED AT</dt><dd>${escapeHtml(isoLabel(settlement.filledAt))}</dd></div>
-          ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(settlement.destinationAccountKey || "")}</dd></div><div><dt>SETTLEMENT</dt><dd>${escapeHtml(settlement.settlementTransactionKey || "")}</dd></div>` : `<div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
-        </dl>${isSell ? "" : publicFundingLines(transaction)}
+          ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(code)} Checking</dd></div>` : `<div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
+        </dl>${isSell ? saleSupportDetails(settlement.destinationAccountKey, settlement.settlementTransactionKey) : publicFundingLines(transaction)}
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-route="portfolio">${icon("portfolio")} Open portfolio</button><button class="player-terminal-primary-button" type="button" data-player-market-order-close>Close receipt</button></footer>
     </section>

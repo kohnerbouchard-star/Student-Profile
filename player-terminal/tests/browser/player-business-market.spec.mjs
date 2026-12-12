@@ -110,6 +110,14 @@ test("short Market reviews keep scrolling and footer actions in the keyboard seq
       const item = element.getBoundingClientRect();
       return area.scrollTop > 0 && item.top >= viewport.top && item.bottom <= viewport.bottom;
     })).toBe(true);
+    if (review.opener === "Review sale") {
+      const support = details.locator("summary").filter({ hasText: "Support details" });
+      await page.keyboard.press("Tab");
+      await expect(support).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(details.getByText("Account reference", { exact: true })).toBeVisible();
+      await page.keyboard.press("Space");
+    }
     await page.keyboard.press("Tab");
     await expect(cancel).toBeFocused();
     await page.keyboard.press("Tab");

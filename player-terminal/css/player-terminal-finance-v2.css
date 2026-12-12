@@ -43,6 +43,10 @@
   overflow-wrap: anywhere;
 }
 
+.player-terminal-modal.player-terminal-market-order-dialog {
+  background: var(--player-color-canvas);
+}
+
 .player-terminal-market-order-dialog .player-terminal-modal-body:focus-visible {
   outline: 2px solid var(--player-color-cyan);
   outline-offset: -2px;

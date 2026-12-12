@@ -1040,6 +1040,11 @@ test("selected Market history updates while reviewed trade terms stay in place",
   await sale.locator('input[name="quantity"]').fill("2");
   await sale.getByRole("button", { name: "Review sale" }).click();
   await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCSS("background-color", "rgb(6, 16, 33)");
+  await expect(dialog.getByText("ECO Checking", { exact: true })).toBeVisible();
+  const support = dialog.locator("details");
+  await expect(support).toHaveJSProperty("open", false);
+  await expect(support.getByText(accountKey, { exact: true })).toBeHidden();
   await confirm.focus();
   await expect(confirm).toBeFocused();
   const selectors = [".player-terminal-shell", "[data-player-market-chart-history]", '[data-range="recent"]',
