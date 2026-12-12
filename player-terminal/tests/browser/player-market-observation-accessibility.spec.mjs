@@ -174,7 +174,13 @@ test("installed Market chart previews and pins only real observations with mouse
   const atX = (value) => bounds.x + bounds.width * value / 720;
   const y = bounds.y + bounds.height * 0.6;
   const firstHistoryX = 18 + (Date.parse(first.createdAt) - start) / (Date.parse(records.at(-1).createdAt) - start) * 684;
-  const tapOrClick = (x) => mobile ? page.touchscreen.tap(atX(x), y) : page.mouse.click(atX(x), y);
+  async function tapOrClick(x) {
+    await plot.scrollIntoViewIfNeeded();
+    const { width, height } = await plot.boundingBox();
+    const options = { position: { x: width * x / 720, y: height * 0.6 } };
+    if (mobile) await plot.tap(options);
+    else await plot.click(options);
+  }
 
   await tapOrClick(18);
   await expect(chartGuide(page)).toHaveAttribute("data-observation-key", rowKey(archived));
