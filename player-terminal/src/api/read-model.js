@@ -313,10 +313,9 @@ function applyDashboardSnapshot(data, rawDashboard) {
   data.session.currencyCode = primaryCurrency;
   data.session.currencyName = primaryCurrency;
   const countryCode = text(object(snapshot.me).countryCode);
-  if (countryCode && data.session.countryAssignment === undefined && countryCode.toLowerCase() !== data.session.countryId) {
+  if (data.session.countryAssignment === undefined) {
     data.session.countryId = countryCode.toLowerCase();
-    data.session.countryName = countryCode;
-    data.session.capital = "Not assigned";
+    data.session.countryName = countryCode || data.session.countryName;
   }
 
   const activeContracts = data.contracts.items.filter((item) => item.status === "Active");
