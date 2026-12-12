@@ -40,4 +40,28 @@ The combined application was `ddc6aa874040dd9cd6e0df66682728effe989dc2` (tree `c
 
 The repository suite passed with the two established skips for GNU tar archive determinism and the opt-in mixed-reservation database case.
 
-GitHub resolved current main `1eb26624f` and had no exact source match for the checked redesign candidates. Vercel metadata showed existing deployments for both Econovaria projects, with no matching candidate or redesign branch. The installed synthetic browser and native SQL evidence were collected separately. Continue with the retry through the local authenticated gateway, clearer detail copy when no headline is available, and the protected scheduling, publication and individual Player delivery journeys on the exact published artifacts. [Publication evidence](recorded-campaign-publication.md) · [Staging preflight](../../../staging-readiness-preflight.md#required-capture-order).
+GitHub resolved current main `1eb26624f` and had no exact source match for the checked redesign candidates. Vercel metadata showed existing deployments for both Econovaria projects, with no matching candidate or redesign branch. The protected scheduling, publication and individual Player delivery still need their exact artifacts. The [headline follow-up](publication-headline-availability.md) covers unavailable publication text. [Publication evidence](recorded-campaign-publication.md) · [Staging preflight](../../../staging-readiness-preflight.md#required-capture-order).
+
+## Actual World operation through PostgREST
+
+Admin Edge tree `c096c5bccd8566d539028390240d550919e79185` and migration tree `ab1274062d8d050864a3358261865308f41e446c` are unchanged at combined application `cfb7bc83db73ade5b3699a00003e4ce80be63f8b`. The existing World operation called the repository-pinned Supabase SDK against PostgREST 14.14 and PostgreSQL 17.6 over a loopback-only fixture with pre-authorized synthetic Staff context and the exact recovery migration.
+
+The handler made 13 real RPC calls. The worker advanced the command from attempt 3 to 4, and the receipt retained the original time and reviewed attempt 3 alongside current worker attempt 4. The exact POST replay retained one audit row. A stale review returned `409 campaign_effect_attempt_changed`. Wrong class, actor, effect and key produced an absent receipt, and the database denied the unprivileged role. The native database and PostgREST shut down. [World operation](../../../../../backend/supabase/functions/admin-api/worldRuntimeOperations.ts) · [Scoped receipt query](../../../../../backend/supabase/migrations/20261212102228_bound_campaign_effect_recovery_receipts.sql#L189).
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Exact receipt, audit and worker SQL fixture | `3b9c16a0056fc81486ebbc643ce330c44bcfa60658eed6e9a5678b65d35b0c43` |
+| Handler and PostgREST proof source | `e728c0529a6a62e382ae724e30fd73b452cda12e6c4ace2291df9f6aca786da6` |
+| 13-RPC result | `5d97150c6cdc9a987765d0e6b21d32ffdf3efc780e9bdb56d14510d7e6e5cb9c` |
+| Unique original audit assertion | `fe8edeeb98cc6d3b93cf2d57000254b84bd9eba34b4df7ce4b87db8b937b7703` |
+
+## Local authenticated Admin gateway
+
+The separate Docker fixture started all 496 migrations, GoTrue, PostgREST, Kong, Edge Runtime and the same-origin gateway from `6c46248d9e10d3980d116581fe68e2e3784ec38c`. A synthetic teacher signed in through the real rendered form. The guarded browser session request before MFA returned `403 staff_mfa_required` and left zero recovery audits. This used a synthetic active class with joining disabled and the existing application ownership checks.
+
+The rendered MFA step did not complete. The Docker socket also became unavailable, so cleanup of Docker project `econovaria-frd214-gateway-asqbp5` could not be verified. The scratch runtime and generated environment and gateway files were removed. Confirm the named fixture is gone when Docker responds. The successful AAL2 browser POST, lost-response reload and matching receipt through the live BFF remain open. [Synthetic sign-in helper](../../../../../scripts/roster-connected/auth-fixture.mjs) · [Same-origin local gateway](../../../../../scripts/econovaria-local-gateway-core.py).
+
+| Gateway attempt evidence | SHA-256 |
+| --- | --- |
+| Exact 496-version applied ledger | `1f2b2275b3316186f6d5bfdafb44c64226af9cf9824994b06bf3c9b9c667d428` |
+| Rendered sign-in and pre-MFA denial summary | `a59e10ed7f7f587752f2afb69694a060882307c54771108425888ca7b06b0f5d` |
