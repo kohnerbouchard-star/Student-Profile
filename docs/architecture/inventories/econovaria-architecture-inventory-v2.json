@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 211,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 150
@@ -2323,12 +2323,6 @@
         "file": "backend/src/domains/world/tests/playerCountryAssignmentCompatibilityMigration.test.ts",
         "markers": [
           "compatibility"
-        ]
-      },
-      {
-        "file": "backend/src/platform/supabase/adminMutation.test.ts",
-        "markers": [
-          "fallback"
         ]
       },
       {

@@ -126,7 +126,7 @@ Deno.test("Attendance abandon blocks both the ordinary replay read and the atomi
     data: null,
     error: { code: "PT409", message: "ADMIN_ATTENDANCE_SCAN_ABANDONED" },
   });
-  const fallback = {
+  const defaultWriteError = {
     code: "attendance_write_failed",
     message: "Attendance could not be recorded.",
   };
@@ -141,7 +141,7 @@ Deno.test("Attendance abandon blocks both the ordinary replay read and the atomi
           idempotencyKey: "asr_0123456789abcdef0123456789abcdef",
           requestId: "request",
         },
-      }, fallback),
+      }, defaultWriteError),
     409,
     "attendance_scan_abandoned",
   );
@@ -151,7 +151,7 @@ Deno.test("Attendance abandon blocks both the ordinary replay read and the atomi
         client,
         "admin_record_attendance_v1",
         {},
-        fallback,
+        defaultWriteError,
       ),
     409,
     "attendance_scan_abandoned",
