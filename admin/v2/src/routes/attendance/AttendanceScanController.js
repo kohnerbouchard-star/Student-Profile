@@ -19,7 +19,7 @@ function scannerState(overrides = {}) {
 
 /** Owns the original scanner command, its receipt and the scanner's local timers. */
 export function createAttendanceScanController({
-  api, gameId, journal, canScan, canStartScan, nextLegacyKey, publish, schedule, refreshRoster,
+  api, gameId, journal, canScan, canStartScan, newInMemoryScanKey, publish, schedule, refreshRoster,
 }) {
   let journalState = journal ? "loading" : "none";
   let state = journal ? scannerState({ accepting: false, message: "Preparing scanner…" }) : scannerState();
@@ -149,7 +149,7 @@ export function createAttendanceScanController({
       }
       pending = Object.freeze({
         gameId, scanValue: value, deviceTimezone, expectedAttendanceDate,
-        idempotencyKey: saved?.reserved ? saved.reference : nextLegacyKey(),
+        idempotencyKey: saved?.reserved ? saved.reference : newInMemoryScanKey(),
         durable: saved?.reserved === true,
       });
     } catch (error) {

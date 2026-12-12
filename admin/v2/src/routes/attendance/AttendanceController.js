@@ -67,7 +67,7 @@ export function createAttendanceController({
     api, gameId: selectedGameId, journal: scanJournal,
     canScan: () => !destroyed && hasPermission("attendance.manage") && isScanActorCurrent(),
     canStartScan: () => Boolean(state.data && !state.data.lock.locked),
-    nextLegacyKey: () => nextIdempotencyKey("scan"),
+    newInMemoryScanKey: () => nextIdempotencyKey("scan"),
     publish: (scanner) => currentView?.setScanner(scanner),
     schedule,
     refreshRoster: () => void load(),
