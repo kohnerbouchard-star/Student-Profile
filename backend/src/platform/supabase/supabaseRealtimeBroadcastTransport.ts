@@ -101,14 +101,18 @@ export async function sendSupabasePrivateRealtimeBroadcast(
     url.pathname = url.pathname.replace(/\/$/u, "") +
       `/realtime/v1/api/broadcast/${encodeURIComponent(message.channel)}/events/${encodeURIComponent(message.event)}`;
     url.searchParams.set("private", "true");
-    // Build the REST request here because the SDK may copy the API key into
-    // its channel URL. The server credential belongs only in the header.
+    // Keep credentials in headers and give JWT-based keys the Bearer form
+    // expected by Realtime when a gateway forwards Authorization.
+    const headers = new Headers({
+      apikey: endpoint.supabaseServiceRoleKey,
+      "content-type": "application/json",
+    });
+    if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(endpoint.supabaseServiceRoleKey)) {
+      headers.set("authorization", `Bearer ${endpoint.supabaseServiceRoleKey}`);
+    }
     const response = await send(url, {
       method: "POST",
-      headers: {
-        apikey: endpoint.supabaseServiceRoleKey,
-        "content-type": "application/json",
-      },
+      headers,
       body: JSON.stringify(message.payload),
       redirect: "error",
       signal: AbortSignal.timeout(2000),

@@ -133,6 +133,31 @@ Deno.test("private Realtime refuses to send credentials to non-loopback HTTP and
   assertEquals(calls, 3);
 });
 
+Deno.test("private Realtime sends JWT-based keys as Bearer tokens and keeps opaque keys in apikey", async () => {
+  const sent: Array<{ apikey: string | null; authorization: string | null }> = [];
+  for (const key of ["fixture.header.signature", "sb_secret_fixture"]) {
+    const result = await sendSupabasePrivateRealtimeBroadcast(
+      { supabaseUrl: "http://127.0.0.1:54321", supabaseServiceRoleKey: key },
+      { private: true, channel: "game:stock:v2:fixture", event: "stock_tick_v2", payload: {} },
+      async (input, init) => {
+        const request = new Request(input, init);
+        assertEquals(new URL(request.url).search, "?private=true");
+        assertEquals(request.redirect, "error");
+        sent.push({
+          apikey: request.headers.get("apikey"),
+          authorization: request.headers.get("authorization"),
+        });
+        return new Response(null, { status: 202 });
+      },
+    );
+    assertEquals(result, { ok: true });
+  }
+  assertEquals(sent, [
+    { apikey: "fixture.header.signature", authorization: "Bearer fixture.header.signature" },
+    { apikey: "sb_secret_fixture", authorization: null },
+  ]);
+});
+
 class CapturingBroadcastClient {
   readonly channelTopics: string[] = [];
   readonly sentPayloads: SupabaseRealtimeBroadcastPayload[] = [];
