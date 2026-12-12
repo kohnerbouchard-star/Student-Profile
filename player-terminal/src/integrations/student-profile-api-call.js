@@ -324,6 +324,7 @@ export function createStudentProfileApiCall({ request } = {}) {
           listingCurrencyCode: raw?.asset?.listingCurrencyCode,
         },
         history: raw?.history,
+        previousListingPeriod: raw?.previousListingPeriod,
       };
     }
     if (context.endpointKey === "news") {

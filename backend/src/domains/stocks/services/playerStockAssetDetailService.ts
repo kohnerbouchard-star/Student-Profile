@@ -68,6 +68,7 @@ export class PlayerStockAssetDetailService {
         history,
         historyLimit: query.historyLimit,
         historyReturned: history.length,
+        previousListingPeriod: result.previousListingPeriod ?? { status: "unavailable" },
       };
     } catch (error) {
       if (error instanceof PlayerStockAssetDetailError) throw error;

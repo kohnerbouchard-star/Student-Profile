@@ -1,3 +1,4 @@
+import { readStockMarketPreviousListingPeriod } from "./supabaseStockPreviousListingPeriod.ts";
 import { projectBusinessStockListing } from "../services/businessStockListingProjection.ts";
 import {
   PlayerStockAssetDetailPersistenceError,
@@ -103,7 +104,7 @@ export class SupabasePlayerStockAssetDetailRepository
     }
 
     const asset = toAssetRecord(assetRows[0]);
-    const historyResponse = await selectStockMarketHistoryDecimals(this.client.rpc<
+    const historyRead = selectStockMarketHistoryDecimals(this.client.rpc<
       readonly Record<string, unknown>[]
     >(
       "read_stock_market_history_v2",
@@ -115,12 +116,17 @@ export class SupabasePlayerStockAssetDetailRepository
       },
     ));
 
+    const periodRead = asset.gameId === input.gameId && asset.ticker === input.ticker
+      ? readStockMarketPreviousListingPeriod(this.client, input.gameId, asset.internalAssetUuid, asset.listingCurrencyCode)
+      : undefined;
+    const [historyResponse, previousListingPeriod] = await Promise.all([historyRead, periodRead]);
     if (historyResponse.error) throw mapPersistenceError(historyResponse.error);
 
     return {
       gameId: input.gameId,
       asset,
       history: (historyResponse.data ?? []).map(toHistoryRecord),
+      previousListingPeriod,
     };
   }
 }

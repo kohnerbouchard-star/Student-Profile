@@ -135,7 +135,7 @@ export const CHRONICLE_DELIVERY_EFFECTS = Object.freeze({
 export function renderDeliveryEffects(deliveryId) {
   return Object.entries(CHRONICLE_DELIVERY_EFFECTS).map(([section, { summary }]) => `
     <details class="player-terminal-chronicle-effect" data-chronicle-effect="${section}" data-chronicle-delivery="${escapeHtml(deliveryId)}">
-      <summary>${summary}</summary>
+      <summary id="chronicle-${escapeHtml(deliveryId)}-${section}">${summary}</summary>
       <p class="player-terminal-chronicle-effect-status" data-chronicle-effect-status role="status"></p>
       <div data-chronicle-effect-content></div>
     </details>`).join("");

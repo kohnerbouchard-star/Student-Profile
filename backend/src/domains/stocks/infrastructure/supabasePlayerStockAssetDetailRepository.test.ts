@@ -28,6 +28,7 @@ Deno.test("stock asset detail scopes asset and hybrid history RPC", async () => 
       tick(999, { game_session_id: OTHER_GAME_ID, stock_asset_id: OTHER_ASSET_UUID }),
     ],
   });
+  client.period = closedPeriod();
   const repository = new SupabasePlayerStockAssetDetailRepository(client as never);
   const result = await repository.readAsset({ gameId: GAME_ID, ticker: "AURA", historyLimit: 3 });
 
@@ -37,7 +38,11 @@ Deno.test("stock asset detail scopes asset and hybrid history RPC", async () => 
   assertEquals(result.history.map((point) => point.resolution ?? null), [null, "5m", null]);
   assertEquals(result.history[0].createdAt, "2026-07-18T05:42:00.000Z");
   assertEquals(client.queries.map((query) => query.tableName), ["game_session_stock_assets"]);
-  assertEquals(client.rpcCalls.map((call) => call.functionName), ["read_stock_market_history_v2"]);
+  assertEquals(client.rpcCalls.map((call) => call.functionName), [
+    "read_stock_market_history_v2", "read_stock_market_previous_listing_period_v1",
+  ]);
+  assertEquals(client.rpcCalls[1].args, { p_game_session_id: GAME_ID, p_stock_asset_id: ASSET_UUID });
+  assertEquals(result.previousListingPeriod, closedPeriod());
   assertEquals(client.rpcCalls[0].args, {
     p_game_session_id: GAME_ID,
     p_stock_asset_id: ASSET_UUID,
@@ -91,6 +96,48 @@ Deno.test("stock asset detail maps missing hybrid history schema errors", async 
   );
 });
 
+Deno.test("selected stock keeps valid history when the prior-session result is missing, incomplete, empty or unavailable", async () => {
+  const client = new FakeClient({ game_session_stock_assets: [asset()], stock_price_ticks: [tick(42)] });
+  const repository = new SupabasePlayerStockAssetDetailRepository(client as never);
+  const read = () => repository.readAsset({ gameId: GAME_ID, ticker: "AURA", historyLimit: 3 });
+  const { observedAt: _observe, priceDecimal: _amount, listingCurrencyCode: _currency, ...bounds } = closedPeriod();
+
+  const cases = [
+    { received: null, expected: { status: "no_receipt" } },
+    ...["empty", "incomplete"].map((status) => ({
+      received: { ...bounds, status, observedAt: null, priceDecimal: null, listingCurrencyCode: null },
+      expected: { status, tradingDay: bounds.tradingDay, timezone: bounds.timezone,
+        opensAt: bounds.opensAt, closesAt: bounds.closesAt, finalizedAt: bounds.finalizedAt },
+    })),
+    { received: { ...closedPeriod(), listingCurrencyCode: "ELD" }, expected: { status: "unavailable" } },
+    { received: { ...closedPeriod(), observedAt: closedPeriod().closesAt }, expected: { status: "unavailable" } },
+    { received: { ...closedPeriod(), tradingDay: "2026-02-30" }, expected: { status: "unavailable" } },
+    { received: { ...closedPeriod(), priceDecimal: 99_999_999_999_999.9999 }, expected: { status: "unavailable" } },
+    { received: { ...closedPeriod(), priceDecimal: "0.0000" }, expected: { status: "unavailable" } },
+    { received: { ...closedPeriod(), privateAssetId: ASSET_UUID }, expected: closedPeriod() },
+  ];
+  for (const { received, expected } of cases) {
+    client.period = received;
+    const result = await read();
+    assertEquals(result.previousListingPeriod, expected);
+    assertEquals(result.history.map((point) => point.tickIndex), [42]);
+  }
+
+  client.periodError = { code: "PGRST202", message: "Function unavailable during an additive rollout" };
+  const bounced = await read();
+  assertEquals(bounced.previousListingPeriod, { status: "unavailable" });
+  assertEquals(bounced.history.map((point) => point.tickIndex), [42]);
+});
+
+function closedPeriod() {
+  return {
+    status: "verified_close", tradingDay: "2026-07-17", timezone: "America/New_York",
+    opensAt: "2026-07-17T13:30:00+00:00", closesAt: "2026-07-17T20:00:00+00:00",
+    finalizedAt: "2026-07-17T20:00:00.000001+00:00", observedAt: "2026-07-17T19:59:59.999999+00:00",
+    priceDecimal: "99999999999999.9999", listingCurrencyCode: "XAL",
+  };
+}
+
 function asset(overrides: Record<string, unknown> = {}) {
   return {
     id: ASSET_UUID,
@@ -141,6 +188,8 @@ class FakeClient {
   readonly rpcCalls: { readonly functionName: string; readonly args: any }[] = [];
   readonly errors = new Map<string, { readonly code?: string; readonly message: string }>();
   rpcError: { readonly code?: string; readonly message: string } | null = null;
+  periodError: { readonly code?: string; readonly message: string } | null = null;
+  period: unknown = null;
 
   constructor(readonly tables: Record<string, readonly Record<string, unknown>[]>) {}
 
@@ -155,6 +204,9 @@ class FakeClient {
 
   private async rpcResult(functionName: string, args: any) {
     this.rpcCalls.push({ functionName, args });
+    if (functionName === "read_stock_market_previous_listing_period_v1") {
+      return { data: this.period, error: this.periodError };
+    }
     if (this.rpcError) return { data: null, error: this.rpcError };
     if (functionName !== "read_stock_market_history_v2") {
       return { data: null, error: { message: `Unexpected RPC ${functionName}` } };

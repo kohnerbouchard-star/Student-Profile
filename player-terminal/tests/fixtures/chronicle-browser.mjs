@@ -10,7 +10,7 @@ export async function openChronicleFixture(page, baseURL, {
   const gameSession = { name: "Chronicle fixture", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const fixtureCookie = "v1.chronicle-fixture.http-only-envelope";
-  const observed = { history: [], requests: [], contracts: 0, methods: [], paths: [], storyWrites: [], submissions: [] };
+  const observed = { history: [], requests: [], contracts: 0, methods: [], paths: [], storyWrites: [], storyStatusReads: [], submissions: [] };
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
     name: "econovaria_player_session", value: fixtureCookie, url: baseURL, httpOnly: true, sameSite: "Strict",
@@ -54,6 +54,7 @@ export async function openChronicleFixture(page, baseURL, {
         ...(story ? [
           { key: "storyDeliveries", operations: [{ method: "GET", pathTemplate: "/players/me/story-deliveries" }] },
           { key: "storyDeliveryState", operations: [{ method: "POST", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }] },
+          ...(story.status ? [{ key: "storyDeliveryStatus", operations: [{ method: "GET", pathTemplate: "/players/me/story-deliveries/:deliveryId/state" }] }] : []),
         ] : []),
       ],
     } });
@@ -94,11 +95,17 @@ export async function openChronicleFixture(page, baseURL, {
       return route.fulfill({ json: { ok: true, items: await story.list() } });
     }
     if (story && path === `/players/me/story-deliveries/${story.deliveryId}/state`) {
+      if (story.status && request.method() === "GET") {
+        expect(request.postData()).toBeNull();
+        expect(url.search).toBe("");
+        observed.storyStatusReads.push(story.deliveryId);
+        return route.fulfill(await story.status(observed.storyStatusReads.length));
+      }
       expect(request.method()).toBe("POST");
       expect((await request.allHeaders())["x-econovaria-csrf-token"]).toBe("C".repeat(43));
       const body = request.postDataJSON();
       observed.storyWrites.push(body);
-      return route.fulfill({ json: story.confirm(body) });
+      return route.fulfill(story.respond ? await story.respond(body) : { json: story.confirm(body) });
     }
     if (path === "/players/me/story-chronicle") {
       const headers = await request.allHeaders();

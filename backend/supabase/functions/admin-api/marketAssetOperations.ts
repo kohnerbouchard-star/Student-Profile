@@ -1,5 +1,6 @@
 import { nullableNumber, number } from "./common.ts";
 import { readStockObservationCheckpoint } from "../../../src/domains/stocks/infrastructure/supabaseStockObservationCheckpoint.ts";
+import { readStockMarketPreviousListingPeriod } from "../../../src/domains/stocks/infrastructure/supabaseStockPreviousListingPeriod.ts";
 import {
   readStockMarketAssetDecimals,
   readStockMarketHistoryDecimals,
@@ -113,12 +114,15 @@ export async function handleMarketAssetReadOperation(
   if (chartMatch) {
     const assetId = safeAssetId(chartMatch[1]);
     if (!assetId) return invalid();
-    const result = await selectStockMarketHistoryDecimals(service.rpc("read_stock_market_history_v2", {
-      p_game_session_id: input.gameId,
-      p_stock_asset_id: assetId,
-      p_ticker: null,
-      p_limit: 500,
-    }));
+    const [result, previousListingPeriod] = await Promise.all([
+      selectStockMarketHistoryDecimals(service.rpc("read_stock_market_history_v2", {
+        p_game_session_id: input.gameId,
+        p_stock_asset_id: assetId,
+        p_ticker: null,
+        p_limit: 500,
+      })),
+      readStockMarketPreviousListingPeriod(service, input.gameId, assetId),
+    ]);
     if (result.error) return failed();
     const candles = (result.data || []).map(toChartPoint)
       .sort((left: any, right: any) =>
@@ -128,7 +132,7 @@ export async function handleMarketAssetReadOperation(
     return {
       handled: true,
       status: 200,
-      body: { data: { candles, chart: candles } },
+      body: { data: { candles, chart: candles, previousListingPeriod } },
     };
   }
 

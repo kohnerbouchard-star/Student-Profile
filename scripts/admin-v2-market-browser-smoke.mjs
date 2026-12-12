@@ -1131,7 +1131,9 @@ try {
         const full = dialog.getByRole("button", { name: "All loaded observations" });
         const recent = dialog.getByRole("button", { name: "Last 24 observations" });
         const change = dialog.locator("[data-market-range-change]");
-        const comparison = dialog.locator(".admin-market-chart__comparison");
+        const comparison = dialog.locator(".admin-market-chart__comparison").filter({
+          has: page.locator("[data-market-range-change]"),
+        });
         const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
         const details = dialog.locator(".admin-market-observation__result");
         const selected = "archive:1:2026-12-10T00:00:00Z";
@@ -1363,6 +1365,91 @@ try {
     });
   }
 
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`market-previous-session-${viewport.width}x${viewport.height}`, async () => {
+      const assetPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}`;
+      const verified = {
+        status: "verified_close",
+        tradingDay: "2026-12-10",
+        timezone: "Asia/Seoul",
+        opensAt: "2026-12-09T23:00:00Z",
+        closesAt: "2026-12-10T08:00:00Z",
+        finalizedAt: "2026-12-10T08:00:03Z",
+        observedAt: "2026-12-10T07:59:56.123456Z",
+        priceDecimal: "99999999999999.9998",
+        listingCurrencyCode: "NRC",
+      };
+      let period = verified;
+      const candles = [
+        { tickIndex: 8, timestamp: "2026-12-10T07:59:56.123456Z", closeDecimal: "99999999999999.9998", close: 1e14 },
+        { tickIndex: 9, timestamp: "2026-12-10T23:00:01Z", closeDecimal: "99999999999999.9999", close: 1e14 },
+      ];
+      const historyReads = [];
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.pages()[0].clock.install();
+          await context.route((url) => url.pathname.endsWith(`${assetPath}/profile`), async (route) => {
+            const response = await route.fetch();
+            const { data } = await response.json();
+            await route.fulfill({ response, json: { data: { asset: { ...data.asset, listingCurrencyCode: "NRC" } } } });
+          });
+          await context.route((url) => url.pathname.endsWith(`${assetPath}/chart`), async (route) => {
+            const request = route.request();
+            historyReads.push([request.method(), request.headers()["x-econovaria-game-id"]]);
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { data: { candles, previousListingPeriod: period } } });
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
+        const previous = dialog.getByRole("region", { name: "Previous trading session" });
+        const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        await previous.getByText("99,999,999,999,999.9998 NRC", { exact: true }).waitFor();
+        assert.match(await previous.innerText(), /Dec 10, 2026 · Asia\/Seoul/);
+        assert.equal(await previous.locator("time").last().getAttribute("datetime"), verified.observedAt);
+        assert.equal(await previous.getByText("+0.0001 NRC", { exact: true }).count(), 1);
+        await previous.scrollIntoViewIfNeeded();
+        await capture(page, "previous-listing-period", viewport);
+        await picker.selectOption("recorded:8:2026-12-10T07:59:56.123456Z");
+        await picker.focus();
+        const selected = await picker.inputValue();
+        const initialReadCount = marketRequests(fixture, runtime.runId).length;
+        const states = [
+          [{ status: "no_receipt" }, "No previous session close has been recorded."],
+          [{ ...verified, status: "empty", priceDecimal: null, listingCurrencyCode: null, observedAt: null },
+            "No prices were recorded during this session."],
+          [{ ...verified, status: "incomplete", priceDecimal: null, listingCurrencyCode: null, observedAt: null },
+            "Closing price unavailable because the session record is incomplete."],
+          [{ ...verified, listingCurrencyCode: "ECO" }, "Previous session close is unavailable for this listing."],
+        ];
+        for (const [next, message] of states) {
+          period = next;
+          await page.clock.fastForward(61_000);
+          await previous.getByText(message, { exact: true }).waitFor();
+          assert.equal(await previous.getByText("+0.0001 NRC", { exact: true }).count(), 0);
+          assert.equal(await picker.inputValue(), selected);
+          assert.equal(await picker.evaluate((node) => node === document.activeElement), true);
+        }
+        period = verified;
+        await page.clock.fastForward(61_000);
+        await previous.getByText("+0.0001 NRC", { exact: true }).waitFor();
+        assert.deepEqual(historyReads, Array.from({ length: 6 }, () => ["GET", ADMIN_V2_FIXTURE_GAME_ID]));
+        assert.deepEqual(marketRequests(fixture, runtime.runId).slice(initialReadCount).map(({ pathname }) => pathname),
+          Array.from({ length: 5 }, () => `${assetPath}/chart`));
+        await assertNoHorizontalOverflow(page, "Previous trading session");
+        await closeAndAssertFocus(page, opener, dialog, "Previous trading session");
+        assertSameOriginBffRequests(fixture, runtime.runId, "Previous trading session");
+        return { viewport, closePrecision: 4, observationPrecision: 6,
+          dispositions: states.length, chartOnlyReads: 5, retainedSelection: true, retainedFocus: true };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
+
   await runCheck("market-observation-class-scope", async () => {
     const otherGameId = "55000000-0000-4000-8000-000000000005";
     const otherGameName = "Harbor Market Class";
@@ -1572,7 +1659,7 @@ try {
           assert.equal(await fact.locator("small").textContent(), "NRC");
         }
         assert.doesNotMatch(await metrics.innerText(), /Daily movement|Previous close|Day high|Day low/iu);
-        assert.match(await dialog.innerText(), /Session status and session closing prices are unavailable/i);
+        assert.match(await dialog.innerText(), /Previous session close is unavailable for this listing/i);
         assert.equal(marketRequests(fixture, runtime.runId).length, overviewReads + 3);
         await metrics.getByText("Reference price", { exact: true }).scrollIntoViewIfNeeded();
         await capture(page, "reference-movement-detail", viewport);

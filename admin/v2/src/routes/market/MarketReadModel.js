@@ -3,7 +3,8 @@ import {
   isAdminErrorEnvelope,
   normalizeAdminError,
 } from "../../core/error-envelope.js";
-import { marketListingCurrency, normalizeMarketDecimals } from "./MarketDecimalValues.js";
+import { marketListingCurrency, marketPriceUnits, normalizeMarketDecimals } from "./MarketDecimalValues.js";
+import { recordedInstant } from "./MarketObservationTime.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
@@ -318,7 +319,42 @@ function normalizeMarketHistory(result) {
   return {
     status,
     observations: status.status === "ready" ? normalizeChart(result) : null,
+    previousListingPeriod: normalizePreviousListingPeriod(panelData(result, "chart")?.previousListingPeriod),
   };
+}
+
+function normalizePreviousListingPeriod(value) {
+  if (value?.status === "no_receipt") return Object.freeze({ status: "no_receipt" });
+  const unavailable = Object.freeze({ status: "unavailable" });
+  if (!["verified_close", "empty", "incomplete"].includes(value?.status)) return unavailable;
+  const opening = recordedInstant(value.opensAt);
+  const closing = recordedInstant(value.closesAt);
+  const finalized = recordedInstant(value.finalizedAt);
+  if (!opening || !closing || !finalized ||
+      opening.milliseconds >= closing.milliseconds || closing.milliseconds > finalized.milliseconds) return unavailable;
+  const tradingDay = safeText(value.tradingDay, 20);
+  const timezone = safeText(value.timezone, 80);
+  const day = new Date(tradingDay);
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(tradingDay) || !Number.isFinite(day.getTime()) ||
+      day.toISOString().slice(0, 10) !== tradingDay || !timezone) {
+    return unavailable;
+  }
+  const period = {
+    status: value.status,
+    tradingDay,
+    timezone,
+    closesAt: closing.utc,
+  };
+  if (value.status !== "verified_close") return Object.freeze(period);
+  const observation = recordedInstant(value.observedAt);
+  const listingCurrencyCode = marketListingCurrency(value.listingCurrencyCode);
+  const price = marketPriceUnits(value.priceDecimal);
+  if (!observation || observation.milliseconds < opening.milliseconds ||
+      observation.milliseconds >= closing.milliseconds || !listingCurrencyCode ||
+      price === null || price <= 0n) return unavailable;
+  return Object.freeze({
+    ...period, observedAt: observation.utc, priceDecimal: value.priceDecimal, listingCurrencyCode,
+  });
 }
 
 function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
@@ -340,14 +376,16 @@ function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
     ? normalizedProfile
     : fallbackInstrument || null;
   const financials = detailObject(result, "financials", ["fundamentals", "financials"]);
+  const history = normalizeMarketHistory(result);
   return deepFreeze({
     rowKey,
     profile,
-    chart: normalizeChart(result),
+    chart: history.observations ?? [],
+    previousListingPeriod: history.previousListingPeriod,
     fundamentals: normalizeFundamentals(financials || profile?.fundamentals),
     panels: {
       profile: panelStatus(result, "profile"),
-      chart: panelStatus(result, "chart"),
+      chart: history.status,
       financials: panelStatus(result, "financials"),
     },
   });

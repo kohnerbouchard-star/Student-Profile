@@ -1,19 +1,10 @@
 import { createElement, createId } from "../../components/dom.js";
 import { displayPriceUnits, marketPriceUnits } from "./MarketDecimalValues.js";
+import { formatUtc, recordedInstant } from "./MarketObservationTime.js";
 import { displayMarketAmount, finiteNumber, marketAmount } from "./MarketViewHelpers.js";
 
 const ARCHIVE_INTERVAL_MS = 300_000;
 const MINUTE_MS = 60_000;
-const RECORDED_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
-
-function recordedInstant(value) {
-  const match = typeof value === "string" && RECORDED_INSTANT.exec(value);
-  if (!match) return null;
-  const milliseconds = Date.parse(value);
-  if (!Number.isFinite(milliseconds)) return null;
-  const seconds = new Date(milliseconds).toISOString().slice(0, 19);
-  return { milliseconds, utc: seconds + (match[1] || "") + "Z" };
-}
 
 function hasGapBefore(previous, current) {
   if (!previous?.instant || !current.instant) return false;
@@ -51,10 +42,6 @@ export function marketObservations(history) {
     observations.push({ ...current, gapBefore: hasGapBefore(observations.at(-1), current) });
   }
   return observations;
-}
-
-function formatUtc(instant) {
-  return instant.utc.replace("T", " ").replace(/Z$/u, "") + " UTC";
 }
 
 function observationLabel(observation, position) {

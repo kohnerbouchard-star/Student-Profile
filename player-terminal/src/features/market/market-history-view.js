@@ -50,6 +50,8 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     context: root.querySelector("[data-player-market-chart-context]"),
     status: root.querySelector("[data-player-market-history-status]"),
     recorded: root.querySelector("[data-player-market-chart-recorded]"),
+    previousPeriod: root.querySelector("[data-player-market-period-close]"),
+    previousPeriodContent: root.querySelector("[data-player-market-period-content]"),
     refresh: root.querySelector("[data-player-market-history-refresh]"),
     feedback: root.querySelector("[data-player-market-chart-feedback]"),
   });
@@ -57,6 +59,7 @@ export function prepareMarketHistoryPublication(page, nextPage) {
   const next = chartElements(nextPage);
   if (!current.frame || !next.frame || !current.toolbar || !current.context || !next.context
     || !current.status || !next.status || !current.recorded || !next.recorded
+    || !current.previousPeriodContent || !next.previousPeriodContent || !current.previousPeriod || !next.previousPeriod
     || !current.feedback || !next.feedback || Boolean(current.refresh) !== Boolean(next.refresh)) return null;
 
   return () => {
@@ -70,6 +73,10 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     if (current.feedback.textContent !== next.feedback.textContent) current.feedback.textContent = next.feedback.textContent;
     current.feedback.hidden = next.feedback.hidden;
     if (current.status.textContent !== next.status.textContent) current.status.textContent = next.status.textContent;
+    if (current.previousPeriodContent.innerHTML !== next.previousPeriodContent.innerHTML) {
+      current.previousPeriodContent.replaceChildren(...next.previousPeriodContent.childNodes);
+    }
+    current.previousPeriod.hidden = next.previousPeriod.hidden;
     const hasChart = !next.context.hidden;
     if (!hasChart && current.frame.innerHTML !== next.frame.innerHTML) current.frame.replaceChildren(...next.frame.childNodes);
     const pressed = current.ranges?.querySelector('[aria-pressed="true"]')?.dataset.range;

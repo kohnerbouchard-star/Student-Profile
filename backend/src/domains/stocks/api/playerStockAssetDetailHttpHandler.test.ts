@@ -44,6 +44,7 @@ Deno.test("player stock asset detail derives authenticated scope and redacts UUI
   assertEquals(body.history.map((point: any) => point.tickIndex), [41, 42]);
   assertEquals(body.historyLimit, 2);
   assertEquals(body.historyReturned, 2);
+  assertEquals(body.previousListingPeriod, { status: "unavailable" });
   const serialized = JSON.stringify(body);
   assertEquals(serialized.includes(GAME_ID), false);
   assertEquals(serialized.includes(PLAYER_UUID), false);

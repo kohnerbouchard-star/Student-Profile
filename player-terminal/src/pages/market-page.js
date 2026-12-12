@@ -5,6 +5,7 @@ import { marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
+import { renderPreviousListingPeriod } from "../features/market/market-previous-listing-period.js";
 import { renderMarketRangeComparison } from "../features/market/market-range-comparison.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
@@ -54,6 +55,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
     ${renderMarketRangeComparison(chart?.records || [], listingCurrency)}
+    ${renderPreviousListingPeriod(asset.previousListingPeriod, canRefresh, loading)}
     ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
     <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>
     ${renderMarketObservationView(asset.id, listingCurrency, chart?.records || [])}`;

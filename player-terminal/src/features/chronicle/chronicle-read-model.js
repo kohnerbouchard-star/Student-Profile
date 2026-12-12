@@ -212,6 +212,22 @@ export function normalizeChroniclePage(raw, { section, filter } = {}) {
   return { [key]: items, nextCursor: raw.nextCursor };
 }
 
+export function applyChronicleDeliveryEligibility(page, filter, unavailable) {
+  const rows = page?.deliveries;
+  const isIneligible = (row) => row.awaitingAcknowledgement && unavailable.has(row.deliveryId);
+  if (!rows?.some(isIneligible)) return page;
+  return {
+    ...page,
+    deliveries: filter === "required" ? rows.filter((row) => !isIneligible(row))
+      : rows.map((row) => isIneligible(row) ? { ...row, awaitingAcknowledgement: false } : row),
+  };
+}
+
+export function unavailableChronicleDeliveryReference(detail) {
+  return ["expired", "prerequisite_pending"].includes(detail?.eligibility) && typeof detail.deliveryId === "string"
+    && DELIVERY_ID.test(detail.deliveryId) ? detail.deliveryId : "";
+}
+
 export function appendChroniclePage(current, page) {
   const requested = current.nextCursor;
   const consumedCursors = [...(current.consumedCursors || []), requested];

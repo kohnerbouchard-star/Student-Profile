@@ -1012,6 +1012,14 @@ test("selected Market history updates while reviewed trade terms stay in place",
   }));
   let history = observations;
   let detailPrice = "0.0049";
+  const periodBounds = {
+    tradingDay: "2026-12-09", timezone: "Etc/UTC",
+    opensAt: "2026-12-09T09:00:00Z", closesAt: "2026-12-09T16:00:00Z", finalizedAt: "2026-12-09T16:01:00Z",
+  };
+  let previousListingPeriod = {
+    ...periodBounds, status: "verified_close", observedAt: "2026-12-09T15:58:00.123456Z",
+    priceDecimal: "0.0048", listingCurrencyCode: "ECO",
+  };
   const requests = await mountMarket(page, baseURL, testInfo, {
     directory: { assets: [shares, assets[1]], tickIndex: 26 },
     trade: {
@@ -1026,7 +1034,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
           await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
           expect(new URL(route.request().url()).searchParams.get("historyLimit")).toBe("200");
           return route.fulfill({ json: { ok: true, asset: { ...shares, currentPrice: Number(detailPrice), currentPriceDecimal: detailPrice },
-            tickIndex: history.at(-1)?.tickIndex ?? 26, history } });
+            tickIndex: history.at(-1)?.tickIndex ?? 26, history, previousListingPeriod } });
         }
         if (path === portfolioPath) return route.fulfill({ json: { ok: true, holdings: [{
           stockAssetId: shares.assetId, ticker: shares.ticker, currencyCode: "ECO", quantity: 10,
@@ -1050,6 +1058,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
   const confirm = dialog.getByRole("button", { name: "Confirm sale" });
   const countReads = () => requests.filter(({ path }) => path === detailPath).length;
   await expect(latest).toHaveText("ECO 0.0049");
+  await expect(market.locator("[data-player-market-period-price]")).toHaveText("ECO 0.0048");
   await recent.click();
   await buyQuantity.fill("7");
   await sale.locator('input[name="quantity"]').fill("2");
@@ -1079,10 +1088,13 @@ test("selected Market history updates while reviewed trade terms stay in place",
   const newObservation = { tickIndex: 27, createdAt: new Date(Date.UTC(2026, 11, 10, 0, 26)).toISOString(), price: 0.0051, priceDecimal: "0.0051" };
   history = [...observations, newObservation];
   detailPrice = "0.0060";
+  previousListingPeriod = { ...periodBounds, status: "incomplete" };
   await page.clock.fastForward(5_000);
   expect(countReads()).toBe(before);
   await page.clock.fastForward(16_000);
   await expect(latest).toHaveText("ECO 0.0051");
+  await expect(market.locator("[data-player-market-period-close]"))
+    .toContainText("The close could not be verified for this trading session.");
   expect(countReads()).toBe(before + 1);
   await expect(market.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 0.0049");
   await expect(chart.locator(".player-terminal-chart-line")).not.toHaveAttribute("d", originalLine);
@@ -1110,4 +1122,143 @@ test("selected Market history updates while reviewed trade terms stay in place",
   await expect(recent).toHaveAttribute("aria-pressed", "true");
   await expect(market.locator("[data-player-market-chart-coverage]")).toHaveText(/24 recorded observations/);
   await expect(buyQuantity).toHaveValue("7");
+});
+
+test("installed Market shows only a scoped verified previous session close and retains the recorded range", async ({ page, baseURL }, testInfo) => {
+  const desktop = !testInfo.project.name.includes("mobile");
+  const detailPath = "/players/me/stocks/assets/ARC";
+  const otherPath = "/players/me/stocks/assets/GROVE";
+  const fxPath = "/players/me/banking/fx";
+  const accountKey = `bac_${"b".repeat(32)}`;
+  const bounds = {
+    tradingDay: "2026-12-10",
+    timezone: "America/New_York",
+    opensAt: "2026-12-10T14:30:00+00:00",
+    closesAt: "2026-12-10T21:00:00+00:00",
+    finalizedAt: "2026-12-10T21:00:00.000001+00:00",
+  };
+  const verified = {
+    ...bounds, status: "verified_close", observedAt: "2026-12-10T20:59:59.999999+00:00",
+    priceDecimal: "99999999999999.9999", listingCurrencyCode: "ECO",
+  };
+  let receipt = verified;
+  let releaseOld;
+  const holdOld = new Promise((release) => { releaseOld = release; });
+  const observed = Array.from({ length: 27 }, (_, index) => ({
+    tickIndex: index + 50, createdAt: new Date(Date.UTC(2026, 11, 11, 14, 30 + index)).toISOString(),
+    price: index < 8 ? 0.0048 : 0.0049, priceDecimal: index < 8 ? "0.0048" : "0.0049",
+  }));
+  const selected = { ...assets[0], currentPriceDecimal: "0.0049", previousCloseDecimal: "0.0048" };
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    directory: { assets: [selected, assets[1]], tickIndex: 76 },
+    trade: {
+      endpoints: [
+        { key: "marketAsset", operations: [{ method: "GET", pathTemplate: "/players/me/stocks/assets/:assetId" }] },
+        { key: "bankingFx", operations: [{ method: "GET", pathTemplate: fxPath }] },
+        { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
+      ],
+      async respond(route, path) {
+        if (path === detailPath || path === otherPath) {
+          await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
+          const current = path === otherPath
+            ? { ...verified, priceDecimal: "8.2501", listingCurrencyCode: "ELD" } : receipt;
+          if (current === "held") {
+            await holdOld;
+            await route.fulfill({ json: {
+              ok: true, asset: selected, history: observed, tickIndex: 76,
+              previousListingPeriod: { ...verified, priceDecimal: "99.9999" },
+            } }).catch(() => {});
+            return;
+          }
+          return route.fulfill({ json: {
+            ok: true, asset: path === otherPath ? assets[1] : selected,
+            history: observed, tickIndex: 76,
+            ...(current === undefined ? {} : { previousListingPeriod: current }),
+          } });
+        }
+        if (path === fxPath) return route.fulfill({ json: {
+          ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{ accountKey,
+            accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00", heldAmount: "0.00", availableAmount: "100.00" }],
+        } });
+        return route.fulfill({ status: 404, json: {} });
+      },
+    },
+  });
+  await page.goto("/?api=1#market");
+  const market = page.locator('[data-page="market"]');
+  const panel = market.getByRole("region", { name: "Previous session close" });
+  const price = panel.locator("[data-player-market-period-price]");
+  const comparison = market.getByRole("region", { name: "Price change in this range" });
+  const refresh = market.getByRole("button", { name: "Refresh price history" });
+  const recent = market.getByRole("button", { name: "Last 24 observations" });
+  const buyQuantity = market.locator('form[data-player-market-order-form="buy-quote"] input[name="quantity"]');
+  const detailReads = () => requests.filter(({ path }) => path === detailPath).length;
+  const activate = async (control) => {
+    if (desktop) {
+      await control.focus();
+      await control.press("Enter");
+    } else {
+      await control.tap();
+    }
+  };
+  await expect(price).toHaveText("ECO 99,999,999,999,999.9999");
+  await expect(panel.getByText("Trading day 2026-12-10 · America/New_York")).toBeVisible();
+  await expect(panel.locator('time[datetime="2026-12-10T20:59:59.999999+00:00"]')).toHaveText("2026-12-10 20:59:59.999999 UTC");
+  await expect(panel.locator('time[datetime="2026-12-10T21:00:00+00:00"]')).toHaveText("2026-12-10 21:00:00 UTC");
+  await expect(comparison.getByText("First in this range", { exact: true })).toBeVisible();
+  await expect(comparison.getByText("Latest in this range", { exact: true })).toBeVisible();
+  await activate(recent);
+  await buyQuantity.fill("7");
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+
+  const selectors = [".player-terminal-shell", "[data-player-market-chart-history]",
+    '[data-range="recent"]', "[data-player-market-period-close]", "[data-player-market-history-refresh]",
+    'form[data-player-market-order-form="buy-quote"] input[name="quantity"]'];
+  await page.evaluate((selectors) => {
+    window.priorPeriodRetainedNodes = selectors.map((selector) => document.querySelector(selector));
+  }, selectors);
+  await panel.scrollIntoViewIfNeeded();
+  const boundsAtViewport = await panel.evaluate((section) => {
+    const rect = section.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, viewport: innerWidth, document: document.documentElement.scrollWidth };
+  });
+  expect(boundsAtViewport.left).toBeGreaterThanOrEqual(0);
+  expect(boundsAtViewport.right).toBeLessThanOrEqual(boundsAtViewport.viewport + 1);
+  expect(boundsAtViewport.document).toBe(boundsAtViewport.viewport);
+  await panel.screenshot({ path: testInfo.outputPath("verified-previous-session-close.png"), scale: "css" });
+
+  for (const [next, message] of [
+    [{ ...bounds, status: "incomplete" }, "The close could not be verified for this trading session."],
+    [{ ...bounds, status: "empty" }, "This session closed without a recorded price for this listing."],
+    [{ status: "no_receipt" }, "No close record is available for the last ended trading session."],
+    [{ status: "unavailable" }, "We couldn’t check the previous session close."],
+    [{ ...verified, listingCurrencyCode: "ELD" }, "We couldn’t check the previous session close."],
+    [{ ...verified, observedAt: verified.closesAt }, "We couldn’t check the previous session close."],
+    [{ ...verified, tradingDay: "2026-02-30" }, "We couldn’t check the previous session close."],
+    [undefined, "We couldn’t check the previous session close."],
+  ]) {
+    const count = detailReads();
+    receipt = next;
+    await activate(refresh);
+    await expect.poll(detailReads).toBe(count + 1);
+    await expect(panel.getByText(message, { exact: true })).toBeVisible();
+    await expect(refresh).toBeEnabled();
+    await expect(price).toBeHidden();
+    if (desktop) await expect(refresh).toBeFocused();
+  }
+  expect(await page.evaluate((selectors) => selectors.every((selector, index) =>
+    document.querySelector(selector) === window.priorPeriodRetainedNodes[index]), selectors)).toBe(true);
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+  await expect(buyQuantity).toHaveValue("7");
+
+  const count = detailReads();
+  receipt = "held";
+  await activate(refresh);
+  await expect.poll(detailReads).toBe(count + 1);
+  await activate(market.locator('[data-player-market-select="GROVE"]'));
+  await expect(price).toHaveText("ELD 8.2501");
+  releaseOld();
+  await expect(price).toHaveText("ELD 8.2501");
+  await expect(panel.getByText("ECO 99.9999", { exact: true })).toHaveCount(0);
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });

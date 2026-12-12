@@ -15,10 +15,11 @@ function renderChoice(choice, index) {
 
 function renderDelivery(delivery) {
   const recordTimes = [["Seen", delivery.seenAt], ["Acknowledged", delivery.acknowledgedAt], ["Dismissed", delivery.dismissedAt]];
+  const deliveryId = escapeHtml(delivery.deliveryId);
   return `<li>
-    <article class="player-terminal-panel player-terminal-chronicle-record">
+    <article class="player-terminal-panel player-terminal-chronicle-record" data-chronicle-delivery-card="${deliveryId}">
       <header class="player-terminal-chronicle-record-heading">
-        <div><h3 tabindex="-1">${escapeHtml(delivery.title)}</h3><p>Delivered ${renderChronicleTime(delivery.deliveredAt)}</p></div>
+        <div><h3 id="chronicle-delivery-${deliveryId}" tabindex="-1">${escapeHtml(delivery.title)}</h3><p>Delivered ${renderChronicleTime(delivery.deliveredAt)}</p></div>
         ${delivery.awaitingAcknowledgement ? renderStatusPill("Awaiting acknowledgement", "amber") : ""}
       </header>
       ${delivery.summary ? `<p class="player-terminal-chronicle-summary">${escapeHtml(delivery.summary)}</p>` : ""}
@@ -65,7 +66,8 @@ function historyContent(view, lane, canReadPending) {
   const deliveries = view.section === "deliveries";
   const rows = deliveries ? lane.page.deliveries : lane.page.choices;
   const title = deliveries ? "Story deliveries" : "Saved Story decisions";
-  const empty = deliveries ? (view.filter === "required" ? "No Story deliveries await acknowledgement." : "No Story deliveries have been recorded yet.")
+  const empty = deliveries ? (lane.page.nextCursor ? "Look for older deliveries on the next page."
+    : view.filter === "required" ? "No Story deliveries await acknowledgement." : "No Story deliveries have been recorded yet.")
     : "No Story decisions have been recorded yet.";
   return `${rows.length
     ? `<ol class="player-terminal-chronicle-records" role="list" aria-label="${title}">${rows.map(deliveries ? renderDelivery : renderChoice).join("")}</ol>`

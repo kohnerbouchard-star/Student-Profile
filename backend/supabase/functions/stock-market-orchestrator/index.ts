@@ -13,6 +13,7 @@ const SCHEDULER_NAME = "econovaria-stock-runtime-scheduler-v1";
 const SCHEDULER_HEADER = "x-econovaria-scheduler-token";
 const INTERNAL_RUNNER_HEADER = "x-stock-market-runner-secret";
 const MAX_DUE_GAMES = 100;
+const MAX_LISTING_PERIOD_CHECKS = 100;
 
 type DueGame = {
   game_session_id?: string;
@@ -56,6 +57,25 @@ Deno.serve(async (request: Request) => {
     p_token_sha256: schedulerTokenHash,
   });
   if (authorization.error || authorization.data !== true) return unauthorized();
+
+  // Ended windows are independent of games that can run a new stock tick.
+  let listingPeriodsSealed: number | null = null;
+  try {
+    const periods = await client.rpc(
+      "maintain_stock_market_listing_periods_v1",
+      { p_limit: MAX_LISTING_PERIOD_CHECKS },
+    );
+    if (
+      !periods.error && Number.isSafeInteger(periods.data) && periods.data >= 0
+    ) {
+      listingPeriodsSealed = periods.data;
+    }
+  } catch (_error) {
+    // A failed maintenance call must not prevent the existing tick work.
+  }
+  if (listingPeriodsSealed === null) {
+    console.error("stock_market_listing_period_maintenance_failed");
+  }
 
   const due = await client.rpc("list_due_stock_market_games_v2", {
     p_now: new Date().toISOString(),
@@ -176,8 +196,10 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  return json(failed === 0 ? 200 : 500, {
-    ok: failed === 0,
+  const ok = failed === 0 && listingPeriodsSealed !== null;
+  return json(ok ? 200 : 500, {
+    ok,
+    listingPeriodsSealed,
     candidateGames: candidates.length,
     ticked,
     closed,

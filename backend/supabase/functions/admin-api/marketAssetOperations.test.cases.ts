@@ -55,6 +55,18 @@ Deno.test("Scoped Market owners preserve adjacent full-range decimals through th
   const playerUuid = "00000000-0000-4000-8000-000000000003";
   const now = "2026-12-10T00:01:00.000Z";
   const calls: string[] = [];
+  const period = {
+    status: "verified_close",
+    tradingDay: "2026-12-09",
+    timezone: "UTC",
+    opensAt: "2026-12-09T08:00:00+00:00",
+    closesAt: "2026-12-09T17:00:00+00:00",
+    finalizedAt: "2026-12-09T17:00:01+00:00",
+    observedAt: "2026-12-09T16:59:42.123456+00:00",
+    priceDecimal: lower,
+    listingCurrencyCode: "NRC",
+  };
+  let closeUnavailable = false;
   const client = createClient(
     "https://fixture.invalid",
     "synthetic-market-fixture-key",
@@ -109,6 +121,16 @@ Deno.test("Scoped Market owners preserve adjacent full-range decimals through th
                 ? row
                 : [row];
             return rawJson(content);
+          }
+          if (path.endsWith("/read_stock_market_previous_listing_period_v1")) {
+            assert.equal(request.method, "POST");
+            assert.deepEqual(await request.json(), {
+              p_game_session_id: gameId,
+              p_stock_asset_id: assetId,
+            });
+            return closeUnavailable
+              ? Response.json({ message: "Close read failed" }, { status: 503 })
+              : Response.json({ ...period, assetId, gameId });
           }
           if (path.endsWith("/read_stock_market_history_v2")) {
             assert.equal(request.method, "POST");
@@ -241,13 +263,13 @@ Deno.test("Scoped Market owners preserve adjacent full-range decimals through th
     assert.equal(asset.marketCapDecimal, cap);
     assert.equal(asset.listingCurrencyCode, "NRC");
   }
-  const chart =
-    (history.body as { data: { candles: { closeDecimal?: string }[] } }).data
-      .candles;
+  const { candles: chart, previousListingPeriod } =
+    (history.body as { data: { candles: { closeDecimal?: string }[]; previousListingPeriod: unknown } }).data;
   assert.deepEqual(chart.map(({ closeDecimal }) => closeDecimal), [
     lower,
     higher,
   ]);
+  assert.deepEqual(previousListingPeriod, period);
   assert.deepEqual(
     detail.history.map((
       { priceDecimal, highDecimal },
@@ -263,6 +285,17 @@ Deno.test("Scoped Market owners preserve adjacent full-range decimals through th
     calls.filter((path) => path.endsWith("/read_stock_market_history_v2"))
       .length,
     3,
+  );
+  closeUnavailable = true;
+  const historyWithoutClose = await handleMarketAssetReadOperation(service, {
+    request,
+    gameId,
+    suffix: `/market/assets/${assetId}/chart`,
+  });
+  assert.equal(historyWithoutClose.status, 200);
+  assert.deepEqual(
+    (historyWithoutClose.body as { data: unknown }).data,
+    { candles: chart, chart, previousListingPeriod: { status: "unavailable" } },
   );
 });
 

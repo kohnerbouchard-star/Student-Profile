@@ -306,10 +306,55 @@ test("Market extraction retains the public entry point and keeps the pure model 
   const source = readFileSync("admin/v2/src/routes/market/MarketReadModel.js", "utf8");
   assert.doesNotMatch(source, /\b(?:window|document|fetch|localStorage|sessionStorage)\b|MarketController|MarketRoute/);
   assert.deepEqual([...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1]), [
-    "../../core/error-envelope.js", "./MarketDecimalValues.js",
+    "../../core/error-envelope.js", "./MarketDecimalValues.js", "./MarketObservationTime.js",
   ]);
   const decimals = readFileSync("admin/v2/src/routes/market/MarketDecimalValues.js", "utf8");
   assert.doesNotMatch(decimals, /\b(?:import|window|document|fetch|localStorage|sessionStorage)\b/);
+  const observationTime = readFileSync("admin/v2/src/routes/market/MarketObservationTime.js", "utf8");
+  assert.doesNotMatch(observationTime, /\b(?:import|window|document|fetch|localStorage|sessionStorage)\b/);
+});
+
+test("Market separates the previous trading session from chart history and removes private fields", () => {
+  const period = {
+    status: "verified_close",
+    tradingDay: "2026-12-10",
+    timezone: "Asia/Seoul",
+    opensAt: "2026-12-09T23:00:00Z",
+    closesAt: "2026-12-10T08:00:00Z",
+    finalizedAt: "2026-12-10T08:00:01Z",
+    observedAt: "2026-12-10T16:59:55.123456+09:00",
+    priceDecimal: "99999999999999.9998",
+    listingCurrencyCode: "NRC",
+  };
+  const chart = (previousListingPeriod) => marketReadModel.normalizeMarketHistory({
+    panels: {
+      chart: fulfilledPanel({
+        candles: [{ tickIndex: 1, timestamp: period.observedAt, close: 9, closeDecimal: "9.0001" }],
+        previousListingPeriod,
+      }),
+    },
+  });
+  const ready = chart({ ...period, stockAssetId: MARKET_PRIVATE_ID });
+  assert.deepEqual(ready.previousListingPeriod, {
+    status: "verified_close",
+    tradingDay: period.tradingDay,
+    timezone: period.timezone,
+    closesAt: period.closesAt,
+    observedAt: "2026-12-10T07:59:55.123456Z",
+    priceDecimal: period.priceDecimal,
+    listingCurrencyCode: period.listingCurrencyCode,
+  });
+  assert.equal(ready.observations[0].closeDecimal, "9.0001");
+  for (const invalid of [
+    { tradingDay: "2026-02-31" },
+    { priceDecimal: Number(period.priceDecimal) },
+    { observedAt: period.closesAt },
+    { finalizedAt: period.opensAt },
+  ]) {
+    const result = chart({ ...period, ...invalid });
+    assert.deepEqual(result.previousListingPeriod, { status: "unavailable" });
+    assert.deepEqual(result.observations, ready.observations);
+  }
 });
 
 test("Market records validated decimal aliases separately and keeps old responses compatible", () => {

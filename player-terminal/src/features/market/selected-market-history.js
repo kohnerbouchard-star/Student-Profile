@@ -17,13 +17,18 @@ export function marketHistoryEnabled(data, config) {
 export function marketHistoryForInstrument(data, asset) {
   const entry = data.marketHistory;
   if (entry?.assetId !== asset.id || entry.currency !== asset.listingCurrencyCode) return asset;
-  return { ...asset, history: entry.points, historyStatus: entry.historyStatus, historyRequest: entry.request };
+  return { ...asset, history: entry.points, historyStatus: entry.historyStatus, historyRequest: entry.request,
+    previousListingPeriod: entry.session === data.session ? entry.previousListingPeriod : undefined };
+}
+
+export function marketDetailMatchesInstrument(response, asset) {
+  const stock = response?.asset;
+  return stock?.assetId === asset.id && stock?.ticker === asset.symbol
+    && stock?.listingCurrencyCode === asset.listingCurrencyCode;
 }
 
 export function mergeSelectedMarketHistory(response, asset, previous) {
-  const stock = response?.asset;
-  if (stock?.assetId !== asset.id || stock.ticker !== asset.symbol
-    || stock.listingCurrencyCode !== asset.listingCurrencyCode || !Array.isArray(response.history)) return null;
+  if (!marketDetailMatchesInstrument(response, asset) || !Array.isArray(response.history)) return null;
   if (!response.history.length) return [];
   const incoming = normalizeMarketObservations(response.history);
   const latest = previous.at(-1);

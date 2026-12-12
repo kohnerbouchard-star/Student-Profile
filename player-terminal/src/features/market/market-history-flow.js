@@ -3,9 +3,10 @@ import { resourceFreshnessMs } from "../../api/freshness.js";
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { normalizeMarketObservations } from "./price-history.js";
+import { readPreviousListingPeriod } from "./market-previous-listing-period.js";
 import { installMarketObservationView } from "./market-observation-view.js";
 import {
-  marketHistoryEnabled, marketHistoryForInstrument, mergeSelectedMarketHistory, selectedMarketInstrument,
+  marketDetailMatchesInstrument, marketHistoryEnabled, marketHistoryForInstrument, mergeSelectedMarketHistory, selectedMarketInstrument,
 } from "./selected-market-history.js";
 
 const MINIMUM_HISTORY_REFRESH_MS = 15_000;
@@ -42,21 +43,24 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       && (!freshness || freshness.isCurrent(operation.ticket));
   }
 
-  function publishHistory(state, asset, points, request, historyStatus) {
+  function publishHistory(state, asset, points, request, historyStatus, previousListingPeriod) {
     const entry = state.data.marketHistory;
-    if (entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode
+    const session = state.data.session;
+    if (entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode && entry.session === session
       && entry.request === request && entry.historyStatus === historyStatus
-      && JSON.stringify(entry.points) === JSON.stringify(points)) return true;
+      && JSON.stringify(entry.points) === JSON.stringify(points)
+      && JSON.stringify(entry.previousListingPeriod) === JSON.stringify(previousListingPeriod)) return true;
     return updateStoreFromSnapshot(state, (latest) => ({
       ...latest,
-      data: { ...latest.data, marketHistory: { assetId: asset.id, currency: asset.listingCurrencyCode, points, request, historyStatus } },
+      data: { ...latest.data, marketHistory: { assetId: asset.id, currency: asset.listingCurrencyCode,
+        session, points, request, historyStatus, previousListingPeriod } },
     }));
   }
 
-  function publish(operation, points, request, historyStatus) {
+  function publish(operation, points, request, historyStatus, previousListingPeriod) {
     const state = terminal.getState();
     return ownsRead(operation, state)
-      && publishHistory(state, operation.selection.asset, points, request, historyStatus);
+      && publishHistory(state, operation.selection.asset, points, request, historyStatus, previousListingPeriod);
   }
 
   function waitingForServer(target) {
@@ -73,26 +77,34 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     const previous = normalizeMarketObservations(history.history);
     api.setSession(config);
     if (waitingForServer(target)) {
-      if (foreground) publishHistory(state, asset, previous, "rate-limited", previous.length ? "last-loaded" : "unavailable");
+      if (foreground) publishHistory(state, asset, previous, "rate-limited",
+        previous.length ? "last-loaded" : "unavailable", { status: "unavailable" });
       return;
     }
     const operation = { selection: target, controller: new AbortController(), ticket: freshness?.capture(),
       foreground, previous, history };
     active = operation;
     nextReadAt = Date.now() + interval;
-    if (foreground && !publish(operation, previous, "loading", history.historyStatus)) { active = null; return; }
+    if (foreground && !publish(operation, previous, "loading", history.historyStatus, history.previousListingPeriod)) {
+      active = null;
+      return;
+    }
     try {
       const result = await api.request("marketAsset", {
         params: { assetId: asset.symbol, projection: "history" }, force: true, signal: operation.controller.signal,
       });
       if (!isPresent()) return;
       const merged = mergeSelectedMarketHistory(result, asset, previous);
+      const period = readPreviousListingPeriod(
+        marketDetailMatchesInstrument(result, asset) ? result.previousListingPeriod : null,
+        asset.listingCurrencyCode,
+      );
       if (!merged) {
-        publish(operation, previous, "failed", previous.length ? "last-loaded" : "unavailable");
+        publish(operation, previous, "failed", previous.length ? "last-loaded" : "unavailable", period);
       } else if (merged.length) {
-        publish(operation, merged, "ready", "loaded");
+        publish(operation, merged, "ready", "loaded", period);
       } else {
-        publish(operation, previous, "empty", previous.length ? "last-loaded" : "unavailable");
+        publish(operation, previous, "empty", previous.length ? "last-loaded" : "unavailable", period);
       }
     } catch (error) {
       if (isPresent() && ownsRead(operation, terminal.getState()) && !operation.controller.signal.aborted
@@ -104,7 +116,8 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
           serverWait = { until: Date.now() + delay, ticket: operation.ticket, session: target.session };
           nextReadAt = Math.max(nextReadAt, serverWait.until);
         }
-        publish(operation, previous, delay ? "rate-limited" : "failed", previous.length ? "last-loaded" : "unavailable");
+        publish(operation, previous, delay ? "rate-limited" : "failed",
+          previous.length ? "last-loaded" : "unavailable", { status: "unavailable" });
       }
     } finally {
       if (active === operation) active = null;
@@ -129,7 +142,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     if (!active) return;
     if (active.foreground) {
       const { previous, history } = active;
-      publish(active, previous, history.historyRequest || "idle", history.historyStatus);
+      publish(active, previous, history.historyRequest || "idle", history.historyStatus, history.previousListingPeriod);
     }
     retireRead();
   }

@@ -84,7 +84,7 @@ export function createMarketController({
     if (signal.aborted || !canRefreshHistory() || rowKey !== selectedRowKey ||
       resourceId !== detailResourceId || version !== detailRequestVersion || result?.current === false) return;
 
-    const { status, observations } = normalizeMarketHistory(result);
+    const { status, observations, previousListingPeriod } = normalizeMarketHistory(result);
     const previous = detailState.data;
     const history = observations ?? previous.chart;
     const chart = status.status === "failed" && history.length
@@ -94,11 +94,12 @@ export function createMarketController({
       || chart.error?.userMessage !== priorChart.error?.userMessage
       || chart.error?.retryAfterSeconds !== priorChart.error?.retryAfterSeconds
       || chart.error?.retryable !== priorChart.error?.retryable
-      || JSON.stringify(history) !== JSON.stringify(previous.chart)) {
+      || JSON.stringify(history) !== JSON.stringify(previous.chart)
+      || JSON.stringify(previousListingPeriod) !== JSON.stringify(previous.previousListingPeriod)) {
       detailState = createAdminDataState({
         ...detailState,
         data: Object.freeze({
-          ...previous, chart: history, panels: Object.freeze({ ...previous.panels, chart }),
+          ...previous, chart: history, previousListingPeriod, panels: Object.freeze({ ...previous.panels, chart }),
         }),
       });
       currentView.updateHistory(detailState, rowKey);

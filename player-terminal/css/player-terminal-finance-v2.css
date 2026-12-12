@@ -88,7 +88,8 @@
   .player-terminal-chart-frame [data-player-market-chart-plot] { height: clamp(132px, 46vh, 224px); }
 }
 
-.player-terminal-market-range-comparison {
+.player-terminal-market-range-comparison,
+.player-terminal-market-period-close {
   min-inline-size: 0;
   padding: var(--player-space-3);
   border: 1px solid var(--player-color-line);
@@ -120,6 +121,23 @@
 .player-terminal-market-range-comparison :is(dd > strong, dd > span, dd > small) {
   display: block;
   overflow-wrap: anywhere;
+}
+
+.player-terminal-market-period-close :is(h4, p, dl, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-market-period-close [data-player-market-period-content] {
+  display: grid;
+  gap: var(--player-space-1);
+}
+
+.player-terminal-market-period-close dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--player-space-2);
+  color: var(--player-color-text-muted);
 }
 
 .player-terminal-market-observations {

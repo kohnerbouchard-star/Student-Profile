@@ -837,6 +837,11 @@
   font-family: var(--admin-font-mono);
 }
 
+.admin-market-chart__listing-period p {
+  color: var(--admin-color-text-muted);
+  font-family: inherit;
+}
+
 .admin-market-chart__comparison .admin-market-observation__facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }

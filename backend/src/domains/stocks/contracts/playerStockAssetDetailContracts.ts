@@ -2,6 +2,7 @@ import type {
   PlayerStockAssetDto,
   PlayerStockAssetRecord,
 } from "./playerStockAssetListContracts.ts";
+import type { StockMarketPreviousListingPeriod } from "./stockPreviousListingPeriodContracts.ts";
 import type { StockMarketHistoryDecimalFields } from "./stockMarketReadContracts.ts";
 
 export interface PlayerStockAssetDetailQuery {
@@ -33,6 +34,7 @@ export interface PlayerStockAssetDetailRepositoryResult {
   readonly gameId: string;
   readonly asset: PlayerStockAssetRecord | null;
   readonly history: readonly PlayerStockAssetHistoryRecord[];
+  readonly previousListingPeriod?: StockMarketPreviousListingPeriod;
 }
 
 export interface PlayerStockAssetDetailRepository {
@@ -62,6 +64,7 @@ export interface PlayerStockAssetDetailResponseBody {
   readonly history: readonly PlayerStockAssetHistoryPointDto[];
   readonly historyLimit: number;
   readonly historyReturned: number;
+  readonly previousListingPeriod: StockMarketPreviousListingPeriod;
 }
 
 export class PlayerStockAssetDetailError extends Error {

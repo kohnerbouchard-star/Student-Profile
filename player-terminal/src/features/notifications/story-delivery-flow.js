@@ -11,6 +11,7 @@ import {
 export { normalizeStoryDeliveryList } from "./story-delivery-records.js";
 
 export const STORY_DELIVERY_RESPONSE_RECORDED = "econovaria:player-story-delivery-response-recorded";
+export const STORY_DELIVERY_ELIGIBILITY_CONFIRMED = "econovaria:player-story-delivery-eligibility-confirmed";
 
 const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
 const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]:not(.player-story-cutscene-modal)';
@@ -239,6 +240,15 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     runtime.dispatchEvent?.(new runtime.CustomEvent(STORY_DELIVERY_RESPONSE_RECORDED));
   }
 
+  function setRestriction(eligibility, target) {
+    const next = eligibility === "available" ? "" : eligibility;
+    if (restriction === next) return;
+    restriction = next;
+    if (next) runtime.dispatchEvent?.(new runtime.CustomEvent(STORY_DELIVERY_ELIGIBILITY_CONFIRMED, {
+      detail: Object.freeze({ deliveryId: target.deliveryId, eligibility: next }),
+    }));
+  }
+
   function ownsResponse(target, transitionVersion) {
     const state = terminal.getState();
     return ownsSession() && transitionVersion === version && state.modal?.type === "storyCutscene"
@@ -278,7 +288,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       notifyRecordedResponse();
       return;
     }
-    if (status?.eligibility) restriction = status.eligibility === "available" ? "" : status.eligibility;
+    if (status?.eligibility) setRestriction(status.eligibility, target);
     if (status?.seenAt && !target.seenAt) queue[0] = Object.freeze({ ...target, seenAt: status.seenAt });
     // A missing response never proves that a previous attempt did not commit.
     if (!seenOnly) {
@@ -323,7 +333,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       }
       const rejected = storyResponseRestriction(status, code);
       if (rejected) {
-        restriction = rejected;
+        setRestriction(rejected, target);
         renderCurrent();
         return;
       }

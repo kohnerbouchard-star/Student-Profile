@@ -7,6 +7,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketChart } from "./MarketChart.js";
+import { MarketPreviousListingPeriod } from "./MarketPreviousListingPeriod.js";
 import {
   displayMarketAmount, displayNumber, finiteNumber,
   marketAmount, marketMovement,
@@ -183,6 +184,11 @@ export function MarketHistoryPanel({ detailState, instrument, onRetry, observati
       }) : null,
       panelFailure(panel, "Price history could not be loaded", onRetry)
         || MarketChart({ history, instrument, currency: instrument.listingCurrencyCode, ...observation }),
+      MarketPreviousListingPeriod({
+        period: data?.previousListingPeriod,
+        history: panel?.status === "ready" ? history : [],
+        currency: instrument.listingCurrencyCode,
+      }),
     ],
   });
 }
@@ -199,7 +205,7 @@ function resolvedContent(detailState, fallbackInstrument, onRetry, observation) 
       panelFailure(panels.profile, "Instrument profile is partially unavailable", onRetry),
       createElement("p", {
         className: "admin-market-detail__contract-note",
-        text: "The reference, opening price, high, and low are stored listing values. Exchange session status and session closing prices are unavailable.",
+        text: "The reference, opening price, high, and low are stored listing values.",
       }),
       priceMetrics(instrument),
       description
