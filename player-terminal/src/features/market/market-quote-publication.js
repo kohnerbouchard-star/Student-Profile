@@ -8,10 +8,11 @@ const PUBLISHED_ASSET_FIELDS = new Set([
   "currentPriceDecimal", "previousCloseDecimal", "dayOpenDecimal", "dayHighDecimal", "dayLowDecimal", "marketCapDecimal",
   "risk", "outlook", "history", "historyStatus",
 ]);
-const SNAPSHOT_KEYS = new Set(["data", "live"]);
+const SNAPSHOT_KEYS = new Set(["data", "live", "ui"]);
 const MARKET_DATA_KEYS = new Set(["market", "marketHistory", "resourceStatus"]);
 const MARKET_KEYS = new Set(["assets", "tickIndex"]);
 const MARKET_STATUS_KEYS = new Set(["market"]);
+const MARKET_UI_KEYS = new Set(["marketChartRange"]);
 
 const QUOTE_REGIONS = [
   ".player-terminal-market-summary",
@@ -38,13 +39,15 @@ function sameModelValue(before, after) {
 
 function canPublishMarket(previous, state) {
   if (previous?.status !== "ready" || state.route !== "market" || state.status !== "ready"
-    || state.routeLoading?.market || state.routeErrors?.market || !sameFields(previous, state, SNAPSHOT_KEYS)) return false;
+    || state.routeLoading?.market || state.routeErrors?.market || !sameFields(previous, state, SNAPSHOT_KEYS)
+    || !sameFields(previous.ui, state.ui, MARKET_UI_KEYS)) return false;
   const before = previous.data;
   const after = state.data;
   if (!before?.market?.assets?.length || !after?.market?.assets?.length || !sameFields(before, after, MARKET_DATA_KEYS)
     || !sameFields(before.resourceStatus, after.resourceStatus, MARKET_STATUS_KEYS)) return false;
   if (before.market === after.market && before.marketHistory === after.marketHistory
-    && before.resourceStatus?.market === after.resourceStatus?.market) return false;
+    && before.resourceStatus?.market === after.resourceStatus?.market
+    && sameModelValue(previous.ui.marketChartRange, state.ui.marketChartRange)) return false;
   return sameFields(before.market, after.market, MARKET_KEYS, sameModelValue)
     && before.market.assets.length === after.market.assets.length
     && before.market.assets.every((asset, index) => sameFields(asset, after.market.assets[index], PUBLISHED_ASSET_FIELDS, sameModelValue));
@@ -61,7 +64,7 @@ export function publishMarketWorkspace(mount, previous, state, config) {
     && previous.data.resourceStatus?.market === state.data.resourceStatus?.market;
   try {
     template.innerHTML = chartOnly
-      ? renderSelectedMarketHistory(state.data, selectedMarketInstrument(state.data, state.ui), config)
+      ? renderSelectedMarketHistory(state.data, selectedMarketInstrument(state.data, state.ui), config, state.ui.marketChartRange)
       : renderMarketPage(state.data, state.ui, config);
   } catch {
     return false;

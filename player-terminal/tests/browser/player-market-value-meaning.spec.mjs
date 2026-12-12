@@ -1085,4 +1085,9 @@ test("selected Market history updates while reviewed trade terms stay in place",
   expect(countReads()).toBe(before + 2);
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("selected-market-history-active-review.png"), scale: "css" });
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.evaluate(() => window.Econovaria.playerTerminal.requestRender());
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+  await expect(market.locator("[data-player-market-chart-coverage]")).toHaveText(/24 recorded observations/);
+  await expect(buyQuantity).toHaveValue("7");
 });

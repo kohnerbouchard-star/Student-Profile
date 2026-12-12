@@ -116,7 +116,11 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
     event.stopImmediatePropagation();
     if (action === "download-transactions") downloadTransactions(terminal, runtime);
     if (action === "market-search") toggleMarketSearch(mount);
-    if (action === "chart-range") updateMarketChartRange(mount, actionControl.dataset.range);
+    if (action === "chart-range") {
+      const range = actionControl.dataset.range;
+      if (terminal.setMarketChartRange) terminal.setMarketChartRange(range);
+      else updateMarketChartRange(mount, range);
+    }
   }
 
   function handleInput(event) {

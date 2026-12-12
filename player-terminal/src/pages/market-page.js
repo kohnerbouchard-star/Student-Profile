@@ -13,10 +13,12 @@ import { renderChange, renderEmptyState, renderStatusPill } from "../components/
 import { isResourceUnavailable } from "../api/resource-status.js";
 import { marketPositionForAsset } from "../api/portfolio-market-holdings.js";
 
-function renderMarketHistory(asset, canRefresh) {
+function renderMarketHistory(asset, canRefresh, selection) {
   const observations = normalizeMarketObservations(asset.history);
-  const chart = marketHistoryChart(observations);
   const canFilter = observations.length > RECENT_MARKET_OBSERVATIONS;
+  const recent = canFilter && selection?.assetId === asset.id && selection?.currency === asset.listingCurrencyCode
+    && selection?.range === "recent";
+  const chart = marketHistoryChart(observations, recent ? "recent" : "all");
   const listingCurrency = asset.listingCurrencyCode || "";
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
@@ -30,8 +32,8 @@ function renderMarketHistory(asset, canRefresh) {
   return `<div class="player-terminal-chart-toolbar">
       <span>PRICE HISTORY</span>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
-        ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: true, data: { "player-local-action": "chart-range", range: "all" } })}
-        ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: false, data: { "player-local-action": "chart-range", range: "recent" } })}
+        ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: !recent, data: { "player-local-action": "chart-range", range: "all" } })}
+        ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: recent, data: { "player-local-action": "chart-range", range: "recent" } })}
       </div>` : ""}
     </div>
     <div class="player-terminal-chart-frame" data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}">
@@ -50,9 +52,9 @@ function renderMarketHistory(asset, canRefresh) {
     <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>`;
 }
 
-export function renderSelectedMarketHistory(data, selected, config) {
+export function renderSelectedMarketHistory(data, selected, config, selection) {
   return renderMarketHistory(marketHistoryForInstrument(data, selected),
-    marketHistoryEnabled(data, config) && Boolean(selected.listingCurrencyCode));
+    marketHistoryEnabled(data, config) && Boolean(selected.listingCurrencyCode), selection);
 }
 
 function listingCurrencyForAsset(asset, countries, defaultCurrency) {
@@ -172,7 +174,7 @@ export function renderMarketPage(data, ui, config) {
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
-        ${renderSelectedMarketHistory(data, selected, config)}
+        ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
           <span><small>OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
           <span><small>DAY HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>

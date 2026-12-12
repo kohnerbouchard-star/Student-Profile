@@ -73,9 +73,10 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     if (current.status.textContent !== next.status.textContent) current.status.textContent = next.status.textContent;
     const hasChart = !next.context.hidden;
     if (!hasChart && current.frame.innerHTML !== next.frame.innerHTML) current.frame.replaceChildren(...next.frame.childNodes);
-    if (current.frame.dataset.playerMarketChartHistory === next.frame.dataset.playerMarketChartHistory) return;
-
     const pressed = current.ranges?.querySelector('[aria-pressed="true"]')?.dataset.range;
+    const range = next.ranges?.querySelector('[aria-pressed="true"]')?.dataset.range;
+    if (current.frame.dataset.playerMarketChartHistory === next.frame.dataset.playerMarketChartHistory && pressed === range) return;
+
     if (current.ranges && !next.ranges) current.ranges.remove();
     if (!current.ranges && next.ranges) current.toolbar.append(next.ranges);
 
@@ -83,6 +84,6 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     current.context.hidden = next.context.hidden;
     current.recorded.hidden = next.recorded.hidden;
     current.frame.dataset.playerMarketChartHistory = next.frame.dataset.playerMarketChartHistory;
-    if (hasChart) updateMarketChartRange(page, next.ranges && pressed === "recent" ? "recent" : "all");
+    if (hasChart) updateMarketChartRange(page, range || "all");
   };
 }

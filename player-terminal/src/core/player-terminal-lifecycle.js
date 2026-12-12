@@ -58,13 +58,13 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
   }
 
 
-  function clearSessionNews(state) {
-    return { ...state.ui, newsCategory: "All", newsId: "" };
+  function clearSessionWorkspace(state) {
+    return { ...state.ui, newsCategory: "All", newsId: "", marketChartRange: null };
   }
 
   function startNewSession() {
     retireEffects(false);
-    store.setState((state) => ({ ...state, status: "loading", data: null, ui: clearSessionNews(state) }));
+    store.setState((state) => ({ ...state, status: "loading", data: null, ui: clearSessionWorkspace(state) }));
   }
 
   function handleInvalidSession(error) {
@@ -81,7 +81,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     dispatchHostEvent(config.sessionInvalidEvent, detail);
     if (!current(ticket)) return;
     store.setState((state) => ({
-      ...state, status: "waiting", error: null, modal: null, routeLoading: {}, routeErrors: {}, ui: clearSessionNews(state)
+      ...state, status: "waiting", error: null, modal: null, routeLoading: {}, routeErrors: {}, ui: clearSessionWorkspace(state)
     }));
   }
 

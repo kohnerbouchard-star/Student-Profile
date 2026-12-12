@@ -430,3 +430,7 @@
   padding: 0 var(--player-space-4) var(--player-space-3);
   color: var(--player-control-muted);
 }
+
+.player-terminal-market-page .player-terminal-order-ticket select.player-terminal-control-field {
+  block-size: var(--player-control-md);
+}
