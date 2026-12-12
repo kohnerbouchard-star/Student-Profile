@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1815,
+    "sourceFiles": 1819,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 212,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 150
@@ -219,7 +219,7 @@
     {
       "name": "game-realtime",
       "layers": [],
-      "sourceFiles": 5,
+      "sourceFiles": 6,
       "publicBoundaryFiles": [
         "backend/src/domains/game-realtime/index.ts"
       ]
@@ -363,7 +363,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 142,
+      "sourceFiles": 144,
       "publicBoundaryFiles": [
         "backend/src/domains/stocks/index.ts"
       ]
@@ -2241,6 +2241,18 @@
         "markers": [
           "legacy",
           "legacyscopedrequest"
+        ]
+      },
+      {
+        "file": "backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.test.privateTick.cases.ts",
+        "markers": [
+          "legacy"
+        ]
+      },
+      {
+        "file": "backend/src/domains/stocks/application/stockMarketRunnerPrivateTick.ts",
+        "markers": [
+          "legacy"
         ]
       },
       {
