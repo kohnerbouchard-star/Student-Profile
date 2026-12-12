@@ -1,0 +1,278 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+const key = "workshop-field-observations";
+const other = "other-classroom-work";
+const title = "Workshop field observations";
+const material = "국제 교실 표본 · InternationalWorkshopSampleForClassroomEvidence";
+const note = "교실 작업을 기록했습니다. The field notes include three samples and two market comparisons.";
+const feedback = "표본의 날짜를 추가하세요.\n2. Explain the <recorded> London observation & compare it with the classroom baseline. InternationalWorkshopObservationsComparisonAcrossTwoLocalClassroomMarketsIdentifier.";
+const link = "https://example.test/";
+const contractPath = "/players/me/contracts";
+const csrfToken = "R".repeat(43);
+const nextCsrf = "S".repeat(43);
+const firstStamp = "2026-12-11T03:20:01.000001Z";
+const secondStamp = "2026-12-11T03:20:01.000002Z";
+
+function progress(status, details = {}) {
+  return { contractKey: key, status, ...details };
+}
+
+function recorded(evidencePayload, details = {}) {
+  return progress("submitted", { submittedAt: firstStamp, evidencePayload, ...details });
+}
+
+function deferred() {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  return { pending, release };
+}
+
+async function mountSubmission(page, baseURL, testInfo) {
+  await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const expiresAt = "2099-08-28T03:00:00.000Z";
+  const player = { playerIdentifier: "CARD-44", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
+  const nextPlayer = { ...player, playerIdentifier: "CARD-55", displayName: "Other fixture student" };
+  const gameSession = { name: "Workshop fixture class", status: "active" };
+  const nextGame = { name: "Second workshop class", status: "active" };
+  const defaultContract = {
+    contractKey: key, title, status: "active", completionMode: "manual_review",
+    requirementsPayload: { manualText: "Complete the worksheet.\nAdd the comparison." },
+    itemReferences: [{ relationship: "listed_requirement", canonicalItemKey: "workshop-sample", itemName: material, quantity: 3, availability: "active" }],
+    itemRequirementCoverage: "available",
+  };
+  const contracts = [defaultContract, { ...defaultContract, contractKey: other, title: "Other classroom work", itemReferences: [] }];
+  const state = { record: progress("in_progress"), reads: [], writes: [] };
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+  await page.context().addCookies([{ name: "econovaria_player_session", value: "v1.manual-contract-fixture.http-only-envelope",
+    url: baseURL, httpOnly: true, sameSite: "Strict" }]);
+  await page.addInitScript(session => {
+    sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
+  }, { authenticated: true, csrfToken, player, gameSession, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt, storedAt: expiresAt });
+  const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
+  await page.route("**/frontend/src/core/runtime-config.js", route => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
+  await page.route("**/runtime-config.env.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.__ECONOVARIA_RUNTIME_CONFIG__ = ${JSON.stringify({ environment: "development", projectRef: "localdevelopment0000",
+      supabaseUrl: baseURL, supabasePublishableKey: "sb_publishable_player_manual_contract_fixture" })};`,
+  }));
+  await page.route("**/functions/v1/player-web-session-api/proxy/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.split("/proxy")[1];
+    const headers = await request.allHeaders();
+    const currentClass = state.secondClass;
+    const session = currentClass ? { player: nextPlayer, gameSession: nextGame } : { player, gameSession };
+    const respond = json => route.fulfill({ json });
+    if (path === "/players/me") return respond({ ok: true, ...session, session: { status: "active", expiresAt }, balances: [] });
+    if (path === "/players/me/capabilities") return respond({
+      ok: true, schemaVersion: 1, manifestVersion: "manual-contract-fixture", service: "classroom-api",
+      capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractSubmit: true } },
+      endpoints: [
+        { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
+        { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
+        { key: "contracts", operations: [{ method: "GET", pathTemplate: contractPath }] },
+        { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: `${contractPath}/:contractKey/submit` }] },
+      ],
+    });
+    if (path === "/players/me/game/dashboard") return respond({ ...session, me: session.player, public: {} });
+    if (path === contractPath && request.method() === "GET") {
+      const firstRecord = state.record;
+      const extraRecord = state.otherRecord ?? progress("in_progress", { contractKey: other });
+      state.reads.push({ query: url.search, currentClass });
+      if (!currentClass && state.holdRead) await state.holdRead;
+      if (!currentClass && state.readError) return route.fulfill({ status: 503, json: { error: { code: "read_unavailable" } } });
+      const rows = currentClass ? [{ ...defaultContract, title: "Second class assignment" }] : state.retired ? [contracts[1]] : contracts;
+      return respond({ ok: true, contracts: rows, progress: currentClass ? [progress("in_progress")] : [firstRecord, extraRecord] });
+    }
+    if (path.endsWith("/submit") && request.method() === "POST") {
+      const body = request.postDataJSON();
+      const sessionCookie = (await page.context().cookies(url.href)).find((cookie) => cookie.name === "econovaria_player_session");
+      expect(sessionCookie?.httpOnly).toBe(true);
+      // WebKit's request interception omits HttpOnly cookies from its reported headers.
+      if (page.context().browser()?.browserType().name() !== "webkit") expect(headers.cookie).toContain("econovaria_player_session=");
+      state.writes.push({ path, query: url.search, csrf: headers["x-econovaria-csrf-token"],
+        player: headers["x-player-id"], game: headers["x-game-session-id"], token: headers["x-player-session-token"], body });
+      if (state.holdWrite) await state.holdWrite;
+      if (state.reply) return route.fulfill(state.reply);
+      state.record = recorded(body.evidencePayload, state.writes.length > 1 ? { submittedAt: secondStamp } : {});
+      return respond({ ok: true, progress: state.record });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto("/?api=1#contracts");
+  const detail = page.locator(`[data-player-contract-detail-key="${key}"]`);
+  await expect(detail.getByRole("heading", { name: title })).toBeVisible();
+  expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");
+  return { detail, state };
+}
+
+async function activate(button) {
+  await button.focus();
+  await button.press("Enter");
+}
+
+function expectOnlyScopedWrite(state, draft = note) {
+  expect(state.writes).toEqual([{ path: `${contractPath}/${key}/submit`, query: "", csrf: csrfToken,
+    player: undefined, game: undefined, token: undefined,
+    body: { evidencePayload: { note: draft, submissionUrl: link } } }]);
+}
+
+test("manual Contract submits once and refreshes exact Staff revision and approval", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo);
+  await expect(detail.getByRole("region", { name: "Listed item requirements" })).toContainText(`${material} · 3 units`);
+  await expect(detail.getByRole("region", { name: "Submission requirements" })).toContainText("Complete the worksheet.");
+  const heading = detail.getByRole("heading", { name: title });
+  const response = detail.getByRole("textbox", { name: "Submission response" });
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  await response.fill(note);
+  await detail.getByRole("textbox", { name: /Submission link/ }).fill("https://example.test");
+  const pending = deferred();
+  state.holdWrite = pending.pending;
+  await activate(submit);
+  await expect(detail.getByRole("region", { name: "Submission status" })).toContainText("Sending your response");
+  await expect(submit).toBeDisabled();
+  await expect(response).toHaveValue(note);
+  await expect.poll(() => state.writes.length).toBe(1);
+  const initialReads = state.reads.length;
+  pending.release();
+  await expect(detail.getByText("Submission received")).toBeVisible();
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  expectOnlyScopedWrite(state);
+  expect(state.reads.length).toBeGreaterThan(initialReads);
+  const recordedSubmission = detail.getByRole("region", { name: "Recorded submission" });
+  await expect(recordedSubmission).toContainText(note);
+  await expect(recordedSubmission).toContainText(link);
+
+  state.record = { ...state.record, status: "in_progress", resultPayload: { feedback } };
+  await activate(detail.getByRole("button", { name: "Refresh review status" }));
+  await expect(detail.getByText("Revision requested", { exact: true })).toBeVisible();
+  const requestedFeedback = detail.locator(".player-terminal-review-banner p");
+  expect(await requestedFeedback.innerText()).toBe(feedback);
+  await expect(requestedFeedback.locator("recorded")).toHaveCount(0);
+  await expect(response).toHaveValue(note);
+  await expect(detail.getByRole("button", { name: "Resubmit for review" })).toBeEnabled();
+  await requestedFeedback.scrollIntoViewIfNeeded();
+  await expect(requestedFeedback).toBeInViewport({ ratio: 0.97 });
+  expect(await detail.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("manual-contract-staff-revision.png"), animations: "disabled", scale: "css" });
+  expectOnlyScopedWrite(state);
+
+  await response.fill(`${note}\nAdded sample dates.`);
+  await activate(detail.getByRole("button", { name: "Resubmit for review" }));
+  await expect(detail.getByText("Submission received")).toBeVisible();
+  await expect(recordedSubmission).toContainText("Added sample dates.");
+  expect(state.writes).toHaveLength(2);
+  state.record = { ...state.record, status: "completed", completedAt: "2026-12-11T03:35:00.000000Z",
+    resultPayload: { feedback: "Approved after reviewing the added dates." } };
+  await activate(detail.getByRole("button", { name: "Refresh review status" }));
+  await expect(recordedSubmission.getByText("Approved after reviewing the added dates.", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Resubmit for review" })).toHaveCount(0);
+  expect(state.writes).toHaveLength(2);
+});
+
+test("manual Contract retains an unconfirmed draft and reconciles only its own recorded response", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo);
+  const response = detail.getByRole("textbox", { name: "Submission response" });
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  const check = detail.getByRole("button", { name: "Check submission status" });
+  const notice = detail.getByRole("region", { name: "Submission status" });
+  const evidencePayload = { note, submissionUrl: link };
+  state.reply = { status: 503, json: { error: { code: "REMOTE_UNAVAILABLE" } } };
+  await response.fill(note);
+  await detail.getByRole("textbox", { name: /Submission link/ }).fill(link);
+  await activate(submit);
+  await expect(notice).toContainText("We couldn’t confirm your submission.");
+  await expect(check).toBeFocused();
+  await expect(check).toBeInViewport();
+  await expect(submit).toBeDisabled();
+  await expect(response).toHaveValue(note);
+  await expect(detail.getByText("Submission received")).toHaveCount(0);
+  const shellRecovery = page.getByText(/may have completed|retry this action/i);
+  await expect(shellRecovery).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("manual-contract-unconfirmed-submit.png"), animations: "disabled", scale: "css" });
+
+  state.readError = true;
+  await activate(check);
+  await expect(notice).toContainText("We couldn’t confirm your submission.");
+  await expect(submit).toBeDisabled();
+  state.readError = false;
+  state.otherRecord = recorded(evidencePayload, { contractKey: other });
+  await activate(check);
+  await expect(notice).toContainText("We couldn’t confirm your submission.");
+  await expect(response).toHaveValue(note);
+  await expect(submit).toBeDisabled();
+  expectOnlyScopedWrite(state);
+
+  state.record = recorded(evidencePayload);
+  await activate(check);
+  await expect(detail.getByText("Submission received")).toBeVisible();
+  await expect(detail.getByRole("region", { name: "Recorded submission" })).toContainText(note);
+  await expect(submit).toHaveCount(0);
+  expectOnlyScopedWrite(state);
+  expect(state.reads.every(({ query }) => query === "")).toBe(true);
+});
+
+test("manual Contract conflict restores the exact draft and a held old read retires on session change", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo);
+  const response = detail.getByRole("textbox", { name: "Submission response" });
+  const url = detail.getByRole("textbox", { name: /Submission link/ });
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  const check = detail.getByRole("button", { name: "Check submission status" });
+  state.reply = { status: 409, json: { error: { code: "contract_progress_changed" } } };
+  await response.fill(note);
+  await url.fill(link);
+  await activate(submit);
+  await expect(detail.getByRole("region", { name: "Submission status" })).toContainText("The Contract changed");
+  await expect(submit).toBeDisabled();
+  await activate(check);
+  await expect(submit).toBeEnabled();
+  await expect(response).toHaveValue(note);
+  expectOnlyScopedWrite(state);
+
+  state.reply = { status: 503, json: { error: { code: "REMOTE_UNAVAILABLE" } } };
+  await activate(submit);
+  await expect(check).toBeVisible();
+  state.record = recorded({ note, submissionUrl: link });
+  const oldRead = deferred();
+  state.holdRead = oldRead.pending;
+  const request = page.waitForRequest((entry) => entry.method() === "GET" && entry.url().includes(`/proxy${contractPath}`));
+  await activate(check);
+  await request;
+  state.secondClass = true;
+  try {
+    await page.evaluate(({ csrfToken }) => globalThis.Econovaria.playerTerminal.connectSession({
+      authenticated: true, csrfToken, gameSessionId: "workshop-second-class",
+    }), { csrfToken: nextCsrf });
+  } finally {
+    oldRead.release();
+  }
+  await expect(detail.getByRole("heading", { name: "Second class assignment" })).toBeVisible();
+  await expect(response).toHaveValue("");
+  await expect(submit).toBeEnabled();
+  await expect(detail.getByRole("region", { name: "Submission status" })).toHaveCount(0);
+  expect(state.writes).toHaveLength(2);
+});
+
+test("manual Contract requires exact acknowledgement and keeps a withdrawn Contract separate", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo);
+  state.reply = { status: 200, json: { ok: true, progress: recorded({ note, submissionUrl: link }, { contractKey: other }) } };
+  await detail.getByRole("textbox", { name: "Submission response" }).fill(note);
+  await detail.getByRole("textbox", { name: /Submission link/ }).fill(link);
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  const check = detail.getByRole("button", { name: "Check submission status" });
+  await activate(submit);
+  await expect(detail.getByText(/We couldn’t confirm your submission/)).toBeVisible();
+  await expect(detail.getByText("Submission received")).toHaveCount(0);
+  await expect(submit).toBeDisabled();
+  state.retired = true;
+  await activate(check);
+  await expect(detail.getByRole("heading", { name: "Contract unavailable" })).toBeVisible();
+  await expect(detail.getByText(/no longer available in your current list/)).toBeVisible();
+  await expect(submit).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Other classroom work" })).toHaveCount(0);
+  await activate(detail.getByText("Read your draft", { exact: true }));
+  await expect(detail.getByText(note, { exact: true })).toBeVisible();
+  expectOnlyScopedWrite(state);
+});

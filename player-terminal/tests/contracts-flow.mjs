@@ -176,9 +176,11 @@ const revisionHtml = renderContractsPage(data, { contractTab: "Revision Required
 assert.ok(revisionHtml.includes("Revision requested"));
 assert.ok(revisionHtml.includes("Add the missing cost breakdown."));
 assert.ok(revisionHtml.includes("Resubmit for review"));
-assert.ok(revisionHtml.includes('name="submissionUrl"'));
-assert.ok(!revisionHtml.includes('name="submissionUrl" type="url" placeholder="https://... (optional)" required'));
-assert.ok(revisionHtml.includes('name="note" rows="5" required'));
+const optionalLink = revisionHtml.match(/<input[^>]*name="submissionUrl"[^>]*>/)?.[0];
+assert.match(optionalLink, /type="url"/);
+assert.doesNotMatch(optionalLink, /\brequired\b/);
+assert.match(revisionHtml, /<textarea[^>]*name="note"[^>]*\brequired\b[^>]*>/);
+assert.match(revisionHtml, /<textarea[^>]*name="note"[^>]*maxlength="4000"/);
 
 const approvedHtml = renderContractsPage(data, { contractTab: "Approved", contractId: "approved-contract" });
 assert.ok(approvedHtml.includes("Awaiting confirmation. The record does not yet confirm a reward outcome."));

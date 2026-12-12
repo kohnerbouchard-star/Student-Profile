@@ -2,11 +2,22 @@ import { navigate } from "../../core/router.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { readInventoryInspection, readInventoryItem } from "./inventory-inspection.js";
 import {
+  canReadInventoryCraftingAcquisitions, readCraftingAcquisitions,
   canReadInventoryContractRewards, canReadInventoryContracts, canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
   readContractRewards, readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing,
 } from "./inventory-relationship-read.js";
 
 const lanes = {
+  craftingAcquisitions: {
+    endpoint: "inventoryCraftingAcquisitions",
+    key: "canonicalItemKey",
+    params: (item) => ({ canonicalItemKey: item.canonicalItemKey }),
+    supported: canReadInventoryCraftingAcquisitions,
+    read: readCraftingAcquisitions,
+    heading: "#inventoryCraftingAcquisitionsHeading",
+    action: "[data-player-inventory-crafting-acquisitions]",
+    resource: "crafting",
+  },
   contractRewards: {
     endpoint: "contractRewardHistory",
     key: "sourceStoreItemKey",
@@ -124,6 +135,8 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     if (state.modal?.type !== "inventoryInspection") return state.modal;
     return {
       ...state.modal, ...readInventoryInspection(state, state.modal.itemId),
+      craftingAcquisitionsSupported: Boolean(item && canReadInventoryCraftingAcquisitions(state.data, item)),
+      craftingAcquisitions: reads.get("craftingAcquisitions") || noRead,
       recipesSupported: Boolean(item && canReadInventoryRecipes(state.data, item)),
       contractRewardsSupported: Boolean(item && canReadInventoryContractRewards(state.data, item)),
       contractRewards: reads.get("contractRewards") || noRead,
@@ -154,7 +167,9 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     try {
       const response = await api.request(lane.endpoint, { params: lane.params?.(item), force: true, signal: read.controller.signal });
       if (!active()) return;
-      if (kind === "catalog" || kind === "contracts" || kind === "contractRewards") Object.assign(read, lane.read(response, item));
+      if (kind === "catalog" || kind === "contracts" || kind === "contractRewards" || kind === "craftingAcquisitions") {
+        Object.assign(read, lane.read(response, item));
+      }
       else {
         const items = lane.read(response, read.key);
         if (items === null) throw new Error("Incomplete related item response.");

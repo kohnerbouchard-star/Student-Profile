@@ -15,6 +15,7 @@ const storeItemsPath = "/players/me/store/items";
 const purchasesPath = "/players/me/store/purchases";
 const contractsPath = "/players/me/contracts";
 const contractRewardsPath = `${contractsPath}/item-rewards`;
+const craftingAcquisitionsPath = "/players/me/inventory/crafting-acquisitions";
 
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
@@ -29,7 +30,7 @@ function observeInventoryActivation(opener) {
 
 async function installInventory(page, baseURL, {
   refreshUnavailable = false, interruptedWrite = false, beforeReceipt, holdings, craftingRead, acquisitionsRead, catalogRead, contractsRead,
-  contractRewardsRead,
+  contractRewardsRead, craftingAcquisitionsRead,
 } = {}) {
   const writes = [];
   let craftingReads = 0;
@@ -37,6 +38,7 @@ async function installInventory(page, baseURL, {
   let catalogReads = 0;
   let contractReads = 0;
   let contractRewardsReads = 0;
+  let craftingAcquisitionReads = 0;
   let inventoryReads = 0;
   let reserved = 1;
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
@@ -88,6 +90,9 @@ async function installInventory(page, baseURL, {
           { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: `${contractsPath}/:contractKey/submit` }] },
         ] : []),
         ...(contractRewardsRead ? [{ key: "contractRewardHistory", operations: [{ method: "GET", pathTemplate: contractRewardsPath }] }] : []),
+        ...(craftingAcquisitionsRead ? [{ key: "inventoryCraftingAcquisitions", operations: [
+          { method: "GET", pathTemplate: craftingAcquisitionsPath },
+        ] }] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
@@ -102,6 +107,12 @@ async function installInventory(page, baseURL, {
     }
     if (path === contractsPath && request.method() === "GET" && contractsRead) {
       return route.fulfill(await contractsRead(++contractReads));
+    }
+    if (path === craftingAcquisitionsPath && craftingAcquisitionsRead) {
+      expect(request.method()).toBe("GET");
+      const selector = new URL(request.url()).searchParams;
+      expect([...selector.keys()]).toEqual(["canonicalItemKey"]);
+      return route.fulfill(await craftingAcquisitionsRead(++craftingAcquisitionReads, selector.get("canonicalItemKey"))).catch(() => {});
     }
     if (path === contractRewardsPath && contractRewardsRead) {
       expect(request.method()).toBe("GET");
@@ -144,6 +155,7 @@ async function installInventory(page, baseURL, {
     writes, getInventoryReads: () => inventoryReads, getCraftingReads: () => craftingReads,
     getAcquisitionsReads: () => acquisitionsReads, getCatalogReads: () => catalogReads, getContractReads: () => contractReads,
     getContractRewardsReads: () => contractRewardsReads,
+    getCraftingAcquisitionsReads: () => craftingAcquisitionReads,
   };
 }
 
@@ -1165,4 +1177,101 @@ test("leaving Inventory while a request is pending keeps its receipt out of the 
   await expect(page.getByRole("dialog", { name: "Redemption receipt" })).toHaveCount(0);
   expect(await page.evaluate(() => globalThis.Econovaria.playerTerminal.getState().route)).toBe("dashboard");
   expect(fixture.writes).toHaveLength(1);
+});
+
+const craftingCredit = (index, quantity = 2) => ({
+  receiptRef: "itx_" + index.toString(16).padStart(32, "0"),
+  jobKey: "cft_" + index.toString(16).padStart(32, "0"),
+  quantity,
+  receivedAt: "2026-12-10T02:15:00.123456Z",
+});
+
+test("installed Inventory shows scoped retained Crafting output history at compact widths", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const mobile = testInfo.project.name.includes("mobile");
+  const reads = [];
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [{ ...workshop, canonicalItemKey, sourceStoreItemKey: null, quantityOwned: 4, quantityAvailable: 3 }],
+    craftingAcquisitionsRead: (read, key) => {
+      reads.push(key);
+      return read === 1 ? { json: { ok: true, coverage: "unavailable", receipts: [] } }
+        : { json: { ok: true, coverage: "bounded", receipts: Array.from({ length: 25 }, (_, index) =>
+          craftingCredit(25 - index, index === 0 ? 19 : 1)) } };
+    },
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await expect(opener).toBeVisible();
+  if (mobile) await opener.tap();
+  else await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  const section = dialog.getByRole("region", { name: "Recorded Crafting outputs" });
+  const discover = section.getByRole("button", { name: "Find Crafting outputs" });
+  expect(fixture.getCraftingAcquisitionsReads()).toBe(0);
+  await discover.scrollIntoViewIfNeeded();
+  if (mobile) await discover.tap();
+  else await discover.press("Enter");
+  const retry = section.getByRole("button", { name: "Retry Crafting outputs" });
+  await expect(retry).toBeFocused();
+  expect(fixture.getCraftingAcquisitionsReads()).toBe(1);
+  await expect(section.getByRole("status")).toHaveText("Recorded Crafting outputs are unavailable.");
+  if (mobile) await retry.tap();
+  else await retry.press("Enter");
+  const heading = section.getByRole("heading");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(section.getByText("Showing the latest 25 retained output records.")).toBeVisible();
+  await expect(section.getByRole("listitem")).toHaveCount(25);
+  const first = section.getByRole("listitem").first();
+  await expect(first.getByText("19 units received")).toBeVisible();
+  await expect(first.locator("time")).toHaveAttribute("datetime", craftingCredit(25).receivedAt);
+  await expect(dialog.getByText("19 units received")).toHaveCount(1);
+  await expect(dialog.getByText("4", { exact: true })).toBeVisible();
+  expect(reads).toEqual([canonicalItemKey, canonicalItemKey]);
+  expect(fixture.writes).toHaveLength(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(compactViewport(testInfo).width);
+  await page.screenshot({ path: testInfo.outputPath("inventory-recorded-crafting-outputs.png"), animations: "disabled", scale: "css" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("installed Inventory retires a held Crafting history when the selected item changes", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(compactViewport(testInfo));
+  const held = Promise.withResolvers();
+  const secondName = "Fresh workshop gasket";
+  const secondKey = "workshop_gasket";
+  const reads = [];
+  const fixture = await installInventory(page, baseURL, {
+    holdings: (workshop) => [
+      { ...workshop, canonicalItemKey, sourceStoreItemKey: null },
+      { ...workshop, id: "new-gasket", itemKey: "new-gasket", storeItemId: "new-gasket",
+        canonicalItemKey: secondKey, sourceStoreItemKey: null, name: secondName },
+    ],
+    craftingAcquisitionsRead: async (read, key) => {
+      reads.push(key);
+      if (read === 1) await held.promise;
+      return { json: { ok: true, coverage: "retained", receipts: read === 1 ? [craftingCredit(1, 19)] : [] } };
+    },
+  });
+  const opener = page.getByRole("button", { name: `Inspect ${name}`, exact: true });
+  await opener.press("Enter");
+  let section = page.getByRole("region", { name: "Recorded Crafting outputs" });
+  await section.getByRole("button", { name: "Find Crafting outputs" }).press("Enter");
+  try {
+    await expect.poll(fixture.getCraftingAcquisitionsReads).toBe(1);
+    await expect(section.getByRole("status")).toHaveText("Checking recorded Crafting outputs…");
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    await page.getByRole("button", { name: `Inspect ${secondName}`, exact: true }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: secondName, exact: true });
+    section = dialog.getByRole("region", { name: "Recorded Crafting outputs" });
+    await section.getByRole("button", { name: "Find Crafting outputs" }).press("Enter");
+    await expect(section.getByText("No Crafting outputs for this item were found in the retained journal.")).toBeVisible();
+  } finally {
+    held.resolve();
+  }
+  await expect(section.getByRole("listitem")).toHaveCount(0);
+  await expect(section.getByText("19 units received")).toHaveCount(0);
+  expect(reads).toEqual([canonicalItemKey, secondKey]);
+  expect(fixture.writes).toHaveLength(0);
 });

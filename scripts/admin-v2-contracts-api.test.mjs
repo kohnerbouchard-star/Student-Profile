@@ -119,6 +119,7 @@ test("Contract detail joins player-safe submissions to authoritative progress an
           evidencePayload: { writtenResponse: "수요가 증가했습니다." },
           resultPayload: {},
           submittedAt: "2026-08-07T02:00:00.000Z",
+          updatedAt: "2026-08-07T11:00:00.123456+09:00",
           completedAt: null,
           rewardIssuedAt: null,
         },
@@ -156,13 +157,53 @@ test("Contract detail joins player-safe submissions to authoritative progress an
   assert.equal(detail.participants[0].playerName, "김하늘");
   assert.equal(detail.participants[0].canReview, true);
   assert.equal(detail.participants[0].canIssueReward, false);
+  assert.equal(detail.participants[0].updatedAt, "2026-08-07T11:00:00.123456+09:00");
   assert.equal(detail.participants[1].playerName, "Player");
+  assert.equal(detail.participants[1].updatedAt, "");
   assert.equal(detail.participants[1].canReview, false);
   assert.equal(detail.participants[1].canIssueReward, true);
   for (const participant of detail.participants) {
     const visible = { ...participant, resourceId: undefined };
     assert.doesNotMatch(JSON.stringify(visible), /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
   }
+});
+
+test("Contract detail takes its source from the matching Staff summary only", () => {
+  const [assignment] = normalizeContractsReadModel([contract({ sourceType: undefined })]).contracts;
+  const read = (contractId) => normalizeContractDetail({
+    progress: { contract: { contractId, sourceType: "story_event" }, progress: [] },
+  }, assignment);
+  assert.equal(read(CONTRACT_ID).sourceType, "story_event");
+  assert.equal(read(PLAYER_ID).sourceType, "teacher");
+});
+
+test("Staff review evidence belongs to the exact version it will send for review", () => {
+  const [assignment] = normalizeContractsReadModel([contract()]).contracts;
+  const updatedAt = "2026-08-07T11:00:00.123456+09:00";
+  const older = "2026-08-07T11:00:00.123455+09:00";
+  const read = (evidencePayload, submissionVersion) => normalizeContractDetail({
+    progress: { progress: [{ progressId: PROGRESS_ID, status: "submitted", evidencePayload, updatedAt }] },
+    submissions: { data: { submissions: [{
+      progressId: PROGRESS_ID,
+      displayName: "김하늘",
+      evidence: "Formatted evidence",
+      resultPayload: { feedback: "Review from the roster projection" },
+      updatedAt: submissionVersion,
+    }] } },
+  }, assignment).participants[0];
+  const current = read({ writtenResponse: "Current written evidence" }, older);
+  assert.equal(current.updatedAt, updatedAt);
+  assert.equal(current.playerName, "김하늘");
+  assert.equal(current.evidence, "Current written evidence");
+  assert.equal(current.feedback, "");
+  assert.equal(current.canReview, true);
+  const files = { files: [{ label: "Worksheet.pdf" }] };
+  const inconsistent = read(files, older);
+  assert.match(inconsistent.evidence, /Submitted evidence couldn’t be displayed/);
+  assert.equal(inconsistent.canReview, false);
+  const consistent = read(files, updatedAt);
+  assert.equal(consistent.evidence, "Formatted evidence");
+  assert.equal(consistent.canReview, true);
 });
 
 test("Contracts API stays on the cookie-bound Admin BFF and uses existing authoritative endpoints", async () => {
@@ -220,6 +261,13 @@ test("Contracts API stays on the cookie-bound Admin BFF and uses existing author
   assert.deepEqual(update.body, { title: "Edited draft" });
   const review = requests.find(({ url }) => url.endsWith(`/progress/${PROGRESS_ID}/review`));
   assert.deepEqual(review.body, { action: "request_revision", resultPayload: { feedback: "Add evidence." } });
+  await api.reviewProgress({
+    gameId: GAME_ID, contractId: CONTRACT_ID, progressId: PROGRESS_ID, action: "approve",
+    expectedUpdatedAt: "2026-08-07T11:00:00.123456+09:00", idempotencyKey: `${IDEMPOTENCY}.observed`,
+  });
+  assert.deepEqual(requests.at(-1).body, {
+    action: "approve", resultPayload: {}, expectedUpdatedAt: "2026-08-07T11:00:00.123456+09:00",
+  });
   assert.equal(review.body.playerId, undefined);
   assert.equal(review.body.staffId, undefined);
   const writes = requests.filter(({ init }) => ["POST", "PATCH"].includes(init.method));
@@ -686,6 +734,20 @@ test("Contracts controller preserves scoped mutations, retry identity and duplic
     assert.equal(calls.at(-2).args.progressId, PROGRESS_ID);
     assert.equal(calls.at(-1).args.progressId, PROGRESS_ID);
     assert.equal(calls.at(-2).args.feedback, "Good evidence");
+    api.reviewProgress = async (args) => {
+      calls.push({ method: "reviewProgress", args });
+      throw { status: 503, code: "SERVICE_UNAVAILABLE" };
+    };
+    const reviewedAt = "2026-08-07T11:00:00.123456+09:00";
+    const rereadAt = "2026-08-07T11:00:00.123457+09:00";
+    for (const updatedAt of [reviewedAt, reviewedAt, rereadAt]) {
+      assert.equal((await controller.reviewProgress(row, { ...participant, updatedAt }, "approve", "Good evidence")).ok, false);
+    }
+    const [firstReview, retryReview, newerReview] = calls.slice(-3).map(({ args }) => args);
+    assert.equal(firstReview.expectedUpdatedAt, reviewedAt);
+    assert.equal(firstReview.idempotencyKey, retryReview.idempotencyKey);
+    assert.equal(newerReview.expectedUpdatedAt, rereadAt);
+    assert.notEqual(firstReview.idempotencyKey, newerReview.idempotencyKey);
     assert.ok(calls.every(({ args }) => args.gameId === GAME_ID && args.idempotencyKey.startsWith("admin.contracts.")));
     const writes = calls.length;
     assert.equal((await controller.updateContract({ ...row, status: "active" }, input)).error.code, "CONFLICT");

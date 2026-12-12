@@ -35,6 +35,15 @@ const SEARCH_ITEM = {
   name: "하구 수질 측정기 — Long-range estuary water quality sensor with calibration housing",
   available: true,
 };
+const ARCHIVED_ITEM = { ...SAVED_ITEM, available: false };
+const ITEM_WITHOUT_LABEL = `itm_${"c".repeat(32)}`;
+const PUBLISHED_ITEM_REQUIREMENTS = [
+  { itemKey: SEARCH_ITEM.itemKey, quantity: 2 },
+  { itemKey: ARCHIVED_ITEM.itemKey, quantity: 2_147_483_647 },
+  { itemKey: ITEM_WITHOUT_LABEL, quantity: 7 },
+];
+const PUBLISHED_WRITTEN_REQUIREMENTS = "Explain the reading and attach the calibration notes.\n판독 결과와 교정 기록을 설명하세요.";
+const REVIEWED_VERSION = "2026-08-07T15:30:00.123456+09:00";
 const AUDIENCE_COUNTRIES = Object.freeze(Array.from({ length: 25 }, (_, index) => `COUNTRY_${String(index + 1).padStart(2, "0")}`));
 const AUDIENCE_PUBLISH_AT = "2026-11-01T06:30:12.345Z";
 const AUDIENCE_DUE_AT = "2026-11-01T06:42:23.456Z";
@@ -104,6 +113,10 @@ function contractRecord(overrides = {}) {
 
 function contractsFor(mode) {
   if (mode === "empty") return [];
+  if (mode === "published-item-review") return [contractRecord({
+    sourceType: undefined, publishedAt: "2026-08-04T03:00:00.000Z",
+    itemRequirements: PUBLISHED_ITEM_REQUIREMENTS, requirementsPayload: { manualText: PUBLISHED_WRITTEN_REQUIREMENTS },
+  })];
   if (mode === "story-review") return [contractRecord({
     title: "A Question of Priorities", contractKey: "contract.meridian.compare-financing-governance.v1",
     sourceType: "story_event", progressCount: 1, completedCount: 0,
@@ -222,10 +235,19 @@ function contractPath(pathname) {
   return pathname.includes(`/games/${ADMIN_V2_FIXTURE_GAME_ID}/contracts`);
 }
 
-async function installContractRoutes(page, { mode = "many", failReads = false, permissionDenied = false, settingsDenied = false, detailMode = "default", failReview = false, timeZone = "Asia/Seoul" } = {}) {
+async function installContractRoutes(page, { mode = "many", failReads = false, permissionDenied = false, settingsDenied = false, detailMode = "default", failReview = false, timeZone = "Asia/Seoul", itemLabelGate } = {}) {
   const progress = progressResponse();
   const submissions = submissionsResponse();
   const storyReview = mode === "story-review";
+  let labelReads = 0;
+  let rereadAfterConflict = false;
+  if (mode === "published-item-review") {
+    progress.contract = { ...contractsFor(mode)[0], sourceType: "teacher" };
+    progress.progress[0].updatedAt = REVIEWED_VERSION;
+    progress.progress[0].evidencePayload = { writtenResponse: "I recorded five readings. 측정값 다섯 개와 교정 오차를 기록했습니다." };
+    submissions.data.submissions[0].updatedAt = "2026-08-07T15:30:00.123455+09:00";
+    submissions.data.submissions[0].evidence = "Earlier worksheet from a different submission version.";
+  }
   if (storyReview) {
     progress.contract = contractsFor(mode)[0];
     progress.progress[0].evidencePayload = { storyDecision: { optionKey: "multilateral", rationale: STORY_REASONING } };
@@ -313,11 +335,23 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
       const query = url.searchParams.get("q");
       if (query === "paused read") return route.fulfill({ status: 503, json: { code: "contract_item_options_unavailable" } });
       const keys = url.searchParams.getAll("itemKey");
+      if (mode === "published-item-review") {
+        labelReads += 1;
+        assert.equal(query, null);
+        assert.deepEqual(keys, PUBLISHED_ITEM_REQUIREMENTS.map(({ itemKey }) => itemKey));
+        if (labelReads === 1 && itemLabelGate) return route.fulfill({ status: 503, json: { code: "contract_item_options_unavailable" } });
+        await itemLabelGate;
+        return route.fulfill({ json: { data: { items: [ARCHIVED_ITEM, SEARCH_ITEM], nextAfter: null } } });
+      }
       const items = keys.length ? [SAVED_ITEM].filter(({ itemKey }) => keys.includes(itemKey))
         : query === "sensor" ? [SEARCH_ITEM] : [];
       return route.fulfill({ json: { data: { items, nextAfter: null } } });
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/progress`)) {
+      if (rereadAfterConflict) {
+        progress.progress[0].updatedAt = "2026-08-07T15:31:00.123457+09:00";
+        progress.progress[0].evidencePayload = { writtenResponse: "I added the missing calibration result." };
+      }
       return route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: JSON.stringify(progress) });
     }
     if (request.method() === "GET" && pathname.endsWith(`/${CONTRACT_ID}/submissions`)) {
@@ -325,6 +359,10 @@ async function installContractRoutes(page, { mode = "many", failReads = false, p
     }
 
     if (failReview && request.method() === "POST" && pathname.endsWith("/review")) {
+      if (mode === "published-item-review") {
+        rereadAfterConflict = true;
+        return route.fulfill({ status: 409, json: { error: { code: "contract_progress_changed" } } });
+      }
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ code: "CONFLICT", message: RAW_DIAGNOSTIC }) });
     }
     if (mode === "item-draft" && request.method() === "PATCH" && body.title === "Check unavailable item") {
@@ -361,6 +399,7 @@ async function createRuntime(browser, fixture, {
   failReview = false,
   timeZone = "Asia/Seoul",
   browserTimeZone = null,
+  itemLabelGate,
   setupPage = null,
 } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce", ...(browserTimeZone ? { timezoneId: browserTimeZone } : {}) });
@@ -373,7 +412,7 @@ async function createRuntime(browser, fixture, {
     } catch {}
   }, { sessionKey: SESSION_STORAGE_KEY, deviceKey: DEVICE_STORAGE_KEY, seededSession: session, deviceId: DEVICE_ID });
   const page = await context.newPage();
-  await installContractRoutes(page, { mode, failReads, permissionDenied, settingsDenied, detailMode, failReview, timeZone });
+  await installContractRoutes(page, { mode, failReads, permissionDenied, settingsDenied, detailMode, failReview, timeZone, itemLabelGate });
   await setupPage?.(page, session);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#contracts`, { waitUntil: "domcontentloaded", timeout: 15_000 });
   return { context, page, async close() { await context.close(); } };
@@ -504,6 +543,7 @@ async function verifySubmissionClassSwitch(browser, fixture, viewport) {
         }
         assert.equal(pathname, `${base(secondGame)}/${CONTRACT_ID}/progress`);
         const progress = progressResponse();
+        progress.contract.sourceType = "story_event";
         progress.progress[0].evidencePayload = { storyDecision: { optionKey: "preserve_reserve", rationale: currentReasoning } };
         return route.fulfill({ json: progress });
       });
@@ -1066,6 +1106,99 @@ try {
   }
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`published-item-review-${viewport.width}x${viewport.height}`, async () => {
+      const start = requestEvidence.length;
+      const names = Promise.withResolvers();
+      const { page, close } = await createRuntime(browser, fixture, {
+        viewport, mode: "published-item-review", failReview: true, itemLabelGate: names.promise,
+      });
+      try {
+        await waitForState(page, "ready");
+        const opener = page.locator('[data-contracts-action="details"]').first();
+        await opener.press("Enter");
+        const drawer = page.locator(".admin-contracts-detail-drawer");
+        await drawer.getByText("Written requirements", { exact: true }).waitFor();
+        await drawer.getByText(/attach the calibration notes/).waitFor();
+        const inDrawer = drawer.getByRole("region", { name: "Listed items" });
+        await inDrawer.getByText("Item names couldn’t be loaded.", { exact: true }).waitFor();
+        assert.equal(await inDrawer.getByRole("listitem").count(), 3);
+        const revision = drawer.getByRole("button", { name: "Revision", exact: true }).first();
+        await revision.press("Enter");
+        const dialog = page.getByRole("dialog", { name: "Request revision", exact: true });
+        await assertVisibleReviewFocus(dialog.getByRole("heading", { name: "Submitted evidence", exact: true }));
+        await dialog.getByText(/I recorded five readings/).waitFor();
+        assert.equal(await dialog.getByText(/Earlier worksheet/).count(), 0);
+        await dialog.getByRole("heading", { name: "Written requirements", exact: true }).waitFor();
+        const listed = dialog.getByRole("region", { name: "Listed items" });
+        assert.deepEqual(await listed.getByRole("listitem").locator("span").allTextContents(), [
+          "Quantity 2", "Quantity 2,147,483,647", "Quantity 7",
+        ]);
+        const retry = listed.getByRole("button", { name: "Retry item names", exact: true });
+        const retried = page.waitForRequest((request) => request.url().includes("/contracts/item-options?"));
+        await retry.press("Enter");
+        await retried;
+        await listed.getByText("Loading item names…", { exact: true }).waitFor();
+        const feedback = dialog.getByRole("textbox", { name: /^Feedback/ });
+        await feedback.focus();
+        await assertVisibleReviewFocus(feedback);
+        await feedback.fill("Please clarify how you checked each reading.");
+        names.resolve();
+        await listed.getByText(SEARCH_ITEM.name, { exact: true }).waitFor();
+        await listed.getByText("Unavailable in the class catalog", { exact: true }).waitFor();
+        await listed.getByText("Item details unavailable", { exact: true }).waitFor();
+        assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
+        assert.equal(await feedback.evaluate((node) => node === document.activeElement), true);
+        assert.match(await listed.innerText(), /Calibration kit\s+Unavailable in the class catalog\s+Quantity 2,147,483,647/);
+        assert.equal(await retry.isVisible(), false);
+        assert.doesNotMatch(await dialog.innerText(), /itm_[0-9a-f]{32}|supplied items|reward/i);
+        await noUuidLeak(page, "published item review");
+        await noOverflow(page, "published item review");
+        await listed.getByRole("heading", { name: "Listed items", exact: true }).scrollIntoViewIfNeeded();
+        await capture(page, "published-item-review", viewport);
+        await listed.getByText("Unavailable in the class catalog", { exact: true }).scrollIntoViewIfNeeded();
+        await capture(page, "published-item-unavailable", viewport);
+        const submit = dialog.getByRole("button", { name: "Request revision", exact: true });
+        await submit.press("Enter");
+        const conflict = dialog.getByText("The submission may have changed. Reload it and reread the evidence before recording a decision.", { exact: true });
+        await conflict.waitFor();
+        assert.equal(await dialog.locator('[data-contracts-action="confirm-request_revision"]').isDisabled(), true);
+        assert.equal(await submit.isVisible(), false);
+        assert.equal(await feedback.inputValue(), "Please clarify how you checked each reading.");
+        const writes = requestEvidence.slice(start).filter(({ method }) => method === "POST");
+        assert.equal(writes.length, 1);
+        assert.deepEqual(writes[0].body, {
+          action: "request_revision",
+          resultPayload: { feedback: "Please clarify how you checked each reading." },
+          expectedUpdatedAt: REVIEWED_VERSION,
+        });
+        assert.equal(writes[0].gameId, ADMIN_V2_FIXTURE_GAME_ID);
+        const reload = dialog.getByRole("button", { name: "Reload submission", exact: true });
+        assert.equal(await reload.evaluate((node) => node === document.activeElement), true);
+        for (const control of [conflict, reload]) {
+          assert.equal(await control.evaluate((node) => {
+            const box = node.getBoundingClientRect();
+            return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+          }), true);
+        }
+        await reload.press("Enter");
+        await dialog.waitFor({ state: "detached" });
+        await drawer.getByText("I added the missing calibration result.", { exact: true }).waitFor();
+        await inDrawer.getByText(SEARCH_ITEM.name, { exact: true }).waitFor();
+        await revision.press("Enter");
+        await dialog.getByText("I added the missing calibration result.", { exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        assert.equal(await revision.evaluate((node) => node === document.activeElement), true);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
+        assert.equal(requestEvidence.slice(start).filter(({ pathname }) => pathname.endsWith("/item-options")).length, 2);
+        return { listedItems: 3, scopedLabelReads: 2, activeReviewRetained: true, staleWriteCount: writes.length };
+      } finally {
+        names.resolve();
+        await close();
+      }
+    });
     await runCheck(`story-explanation-revision-${viewport.width}x${viewport.height}`, async () => {
       const start = requestEvidence.length;
       const { page, close } = await createRuntime(browser, fixture, { viewport, mode: "story-review" });

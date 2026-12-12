@@ -235,17 +235,19 @@ export function createContractsController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "NOT_FOUND", retryable: false }) });
     }
     const actionLabel = action === "approve" ? "approved" : action === "reject" ? "rejected" : "returned for revision";
+    const reviewed = progress.updatedAt ? { expectedUpdatedAt: progress.updatedAt } : {};
     return mutate({
       action: `review-${action}`,
       contract,
       progress,
-      input: { action, feedback },
+      input: { action, feedback, ...reviewed },
       request: (idempotencyKey) => api.reviewProgress({
         gameId: selectedGameId,
         contractId: contract.resourceId,
         progressId: progress.resourceId,
         action,
         feedback,
+        ...reviewed,
         idempotencyKey,
       }),
       successTitle: "Submission reviewed",

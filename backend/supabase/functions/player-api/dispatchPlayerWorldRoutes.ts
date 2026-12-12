@@ -31,10 +31,12 @@ import {
 } from "../../../src/domains/world/api/playerWorldRuntimeRoutePaths.ts";
 import { dispatchPlayerCraftingRoute } from "../../../src/domains/crafting/server.ts";
 import { dispatchPlayerStoryChronicle } from "../_shared/dispatchPlayerStoryChronicle.ts";
+import { handlePlayerInventoryCraftingAcquisitionsRequest } from "../../../src/domains/inventory/api/playerInventoryCraftingAcquisitionsHttpHandler.ts";
 import {
   handlePlayerInventoryReadRequest,
 } from "../../../src/domains/inventory/api/playerInventoryReadHttpHandler.ts";
 import {
+  isPlayerInventoryCraftingAcquisitionsPath,
   readPlayerInventoryRoutePath,
 } from "../../../src/domains/inventory/api/playerInventoryRoutePaths.ts";
 import {
@@ -167,6 +169,15 @@ export async function dispatchPlayerWorldRoutes(request: Request, url: URL): Pro
 
   const crafting = dispatchPlayerCraftingRoute(request, url.pathname, { createServiceClient });
   if (crafting) return crafting;
+
+  if (isPlayerInventoryCraftingAcquisitionsPath(url.pathname)) {
+    return dispatchRateLimitedReviewedPlayerRequest(
+      request,
+      "inventoryCraftingAcquisitions",
+      (context) => handlePlayerInventoryCraftingAcquisitionsRequest(request, { createServiceClient }, context),
+      { createServiceClient },
+    );
+  }
 
   const playerInventoryRoute = readPlayerInventoryRoutePath(url.pathname);
   if (playerInventoryRoute) {

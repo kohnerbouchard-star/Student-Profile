@@ -99,6 +99,30 @@ export function canReadInventoryContractRewards(data, item) {
     && data?.capabilities?.endpointKeys?.contractRewardHistory === true;
 }
 
+export function canReadInventoryCraftingAcquisitions(data, item) {
+  return isPublicInventoryItemId(item?.canonicalItemKey)
+    && isRouteEnabled(data?.capabilities, "inventory") && data.capabilities?.endpointKeys?.inventoryCraftingAcquisitions === true;
+}
+
+export function readCraftingAcquisitions(response) {
+  const { coverage, receipts } = response || {};
+  const unavailable = { status: "unavailable", items: [] };
+  if (response?.ok !== true || !["retained", "bounded"].includes(coverage)
+    || !Array.isArray(receipts) || receipts.length > 25 || (coverage === "bounded" && receipts.length !== 25)) return unavailable;
+
+  const seen = new Set();
+  const items = [];
+  for (const receipt of receipts) {
+    if (typeof receipt?.receiptRef !== "string" || !/^itx_[0-9a-f]{32}$/u.test(receipt.receiptRef)
+      || seen.has(receipt.receiptRef) || typeof receipt.jobKey !== "string" || !/^cft_[0-9a-f]{32}$/u.test(receipt.jobKey)
+      || !Number.isInteger(receipt.quantity) || receipt.quantity < 1 || receipt.quantity > 2_147_483_647
+      || !Number.isFinite(parsePlayerInstant(receipt.receivedAt))) return unavailable;
+    seen.add(receipt.receiptRef);
+    items.push({ quantity: receipt.quantity, receivedAt: receipt.receivedAt });
+  }
+  return { status: "ready", items, historyCapped: coverage === "bounded" };
+}
+
 export function readContractRewards(response) {
   const { coverage, receipts } = response || {};
   const unavailable = { status: "unavailable", items: [] };

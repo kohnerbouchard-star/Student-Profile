@@ -263,7 +263,10 @@ function normalizeProgress(progress, submission, index, sourceType) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
   const submissionRow = isRecord(submission) ? submission : {};
-  const status = safeIdentifier(progress.status || submissionRow.status, PROGRESS_STATUSES, "available");
+  const updatedAt = safeIso(progress.updatedAt);
+  // The independently read roster projection may describe an earlier submission.
+  const versionedSubmission = !updatedAt || updatedAt === safeIso(submissionRow.updatedAt) ? submissionRow : {};
+  const status = safeIdentifier(progress.status || versionedSubmission.status, PROGRESS_STATUSES, "available");
   const playerName = safeText(
     submissionRow.displayName || submissionRow.playerName || submissionRow.player,
     280,
@@ -277,15 +280,21 @@ function normalizeProgress(progress, submission, index, sourceType) {
     ? normalizeRecordedStoryChoice(progress.recordedStoryPresentation, optionKey, progress.recordedStoryPresentationStatus)
     : null;
   const storyReasoning = hasStoryChoice && typeof decision.rationale === "string" ? safeText(decision.rationale, 4_000) : "";
-  const evidence = storyReasoning || safeText(submissionRow.evidence || submissionRow.summary, 5_000)
-    || normalizeEvidence(progress.evidencePayload)
-    || "No submitted evidence";
+  const recordedEvidence = storyReasoning
+    || safeText(versionedSubmission.evidence || versionedSubmission.summary, 5_000)
+    || normalizeEvidence(progress.evidencePayload);
+  const evidenceUnavailable = Boolean(updatedAt) && versionedSubmission !== submissionRow
+    && !recordedEvidence && isRecord(progress.evidencePayload) && Object.keys(progress.evidencePayload).length > 0;
+  const evidence = recordedEvidence || (evidenceUnavailable
+    ? "Submitted evidence couldn’t be displayed. Close and reopen details to read it."
+    : "No submitted evidence");
   const feedback = safeText(
     progress.resultPayload?.feedback
-      || submissionRow.resultPayload?.feedback
-      || submissionRow.resultPayload?.reviewFeedback,
+      || versionedSubmission.resultPayload?.feedback
+      || versionedSubmission.resultPayload?.reviewFeedback,
     4_000,
   );
+  const rewardIssuedAt = safeIso(progress.rewardIssuedAt || versionedSubmission.rewardIssuedAt);
   return Object.freeze({
     resourceId,
     rowKey: `participant-${index + 1}`,
@@ -297,11 +306,12 @@ function normalizeProgress(progress, submission, index, sourceType) {
     storyChoice,
     storyReasoning,
     feedback,
-    submittedAt: safeIso(progress.submittedAt || submissionRow.submittedAt),
-    completedAt: safeIso(progress.completedAt || submissionRow.completedAt),
-    rewardIssuedAt: safeIso(progress.rewardIssuedAt || submissionRow.rewardIssuedAt),
-    canReview: Boolean(resourceId) && status === "submitted" && !safeIso(progress.rewardIssuedAt || submissionRow.rewardIssuedAt),
-    canIssueReward: Boolean(resourceId) && status === "completed" && !safeIso(progress.rewardIssuedAt || submissionRow.rewardIssuedAt),
+    updatedAt,
+    submittedAt: safeIso(progress.submittedAt || versionedSubmission.submittedAt),
+    completedAt: safeIso(progress.completedAt || versionedSubmission.completedAt),
+    rewardIssuedAt,
+    canReview: Boolean(resourceId) && status === "submitted" && !rewardIssuedAt && !evidenceUnavailable,
+    canIssueReward: Boolean(resourceId) && status === "completed" && !rewardIssuedAt,
   });
 }
 
@@ -309,6 +319,10 @@ function normalizeProgress(progress, submission, index, sourceType) {
 export function normalizeContractDetail(result, contract) {
   const progressRows = readProgressPayload(result);
   if (!progressRows) throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+  const summary = result.progress.contract;
+  const sourceType = safeResourceId(summary?.contractId) === contract.resourceId && contract.resourceId
+    ? safeIdentifier(summary.sourceType, SOURCE_TYPES, contract.sourceType)
+    : contract.sourceType;
   const submissions = readSubmissions(result);
   const submissionsById = new Map();
   submissions.forEach((row) => {
@@ -317,10 +331,11 @@ export function normalizeContractDetail(result, contract) {
   });
   const participants = progressRows.slice(0, 2_000).map((row, index) => {
     const key = safeResourceId(row?.progressId || row?.id);
-    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, contract.sourceType);
+    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, sourceType);
   }).filter(Boolean);
   return deepFreeze({
     contract,
+    sourceType,
     participants,
     summary: {
       participantCount: participants.length,

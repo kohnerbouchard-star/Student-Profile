@@ -95,6 +95,21 @@
   flex: none;
 }
 
+.player-terminal-contract-detail .player-terminal-review-banner > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-contract-submission-status {
+  display: grid;
+  justify-items: start;
+  gap: var(--player-space-3);
+}
+
+.player-terminal-contract-submission-status > p {
+  margin: 0;
+}
+
 .player-terminal-contract-inventory-context {
   margin-block: var(--player-space-3);
   padding: var(--player-space-3);

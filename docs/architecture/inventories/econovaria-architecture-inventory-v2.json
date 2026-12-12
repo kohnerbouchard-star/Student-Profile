@@ -8,16 +8,16 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1781,
+    "sourceFiles": 1788,
     "edgeEntrypoints": 28,
-    "handlerFiles": 62,
+    "handlerFiles": 63,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 69,
     "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 149
+    "capabilityStrings": 150
   },
   "domains": [
     {
@@ -258,7 +258,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 31,
+      "sourceFiles": 35,
       "publicBoundaryFiles": []
     },
     {
@@ -473,6 +473,7 @@
       "backend/src/domains/game-dashboard/api/playerGameDashboardHttpHandler.ts",
       "backend/src/domains/game-sessions/api/gameJoinCodeResetHttpHandler.ts",
       "backend/src/domains/game-sessions/api/gameSettingsHttpHandler.ts",
+      "backend/src/domains/inventory/api/playerInventoryCraftingAcquisitionsHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryRedemptionHttpHandler.ts",
       "backend/src/domains/licensing/api/activationRouteHandler.ts",
@@ -3126,6 +3127,12 @@
           "backend/supabase/functions/admin-api/localGameMutations.test.ts",
           "backend/supabase/functions/admin-api/storyChronicleReadOperation.test.ts",
           "backend/supabase/functions/admin-api/storyChronicleReadOperation.ts"
+        ]
+      },
+      {
+        "capability": "credit.status",
+        "locations": [
+          "backend/src/domains/inventory/infrastructure/supabasePlayerCraftingAcquisitions.ts"
         ]
       },
       {

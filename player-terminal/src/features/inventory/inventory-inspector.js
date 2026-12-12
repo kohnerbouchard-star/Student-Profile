@@ -148,6 +148,30 @@ function renderContractRewards({ status, items = [], historyCapped = false } = {
   </section>`;
 }
 
+function renderCraftingAcquisitions({ status, items = [], historyCapped = false } = {}) {
+  let content = "<p>No Crafting outputs for this item were found in the retained journal.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({
+      status,
+      action: "data-player-inventory-crafting-acquisitions",
+      label: "Find Crafting outputs",
+      retryLabel: "Retry Crafting outputs",
+      loadingLabel: "Checking recorded Crafting outputs…",
+      unavailableLabel: "Recorded Crafting outputs are unavailable.",
+    });
+  } else if (items.length) {
+    content = `<ul class="player-terminal-inventory-acquisitions" role="list">${items.map(({ quantity, receivedAt }) => `<li>
+      <strong>${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"} received</strong>
+      <span>Recorded ${detailTime(receivedAt)}</span>
+    </li>`).join("")}</ul>`;
+  }
+  return `<section aria-labelledby="inventoryCraftingAcquisitionsHeading">
+    <h4 id="inventoryCraftingAcquisitionsHeading" tabindex="-1">Recorded Crafting outputs</h4>
+    ${status === "ready" && historyCapped ? `<p>Showing the latest ${items.length} retained output records.</p>` : ""}
+    ${content}
+  </section>`;
+}
+
 function renderInventoryDetails(item, sources) {
   const description = item.detailDescriptionUnavailable || !item.description
     ? "No item description was provided."
@@ -168,6 +192,7 @@ function renderInventoryDetails(item, sources) {
     <p>${escapeHtml(inventoryAvailabilityGuidance(item))}</p>
   </section>
   ${sources.recipesSupported ? renderRelatedRecipes(sources.relatedRecipes) : ""}
+  ${sources.craftingAcquisitionsSupported ? renderCraftingAcquisitions(sources.craftingAcquisitions) : ""}
   ${sources.contractsSupported ? renderRelatedContracts(sources.relatedContracts) : ""}
   ${sources.contractRewardsSupported ? renderContractRewards(sources.contractRewards) : ""}
   ${sources.storeListingSupported ? renderStoreListing(sources.relatedStoreListing) : ""}

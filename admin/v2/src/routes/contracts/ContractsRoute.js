@@ -16,6 +16,7 @@ import { formatContractDateTime } from "../../core/contract-time-zone.js";
 import { ContractForm } from "./ContractForm.js";
 import { ContractSubmissionDetail, recordedStoryChoice } from "./ContractSubmissionDetail.js";
 import { ContractsSkeleton } from "./ContractsSkeleton.js";
+import { createPublishedContractItems, isPublishedManualAssignment } from "./PublishedContractItems.js";
 
 function titleCase(value, fallback = "Not available") {
   const text = String(value || "").trim();
@@ -55,7 +56,7 @@ function definition(label, value, { pre = false, note = "" } = {}) {
     note ? createElement("small", { text: note }) : null,
   ] });
 }
-function detailSummary(contract, displayDate) {
+function detailSummary(contract, displayDate, listedItems) {
   return createElement("section", { className: "admin-contracts-detail__overview", attrs: { "aria-label": "Contract details" }, children: [
     createElement("div", { className: "admin-contracts-detail__headline", children: [
       statusBadge(contract.status), createElement("span", { text: contract.sourceLabel }), createElement("span", { text: titleCase(contract.visibility) }),
@@ -63,7 +64,7 @@ function detailSummary(contract, displayDate) {
     createElement("dl", { className: "admin-contracts-detail__definitions", children: [
       definition("Description", contract.description || "No description", { pre: true }),
       definition("Instructions", contract.instructions || "No instructions", { pre: true }),
-      definition("Requirements", contract.requirementsText || "No additional requirements", { pre: true }),
+      definition(listedItems ? "Written requirements" : "Requirements", contract.requirementsText || "No additional requirements", { pre: true }),
       definition("Category", titleCase(contract.category)),
       definition("Completion", titleCase(contract.completionMode)),
       definition("Participants", contract.targeting),
@@ -74,18 +75,22 @@ function detailSummary(contract, displayDate) {
       definition("Difficulty", contract.metadata.difficulty || "Not specified"),
       definition("Materials", displayCount(contract.metadata.materials)),
     ] }),
+    listedItems,
     contract.metadata.reviewNote ? createElement("div", { className: "admin-contracts-detail__note", children: [createElement("strong", { text: "Reviewer note" }), createElement("p", { text: contract.metadata.reviewNote })] }) : null,
   ] });
 }
-function loadingDetail(contract, displayDate) {
-  return createElement("div", { className: "admin-contracts-detail__loading", attrs: { role: "status", "aria-live": "polite" }, children: [detailSummary(contract, displayDate), createElement("p", { text: "Loading participant progress…" })] });
+function loadingDetail(contract, displayDate, listedItems) {
+  return createElement("div", {
+    className: "admin-contracts-detail__loading",
+    children: [detailSummary(contract, displayDate, listedItems), createElement("p", { attrs: { role: "status" }, text: "Loading participant progress…" })],
+  });
 }
 function detailError(error, retry) {
   return AdminErrorState({ title: "Contract details could not be loaded", message: error?.userMessage, requestId: error?.requestId, retryAfterSeconds: error?.retryAfterSeconds, retry: error?.retryable ? { label: "Retry details", onClick: retry } : null });
 }
-function detailContent({ detail, onReview, onIssueRewards, displayDate }) {
+function detailContent({ detail, onReview, onIssueRewards, displayDate, listedItems }) {
   const root = createElement("div", { className: "admin-contracts-detail", children: [
-    detailSummary(detail.contract, displayDate),
+    detailSummary(detail.contract, displayDate, listedItems),
     createElement("section", { className: "admin-contracts-detail__progress-summary", attrs: { "aria-label": "Participant progress summary" }, children: [
       metric("Participants", detail.summary.participantCount, "Assigned or participating"),
       metric("Submitted", detail.summary.submittedCount, "Awaiting a decision"),
@@ -181,11 +186,17 @@ export function ContractsRoute({
   let detailDrawer = null;
   let detailSequence = 0;
   let selectedContract = null;
+  let listedRequirements = null;
+  let drawerListedItems = null;
   let reviewDialog = null;
   let archiveDialog = null;
   let publishDialog = null;
   let rewardDialog = null;
   const destroyLayer = (layer) => layer?.destroy?.();
+  function clearListedRequirements() {
+    listedRequirements?.destroy();
+    listedRequirements = drawerListedItems = null;
+  }
 
   function openForm(mode, contract, opener) {
     destroyItemEditor?.();
@@ -230,20 +241,32 @@ export function ContractsRoute({
   async function loadDetailIntoDrawer(contract) {
     const sequence = ++detailSequence;
     selectedContract = contract;
-    detailDrawer?.setContent(loadingDetail(contract, displayDate));
+    detailDrawer?.setContent(loadingDetail(contract, displayDate, drawerListedItems));
     try {
       const detail = await onLoadDetail(contract);
       if (destroyed || sequence !== detailSequence || selectedContract !== contract || !detailDrawer?.isOpen()) return;
-      detailDrawer.setContent(detailContent({ detail, displayDate, onReview: (progress, action, opener) => openReview(contract, progress, action, opener), onIssueRewards: (progress, opener) => openReward(contract, progress, opener) }));
+      if (isPublishedManualAssignment(detail.contract, detail.sourceType)) {
+        if (!listedRequirements) {
+          listedRequirements = createPublishedContractItems(detail.contract.itemRequirements, onReadItemOptions);
+          drawerListedItems = listedRequirements.view().element;
+          void listedRequirements.load();
+        }
+      } else {
+        clearListedRequirements();
+      }
+      detailDrawer.setContent(detailContent({ detail, displayDate, listedItems: drawerListedItems, onReview: (progress, action, opener) => openReview(contract, progress, action, opener), onIssueRewards: (progress, opener) => openReward(contract, progress, opener) }));
     } catch (error) {
       if (destroyed || sequence !== detailSequence || selectedContract !== contract || !detailDrawer?.isOpen()) return;
-      detailDrawer.setContent(detailError(error, () => loadDetailIntoDrawer(contract)));
+      detailDrawer.setContent([
+        detailSummary(contract, displayDate, drawerListedItems),
+        detailError(error, () => loadDetailIntoDrawer(contract)),
+      ]);
     }
   }
   function openDetail(contract, opener) {
     destroyLayer(detailDrawer);
     selectedContract = contract;
-    detailDrawer = AdminDrawer({ title: contract.title, description: `${contract.sourceLabel} · ${titleCase(contract.status)}`, content: loadingDetail(contract, displayDate), size: "large", className: "admin-contracts-detail-drawer", onClose() { detailSequence += 1; selectedContract = null; } });
+    detailDrawer = AdminDrawer({ title: contract.title, description: `${contract.sourceLabel} · ${titleCase(contract.status)}`, content: loadingDetail(contract, displayDate), size: "large", className: "admin-contracts-detail-drawer", onClose() { detailSequence += 1; selectedContract = null; clearListedRequirements(); } });
     detailDrawer.open(opener);
     void loadDetailIntoDrawer(contract);
   }
@@ -259,15 +282,39 @@ export function ContractsRoute({
         : action === "request_revision" ? "Tell the participant what needs to change."
         : action === "reject" ? "Explain why this submission is rejected." : "Optional review note." });
     let dialog;
+    const listedItems = listedRequirements?.view();
+    const conflict = createElement("p", {
+      className: "admin-field__error admin-contracts-review__conflict",
+      attrs: { role: "alert", hidden: true },
+      text: "The submission may have changed. Reload it and reread the evidence before recording a decision.",
+    });
+    const reload = contractButton({
+      label: "Reload submission", quiet: true, action: "reload-review",
+      onClick() {
+        dialog.close("stale");
+        void loadDetailIntoDrawer(contract);
+        detailDrawer?.panel.focus();
+      },
+    });
+    reload.hidden = true;
     const submit = contractButton({
       label: actionLabel,
       icon: action === "approve" ? "success" : action === "reject" ? "warning" : "refresh", tone: action === "reject" ? "danger" : null, action: `confirm-${action}`,
       async onClick() {
+        if (!conflict.hidden) return;
         const note = feedback.getValue().trim();
         if (action !== "approve" && !note) { feedback.setError("Add feedback for this decision."); return; }
         feedback.setError(""); dialog.setBusy(true);
         const result = await onReview(contract, progress, action, note);
-        if (result?.ok === true) { dialog.close("reviewed"); void loadDetailIntoDrawer(contract); } else dialog.setBusy(false);
+        if (result?.ok === true) { dialog.close("reviewed"); void loadDetailIntoDrawer(contract); }
+        else {
+          dialog.setBusy(false);
+          if (!result?.busy && result?.error?.code === "CONFLICT") {
+            conflict.hidden = reload.hidden = false;
+            submit.disabled = submit.hidden = true;
+            reload.focus();
+          }
+        }
       },
     });
     const cancel = contractButton({ label: "Cancel", quiet: true, action: "cancel-review", onClick: () => dialog.close("cancelled") });
@@ -280,12 +327,24 @@ export function ContractsRoute({
         createElement("div", { className: "admin-contracts-review__evidence", children: [
           evidenceHeading, createElement("p", { text: progress.evidence }), recordedStoryChoice(progress.storyChoice),
         ] }),
+        listedItems ? createElement("section", {
+          className: "admin-contracts-review__requirements",
+          attrs: { "aria-label": "Assignment requirements" },
+          children: [
+            createElement("h3", { text: "Written requirements" }),
+            createElement("p", { className: "admin-contracts-detail__long-copy", text: contract.requirementsText || "No additional requirements" }),
+            listedItems.element,
+          ],
+        }) : null,
         feedback.element,
       ] }),
-      footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: evidenceHeading,
-      onClose: () => queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } }),
+      footer: createElement("div", { className: "admin-contracts-review__footer", children: [conflict, cancel, reload, submit] }), initialFocus: evidenceHeading,
+      onClose: () => {
+        listedItems?.destroy();
+        queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } });
+      },
     });
-    if (revisingReasoning) {
+    if (revisingReasoning || listedItems) {
       feedback.control.addEventListener("focus", () => {
         const field = feedback.control.getBoundingClientRect();
         const body = dialog.body.getBoundingClientRect();
@@ -346,6 +405,7 @@ export function ContractsRoute({
     destroy() {
       if (destroyed) return; destroyed = true; detailSequence += 1; selectedContract = null;
       destroyItemEditor?.();
+      clearListedRequirements();
       [formDialog, detailDrawer, reviewDialog, archiveDialog, publishDialog, rewardDialog].forEach(destroyLayer);
       formDialog = detailDrawer = reviewDialog = archiveDialog = publishDialog = rewardDialog = null;
     },

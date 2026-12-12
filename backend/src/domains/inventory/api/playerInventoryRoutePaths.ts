@@ -30,3 +30,9 @@ export function readPlayerInventoryRoutePath(
 
   return null;
 }
+
+export function isPlayerInventoryCraftingAcquisitionsPath(pathname: string): boolean {
+  const segments = readPlayerApiRouteSegments(pathname);
+  return segments?.length === 4 && segments[0] === "players" && segments[1] === "me" &&
+    segments[2] === "inventory" && segments[3] === "crafting-acquisitions";
+}

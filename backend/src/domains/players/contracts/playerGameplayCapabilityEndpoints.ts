@@ -152,6 +152,10 @@ export const GAMEPLAY_CAPABILITY_ENDPOINTS: readonly PlayerCapabilityEndpointDes
     routeCapabilities: ["inventory"],
   },
   {
+    key: "inventoryCraftingAcquisitions",
+    operations: [{ method: "GET", pathTemplate: "/players/me/inventory/crafting-acquisitions" }],
+  },
+  {
     key: "inventoryRedemptions",
     operations: [
       {

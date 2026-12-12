@@ -1,3 +1,4 @@
+import "./playerInventoryCraftingAcquisitionsHttpHandler.test.ts";
 import {
   type PlayerInventoryReadRepository,
   PlayerInventoryReadPersistenceError,

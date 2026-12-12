@@ -63,6 +63,7 @@ const ENDPOINT_COVERAGE = Object.freeze({
   country: Object.freeze(["country"]),
   dashboard: Object.freeze(["dashboard"]),
   inventory: Object.freeze(["inventory"]),
+  inventoryCraftingAcquisitions: Object.freeze(["inventoryCraftingAcquisitions"]),
   inventoryRedemptions: Object.freeze(["inventoryUse"]),
   loanApply: Object.freeze(["loanApply"]),
   loanRepay: Object.freeze(["loanRepay"]),

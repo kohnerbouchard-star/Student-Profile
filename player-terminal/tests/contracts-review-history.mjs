@@ -10,7 +10,7 @@ const render = (status, evidencePayload, metadata = {}, extra = {}, contractKey 
   });
   return renderContractsPage({ contracts, session: { currencyCode: "ECO" } }, {});
 };
-for (const status of ["approved", "rejected", "completed"]) {
+for (const status of ["approved", "rejected", "failed", "completed"]) {
   const html = render(status, { note: "Recorded explanation", submissionUrl: "https://example.test/evidence" });
   assert.match(html, /RECORDED SUBMISSION/);
   assert.match(html, /Recorded explanation/);

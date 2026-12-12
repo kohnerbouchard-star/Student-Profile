@@ -16,7 +16,7 @@ import { readPlayerContractAcceptanceRoutePath } from "../../contracts/api/playe
 import { readPlayerContractRewardHistoryRoutePath } from "../../contracts/api/playerContractRewardHistoryRoutePaths.ts";
 import { readPlayerContractPublicListRoutePath } from "../../contracts/api/playerContractPublicListRoutePaths.ts";
 import { readPlayerContractPublicSubmitRoutePath } from "../../contracts/api/playerContractPublicSubmitRoutePaths.ts";
-import { readPlayerInventoryRoutePath } from "../../inventory/api/playerInventoryRoutePaths.ts";
+import { isPlayerInventoryCraftingAcquisitionsPath, readPlayerInventoryRoutePath } from "../../inventory/api/playerInventoryRoutePaths.ts";
 import { readPlayerInventoryRedemptionRoutePath } from "../../inventory/api/playerInventoryRedemptionRoutePaths.ts";
 import { readPlayerMarketplaceRoutePath } from "../../marketplace/api/playerMarketplaceRoutePaths.ts";
 import { readPlayerMessageThreadLifecycleRoutePath } from "../../messaging/api/playerMessageThreadLifecycleRoutePaths.ts";
@@ -336,6 +336,10 @@ Deno.test("every advertised endpoint path is recognized by the authoritative dis
       ? readPlayerStorePublicRoutePath(operation.path)
       : operation.key === "inventory"
       ? readPlayerInventoryRoutePath(operation.path)
+      : operation.key === "inventoryCraftingAcquisitions"
+      ? isPlayerInventoryCraftingAcquisitionsPath(operation.path)
+        ? { kind: "inventoryCraftingAcquisitions" }
+        : null
       : operation.key === "inventoryRedemptions"
       ? readPlayerInventoryRedemptionRoutePath(operation.path)
       : operation.key === "marketplace" ||

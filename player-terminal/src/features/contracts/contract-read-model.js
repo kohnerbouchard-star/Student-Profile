@@ -86,13 +86,13 @@ function requirementList(value) {
   return requirements;
 }
 
-function statusFrom(contract, progress, now, recordedStoryDecision) {
+function statusFrom(contract, progress, now, revisionRecorded) {
   const status = text(progress.status).toLowerCase();
   if (["rewarded", "completed"].includes(status) || progress.rewardIssuedAt) return "Completed";
   if (["approved"].includes(status)) return progress.rewardIssuedAt ? "Completed" : "Approved";
-  if (["rejected", "denied"].includes(status)) return "Rejected";
+  if (["rejected", "denied", "failed"].includes(status)) return "Rejected";
   if (["revision_requested", "request_revision", "needs_revision"].includes(status)) return "Revision Required";
-  if (status === "in_progress" && recordedStoryDecision) return "Revision Required";
+  if (status === "in_progress" && revisionRecorded) return "Revision Required";
   if (["submitted", "under_review", "pending_review"].includes(status)) return "Submitted";
   if (["active", "accepted", "in_progress"].includes(status)) return "Active";
 
@@ -191,9 +191,15 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
     const storyDecision = publicSubmittedStoryDecision(evidence);
     const interaction = resolveContractInteraction(contract);
     const storyContractRef = interaction.type === "story_decision" ? readStoryContractRef(contract.storyContractRef) : null;
-    const storySubmissionRecorded = interaction.type === "story_decision"
-      && Number.isFinite(contractInstant(progress.submittedAt));
-    const status = statusFrom(contract, progress, now, storySubmissionRecorded && Boolean(storyDecision));
+    const recordedAt = Number.isFinite(contractInstant(progress.submittedAt)) ? text(progress.submittedAt) : "";
+    const writtenManual = contract.completionMode === "manual_review" && interaction.type === "written"
+      && !Object.hasOwn(evidence, "storyDecision");
+    const manualEvidence = writtenManual && typeof evidence.note === "string"
+      && (evidence.submissionUrl === undefined || typeof evidence.submissionUrl === "string")
+      ? { note: evidence.note, submissionUrl: evidence.submissionUrl } : null;
+    // Staff reopening an existing submission keeps its exact evidence and submission instant.
+    const revisionRecorded = Boolean(recordedAt && (storyDecision && interaction.type === "story_decision" || writtenManual));
+    const status = statusFrom(contract, progress, now, revisionRecorded);
     const recorded = readStoryPresentation(progress.recordedStoryPresentation, id);
     const recordedStoryPresentation = findRecordedStoryOption(recorded, storyDecision) ? recorded : null;
     const storyEvidence = object(evidence.storyDecision);
@@ -237,7 +243,8 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
         note: text(evidence.note || evidence.response || evidence.text),
         answers: publicSubmittedAnswers(evidence),
         storyDecision,
-        ...(storySubmissionRecorded ? { recordedAt: text(progress.submittedAt) } : {}),
+        ...(recordedAt ? { recordedAt } : {}),
+        ...(manualEvidence ? { manualEvidence } : {}),
         ...(storyDecision ? { recordedStoryPresentation, versionlessStoryDecision, storyDecisionRevisionSupported } : {})
       } : null,
       timeline: timeline(contract, progress, status, rewardState)

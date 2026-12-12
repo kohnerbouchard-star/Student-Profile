@@ -1,3 +1,4 @@
+import { createManualContractSubmission } from "./features/contracts/manual-contract-submission.js";
 import { createInventoryInspectionView } from "./features/inventory/inventory-inspection.js";
 import { createInventoryRelationships } from "./features/inventory/inventory-relationships.js";
 import { createNewsWorkspace } from "./features/news/news-workspace.js";
@@ -11,6 +12,7 @@ import { renderShell } from "./components/layout.js";
 import { renderModal } from "./components/modal.js";
 import { renderConnectionError, renderSkeletonPage } from "./components/ui.js";
 import { escapeHtml } from "./core/format.js";
+import { focusableElements } from "./core/dom.js";
 import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
@@ -31,12 +33,6 @@ function readStoredBoolean(key, fallback = false) {
   } catch {
     return fallback;
   }
-}
-
-function focusableElements(root) {
-  if (!(root instanceof HTMLElement)) return [];
-  return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
-    .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }
 
 function initialMarkup(label = "INITIALIZING PLAYER TERMINAL") {
@@ -87,6 +83,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
+  const manualSubmission = createManualContractSubmission({ mount, store, api, lifecycle, render: () => render(), updateUi, preview: config.usePreviewData });
   const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame, selectorForElement });
   const inventoryRelated = createInventoryRelationships({ mount, store, api, lifecycle, inventoryInspection, render: () => render() });
   const news = createNewsWorkspace({ mount, store, api, lifecycle, render: () => render(), selectorForElement, openModal });
@@ -114,6 +111,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
       "data-player-contract-accept", "data-player-inventory-use", "data-player-inventory-recipes",
       "data-player-inventory-recipe", "data-player-inventory-acquisitions", "data-player-crafting-inventory-return",
+      "data-player-inventory-crafting-acquisitions",
       "data-player-inventory-store-lookup", "data-player-inventory-store-item", "data-player-store-inventory-return",
       "data-player-inventory-contract-reward-lookup", "data-player-inventory-contract-lookup", "data-player-inventory-contract", "data-player-contract-inventory-return"
     ];
@@ -194,6 +192,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     const newsView = news.view(state);
+    const manualContractView = manualSubmission.view(state);
     const inventoryModal = inventoryRelated.modal(state);
     const inventoryRoute = inventoryRelated.routeContext(state);
     const restoreInventoryView = inventoryInspection.beforeRender(state);
@@ -228,7 +227,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         const target = state.ui.storyChoiceTarget;
         const routeUi = target && !current(target.ticket)
           ? { ...state.ui, storyChoiceTarget: null, contractTab: "", contractId: "" } : state.ui;
-        const ui = inventoryRoute ? { ...routeUi, ...inventoryRoute.ui } : routeUi;
+        const ui = { ...routeUi, ...inventoryRoute?.ui, manualContractView };
         const data = newsView ? { ...state.data, news: newsView } :
           inventoryRoute?.retry ? { ...state.data, [state.route]: null } : state.data;
         pageHtml = renderPlayerRoute({ route: state.route, data, ui, config });
@@ -480,6 +479,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       inventoryRelated.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);
+      manualSubmission.destroy();
       mount.removeEventListener("click", handleClick);
       mount.removeEventListener("submit", handleSubmit);
       mount.removeEventListener("input", handleInput);

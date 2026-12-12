@@ -436,6 +436,7 @@ export function createContractsApiClient({
     progressId,
     action,
     feedback = "",
+    expectedUpdatedAt,
     idempotencyKey,
     signal,
   } = {}) {
@@ -448,7 +449,11 @@ export function createContractsApiClient({
       : {};
     return mutation({
       path: contractPath(gameId, contractId, `/progress/${requireUuid(progressId)}/review`),
-      body: { action: normalizedAction, resultPayload },
+      body: {
+        action: normalizedAction,
+        resultPayload,
+        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+      },
       idempotencyKey,
       signal,
       validate: validateProgressMutation,
