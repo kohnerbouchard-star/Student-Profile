@@ -983,3 +983,106 @@ test("installed Dashboard and Market display full-range decimal readings from th
   expect(requests.some(({ path }) => path === "/players/me/stocks/assets")).toBe(true);
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
+
+test("selected Market history updates while reviewed trade terms stay in place", async ({ page, baseURL }, testInfo) => {
+  await page.clock.install();
+  const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
+  const detailPath = "/players/me/stocks/assets/ARC";
+  const portfolioPath = "/players/me/stocks/portfolio";
+  const fxPath = "/players/me/banking/fx";
+  const accountKey = `bac_${"c".repeat(32)}`;
+  const observations = Array.from({ length: 26 }, (_, index) => ({
+    tickIndex: index + 1, createdAt: new Date(Date.UTC(2026, 11, 10, 0, index)).toISOString(),
+    price: 0.0049, priceDecimal: "0.0049",
+  }));
+  let history = observations;
+  let detailPrice = "0.0049";
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    directory: { assets: [shares, assets[1]], tickIndex: 26 },
+    trade: {
+      endpoints: [
+        { key: "marketAsset", operations: [{ method: "GET", pathTemplate: "/players/me/stocks/assets/:assetId" }] },
+        { key: "bankingFx", operations: [{ method: "GET", pathTemplate: fxPath }] },
+        { key: "portfolio", operations: [{ method: "GET", pathTemplate: portfolioPath }] },
+        { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
+      ],
+      async respond(route, path) {
+        if (path === detailPath) {
+          await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
+          expect(new URL(route.request().url()).searchParams.get("historyLimit")).toBe("200");
+          return route.fulfill({ json: { ok: true, asset: { ...shares, currentPrice: Number(detailPrice), currentPriceDecimal: detailPrice },
+            tickIndex: history.at(-1)?.tickIndex ?? 26, history } });
+        }
+        if (path === portfolioPath) return route.fulfill({ json: { ok: true, holdings: [{
+          stockAssetId: shares.assetId, ticker: shares.ticker, currencyCode: "ECO", quantity: 10,
+          averageCost: 0.0042, currentPrice: 0.0049, marketValue: 0.049,
+        }] } });
+        if (path === fxPath) return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{
+          accountKey, accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00", heldAmount: "0.00", availableAmount: "100.00",
+        }] } });
+        return route.fulfill({ status: 404, json: {} });
+      },
+    },
+  });
+  await page.goto("/?api=1#market");
+  const market = page.locator('[data-page="market"]');
+  const chart = market.locator("[data-player-market-chart-history]");
+  const latest = market.locator("[data-player-market-chart-latest]");
+  const recent = market.locator('[data-range="recent"]');
+  const buyQuantity = market.locator('form[data-player-market-order-form="buy-quote"] input[name="quantity"]');
+  const sale = market.locator('form[data-player-market-order-form="sell-review"]');
+  const dialog = page.locator("[data-player-market-order-dialog]");
+  const confirm = dialog.getByRole("button", { name: "Confirm sale" });
+  const countReads = () => requests.filter(({ path }) => path === detailPath).length;
+  await expect(latest).toHaveText("ECO 0.0049");
+  await recent.click();
+  await buyQuantity.fill("7");
+  await sale.locator('input[name="quantity"]').fill("2");
+  await sale.getByRole("button", { name: "Review sale" }).click();
+  await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
+  await confirm.focus();
+  await expect(confirm).toBeFocused();
+  const selectors = [".player-terminal-shell", "[data-player-market-chart-history]", '[data-range="recent"]',
+    'form[data-player-market-order-form="buy-quote"] input[name="quantity"]', "[data-player-market-order-dialog]"];
+  await page.evaluate((selectors) => {
+    window.selectedHistoryNodes = selectors.map((selector) => document.querySelector(selector));
+    let visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { get: () => visibility });
+    window.setSelectedHistoryVisibility = (next) => {
+      visibility = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  }, selectors);
+  const reviewText = await dialog.innerText();
+  const originalLine = await chart.locator(".player-terminal-chart-line").getAttribute("d");
+  const before = countReads();
+  const newObservation = { tickIndex: 27, createdAt: new Date(Date.UTC(2026, 11, 10, 0, 26)).toISOString(), price: 0.0051, priceDecimal: "0.0051" };
+  history = [...observations, newObservation];
+  detailPrice = "0.0060";
+  await page.clock.fastForward(5_000);
+  expect(countReads()).toBe(before);
+  await page.clock.fastForward(16_000);
+  await expect(latest).toHaveText("ECO 0.0051");
+  expect(countReads()).toBe(before + 1);
+  await expect(market.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 0.0049");
+  await expect(chart.locator(".player-terminal-chart-line")).not.toHaveAttribute("d", originalLine);
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
+  await expect(buyQuantity).toHaveValue("7");
+  await expect(confirm).toBeFocused();
+  expect(await dialog.innerText()).toBe(reviewText);
+  expect(await page.evaluate((selectors) => selectors.every((selector, index) => window.selectedHistoryNodes[index]
+    === document.querySelector(selector)), selectors)).toBe(true);
+
+  await page.evaluate(() => window.setSelectedHistoryVisibility("hidden"));
+  history = [];
+  await page.clock.fastForward(35_000);
+  expect(countReads()).toBe(before + 1);
+  await page.evaluate(() => window.setSelectedHistoryVisibility("visible"));
+  await page.clock.runFor(1_500);
+  await expect(market.getByText("No prices came back in the latest check. Showing the last loaded history.")).toBeVisible();
+  await expect(market.locator("[data-player-market-history-status]")).toHaveText("Last loaded history");
+  await expect(latest).toHaveText("ECO 0.0051");
+  expect(countReads()).toBe(before + 2);
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("selected-market-history-active-review.png"), scale: "css" });
+});

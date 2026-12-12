@@ -20,8 +20,13 @@ function renderMarketHistory(asset, canRefresh) {
   const listingCurrency = asset.listingCurrencyCode || "";
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
-  const feedback = asset.historyRequest === "failed" ? "Price history could not be refreshed. Try again."
-    : loading ? "Loading price history…" : "";
+  const confirmedEmpty = asset.historyRequest === "empty";
+  const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
+    : loading ? "Loading price history…"
+      : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
+  const empty = confirmedEmpty
+    ? { title: "No prices recorded", detail: "No price observations were returned for this asset." }
+    : { title: "History unavailable", detail: "No recorded price history is loaded for this asset.", unavailable: true };
   return `<div class="player-terminal-chart-toolbar">
       <span>PRICE HISTORY</span>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
@@ -37,7 +42,7 @@ function renderMarketHistory(asset, canRefresh) {
         <path class="player-terminal-chart-line" d="${chart.line}"/>
         <path data-player-market-chart-isolated-dots d="${chart.isolatedDots}" fill="currentColor"/>
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
-      </svg>` : renderEmptyState({ title: "History unavailable", detail: "No recorded price history is loaded for this asset.", iconName: "chart", unavailable: true })}
+      </svg>` : renderEmptyState({ ...empty, iconName: "chart" })}
     </div>
     <p data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
     <p data-player-market-chart-recorded${chart && (chart.count === 1 || chart.latestPriceDecimal !== undefined) ? "" : " hidden"}>Recorded price: <span data-player-market-chart-latest>${chart ? escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency)) : ""}</span></p>
