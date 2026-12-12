@@ -61,6 +61,8 @@ The separate Docker fixture started all 496 migrations, GoTrue, PostgREST, Kong,
 
 The rendered MFA step did not complete. The Docker socket also became unavailable, so cleanup of Docker project `econovaria-frd214-gateway-asqbp5` could not be verified. The scratch runtime and generated environment and gateway files were removed. Confirm the named fixture is gone when Docker responds. The successful AAL2 browser POST, lost-response reload and matching receipt through the live BFF remain open. [Synthetic sign-in helper](../../../../../scripts/roster-connected/auth-fixture.mjs) · [Same-origin local gateway](../../../../../scripts/econovaria-local-gateway-core.py).
 
+When Docker responded again, the named disposable fixture was stopped and the inventory confirmed that no containers, volumes or networks remained for it. The successful AAL2 browser journey remains open. [Local replay and cleanup receipt](../frd-400/local-database-replay.md).
+
 | Gateway attempt evidence | SHA-256 |
 | --- | --- |
 | Exact 496-version applied ledger | `1f2b2275b3316186f6d5bfdafb44c64226af9cf9824994b06bf3c9b9c667d428` |

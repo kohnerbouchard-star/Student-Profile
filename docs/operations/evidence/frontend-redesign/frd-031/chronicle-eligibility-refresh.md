@@ -24,3 +24,17 @@ A separate local fixture passed true 200% Chromium zoom at a 512 × 306 CSS view
 | `frd031-chronicle-eligibility/zoom/receipts.sha256` | `0300a063b5187595dd745a1acc9bf521bc98c83b686c3a2f60f7bd00ce749146` |
 
 The final delivery adapter and protected current-candidate journeys remain open.
+
+## Connected release of a blocked briefing
+
+The next connected runs used the existing Player handlers, PostgreSQL 17.6 and PostgREST 14.14. All 39 relevant source blobs matched `f1757bb9e831676d840d7c7d8ad749bc1caf6c76`. Both Chromium at 320 × 568 and WebKit at 1024 × 540 received the real rejected response before the predecessor was acknowledged. One stored Player session then acknowledged the predecessor. The ordinary **Refresh** on Chronicle's Required filter returned the exact pending later delivery. Its subsequent acknowledgement persisted once. The earlier acknowledged delivery and the actual saved Story Contract choice kept the exact reviewed presentation, reasoning, version and timestamp. An enrolled classmate and a Player from another class could read only their own history and received a 404 on exact read and write attempts for the owner's delivery.
+
+Separate mounted stale-view runs in both browsers used one declared fixture-only change. They removed the disposable predecessor delivery after admission, then exercised the real rejected response, visible focused return, zero extra Chronicle reads and later exact re-admission through an ordinary refresh. The normal ordered journey ran with fixture data intact. The local browser bridge used a synthetic bootstrap and rate-limit harness.
+
+| Artifact relative to `work/` | SHA-256 |
+| --- | --- |
+| `frd031-connected-prerequisite/final-receipts.sha256` | `3d86f9252cbe081889d4372235e565fa3a15dca8e4b061d375b2b15a52bc796d` |
+| `frd031-connected-prerequisite/run.46SI84/browser-proof.json` | `3819c509ac058fa48dd97ce8d30a9b633c4b93310b3faa51ba499a31f957f4a7` |
+| `frd031-connected-prerequisite/run.fnnfz3/browser-proof.json` | `7b87f766e9ba64e90c7121b7d5359e0a14424dadb69bd36472971de99d43460d` |
+| `frd031-connected-prerequisite/run.iNcVGd/browser-proof.json` | `1e00886de35df9ab7cad0ef57e9cc4c7bc741e404e0c5374f726f25abfab143c` |
+| `frd031-connected-prerequisite/run.Nq5bWp/browser-proof.json` | `45f64660fe24525f86e44e210768ec8d8768c44a6735d1d4db444deb232fe5ed` |
