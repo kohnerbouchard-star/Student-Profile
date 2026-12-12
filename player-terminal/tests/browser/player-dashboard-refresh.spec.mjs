@@ -101,3 +101,35 @@ test("Dashboard Arrival guidance opens World without forcing navigation or block
   await expect(page.locator(".player-terminal-dashboard-page")).toBeVisible();
   await expect(page).toHaveURL(/#dashboard$/);
 });
+
+test("the Dashboard country dialog handles the first Escape before the next animation frame", async ({ page }) => {
+  await openDashboard(page);
+  const country = page.locator(".player-terminal-country-region").first();
+  await country.focus();
+  await expect(country).toBeFocused();
+  await page.evaluate(() => {
+    const schedule = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    const queued = new Map();
+    let next = 0;
+    window.requestAnimationFrame = (callback) => { queued.set(--next, callback); return next; };
+    window.cancelAnimationFrame = (id) => id < 0 ? queued.delete(id) : cancel(id);
+    window.releaseCountryFrames = () => {
+      window.requestAnimationFrame = schedule;
+      window.cancelAnimationFrame = cancel;
+      for (const callback of queued.values()) window.requestAnimationFrame(callback);
+      delete window.releaseCountryFrames;
+    };
+  });
+  try {
+    await page.keyboard.press("Enter");
+    expect(await page.evaluate(() => document.activeElement.matches(
+      '[aria-labelledby="countryModalTitle"] [data-player-local-action="close-modal"]',
+    ))).toBe(true);
+    await page.keyboard.press("Escape");
+    expect(await page.locator('[aria-labelledby="countryModalTitle"]').count()).toBe(0);
+  } finally {
+    await page.evaluate(() => window.releaseCountryFrames());
+  }
+  await expect(country).toBeFocused();
+});

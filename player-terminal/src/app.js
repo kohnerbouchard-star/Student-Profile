@@ -127,7 +127,14 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   }
 
   function focusAfterRender(state) {
+    if (state.modal?.type === "country") {
+      const dialog = mount.querySelector('[aria-labelledby="countryModalTitle"]');
+      dialog?.setAttribute("tabindex", "-1");
+      if (!dialog?.contains(document.activeElement)) dialog?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+      return;
+    }
     queueFrame(() => {
+      if (store.getState().modal?.type === "country") return;
       if (state.status === "error") {
         focusCurrent(mount);
         return;
@@ -137,10 +144,6 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         modal?.setAttribute("tabindex", "-1");
         if (state.modal.type === "inventoryInspection") {
           if (!modal?.contains(document.activeElement)) modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
-        } else if (state.modal.worldMacro) {
-          if (store.getState().modal?.worldMacro?.ticket === state.modal.worldMacro.ticket && !modal?.contains(document.activeElement)) {
-            modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
-          }
         } else focusCurrent(modal);
         return;
       }
