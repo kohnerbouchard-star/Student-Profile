@@ -17,6 +17,7 @@ import {
 import {
   isBrowserSafePlayerIdentifier,
   type PlayerSessionBootstrapBody,
+  type PlayerSessionCountry,
 } from "../contracts/playerBrowserSessionContracts.ts";
 
 interface PlayerSessionBootstrapDependencies {
@@ -35,6 +36,61 @@ interface AccountBalanceRow {
 function normalizedCurrencyCode(value: unknown): string {
   const code = String(value ?? "").trim().toUpperCase();
   return /^[A-Z]{3,8}$/.test(code) ? code : "";
+}
+
+interface AssignedCountryRead {
+  readonly currencyCode: string;
+  readonly assignment?: PlayerSessionCountry | null;
+}
+
+async function readAssignedCountry(
+  client: EdgeSupabaseClient,
+  gameSessionId: string,
+  playerId: string,
+): Promise<AssignedCountryRead> {
+  try {
+    const assignment = await client.from("player_country_assignments")
+      .select("country_profile_id")
+      .eq("game_session_id", gameSessionId)
+      .eq("player_id", playerId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (assignment.error) return { currencyCode: "" };
+    const countryId = (assignment.data as { country_profile_id: string } | null)
+      ?.country_profile_id;
+    if (!countryId) return { currencyCode: "", assignment: null };
+
+    const country = await client.from("country_profiles")
+      .select("country_code,country_name,capital_name,currency_code")
+      .eq("id", countryId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (country.error) return { currencyCode: "" };
+    const row = country.data as {
+      country_code: string;
+      country_name: string;
+      capital_name: string;
+      currency_code: string;
+    } | null;
+    const currencyCode = normalizedCurrencyCode(row?.currency_code);
+    if (
+      !row || !isBrowserSafePlayerIdentifier(row.country_code) ||
+      !isBrowserSafePlayerIdentifier(row.country_name) ||
+      !isBrowserSafePlayerIdentifier(row.capital_name)
+    ) {
+      return { currencyCode };
+    }
+    return {
+      currencyCode,
+      assignment: {
+        code: row.country_code,
+        name: row.country_name,
+        capital: row.capital_name,
+      },
+    };
+  } catch {
+    return { currencyCode: "" };
+  }
 }
 
 export async function handlePlayerSessionBootstrapRequest(
@@ -161,7 +217,7 @@ export async function handlePlayerSessionBootstrapRequest(
       return invalidPlayerSessionResponse();
     }
 
-    const [balancesResponse, attendanceToday] = await Promise.all([
+    const [balancesResponse, attendanceToday, country] = await Promise.all([
       serviceClient.from("account_balances")
         .select("account_type,balance,currency_code")
         .eq("game_session_id", session.game_session_id)
@@ -172,6 +228,11 @@ export async function handlePlayerSessionBootstrapRequest(
         playerId: session.player_id,
         now: new Date(now),
       }),
+      readAssignedCountry(
+        serviceClient,
+        session.game_session_id,
+        session.player_id,
+      ),
     ]);
 
     if (balancesResponse.error) {
@@ -193,59 +254,9 @@ export async function handlePlayerSessionBootstrapRequest(
           .filter(Boolean),
       ),
     ];
-    let playerCurrencyCode = checkingCurrencyCodes.length === 1
+    const playerCurrencyCode = checkingCurrencyCodes.length === 1
       ? checkingCurrencyCodes[0]
-      : "";
-
-    if (!playerCurrencyCode) {
-      const assignmentResponse = await serviceClient
-        .from("player_country_assignments")
-        .select("country_profile_id")
-        .eq("game_session_id", session.game_session_id)
-        .eq("player_id", session.player_id)
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (assignmentResponse.error) {
-        return jsonError(500, {
-          code: "player_session_bootstrap_failed",
-          message: "Player session bootstrap failed.",
-          retryable: false,
-        });
-      }
-
-      const assignment = assignmentResponse.data as {
-        readonly country_profile_id: string;
-      } | null;
-
-      if (!assignment?.country_profile_id) {
-        return jsonError(500, {
-          code: "player_session_bootstrap_failed",
-          message: "Player session bootstrap failed.",
-          retryable: false,
-        });
-      }
-
-      const countryResponse = await serviceClient
-        .from("country_profiles")
-        .select("currency_code")
-        .eq("id", assignment.country_profile_id)
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (countryResponse.error) {
-        return jsonError(500, {
-          code: "player_session_bootstrap_failed",
-          message: "Player session bootstrap failed.",
-          retryable: false,
-        });
-      }
-
-      const country = countryResponse.data as {
-        readonly currency_code: string;
-      } | null;
-      playerCurrencyCode = normalizedCurrencyCode(country?.currency_code);
-    }
+      : country.currencyCode;
 
     if (!playerCurrencyCode) {
       return jsonError(500, {
@@ -267,13 +278,21 @@ export async function handlePlayerSessionBootstrapRequest(
         playerIdentifier: player.player_identifier,
         status: player.status,
         currencyCode: playerCurrencyCode,
+        ...(country.assignment === undefined
+          ? {}
+          : { countryAssignment: country.assignment }),
       },
       session: {
         status: "active",
         expiresAt: session.expires_at,
-        travelRecoveryScopeRef: `trs_${(await sha256Hex(JSON.stringify([
-          "player.travel.recovery.v1", session.id, session.game_session_id, session.player_id,
-        ]))).slice(0, 32)}`,
+        travelRecoveryScopeRef: `trs_${
+          (await sha256Hex(JSON.stringify([
+            "player.travel.recovery.v1",
+            session.id,
+            session.game_session_id,
+            session.player_id,
+          ]))).slice(0, 32)
+        }`,
       },
       balances: balances.map((balanceRow) => ({
         accountType: balanceRow.account_type,

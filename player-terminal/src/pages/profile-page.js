@@ -22,12 +22,24 @@ function renderAttendance(today) {
 export function renderProfilePage(data, config) {
   const { session } = data;
   const diagnostics = config.developerDiagnostics === true && config.environment === "development";
+  let country = session.countryName;
+  if (!country || country === "Unassigned") {
+    country = session.countryAssignment === null ? "No country assigned" : "Country assignment unavailable";
+  } else if (session.capital && session.capital !== "Not assigned") {
+    country = `${country} · ${session.capital}`;
+  }
+  const currency = session.currencyName === session.currencyCode
+    ? session.currencyCode
+    : `${session.currencyName} · ${session.currencyCode}`;
+  const gameCode = session.gameCode && session.gameCode !== "—"
+    ? `<div><dt>Game Code</dt><dd>${escapeHtml(session.gameCode)}</dd></div>`
+    : "";
   return `<section class="player-terminal-page player-terminal-profile-page" data-page="profile">
-    <header class="player-terminal-page-heading"><div><small>PLAYER ACCOUNT</small><h2>Profile & Session</h2><p>Review your player identity, country assignment, and current game session.</p></div>${renderStatusPill(config.usePreviewData ? "PREVIEW" : "CONNECTED", config.usePreviewData ? "purple" : "green")}</header>
+    <header class="player-terminal-page-heading"><div><h2>Your account</h2></div>${config.usePreviewData ? renderStatusPill("PREVIEW", "purple") : ""}</header>
     <div class="player-terminal-profile-layout">
       <section class="player-terminal-panel player-terminal-profile-identity">
-        <span class="player-terminal-profile-avatar">${escapeHtml(session.initials)}</span><div><small>${escapeHtml(session.playerId)}</small><h3>${escapeHtml(session.displayName)}</h3><p>${escapeHtml(session.countryName)} · ${escapeHtml(session.capital)}</p></div>
-        <dl><div><dt>GAME</dt><dd>${escapeHtml(session.gameName)}</dd></div><div><dt>GAME CODE</dt><dd>${escapeHtml(session.gameCode)}</dd></div><div><dt>COUNTRY</dt><dd>${escapeHtml(session.countryName)}</dd></div><div><dt>CURRENCY</dt><dd>${escapeHtml(session.currencyName)} · ${escapeHtml(session.currencyCode)}</dd></div>${renderAttendance(session.attendanceToday)}</dl>
+        <span class="player-terminal-profile-avatar">${escapeHtml(session.initials)}</span><div><small>${escapeHtml(session.playerId)}</small><h3>${escapeHtml(session.displayName)}</h3></div>
+        <dl><div><dt>Game</dt><dd>${escapeHtml(session.gameName)}</dd></div>${gameCode}<div><dt>Assigned country</dt><dd>${escapeHtml(country)}</dd></div><div><dt>Currency</dt><dd>${escapeHtml(currency)}</dd></div>${renderAttendance(session.attendanceToday)}</dl>
       </section>
       ${diagnostics ? `<section class="player-terminal-panel player-terminal-api-status">
         <header class="player-terminal-panel-header"><div><span>API ADAPTER</span><strong>Connection configuration</strong></div></header>

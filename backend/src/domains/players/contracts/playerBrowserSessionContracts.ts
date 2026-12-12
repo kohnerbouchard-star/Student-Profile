@@ -32,6 +32,7 @@ export interface PlayerSessionBootstrapBody {
     readonly playerIdentifier: string;
     readonly status: string;
     readonly currencyCode: string;
+    readonly countryAssignment?: PlayerSessionCountry | null;
   };
   readonly session: {
     readonly status: "active";
@@ -49,6 +50,12 @@ export interface PlayerSessionBootstrapBody {
     readonly today?: PlayerAttendanceToday;
   };
   readonly availableActions: readonly string[];
+}
+
+export interface PlayerSessionCountry {
+  readonly code: string;
+  readonly name: string;
+  readonly capital: string;
 }
 
 const INTERNAL_UUID_PATTERN =

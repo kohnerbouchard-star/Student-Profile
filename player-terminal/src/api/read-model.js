@@ -201,8 +201,12 @@ function normalizeSession(rawSession, rawDashboard, base) {
   const balances = list(direct.balances);
   const primaryBalance = balances.find((entry) => text(entry.accountType).toLowerCase() === "checking") || {};
   const displayName = text(player.displayName || me.displayName, base.displayName);
-  const countryCode = text(me.countryCode);
-  const currencyCode = text(cash.primaryCurrencyCode || primaryBalance.currencyCode, base.currencyCode);
+  const assignment = object(player.countryAssignment);
+  const countryAssignment = assignment.code && assignment.name && assignment.capital
+    ? { code: assignment.code, name: assignment.name, capital: assignment.capital }
+    : player.countryAssignment === null ? null : undefined;
+  const countryCode = text(countryAssignment?.code || (countryAssignment === null ? "" : me.countryCode));
+  const currencyCode = text(cash.primaryCurrencyCode || primaryBalance.currencyCode || player.currencyCode, base.currencyCode);
 
   return {
     ...base,
@@ -217,7 +221,9 @@ function normalizeSession(rawSession, rawDashboard, base) {
     gameCode: text(direct.gameCode, base.gameCode),
     status: text(game.status || session.status, base.status).toUpperCase(),
     countryId: countryCode.toLowerCase(),
-    countryName: countryCode || base.countryName,
+    countryName: text(countryAssignment?.name, countryCode || base.countryName),
+    capital: text(countryAssignment?.capital, base.capital),
+    ...(countryAssignment === undefined ? {} : { countryAssignment }),
     currencyCode,
     currencyName: currencyCode
   };
@@ -306,8 +312,12 @@ function applyDashboardSnapshot(data, rawDashboard) {
   }
   data.session.currencyCode = primaryCurrency;
   data.session.currencyName = primaryCurrency;
-  data.session.countryId = text(object(snapshot.me).countryCode).toLowerCase();
-  data.session.countryName = text(object(snapshot.me).countryCode, data.session.countryName);
+  const countryCode = text(object(snapshot.me).countryCode);
+  if (countryCode && data.session.countryAssignment === undefined && countryCode.toLowerCase() !== data.session.countryId) {
+    data.session.countryId = countryCode.toLowerCase();
+    data.session.countryName = countryCode;
+    data.session.capital = "Not assigned";
+  }
 
   const activeContracts = data.contracts.items.filter((item) => item.status === "Active");
   const marketPulse = marketPulseForAssets(data.market.assets);

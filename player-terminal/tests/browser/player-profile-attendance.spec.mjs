@@ -30,7 +30,10 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
       supabasePublishableKey: "sb_publishable_player_attendance_fixture",
     })};`,
   }));
-  const mode = { today: { state: "recorded", ...classDay, status: "late", clockedInAt: instant } };
+  const mode = {
+    today: { state: "recorded", ...classDay, status: "late", clockedInAt: instant },
+    countryAssignment: { code: "NORTHREACH", name: "Northreach", capital: "Frostgate" },
+  };
   const methods = [];
   const sessionReads = [];
   await page.route("**/functions/v1/player-web-session-api/proxy/**", async (route) => {
@@ -44,9 +47,9 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
       expect(headers.cookie).toContain("econovaria_player_session=");
       sessionReads.push(path);
       return route.fulfill({ json: {
-        ok: true, player, gameSession, session: { status: "active", expiresAt },
-        balances: [{ accountType: "checking", currencyCode: "ECO", balance: 1 }],
-        attendance: { status: "not_configured", ...mode }, availableActions: ["dashboard.view"],
+        ok: true, player: { ...player, countryAssignment: mode.countryAssignment }, gameSession,
+        session: { status: "active", expiresAt }, balances: [{ accountType: "checking", currencyCode: "ECO", balance: 1 }],
+        attendance: { status: "not_configured", today: mode.today }, availableActions: ["dashboard.view"],
       } });
     }
     if (path === "/players/me/capabilities") {
@@ -67,6 +70,9 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
 
   await page.goto("/?api=1#profile");
   const profile = page.locator('[data-page="profile"]');
+  const country = profile.getByText("Assigned country", { exact: true }).locator("..");
+  await expect(country).toContainText("Northreach · Frostgate");
+  await expect(profile.getByText("Game Code", { exact: true })).toHaveCount(0);
   const timestamp = profile.locator("time");
   await expect(timestamp).toHaveAttribute("datetime", instant);
   await expect(timestamp).toContainText(/오전 01:03:04.*Asia\/Seoul/);
@@ -86,16 +92,20 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
   await page.screenshot({ path: testInfo.outputPath("profile-attendance.png") });
 
   mode.today = { state: "recorded", ...classDay, status: "excused", clockedInAt: null };
+  mode.countryAssignment = null;
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(todayAttendance).toContainText("Excused");
+  await expect(country).toContainText("No country assigned");
   await expect(todayAttendance.locator("time")).toHaveCount(0);
   await expect(todayAttendance).not.toContainText("Attendance recorded at");
 
   mode.today = { state: "not_recorded", ...classDay, recentCheckIn: {
     attendanceDate: "2026-07-18", clockedInAt: instant,
   } };
+  delete mode.countryAssignment;
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(profile).toContainText("No attendance recorded for this class day");
+  await expect(country).toContainText("Country assignment unavailable");
   const checkIn = profile.getByText("Recent recorded check-in", { exact: true }).locator("..");
   await expect(checkIn).toContainText("Attendance date 2026-07-18");
   await expect(checkIn.locator("time")).toHaveAttribute("datetime", instant);
@@ -115,7 +125,7 @@ test("Profile presents the scoped class-day attendance and its recorded time", a
   delete mode.today;
   await profile.getByRole("button", { name: "Refresh this section" }).click();
   await expect(profile.getByText("Attendance", { exact: true })).toHaveCount(0);
-  await expect(profile.getByRole("heading", { name: "Profile & Session" })).toBeVisible();
+  await expect(profile.getByRole("heading", { name: "Your account" })).toBeVisible();
   expect(sessionReads.length).toBeGreaterThanOrEqual(5);
   expect(methods.every((method) => method === "GET")).toBe(true);
   expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");

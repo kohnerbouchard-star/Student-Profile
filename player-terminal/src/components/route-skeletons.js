@@ -14,7 +14,7 @@ const ROUTE_META = Object.freeze({
   loans: ["CREDIT CENTER", "Loans", "Loading credit data"],
   messages: ["PLAYER COMMUNICATIONS", "Messages", "Loading conversations"],
   progression: ["PLAYER DEVELOPMENT", "Progression", "Loading progression data"],
-  profile: ["PLAYER ACCOUNT", "Profile & Session", "Loading profile data"]
+  profile: ["", "Your account", "Loading your account"]
 });
 
 function currentRoute() {
@@ -36,7 +36,7 @@ function lines(count = 3) {
 function heading(route) {
   const [kicker, title] = ROUTE_META[route] || ROUTE_META.dashboard;
   return `<header class="player-terminal-page-heading">
-    <div><small>${kicker}</small><h2>${title}</h2></div>
+    <div>${kicker ? `<small>${kicker}</small>` : ""}<h2>${title}</h2></div>
   </header>`;
 }
 

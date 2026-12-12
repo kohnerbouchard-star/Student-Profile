@@ -41,6 +41,9 @@ Deno.test(
         country_profile_id: COUNTRY,
       })],
       country_profiles: [row({
+        country_code: "SYNDALIS",
+        country_name: "Syndalis",
+        capital_name: "Blacklight",
         currency_code: "SYN",
       })],
     });
@@ -60,12 +63,20 @@ Deno.test(
     assertEquals(response.status, 200);
     const body = await response.json();
     assertEquals(body.player.currencyCode, "SYN");
+    assertEquals(body.player.countryAssignment, {
+      code: "SYNDALIS",
+      name: "Syndalis",
+      capital: "Blacklight",
+    });
     assertEquals(body.balances, [
       { accountType: "checking", balance: 400, currencyCode: "ECO" },
       { accountType: "checking", balance: 125.5, currencyCode: "SYN" },
       { accountType: "savings", balance: 25, currencyCode: "SYN" },
     ]);
-    assertEquals(body.attendance, { status: "not_configured", today: { state: "unavailable" } });
+    assertEquals(body.attendance, {
+      status: "not_configured",
+      today: { state: "unavailable" },
+    });
     assertEquals(fake.tables, [
       "player_sessions",
       "game_sessions",
