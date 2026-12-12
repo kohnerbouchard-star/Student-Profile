@@ -63,7 +63,7 @@ export async function prepareStockMarketRunnerPrivateTick(
     try {
       if (await publisher.publish(message)) return;
     } catch {
-      // A preview failure leaves the committed tick and legacy notice intact.
+      // A preview failure leaves the committed tick and public notice intact.
     }
     console.warn("stock_market_runner_private_tick_publish_failed");
   };

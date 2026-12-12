@@ -82,7 +82,7 @@ Deno.test("configured stock preview forks one private send after the durable app
   assertEquals(fixture.stages, [
     "checkpoint",
     "apply",
-    "legacy",
+    "public",
     "checkpoint",
     "private",
   ]);
@@ -103,7 +103,7 @@ Deno.test("stock preview stays silent for unset, malformed, wrong class, closed 
   ) {
     const fixture = makeFixture({ previewGame });
     assertEquals((await fixture.send(GAME_SESSION_ID)).status, 200);
-    assertEquals(fixture.stages, ["apply", "legacy"]);
+    assertEquals(fixture.stages, ["apply", "public"]);
   }
   const closed = makeFixture({ marketOpen: false });
   assertEquals((await closed.send(GAME_SESSION_ID)).status, 409);
@@ -119,12 +119,12 @@ Deno.test("stock preview skips unverified revision attribution and nonmatching o
       [[BEFORE, "9007199254740994"], [
         "checkpoint",
         "apply",
-        "legacy",
+        "public",
         "checkpoint",
       ]],
-      [[BEFORE, BEFORE], ["checkpoint", "apply", "legacy", "checkpoint"]],
-      [[BEFORE, null], ["checkpoint", "apply", "legacy", "checkpoint"]],
-      [[null, AFTER], ["checkpoint", "apply", "legacy"]],
+      [[BEFORE, BEFORE], ["checkpoint", "apply", "public", "checkpoint"]],
+      [[BEFORE, null], ["checkpoint", "apply", "public", "checkpoint"]],
+      [[null, AFTER], ["checkpoint", "apply", "public"]],
     ] as const
   ) {
     const fixture = makeFixture({ revisions });
@@ -135,12 +135,12 @@ Deno.test("stock preview skips unverified revision attribution and nonmatching o
 
   const partial = makeFixture({ stored: 0 });
   assertEquals((await partial.send(GAME_SESSION_ID)).status, 200);
-  assertEquals(partial.stages, ["checkpoint", "apply", "legacy"]);
+  assertEquals(partial.stages, ["checkpoint", "apply", "public"]);
   assertEquals(partial.notices, []);
 
   const mismatched = makeFixture({ ticker: "SWAP" });
   assertEquals((await mismatched.send(GAME_SESSION_ID)).status, 200);
-  assertEquals(mismatched.stages, ["apply", "legacy"]);
+  assertEquals(mismatched.stages, ["apply", "public"]);
   assertEquals(mismatched.notices, []);
 
   const rolledBack = makeFixture({ applyFails: true });
@@ -156,7 +156,7 @@ Deno.test("private stock preview provider failures never retry or fall back to a
     assertEquals(failed.stages, [
       "checkpoint",
       "apply",
-      "legacy",
+      "public",
       "checkpoint",
       "private",
     ]);
@@ -225,7 +225,7 @@ function makeFixture(config: {
           },
           publicRealtimePublisher: {
             async publish(envelope) {
-              stages.push("legacy");
+              stages.push("public");
               assertEquals(envelope.channel, `game:${GAME_SESSION_ID}:public`);
               assertEquals(envelope.eventType, "stock_tick");
               return {
