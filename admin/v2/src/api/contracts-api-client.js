@@ -1,6 +1,6 @@
 import { normalizeAdminError } from "../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../core/contract-time-zone.js";
-import { readContractItemOptions } from "../core/contract-item-requirements.js";
+import { matchesContractRewardItems, readContractItemOptions } from "../core/contract-item-requirements.js";
 
 const ADMIN_API_BASE_PATH = "/api/admin";
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -217,9 +217,11 @@ function validateSubmissions(payload, response) {
   return payload;
 }
 
-function validateContractMutation(payload, response) {
+function validateContractMutation(payload, response, rewardItems) {
   const contract = payload?.contract || payload?.data?.contract;
-  if (!isRecord(contract)) throw invalidResponse(response);
+  if (!isRecord(contract) || (rewardItems !== undefined && !matchesContractRewardItems(rewardItems, contract.rewardItems))) {
+    throw invalidResponse(response);
+  }
   return payload;
 }
 
@@ -297,8 +299,9 @@ export function createContractsApiClient({
     return true;
   }
 
-  async function readItemOptions({ gameId, query = "", after = "", itemKeys = [], signal } = {}) {
+  async function readItemOptions({ gameId, purpose, query = "", after = "", itemKeys = [], signal } = {}) {
     const params = new URLSearchParams();
+    if (purpose === "reward") params.set("purpose", purpose);
     if (query) params.set("q", query);
     if (after) params.set("after", after);
     for (const itemKey of itemKeys) params.append("itemKey", itemKey);
@@ -306,7 +309,8 @@ export function createContractsApiClient({
       signal,
       timeoutMs,
       validate(payload, response) {
-        const options = readContractItemOptions(payload.data);
+        if (purpose === "reward" && payload.data?.purpose !== "reward") throw invalidResponse(response);
+        const options = readContractItemOptions(payload.data, purpose);
         if (!options) throw invalidResponse(response);
         return options;
       },
@@ -385,7 +389,7 @@ export function createContractsApiClient({
       body: contract,
       idempotencyKey,
       signal,
-      validate: validateContractMutation,
+      validate: (payload, response) => validateContractMutation(payload, response, contract?.rewardItems),
     });
   }
 
@@ -396,7 +400,7 @@ export function createContractsApiClient({
       body: contract,
       idempotencyKey,
       signal,
-      validate: validateContractMutation,
+      validate: (payload, response) => validateContractMutation(payload, response, contract?.rewardItems),
     });
   }
 

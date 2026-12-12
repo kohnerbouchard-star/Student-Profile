@@ -1,6 +1,6 @@
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../../core/contract-time-zone.js";
-import { readContractItemRequirements } from "../../core/contract-item-requirements.js";
+import { readContractItemRequirements, readContractRewardItems } from "../../core/contract-item-requirements.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
@@ -170,6 +170,7 @@ function normalizeContract(row, index) {
       8_000,
     ),
     itemRequirements: readContractItemRequirements(row.itemRequirements),
+    rewardItems: readContractRewardItems(row.rewardItems),
     reward: rewardSummary(row.rewardPayload || row.reward_payload, row.cashRewardCurrencyMode),
     metadata: metadataSummary(row.metadata),
     publishedAt: safeIso(row.publishedAt || row.published_at),

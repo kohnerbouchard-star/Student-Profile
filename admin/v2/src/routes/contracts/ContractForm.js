@@ -10,6 +10,7 @@ import {
 import { ContractItemRequirements } from "./ContractItemRequirements.js";
 
 const COUNTRY_CODE_PATTERN = /^[A-Z0-9_-]{2,24}$/;
+const REWARD_ITEM_ERROR_CODES = new Set(["CONTRACT_ITEM_REWARD_UNAVAILABLE", "CONTRACT_ITEM_REWARDS_INVALID"]);
 
 function field(options) {
   return AdminField({ autocomplete: "off", ...options });
@@ -140,6 +141,13 @@ export function ContractForm({
     readOptions: readItemOptions,
     focusCompletionMode: () => fields.completionMode.control.focus(),
   });
+  const rewardItems = ContractItemRequirements({
+    purpose: "reward", initial: editing ? contract?.rewardItems ?? null : [], readOptions: readItemOptions,
+  });
+  const itemSections = {
+    itemRequirements: { picker: itemRequirements, label: "Listed items" },
+    rewardItems: { picker: rewardItems, label: "Item rewards" },
+  };
   const validation = AdminValidationSummary({ title: "Review the contract fields", errors: [] });
   validation.element.hidden = true;
   const saveError = createElement("p", { className: "admin-field__error admin-contract-form__save-error", attrs: { role: "alert" } });
@@ -148,6 +156,7 @@ export function ContractForm({
   function clearErrors() {
     Object.values(fields).forEach((entry) => entry.setError(""));
     itemRequirements.clearErrors();
+    rewardItems.clearErrors();
     validation.setErrors([]);
     validation.element.hidden = true;
   }
@@ -192,6 +201,7 @@ export function ContractForm({
     if (deadlineAt && expiresAt && Date.parse(expiresAt) < Date.parse(deadlineAt)) addError("expiresAt", "Expiration time", "Expiration must be at or after the due time.");
     if (!Number.isFinite(rewardAmount) || rewardAmount < 0) addError("rewardAmount", "Cash reward", "Cash reward must be zero or greater.");
     const itemRequirementPatch = itemRequirements.validate(errors);
+    const rewardItemPatch = rewardItems.validate(errors);
     if (itemRequirementPatch === null) {
       addError("completionMode", "Completion mode", "Remove the listed items before using a different completion mode.");
     }
@@ -220,6 +230,7 @@ export function ContractForm({
       } : {}),
       requirementsPayload: requirementsText ? { manualText: requirementsText } : {},
       ...(itemRequirementPatch === undefined ? {} : { itemRequirements: itemRequirementPatch }),
+      ...(rewardItemPatch === undefined ? {} : { rewardItems: rewardItemPatch }),
       rewardPayload: {
         cash: rewardAmount > 0 ? { amount: Math.round(rewardAmount * 100) / 100 } : null,
       },
@@ -270,7 +281,7 @@ export function ContractForm({
   const groups = [
     ["Core", fields.title, fields.description, fields.instructions, fields.category],
     ["Lifecycle", fields.status, fields.scheduledAt, fields.visibility, fields.countryCodes, fields.completionMode, fields.deadlineAt, fields.expiresAt],
-    ["Requirements & reward", fields.requirementsText, fields.rewardAmount],
+    ["Requirements & cash reward", fields.requirementsText, fields.rewardAmount],
     ["Metadata", fields.difficulty, fields.reviewNote],
   ].map(([legend, ...entries]) => createElement("fieldset", {
     className: "admin-contract-form__group",
@@ -279,7 +290,7 @@ export function ContractForm({
       createElement("div", { className: "admin-contract-form__grid", children: entries.map((entry) => entry.element) }),
     ],
   }));
-  groups.splice(3, 0, itemRequirements.element);
+  groups.splice(3, 0, itemRequirements.element, rewardItems.element);
 
   const element = createElement("form", {
     className: "admin-contract-form",
@@ -301,15 +312,16 @@ export function ContractForm({
         saveError.hidden = false;
       }
       if (result?.ok !== true && result?.error?.fieldErrors) {
-        const serverErrors = Object.entries(result.error.fieldErrors).map(([fieldName, message]) => ({
+        const fieldErrors = { ...result.error.fieldErrors };
+        if (REWARD_ITEM_ERROR_CODES.has(result.error.code)) fieldErrors.rewardItems = result.error.userMessage;
+        const serverErrors = Object.entries(fieldErrors).map(([fieldName, message]) => ({
           field: fieldName,
-          fieldId: fieldName === "itemRequirements" ? itemRequirements.searchControl.id : fields[fieldName]?.control?.id,
-          label: fieldName === "itemRequirements" ? "Listed items" : fields[fieldName]?.label?.textContent?.replace(/Required/g, "").trim() || fieldName,
+          fieldId: itemSections[fieldName]?.picker.searchControl.id ?? fields[fieldName]?.control?.id,
+          label: itemSections[fieldName]?.label ?? (fields[fieldName]?.label?.textContent?.replace(/Required/g, "").trim() || fieldName),
           message,
         }));
         serverErrors.forEach(({ field: fieldName, message }) => {
-          if (fieldName === "itemRequirements") itemRequirements.setError(message);
-          else fields[fieldName]?.setError(message);
+          (itemSections[fieldName]?.picker ?? fields[fieldName])?.setError(message);
         });
         if (serverErrors.length) {
           validation.setErrors(serverErrors, { focus: true });
@@ -327,8 +339,11 @@ export function ContractForm({
   syncConditionalFields();
   return {
     element, footer, fields, validate,
-    loadItemLabels: itemRequirements.start,
-    destroy: itemRequirements.destroy,
+    loadItemLabels: () => Promise.all([itemRequirements.start(), rewardItems.start()]),
+    destroy() {
+      itemRequirements.destroy();
+      rewardItems.destroy();
+    },
     focus: () => fields.title.focus(),
   };
 }
