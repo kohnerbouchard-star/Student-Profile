@@ -109,6 +109,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-05-api-metadata']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
  expected.git.deploymentEnabled['ci/cancel-superseded-pr-checks']=false;
+ expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-registration']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
