@@ -1,0 +1,16 @@
+# FRD-112/113 installed Marketplace checkout follow-up
+
+Four focused browser checks passed on application `c6873e40fd28ddc34803213990e7007d858c4889` and tree `4460295e2ba4343ba40b4ce8cdf41a651e75fa8d`. Chromium 147 at 320×568 and WebKit 26.4 at 1024×540 each passed the installed Marketplace funding review and exact order-time display. Both also passed the separate lost-response fixture, which verifies that the explicit retry keeps the original reviewed payload and idempotency key after quote expiry. Those browser fixtures supplied the responses. The [earlier connected settlement](settled-marketplace-inventory.md) used the real writer and mounted Inventory with a purchase initiated through the local HTTP handler. [Installed funding and history case](../../../../../player-terminal/tests/browser/marketplace-lifecycle-core.mjs#L507) · [Retry case](../../../../../player-terminal/tests/browser/marketplace-funding-ownership.spec.js#L82) · [Settlement owner](../../../../../player-terminal/src/features/marketplace/marketplace-funding-flow.js#L346)
+
+The new isolated project `econovaria-frd112-mounted-t6ofks` applied all 503 migrations from tree `1f428bb129f93d57a4e06cb34654024bc1f88e3c` and seeded three synthetic classes with zero purchases. The first Seller setup request resolved the stored Player and stopped at the rate-limit guard because the local test secret did not meet the configured format. The scratch bridge corrected the secret before a restart. Docker Desktop's control sockets disappeared during that restart and the loopback gateway became unreachable. The browser server and bridge stopped and temporary credentials were removed. The Docker project's teardown remains unverified.
+
+The connected browser harness is prepared against the exact archived app and backend. Its pending run selects a real listing, opens the real quote and confirms a fresh purchase in each browser. In WebKit it will suppress the reply only after confirming the stored order, then verify the original-key retry, exact time in Order History and the same canonical acquisition in Inventory. The harness also checks wrong-Player and wrong-class settlement and unchanged economic facts after replay. The matching protected cookie proxy and deployed candidate verification remain open. [Guarded Marketplace routing](../../../../../backend/supabase/functions/player-api/dispatchPlayerWorldRoutes.ts#L211) · [Order History](../../../../../player-terminal/src/pages/marketplace-page.js#L76) · [Scoped acquisition handler](../../../../../backend/src/domains/inventory/api/playerInventoryMarketplaceAcquisitionsHttpHandler.ts)
+
+| Evidence under `work/frd112-marketplace-mounted-connected` | SHA-256 |
+| --- | --- |
+| Prepared fixtures and evidence manifest | `b03dc31d9b6b2a664e6d02b23dc585483dbd4617117b8fd668d7ecdf7493a80c` |
+| Four focused browser results | `e71b60ea0a7770406850baa95e53d24eca73af26988f3f206dd929ffd0ad87e4` |
+| Prepared browser journey | `7cacb713e021815a83da5981ff9d048407cea61467f317b7db0f7a98768f5e09` |
+| Prepared local bridge | `aac834fa2118307b5aa8c38b92a25071617a8ab6d0bb1a193bfee5eb3f03e0ce` |
+| Applied migration ledger | `e072751bfcd18b4fee9952d51656cc76922a87aa9b6473d4376095c7bd2b560f` |
+| Final Docker and local process check | `2bc6253097a22e94aa01a6df8e99299a95a70d7c469cdaa92d0b49fb25d43066` |
