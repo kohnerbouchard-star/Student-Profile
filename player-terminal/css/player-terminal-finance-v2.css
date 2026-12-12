@@ -52,6 +52,81 @@
   outline-offset: -2px;
 }
 
+.player-terminal-market-observations {
+  min-inline-size: 0;
+  border: 1px solid var(--player-color-line-strong);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-canvas);
+}
+
+.player-terminal-market-observations > summary {
+  box-sizing: border-box;
+  min-block-size: var(--player-control-md);
+  padding: var(--player-space-3);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.player-terminal-market-observation-content {
+  display: grid;
+  gap: var(--player-space-2);
+  min-inline-size: 0;
+  padding: 0 var(--player-space-3) var(--player-space-3);
+}
+
+.player-terminal-market-observation-content select {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: min(100%, 22rem);
+  block-size: var(--player-control-md);
+  border: 1px solid var(--player-color-line-strong);
+  border-radius: var(--player-radius-sm);
+  padding-inline: var(--player-space-2);
+  color: var(--player-color-text);
+  background: var(--player-color-canvas);
+  font: inherit;
+}
+
+.player-terminal-market-observation-rows {
+  position: relative;
+  overflow: auto;
+  max-block-size: min(22rem, 52vh);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+}
+
+.player-terminal-market-observations :is(summary, select, [role="region"]):focus-visible {
+  outline: 2px solid var(--player-color-cyan);
+  outline-offset: -2px;
+}
+
+.player-terminal-market-observation-rows table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-terminal-market-observation-rows :is(th, td) {
+  padding: var(--player-space-2);
+  border-block-end: 1px solid var(--player-color-line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-market-observation-rows thead th:first-child { inline-size: 54%; }
+
+.player-terminal-market-observation-rows tbody th { font-weight: 500; }
+
+.player-terminal-market-observation-rows th > :is(time, small, .player-terminal-observation-gap) { display: block; }
+
+.player-terminal-market-observation-rows small { color: var(--player-color-text-muted); }
+
+.player-terminal-observation-gap { color: var(--player-color-amber); }
+
+.player-terminal-market-observation-rows [data-inspected] { background: rgba(0, 212, 255, .1); }
+
 /* Banking-owned canonical balances and customer FX. */
 .player-terminal-banking-page {
   --player-fx-panel: rgba(4, 20, 38, 0.86);

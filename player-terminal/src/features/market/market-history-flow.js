@@ -3,6 +3,7 @@ import { resourceFreshnessMs } from "../../api/freshness.js";
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { normalizeMarketObservations } from "./price-history.js";
+import { installMarketObservationView } from "./market-observation-view.js";
 import {
   marketHistoryEnabled, marketHistoryForInstrument, mergeSelectedMarketHistory, selectedMarketInstrument,
 } from "./selected-market-history.js";
@@ -11,6 +12,7 @@ const MINIMUM_HISTORY_REFRESH_MS = 15_000;
 
 export function installMarketHistoryFlow({ mount, terminal, config, runtime = globalThis }) {
   const freshness = terminal.freshness;
+  const stopObservationView = installMarketObservationView({ mount, terminal });
   const api = new PlayerApi(config, { freshness, deferFreshnessSettlement: true });
   const configuredCadence = resourceFreshnessMs("marketAsset", config.resourceFreshnessMs);
   const interval = configuredCadence > 0 ? Math.max(MINIMUM_HISTORY_REFRESH_MS, configuredCadence) : Infinity;
@@ -134,6 +136,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       selection = null;
       retireRead();
       unsubscribe();
+      stopObservationView();
       mount.removeEventListener("click", click, true);
       runtime.document?.removeEventListener("visibilitychange", pauseRead);
       runtime.removeEventListener?.("offline", pauseRead);

@@ -1,5 +1,6 @@
 import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
 import { marketValueLabel } from "./market-values.js";
+import { updateMarketObservationView } from "./market-observation-view.js";
 
 export function updateMarketChartRange(mount, range) {
   const frame = mount.querySelector("[data-player-market-chart-history]");
@@ -40,6 +41,7 @@ export function updateMarketChartRange(mount, range) {
   }
   const recorded = mount.querySelector("[data-player-market-chart-recorded]");
   if (recorded) recorded.hidden = chart.count !== 1 && chart.latestPriceDecimal === undefined;
+  updateMarketObservationView(mount, chart.records, frame.dataset.playerMarketChartCurrency);
   return true;
 }
 
@@ -85,5 +87,6 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     current.recorded.hidden = next.recorded.hidden;
     current.frame.dataset.playerMarketChartHistory = next.frame.dataset.playerMarketChartHistory;
     if (hasChart) updateMarketChartRange(page, range || "all");
+    else updateMarketObservationView(page, [], current.frame.dataset.playerMarketChartCurrency);
   };
 }

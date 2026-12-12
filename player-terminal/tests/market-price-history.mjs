@@ -89,11 +89,34 @@ test("a missed minute breaks the line and fill despite consecutive tick indexes"
   assert.equal(chart.area, "M18.00,242.00 L189.00,167.33 L189.00,242 L18.00,242 Z M531.00,92.67 L702.00,18.00 L702.00,242 L531.00,242 Z");
   assert.match(chart.coverage, /1 gap in loaded history$/);
   assert.equal(chart.count, history.length);
+  assert.deepEqual(chart.records.map(({ tickIndex, gapBefore }) => [tickIndex, gapBefore]),
+    [[1, false], [2, false], [3, true], [4, false]]);
   assert.equal(chart.latestPrice, 14);
   const html = renderRecorded(history);
   assert.ok(html.includes(chart.line));
   assert.ok(html.includes(chart.area));
   assert.ok(html.includes(chart.coverage));
+});
+
+test("the accessible recording table exposes only the same selected records and marks archived bounds", () => {
+  const archive = { ...point(1, 0, 0), priceDecimal: "0.0000", resolution: "5m" };
+  const history = [archive, ...Array.from({ length: 26 }, (_, index) => point(index + 2, (10 + index) * 60_000 + 127))];
+  const normalized = normalizeMarketObservations(history);
+  const all = marketHistoryChart(normalized);
+  const recent = marketHistoryChart(normalized, "recent");
+  assert.equal(all.records.length, 27);
+  assert.equal(recent.records.length, 24);
+  assert.deepEqual(recent.records.map(({ tickIndex }) => tickIndex), all.records.slice(-24).map(({ tickIndex }) => tickIndex));
+  assert.equal(recent.records[0].gapBefore, false);
+  assert.equal(all.records[1].gapBefore, true);
+  const html = renderRecorded(history);
+  assert.equal((html.match(/data-player-market-observation="/gu) || []).length, history.length);
+  assert.match(html, /<time datetime="2026-07-18T00:05:00\.000Z">2026-07-18 00:05:00 UTC<\/time>/u);
+  assert.match(html, /<small>5-minute archive<\/small><\/th>\s*<td>ECO 0<\/td>/u);
+  assert.equal((html.match(/Gap in loaded history before this observation/gu) || []).length, 1);
+  const sameTime = renderRecorded([point(3, 127, 1), point(4, 127, 2)]);
+  assert.match(sameTime, /2026-07-18 00:00:00\.127 \(1 of 2\)<\/option>/u);
+  assert.match(sameTime, /2026-07-18 00:00:00\.127 \(2 of 2\)<\/option>/u);
 });
 
 test("isolated observations stay visible without attributing time gaps to outages", () => {

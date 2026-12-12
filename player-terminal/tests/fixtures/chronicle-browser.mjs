@@ -70,6 +70,7 @@ export async function openChronicleFixture(page, baseURL, {
       expect(request.method()).toBe("GET");
       const asset = market.assets.find(({ ticker }) => path === `/players/me/stocks/assets/${ticker}`);
       expect(asset).toBeDefined();
+      if (market.respond) return route.fulfill(await market.respond(asset, url));
       return route.fulfill({ json: { ok: true, availability: "available", asset, tickIndex: 42, history: market.history } });
     }
     if (path === "/players/me/contracts") {

@@ -3,6 +3,7 @@ import { reportedMarketStatus } from "../features/market/reported-market-status.
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
+import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
@@ -46,10 +47,11 @@ function renderMarketHistory(asset, canRefresh, selection) {
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
       </svg>` : renderEmptyState({ ...empty, iconName: "chart" })}
     </div>
-    <p data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
+    <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
     <p data-player-market-chart-recorded${chart && (chart.count === 1 || chart.latestPriceDecimal !== undefined) ? "" : " hidden"}>Recorded price: <span data-player-market-chart-latest>${chart ? escapeHtml(marketValueLabel(chart.latestPriceDecimal, chart.latestPrice, listingCurrency)) : ""}</span></p>
     ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
-    <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>`;
+    <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>
+    ${renderMarketObservationView(asset.id, listingCurrency, chart?.records || [])}`;
 }
 
 export function renderSelectedMarketHistory(data, selected, config, selection) {

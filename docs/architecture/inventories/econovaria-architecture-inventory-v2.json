@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1806,
+    "sourceFiles": 1810,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
@@ -54,7 +54,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 24,
+      "sourceFiles": 25,
       "publicBoundaryFiles": [
         "backend/src/domains/attendance/index.ts"
       ]
