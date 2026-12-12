@@ -31,3 +31,5 @@ The repository and complete Player suites passed. The repository suite explicitl
 | Repository suite | `c36238e4586a0b1f00b1139582c0b13b5209882993ef9fb183889c906b6f4d56` |
 
 The next local World check covers a failed refresh after a successful live read, including the age and availability of retained conditions and the independent original receipt. The protected classroom journey and existing travel progression draft #1130 remain open. [Existing travel receipt](durable-travel-receipt.md) · [Expired quote verification](expired-travel-quote.md).
+
+The follow-up qualifies the retained check time, original quote and independent receipt after a failed World refresh. [Retained World conditions](retained-world-conditions.md).

@@ -22,3 +22,5 @@ The previous browser request canceled on both engines. The fixture then offered 
 | Mounted permission denial | `b2e8b5c31adcdb9ff671e5f675e072b0a7fd8476adc3c92491976d0107e3c0f5` |
 
 The actual teacher scheduling, Campaign audience and individual Player delivery still require protected evidence through the established owners. [Recorded Campaign publication](recorded-campaign-publication.md) · [Campaign audience draft #1124](https://github.com/kohnerbouchard-star/Student-Profile/pull/1124).
+
+The next local copy check begins with the existing failed-publication retry form and its **Recovery queued** notification. Exercise the required reason, the exact reviewed publication identity, and the wording while waiting for the stored publication result. [Retry form](../../../../../admin/v2/src/routes/news-events/NewsEventsDetail.js) · [Recovery controller](../../../../../admin/v2/src/routes/news-events/NewsEventsController.js).
