@@ -22,7 +22,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
 
   assertEquals(
     occurrences(source, "return dispatchRateLimitedReviewedPlayerRequest("),
-    26,
+    27,
   );
   assertEquals(
     occurrences(source, "reviewed(request,"),
@@ -39,6 +39,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
   for (
     const endpointKey of [
       '"contractRewardHistory"',
+      '"inventoryCraftingAcquisitions"',
       '"marketplaceListing"',
       '"marketplaceActivate"',
       '"marketplacePurchase"',
@@ -61,6 +62,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
       "return handlePlayerWorldReadRequest(",
       "return handlePlayerWorldRuntimeEdgeRequest(",
       "return handlePlayerInventoryReadRequest(",
+      "return handlePlayerInventoryCraftingAcquisitionsRequest(",
       "return handlePlayerInventoryRedemptionRequest(",
       "return handlePlayerContractAcceptanceRequest(",
       "return handlePlayerContractPublicSubmitRequest(",
@@ -88,10 +90,17 @@ Deno.test("both Player composition roots forward the authenticated Inventory con
     const source = await readEdgeCompositionSource(sourceUrl);
     const normalized = source.replace(/\s+/gu, " ");
 
+    const crafting = normalized.indexOf(
+      "const crafting = dispatchPlayerCraftingRoute(request, url.pathname, { createServiceClient }); if (crafting) return crafting;",
+    );
+    const craftingAcquisitions = normalized.indexOf(
+      'if (isPlayerInventoryCraftingAcquisitionsPath(url.pathname)) { return dispatchRateLimitedReviewedPlayerRequest( request, "inventoryCraftingAcquisitions", (context) => handlePlayerInventoryCraftingAcquisitionsRequest(request, { createServiceClient }, context),',
+    );
+    const generalInventory = normalized.indexOf(
+      "const playerInventoryRoute = readPlayerInventoryRoutePath(url.pathname);",
+    );
     assertEquals(
-      normalized.includes(
-        "const crafting = dispatchPlayerCraftingRoute(request, url.pathname, { createServiceClient }); if (crafting) return crafting; const playerInventoryRoute = readPlayerInventoryRoutePath(url.pathname);",
-      ),
+      crafting >= 0 && crafting < craftingAcquisitions && craftingAcquisitions < generalInventory,
       true,
     );
     assertEquals(
