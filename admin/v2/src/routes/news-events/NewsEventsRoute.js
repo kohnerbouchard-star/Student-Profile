@@ -25,9 +25,29 @@ function refreshButton(onRefresh, disabled = false) {
   return button;
 }
 
+function savedRecoveryPanel(actions) {
+  return createElement("section", {
+    className: "admin-news-events__schedule",
+    attrs: { "aria-labelledby": "admin-news-saved-recoveries" },
+    children: [
+      createElement("h2", { attrs: { id: "admin-news-saved-recoveries" }, text: "Saved publication recovery" }),
+      ...actions.map((open, index) => {
+        const button = createElement("button", {
+          attrs: { type: "button" }, className: "admin-button admin-button--quiet",
+          dataset: { newsRecoveryOpener: String(index) },
+          text: actions.length > 1 ? `Open saved recovery request ${index + 1}` : "Open saved recovery request",
+        });
+        button.addEventListener("click", (event) => open(event.currentTarget));
+        return button;
+      }),
+    ],
+  });
+}
+
 export function NewsEventsRoute({
   state,
   filters,
+  savedRecoveries = [],
   onFiltersChange = () => {},
   onRefresh = () => {},
   onOpenDetail = () => {},
@@ -60,7 +80,7 @@ export function NewsEventsRoute({
     title: "News & Event Monitor",
     description: "Read campaign events and publication status, inspect stored checkpoints, and recover failed publication effects. Content authoring remains outside this read-only monitor.",
     actions: refreshButton(onRefresh, status === ADMIN_DATA_STATES.REFRESHING),
-    content,
+    content: savedRecoveries.length ? [savedRecoveryPanel(savedRecoveries), content] : content,
   });
   frame.element.classList.add("admin-news-events");
   frame.element.dataset.newsEventsState = status;

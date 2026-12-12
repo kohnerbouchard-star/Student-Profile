@@ -152,6 +152,8 @@ function normalizeNewsEffect(row, index) {
   if (!newsDefinitionId) return null;
   const status = enumValue(row.status, EFFECT_STATUSES);
   const audience = safeText(payload.audience, 80).toLowerCase();
+  const attemptCount = row.attempt_count ?? row.attemptCount;
+  const recoveryAvailable = row.recovery_available ?? row.recoveryAvailable;
   return Object.freeze({
     rowKey: `news-publication-${index + 1}`,
     kind: "news",
@@ -161,7 +163,8 @@ function normalizeNewsEffect(row, index) {
       : "unknown",
     status,
     lifecycle: publicationLifecycle(status),
-    attemptCount: safeInteger(row.attempt_count ?? row.attemptCount) ?? 0,
+    attemptCount: Number.isSafeInteger(attemptCount) && attemptCount >= 0 ? attemptCount : null,
+    recoveryAvailable: typeof recoveryAvailable === "boolean" ? recoveryAvailable : null,
     lastErrorCode: safeToken(row.last_error_code ?? row.lastErrorCode, 160),
     claimedAt: safeTimestamp(row.claimed_at ?? row.claimedAt),
     completedAt: safeTimestamp(row.completed_at ?? row.completedAt),
@@ -253,6 +256,7 @@ export function normalizeNewsEventsReadModel(result, now = Date.now()) {
 export function createNewsEventsController({
   api,
   selectedGameId,
+  recoveryJournal,
   hasPermission = () => false,
   onChange = () => {},
   notify = () => {},
@@ -276,6 +280,8 @@ export function createNewsEventsController({
     effectFor,
     refresh: refreshEffect,
     send: (terms) => api.recoverNewsPublication({ gameId: selectedGameId, ...terms }),
+    readReceipt: recoveryJournal ? (terms) => api.readNewsRecoveryReceipt({ gameId: selectedGameId, ...terms }) : null,
+    journal: recoveryJournal,
     notify,
   });
 
@@ -291,7 +297,9 @@ export function createNewsEventsController({
     state = beginAdminDataLoad(state, { requestVersion: version });
     publish();
     try {
-      const result = await api.readNewsEvents({ gameId: selectedGameId });
+      const [settled] = await Promise.allSettled([api.readNewsEvents({ gameId: selectedGameId }), recovery.restore()]);
+      if (settled.status === "rejected") throw settled.reason;
+      const result = settled.value;
       if (destroyed || version !== requestVersion || result?.current === false) return state;
       const normalized = normalizeNewsEventsReadModel(result, now());
       resourceIds = normalized.resourceIds;
@@ -328,37 +336,47 @@ export function createNewsEventsController({
     return recovery.submit(resourceIds.get(rowKey), reason, { ...options, originIsCurrent: () => activation === origin });
   }
 
-  function showDetail(row, trigger, reviewedResourceIds) {
+  function savedRecoveries() {
+    const visibleTargets = new Set(resourceIds.values());
+    return recovery.targets().filter((target) => !visibleTargets.has(target));
+  }
+
+  function showDetail(row, trigger, reviewedResourceIds, savedTarget) {
     if (destroyed || !hasPermission("world.manage")) return;
     openDrawer?.close("news-scope-retired");
     const generation = ++drawerGeneration;
     const originIsCurrent = () => drawerGeneration === generation;
-    const target = reviewedResourceIds.get(row.rowKey);
-    const readPublication = row.type === "news" && row.publicationStatus === "completed" && target
+    const target = savedTarget || reviewedResourceIds.get(row.rowKey);
+    const receiptController = new AbortController();
+    const readPublication = row?.type === "news" && row.publicationStatus === "completed" && target
       ? (signal) => {
         if (!hasPermission("world.manage")) throw createAdminErrorEnvelope({ code: "PERMISSION_DENIED" });
         return api.readNewsPublication({ gameId: selectedGameId, effectId: target, signal });
       }
       : null;
-    const recoveryActions = row.type === "news" && target
-      && (row.publicationStatus === "failed" || recovery.state(target).phase !== "idle") ? {
+    const canStartRecovery = row?.publicationStatus === "failed" && Number.isSafeInteger(row.attemptCount) && row.recoveryAvailable !== false;
+    const recoveryActions = target && (!row || (row.type === "news" && (canStartRecovery || recovery.has(target)))) ? {
       state: () => recovery.state(target),
       subscribe: (listener) => recovery.subscribe(target, listener),
       submit: (reason) => recovery.submit(target, reason, { originIsCurrent }),
-      resend: () => recovery.submit(target, undefined, { resend: true, originIsCurrent }),
-      check: () => recovery.check(target),
+      resend: (reason) => recovery.submit(target, reason, { resend: true, originIsCurrent }),
+      check: () => recovery.check(target, { signal: receiptController.signal, originIsCurrent }),
     } : null;
-    openDrawer = openDetail(row, trigger, {
+    openDrawer = openDetail(row || { rowKey: "saved-recovery" }, trigger, {
       readPublication,
       recovery: recoveryActions,
+      recoveryOnly: !row,
       onClose(reason) {
+        receiptController.abort();
         drawerGeneration += 1;
         openDrawer = null;
         if ((!readPublication && !recoveryActions) || reason === "news-scope-retired" || trigger.isConnected) return;
         const scope = trigger.ownerDocument.querySelector(".admin-news-events");
         const current = state.data?.news?.find((item) => resourceIds.get(item.rowKey) === target);
         const opener = current && scope?.querySelector(`[data-news-events-detail-opener="${current.rowKey}"]`);
-        (opener || scope?.querySelector('[name="news-events-search"]'))?.focus();
+        const savedIndex = savedRecoveries().indexOf(target);
+        const savedOpener = savedIndex >= 0 && scope?.querySelector(`[data-news-recovery-opener="${savedIndex}"]`);
+        (opener || savedOpener || scope?.querySelector('[name="news-events-search"]') || scope?.closest("main"))?.focus();
       },
     });
   }
@@ -386,6 +404,7 @@ export function createNewsEventsController({
       return NewsEventsRoute({
         state,
         filters,
+        savedRecoveries: savedRecoveries().map((target) => (trigger) => showDetail(null, trigger, reviewedResourceIds, target)),
         onFiltersChange: setFilters,
         onRefresh: load,
         onOpenDetail: (row, trigger) => showDetail(row, trigger, reviewedResourceIds),

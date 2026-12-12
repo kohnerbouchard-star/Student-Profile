@@ -12,8 +12,9 @@ const RECOVERY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+
 const PRE_WRITE_REJECTIONS = new Map([
   ["invalid_proxy_path", 400], ["invalid_game_scope", 400],
   ["csrf_validation_failed", 403], ["staff_permission_denied", 403], ["staff_mfa_required", 403],
-  ["admin_rate_limit_exceeded", 429],
+  ["admin_rate_limit_exceeded", 429], ["campaign_effect_attempt_changed", 409],
 ]);
+const RECOVERY_STATUSES = new Set(["pending", "processing", "completed", "failed"]);
 
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -66,15 +67,17 @@ function readPublicationData(body, effectId) {
   return Object.freeze({ state: "recorded", bulletinRef, headline, explanation, postedAt, playerAvailable });
 }
 
-function readRecoveryReceipt(body, effectId) {
-  const outcome = body?.data?.outcome;
-  if (!isRecord(outcome) || outcome.command_id !== effectId || !Number.isSafeInteger(outcome.attempt_count)
-    || outcome.attempt_count < 0 || typeof outcome.recovered_at !== "string" || !RECOVERY_TIME.test(outcome.recovered_at)
+function recoveryReceipt(outcome, effectId, expectedAttemptCount) {
+  if (!isRecord(outcome) || outcome.command_id !== effectId || !RECOVERY_STATUSES.has(outcome.command_status)
+    || !Number.isSafeInteger(outcome.attempt_count) || outcome.attempt_count < expectedAttemptCount
+    || typeof outcome.recovered_at !== "string" || !RECOVERY_TIME.test(outcome.recovered_at)
     || !Number.isFinite(Date.parse(outcome.recovered_at))) return null;
-  const status = outcome.command_status;
-  const confirmsRecovery = outcome.recovery_outcome === "recovered" && status === "pending";
-  const confirmsReplay = outcome.recovery_outcome === "replayed" && ["pending", "processing", "completed", "failed"].includes(status);
-  return confirmsRecovery || confirmsReplay ? Object.freeze({ status, attemptCount: outcome.attempt_count }) : null;
+  return Object.freeze({ status: outcome.command_status, attemptCount: outcome.attempt_count, recoveredAt: outcome.recovered_at });
+}
+
+function requireAttemptCount(value) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new TypeError("News publication attempt is invalid.");
+  return value;
 }
 
 function headerRequestId(response) {
@@ -243,12 +246,40 @@ export function createNewsEventsApi({
     }
   }
 
-  async function recoverNewsPublication({ gameId, effectId, reason, requestId } = {}) {
+  async function readNewsRecoveryReceipt({ gameId, effectId, requestId, expectedAttemptCount, signal } = {}) {
+    const id = requireGameId(gameId);
+    const target = requireEffectId(effectId);
+    const identity = requireRequestId(requestId);
+    const expected = requireAttemptCount(expectedAttemptCount);
+    const path = `/api/admin/games/${id}/world/campaign/effects/${target}/recover?${new URLSearchParams({ requestId: identity })}`;
+    try {
+      const result = await readCampaignResource(fetchImpl, path, {
+        signal,
+        timeoutMs: boundedTimeout,
+        project(body) {
+          const stored = body?.data?.receipt;
+          if (stored === null) return { receipt: null };
+          if (stored?.recovered_attempt_count !== expected) return null;
+          const receipt = recoveryReceipt(stored, target, expected);
+          return receipt ? { receipt } : null;
+        },
+      });
+      return result.data.receipt;
+    } catch (error) {
+      throw normalizeAdminError(error, {
+        timedOut: error?.name === "TimeoutError",
+        networkError: error instanceof TypeError && !Number(error?.status),
+      });
+    }
+  }
+
+  async function recoverNewsPublication({ gameId, effectId, reason, requestId, expectedAttemptCount } = {}) {
     const id = requireGameId(gameId);
     const target = requireEffectId(effectId);
     const identity = requireRequestId(requestId);
     const reviewedReason = recoveryReason(reason);
     if (!reviewedReason) throw new TypeError(RECOVERY_REASON_ERROR);
+    const expected = requireAttemptCount(expectedAttemptCount);
     const path = `/api/admin/games/${id}/world/campaign/effects/${target}/recover`;
     let response;
     let body;
@@ -266,12 +297,14 @@ export function createNewsEventsApi({
         cache: "no-store",
         redirect: "error",
         signal: controller.signal,
-        body: JSON.stringify({ reason: reviewedReason, requestId: identity }),
+        body: JSON.stringify({ reason: reviewedReason, requestId: identity, expectedAttemptCount: expected }),
       });
       body = await safeJson(response);
       if (!response.ok) throw responseError(response, body);
-      const receipt = readRecoveryReceipt(body, target);
-      if (!receipt) throw invalidResponse(response);
+      const outcome = body?.data?.outcome;
+      const receipt = recoveryReceipt(outcome, target, expected);
+      if (!receipt || !(outcome.recovery_outcome === "replayed" || (outcome.recovery_outcome === "recovered"
+        && receipt.status === "pending" && receipt.attemptCount === expected))) throw invalidResponse(response);
       return receipt;
     } catch (error) {
       const rawCode = body?.code ?? body?.error?.code;
@@ -281,7 +314,8 @@ export function createNewsEventsApi({
         networkError: error instanceof TypeError && !Number(error?.status),
       });
       const recoveryRejected = !controller.signal.aborted && Boolean(response) && PRE_WRITE_REJECTIONS.get(rawCode) === response.status;
-      throw Object.freeze({ ...safe, recoveryRejected });
+      const attemptChanged = recoveryRejected && rawCode === "campaign_effect_attempt_changed";
+      throw Object.freeze({ ...safe, recoveryRejected, attemptChanged });
     } finally {
       clearTimeout(timer);
     }
@@ -290,6 +324,7 @@ export function createNewsEventsApi({
   return Object.freeze({
     readNewsEvents,
     readNewsPublication,
+    readNewsRecoveryReceipt,
     recoverNewsPublication,
     cancelNewsEventsRequest: cancelRead,
   });

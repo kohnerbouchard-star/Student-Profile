@@ -29,6 +29,7 @@ import { createMessagesAdminClient } from "./routes/messages/MessagesApi.js";
 import { createMessagesController } from "./routes/messages/MessagesController.js";
 import { createNewsEventsApi } from "./routes/news-events/NewsEventsApi.js";
 import { createNewsEventsController } from "./routes/news-events/NewsEventsController.js";
+import { createNewsEventsRecoveryJournal } from "./routes/news-events/NewsEventsRecoveryJournal.js";
 import { createOverviewController } from "./routes/overview/OverviewController.js";
 import { createPlayersController } from "./routes/players/PlayersController.js";
 import { createProgressionApiClient } from "./routes/progression/ProgressionClient.js";
@@ -151,6 +152,7 @@ export function createAppControllers({
   const newsEvents = createNewsEventsController({
     api: newsEventsApi,
     selectedGameId,
+    recoveryJournal: createNewsEventsRecoveryJournal({ staffId, gameId: selectedGameId }),
     hasPermission,
     onChange: () => renderControllerChange("news-events"),
     notify: notify,

@@ -9,6 +9,7 @@ import {
 } from "../admin/v2/src/routes/news-events/NewsEventsController.js";
 import { isAdminErrorEnvelope } from "../admin/v2/src/core/error-envelope.js";
 import { createNewsEventsRecovery } from "../admin/v2/src/routes/news-events/NewsEventsRecovery.js";
+import { createNewsEventsRecoveryJournal } from "../admin/v2/src/routes/news-events/NewsEventsRecoveryJournal.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
 const PRIVATE_UUID = "20000000-0000-4000-8000-000000000002";
@@ -509,7 +510,7 @@ test("News & Events checks the original failed attempt before each same-key rese
 test("News recovery verifies the exact receipt and distinguishes rejection from an unconfirmed response", async () => {
   let response;
   const api = createNewsEventsApi({ fetchImpl: async () => response });
-  const terms = { gameId: GAME_ID, effectId: FAILED_EFFECT_ID, reason: "I reviewed the failed bulletin.", requestId: "news-recover:test:12345678" };
+  const terms = { gameId: GAME_ID, effectId: FAILED_EFFECT_ID, reason: "I reviewed the failed bulletin.", requestId: "news-recover:test:12345678", expectedAttemptCount: 3 };
   const receipt = { recovery_outcome: "recovered", command_id: FAILED_EFFECT_ID, command_status: "pending",
     attempt_count: 3, recovered_at: "2026-08-07T02:45:00+00:00" };
   for (const outcome of [[], { ...receipt, command_id: COMPLETED_EFFECT_ID }, { ...receipt, recovered_at: null }, { ...receipt, command_status: "completed" }]) {
@@ -525,9 +526,92 @@ test("News recovery verifies the exact receipt and distinguishes rejection from 
   response = jsonResponse({ error: { code: "UPSTREAM_UNAVAILABLE" } }, { status: 503 });
   await assert.rejects(api.recoverNewsPublication(terms), { code: "SERVICE_UNAVAILABLE", recoveryRejected: false });
   response = jsonResponse({ data: { outcome: receipt } });
-  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "pending", attemptCount: 3 });
+  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "pending", attemptCount: 3, recoveredAt: receipt.recovered_at });
   response = jsonResponse({ data: { outcome: { ...receipt, recovery_outcome: "replayed", command_status: "completed" } } });
-  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "completed", attemptCount: 3 });
+  assert.deepEqual(await api.recoverNewsPublication(terms), { status: "completed", attemptCount: 3, recoveredAt: receipt.recovered_at });
+});
+
+test("News recovery receipt distinguishes exact absence and verifies the stored original attempt", async () => {
+  let response;
+  const calls = [];
+  const api = createNewsEventsApi({ fetchImpl: async (path, init) => { calls.push({ path, init }); return response; } });
+  const requestId = `nrr_${"4".repeat(32)}`;
+  const terms = { gameId: GAME_ID, effectId: FAILED_EFFECT_ID, requestId, expectedAttemptCount: 0 };
+  const receipt = { command_id: FAILED_EFFECT_ID, command_status: "completed", attempt_count: 1,
+    recovered_attempt_count: 0, recovered_at: "2026-08-07T02:45:00.123456+00:00" };
+  response = jsonResponse({ data: { receipt: null } });
+  assert.equal(await api.readNewsRecoveryReceipt(terms), null);
+  assert.equal(calls[0].path, `/api/admin/games/${GAME_ID}/world/campaign/effects/${FAILED_EFFECT_ID}/recover?requestId=${requestId}`);
+  assert.equal(calls[0].init.method, "GET");
+  assert.equal(calls[0].init.body, undefined);
+  assert.equal(calls[0].init.headers["Idempotency-Key"], undefined);
+  for (const stored of [undefined, { ...receipt, recovered_attempt_count: null }, { ...receipt, recovered_attempt_count: 1 },
+    { ...receipt, command_id: COMPLETED_EFFECT_ID }, { ...receipt, attempt_count: -1 }]) {
+    response = jsonResponse({ data: { receipt: stored } });
+    await assert.rejects(api.readNewsRecoveryReceipt(terms), { code: "INVALID_RESPONSE" });
+  }
+  response = jsonResponse({ data: { receipt } });
+  assert.deepEqual(await api.readNewsRecoveryReceipt(terms), { status: "completed", attemptCount: 1, recoveredAt: receipt.recovered_at });
+});
+
+test("News recovery journal restores only same-class/actor marker and requires an exact reason to resend", async () => {
+  const values = new Map();
+  const storage = () => ({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key) });
+  const staffId = PRIVATE_UUID;
+  const journal = (actor = staffId, game = GAME_ID) => createNewsEventsRecoveryJournal({ staffId: actor, gameId: game, storage });
+  const started = [];
+  const reason = "Reviewed this class publication · 재시도 검토";
+  const row = { status: "failed", attemptCount: 0 };
+  const coordinator = () => createNewsEventsRecovery({
+    journal: journal(), canOperate: () => true, effectFor: () => row, refresh: async () => row.status,
+    readReceipt: async () => null,
+    send: async (input) => { started.push(input); throw new Error("Acknowledgment not returned"); }, notify() {},
+  });
+  const before = coordinator();
+  await before.restore();
+  assert.equal((await before.submit(FAILED_EFFECT_ID, reason)).phase, "unconfirmed");
+  assert.equal(started[0].expectedAttemptCount, 0);
+  const saved = JSON.stringify([...values]);
+  assert.ok(saved.includes(started[0].requestId));
+  assert.equal(saved.includes(reason), false);
+  assert.equal(saved.includes(staffId), false);
+  assert.equal(saved.includes(GAME_ID), false);
+  assert.deepEqual(await journal(GAME_ID).restore(), []);
+  assert.deepEqual(await journal(staffId, PRIVATE_UUID).restore(), []);
+
+  const after = coordinator();
+  await after.restore();
+  assert.equal(after.state(FAILED_EFFECT_ID).reason, undefined);
+  assert.equal((await after.submit(FAILED_EFFECT_ID, reason, { resend: true })).resendAvailable, false);
+  assert.equal((await after.check(FAILED_EFFECT_ID)).resendAvailable, true);
+  assert.equal((await after.submit(FAILED_EFFECT_ID, "A different review reason.", { resend: true })).reasonMismatch, true);
+  assert.equal(started.length, 1);
+  assert.equal((await after.submit(FAILED_EFFECT_ID, reason, { resend: true })).phase, "unconfirmed");
+  assert.deepEqual(started[1], started[0]);
+});
+
+test("News recovery treats an unknown count differently from zero and stops before an unverifiable saved marker", async () => {
+  const effects = [
+    newsEffect("failed", FAILED_EFFECT_ID, { attempt_count: 0 }),
+    newsEffect("failed", COMPLETED_EFFECT_ID, { attempt_count: "0" }),
+  ];
+  const model = normalizeNewsEventsReadModel(batch({ effects })).model;
+  assert.deepEqual(model.news.map((item) => item.attemptCount), [0, null]);
+  const requests = [];
+  const reason = "Reviewed this class publication attempt.";
+  const recovery = createNewsEventsRecovery({
+    journal: {
+      restore: async () => [],
+      record: async () => { throw new Error("Browser refused session storage"); },
+    },
+    canOperate: () => true,
+    effectFor: () => model.news[0],
+    send: async (input) => requests.push(input),
+  });
+  await recovery.restore();
+  assert.equal((await recovery.submit(FAILED_EFFECT_ID, reason)).phase, "storage-unavailable");
+  assert.deepEqual(requests, []);
 });
 
 test("News recovery keeps an unresolved request on hold after the recorded worker attempt changes", async () => {
@@ -573,7 +657,7 @@ test("News recovery settlement updates an exact reopened drawer without letting 
   close();
 });
 
-test("News & Events API recovery posts only reason/requestId and surfaces safe errors", async () => {
+test("News & Events API recovery posts only guarded terms and surfaces safe errors", async () => {
   const calls = [];
   const requestId = "news-recover:test:12345678";
   const api = createNewsEventsApi({
@@ -589,6 +673,7 @@ test("News & Events API recovery posts only reason/requestId and surfaces safe e
       effectId: FAILED_EFFECT_ID,
       reason: "Reviewed recovery after worker outage.",
       requestId,
+      expectedAttemptCount: 0,
     }),
     (error) => {
       assert.equal(isAdminErrorEnvelope(error), true);
@@ -605,5 +690,6 @@ test("News & Events API recovery posts only reason/requestId and surfaces safe e
   assert.deepEqual(JSON.parse(calls[0].init.body), {
     reason: "Reviewed recovery after worker outage.",
     requestId,
+    expectedAttemptCount: 0,
   });
 });
