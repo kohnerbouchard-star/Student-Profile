@@ -230,7 +230,8 @@ test("real Vercel artifact binds direct Admin HTML and scoped scanner POST to V2
       assert.equal(url, `${prefix}/scan`);
       assert.equal(init.method, "POST");
       return Response.json({ data: { player: { displayName: "Synthetic Player" },
-        attendance: { status: "present", wasCreated: true }, reward: { amount: 4, currencyCode: "ECO" } } });
+        attendance: { status: "present", wasCreated: true, attendanceDate: JSON.parse(init.body).expectedAttendanceDate },
+        reward: { amount: 4, currencyCode: "ECO" } } });
     },
   });
   const controller = h.createAttendanceController({
@@ -249,6 +250,7 @@ test("real Vercel artifact binds direct Admin HTML and scoped scanner POST to V2
   assert.equal(write.headers.get("idempotency-key"), `admin.attendance.scan.${uuid}.1`);
   assert.equal(write.headers.has("authorization"), false);
   assert.equal(JSON.parse(write.body).playerId, "SYNTHETIC-BUILT-CARD");
+  assert.match(JSON.parse(write.body).expectedAttendanceDate, /^\d{4}-\d{2}-\d{2}$/u);
   assert.deepEqual(h.nodes.findLast((node) => node.id === "adminAttendanceScannerStatus").children.map(({ textContent }) => textContent),
     ["Synthetic Player checked in.", "present · Reward 4 ECO"]);
 });

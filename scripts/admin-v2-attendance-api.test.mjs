@@ -350,7 +350,7 @@ test("Attendance scanner source preserves legacy timing, keyboard focus, and res
   assert.match(cssSource, /overflow-wrap:\s*anywhere/);
 });
 
-async function mountScanner(t, sendScan) {
+async function mountScanner(t, sendScan, { isScanActorCurrent } = {}) {
   const h = createAttendanceRouteHarness();
   const posts = [], timers = new Map();
   const api = createAttendanceApi({
@@ -372,6 +372,7 @@ async function mountScanner(t, sendScan) {
   const controller = h.createAttendanceController({
     api, selectedGameId: GAME_ID, hasPermission: (key) => key === "attendance.manage",
     onChange: paint,
+    isScanActorCurrent,
     cryptoObject: { randomUUID: () => "40000000-0000-4000-8000-000000000004" },
     setTimeoutImpl(callback, delay) { const id = Symbol(); timers.set(id, { callback, delay }); return id; },
     clearTimeoutImpl: (id) => timers.delete(id),
@@ -391,11 +392,16 @@ async function mountScanner(t, sendScan) {
       input().value = value;
       return node((item) => item.className === "admin-attendance-route__scanner-form").dispatch("submit");
     },
-    rearm() {
-      const timer = [...timers.values()].find(({ delay }) => delay === 250);
-      assert.ok(timer, "owner scheduled scanner rearm");
-      timer.callback();
+    checkOriginal() {
+      return node((item) => item.dataset.action === "check-original-scan").dispatch("click");
     },
+    fireTimer(milliseconds) {
+      const entry = [...timers].find(([, { delay }]) => delay === milliseconds);
+      assert.ok(entry, `owner scheduled a ${milliseconds} ms scanner event`);
+      timers.delete(entry[0]);
+      entry[1].callback();
+    },
+    rearm() { this.fireTimer(250); },
   };
 }
 
@@ -421,11 +427,15 @@ test("V2 scanner posts once while pending across DOM replacement and paints only
   assert.equal(init.credentials, "include");
   assert.equal(init.headers.has("authorization"), false);
   assert.match(init.headers.get("Idempotency-Key"), /^admin\.attendance\.scan\.[a-f0-9-]+\.1$/);
-  assert.deepEqual(JSON.parse(init.body), { playerId: "SYNTHETIC-CARD-1", deviceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Seoul" });
+  const firstBody = JSON.parse(init.body);
+  assert.deepEqual(Object.keys(firstBody), ["playerId", "deviceTimezone", "expectedAttendanceDate"]);
+  assert.equal(firstBody.playerId, "SYNTHETIC-CARD-1");
+  assert.equal(firstBody.deviceTimezone, Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Seoul");
+  assert.match(firstBody.expectedAttendanceDate, /^\d{4}-\d{2}-\d{2}$/u);
 
   finish(jsonResponse({ data: {
     player: { displayName: "Fixture Student", id: PLAYER_ID },
-    attendance: { status: "present", wasCreated: true },
+    attendance: { status: "present", wasCreated: true, attendanceDate: firstBody.expectedAttendanceDate },
     reward: { amount: 4.25, currencyCode: "KRW" },
   } }));
   await submitted;
@@ -442,7 +452,7 @@ test("V2 scanner posts once while pending across DOM replacement and paints only
 
   respond = () => jsonResponse({
     player: { displayName: "Fixture Student" },
-    attendance: { status: "present", wasCreated: false },
+    attendance: { status: "present", wasCreated: false, attendanceDate: firstBody.expectedAttendanceDate },
     reward: { amount: 0, currencyCode: "KRW" },
   });
   await h.submit("SYNTHETIC-CARD-1");
@@ -469,12 +479,14 @@ test("V2 scanner late completion from a destroyed owner cannot paint a replaceme
 });
 
 const unsafeScannerDetail = "SELECT credential FROM private.attendance USING service_role";
-for (const [kind, safeMessage, send] of [
-  ["HTTP failure", "The administrator service is temporarily unavailable. Try again shortly.", () => jsonResponse({ error: { message: unsafeScannerDetail } }, { status: 503 })],
-  ["non-JSON success", "The administrator service returned incomplete data. Try again.", () => new Response(unsafeScannerDetail, { headers: { "Content-Type": "text/plain" } })],
-  ["transport abort", "The request was cancelled.", () => { throw new DOMException(unsafeScannerDetail, "AbortError"); }],
+for (const [kind, send] of [
+  ["HTTP failure", () => jsonResponse({ error: { message: unsafeScannerDetail } }, { status: 503 })],
+  ["non-JSON success", () => new Response(unsafeScannerDetail, { headers: { "Content-Type": "text/plain" } })],
+  ["incomplete JSON success", () => jsonResponse({ data: { ok: true } })],
+  ["untyped denial", () => jsonResponse({ error: { code: "NOT_FOUND" } }, { status: 404 })],
+  ["transport abort", () => { throw new DOMException(unsafeScannerDetail, "AbortError"); }],
 ]) {
-  test(`V2 scanner ${kind} renders a safe failure without reward, replay or stale paint`, async (t) => {
+  test(`V2 scanner ${kind} leaves this original scan unconfirmed without exposing credentials`, async (t) => {
     const h = await mountScanner(t, send);
     const submission = h.submit("SYNTHETIC-FAILED-CARD");
     const pendingStatus = h.status();
@@ -483,12 +495,70 @@ for (const [kind, safeMessage, send] of [
     assert.equal(h.posts.length, 1);
     assert.equal(pendingStatus.isConnected, false);
     assert.equal(pendingStatus.children[0].textContent, "Checking attendance…");
-    assert.equal(status.dataset.scannerStatus, "error");
-    assert.deepEqual(status.children.map(({ textContent }) => textContent), [
-      safeMessage, "Scan not recorded.",
-    ]);
+    assert.equal(status.dataset.scannerStatus, "unconfirmed");
+    assert.equal(status.children[0].textContent, "Scan outcome unconfirmed.");
     assert.doesNotMatch(JSON.stringify(status), /private\.attendance|service_role|Reward|SYNTHETIC-FAILED-CARD/);
-    h.rearm();
-    assert.equal(h.input().disabled, false);
+    await h.submit("NEXT-SYNTHETIC-CARD");
+    assert.equal(h.input().disabled, true);
+    assert.equal(h.posts.length, 1);
   });
 }
+
+test("V2 scanner keeps a first explicit rejection separate from an ambiguous original replay", async (t) => {
+  const h = await mountScanner(t, () => jsonResponse({
+    error: { code: "player_not_found", message: unsafeScannerDetail },
+  }, { status: 404 }));
+  await h.submit("SYNTHETIC-MISSING-CARD");
+  assert.equal(h.status().dataset.scannerStatus, "rejected");
+  assert.deepEqual(h.status().children.map(({ textContent }) => textContent), [
+    "This card or code did not match an active Player in this class.", "Scan not recorded.",
+  ]);
+  h.rearm();
+  assert.equal(h.input().disabled, false);
+});
+
+test("V2 scanner checks only the original scoped receipt despite timer, actor and receipt changes", async (t) => {
+  let actorCurrent = true, attempts = 0;
+  const h = await mountScanner(t, (init) => {
+    attempts += 1;
+    const { expectedAttendanceDate } = JSON.parse(init.body);
+    if (attempts === 2) throw new Error("The response was lost");
+    if (attempts === 3) return jsonResponse({ error: { code: "attendance_scan_receipt_unconfirmed" } }, { status: 409 });
+    return jsonResponse({
+      ok: true, player: { displayName: "Synthetic Student" },
+      attendance: { attendanceDate: expectedAttendanceDate, status: "late", wasCreated: true },
+      reward: { amount: 3.25, currencyCode: "ECO" },
+    });
+  }, { isScanActorCurrent: () => actorCurrent });
+  await h.submit("OTHER-SYNTHETIC-CARD");
+  h.rearm();
+  await h.submit("ORIGINAL-SYNTHETIC-CARD");
+  h.fireTimer(1_200);
+  assert.equal(h.status().dataset.scannerStatus, "unconfirmed");
+  assert.equal(h.input().disabled, true);
+  actorCurrent = false;
+  await h.checkOriginal();
+  assert.equal(h.posts.length, 2, "No replay after the mounted actor changes");
+  actorCurrent = true;
+
+  await h.checkOriginal();
+  assert.equal(h.status().dataset.scannerStatus, "unconfirmed");
+  assert.equal(h.status().children[1].textContent, "No receipt has been confirmed for the original scan yet.");
+  await h.submit("ANOTHER-SYNTHETIC-CARD");
+  assert.equal(h.posts.length, 3);
+  await h.checkOriginal();
+  assert.equal(h.status().dataset.scannerStatus, "success");
+  assert.match(h.status().children[1].textContent, /Reward 3.25 ECO/);
+  assert.equal(h.posts.length, 4);
+  const original = h.posts[1];
+  const { playerId, ...originalScope } = JSON.parse(original.init.body);
+  for (const { url, init } of h.posts.slice(2)) {
+    assert.equal(url, original.url);
+    assert.equal(init.headers.get("Idempotency-Key"), original.init.headers.get("Idempotency-Key"));
+    assert.deepEqual(JSON.parse(init.body), { originalPlayerId: playerId, ...originalScope, recoverOnly: true });
+  }
+  assert.equal(Object.hasOwn(JSON.parse(original.init.body), "recoverOnly"), false);
+  assert.notEqual(h.posts[0].init.headers.get("Idempotency-Key"), original.init.headers.get("Idempotency-Key"));
+  h.rearm();
+  assert.equal(h.input().disabled, false);
+});

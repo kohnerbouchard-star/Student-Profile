@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { resolvePlayerBackendRequest } from "../src/api/backend-routes.js";
 import { normalizeWritePayload } from "../src/api/payload-normalizer.js";
 import { validateStudentProfileCapabilityManifest } from "../src/integrations/student-profile-capability-manifest.js";
+import { mergeStoryDeliveryQueue } from "../src/features/notifications/story-delivery-records.js";
 
 class FakeCustomEvent extends Event {
   constructor(type, options = {}) {
@@ -128,6 +129,20 @@ function item({ deliveryId, notificationId, required }) {
   };
 }
 
+const earlierRaw = item({ deliveryId: DELIVERY_A, notificationId: NOTIFICATION_A, required: true });
+const laterRaw = item({ deliveryId: DELIVERY_B, notificationId: NOTIFICATION_B, required: false });
+const earlier = { ...earlierRaw, displayMode: "modal_immediate" };
+const later = { ...laterRaw, displayMode: "modal_immediate", content: { ...laterRaw.content, sequence: 2 } };
+const nextLogin = { ...earlierRaw, deliveryId: "ndl_00000000000000000000000000000003" };
+const readDeliveries = (...items) => normalizeStoryDeliveryList({ items });
+const retired = new Set();
+let eligible = mergeStoryDeliveryQueue([], readDeliveries(nextLogin, later, earlier, earlier), retired, false);
+assert.deepEqual(eligible.map(({ deliveryId }) => deliveryId), [DELIVERY_A, DELIVERY_B]);
+eligible = mergeStoryDeliveryQueue(eligible, readDeliveries({ ...earlier, acknowledgedAt: NOW }), retired, false);
+assert.deepEqual(eligible.map(({ deliveryId }) => deliveryId), [DELIVERY_B]);
+assert.deepEqual(mergeStoryDeliveryQueue(eligible, readDeliveries(earlier), retired, false), eligible);
+assert.equal(mergeStoryDeliveryQueue([], readDeliveries(nextLogin), new Set(), true).length, 1);
+
 function terminalHarness() {
   const subscribers = new Set();
   const state = {
@@ -146,6 +161,7 @@ function terminalHarness() {
     toasts,
     getState: () => state,
     subscribe(callback) { subscribers.add(callback); return () => subscribers.delete(callback); },
+    notify() { subscribers.forEach((callback) => callback(state)); },
     openModal(modal, opener = null) { state.modal = modal; opens.push({ modal, opener }); },
     closeModal() { state.modal = null; },
     showToast(message, tone) { toasts.push({ message, tone }); },
@@ -309,6 +325,28 @@ await waitFor(() => pendingTerminal.state.modal === null, "reconciled acknowledg
 assert.equal(reconciledResponses, 1);
 assert.deepEqual(pendingWrites, ["acknowledged"]);
 pendingController.destroy();
+
+const handoffMount = new FakeElement();
+const handoffTerminal = terminalHarness();
+const heldList = Promise.withResolvers();
+const signals = [];
+const handoffController = installStoryDeliveryFlow({
+  mount: handoffMount, terminal: handoffTerminal, config, runtime: runtimeHarness(handoffMount),
+  api: { request(_key, { signal }) {
+    signals.push(signal);
+    return signals.length === 1 ? heldList.promise : Promise.resolve({ items: [{ ...later, seenAt: NOW }] });
+  } },
+});
+await waitFor(() => signals.length === 1, "initial actor's list did not start");
+handoffTerminal.state.data.session.playerId = "BROWSER-PLAYER-BETA";
+handoffTerminal.notify();
+await waitFor(() => handoffTerminal.state.modal?.delivery.deliveryId === DELIVERY_B, "new actor did not get their own list");
+assert.equal(signals[0].aborted, true);
+heldList.resolve({ items: [earlier] });
+await heldList.promise;
+assert.equal(handoffTerminal.state.modal.delivery.deliveryId, DELIVERY_B);
+assert.equal(handoffTerminal.opens.length, 1);
+handoffController.destroy();
 
 const source = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/features/notifications/story-delivery-flow.js", import.meta.url), "utf8"));
 assert.doesNotMatch(source, /innerHTML\s*=\s*JSON\.stringify/);

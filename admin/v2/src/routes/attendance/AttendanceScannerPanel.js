@@ -1,7 +1,7 @@
 import { AdminActionButton } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
-export function scannerPanel({ model, scanner, onScan }) {
+export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
   const input = createElement("input", {
     className: "admin-attendance-route__scanner-input",
     attrs: {
@@ -24,13 +24,22 @@ export function scannerPanel({ model, scanner, onScan }) {
     busy: scanner.status === "submitting",
     busyLabel: "Checking…",
   });
+  const recovery = scanner.status === "unconfirmed" ? AdminActionButton({
+    label: "Check original scan",
+    action: "check-original-scan",
+    onClick: onCheckScan,
+    icon: "refresh",
+  }) : null;
   const status = createElement("div", {
     className: "admin-attendance-route__scanner-status",
     dataset: { scannerStatus: scanner.status },
-    attrs: { id: "adminAttendanceScannerStatus", role: "status", "aria-live": "polite" },
+    attrs: { id: "adminAttendanceScannerStatus", role: "status", "aria-live": "polite", tabindex: recovery ? "-1" : null },
     children: [
       createElement("strong", { text: scanner.message }),
       scanner.detail ? createElement("span", { text: scanner.detail }) : null,
+      recovery ? createElement("span", {
+        text: `Original scanner day ${scanner.originalDay} · ${scanner.originalZone}. Check this scan before scanning another card.`,
+      }) : null,
     ],
   });
   const form = createElement("form", {
@@ -42,7 +51,7 @@ export function scannerPanel({ model, scanner, onScan }) {
   });
   const workspace = createElement("div", {
     className: "admin-attendance-route__scanner-workspace",
-    children: [form, status],
+    children: [form, status, recovery?.element],
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -59,14 +68,16 @@ export function scannerPanel({ model, scanner, onScan }) {
     }
   });
 
-  if (scanner.accepting && !model.lock.locked) {
+  if (recovery || (scanner.accepting && !model.lock.locked)) {
     queueMicrotask(() => {
-      if (!input.isConnected) return;
-      input.focus({ preventScroll: true });
-      if (document.activeElement !== input) return;
-      const { left, top, width, height } = input.getBoundingClientRect();
+      const target = recovery ? status : input;
+      if (!target.isConnected) return;
+      if (recovery) status.focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
+      if (document.activeElement !== target) return;
+      const { left, top, width, height } = target.getBoundingClientRect();
       const focusedPoint = document.elementFromPoint(left + width / 2, top + height / 2);
-      if (focusedPoint !== input || workspace.getBoundingClientRect().bottom > document.documentElement.clientHeight) {
+      if (!target.contains(focusedPoint) || workspace.getBoundingClientRect().bottom > document.documentElement.clientHeight) {
         workspace.scrollIntoView({ block: "center" });
       }
     });

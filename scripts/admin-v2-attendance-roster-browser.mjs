@@ -7,7 +7,7 @@ import { attendanceModel } from "./fixtures/admin-attendance-route-harness.mjs";
 
 const evidenceDirectory = process.env.ADMIN_V2_EVIDENCE_DIR && path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR);
 const scanDate = "2026-11-10";
-const firstCheckIn = "2026-11-10T01:00:15.000Z";
+const firstCheckIn = "2026-11-10T01:00:15.683248Z";
 const laterCheckIn = "2026-11-10T03:20:15.000Z";
 const deviceTimeZone = "America/Los_Angeles";
 const longPlayer = {
@@ -22,7 +22,7 @@ const attendanceRows = [
     status: "late", clockedInAt: laterCheckIn, source: "scanner" },
 ];
 
-async function openAttendance(browser, fixture, viewport, { empty = false, serveInitialRoster, configurePage } = {}) {
+async function openAttendance(browser, fixture, viewport, { empty = false, serveInitialRoster, serveScan, configurePage } = {}) {
   const context = await browser.newContext({ viewport, hasTouch: viewport.width === 320, colorScheme: "dark", reducedMotion: "reduce", locale: "ko-KR", timezoneId: deviceTimeZone });
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
   await context.addInitScript((session) => {
@@ -30,7 +30,7 @@ async function openAttendance(browser, fixture, viewport, { empty = false, serve
     localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
   }, createAdminV2FixtureSession("ready"));
 
-  const reads = [], writes = [];
+  const reads = [], writes = [], scanRequests = [];
   await context.route(`**/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/attendance/**`, (route) => {
     const request = route.request();
     const action = new URL(request.url()).pathname.split("/").at(-1);
@@ -44,8 +44,11 @@ async function openAttendance(browser, fixture, viewport, { empty = false, serve
     }
     writes.push({ method: request.method(), action, body: request.postDataJSON() });
     if (action === "scan" && request.method() === "POST") {
+      scanRequests.push(request);
+      if (serveScan) return serveScan(route, scanRequests.length);
       return route.fulfill({ json: { data: { player: longPlayer, attendance: {
-        status: "present", wasCreated: true, clockedInAt: firstCheckIn, timezone: deviceTimeZone,
+        status: "present", wasCreated: true, attendanceDate: request.postDataJSON().expectedAttendanceDate,
+        clockedInAt: firstCheckIn, timezone: deviceTimeZone,
       } } } });
     }
     if (action === "corrections" && request.method() === "POST") {
@@ -58,7 +61,103 @@ async function openAttendance(browser, fixture, viewport, { empty = false, serve
   page.on("pageerror", (error) => errors.push(error.message));
   await configurePage?.(page);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#attendance`);
-  return { page, context, reads, writes, errors };
+  return { page, context, reads, writes, scanRequests, errors };
+}
+
+async function snapshot(page, filename) {
+  if (evidenceDirectory) {
+    await page.screenshot({ path: path.join(evidenceDirectory, filename), animations: "disabled" });
+  }
+}
+
+async function verifyScanRecovery(browser, fixture) {
+  const results = [];
+  const originalDay = "2026-11-09";
+  const tab = browser.browserType().name() === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    const run = await openAttendance(browser, fixture, viewport, {
+      configurePage: (page) => page.clock.setFixedTime(new Date(firstCheckIn)),
+      async serveScan(route, sequence) {
+        if (sequence === 1) return route.abort();
+        if (sequence === 2) return route.fulfill({ status: 409, json: { error: { code: "attendance_scan_receipt_unconfirmed" } } });
+        if (sequence === 3) return route.fulfill({ json: { data: {
+          ok: true, player: longPlayer,
+          attendance: { status: "present", wasCreated: true, attendanceDate: originalDay,
+            clockedInAt: firstCheckIn, timezone: deviceTimeZone },
+          reward: { amount: 12.34, currencyCode: "ECO" },
+        } } });
+        return route.fulfill({ status: 404, json: { error: { code: "player_not_found" } } });
+      },
+    });
+    try {
+      const { page, scanRequests, errors } = run;
+      const input = page.getByRole("textbox", { name: "RFID / scanner input" });
+      const status = page.locator("#adminAttendanceScannerStatus");
+      const retry = page.getByRole("button", { name: "Check original scan", exact: true });
+      await input.fill("SYNTHETIC-ORIGINAL-CARD");
+      await input.press("Enter");
+      await status.getByText("Scan outcome unconfirmed.", { exact: true }).waitFor();
+      assert.match(await status.innerText(), /Original scanner day 2026-11-09 · America\/Los_Angeles/);
+      assert.equal(await status.evaluate((element) => element === document.activeElement), true);
+      assert.equal(await input.isDisabled(), true);
+      await page.keyboard.type("ANOTHER-HARDWARE-CARD");
+      await page.keyboard.press("Enter");
+      assert.equal(scanRequests.length, 1, "An unattended scanner wedge cannot activate recovery or send another card");
+
+      await page.keyboard.press(tab);
+      assert.equal(await retry.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return element === document.activeElement && element.matches(":focus-visible")
+          && rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
+          && element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      }), true, "The receipt check is the visible next keyboard stop");
+      await snapshot(page, `attendance-scan-unconfirmed-${viewport.width}.png`);
+      await page.keyboard.press("Enter");
+      await status.getByText("No receipt has been confirmed for the original scan yet.", { exact: true }).waitFor();
+      assert.equal(scanRequests.length, 2);
+      assert.equal(await input.isDisabled(), true);
+
+      // The later observation still sends the original scanner date. A proven
+      // original receipt can be returned across this day boundary.
+      await page.clock.setFixedTime(new Date("2026-11-11T03:00:00.000Z"));
+      await page.keyboard.press(tab);
+      await page.keyboard.press("Enter");
+      await status.getByText(/Reward 12.34 ECO/).waitFor();
+      await page.waitForFunction(() => {
+        const control = document.querySelector("#adminAttendanceScannerInput");
+        return control && !control.disabled && control === document.activeElement;
+      });
+      await snapshot(page, `attendance-scan-recovered-${viewport.width}.png`);
+      const exact = await Promise.all(scanRequests.map(async (req) => {
+        const headers = await req.allHeaders();
+        assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+        assert.equal(headers.authorization, undefined);
+        return [req.postDataJSON(), headers["idempotency-key"]];
+      }));
+      const original = {
+        playerId: "SYNTHETIC-ORIGINAL-CARD", deviceTimezone: deviceTimeZone, expectedAttendanceDate: originalDay,
+      };
+      const { playerId, ...originalScope } = original;
+      const check = { originalPlayerId: playerId, ...originalScope, recoverOnly: true };
+      assert.deepEqual(exact.map(([body]) => body), [original, check, check]);
+      assert.match(exact[0][1], /^admin\.attendance\.scan\.[a-f0-9-]+\.1$/u);
+      assert.equal(new Set(exact.map(([, key]) => key)).size, 1);
+      assert.doesNotMatch(await page.getByRole("region", { name: "Attendance scanner" }).innerText(), /SYNTHETIC-ORIGINAL-CARD/);
+
+      await input.fill("SYNTHETIC-MISSING-CARD");
+      await input.press("Enter");
+      await status.getByText("Scan not recorded.", { exact: true }).waitFor();
+      assert.equal(await retry.count(), 0);
+      assert.equal(scanRequests.length, 4);
+      assert.notEqual((await scanRequests[3].allHeaders())["idempotency-key"], exact[0][1]);
+      assert.deepEqual(errors, []);
+      results.push({ viewport, blockedHardware: true, originalDay, identicalOriginalRequests: 3,
+        restoredInput: true, definiteRejectionDistinguished: true });
+    } finally {
+      await run.context.close();
+    }
+  }
+  return results;
 }
 
 async function verifyAttendanceRosterReturn(browser, fixture) {
@@ -235,9 +334,13 @@ async function verifyAttendanceLayout(run, viewport, { reflowed, capture } = {})
   assert.equal(await reachable(input), true);
   assert.equal(await reachable(status), true);
   await capture?.("receipt");
-  assert.deepEqual(writes, [{
-    method: "POST", action: "scan", body: { playerId: "SYNTHETIC-LOCAL-CARD", deviceTimezone: deviceTimeZone },
-  }]);
+  assert.equal(writes.length, 1);
+  const [{ body, ...request }] = writes;
+  assert.deepEqual(request, { method: "POST", action: "scan" });
+  assert.deepEqual(Object.keys(body), ["playerId", "deviceTimezone", "expectedAttendanceDate"]);
+  assert.equal(body.playerId, "SYNTHETIC-LOCAL-CARD");
+  assert.equal(body.deviceTimezone, deviceTimeZone);
+  assert.match(body.expectedAttendanceDate, /^\d{4}-\d{2}-\d{2}$/u);
   await status.getByText("Scanner ready.", { exact: true }).waitFor();
 
   const roster = route.getByRole("region", { name: "Attendance roster", exact: true });
@@ -384,10 +487,10 @@ try {
           records: [{ player: { displayName: "가상 학생 Class A" }, status: "present", clockedInAt }],
           missingPlayers: [{ displayName: "Sample Student" }],
         } }),
-        scanAttendance: async ({ scanValue, deviceTimezone }) => {
+        scanAttendance: async ({ scanValue, deviceTimezone, expectedAttendanceDate }) => {
           window.scanInputs = { scanValue, deviceTimezone };
           return { player: { displayName: "가상 학생 Class A" },
-            attendance: { status: "present", clockedInAt, timezone: deviceTimeZone } };
+            attendance: { status: "present", wasCreated: true, attendanceDate: expectedAttendanceDate, clockedInAt, timezone: deviceTimeZone } };
         },
         correctAttendance() {}, saveAttendanceNote() {}, adjustAttendanceReward() {}, setAttendanceLock() {},
       };
@@ -454,13 +557,15 @@ try {
   } finally {
     await empty.context.close();
   }
+  const scanRecovery = await verifyScanRecovery(browser, fixture);
   const rosterReturn = await verifyAttendanceRosterReturn(browser, fixture);
   const classSwitch = [];
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     classSwitch.push(await verifyAttendanceClassSwitch(browser, fixture, viewport));
   }
-  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch }, null, 2));
+  if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "admin-attendance-layout.json"), JSON.stringify({ layouts, empty: "320x568 passed", rosterReturn, classSwitch, scanRecovery }, null, 2));
   console.log("Mounted Attendance: keyboard and touch scan, receipt, roster, correction, and narrow empty state PASS");
+  console.log("Mounted Attendance: deliberate exact scan recovery at 320x568 and 1024x540 PASS");
   console.log("Mounted Attendance: interrupted roster read through Overview and return PASS");
   console.log("Mounted Attendance: selected-class read retirement at 320x568 and 1024x540 PASS");
 } finally {

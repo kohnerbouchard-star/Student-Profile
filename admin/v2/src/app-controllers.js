@@ -69,6 +69,7 @@ export function createAppControllers({
     api: attendanceApi,
     selectedGameId,
     hasPermission,
+    isScanActorCurrent: () => Boolean(staffId && globalThis.EconovariaAdminAuthSession?.read?.()?.user?.id === staffId),
     onChange: () => renderControllerChange("attendance"),
     notify: notify,
   });

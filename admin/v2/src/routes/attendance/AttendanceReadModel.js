@@ -28,9 +28,12 @@ function safeDate(value) {
 export function safeTimestamp(value) {
   if (typeof value !== "string") return "";
   const text = value.trim();
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(text)) return "";
+  const match = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.(\d+))?)?(?:Z|[+-]\d{2}:\d{2})$/i.exec(text);
+  if (!match) return "";
   const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime())) return "";
+  const micros = match[1]?.slice(3, 6) || "";
+  return `${parsed.toISOString().slice(0, -1)}${micros}Z`;
 }
 
 export function normalizeAttendanceTimeZone(value) {
@@ -192,11 +195,17 @@ function mutationResultPayload(result) {
   return isRecord(result?.data) ? result.data : isRecord(result) ? result : {};
 }
 
-export function safeScanOutcome(result) {
+export function safeScanOutcome(result, scope) {
   const payload = mutationResultPayload(result);
   const player = isRecord(payload.player) ? payload.player : {};
   const attendance = isRecord(payload.attendance) ? payload.attendance : {};
   const reward = isRecord(payload.reward) ? payload.reward : {};
+  if (scope && (payload.ok === false || !isRecord(payload.player)
+    || (payload.gameSession != null && payload.gameSession.id !== scope.gameId)
+    || attendance.attendanceDate !== scope.expectedAttendanceDate
+    || typeof attendance.wasCreated !== "boolean" || !ATTENDANCE_STATUSES.has(attendance.status))) {
+    throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+  }
   const amount = safeNumber(reward.amount);
   const currency = safeText(reward.currencyCode, 16).toUpperCase();
   const created = attendance.wasCreated !== false;

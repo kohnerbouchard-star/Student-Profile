@@ -99,6 +99,7 @@ async function mountStoreWithStory(page, baseURL, testInfo) {
   const delivered = latch();
   const settlement = latch();
   const calls = [];
+  let storyReads = 0;
   let purchased = false;
   await page.route("**/functions/v1/player-web-session-api/proxy/**", async (route) => {
     const request = route.request();
@@ -131,6 +132,7 @@ async function mountStoreWithStory(page, baseURL, testInfo) {
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession, me: player, public: {} } });
     if (path === storyPath) {
+      if (++storyReads === 1) return route.fulfill({ json: { ok: true, items: [] } });
       await delivery.wait;
       await route.fulfill({ json: { ok: true, items: [story] } });
       delivered.release();
@@ -211,6 +213,7 @@ async function measureOverlay(dialog, actionSelector) {
 }
 
 async function checkStoreStoryCoexistence({ page, baseURL }, testInfo, { complete }) {
+  await page.clock.install();
   const { calls, delivery, delivered, settlement } = await mountStoreWithStory(page, baseURL, testInfo);
   const mobile = testInfo.project.use.hasTouch;
   const activate = async (control) => {
@@ -255,6 +258,8 @@ async function checkStoreStoryCoexistence({ page, baseURL }, testInfo, { complet
     window.storeStoryNodes = { app, review, focus: document.activeElement, terms: review.textContent };
   });
 
+  await page.clock.fastForward(10_050);
+  await expect.poll(() => calls.filter(({ path }) => path === storyPath).length).toBe(2);
   delivery.release();
   await delivered.wait;
   await settledFrames();

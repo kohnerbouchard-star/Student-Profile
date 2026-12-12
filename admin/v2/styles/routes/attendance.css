@@ -202,10 +202,16 @@
   color: var(--admin-color-green);
 }
 
-.admin-attendance-route__scanner-status[data-scanner-status="error"] {
+.admin-attendance-route__scanner-status[data-scanner-status="rejected"] {
   border-color: var(--admin-color-red);
   background: var(--admin-color-red-soft);
   color: var(--admin-color-red);
+}
+
+.admin-attendance-route__scanner-status[data-scanner-status="unconfirmed"] {
+  border-color: var(--admin-color-orange);
+  background: var(--admin-color-orange-soft);
+  color: var(--admin-color-orange);
 }
 
 .admin-attendance-route__scanner-status[data-scanner-status="submitting"] {

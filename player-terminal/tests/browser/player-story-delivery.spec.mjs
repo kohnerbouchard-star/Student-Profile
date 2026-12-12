@@ -127,6 +127,7 @@ test("required cutscene traps focus, blocks Escape, and restores focus after ack
 
 test("optional cutscene dismisses through Escape and backdrop on desktop and mobile", async ({ page }) => {
   await installConnectedStory(page, story(DELIVERY_OPTIONAL, false));
+  await expect(page.getByRole("button", { name: "Dismiss story briefing", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator(".player-story-cutscene-modal")).toHaveCount(0);
   let writes = await page.evaluate(() => window.__storyWrites);

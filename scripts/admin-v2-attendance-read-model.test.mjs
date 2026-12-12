@@ -117,6 +117,14 @@ test("Attendance controller exposes safe projections across sequential loads and
   assert.deepEqual(h.calls, []);
 });
 
+test("Attendance roster retains a six-place UTC clock after applying a source offset", () => {
+  const model = normalizeAttendanceReadModel(payload({ records: [{
+    playerId: PLAYER_A, displayName: "Synthetic Student", status: "present",
+    clockedInAt: "2026-11-10T10:00:05.683248+09:00",
+  }] }));
+  assert.equal(model.rows[0].clockedInAt, "2026-11-10T01:00:05.683248Z");
+});
+
 test("Attendance extraction retains complete normalization and controller function bodies", async () => {
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-attendance-controller-function-hashes.json", "utf8"));
   const actual = {};

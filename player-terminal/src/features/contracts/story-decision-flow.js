@@ -2,11 +2,11 @@ import { ApiConnectionPendingError } from "../../api/errors.js";
 import { PlayerApi } from "../../api/player-api.js";
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
-import { icon } from "../../components/icons.js";
-import { escapeHtml } from "../../core/format.js";
+import { renderRoleplayDialog, storyDecisionFeedback } from "./story-decision-view.js";
 import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 import { confirmsStoryDecision, readRecordedStoryDecision, storyDecisionRejection, storyPresentationChanged } from "./story-decision-result.js";
 
+export const STORY_DECISION_TRANSITION = "data-player-story-decision-transition";
 const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]';
 
 function storyDecisionForm(target) {
@@ -35,23 +35,6 @@ function syncSelectedOption(form, option) {
   rationale.placeholder = String(option.dataset.storyRationalePrompt || "Explain why you chose this response.").trim();
 }
 
-function renderRoleplayDialog(result, { revision, refreshWarning }) {
-  const characterName = String(result?.characterName || "").trim();
-  const dialogue = String(result?.dialogue || "").trim();
-  const saved = revision ? "Your revised explanation was saved." : "Your choice was saved.";
-  return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
-    <section class="player-terminal-modal player-terminal-connector-modal player-terminal-story-roleplay-dialog" data-player-story-decision-dialog role="dialog" aria-modal="true" aria-labelledby="storyDecisionReplyTitle">
-      <header class="player-terminal-modal-head"><div><h3 id="storyDecisionReplyTitle">Story conversation</h3></div><button class="player-terminal-icon-button" type="button" data-player-story-decision-close aria-label="Close">${icon("close")}</button></header>
-      <div class="player-terminal-modal-body" role="region" aria-label="Story response" tabindex="0">
-        <p>${saved}</p>
-        ${characterName && dialogue ? `<div class="player-terminal-story-roleplay-reply"><span>${icon("messages")}</span><div><h4>${escapeHtml(characterName)}</h4><p>${escapeHtml(dialogue)}</p></div></div>` : ""}
-        ${refreshWarning ? `<p class="player-terminal-story-roleplay-note">Contracts could not refresh yet. Check the saved response when you close this conversation.</p>` : ""}
-      </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" tabindex="0" data-player-story-decision-close>Continue</button></footer>
-    </section>
-  </div>`;
-}
-
 export function installStoryDecisionFlow({ mount, terminal, config }) {
   if (!(mount instanceof HTMLElement)) return { destroy() {} };
   if (!terminal || typeof terminal.refreshResources !== "function") {
@@ -61,6 +44,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
   const freshness = terminal.freshness;
   const api = new PlayerApi(config, { freshness });
   const submissions = new Map();
+  const transitions = new Set();
   const lockedButtons = new WeakSet();
   const renderedAttempts = new WeakMap();
   let session = freshness?.capture();
@@ -80,6 +64,16 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
   function viewCurrent(attempt) {
     return sessionCurrent(attempt.ticket) && attempt.viewVersion === viewVersion
       && terminal.getState().route === "contracts" && terminal.getState().status === "ready";
+  }
+
+  async function protect(attempt, operation) {
+    transitions.add(attempt);
+    mount.setAttribute(STORY_DECISION_TRANSITION, "");
+    try { return await operation(); }
+    finally {
+      transitions.delete(attempt);
+      if (!transitions.size) mount.removeAttribute(STORY_DECISION_TRANSITION);
+    }
   }
 
   function contractForm(contractId) {
@@ -139,23 +133,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     return true;
   }
 
-  function feedbackMessage(attempt) {
-    if (attempt.phase === "saving") return attempt.revision ? "Sending your explanation…" : "Saving your choice…";
-    if (attempt.phase === "rejected") return attempt.message;
-    if (attempt.phase === "presentation-changed") {
-      return attempt.checking ? "The Story changed before your choice was saved. Checking for updated choices…"
-        : "The updated Story choices aren’t available yet. You can check again.";
-    }
-    if (attempt.checking) return "Checking the response saved in Contracts…";
-    if (attempt.phase === "confirmed") {
-      return attempt.revision ? "Your revised explanation was saved. Contracts could not refresh yet."
-        : "Your choice was saved. Contracts could not refresh yet.";
-    }
-    if (attempt.checkResult === "unavailable") return "We couldn’t load your saved response. You can check again.";
-    if (attempt.checkResult === "missing") return "Contracts hasn’t confirmed this response yet. You can check again.";
-    return "We couldn’t confirm your response. Check what was saved in Contracts.";
-  }
-
   function renderFeedback(form, attempt) {
     if (!form || !attempt) return;
     const panel = form.querySelector("[data-player-story-decision-feedback]");
@@ -189,7 +166,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       submit.disabled = false;
     }
     panel.hidden = false;
-    const message = feedbackMessage(attempt);
+    const message = storyDecisionFeedback(attempt);
     if (status.textContent !== message) status.textContent = message;
     check.hidden = attempt.phase === "saving" || attempt.phase === "rejected";
     check.disabled = attempt.checking;
@@ -207,6 +184,8 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     }
     if (!sessionCurrent(session)) {
       submissions.clear();
+      transitions.clear();
+      mount.removeAttribute(STORY_DECISION_TRANSITION);
       closeRoleplay({ restoreFocus: false });
       session = freshness?.capture();
     }
@@ -385,6 +364,11 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       phase: "saving",
     };
     submissions.set(contractId, attempt);
+    await protect(attempt, () => sendSubmission(form, attempt, payload));
+  }
+
+  async function sendSubmission(form, attempt, payload) {
+    const { contractId, revision } = attempt;
     const restoreButton = setButtonProcessing(attempt.button, "Sending response");
     renderFeedback(form, attempt);
 
@@ -436,10 +420,10 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       const attempt = submissions.get(storyDecisionForm(check)?.dataset.contractId);
       if (attempt && !attempt.checking && ["unconfirmed", "confirmed"].includes(attempt.phase)) {
         attempt.viewVersion = viewVersion;
-        void checkSavedResponse(attempt, ["contracts"]).then((result) => finishCheck(attempt, result));
+        void protect(attempt, async () => finishCheck(attempt, await checkSavedResponse(attempt, ["contracts"])));
       } else if (attempt?.phase === "presentation-changed" && !attempt.checking) {
         attempt.viewVersion = viewVersion;
-        void checkUpdatedChoices(attempt);
+        void protect(attempt, () => checkUpdatedChoices(attempt));
       }
       return;
     }
@@ -485,6 +469,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       destroyed = true;
       unsubscribe?.();
       submissions.clear();
+      mount.removeAttribute(STORY_DECISION_TRANSITION);
       api.abortSessionRequests(false);
       mount.removeEventListener("focusin", rememberReplyFocus);
       mount.removeEventListener("input", handleInput, true);
