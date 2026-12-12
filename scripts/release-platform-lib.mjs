@@ -34,6 +34,10 @@ const FORBIDDEN_VALUE_KEYS = new Set([
   "values",
 ]);
 const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
+const EDGE_SUPPLEMENTAL_SOURCES = new Map([
+  ["admin-email-verification", "admin-password-recovery/returnTarget.ts"],
+  ["stock-market-orchestrator", "stock-market-runner/storylineRunnerAfterTick.ts"],
+]);
 
 export class ReleasePlatformValidationError extends Error {
   constructor(errors) {
@@ -308,6 +312,12 @@ export async function buildImmutableRelease({ repoRoot, outputRoot, commit, conf
     const stage = path.join(workRoot, `edge-${functionName}`);
     await mkdir(path.join(stage, "backend/supabase/functions"), { recursive: true });
     await copyRoot(repoRoot, `backend/supabase/functions/${functionName}`, stage);
+    // Keep the relative imports from function entrypoints to domain modules intact.
+    await copyRoot(repoRoot, "backend/src", stage);
+    const supplementalSource = EDGE_SUPPLEMENTAL_SOURCES.get(functionName);
+    if (supplementalSource) {
+      await copyRoot(repoRoot, `backend/supabase/functions/${supplementalSource}`, stage);
+    }
     try {
       await copyRoot(repoRoot, "backend/supabase/functions/_shared", stage);
     } catch {
