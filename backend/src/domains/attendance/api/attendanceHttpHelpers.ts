@@ -232,21 +232,25 @@ function firstDefined(
 
 const SCAN_PAYLOAD_ENVELOPES = ["scan", "player", "data", "payload"] as const;
 
+const SCAN_RECOVERY_FIELDS = ["scanReceiptRef", "abandonScanReceiptRef"] as const;
+
 function hasStaffAttendanceScanReceiptReference(body: Record<string, unknown>): boolean {
-  return Object.hasOwn(body, "scanReceiptRef") || SCAN_PAYLOAD_ENVELOPES.some((key) => {
-    const nested = body[key];
-    return isRecord(nested) && Object.hasOwn(nested, "scanReceiptRef");
-  });
+  return SCAN_RECOVERY_FIELDS.some((field) => Object.hasOwn(body, field) ||
+    SCAN_PAYLOAD_ENVELOPES.some((key) => {
+      const nested = body[key];
+      return isRecord(nested) && Object.hasOwn(nested, field);
+    }));
 }
 
-export function readStaffAttendanceScanReceiptReference(
+export function readStaffAttendanceScanRecovery(
   request: Request,
   body: Record<string, unknown>,
   suffix: string,
-): string | null {
+): { action: "check" | "abandon"; scanReceiptRef: string } | null {
   if (!hasStaffAttendanceScanReceiptReference(body)) return null;
 
-  const reference = body.scanReceiptRef;
+  const abandon = Object.hasOwn(body, "abandonScanReceiptRef");
+  const reference = abandon ? body.abandonScanReceiptRef : body.scanReceiptRef;
   if (suffix !== "/attendance/scan" ||
     Object.keys(body).length !== 1 ||
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
@@ -258,7 +262,7 @@ export function readStaffAttendanceScanReceiptReference(
       400,
     );
   }
-  return reference;
+  return { action: abandon ? "abandon" : "check", scanReceiptRef: reference };
 }
 
 function normalizedPayload(

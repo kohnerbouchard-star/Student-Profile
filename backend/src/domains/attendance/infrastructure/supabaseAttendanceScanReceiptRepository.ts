@@ -60,24 +60,36 @@ function readReceipt(value: unknown) {
   };
 }
 
-function receiptUnavailable(): AdminMutationError {
+function recoveryUnavailable(abandon: boolean): AdminMutationError {
   return new AdminMutationError(
-    "attendance_scan_receipt_unavailable",
-    "The original scan receipt could not be checked. Try again.",
+    abandon
+      ? "attendance_scan_abandon_unavailable"
+      : "attendance_scan_receipt_unavailable",
+    abandon
+      ? "The original scan could not be abandoned. Try again."
+      : "The original scan receipt could not be checked. Try again.",
     503,
     true,
   );
 }
 
 /** The already-admitted Staff and game come from the Admin request context. */
-export async function readAttendanceScanReceiptForAuthorizedStaff(
+export async function resolveAttendanceScanForAuthorizedStaff(
   client: AdminMutationRpcClient,
-  input: { gameSessionId: string; staffUserId: string; scanReceiptRef: string },
+  input: {
+    gameSessionId: string;
+    staffUserId: string;
+    scanReceiptRef: string;
+    action: "check" | "abandon";
+  },
 ) {
+  const abandon = input.action === "abandon";
   let response;
   try {
     response = await client.rpc<unknown>(
-      "admin_read_attendance_scan_receipt_v1",
+      abandon
+        ? "admin_abandon_attendance_scan_v1"
+        : "admin_read_attendance_scan_receipt_v1",
       {
         p_game_session_id: input.gameSessionId,
         p_staff_user_id: input.staffUserId,
@@ -85,18 +97,28 @@ export async function readAttendanceScanReceiptForAuthorizedStaff(
       },
     );
   } catch {
-    throw receiptUnavailable();
+    throw recoveryUnavailable(abandon);
   }
-  if (response.error) throw receiptUnavailable();
+  if (response.error) throw recoveryUnavailable(abandon);
   if (response.data === null) {
     throw new AdminMutationError(
-      "attendance_scan_receipt_unconfirmed",
-      "There is no confirmed receipt for this scan yet.",
+      abandon
+        ? "attendance_scan_abandon_unconfirmed"
+        : "attendance_scan_receipt_unconfirmed",
+      abandon
+        ? "The original scan could not be resolved yet."
+        : "There is no confirmed receipt for this scan yet.",
       409,
     );
   }
 
+  if (isRecord(response.data) && response.data.abandoned === true) {
+    if (Object.keys(response.data).length !== 1) {
+      throw recoveryUnavailable(abandon);
+    }
+    return { abandoned: true as const };
+  }
   const receipt = readReceipt(response.data);
-  if (!receipt) throw receiptUnavailable();
-  return receipt;
+  if (!receipt) throw recoveryUnavailable(abandon);
+  return { receipt };
 }

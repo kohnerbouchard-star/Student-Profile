@@ -3,6 +3,7 @@ import {
   type AdminMutationRpcClient,
   executeAdminMutationRpc,
   readAdminMutationIdentity,
+  readAdminMutationReplay,
 } from "./adminMutation.ts";
 
 declare const Deno: {
@@ -117,6 +118,43 @@ Deno.test("Admin mutation database errors cannot become HTTP success", async () 
       ),
     500,
     "example_failed",
+  );
+});
+
+Deno.test("Attendance abandon blocks both the ordinary replay read and the atomic writer", async () => {
+  const client = fakeClient({
+    data: null,
+    error: { code: "PT409", message: "ADMIN_ATTENDANCE_SCAN_ABANDONED" },
+  });
+  const fallback = {
+    code: "attendance_write_failed",
+    message: "Attendance could not be recorded.",
+  };
+  await assertAdminErrorAsync(
+    () =>
+      readAdminMutationReplay(client, {
+        gameSessionId: "game",
+        staffUserId: "staff",
+        operation: "attendance.scan",
+        requestPayload: {},
+        identity: {
+          idempotencyKey: "asr_0123456789abcdef0123456789abcdef",
+          requestId: "request",
+        },
+      }, fallback),
+    409,
+    "attendance_scan_abandoned",
+  );
+  await assertAdminErrorAsync(
+    () =>
+      executeAdminMutationRpc(
+        client,
+        "admin_record_attendance_v1",
+        {},
+        fallback,
+      ),
+    409,
+    "attendance_scan_abandoned",
   );
 });
 

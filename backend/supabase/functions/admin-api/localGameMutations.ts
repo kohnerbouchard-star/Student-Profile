@@ -13,9 +13,9 @@ import { parseCreatePlayerRequestBody } from "../../../src/domains/players/api/p
 import { createPlayerForAuthorizedStaff } from "../../../src/domains/players/application/createPlayerForAuthorizedStaff.ts";
 import {
   parseStaffAttendanceScanRequestBody,
-  readStaffAttendanceScanReceiptReference,
+  readStaffAttendanceScanRecovery,
 } from "../../../src/domains/attendance/api/attendanceHttpHelpers.ts";
-import { readAttendanceScanReceiptForAuthorizedStaff } from "../../../src/domains/attendance/infrastructure/supabaseAttendanceScanReceiptRepository.ts";
+import { resolveAttendanceScanForAuthorizedStaff } from "../../../src/domains/attendance/infrastructure/supabaseAttendanceScanReceiptRepository.ts";
 import {
   recordAttendanceScanForAuthorizedStaff,
   recordManualAttendanceForAuthorizedStaff,
@@ -76,14 +76,14 @@ export async function handleLocalAdminGameMutation(
     const staffUserId = input.applicationContext.actor.staffUserId;
 
     if (input.suffix === "/attendance/scan" || input.suffix === "/attendance/scans") {
-      const scanReceiptRef = readStaffAttendanceScanReceiptReference(input.request, rawBody, input.suffix);
-      if (scanReceiptRef !== null) {
-        const receipt = await readAttendanceScanReceiptForAuthorizedStaff(serviceClient, {
+      const recovery = readStaffAttendanceScanRecovery(input.request, rawBody, input.suffix);
+      if (recovery) {
+        const outcome = await resolveAttendanceScanForAuthorizedStaff(serviceClient, {
           gameSessionId,
           staffUserId,
-          scanReceiptRef,
+          ...recovery,
         });
-        return handled(200, { ok: true, receipt });
+        return handled(200, { ok: true, ...outcome });
       }
     }
 

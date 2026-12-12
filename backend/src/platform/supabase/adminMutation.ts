@@ -324,6 +324,13 @@ function mapAdminMutationRpcError(
       409,
     );
   }
+  if (normalized === "ADMIN_ATTENDANCE_SCAN_ABANDONED") {
+    return new AdminMutationError(
+      "attendance_scan_abandoned",
+      "The original scan was abandoned and will not be recorded.",
+      409,
+    );
+  }
   if (normalized.includes("ADMIN_ATTENDANCE_PERIOD_LOCKED")) {
     return new AdminMutationError(
       "attendance_period_locked",

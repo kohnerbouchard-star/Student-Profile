@@ -367,6 +367,96 @@ Deno.test("Attendance receipt-only duplicate preserves an existing excused row w
   });
 });
 
+Deno.test("Attendance abandon only confirms the recorded winner or its exact durable fence", async () => {
+  const fence = { abandoned: true };
+  const cases = [
+    ["abandonScanReceiptRef", fence, fence],
+    ["abandonScanReceiptRef", SCAN_RECEIPT, { receipt: SCAN_RECEIPT }],
+    ["scanReceiptRef", fence, fence],
+  ] as const;
+  for (const [field, data, outcome] of cases) {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const response = await handleLocalAdminGameMutation({
+      rpc(name: string, args: Record<string, unknown>) {
+        calls.push({ name, args });
+        return Promise.resolve({ data, error: null });
+      },
+    } as never, scanReceiptContext({ [field]: SCAN_RECEIPT_REF }));
+    assertEquals(response, {
+      handled: true,
+      status: 200,
+      body: { ok: true, ...outcome },
+    });
+    assertEquals(calls, [{
+      name: field === "abandonScanReceiptRef"
+        ? "admin_abandon_attendance_scan_v1"
+        : "admin_read_attendance_scan_receipt_v1",
+      args: {
+        p_game_session_id: GAME_ID,
+        p_staff_user_id: STAFF_ID,
+        p_scan_receipt_ref: SCAN_RECEIPT_REF,
+      },
+    }]);
+  }
+});
+
+Deno.test("Attendance abandon refuses mixed credentials and keeps an unconfirmed or invalid response pending", async () => {
+  for (
+    const body of [
+      {
+        abandonScanReceiptRef: SCAN_RECEIPT_REF,
+        scanReceiptRef: SCAN_RECEIPT_REF,
+      },
+      { abandonScanReceiptRef: SCAN_RECEIPT_REF, playerId: "synthetic-card" },
+      {
+        abandonScanReceiptRef: SCAN_RECEIPT_REF,
+        recoverOnly: true,
+        originalPlayerId: "synthetic-card",
+      },
+      {
+        playerId: "synthetic-card",
+        payload: { abandonScanReceiptRef: SCAN_RECEIPT_REF },
+      },
+      { abandonScanReceiptRef: "asr_abcd" },
+    ]
+  ) {
+    const response = await handleLocalAdminGameMutation({
+      rpc() {
+        throw new Error("Malformed abandon must not invoke the database");
+      },
+    } as never, scanReceiptContext(body));
+    assertEquals(response.handled && response.status, 400);
+  }
+
+  const unavailable = "attendance_scan_abandon_unavailable";
+  const malformed = { abandoned: true, privateContext: "private" };
+  const cases = [
+    [null, null, 409, "attendance_scan_abandon_unconfirmed"],
+    [malformed, null, 503, unavailable],
+    [null, { message: "private database failure" }, 503, unavailable],
+  ] as const;
+  for (const [data, error, status, code] of cases) {
+    const calls: string[] = [];
+    const response = await handleLocalAdminGameMutation(
+      {
+        rpc(name: string) {
+          calls.push(name);
+          return Promise.resolve({ data, error });
+        },
+      } as never,
+      scanReceiptContext({ abandonScanReceiptRef: SCAN_RECEIPT_REF }),
+    );
+    assertEquals(calls, ["admin_abandon_attendance_scan_v1"]);
+    assertEquals(response.handled && response.status, status);
+    if (response.handled) {
+      const envelope = response.body.error as Record<string, unknown>;
+      assertEquals(envelope.code, code);
+      assertEquals(envelope.retryable, status === 503);
+      assertEquals(JSON.stringify(response.body).includes("private"), false);
+    }
+  }
+});
+
 function adminContext() {
   return createAdminRequestApplicationContext({
     ownedGame: { id: GAME_ID },
