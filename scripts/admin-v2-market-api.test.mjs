@@ -15,6 +15,7 @@ import {
 import {
   createMarketHistoryRefresh, MARKET_HISTORY_REFRESH_MS,
 } from "../admin/v2/src/routes/market/MarketHistoryRefresh.js";
+import { marketObservations, marketRangeChange } from "../admin/v2/src/routes/market/MarketObservations.js";
 
 import { marketMovement } from "../admin/v2/src/routes/market/MarketViewHelpers.js";
 
@@ -23,6 +24,20 @@ const ASSET_ID = "20000000-0000-4000-8000-000000000002";
 const TRADE_ID = "30000000-0000-4000-8000-000000000003";
 const PLAYER_ID = "40000000-0000-4000-8000-000000000004";
 const EVENT_ID = "50000000-0000-4000-8000-000000000005";
+
+test("recorded-range change uses exact endpoints in the proven listing currency", () => {
+  const [first, latest] = marketObservations([
+    { timestamp: "2026-12-10T00:00:00Z", close: 99999999999999.9999, closeDecimal: "99999999999999.9998" },
+    { timestamp: "2026-12-10T00:01:00Z", close: 99999999999999.9999, closeDecimal: "99999999999999.9999" },
+  ]);
+  assert.equal(marketRangeChange(first, latest, "NRC"), "+0.0001 NRC");
+  assert.equal(marketRangeChange(latest, first, "NRC"), "−0.0001 NRC");
+  assert.equal(marketRangeChange(first, { ...latest, close: first.close }, "NRC"), "0 NRC");
+  assert.equal(marketRangeChange(first, first, "NRC"), "Only one price recorded");
+  assert.equal(marketRangeChange(first, latest, ""), "Exact price change unavailable");
+  assert.equal(marketRangeChange(first, { ...latest, instant: null }, "NRC"), "Exact price change unavailable");
+  assert.equal(marketRangeChange(first, { ...latest, close: Number(latest.close) }, "NRC"), "Exact price change unavailable");
+});
 
 function jsonResponse(payload, init = {}) {
   return new Response(JSON.stringify(payload), {

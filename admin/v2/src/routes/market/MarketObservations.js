@@ -1,5 +1,5 @@
 import { createElement, createId } from "../../components/dom.js";
-import { marketPriceUnits } from "./MarketDecimalValues.js";
+import { displayPriceUnits, marketPriceUnits } from "./MarketDecimalValues.js";
 import { displayMarketAmount, finiteNumber, marketAmount } from "./MarketViewHelpers.js";
 
 const ARCHIVE_INTERVAL_MS = 300_000;
@@ -83,7 +83,40 @@ function observationFact(label, value) {
   });
 }
 
-export function MarketObservationPicker({ observations, currency, selection, onSelect }) {
+export function marketRangeChange(first, latest, currency) {
+  if (first === latest) return "Only one price recorded";
+  const start = marketPriceUnits(first.close);
+  const end = marketPriceUnits(latest.close);
+  if (!first.instant || !latest.instant || !currency || start === null || end === null) {
+    return "Exact price change unavailable";
+  }
+  const change = end - start;
+  return `${change > 0n ? "+" : ""}${displayPriceUnits(change)} ${currency}`;
+}
+
+export function MarketObservationComparison({ first, latest, currency }) {
+  function endpoint(label, observation) {
+    return observationFact(observation.archive ? `${label} · 5-minute archive close` : label, [
+      createElement("span", { text: formatObservationPrice(observation.close, currency) }),
+      createElement("small", { children: observationTime(observation) }),
+    ]);
+  }
+
+  return createElement("div", {
+    className: "admin-market-chart__comparison",
+    children: [
+      createElement("h4", { text: "Price change in this range" }),
+      createElement("p", { text: marketRangeChange(first, latest, currency), attrs: { "data-market-range-change": "" } }),
+      createElement("dl", {
+        className: "admin-market-observation__facts",
+        children: first === latest ? [endpoint("Recorded price", first)]
+          : [endpoint("First plotted price", first), endpoint("Latest plotted price", latest)],
+      }),
+    ],
+  });
+}
+
+export function MarketObservationPicker({ observations, loadedCount, currency, selection, selectionOutsideRange, onSelect }) {
   const id = createId("admin-market-observation");
   const picker = createElement("select", {
     className: "admin-market-observation__select",
@@ -106,9 +139,15 @@ export function MarketObservationPicker({ observations, currency, selection, onS
   function showObservation(key) {
     const observation = key ? observations.find((entry) => entry.key === key) : observations.at(-1);
     if (!observation) {
-      picker.append(createElement("option", { attrs: { value: key }, text: "Previously selected observation" }));
+      if (![...picker.options].some(({ value }) => value === key)) {
+        picker.append(createElement("option", { attrs: { value: key }, text: "Previously selected observation" }));
+      }
       picker.value = key;
-      result.replaceChildren(createElement("p", { text: "This observation is no longer in the loaded history." }));
+      result.replaceChildren(createElement("p", {
+        text: selectionOutsideRange
+          ? "This observation is outside the selected range."
+          : "This observation is no longer in the loaded history.",
+      }));
       return;
     }
 
@@ -144,7 +183,8 @@ export function MarketObservationPicker({ observations, currency, selection, onS
       createElement("p", {
         className: "admin-market-observation__coverage",
         attrs: { id: `${id}-coverage` },
-        text: `${observations.length} loaded observation${observations.length === 1 ? "" : "s"} · UTC`,
+        text: observations.length < loadedCount ? `${observations.length} of ${loadedCount} loaded observations · UTC`
+          : `${observations.length} loaded observation${observations.length === 1 ? "" : "s"} · UTC`,
       }),
       result,
     ],

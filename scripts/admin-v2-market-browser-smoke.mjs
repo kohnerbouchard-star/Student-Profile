@@ -1093,6 +1093,115 @@ try {
   }
 
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+    await runCheck(`market-range-${viewport.width}x${viewport.height}`, async () => {
+      const assetPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}`;
+      const exactPrice = (tail) => `99999999999999.${tail}`;
+      const observation = (index, minute, tail) => ({
+        tickIndex: index + 1,
+        timestamp: `2026-12-10T00:${String(minute).padStart(2, "0")}:00Z`,
+        close: Number(exactPrice(tail)),
+        closeDecimal: exactPrice(tail),
+        volume: 0,
+      });
+      const archive = { ...observation(0, 0, 9900), sourceKind: "candle", timeframe: "5m", firstTickIndex: 1 };
+      const points = [archive, ...Array.from({ length: 27 }, (_, index) => observation(index + 1, index + 5, 9901 + index))];
+      const added = observation(28, 32, 9930);
+      let history = points;
+      const historyReads = [];
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.pages()[0].clock.install();
+          await context.route((url) => url.pathname.endsWith(`${assetPath}/profile`), async (route) => {
+            const response = await route.fetch();
+            const { data } = await response.json();
+            await route.fulfill({ response, json: { data: { asset: { ...data.asset, listingCurrencyCode: "NRC" } } } });
+          });
+          await context.route((url) => url.pathname.endsWith(`${assetPath}/chart`), async (route) => {
+            const request = route.request();
+            historyReads.push([request.method(), request.headers()["x-econovaria-game-id"]]);
+            const response = await route.fetch();
+            await route.fulfill({ response, json: { data: { candles: history } } });
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
+        const full = dialog.getByRole("button", { name: "All loaded observations" });
+        const recent = dialog.getByRole("button", { name: "Last 24 observations" });
+        const change = dialog.locator("[data-market-range-change]");
+        const comparison = dialog.locator(".admin-market-chart__comparison");
+        const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        const details = dialog.locator(".admin-market-observation__result");
+        const selected = "archive:1:2026-12-10T00:00:00Z";
+        await full.waitFor();
+        assert.equal(await full.getAttribute("aria-pressed"), "true");
+        assert.equal(await change.textContent(), "+0.0027 NRC");
+        assert.match(await comparison.innerText(), /First plotted price · 5-minute archive close[\s\S]*99,999,999,999,999\.99 NRC[\s\S]*00:00:00 UTC to 2026-12-10 00:05:00 UTC/);
+        await picker.selectOption(selected);
+        const reads = marketRequests(fixture, runtime.runId).length;
+        await recent.focus();
+        await page.keyboard.press("Enter");
+        assert.equal(await recent.getAttribute("aria-pressed"), "true");
+        assert.equal(await recent.evaluate((node) => node === document.activeElement), true);
+        assert.equal(await change.textContent(), "+0.0023 NRC");
+        assert.match(await comparison.innerText(), /99,999,999,999,999\.9904 NRC/);
+        assert.equal(await picker.inputValue(), selected);
+        assert.match(await details.innerText(), /outside the selected range/);
+        assert.equal(await dialog.getByText("24 of 28 loaded observations · UTC").count(), 1);
+        assert.equal(marketRequests(fixture, runtime.runId).length, reads);
+        assert.equal(historyReads.length, 1);
+        assert.ok(await recent.evaluate((node) => node.getBoundingClientRect().height >= 44));
+        await page.mouse.move(viewport.width - 2, 100);
+        await capture(page, "range-control", viewport);
+        await comparison.scrollIntoViewIfNeeded();
+        await capture(page, "range-comparison", viewport);
+
+        history = [...points, added];
+        await page.clock.fastForward(61_000);
+        await waitUntil(async () => await change.textContent() === "+0.0025 NRC", "new comparison after chart-only refresh");
+        assert.equal(await recent.getAttribute("aria-pressed"), "true");
+        assert.equal(await recent.evaluate((node) => node === document.activeElement), true);
+        assert.equal(await picker.inputValue(), selected);
+        assert.equal(await dialog.getByText("24 of 29 loaded observations · UTC").count(), 1);
+        assert.deepEqual(historyReads, Array.from({ length: 2 }, () => ["GET", ADMIN_V2_FIXTURE_GAME_ID]));
+        assert.deepEqual(marketRequests(fixture, runtime.runId).slice(reads).map(({ pathname }) => pathname),
+          [`${assetPath}/chart`]);
+        await full.focus();
+        await page.keyboard.press("Space");
+        assert.equal(await full.getAttribute("aria-pressed"), "true");
+        assert.equal(await full.evaluate((node) => node === document.activeElement), true);
+        assert.equal(await change.textContent(), "+0.003 NRC");
+        assert.equal(await picker.inputValue(), selected);
+        assert.match(await details.innerText(), /Archive interval[\s\S]*99,999,999,999,999\.99 NRC/);
+        await assertNoHorizontalOverflow(page, "Selected Market range");
+        await closeAndAssertFocus(page, opener, dialog, "Selected Market range");
+        const other = await openInstrumentDetail(page, "HANUL");
+        await other.dialog.getByText("No recorded price history").waitFor();
+        assert.equal(await other.dialog.getByRole("group", { name: "Recorded price range" }).count(), 0);
+        await closeAndAssertFocus(page, other.opener, other.dialog, "Other instrument");
+        assertSameOriginBffRequests(fixture, runtime.runId, "Selected Market range");
+        if (browserEngine.name() === "chromium") {
+          await assertCleanRuntime(runtime, "Selected Market range");
+        } else {
+          assert.ok(runtime.errors.every((entry) =>
+            runtime.securityWarnings.includes(entry.replace(/^console: /, "error: "))));
+          assert.deepEqual(runtime.httpFailures, []);
+          assert.deepEqual(runtime.failedRequests, []);
+        }
+        return {
+          viewport, firstArchive: true, visibleRange: 24, exactComparison: true,
+          rangeSwitchReads: 0, chartOnlyReads: 1, retainedSelection: true, retainedFocus: true,
+          browserConsoleDiagnostics: runtime.errors.length,
+        };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     await runCheck(`market-history-cadence-${viewport.width}x${viewport.height}`, async () => {
       const historyPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
       const points = [{

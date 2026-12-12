@@ -2,10 +2,13 @@ import { AdminEmptyState } from "../../components/index.js";
 import { createElement, createId } from "../../components/dom.js";
 import { marketListingCurrency, marketPriceUnits } from "./MarketDecimalValues.js";
 import { displayNumber } from "./MarketViewHelpers.js";
-import { formatObservationPrice, MarketObservationPicker, marketObservations } from "./MarketObservations.js";
+import {
+  formatObservationPrice, MarketObservationComparison, MarketObservationPicker, marketObservations,
+} from "./MarketObservations.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
+const RECENT_OBSERVATIONS = 24;
 const LEGACY_PRICE_DECIMAL = new Intl.NumberFormat("en-US", {
   useGrouping: false,
   maximumFractionDigits: 4,
@@ -84,11 +87,31 @@ function summaryMetric(label, value) {
   });
 }
 
-/** Renders one authoritative price series. No synthetic range variants are created. */
+function rangeControls(range, onRange) {
+  return createElement("div", {
+    className: "admin-market-chart__ranges",
+    attrs: { role: "group", "aria-label": "Recorded price range" },
+    children: [
+      ["all", "All loaded observations"],
+      ["recent", `Last ${RECENT_OBSERVATIONS} observations`],
+    ].map(([value, label]) => {
+      const button = createElement("button", {
+        className: "admin-button admin-button--quiet",
+        text: label,
+        attrs: { type: "button", "aria-pressed": String(value === range), "data-market-history-range": value },
+      });
+      button.addEventListener("click", () => onRange(value));
+      return button;
+    }),
+  });
+}
+
+/** Renders recorded observations already loaded for the selected instrument. */
 export function MarketChart({
-  history = [], instrument = {}, currency = "", selection = "", onSelect = () => {},
+  history = [], instrument = {}, currency = "", selection = "", onSelect = () => {}, range = "all", onRange = () => {},
 } = {}) {
-  const points = marketObservations(history);
+  const loaded = marketObservations(history);
+  const points = range === "recent" ? loaded.slice(-RECENT_OBSERVATIONS) : loaded;
   if (points.length === 0) {
     const unverified = Array.isArray(history) && history.length > 0;
     const empty = AdminEmptyState({
@@ -183,7 +206,6 @@ export function MarketChart({
     children: [
       summaryMetric("Lowest plotted price", formatObservationPrice(low, currencyIdentity)),
       summaryMetric("Highest plotted price", formatObservationPrice(high, currencyIdentity)),
-      summaryMetric("Latest plotted price", formatObservationPrice(latest, currencyIdentity)),
       summaryMetric(
         "Latest volume",
         latestVolume === null ? "Not available" : displayNumber(latestVolume),
@@ -195,8 +217,19 @@ export function MarketChart({
     className: "admin-market-chart",
     attrs: { "aria-labelledby": titleId },
     children: [
-      title, svg, timeline, summary,
-      MarketObservationPicker({ observations: points, currency: currencyIdentity, selection, onSelect }),
+      title,
+      loaded.length > RECENT_OBSERVATIONS || range === "recent" ? rangeControls(range, onRange) : null,
+      svg, timeline,
+      MarketObservationComparison({ first: points[0], latest: points.at(-1), currency: currencyIdentity }),
+      summary,
+      MarketObservationPicker({
+        observations: points,
+        loadedCount: loaded.length,
+        currency: currencyIdentity,
+        selection,
+        selectionOutsideRange: loaded.length > points.length && loaded.some(({ key }) => key === selection),
+        onSelect,
+      }),
     ],
   });
 }

@@ -15,6 +15,8 @@ import { marketEventsPanel, recentTradesPanel, sessionContractNotice, summary } 
 
 const MARKET_OBSERVATION_PICKER = "[data-market-observation-picker]";
 const HISTORY_REFRESH = "[data-market-detail-refresh]";
+const HISTORY_RANGE_ALL = '[data-market-history-range="all"]';
+const HISTORY_RANGE_RECENT = '[data-market-history-range="recent"]';
 
 function resolvedMarket(model, options) {
   const directory = instrumentDirectory({ model, ...options });
@@ -54,6 +56,7 @@ export function MarketRoute({
   let currentRowKey = "";
   let currentDetailState = detailState;
   let observationSelection = "";
+  let historyRange = "all";
   let activeSelectedRowKey = safeText(selectedRowKey, "", 24);
   const requestDetail = typeof loadDetail === "function" ? loadDetail : onSelect;
 
@@ -67,7 +70,7 @@ export function MarketRoute({
   function drawerPosition() {
     const body = drawer?.body;
     const active = body?.ownerDocument.activeElement;
-    const focus = body?.contains(active) && [MARKET_OBSERVATION_PICKER, HISTORY_REFRESH]
+    const focus = body?.contains(active) && [MARKET_OBSERVATION_PICKER, HISTORY_REFRESH, HISTORY_RANGE_ALL, HISTORY_RANGE_RECENT]
       .find((selector) => active.matches(selector));
     return { scrollTop: body?.scrollTop ?? 0, focus };
   }
@@ -90,8 +93,22 @@ export function MarketRoute({
       observation: {
         selection: observationSelection,
         onSelect: (key) => { observationSelection = key; },
+        range: historyRange,
+        onRange: (range) => {
+          if (range === historyRange) return;
+          historyRange = range;
+          renderHistoryPanel();
+        },
       },
     };
+  }
+
+  function renderHistoryPanel() {
+    const panel = drawer?.body.querySelector("[data-market-history-panel]");
+    if (!panel) return;
+    const position = drawerPosition();
+    panel.replaceWith(MarketHistoryPanel(detailOptions()));
+    restoreDrawerPosition(position);
   }
 
   function renderDrawerContent() {
@@ -128,6 +145,7 @@ export function MarketRoute({
     currentInstrument = instrument;
     currentRowKey = rowKey;
     observationSelection = "";
+    historyRange = "all";
     activeSelectedRowKey = rowKey;
     currentDetailState = { status: ADMIN_DATA_STATES.INITIAL_LOADING, data: null, error: null };
     const activeDrawer = ensureDrawer();
@@ -223,15 +241,11 @@ export function MarketRoute({
     updateHistory(nextDetailState, rowKey) {
       if (destroyed || rowKey !== currentRowKey || !drawer?.isOpen()) return;
       currentDetailState = nextDetailState;
-      const panel = drawer.body.querySelector("[data-market-history-panel]");
-      if (!panel) return;
-      const position = drawerPosition();
-      panel.replaceWith(MarketHistoryPanel(detailOptions()));
-      restoreDrawerPosition(position);
+      renderHistoryPanel();
     },
     getOpenDetail() {
       if (!drawer?.isOpen()) return null;
-      return { rowKey: currentRowKey, selection: observationSelection, position: drawerPosition() };
+      return { rowKey: currentRowKey, selection: observationSelection, range: historyRange, position: drawerPosition() };
     },
     restoreOpenDetail(snapshot) {
       if (destroyed || drawer?.isOpen() || !snapshot || activeSelectedRowKey !== snapshot.rowKey) return;
@@ -242,6 +256,7 @@ export function MarketRoute({
         ? currentDetailState.data.profile : instrument;
       currentRowKey = snapshot.rowKey;
       observationSelection = snapshot.selection;
+      historyRange = snapshot.range ?? "all";
       const activeDrawer = ensureDrawer();
       renderDrawerContent();
       activeDrawer.panel.dataset.open = "true";
