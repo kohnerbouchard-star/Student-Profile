@@ -10,6 +10,10 @@ const runnerHandler = await readFile(
   new URL("../backend/src/domains/stocks/api/stockMarketRunnerHttpHandler.ts", import.meta.url),
   "utf8",
 );
+const storylineRunner = await readFile(
+  new URL("../backend/src/domains/storylines/server/stockTickStorylineRunner.ts", import.meta.url),
+  "utf8",
+);
 const runtimeCursorRepositories = await readFile(
   new URL("../backend/src/domains/stocks/infrastructure/runtimeCursorStockMarketRepositories.ts", import.meta.url),
   "utf8",
@@ -57,7 +61,7 @@ test("scheduled ticks preserve market-calendar, realtime, storyline, and wall-cl
   assert.match(runnerHandler, /createDefaultPublicRealtimePublisher/u);
   assert.match(runnerHandler, /createDefaultStorylineRunnerAfterTick/u);
   assert.match(runnerHandler, /runStorylineEventsAfterStockTickBestEffort/u);
-  assert.match(runnerHandler, /runDueStorylineEvents/u);
+  assert.match(storylineRunner, /runDueStorylineEvents\(\{/u);
   assert.match(runnerHandler, /const tickOccurredAt =/u);
   assert.match(runnerHandler, /occurredAt: tickOccurredAt\.toISOString\(\)/u);
   assert.match(runnerHandler, /generatedAt: args\.occurredAt/u);
