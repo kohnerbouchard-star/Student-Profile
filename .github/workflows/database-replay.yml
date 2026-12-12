@@ -58,6 +58,7 @@ on:
       - "scripts/validate-supabase-migrations.mjs"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
+      - "scripts/campaign-effect-recovery-database.test.sql"
       - "scripts/operations/live-migration-reconciliation/**"
       - "scripts/staging/golden-five-contract.test.mjs"
       - "scripts/staging/golden-five-verify.mjs"
@@ -82,6 +83,7 @@ on:
       - "scripts/validate-supabase-migrations.mjs"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
+      - "scripts/campaign-effect-recovery-database.test.sql"
       - "scripts/operations/live-migration-reconciliation/**"
       - "scripts/staging/golden-five-contract.test.mjs"
       - "scripts/staging/golden-five-verify.mjs"
@@ -223,6 +225,11 @@ jobs:
           path: ${{ runner.temp }}/phase15-clean-replay/
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Verify scoped Campaign recovery and original receipts
+        run: |
+          docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+            < scripts/campaign-effect-recovery-database.test.sql
 
       - name: Verify Crafting claim progression
         run: |

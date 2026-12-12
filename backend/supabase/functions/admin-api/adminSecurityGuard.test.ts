@@ -251,6 +251,36 @@ Deno.test("exact Campaign publication uses the selected class World read budget"
   }
 });
 
+Deno.test("Campaign recovery receipt uses read authorization while resending requires MFA", async () => {
+  const path = `/games/${GAME_ID}/world/campaign/effects/cec_${"b".repeat(32)}/recover`;
+  const actions: string[] = [];
+  const consumeRateLimit = (_service: unknown, input: {
+    gameId: string;
+    staffUserId: string;
+    action: string;
+    profile: string;
+  }) => {
+    assertEquals(input.gameId, GAME_ID);
+    assertEquals(input.staffUserId, STAFF_ID);
+    actions.push(`${input.profile}:${input.action}`);
+    return Promise.resolve(allowedDecision());
+  };
+  const run = (method: string, options: Parameters<typeof contextWith>[0]) => guardAdminRequest(
+    new Request(`https://example.test/admin-api${path}${method === "GET" ? "?requestId=retry-marker" : ""}`, { method }),
+    contextWith(options), path, { consumeRateLimit },
+  );
+  const noGrant = await run("GET", { aal: "aal2", permissions: ["game.read"] });
+  if (noGrant.ok === true) throw new Error("A World receipt was allowed without its grant.");
+  assertEquals(noGrant.code, "staff_permission_denied");
+  const denied = await run("POST", { aal: "aal1", permissions: ["world.manage"] });
+  if (denied.ok === true) throw new Error("The World retry was allowed without MFA.");
+  assertEquals(denied.code, "staff_mfa_required");
+  assertEquals(actions, []);
+  assertEquals((await run("GET", { aal: "aal1", permissions: ["world.manage"] })).ok, true);
+  assertEquals((await run("POST", { aal: "aal2", permissions: ["world.manage"] })).ok, true);
+  assertEquals(actions, ["read:staff.admin.read.world", "sensitive:staff.admin.write.world"]);
+});
+
 Deno.test("maps reviewed Admin resources to explicit grants", () => {
   assertEquals(requiredAdminPermission("GET", "/games"), "game.read");
   assertEquals(requiredAdminPermission("POST", "/games"), "game.create");
