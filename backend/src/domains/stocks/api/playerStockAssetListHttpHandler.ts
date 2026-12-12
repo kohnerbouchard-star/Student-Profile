@@ -12,17 +12,20 @@ import {
   type SupabaseEnv,
 } from "../../../platform/supabase/edgeStaffSession.ts";
 import { resolveActivePlayerSession } from "../../players/index.ts";
-import { resolvePlayerRequestScope } from "../../players/index.ts";
 import {
+  type PlayerRequestApplicationContext,
+  resolvePlayerRequestScope,
+} from "../../players/index.ts";
+import {
+  PlayerStockAssetDetailError,
   type PlayerStockAssetDetailRepository,
   type PlayerStockAssetDetailResponseBody,
-  PlayerStockAssetDetailError,
 } from "../contracts/playerStockAssetDetailContracts.ts";
 import {
+  PlayerStockAssetListError,
   type PlayerStockAssetListRepository,
   type PlayerStockAssetListResponseBody,
   type PlayerStockAssetRoute,
-  PlayerStockAssetListError,
 } from "../contracts/playerStockAssetListContracts.ts";
 import type {
   PlayerStockWatchlistRoute,
@@ -33,6 +36,7 @@ import {
 import {
   SupabasePlayerStockAssetListRepository,
 } from "../infrastructure/supabasePlayerStockAssetListRepository.ts";
+import { readStockObservationCheckpoint } from "../infrastructure/supabaseStockObservationCheckpoint.ts";
 import { PlayerStockAssetDetailService } from "../services/playerStockAssetDetailService.ts";
 import { PlayerStockAssetListService } from "../services/playerStockAssetListService.ts";
 import { parsePlayerStockAssetDetailRequest } from "./playerStockAssetDetailRequestParser.ts";
@@ -62,6 +66,7 @@ export async function handlePlayerStockMarketPublicRequest(
   request: Request,
   route: PlayerStockAssetRoute | PlayerStockWatchlistRoute,
   dependencies: PlayerStockAssetListHttpHandlerDependencies,
+  applicationContext?: PlayerRequestApplicationContext,
 ): Promise<Response> {
   if (isWatchlistRoute(request, route)) {
     return handlePlayerStockWatchlistRequest(
@@ -88,7 +93,8 @@ export async function handlePlayerStockMarketPublicRequest(
   if (request.headers.has("x-stock-market-runner-secret")) {
     return jsonError(400, {
       code: "stock_runner_secret_not_allowed",
-      message: "Player market reads must not send a stock market runner secret.",
+      message:
+        "Player market reads must not send a stock market runner secret.",
       retryable: false,
     });
   }
@@ -105,15 +111,36 @@ export async function handlePlayerStockMarketPublicRequest(
 
     const client = dependencies.createServiceClient(envResult.value);
     const now = dependencies.now?.() ?? new Date();
-    const scope = await resolvePlayerRequestScope(request, {
-      hashSessionToken: dependencies.hashSessionToken ?? sha256Hex,
-      resolvePlayerSession: (tokenHash) =>
-        (dependencies.resolvePlayerSession ?? resolveActivePlayerSession)(
-          client,
-          tokenHash,
-        ),
-      now: () => now,
-    });
+    const scope = applicationContext ??
+      await resolvePlayerRequestScope(request, {
+        hashSessionToken: dependencies.hashSessionToken ?? sha256Hex,
+        resolvePlayerSession: (tokenHash) =>
+          (dependencies.resolvePlayerSession ?? resolveActivePlayerSession)(
+            client,
+            tokenHash,
+          ),
+        now: () => now,
+      });
+    if (route.kind === "checkpoint") {
+      if (new URL(request.url).search) {
+        return jsonError(400, {
+          code: "invalid_stock_observation_checkpoint_request",
+          message: "The Market checkpoint does not accept filters.",
+          retryable: false,
+        });
+      }
+      const checkpoint = await readStockObservationCheckpoint(
+        client,
+        scope.gameId,
+      );
+      return checkpoint
+        ? playerMarketJsonResponse({ ok: true, checkpoint })
+        : jsonError(503, {
+          code: "stock_observation_checkpoint_unavailable",
+          message: "The Market checkpoint is temporarily unavailable.",
+          retryable: true,
+        });
+    }
     const readScope = {
       gameId: scope.gameId,
       playerUuid: scope.playerUuid,

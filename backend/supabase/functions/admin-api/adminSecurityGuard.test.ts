@@ -36,6 +36,30 @@ Deno.test("allows an AAL1 Admin read only with its server grant", async () => {
   }
 });
 
+Deno.test("the Staff Market checkpoint uses the existing scoped Market read permission and rate limit", async () => {
+  const path = `/games/${GAME_ID}/market/checkpoint`;
+  const request = new Request(`https://example.test/admin-api${path}`);
+  const denied = await guardAdminRequest(
+    request, contextWith({ aal: "aal2", permissions: ["game.read"] }), path,
+    { consumeRateLimit: allowRateLimit },
+  );
+  assertEquals(denied.ok, false);
+  if (denied.ok === false) assertEquals(denied.code, "staff_permission_denied");
+
+  let action = "";
+  const allowed = await guardAdminRequest(
+    request, contextWith({ aal: "aal1", permissions: ["market.manage"] }), path,
+    {
+      consumeRateLimit: async (_service, input) => {
+        action = input.action;
+        return allowedDecision();
+      },
+    },
+  );
+  assertEquals(allowed.ok, true);
+  assertEquals(action, "staff.admin.read.market");
+});
+
 Deno.test("requires AAL2 after the settings grant is verified", async () => {
   const result = await guardAdminRequest(
     new Request(`https://example.test/admin-api/games/${GAME_ID}/settings`, {

@@ -16,6 +16,38 @@ const gameId = "00000000-0000-4000-8000-000000000001";
 const assetId = "00000000-0000-4000-8000-000000000002";
 const price = "9876543210.1234";
 
+Deno.test("the Staff Market checkpoint reads only its admitted active class and does not expose its UUID", async () => {
+  const calls: unknown[] = [];
+  const market = {
+    from() {
+      throw new Error("Checkpoint must use the one revision owner");
+    },
+    rpc(name: string, args?: unknown) {
+      calls.push({ name, args });
+      return Promise.resolve({ data: "9007199254740993", error: null });
+    },
+  };
+  const suffix = "/market/checkpoint";
+  const request = new Request(`https://fixture.invalid/games/${gameId}${suffix}`);
+  const scoped = await handleMarketAssetReadOperation(market, { request, gameId, suffix, operationalStatus: "active" });
+  assert.equal(scoped.handled, true);
+  assert.equal(scoped.status, 200);
+  const { checkpoint } = (scoped.body as { data: { checkpoint: Record<string, unknown> } }).data;
+  assert.equal(checkpoint.version, 1);
+  assert.match(String(checkpoint.classRef), /^smc_[0-9a-f]{64}$/u);
+  assert.equal(checkpoint.revision, "9007199254740993");
+  assert.ok(!JSON.stringify(scoped.body).includes(gameId));
+  assert.deepEqual(calls, [{ name: "read_stock_observation_revision_v1", args: { p_game_session_id: gameId } }]);
+
+  const inactive = await handleMarketAssetReadOperation(market, { request, gameId, suffix, operationalStatus: "disabled" });
+  assert.equal(inactive.status, 409);
+  const filtered = await handleMarketAssetReadOperation(market, {
+    request: new Request(request.url + "?ticker=ARC"), gameId, suffix, operationalStatus: "active",
+  });
+  assert.equal(filtered.status, 400);
+  assert.equal(calls.length, 1);
+});
+
 Deno.test("Scoped Market owners preserve adjacent full-range decimals through the pinned SDK", async () => {
   const higher = "99999999999999.9999";
   const lower = "99999999999999.9998";

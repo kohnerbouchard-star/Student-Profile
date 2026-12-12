@@ -88,17 +88,19 @@ export async function dispatchSharedPlayerEconomyRoutes(
   if (playerStockAssetListRoute) {
     const endpointKey = playerStockAssetListRoute.kind === "assets"
       ? "market"
-      : playerStockAssetListRoute.kind === "asset"
+      : playerStockAssetListRoute.kind === "asset" ||
+          playerStockAssetListRoute.kind === "checkpoint"
       ? "marketAsset"
       : "marketWatchlist";
     return dispatchRateLimitedReviewedPlayerRequest(
       request,
       endpointKey,
-      () =>
+      (context) =>
         handlePlayerStockAssetListRequest(
           request,
           playerStockAssetListRoute,
           { createServiceClient },
+          playerStockAssetListRoute.kind === "checkpoint" ? context : undefined,
         ),
       { createServiceClient },
     );

@@ -27,11 +27,15 @@ export function readPlayerStockMarketPublicRoutePath(
     !routeSegments ||
     routeSegments[0] !== "players" ||
     routeSegments[1] !== "me" ||
-    routeSegments[2] !== "stocks" ||
-    routeSegments[3] !== "assets"
+    routeSegments[2] !== "stocks"
   ) {
     return null;
   }
+
+  if (routeSegments[3] === "checkpoint" && routeSegments.length === 4) {
+    return { kind: "checkpoint" };
+  }
+  if (routeSegments[3] !== "assets") return null;
 
   if (routeSegments.length === 4) {
     return { kind: "assets" };

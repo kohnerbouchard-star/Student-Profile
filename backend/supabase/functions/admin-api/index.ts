@@ -196,7 +196,7 @@ Deno.serve(async (request: Request) => {
 
     const marketAssetOperation = await handleMarketAssetReadOperation(
       securedContext.service,
-      { request, gameId, suffix },
+      { request, gameId, suffix, operationalStatus: game.status },
     );
     if (marketAssetOperation.handled) {
       return json(

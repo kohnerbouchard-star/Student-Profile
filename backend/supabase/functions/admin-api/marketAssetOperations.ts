@@ -1,4 +1,5 @@
 import { nullableNumber, number } from "./common.ts";
+import { readStockObservationCheckpoint } from "../../../src/domains/stocks/infrastructure/supabaseStockObservationCheckpoint.ts";
 import {
   readStockMarketAssetDecimals,
   readStockMarketHistoryDecimals,
@@ -48,9 +49,35 @@ export async function handleMarketAssetReadOperation(
     readonly request: Request;
     readonly gameId: string;
     readonly suffix: string;
+    readonly operationalStatus?: string;
   },
 ): Promise<MarketAssetOperationResult> {
   if (input.request.method !== "GET") return { handled: false };
+
+  if (input.suffix === "/market/checkpoint") {
+    if (new URL(input.request.url).search) {
+      return { handled: true, status: 400, body: {
+        code: "invalid_stock_observation_checkpoint_request",
+        message: "The Market checkpoint does not accept filters.",
+        retryable: false,
+      } };
+    }
+    if (input.operationalStatus !== "active") {
+      return { handled: true, status: 409, body: {
+        code: "stock_observation_checkpoint_inactive_class",
+        message: "The class must be active to check Market updates.",
+        retryable: false,
+      } };
+    }
+    const checkpoint = await readStockObservationCheckpoint(service, input.gameId);
+    return checkpoint
+      ? { handled: true, status: 200, body: { data: { checkpoint } } }
+      : { handled: true, status: 503, body: {
+        code: "stock_observation_checkpoint_unavailable",
+        message: "The Market checkpoint is temporarily unavailable.",
+        retryable: true,
+      } };
+  }
 
   if (input.suffix === "/market/assets") {
     const result = await service.from("game_session_stock_assets")

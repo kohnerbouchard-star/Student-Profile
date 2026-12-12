@@ -8,11 +8,13 @@ declare const Deno: {
 };
 
 Deno.test("player stock asset routes accept collection and public ticker detail paths", () => {
-  for (const pathname of [
-    "/players/me/stocks/assets",
-    "/classroom-api/players/me/stocks/assets",
-    "/functions/v1/classroom-api/players/me/stocks/assets",
-  ]) {
+  for (
+    const pathname of [
+      "/players/me/stocks/assets",
+      "/classroom-api/players/me/stocks/assets",
+      "/functions/v1/classroom-api/players/me/stocks/assets",
+    ]
+  ) {
     assertEquals(readPlayerStockAssetRoutePath(pathname), {
       kind: "assets",
     });
@@ -63,6 +65,28 @@ Deno.test("player stock asset routes reject internal UUIDs and malformed detail 
       "/spoof/classroom-api/players/me/stocks/assets",
     ),
     null,
+  );
+});
+
+Deno.test("the Player Market checkpoint has an exact class-free path", () => {
+  for (const prefix of ["", "/classroom-api", "/functions/v1/player-api"]) {
+    assertEquals(
+      readPlayerStockAssetRoutePath(`${prefix}/players/me/stocks/checkpoint`),
+      {
+        kind: "checkpoint",
+      },
+    );
+  }
+  assertEquals(
+    readPlayerStockAssetRoutePath("/players/me/stocks/checkpoint/AURA"),
+    null,
+  );
+  assertEquals(
+    readPlayerStockAssetRoutePath("/players/me/stocks/assets/CHECKPOINT"),
+    {
+      kind: "asset",
+      assetId: "CHECKPOINT",
+    },
   );
 });
 

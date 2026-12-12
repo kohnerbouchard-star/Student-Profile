@@ -3,6 +3,7 @@ import type { StockMarketAssetDecimalFields } from "./stockMarketReadContracts.t
 export type PlayerStockAssetRoute =
   | { readonly kind: "assets" }
   | { readonly kind: "asset"; readonly assetId: string }
+  | { readonly kind: "checkpoint" }
   | { readonly kind: "malformed" };
 
 export type PlayerStockAssetListRoute = PlayerStockAssetRoute;

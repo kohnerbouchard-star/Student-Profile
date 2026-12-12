@@ -1,6 +1,10 @@
 import {
   handlePlayerStockAssetListRequest,
 } from "./playerStockAssetListHttpHandler.ts";
+import {
+  createPlayerRequestApplicationContext,
+  resolvePlayerRequestScope,
+} from "../../players/index.ts";
 import type {
   PlayerStockAssetListRepository,
   PlayerStockAssetRecord,
@@ -93,6 +97,136 @@ Deno.test("player stock asset reads reject runner secrets, malformed paths, and 
     dependencies(),
   );
   await assertError(post, 405, "method_not_allowed");
+});
+
+Deno.test("Player checkpoint reads the authorized class and returns an exact opaque observation revision", async () => {
+  const calls: unknown[] = [];
+  const base = dependencies();
+  base.createServiceClient = () => ({
+    rpc(name: string, params: unknown) {
+      calls.push({ name, params });
+      return Promise.resolve({ data: "9007199254740993", error: null });
+    },
+  });
+  const path = "/players/me/stocks/checkpoint";
+  const route = { kind: "checkpoint" } as const;
+  const response = await handlePlayerStockAssetListRequest(
+    request(path),
+    route,
+    base,
+  );
+  const body = await response.json();
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get("cache-control"), "private, no-store");
+  assertEquals(body.ok, true);
+  assertEquals(Object.keys(body.checkpoint).sort(), [
+    "classRef",
+    "revision",
+    "version",
+  ]);
+  assertEquals(body.checkpoint.version, 1);
+  assertEquals(body.checkpoint.revision, "9007199254740993");
+  assertEquals(/^smc_[0-9a-f]{64}$/u.test(body.checkpoint.classRef), true);
+  assertEquals(JSON.stringify(body).includes(GAME_ID), false);
+  assertEquals(calls, [{
+    name: "read_stock_observation_revision_v1",
+    params: { p_game_session_id: GAME_ID },
+  }]);
+
+  await assertError(
+    await handlePlayerStockAssetListRequest(
+      request(path, { playerToken: null }),
+      route,
+      base,
+    ),
+    401,
+    "missing_player_session",
+  );
+  const wrongClass = request(path);
+  wrongClass.headers.set(
+    "x-econovaria-game-id",
+    "00000000-0000-4000-8000-000000000002",
+  );
+  await assertError(
+    await handlePlayerStockAssetListRequest(wrongClass, route, base),
+    401,
+    "invalid_player_session_scope",
+  );
+  await assertError(
+    await handlePlayerStockAssetListRequest(
+      request(`${path}?ticker=AURA`),
+      route,
+      base,
+    ),
+    400,
+    "invalid_stock_observation_checkpoint_request",
+  );
+  const resolve = base.resolvePlayerSession;
+  base.resolvePlayerSession = async () => {
+    const result = await resolve();
+    return { ...result, session: { ...result.session, status: "expired" } };
+  };
+  await assertError(
+    await handlePlayerStockAssetListRequest(request(path), route, base),
+    401,
+    "player_session_expired",
+  );
+  assertEquals(calls.length, 1);
+});
+
+Deno.test("the checkpoint reuses the scope already admitted by the Player request guard", async () => {
+  const base = dependencies();
+  const checkpointRequest = request("/players/me/stocks/checkpoint");
+  const scope = await resolvePlayerRequestScope(checkpointRequest, {
+    hashSessionToken: base.hashSessionToken,
+    resolvePlayerSession: base.resolvePlayerSession,
+    now: () => NOW,
+  });
+  base.resolvePlayerSession = () => {
+    throw new Error(
+      "the authenticated checkpoint must not resolve another session",
+    );
+  };
+  base.createServiceClient = () => ({
+    rpc: (_name: string, params: unknown) => {
+      assertEquals(params, { p_game_session_id: GAME_ID });
+      return Promise.resolve({ data: "17", error: null });
+    },
+  });
+
+  const response = await handlePlayerStockAssetListRequest(
+    checkpointRequest,
+    { kind: "checkpoint" },
+    base,
+    createPlayerRequestApplicationContext({
+      scope,
+      requestId: "checkpoint-test",
+    }),
+  );
+  assertEquals(response.status, 200);
+  assertEquals((await response.json()).checkpoint.revision, "17");
+});
+
+Deno.test("a missing or malformed Player checkpoint remains unavailable", async () => {
+  for (
+    const data of [null, 0, "01", "-1", "9223372036854775808", {
+      revision: "12",
+    }]
+  ) {
+    const base = dependencies();
+    base.createServiceClient = () => ({
+      rpc: () => Promise.resolve({ data, error: null }),
+    });
+    await assertError(
+      await handlePlayerStockAssetListRequest(
+        request("/players/me/stocks/checkpoint"),
+        { kind: "checkpoint" },
+        base,
+      ),
+      503,
+      "stock_observation_checkpoint_unavailable",
+    );
+  }
 });
 
 class FakeRepository implements PlayerStockAssetListRepository {
