@@ -89,9 +89,18 @@ test("World offers only readable countries and supports the map when travel is u
   await expect(country(map, "Northreach")).toHaveCount(0);
   await expect(form(page)).toHaveCount(0);
   const regionCenter = opener.locator(".player-terminal-country-marker");
-  await regionCenter.scrollIntoViewIfNeeded();
-  const { x, y, width, height } = await regionCenter.boundingBox();
-  const center = { x: x + width / 2, y: y + height / 2 };
+  let center;
+  await expect.poll(async () => {
+    await regionCenter.scrollIntoViewIfNeeded();
+    center = await regionCenter.evaluate((node) => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const x = left + width / 2;
+      const y = top + height / 2;
+      return document.elementFromPoint(x, y)?.closest("[data-player-country]")?.dataset.playerCountry === "eldoran"
+        ? { x, y } : null;
+    });
+    return center;
+  }).not.toBeNull();
   if (testInfo.project.name.includes("mobile")) await page.touchscreen.tap(center.x, center.y);
   else await page.mouse.click(center.x, center.y);
   const inspector = page.getByRole("dialog", { name: "Eldoran" });
