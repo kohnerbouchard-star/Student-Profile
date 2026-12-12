@@ -1,3 +1,11 @@
+export function requireRouteText(value, fieldName, endpointKey) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text) return text;
+  throw new ApiRequestError(`${fieldName} is required for ${endpointKey}.`, {
+    body: { code: "player_route_context_missing", fieldName, endpointKey },
+  });
+}
+
 export class ApiConnectionPendingError extends Error {
   constructor({ endpointKey, method, path, payload }) {
     super(`Backend connection pending for ${method} ${path}`);

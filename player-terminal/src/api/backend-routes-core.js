@@ -1,31 +1,10 @@
 import { resolveBusinessBankingBackendRequest } from "./business-banking-backend-routes.js";
-import { ApiRequestError } from "./errors.js";
+import { ApiRequestError, requireRouteText as requiredText } from "./errors.js";
 import { publicNewsQuery } from "./public-news-contract.js";
 import { BUSINESS_TREASURY_ROUTE_BUILDERS } from "./business-treasury-backend-routes.js";
 import { INVENTORY_ACQUISITION_ROUTE_BUILDERS } from "./inventory-backend-routes.js";
 import { WORLD_TRAVEL_ROUTE_BUILDERS } from "./world-backend-routes.js";
-function requiredText(value, fieldName, endpointKey) {
-  const text = typeof value === "string" ? value.trim() : "";
-  if (text) return text;
-  throw new ApiRequestError(`${fieldName} is required for ${endpointKey}.`, {
-    body: { code: "player_route_context_missing", fieldName, endpointKey },
-  });
-}
-function publicStoryDeliveryId(value, endpointKey) {
-  const deliveryId = requiredText(value, "deliveryId", endpointKey).toLowerCase();
-  if (/^ndl_[0-9a-f]{32}$/.test(deliveryId)) return deliveryId;
-  throw new ApiRequestError(`deliveryId is invalid for ${endpointKey}.`, {
-    body: { code: "player_story_delivery_id_invalid", endpointKey },
-  });
-}
-
-function storyDeliveryAction(value) {
-  const action = requiredText(value, "action", "storyDeliveryState").toLowerCase();
-  if (["seen", "dismissed", "acknowledged"].includes(action)) return action;
-  throw new ApiRequestError("action is invalid for storyDeliveryState.", {
-    body: { code: "player_story_delivery_action_invalid", endpointKey: "storyDeliveryState" },
-  });
-}
+import { STORY_DELIVERY_ROUTE_BUILDERS } from "./story-delivery-backend-routes.js";
 
 function resolvedPathValue(path, pattern) {
   const match = String(path || "").match(pattern);
@@ -428,7 +407,7 @@ const ROUTE_BUILDERS = Object.freeze({
     path: "/players/me/notifications/read",
     payload: { deliveryIds: notificationDeliveryIds(payload, "notificationsRead") },
   }),
-  storyDeliveries: () => ({ method: "GET", path: "/players/me/story-deliveries" }),
+  storyDeliveries: STORY_DELIVERY_ROUTE_BUILDERS.storyDeliveries,
   storyChronicle: ({ payload = {} }) => ({
     method: "GET",
     path: queryPath("/players/me/story-chronicle", {
@@ -439,14 +418,8 @@ const ROUTE_BUILDERS = Object.freeze({
       ...(payload.section === "linked" ? {} : { limit: payload.limit, cursor: payload.cursor }),
     }),
   }),
-  storyDeliveryStatus: ({ params = {} }) => ({
-    method: "GET", path: `/players/me/story-deliveries/${publicStoryDeliveryId(params.deliveryId, "storyDeliveryStatus")}/state`,
-  }),
-  storyDeliveryState: ({ params = {}, payload = {} }) => ({
-    method: "POST",
-    path: `/players/me/story-deliveries/${encodeURIComponent(publicStoryDeliveryId(params.deliveryId || payload.deliveryId, "storyDeliveryState"))}/state`,
-    payload: { action: storyDeliveryAction(payload.action) },
-  }),
+  storyDeliveryStatus: STORY_DELIVERY_ROUTE_BUILDERS.storyDeliveryStatus,
+  storyDeliveryState: STORY_DELIVERY_ROUTE_BUILDERS.storyDeliveryState,
   logout: () => ({ method: "POST", path: "/players/me/session/logout" }),
 });
 
