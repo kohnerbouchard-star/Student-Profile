@@ -10,7 +10,7 @@ import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
-import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
+import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
 const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/;
@@ -24,11 +24,6 @@ const TRADE_REFUSAL_MESSAGES = new Map([
   ["stock_destination_account_invalid", "This account can’t receive the sale proceeds. Choose another eligible checking account."],
   ["stock_market_liquidity_insufficient", "The market can’t fill this order right now."],
 ]);
-
-function focusableElements(root) {
-  return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-    .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true");
-}
 
 function safeMessage(error, fallback) {
   if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
@@ -451,13 +446,15 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const backdrop = event.target.closest?.(".player-terminal-modal-backdrop");
     const dialog = backdrop?.querySelector?.("[data-player-market-order-dialog]");
     if (!dialog) return;
-    event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.target === backdrop || event.target.closest("[data-player-market-order-close]")) { closeModal(); return; }
+    const close = event.target === backdrop || event.target.closest("[data-player-market-order-close]");
     const route = event.target.closest("[data-route]")?.dataset.route;
-    if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); return; }
     const confirm = event.target.closest("[data-player-market-order-confirm]");
-    if (confirm) void confirmOrder(confirm);
+    if (!close && !route && !confirm) return;
+    event.preventDefault();
+    if (close) closeModal();
+    else if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); }
+    else void confirmOrder(confirm);
   }
 
   function handleKeyDown(event) {

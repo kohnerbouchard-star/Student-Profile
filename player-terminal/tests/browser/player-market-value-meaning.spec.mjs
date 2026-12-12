@@ -897,7 +897,11 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
   await expect.soft(detail("EXPECTED PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
-  await expect(detail("DESTINATION")).toHaveText(accountKey);
+  await expect(detail("DESTINATION")).toHaveText("NRC Checking");
+  const support = dialog.locator("details");
+  await expect(support.getByText(accountKey, { exact: true })).toBeHidden();
+  await activate(support.locator("summary"));
+  await expect(support.getByText(accountKey, { exact: true })).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(2);
   await activate(dialog.getByRole("button", { name: "Confirm sale" }));
@@ -906,6 +910,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await expect.soft(detail("AVERAGE COST")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("TRADE TOTAL")).toHaveText("NRC 0.49");
   await expect(detail("RESULTING HOLDING")).toHaveText("0 shares");
+  await expect(detail("DESTINATION")).toHaveText("NRC Checking");
   await assertContained();
 
   expect(requests.filter(({ path }) => path === detailPath || path === ordersPath)).toEqual([
