@@ -192,13 +192,43 @@ function renderQuote(quote, model, canExecute, recovery, locationName = location
   return `<form data-world-form="travelExecute">${review.valid ? "<small>AUTHORITATIVE QUOTE</small>" : ""}<h3>${recovery ? "Check departure" : "Review travel quote"}</h3>${details}<p role="status">${escapeHtml(guidance)}</p><input type="hidden" name="quoteId" value="${review.usable || recovery ? escapeHtml(quote.publicQuoteId) : ""}">${tripCheck}<button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${recovery ? "Recover departure result" : "Confirm travel"}</button><p class="player-world-form-status" data-world-form-status aria-live="polite"></p></form>`;
 }
 
+const routeStatuses = new Map([["open", "Open"], ["restricted", "Restricted"], ["closed", "Closed"]]);
+const routeReasons = new Map([
+  ["normal", "Normal conditions"], ["shortage", "Shortage"], ["meridian_disruption", "Meridian disruption"],
+  ["war", "War"], ["recovery", "Recovery"],
+]);
+
+function routeModifier(basisPoints) {
+  if (basisPoints === 0) return "×0 (outside current range)";
+  if (!Number.isSafeInteger(basisPoints) || basisPoints < 1000 || basisPoints > 50_000) return "Unavailable";
+  if (basisPoints === 10_000) return "×1 (no change)";
+  return `×${(basisPoints / 10_000).toFixed(4).replace(/\.?0+$/u, "")}`;
+}
+
+function renderRouteCard(route) {
+  const status = routeStatuses.get(route?.status) ?? "Status unavailable";
+  const tone = route?.status === "open" ? "good" : route?.status === "closed" ? "bad" : "warn";
+  const reason = routeReasons.get(route?.reason) ?? (route?.reason == null ? "No reason recorded" : "Unavailable");
+  const name = referenceLabel(route?.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable");
+  return `<article class="player-world-route-card">
+    <h3>${escapeHtml(name)}</h3>${statusPill(status, tone)}
+    <dl>
+      <div><dt>Restriction reason</dt><dd>${escapeHtml(reason)}</dd></div>
+      <div><dt>Fare modifier</dt><dd>${escapeHtml(routeModifier(route?.costMultiplierBasisPoints))}</dd></div>
+      <div><dt>Duration modifier</dt><dd>${escapeHtml(routeModifier(route?.durationMultiplierBasisPoints))}</dd></div>
+    </dl>
+  </article>`;
+}
+
 function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = DEFAULT_TRAVEL_DRAFT) {
   const travel = model.travel || {};
   const state = travel.state;
   const locations = Array.isArray(model.world?.locations) ? model.world.locations : [];
   const locationName = locationLabeler(locations);
   const currentLocation = locationName(state?.currentLocationId);
-  const routes = Array.isArray(model.world?.routes) ? model.world.routes : [];
+  const routes = Array.isArray(model.world?.routes) ? model.world.routes : null;
+  const routeCards = routes === null ? emptyState("Routes unavailable")
+    : routes.length ? routes.map(renderRouteCard).join("") : emptyState("No routes available");
   const receipt = recovery?.stored?.receipt;
   const resolvedJourney = receipt?.status === "completed" && receipt.publicJourneyId === travel.activeJourney?.publicJourneyId;
   const activeJourney = resolvedJourney ? null : travel.activeJourney;
@@ -228,7 +258,7 @@ function renderLocationAndRoutes(model, quote, capabilities, recovery, draft = D
       </form>
     <div class="player-world-quote" aria-live="polite">${renderQuote(quote, model, canExecute, recovery?.closed ? null : recovery, locationName)}</div></div>
     <details class="player-world-collection" data-world-disclosure="locations"${draft.locations ? " open" : ""}><summary>Locations <span>${escapeHtml(locations.length)}</span></summary><div>${locations.length ? locations.map((item) => `<article><strong>${escapeHtml(locationName(item.publicLocationId))}</strong>${statusPill(title(item.availability), item.availability === "normal" ? "good" : item.availability === "closed" ? "bad" : "warn")}</article>`).join("") : emptyState("No locations", "Canonical locations have not been initialized.")}</div></details>
-    <details class="player-world-collection" data-world-disclosure="routes"${draft.routes ? " open" : ""}><summary>Routes <span>${escapeHtml(routes.length)}</span></summary><div>${routes.length ? routes.map((item) => `<article><strong>${escapeHtml(referenceLabel(item.publicRouteId, /^rte_([a-z0-9_]+)$/u, "Route unavailable"))}</strong>${statusPill(`${title(item.status)} · ${title(item.reason)}`, item.status === "open" ? "good" : item.status === "closed" ? "bad" : "warn")}<p>Cost ×${escapeHtml((Number(item.costMultiplierBasisPoints || 10000) / 10000).toFixed(2))} · Time ×${escapeHtml((Number(item.durationMultiplierBasisPoints || 10000) / 10000).toFixed(2))}</p></article>`).join("") : emptyState("No routes", "Route adjacency has not been initialized.")}</div></details>
+    <details class="player-world-collection player-world-routes" data-world-disclosure="routes"${draft.routes ? " open" : ""}><summary>Routes <span>${routes?.length ?? "Unavailable"}</span></summary><div>${routeCards}</div></details>
   </section>`;
 }
 

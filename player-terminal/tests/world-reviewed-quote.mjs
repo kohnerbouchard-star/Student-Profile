@@ -103,6 +103,31 @@ test("World travel labels exact names, readable public suffixes and localized re
   assert.match(renderWorldPage({ ...runtime, travel: { state: { ...runtime.travel.state, arrivalAt: "unknown" } } }), /Arrival time unavailable/u);
 });
 
+test("World route terms preserve exact factors without inventing a neutral modifier or a reason", async () => {
+  const runtime = await model();
+  runtime.world.routes = [
+    { ...runtime.world.routes[0], reason: "normal", costMultiplierBasisPoints: 12345, durationMultiplierBasisPoints: 10000 },
+    { publicRouteId: "rte_legacy", status: "restricted", reason: null, costMultiplierBasisPoints: 0 },
+    { publicRouteId: "rte_malformed", status: "internal_status", reason: "internal_reason", costMultiplierBasisPoints: "10000", durationMultiplierBasisPoints: -1 },
+    { publicRouteId: "rte_range", status: "closed", reason: "war", costMultiplierBasisPoints: 1000, durationMultiplierBasisPoints: 50_000 },
+  ];
+  const html = renderWorldPage(runtime, { quote: quote(), capabilities: { actions: { travelExecute: true } } });
+  const [exact, legacy, malformed, limits] = [...html.matchAll(/<article class="player-world-route-card">([\s\S]*?)<\/article>/gu)].map((match) => match[1]);
+  assert.match(exact, /<dt>Restriction reason<\/dt><dd>Normal conditions<\/dd>/u);
+  assert.match(exact, /<dt>Fare modifier<\/dt><dd>×1\.2345<\/dd>/u);
+  assert.match(exact, /<dt>Duration modifier<\/dt><dd>×1 \(no change\)<\/dd>/u);
+  assert.match(legacy, /<dt>Restriction reason<\/dt><dd>No reason recorded<\/dd>/u);
+  assert.match(legacy, /<dt>Fare modifier<\/dt><dd>×0 \(outside current range\)<\/dd>/u);
+  assert.match(legacy, /<dt>Duration modifier<\/dt><dd>Unavailable<\/dd>/u);
+  assert.match(malformed, /Status unavailable/u);
+  assert.equal((malformed.match(/<dd>Unavailable<\/dd>/gu) || []).length, 3);
+  assert.doesNotMatch(malformed, /internal_|×/u);
+  assert.match(limits, /<dt>Fare modifier<\/dt><dd>×0\.1<\/dd>/u);
+  assert.match(limits, /<dt>Duration modifier<\/dt><dd>×5<\/dd>/u);
+  assert.equal(reviewTravelQuote(quote(), runtime).usable, true);
+  assert.doesNotMatch(html, /disabled>Confirm travel/u);
+});
+
 test("expiry and changed loaded routes require a new quote without execute",async t=>{
  const f=await fixture(t);const q=quote();q.expiresAt=new Date(Date.now()-1).toISOString();f.holds.push(Promise.resolve({quote:q}));f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);
  f.submit("travelExecute",{quoteId:q.publicQuoteId});await tick();assert.match(f.flow.getState().message,/expired/);assert.equal(f.calls.length,1);

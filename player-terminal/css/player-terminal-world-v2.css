@@ -73,6 +73,43 @@
   color: var(--player-color-text-muted);
 }
 
+.player-world-routes > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.player-world-route-card {
+  align-content: start;
+}
+
+.player-world-route-card h3 {
+  margin: 0;
+  font-size: var(--player-text-body);
+  overflow-wrap: anywhere;
+}
+
+.player-world-route-card .player-world-status {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.player-world-route-card dl {
+  display: grid;
+  gap: .5rem;
+  margin: .5rem 0 0;
+}
+
+.player-world-route-card dt {
+  color: var(--player-color-text-muted);
+  font-size: var(--player-text-label);
+}
+
+.player-world-route-card dd {
+  margin: .125rem 0 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 820px) {
   .player-world-travel-grid {
     grid-template-columns: minmax(0, 1fr);
