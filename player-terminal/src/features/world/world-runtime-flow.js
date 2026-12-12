@@ -6,22 +6,12 @@ import { selectedAnswers, selectedModes, setFormStatus, setProcessing } from "./
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { normalizeApiError } from "../../api/errors.js";
-import { countryDirectoryWorldModel, liveWorldModel, resetWorldRouteViewState, setWorldRouteViewState } from "./world-route-view-state.js";
+import { isResourceReady } from "../../api/resource-status.js";
+import { confirmedWorldResource, countryDirectoryWorldModel, liveWorldModel, resetWorldRouteViewState, setWorldRouteViewState, WORLD_REFRESH_ADVISORY_MS } from "./world-route-view-state.js";
 import { installWorldTravelView } from "./world-travel-view.js";
-
-const STALE_AFTER_MS = 60_000;
 
 function isWorldRoute(state) {
   return state?.status === "ready" && state?.route === "world";
-}
-
-function hasReadyWorldResource(state) {
-  const { worldRuntime: source, resourceStatus } = state?.data || {};
-  return resourceStatus?.worldRuntime?.state === "ready" && Boolean(source && typeof source === "object" && !Array.isArray(source));
-}
-
-function hasReadyCountriesResource(state) {
-  return state?.data?.resourceStatus?.countries?.state === "ready" && Array.isArray(state?.data?.countries);
 }
 
 function stateMessage(error) {
@@ -41,6 +31,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   const api = new PlayerApi(config);
   let model = null;
   let terminalWorldSource = null;
+  let terminalWorldCheckedAt = 0;
   let quote = null;
   let departureIntent = null;
   const departureReceipts = createTravelReceiptRecovery(api);
@@ -58,7 +49,8 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   let requestVersion = 0;
   let activeWorldRead = null;
   let ownership = 0;
-  const travelView = installWorldTravelView({ mount, isCurrent: () => isCurrent(ownership), publish: (travelDraft) => setWorldRouteViewState({ travelDraft }) });
+  const travelView = installWorldTravelView({ mount, subscribeShellRender: terminal.subscribeShellRender,
+    isCurrent: () => isCurrent(ownership), publish: (travelDraft) => setWorldRouteViewState({ travelDraft }) });
   api.setSession(config);
   let ownsRoute = isWorldRoute(terminal.getState());
   function reconcileOwnership() {
@@ -74,6 +66,8 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     if (scopeChanged) {
       residencyScope = scope;
       travelView.reset();
+      terminalWorldSource = null;
+      terminalWorldCheckedAt = 0;
       retiredResidencySource = lastResidencySource;
       residency.reset();
       residencyMessage = "";
@@ -85,7 +79,6 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       requestVersion += 1;
       quote = null;
       model = null;
-      terminalWorldSource = null;
       state = "idle";
       message = "";
       updatedAt = 0;
@@ -109,11 +102,17 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       if (residencyResourceState && residencyResourceState !== "ready") residency.markUnavailable();
       else if (source !== retiredResidencySource) residency.observe(source?.residency);
     }
-    if (!hasReadyWorldResource(terminalState) || !source || source === terminalWorldSource) return false;
-    terminalWorldSource = source;
+    if (!confirmedWorldResource(terminalState?.data)) return false;
+    const sameSnapshot = source === terminalWorldSource;
+    if (!sameSnapshot) {
+      terminalWorldSource = source;
+      terminalWorldCheckedAt = Date.now();
+    }
+    // A separate route snapshot cannot settle an explicit refresh of retained conditions.
+    if (model?.runtimeAvailable && (sameSnapshot || state !== "ready")) return false;
     model = liveWorldModel(source);
-    state = "ready";
-    updatedAt = Date.now();
+    if (state !== "loading") state = "ready";
+    updatedAt = terminalWorldCheckedAt;
     return true;
   }
 
@@ -133,11 +132,11 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       residencyIdentity: residencyIdentity(terminalState?.data?.session),
       departureRecovery: departureReceipts.closed() ? { closed: true } : departureIntent || storedDeparture ? {
         quote: departureIntent?.quote, status: departureIntent?.status, stored: storedDeparture,
-        checking: state === "loading" || storedDeparture?.checking || storedDeparture?.close?.pending,
+        checking: (state === "loading" && !departureReceipts.held()) || storedDeparture?.checking || storedDeparture?.close?.pending,
         canRetry: departureIntent?.status === "uncertain" && !departureReceipts.blocksReplay(departureIntent.quote)
           && api.retainedWriteState("travelExecute", { quoteId: departureIntent.quote.publicQuoteId }) === "retryable",
       } : null,
-      state: state === "loading" && !model ? "loading" : state === "unavailable" && !model ? "unavailable" : "ready",
+      state,
       message,
       updatedAt,
     });
@@ -201,16 +200,18 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
         await terminal.refresh();
         return null;
       }
-      message = unconfirmedIntent ? "We couldn’t check your trip. Your departure is still unconfirmed." : stateMessage(normalized);
       const fallback = countryDirectoryWorldModel(terminal.getState()?.data);
       if (Number(normalized.status) === 404 && fallback) {
         model = fallback;
         state = "ready";
-        updatedAt = Date.now();
+        updatedAt = 0;
+        message = unconfirmedIntent ? "This check didn’t confirm your departure." : "Travel isn’t available. You can still explore countries.";
         scheduleRender();
         return fallback;
       }
-      state = model ? "ready" : "unavailable";
+      message = unconfirmedIntent ? "We couldn’t check your trip. Your departure is still unconfirmed."
+        : model?.runtimeAvailable ? "We couldn’t refresh World. Use Refresh to check current conditions." : stateMessage(normalized);
+      state = "unavailable";
       scheduleRender();
       return null;
     } finally {
@@ -264,9 +265,8 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       message = successMessage;
       const refreshed = await load({ force: true, preserveMessage: true });
       if (!isCurrent(token)) return null;
-      if (!refreshed) {
-        state = "ready";
-        message = `${successMessage} Refresh failed; the committed result will reconcile when connectivity returns.`;
+      if (!refreshed?.runtimeAvailable) {
+        message = `${successMessage} We couldn’t refresh World. Use Refresh to check current conditions.`;
         scheduleRender();
       }
       return result;
@@ -435,19 +435,18 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   }
 
   function handleConnectivity() {
-    message = globalThis.navigator?.onLine === false
-      ? "Offline. Cached World context remains available; mutations are disabled by the transport."
-      : "Connection restored. Refresh to reconcile current World state.";
+    const offline = globalThis.navigator?.onLine === false;
+    if (offline && model?.runtimeAvailable && state !== "loading") state = "unavailable";
+    message = offline ? "You’re offline. You can still see the last known conditions."
+      : "You’re back online. Refresh World to check current conditions.";
     scheduleRender();
   }
 
   const unsubscribe = terminal.subscribe((terminalState) => {
     if (!reconcileOwnership()) return;
-    if (!syncTerminalWorldModel(terminalState) && hasReadyCountriesResource(terminalState) && !model) {
+    if (!syncTerminalWorldModel(terminalState) && !model && isResourceReady(terminalState.data, "countries")) {
       model = countryDirectoryWorldModel(terminalState.data);
-      state = "ready";
       message = "Travel isn’t available. You can still explore countries.";
-      updatedAt = Date.now();
     }
     scheduleRender();
     if (model?.runtimeAvailable !== true && state !== "loading") void load({ force: true, preserveMessage: true });
@@ -456,7 +455,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   mount.addEventListener("click", handleClick);
   globalThis.addEventListener("online", handleConnectivity);
   globalThis.addEventListener("offline", handleConnectivity);
-  const staleTimer = globalThis.setInterval(scheduleRender, STALE_AFTER_MS / 4);
+  const staleTimer = globalThis.setInterval(scheduleRender, WORLD_REFRESH_ADVISORY_MS / 4);
 
   reconcileOwnership();
   if (isWorldRoute(terminal.getState()) && !model && state === "idle") {
@@ -467,7 +466,6 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
         model = fallback;
         state = "ready";
         message = "Travel isn’t available. You can still explore countries.";
-        updatedAt = Date.now();
       }
       void load({ force: true, preserveMessage: Boolean(fallback) });
     }

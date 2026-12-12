@@ -1,5 +1,6 @@
 import { renderWorldCountryMap } from "../components/world-country-map.js";
 import { canStartTravelQuote, reviewTravelQuote } from "../features/world/travel-quote-review.js";
+import { WORLD_REFRESH_ADVISORY_MS } from "../features/world/world-route-view-state.js";
 import { DEFAULT_TRAVEL_DRAFT, WORLD_TRAVEL_MODES, worldTravelDestinations } from "../features/world/world-travel-view.js";
 import { formatPlayerUtcDateTime } from "../core/date-time.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
@@ -38,6 +39,16 @@ function statusPill(label, tone = "neutral") {
   return `<span class="player-world-status is-${escapeHtml(tone)}">${escapeHtml(label)}</span>`;
 }
 
+function worldReadStatus(view, runtimeAvailable) {
+  if (!runtimeAvailable) return { label: "Country data only", tone: "warn" };
+  if (view.offline) return { label: "Offline · last known conditions", tone: "bad" };
+  if (view.state === "loading") return { label: "Refreshing World…", tone: "warn" };
+  if (view.state === "unavailable" || (view.updatedAt > 0 && Date.now() - view.updatedAt > WORLD_REFRESH_ADVISORY_MS)) {
+    return { label: "Showing last known conditions", tone: "warn" };
+  }
+  return { label: "Current conditions", tone: "good" };
+}
+
 function emptyState(titleText, detail) {
   return `<div class="player-world-empty" role="status"><strong>${escapeHtml(titleText)}</strong><p>${escapeHtml(detail)}</p></div>`;
 }
@@ -50,7 +61,7 @@ function renderCampaign(campaign) {
     ? "Current location listed"
     : campaign.currentLocationAffected === false ? "No match shown" : "Unavailable";
   return `<section class="player-world-panel" aria-labelledby="world-campaign-title">
-    <header><div><small>LIVE CAMPAIGN</small><h2 id="world-campaign-title">${escapeHtml(title(campaign.phase, "Current campaign"))}</h2></div>${statusPill(title(campaign.status), campaign.status === "active" ? "good" : campaign.status === "paused" ? "warn" : "neutral")}</header>
+    <header><div><small>CAMPAIGN</small><h2 id="world-campaign-title">${escapeHtml(title(campaign.phase, "Campaign status"))}</h2></div>${statusPill(title(campaign.status), campaign.status === "active" ? "good" : campaign.status === "paused" ? "warn" : "neutral")}</header>
     <dl class="player-world-facts"><div><dt>Sequence</dt><dd>${escapeHtml(campaign.sequence ?? 0)}</dd></div><div><dt>Location targeting</dt><dd>${locationTargeting}</dd></div><div><dt>Outcome</dt><dd>${escapeHtml(title(campaign.outcome, "Pending"))}</dd></div></dl>
     <div class="player-world-history" aria-label="Campaign history">${history.length ? history.map((item) => `<article><small>${escapeHtml(item.occurredAt || item.createdAt || "Time unavailable")}</small><strong>${escapeHtml(title(item.eventKey || item.toPhase || "Campaign update"))}</strong><p>${escapeHtml(item.summary || item.reason || title(item.phase || item.toPhase, "Phase unavailable"))}</p></article>`).join("") : emptyState("No completed events", "Campaign history will appear after the first committed event.")}</div>
   </section>`;
@@ -212,21 +223,22 @@ export function renderWorldPage(model, view = {}) {
   const state = view.state || "ready";
   const recovering = view.residencyRecovery || view.departureRecovery;
   const geography = view.countryMap ? renderWorldCountryMap(view.countryMap) : "";
-  if (state === "loading" && !recovering) return `<section class="player-terminal-page player-world-page"${geography ? "" : ' aria-busy="true"'}>${geography}<div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
-  if (state === "unavailable" && !recovering) return `<section class="player-terminal-page player-world-page">${geography}<div class="player-world-error" role="alert"><small>${geography ? "TRAVEL UNAVAILABLE" : "WORLD UNAVAILABLE"}</small><h1>${geography ? "Travel could not be loaded" : "World and travel could not be loaded"}</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
+  if (state === "loading" && !model && !recovering) return `<section class="player-terminal-page player-world-page"${geography ? "" : ' aria-busy="true"'}>${geography}<div class="player-world-loading" role="status" aria-live="polite"><strong>Loading World</strong><span></span><span></span><span></span></div></section>`;
+  if (state === "unavailable" && !model && !recovering) return `<section class="player-terminal-page player-world-page">${geography}<div class="player-world-error" role="alert"><small>${geography ? "TRAVEL UNAVAILABLE" : "WORLD UNAVAILABLE"}</small><h1>${geography ? "Travel could not be loaded" : "World and travel could not be loaded"}</h1><p>${escapeHtml(view.message || "We couldn’t load the World view.")}</p><button class="player-terminal-primary-button" type="button" data-world-action="retry">Retry World</button></div></section>`;
   const runtime = model || { runtimeAvailable: false, countries: [], campaign: null, arrival: {}, travel: {}, residency: null, world: null };
   const runtimeAvailable = runtime.runtimeAvailable !== false;
   const pageTitle = runtimeAvailable ? "Campaign, geography, and travel" : "Countries and world conditions";
   const pageDescription = runtimeAvailable
-    ? "Review current conditions before making a committed movement or residency request."
+    ? "Check travel routes and residency options before making a request."
     : runtime.countries?.length ? "You can still explore countries and their current conditions." : "Country details are unavailable.";
-  const status = runtimeAvailable
-    ? view.offline ? statusPill("Offline · cached view", "bad") : view.stale ? statusPill("Stale · refresh advised", "warn") : statusPill("Live runtime", "good")
-    : statusPill("Country data only", "warn");
+  const status = worldReadStatus(view, runtimeAvailable);
+  const checkTime = new Date(view.updatedAt || 0);
+  const lastChecked = runtimeAvailable && checkTime.getTime() > 0
+    ? `<span class="player-world-check-time">Last checked ${travelTime(checkTime.toISOString(), "Time unavailable")}</span>` : "";
   const residency = view.residency === undefined ? runtime.residency : view.residency;
   const residencyPanel = renderResidency(residency, view.capabilities, view.residencyRecovery, view.residencyMessage);
   const body = runtimeAvailable
     ? `${renderCampaign(runtime.campaign)}${renderArrival(runtime.arrival, view.capabilities)}${renderLocationAndRoutes(runtime, view.quote, view.capabilities, view.departureRecovery, view.travelDraft)}${residencyPanel}`
     : `${renderCountryDirectory(runtime.countries)}${renderTravelUnavailable(runtime, view.departureRecovery)}${view.residencyRecovery ? residencyPanel : ""}`;
-  return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div>${status}<button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${geography}${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
+  return `<section class="player-terminal-page player-world-page" aria-labelledby="world-page-title"><header class="player-world-hero"><div><small>ECONOVARIA WORLD</small><h1 id="world-page-title">${escapeHtml(pageTitle)}</h1><p>${escapeHtml(pageDescription)}</p></div><div><div class="player-world-read-status" data-world-read-status role="status">${statusPill(status.label, status.tone)}${lastChecked}</div><button type="button" class="player-world-refresh" data-world-action="refresh">Refresh</button></div></header><div class="player-world-layout">${geography}${body}</div><p class="player-world-page-status" role="status" aria-live="polite">${escapeHtml(view.message || "")}</p></section>`;
 }

@@ -272,13 +272,52 @@ test("installed World route drops retired departure messages, loading and freshn
   }, ui: {}, config: {} });
   try {
     setWorldRouteViewState({ residencyIdentity: previousIdentity, state: "loading", updatedAt: 1, message: "Previous departure notice" });
-    assert.doesNotMatch(route({}), /Previous departure notice|Loading World|Stale · refresh advised/);
+    assert.doesNotMatch(route({}), /Previous departure notice|Loading World|Showing last known conditions|Last checked/);
     assert.match(route({ worldRuntime: { state: "loading" } }), /Loading World/);
     setWorldRouteViewState({ residencyIdentity: previousIdentity, state: "unavailable", message: "Previous departure notice" });
     assert.doesNotMatch(route({}), /Previous departure notice|World and travel could not be loaded/);
   } finally {
     resetWorldRouteViewState();
   }
+});
+
+test("World retains the last checked time through a held and failed refresh", async (t) => {
+  let time = Date.parse("2026-12-12T10:00:00.000Z");
+  t.mock.method(Date, "now", () => time);
+  const f = await fixture(t);
+  await f.until(() => /Current conditions/.test(f.currentRouteHtml()));
+  const initialTime = f.flow.getState().updatedAt;
+  assert.equal(initialTime, time);
+
+  f.setRoute("dashboard");
+  time += 5_000;
+  f.setRoute("world");
+  await f.until(() => /Last checked/.test(f.currentRouteHtml()));
+  assert.equal(f.flow.getState().updatedAt, initialTime);
+
+  let rejectRead;
+  f.readHolds.push(new Promise((_, reject) => { rejectRead = reject; }));
+  time += 5_000;
+  const heldRead = f.flow.refresh();
+  await f.until(() => /Refreshing World…/.test(f.currentRouteHtml()));
+  assert.match(f.currentRouteHtml(), /datetime="2026-12-12T10:00:00\.000Z"/);
+
+  f.setModel({ ...f.runtime, world: { ...f.runtime.world, revision: 8 } });
+  rejectRead(Object.assign(new Error("Invalid World response"), { status: 422 }));
+  await heldRead;
+  await f.until(() => /Showing last known conditions/.test(f.currentRouteHtml()));
+  assert.equal(f.flow.getState().updatedAt, initialTime);
+  assert.equal(f.flow.getState().model.world.revision, 7);
+  assert.match(f.currentRouteHtml(), /Use Refresh to check current conditions/);
+
+  time += 10_000;
+  await f.flow.refresh();
+  await f.until(() => /Current conditions/.test(f.currentRouteHtml()));
+  assert.match(f.currentRouteHtml(), /datetime="2026-12-12T10:00:20\.000Z"/);
+  time += 61_000;
+  assert.match(f.currentRouteHtml(), /Showing last known conditions/);
+  assert.match(f.currentRouteHtml(), /datetime="2026-12-12T10:00:20\.000Z"/);
+  assert.equal(f.calls.filter(({ method }) => method === "POST").length, 0);
 });
 
 test("the scoped travel journal restores only an opaque quote and requires terminal confirmation for dismissal", async t => {

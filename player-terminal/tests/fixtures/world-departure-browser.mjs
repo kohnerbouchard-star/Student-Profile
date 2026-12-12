@@ -63,7 +63,7 @@ export async function openConnectedDepartureFixture(page, baseURL, {
     if (path === paths.countries) return respond({ ok: true, items: countries ?? [{ countryCode: "ELD", countryName: "Eldoran", activity: "active" }] });
     if (path === paths.worldRuntime && request.method() === "GET") {
       state.reads++;
-      return route.fulfill(state.result()).catch(() => {});
+      return route.fulfill(await state.result()).catch(() => {});
     }
     if (receiptScope && path.startsWith("/players/me/travel/receipts/")) {
       expect(request.method()).toBe("GET");

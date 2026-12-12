@@ -1,3 +1,7 @@
+import { isResourceReady } from "../../api/resource-status.js";
+
+export const WORLD_REFRESH_ADVISORY_MS = 60_000;
+
 const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
   model: null,
   quote: null,
@@ -16,6 +20,11 @@ const DEFAULT_WORLD_ROUTE_VIEW = Object.freeze({
 // and the Player Terminal's single route renderer. It deliberately contains no
 // subscriptions or rendering side effects.
 let worldRouteView = DEFAULT_WORLD_ROUTE_VIEW;
+
+export function confirmedWorldResource(data) {
+  const source = data?.worldRuntime;
+  return isResourceReady(data, "worldRuntime") && source && typeof source === "object" && !Array.isArray(source) ? source : null;
+}
 
 export function countryDirectoryWorldModel(data) {
   const countries = Array.isArray(data?.countries) ? data.countries : [];

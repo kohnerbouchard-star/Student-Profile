@@ -1,7 +1,7 @@
 import { PLAYER_NAV_GROUPS } from "../components/layout.js";
-import { isResourceReady } from "../api/resource-status.js";
+import { isResourceReady, resourceState } from "../api/resource-status.js";
 import { residencyIdentity } from "../features/world/residency-recovery.js";
-import { countryDirectoryWorldModel, getWorldRouteViewState, liveWorldModel } from "../features/world/world-route-view-state.js";
+import { confirmedWorldResource, countryDirectoryWorldModel, getWorldRouteViewState, liveWorldModel } from "../features/world/world-route-view-state.js";
 import { renderDashboardPage } from "../pages/dashboard-page.js";
 import { renderNewsPage } from "../pages/news-page.js";
 import { renderMarketPage } from "../pages/market-page.js";
@@ -33,15 +33,10 @@ function renderWorldRoutePage(data, _ui, config) {
   const view = getWorldRouteViewState();
   const scopeRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
   const countries = isResourceReady(data, "countries") || config?.usePreviewData === true ? data.countries || [] : [];
-  const resourceReady = data?.resourceStatus?.worldRuntime?.state === "ready";
-  const liveModel = resourceReady ? liveWorldModel(data?.worldRuntime) : null;
-  const model = (!scopeRetired && view.model) || liveModel || countryDirectoryWorldModel(data);
-  const unavailable = !scopeRetired && view.state === "unavailable" && !model;
-  const loading = !model && (
-    (!scopeRetired && view.state === "loading") || data?.resourceStatus?.worldRuntime?.state === "loading"
-  );
+  const model = (!scopeRetired && view.model) || liveWorldModel(confirmedWorldResource(data)) || countryDirectoryWorldModel({ countries });
+  const state = !scopeRetired && view.state !== "idle" ? view.state : resourceState(data, "worldRuntime");
   return renderWorldPage(model, {
-    state: unavailable ? "unavailable" : loading ? "loading" : "ready",
+    state,
     message: scopeRetired ? "" : view.message,
     quote: scopeRetired ? null : view.quote,
     travelDraft: scopeRetired ? undefined : view.travelDraft,
@@ -51,7 +46,7 @@ function renderWorldRoutePage(data, _ui, config) {
     residencyRecovery: scopeRetired ? null : view.residencyRecovery,
     residencyMessage: scopeRetired ? "" : view.residencyMessage,
     offline: globalThis.navigator?.onLine === false,
-    stale: !scopeRetired && Boolean(view.updatedAt && Date.now() - view.updatedAt > 60_000),
+    updatedAt: scopeRetired ? 0 : view.updatedAt,
     capabilities: data?.capabilities || { routes: {}, actions: {} },
   });
 }

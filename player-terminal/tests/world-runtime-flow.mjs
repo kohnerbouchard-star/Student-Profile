@@ -196,7 +196,7 @@ assert.match(renderWorldPage(null, { state: "unavailable", message: "Offline" })
 
 const controllerSource = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/features/world/world-runtime-flow.js", import.meta.url), "utf8"));
 assert.doesNotMatch(controllerSource, /@ts-nocheck|\bas any\b|playerUuid|gameSessionId/);
-assert.match(controllerSource, /Refresh failed; the committed result will reconcile/);
+assert.match(controllerSource, /message = `\$\{successMessage\} We couldn’t refresh World/);
 assert.match(controllerSource, /Number\(normalized\.status\) === 401/);
 assert.match(controllerSource, /Number\(normalized\.status\) === 404/);
 assert.match(controllerSource, /countryDirectoryWorldModel/);

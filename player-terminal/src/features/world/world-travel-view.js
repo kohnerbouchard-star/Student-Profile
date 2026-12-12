@@ -7,6 +7,7 @@ const QUOTE_FORM = '[data-world-form="travelQuote"]';
 const DESTINATION = 'select[name="toLocationId"]';
 const MODE = 'input[name="allowedModes"]';
 const DISCLOSURE = "details[data-world-disclosure]";
+const REFRESH = '[data-world-action="refresh"]';
 
 export function worldTravelDestinations(model) {
   const locations = model?.world?.locations;
@@ -17,8 +18,10 @@ export function worldTravelDestinations(model) {
     && ["normal", "shortage", "conflict"].includes(location.availability));
 }
 
-export function installWorldTravelView({ mount, isCurrent, publish }) {
+export function installWorldTravelView({ mount, subscribeShellRender, isCurrent, publish }) {
+  const document = mount.ownerDocument;
   let draft = DEFAULT_TRAVEL_DRAFT;
+  let refreshFocus = null;
 
   function update(patch) {
     draft = { ...draft, ...patch };
@@ -39,11 +42,24 @@ export function installWorldTravelView({ mount, isCurrent, publish }) {
     if ((name === "locations" || name === "routes") && draft[name] !== disclosure.open) update({ [name]: disclosure.open });
   }
 
+  function rememberRefreshFocus(event) {
+    const control = event.target;
+    refreshFocus = control.matches?.(REFRESH) && mount.contains(control) ? control : null;
+  }
+
+  const stopRefreshFocus = subscribeShellRender?.(() => {
+    if (!refreshFocus || refreshFocus.isConnected || document.activeElement !== document.body) return;
+    const replacement = mount.querySelector(REFRESH);
+    refreshFocus = null;
+    if (isCurrent() && !replacement?.closest("[hidden], [inert]")) replacement?.focus({ preventScroll: true });
+  });
+
   mount.addEventListener("change", change);
   mount.addEventListener("toggle", toggle, true);
+  document?.addEventListener("focusin", rememberRefreshFocus);
 
   return {
-    reset() { draft = DEFAULT_TRAVEL_DRAFT; },
+    reset() { draft = DEFAULT_TRAVEL_DRAFT; refreshFocus = null; },
     read(model) {
       if (draft.destination && Array.isArray(model?.world?.locations)
         && !worldTravelDestinations(model).some((location) => location.publicLocationId === draft.destination)) {
@@ -52,7 +68,6 @@ export function installWorldTravelView({ mount, isCurrent, publish }) {
       return draft;
     },
     render(renderPage) {
-      const document = mount.ownerDocument;
       const focused = document?.activeElement;
       const selector = focused && mount.contains(focused) ? travelFocusSelector(focused) : "";
       renderPage();
@@ -61,6 +76,8 @@ export function installWorldTravelView({ mount, isCurrent, publish }) {
       if (!replacement?.closest("[hidden], [inert]")) replacement?.focus({ preventScroll: true });
     },
     destroy() {
+      stopRefreshFocus?.();
+      document?.removeEventListener("focusin", rememberRefreshFocus);
       mount.removeEventListener("change", change);
       mount.removeEventListener("toggle", toggle, true);
     },

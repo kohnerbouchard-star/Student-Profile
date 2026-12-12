@@ -37,6 +37,22 @@
   overflow-wrap: anywhere;
 }
 
+.player-world-read-status {
+  display: grid;
+  justify-items: start;
+  gap: .375rem;
+  max-width: 100%;
+}
+
+.player-world-read-status .player-world-status {
+  white-space: normal;
+}
+
+.player-world-check-time {
+  color: var(--player-color-text-muted);
+  font-size: .75rem;
+}
+
 @media (max-width: 820px) {
   .player-world-travel-grid {
     grid-template-columns: minmax(0, 1fr);
