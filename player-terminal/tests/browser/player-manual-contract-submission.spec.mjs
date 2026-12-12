@@ -28,7 +28,7 @@ function deferred() {
   return { pending, release };
 }
 
-async function mountSubmission(page, baseURL, testInfo) {
+async function mountSubmission(page, baseURL, testInfo, { startAvailable = false } = {}) {
   await page.setViewportSize(testInfo.project.name.includes("mobile") ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const expiresAt = "2099-08-28T03:00:00.000Z";
   const player = { playerIdentifier: "CARD-44", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
@@ -42,7 +42,7 @@ async function mountSubmission(page, baseURL, testInfo) {
     itemRequirementCoverage: "available",
   };
   const contracts = [defaultContract, { ...defaultContract, contractKey: other, title: "Other classroom work", itemReferences: [] }];
-  const state = { record: progress("in_progress"), reads: [], writes: [] };
+  const state = { record: startAvailable ? null : progress("in_progress"), accepts: [], reads: [], writes: [] };
   await page.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{ name: "econovaria_player_session", value: "v1.manual-contract-fixture.http-only-envelope",
     url: baseURL, httpOnly: true, sameSite: "Strict" }]);
@@ -67,11 +67,12 @@ async function mountSubmission(page, baseURL, testInfo) {
     if (path === "/players/me") return respond({ ok: true, ...session, session: { status: "active", expiresAt }, balances: [] });
     if (path === "/players/me/capabilities") return respond({
       ok: true, schemaVersion: 1, manifestVersion: "manual-contract-fixture", service: "classroom-api",
-      capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractSubmit: true } },
+      capabilities: { routes: { dashboard: true, contracts: true }, actions: { contractAccept: startAvailable, contractSubmit: true } },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
         { key: "contracts", operations: [{ method: "GET", pathTemplate: contractPath }] },
+        ...(startAvailable ? [{ key: "contractAccept", operations: [{ method: "POST", pathTemplate: `${contractPath}/:contractKey/accept` }] }] : []),
         { key: "contractSubmit", operations: [{ method: "POST", pathTemplate: `${contractPath}/:contractKey/submit` }] },
       ],
     });
@@ -83,7 +84,13 @@ async function mountSubmission(page, baseURL, testInfo) {
       if (!currentClass && state.holdRead) await state.holdRead;
       if (!currentClass && state.readError) return route.fulfill({ status: 503, json: { error: { code: "read_unavailable" } } });
       const rows = currentClass ? [{ ...defaultContract, title: "Second class assignment" }] : state.retired ? [contracts[1]] : contracts;
-      return respond({ ok: true, contracts: rows, progress: currentClass ? [progress("in_progress")] : [firstRecord, extraRecord] });
+      return respond({ ok: true, contracts: rows, progress: currentClass ? [progress("in_progress")] : [firstRecord, extraRecord].filter(Boolean) });
+    }
+    if (startAvailable && path === `${contractPath}/${key}/accept` && request.method() === "POST") {
+      state.accepts.push({ path, csrf: headers["x-econovaria-csrf-token"] });
+      state.record = progress("in_progress");
+      return respond({ ok: true, alreadyAccepted: false,
+        contract: { contractKey: key, status: "in_progress", acceptedAt: firstStamp } });
     }
     if (path.endsWith("/submit") && request.method() === "POST") {
       const body = request.postDataJSON();
@@ -101,6 +108,7 @@ async function mountSubmission(page, baseURL, testInfo) {
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto("/?api=1#contracts");
+  if (startAvailable) await activate(page.locator('[data-player-contract-tab="Available"]'));
   const detail = page.locator(`[data-player-contract-detail-key="${key}"]`);
   await expect(detail.getByRole("heading", { name: title })).toBeVisible();
   expect(await page.evaluate(() => document.cookie)).not.toContain("econovaria_player_session");
@@ -212,6 +220,31 @@ test("manual Contract retains an unconfirmed draft and reconciles only its own r
   await expect(submit).toHaveCount(0);
   expectOnlyScopedWrite(state);
   expect(state.reads.every(({ query }) => query === "")).toBe(true);
+});
+
+test("Contract acceptance and unconfirmed submission have distinct feedback", async ({ page, baseURL }, testInfo) => {
+  const { detail, state } = await mountSubmission(page, baseURL, testInfo, { startAvailable: true });
+  await activate(detail.getByRole("button", { name: "Accept contract" }));
+  await expect(page.locator(".player-terminal-toast")).toHaveText("Contract accepted.");
+  assertSingleAcceptance();
+  await activate(page.locator('[data-player-contract-tab="Active"]'));
+  await activate(page.locator(`[data-player-contract-select="${key}"]`));
+  const response = detail.getByRole("textbox", { name: "Submission response" });
+  await response.fill(note);
+  await detail.getByRole("textbox", { name: /Submission link/ }).fill(link);
+  state.reply = { status: 503, json: { error: { code: "REMOTE_UNAVAILABLE" } } };
+  const submit = detail.getByRole("button", { name: "Submit for review" });
+  await activate(submit);
+  await expect(detail.getByRole("region", { name: "Submission status" })).toContainText("We couldn’t confirm your submission.");
+  await expect(submit).toBeDisabled();
+  await expect(response).toHaveValue(note);
+  await expect(page.getByText("Action completed and current information refreshed.", { exact: true })).toHaveCount(0);
+  expectOnlyScopedWrite(state);
+  assertSingleAcceptance();
+
+  function assertSingleAcceptance() {
+    expect(state.accepts).toEqual([{ path: `${contractPath}/${key}/accept`, csrf: csrfToken }]);
+  }
 });
 
 test("manual Contract conflict restores the exact draft and a held old read retires on session change", async ({ page, baseURL }, testInfo) => {

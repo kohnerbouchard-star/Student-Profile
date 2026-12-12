@@ -320,10 +320,22 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       });
       if (operation.invalidatedResources.length && !settlePublished(refresh)) return null;
       const refreshIncomplete = Object.keys(refresh.errors).length > 0;
-      showToast(
-        jobOutcome ? `${jobOutcome.message}${refreshIncomplete ? " Some information could not refresh yet." : ""}` : refreshIncomplete ? "Action completed. Some information will refresh when the service is available." : "Action completed and current information refreshed.",
-        jobOutcome ? (refreshIncomplete ? "amber" : jobOutcome.tone) : refreshIncomplete ? "amber" : "green"
-      );
+      if (endpointKey === "contractAccept") {
+        const acceptance = operation.result;
+        const confirmed = acceptance?.ok === true && acceptance.contract?.contractKey === params.contractId
+          && acceptance.contract?.status === "in_progress";
+        if (confirmed) {
+          showToast(refreshIncomplete ? "Contract accepted. Some class information couldn’t refresh." : "Contract accepted.",
+            refreshIncomplete ? "amber" : "green");
+        } else {
+          showToast("We couldn’t confirm Contract acceptance. Check Contracts before trying again.", "amber");
+        }
+      } else {
+        showToast(
+          jobOutcome ? `${jobOutcome.message}${refreshIncomplete ? " Some information could not refresh yet." : ""}` : refreshIncomplete ? "Action completed. Some information will refresh when the service is available." : "Action completed and current information refreshed.",
+          jobOutcome ? (refreshIncomplete ? "amber" : jobOutcome.tone) : refreshIncomplete ? "amber" : "green"
+        );
+      }
       deferEffect(() => restoreButton(), 1200);
       return operation.result;
     } catch (error) {
