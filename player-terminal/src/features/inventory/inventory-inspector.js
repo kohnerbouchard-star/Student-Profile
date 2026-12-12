@@ -148,6 +148,13 @@ function renderContractRewards({ status, items = [], historyCapped = false } = {
   </section>`;
 }
 
+function renderAcquisitionUnits(items, action, timeLabel) {
+  return `<ul class="player-terminal-inventory-acquisitions" role="list">${items.map(({ quantity, receivedAt }) => `<li>
+    <strong>${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"}${action ? ` ${action}` : ""}</strong>
+    <span>${timeLabel} ${detailTime(receivedAt)}</span>
+  </li>`).join("")}</ul>`;
+}
+
 function renderCraftingAcquisitions({ status, items = [], historyCapped = false } = {}) {
   let content = "<p>No Crafting outputs for this item were found in the retained journal.</p>";
   if (status !== "ready") {
@@ -160,14 +167,32 @@ function renderCraftingAcquisitions({ status, items = [], historyCapped = false 
       unavailableLabel: "Recorded Crafting outputs are unavailable.",
     });
   } else if (items.length) {
-    content = `<ul class="player-terminal-inventory-acquisitions" role="list">${items.map(({ quantity, receivedAt }) => `<li>
-      <strong>${escapeHtml(inventoryQuantityLabel(quantity))} ${quantity === 1 ? "unit" : "units"} received</strong>
-      <span>Recorded ${detailTime(receivedAt)}</span>
-    </li>`).join("")}</ul>`;
+    content = renderAcquisitionUnits(items, "received", "Recorded");
   }
   return `<section aria-labelledby="inventoryCraftingAcquisitionsHeading">
     <h4 id="inventoryCraftingAcquisitionsHeading" tabindex="-1">Recorded Crafting outputs</h4>
     ${status === "ready" && historyCapped ? `<p>Showing the latest ${items.length} retained output records.</p>` : ""}
+    ${content}
+  </section>`;
+}
+
+function renderMarketplaceAcquisitions({ status, items = [], historyCapped = false } = {}) {
+  let content = "<p>No recorded Marketplace purchases were found for this item.</p>";
+  if (status !== "ready") {
+    content = renderItemReadAction({
+      status,
+      action: "data-player-inventory-marketplace-acquisitions",
+      label: "Find Marketplace purchases",
+      retryLabel: "Retry Marketplace purchases",
+      loadingLabel: "Checking Marketplace purchases…",
+      unavailableLabel: "Recorded Marketplace purchases are unavailable.",
+    });
+  } else if (items.length) {
+    content = renderAcquisitionUnits(items, "", "Purchased");
+  }
+  return `<section aria-labelledby="inventoryMarketplaceAcquisitionsHeading">
+    <h4 id="inventoryMarketplaceAcquisitionsHeading" tabindex="-1">Recorded Marketplace purchases</h4>
+    ${status === "ready" && historyCapped ? `<p>Showing the latest ${items.length} recorded purchases.</p>` : ""}
     ${content}
   </section>`;
 }
@@ -197,6 +222,7 @@ function renderInventoryDetails(item, sources) {
   ${sources.contractRewardsSupported ? renderContractRewards(sources.contractRewards) : ""}
   ${sources.storeListingSupported ? renderStoreListing(sources.relatedStoreListing) : ""}
   ${sources.acquisitionsSupported ? renderStoreAcquisitions(sources.storeAcquisitions) : ""}
+  ${sources.marketplaceAcquisitionsSupported ? renderMarketplaceAcquisitions(sources.marketplaceAcquisitions) : ""}
   <section aria-labelledby="inventoryHoldingRecord">
     <h4 id="inventoryHoldingRecord">Holding record</h4>
     <dl class="player-terminal-inventory-inspector-facts">

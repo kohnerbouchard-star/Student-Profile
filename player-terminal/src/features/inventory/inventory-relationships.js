@@ -3,6 +3,7 @@ import { isResourceReady } from "../../api/resource-status.js";
 import { readInventoryInspection, readInventoryItem } from "./inventory-inspection.js";
 import {
   canReadInventoryCraftingAcquisitions, readCraftingAcquisitions,
+  canReadInventoryMarketplaceAcquisitions, readMarketplaceAcquisitions,
   canReadInventoryContractRewards, canReadInventoryContracts, canReadInventoryRecipes, canReadInventoryStore, canReadStoreAcquisitions,
   readContractRewards, readRelatedContracts, readRelatedRecipes, readStoreAcquisitions, readStoreListing,
 } from "./inventory-relationship-read.js";
@@ -17,6 +18,16 @@ const lanes = {
     heading: "#inventoryCraftingAcquisitionsHeading",
     action: "[data-player-inventory-crafting-acquisitions]",
     resource: "crafting",
+  },
+  marketplaceAcquisitions: {
+    endpoint: "inventoryMarketplaceAcquisitions",
+    key: "canonicalItemKey",
+    params: (item) => ({ canonicalItemKey: item.canonicalItemKey }),
+    supported: canReadInventoryMarketplaceAcquisitions,
+    read: readMarketplaceAcquisitions,
+    heading: "#inventoryMarketplaceAcquisitionsHeading",
+    action: "[data-player-inventory-marketplace-acquisitions]",
+    resource: "marketplace",
   },
   contractRewards: {
     endpoint: "contractRewardHistory",
@@ -137,6 +148,8 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
       ...state.modal, ...readInventoryInspection(state, state.modal.itemId),
       craftingAcquisitionsSupported: Boolean(item && canReadInventoryCraftingAcquisitions(state.data, item)),
       craftingAcquisitions: reads.get("craftingAcquisitions") || noRead,
+      marketplaceAcquisitionsSupported: Boolean(item && canReadInventoryMarketplaceAcquisitions(state.data, item)),
+      marketplaceAcquisitions: reads.get("marketplaceAcquisitions") || noRead,
       recipesSupported: Boolean(item && canReadInventoryRecipes(state.data, item)),
       contractRewardsSupported: Boolean(item && canReadInventoryContractRewards(state.data, item)),
       contractRewards: reads.get("contractRewards") || noRead,
@@ -167,7 +180,8 @@ export function createInventoryRelationships({ mount, store, api, lifecycle, inv
     try {
       const response = await api.request(lane.endpoint, { params: lane.params?.(item), force: true, signal: read.controller.signal });
       if (!active()) return;
-      if (kind === "catalog" || kind === "contracts" || kind === "contractRewards" || kind === "craftingAcquisitions") {
+      if (kind === "catalog" || kind === "contracts" || kind === "contractRewards"
+        || kind === "craftingAcquisitions" || kind === "marketplaceAcquisitions") {
         Object.assign(read, lane.read(response, item));
       }
       else {

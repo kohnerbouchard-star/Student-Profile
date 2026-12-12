@@ -170,6 +170,7 @@ const REVIEWED_PLAYER_RATE_LIMIT_OPERATIONS: Readonly<
   dashboard: byMethod({ GET: operation("player.dashboard.read", "read") }),
   inventory: byMethod({ GET: operation("player.inventory.read", "read") }),
   inventoryCraftingAcquisitions: byMethod({ GET: operation("player.inventory.crafting_acquisitions.read", "read") }),
+  inventoryMarketplaceAcquisitions: byMethod({ GET: operation("player.inventory.marketplace_acquisitions.read", "read") }),
   inventoryRedemption: redemptionOperations,
   inventoryRedemptions: redemptionOperations,
   loanApply: byMethod({ POST: operation("player.loans.apply", "sensitive") }),

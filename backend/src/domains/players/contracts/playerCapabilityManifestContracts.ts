@@ -149,6 +149,7 @@ export type PlayerCapabilityEndpointKey =
   | "dashboard"
   | "inventory"
   | "inventoryCraftingAcquisitions"
+  | "inventoryMarketplaceAcquisitions"
   | "inventoryRedemptions"
   | "loanApply"
   | "loanRepay"

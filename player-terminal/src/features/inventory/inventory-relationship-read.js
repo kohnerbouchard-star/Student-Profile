@@ -105,6 +105,19 @@ export function canReadInventoryCraftingAcquisitions(data, item) {
 }
 
 export function readCraftingAcquisitions(response) {
+  return readRecordedAcquisitions(response, "jobKey", /^cft_[0-9a-f]{32}$/u);
+}
+
+export function canReadInventoryMarketplaceAcquisitions(data, item) {
+  return isPublicInventoryItemId(item?.canonicalItemKey) && isRouteEnabled(data?.capabilities, "inventory")
+    && data.capabilities?.endpointKeys?.inventoryMarketplaceAcquisitions === true;
+}
+
+export function readMarketplaceAcquisitions(response) {
+  return readRecordedAcquisitions(response, "orderKey", /^ord_[0-9a-f]{32}$/u);
+}
+
+function readRecordedAcquisitions(response, sourceKey, sourcePattern) {
   const { coverage, receipts } = response || {};
   const unavailable = { status: "unavailable", items: [] };
   if (response?.ok !== true || !["retained", "bounded"].includes(coverage)
@@ -114,7 +127,7 @@ export function readCraftingAcquisitions(response) {
   const items = [];
   for (const receipt of receipts) {
     if (typeof receipt?.receiptRef !== "string" || !/^itx_[0-9a-f]{32}$/u.test(receipt.receiptRef)
-      || seen.has(receipt.receiptRef) || typeof receipt.jobKey !== "string" || !/^cft_[0-9a-f]{32}$/u.test(receipt.jobKey)
+      || seen.has(receipt.receiptRef) || typeof receipt[sourceKey] !== "string" || !sourcePattern.test(receipt[sourceKey])
       || !Number.isInteger(receipt.quantity) || receipt.quantity < 1 || receipt.quantity > 2_147_483_647
       || !Number.isFinite(parsePlayerInstant(receipt.receivedAt))) return unavailable;
     seen.add(receipt.receiptRef);

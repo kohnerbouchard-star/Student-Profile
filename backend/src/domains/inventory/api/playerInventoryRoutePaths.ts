@@ -32,7 +32,15 @@ export function readPlayerInventoryRoutePath(
 }
 
 export function isPlayerInventoryCraftingAcquisitionsPath(pathname: string): boolean {
+  return matchesInventoryRead(pathname, "crafting-acquisitions");
+}
+
+export function isPlayerInventoryMarketplaceAcquisitionsPath(pathname: string): boolean {
+  return matchesInventoryRead(pathname, "marketplace-acquisitions");
+}
+
+function matchesInventoryRead(pathname: string, child: string): boolean {
   const segments = readPlayerApiRouteSegments(pathname);
   return segments?.length === 4 && segments[0] === "players" && segments[1] === "me" &&
-    segments[2] === "inventory" && segments[3] === "crafting-acquisitions";
+    segments[2] === "inventory" && segments[3] === child;
 }

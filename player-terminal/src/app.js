@@ -12,7 +12,7 @@ import { renderShell } from "./components/layout.js";
 import { renderModal } from "./components/modal.js";
 import { renderConnectionError, renderSkeletonPage } from "./components/ui.js";
 import { escapeHtml } from "./core/format.js";
-import { focusableElements } from "./core/dom.js";
+import { focusableElements, selectorForElement } from "./core/dom.js";
 import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
@@ -93,36 +93,6 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   });
   const friendControls = createMessageFriendControls({ mount, api, capture, current });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
-
-  function selectorForElement(element) {
-    if (!(element instanceof HTMLElement)) return "";
-    if (element.id) return `#${CSS.escape(element.id)}`;
-    if (element.closest("[data-player-notification-drawer]")) return '[data-player-local-action="toggle-notifications"]';
-    if (element.closest(".player-terminal-mobile-sheet")) return '[data-player-local-action="toggle-mobile-menu"]';
-    const attributes = [
-      "data-player-local-action", "data-player-action", "data-route", "data-player-country",
-      "data-player-news-category", "data-player-news-select", "data-player-news-link",
-      "data-player-news-country", "data-player-news-ticker",
-      "data-player-market-link", "data-player-market-select", "data-player-market-sector",
-      "data-player-store-category", "data-player-contract-tab", "data-player-contract-select",
-      "data-player-inventory-category", "data-player-inventory-inspect", "data-player-marketplace-category", "data-player-marketplace-select",
-      "data-player-marketplace-cancel", "data-player-message-thread", "data-player-loan-offer",
-      "data-player-crafting-recipe", "data-player-progression-tab", "data-player-skill-unlock",
-      "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
-      "data-player-contract-accept", "data-player-inventory-use", "data-player-inventory-recipes",
-      "data-player-inventory-recipe", "data-player-inventory-acquisitions", "data-player-crafting-inventory-return",
-      "data-player-inventory-crafting-acquisitions",
-      "data-player-inventory-store-lookup", "data-player-inventory-store-item", "data-player-store-inventory-return",
-      "data-player-inventory-contract-reward-lookup", "data-player-inventory-contract-lookup", "data-player-inventory-contract", "data-player-contract-inventory-return"
-    ];
-    for (const attribute of attributes) {
-      const value = element.getAttribute(attribute);
-      if (value !== null) return `[${attribute}="${CSS.escape(value)}"]`;
-    }
-    const form = element.closest("[data-player-form]");
-    if (form?.dataset.playerForm) return `[data-player-form="${CSS.escape(form.dataset.playerForm)}"] button[type="submit"]`;
-    return "";
-  }
 
   function focusElement(element) {
     pendingFocusSelector = selectorForElement(element);

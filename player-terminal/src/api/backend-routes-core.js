@@ -2,7 +2,7 @@ import { resolveBusinessBankingBackendRequest } from "./business-banking-backend
 import { ApiRequestError } from "./errors.js";
 import { publicNewsQuery } from "./public-news-contract.js";
 import { BUSINESS_TREASURY_ROUTE_BUILDERS } from "./business-treasury-backend-routes.js";
-import { resolveInventoryCraftingAcquisitions } from "./inventory-backend-routes.js";
+import { INVENTORY_ACQUISITION_ROUTE_BUILDERS } from "./inventory-backend-routes.js";
 import { resolveTravelReceipt } from "./world-backend-routes.js";
 function requiredText(value, fieldName, endpointKey) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -385,7 +385,7 @@ const ROUTE_BUILDERS = Object.freeze({
     };
   },
   inventory: () => ({ method: "GET", path: "/players/me/inventory" }),
-  inventoryCraftingAcquisitions: resolveInventoryCraftingAcquisitions,
+  ...INVENTORY_ACQUISITION_ROUTE_BUILDERS,
   inventoryUse: ({ path, params = {}, payload = {} }) => ({
     method: "POST",
     path: `/players/me/inventory/${encodeURIComponent(requiredText(params.inventoryItemId || params.itemId || payload.itemId || resolvedPathValue(path, /^\/inventory\/([^/]+)\/redemptions$/), "itemId", "inventoryUse"))}/redemptions`,

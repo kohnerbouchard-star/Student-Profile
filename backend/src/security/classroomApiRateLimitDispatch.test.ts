@@ -22,7 +22,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
 
   assertEquals(
     occurrences(source, "return dispatchRateLimitedReviewedPlayerRequest("),
-    27,
+    28,
   );
   assertEquals(
     occurrences(source, "reviewed(request,"),
@@ -40,6 +40,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
     const endpointKey of [
       '"contractRewardHistory"',
       '"inventoryCraftingAcquisitions"',
+      '"inventoryMarketplaceAcquisitions"',
       '"marketplaceListing"',
       '"marketplaceActivate"',
       '"marketplacePurchase"',
@@ -63,6 +64,7 @@ Deno.test("Classroom API dispatch applies one central guard to each integrated r
       "return handlePlayerWorldRuntimeEdgeRequest(",
       "return handlePlayerInventoryReadRequest(",
       "return handlePlayerInventoryCraftingAcquisitionsRequest(",
+      "return handlePlayerInventoryMarketplaceAcquisitionsRequest(",
       "return handlePlayerInventoryRedemptionRequest(",
       "return handlePlayerContractAcceptanceRequest(",
       "return handlePlayerContractPublicSubmitRequest(",
@@ -96,11 +98,15 @@ Deno.test("both Player composition roots forward the authenticated Inventory con
     const craftingAcquisitions = normalized.indexOf(
       'if (isPlayerInventoryCraftingAcquisitionsPath(url.pathname)) { return dispatchRateLimitedReviewedPlayerRequest( request, "inventoryCraftingAcquisitions", (context) => handlePlayerInventoryCraftingAcquisitionsRequest(request, { createServiceClient }, context),',
     );
+    const marketplaceAcquisitions = normalized.indexOf(
+      'if (isPlayerInventoryMarketplaceAcquisitionsPath(url.pathname)) { return dispatchRateLimitedReviewedPlayerRequest( request, "inventoryMarketplaceAcquisitions", (context) => handlePlayerInventoryMarketplaceAcquisitionsRequest(request, { createServiceClient }, context),',
+    );
     const generalInventory = normalized.indexOf(
       "const playerInventoryRoute = readPlayerInventoryRoutePath(url.pathname);",
     );
     assertEquals(
-      crafting >= 0 && crafting < craftingAcquisitions && craftingAcquisitions < generalInventory,
+      crafting >= 0 && crafting < craftingAcquisitions && craftingAcquisitions < marketplaceAcquisitions &&
+        marketplaceAcquisitions < generalInventory,
       true,
     );
     assertEquals(

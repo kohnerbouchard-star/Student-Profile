@@ -240,6 +240,7 @@ export function createPlayerTerminalActions({
     if (event.target.closest("[data-player-inventory-recipes]")) return inventoryRelated.load("recipes");
     if (event.target.closest("[data-player-inventory-acquisitions]")) return inventoryRelated.load("acquisitions");
     if (event.target.closest("[data-player-inventory-crafting-acquisitions]")) return inventoryRelated.load("craftingAcquisitions");
+    if (event.target.closest("[data-player-inventory-marketplace-acquisitions]")) return inventoryRelated.load("marketplaceAcquisitions");
     const relatedRecipe = event.target.closest("[data-player-inventory-recipe]");
     if (relatedRecipe) return inventoryRelated.openDestination("crafting", relatedRecipe.dataset.playerInventoryRecipe);
     if (event.target.closest("[data-player-inventory-store-lookup]")) return inventoryRelated.load("catalog");

@@ -74,6 +74,7 @@ Deno.test("reviewed Player route mapping is server-owned and exhaustive", () => 
     "dashboard:GET": ["player.dashboard.read", "read"],
     "inventory:GET": ["player.inventory.read", "read"],
     "inventoryCraftingAcquisitions:GET": ["player.inventory.crafting_acquisitions.read", "read"],
+    "inventoryMarketplaceAcquisitions:GET": ["player.inventory.marketplace_acquisitions.read", "read"],
     "inventoryRedemption:GET": ["player.inventory.redemptions.read", "read"],
     "inventoryRedemption:POST": [
       "player.inventory.redemptions.request",

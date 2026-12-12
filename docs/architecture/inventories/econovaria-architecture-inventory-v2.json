@@ -8,11 +8,11 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1788,
+    "sourceFiles": 1795,
     "edgeEntrypoints": 28,
-    "handlerFiles": 63,
+    "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
-    "crossDomainDeepImports": 69,
+    "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
@@ -258,7 +258,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 35,
+      "sourceFiles": 42,
       "publicBoundaryFiles": []
     },
     {
@@ -474,6 +474,7 @@
       "backend/src/domains/game-sessions/api/gameJoinCodeResetHttpHandler.ts",
       "backend/src/domains/game-sessions/api/gameSettingsHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryCraftingAcquisitionsHttpHandler.ts",
+      "backend/src/domains/inventory/api/playerInventoryMarketplaceAcquisitionsHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryReadHttpHandler.ts",
       "backend/src/domains/inventory/api/playerInventoryRedemptionHttpHandler.ts",
       "backend/src/domains/licensing/api/activationRouteHandler.ts",
@@ -989,6 +990,12 @@
         "ownerDomain": "game-sessions",
         "importedDomain": "stocks",
         "target": "../../stocks/marketWindow.ts"
+      },
+      {
+        "consumer": "backend/src/domains/inventory/infrastructure/supabasePlayerMarketplaceAcquisitions.ts",
+        "ownerDomain": "inventory",
+        "importedDomain": "marketplace",
+        "target": "../../marketplace/contracts/playerMarketplaceContracts.ts"
       },
       {
         "consumer": "backend/src/domains/licensing/contracts/activationRequestParser.ts",
@@ -3132,7 +3139,8 @@
       {
         "capability": "credit.status",
         "locations": [
-          "backend/src/domains/inventory/infrastructure/supabasePlayerCraftingAcquisitions.ts"
+          "backend/src/domains/inventory/infrastructure/supabasePlayerCraftingAcquisitions.ts",
+          "backend/src/domains/inventory/infrastructure/supabasePlayerMarketplaceAcquisitions.ts"
         ]
       },
       {
