@@ -2,31 +2,17 @@ import { createResidencyRecovery, residencyIdentity } from "./residency-recovery
 import { canStartTravelQuote, reviewTravelQuote } from "./travel-quote-review.js";
 import { createTravelDepartureControls, definitiveDepartureRejection, hasMatchingActiveDeparture, unconfirmedDeparture } from "./travel-departure-recovery.js";
 import { createTravelReceiptRecovery } from "./travel-receipt-recovery.js";
-import { selectedAnswers, selectedModes, setFormStatus, setProcessing } from "./world-form-actions.js";
+import { selectedModes, setFormStatus, setProcessing, worldStateMessage } from "./world-form-actions.js";
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { normalizeApiError } from "../../api/errors.js";
-import { WRITE_INVALIDATIONS } from "../../api/resource-plan.js";
-import { confirmedArrivalAssignment } from "./arrival-assignment.js";
+import { createWorldArrivalFlow } from "./arrival-flow.js";
 import { isResourceReady } from "../../api/resource-status.js";
 import { confirmedWorldResource, countryDirectoryWorldModel, liveWorldModel, resetWorldRouteViewState, setWorldRouteViewState, WORLD_REFRESH_ADVISORY_MS } from "./world-route-view-state.js";
 import { installWorldTravelView } from "./world-travel-view.js";
 
 function isWorldRoute(state) {
   return state?.status === "ready" && state?.route === "world";
-}
-
-function stateMessage(error) {
-  const normalized = normalizeApiError(error);
-  if (normalized.code === "OFFLINE" || normalized.code === "NETWORK_ERROR") {
-    return "Connection is unavailable. The last committed World view remains visible.";
-  }
-  if (normalized.status === 401) return "Your player session expired.";
-  if (normalized.status === 404) return "Travel isn’t available.";
-  if (normalized.code === "WORLD_TRAVEL_ARRIVAL_NOT_DUE") return "This trip is still in progress. Try again at or after the expected arrival time.";
-  if (normalized.status === 409) return "World state changed. Refresh and review the current conditions.";
-  if (normalized.status === 429) return "World actions are temporarily rate limited. Retry after the displayed interval.";
-  return normalized.message || "The World service could not complete the request.";
 }
 
 export function installWorldRuntimeFlow({ mount, terminal, config }) {
@@ -37,9 +23,6 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   let terminalWorldCheckedAt = 0;
   let quote = null;
   let departureIntent = null;
-  let arrivalAttempt = null;
-  let arrivalDraft = [];
-  let arrivalMessage = "";
   const departureReceipts = createTravelReceiptRecovery(api);
   const residency = createResidencyRecovery();
   let residencyScope = "";
@@ -57,6 +40,15 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   let ownership = 0;
   const travelView = installWorldTravelView({ mount, subscribeShellRender: terminal.subscribeShellRender,
     isCurrent: () => isCurrent(ownership), publish: (travelDraft) => setWorldRouteViewState({ travelDraft }) });
+  const arrival = createWorldArrivalFlow({
+    mount, api, terminal, active: reconcileOwnership, scheduleRender, check: () => load({ force: true }),
+    getScope() { reconcileOwnership(); return residencyScope; },
+    enabled: () => isEndpointEnabled(currentCapabilities(), "arrivalClass"),
+    record(result) {
+      if (model?.runtimeAvailable) model = { ...model, arrival: result };
+      message = "Your Arrival Class is assigned.";
+    },
+  });
   api.setSession(config);
   let ownsRoute = isWorldRoute(terminal.getState());
   function reconcileOwnership() {
@@ -78,9 +70,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       residency.reset();
       residencyMessage = "";
       departureIntent = null;
-      arrivalAttempt = null;
-      arrivalDraft = [];
-      arrivalMessage = "";
+      arrival.reset();
     }
     if (scopeChanged || active !== ownsRoute) {
       departureReceipts.retireRequests();
@@ -131,21 +121,10 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     const terminalState = terminal.getState();
     syncTerminalWorldModel(terminalState);
     const storedDeparture = departureReceipts.view(departureIntent?.quote);
-    const document = mount.ownerDocument;
-    const focused = document?.activeElement;
-    const arrivalFocused = focused?.closest("#world-arrival-title, [data-world-form='arrivalClass'], [data-world-arrival-control]");
     setWorldRouteViewState({
       model,
       quote,
-      arrivalDraft,
-      arrivalMessage,
-      arrivalRecovery: arrivalAttempt ? {
-        status: arrivalAttempt.status,
-        checking: state === "loading",
-        checkedAbsent: arrivalAttempt.checkedAbsent,
-        canRetry: arrivalAttempt.checkedAbsent && isEndpointEnabled(currentCapabilities(), "arrivalClass")
-          && api.retainedWriteState("arrivalClass", arrivalAttempt.payload) === "retryable",
-      } : null,
+      ...arrival.view(state === "loading"),
       travelDraft: travelView.read(model),
       residency: residency.record,
       residencyRecovery: residency.status,
@@ -161,13 +140,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       message,
       updatedAt,
     });
-    travelView.render(() => terminal.requestRender?.());
-    if (arrivalFocused && !focused.isConnected && document.activeElement === document.body) {
-      const answer = focused.matches('[data-question-id][type="radio"]')
-        ? mount.querySelector(`[data-question-id="${CSS.escape(focused.dataset.questionId)}"][value="${CSS.escape(focused.value)}"]`) : null;
-      const recovery = mount.querySelector('[data-world-action="arrival-check"]');
-      (answer || recovery || mount.querySelector("#world-arrival-title"))?.focus();
-    }
+    arrival.render(() => travelView.render(() => terminal.requestRender?.()));
   }
 
   function scheduleRender() {
@@ -181,8 +154,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     const token = ownership;
     const version = ++requestVersion;
     const scope = residencyScope;
-    const unsettledArrival = force && arrivalAttempt?.status === "unconfirmed" ? arrivalAttempt : null;
-    if (unsettledArrival) unsettledArrival.checkedAbsent = false;
+    const unsettledArrival = force && arrival.beginCheck();
     const unresolved = reconcileResidency && residency.status === "uncertain" ? residency.attempt : null;
     const unconfirmedIntent = force && unconfirmedDeparture(departureIntent) ? departureIntent : null;
     const committedIntent = departureIntent?.status === "committed" ? departureIntent : null;
@@ -218,14 +190,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       }
       state = "ready";
       updatedAt = Date.now();
-      if (unsettledArrival && arrivalAttempt === unsettledArrival) {
-        if (confirmedArrivalAssignment(next?.arrival)) {
-          settleArrival(next.arrival);
-          preserveMessage = true;
-        } else {
-          unsettledArrival.checkedAbsent = next?.arrival?.required === true && next?.arrival?.assignment === null;
-        }
-      }
+      if (arrival.observe(unsettledArrival, next?.arrival)) preserveMessage = true;
       if (!preserveMessage) message = unconfirmedIntent ? "This check didn’t confirm your departure." : "World refreshed.";
       scheduleRender();
       return model;
@@ -247,51 +212,12 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
         return fallback;
       }
       message = unconfirmedIntent ? "We couldn’t check your trip. Your departure is still unconfirmed."
-        : model?.runtimeAvailable ? "We couldn’t refresh World. Use Refresh to check current conditions." : stateMessage(normalized);
+        : model?.runtimeAvailable ? "We couldn’t refresh World. Use Refresh to check current conditions." : worldStateMessage(normalized);
       state = "unavailable";
       scheduleRender();
       return null;
     } finally {
       if (read && activeWorldRead === read) activeWorldRead = null;
-    }
-  }
-
-  function settleArrival(arrival) {
-    arrivalAttempt = null;
-    arrivalDraft = [];
-    arrivalMessage = "";
-    if (model?.runtimeAvailable) model = { ...model, arrival };
-    message = "Your Arrival Class is assigned.";
-    void terminal.refreshResources(WRITE_INVALIDATIONS.arrivalClass).catch(scheduleRender);
-    scheduleRender();
-  }
-
-  async function sendArrival(attempt) {
-    if (!reconcileOwnership() || !isEndpointEnabled(currentCapabilities(), "arrivalClass")) return;
-    const scope = residencyScope;
-    const isRetry = attempt.status === "unconfirmed";
-    attempt.status = "submitting";
-    attempt.checkedAbsent = false;
-    arrivalAttempt = attempt;
-    arrivalMessage = "";
-    scheduleRender();
-    try {
-      const { result } = await api.execute("arrivalClass", attempt.payload);
-      reconcileOwnership();
-      if (scope === residencyScope && arrivalAttempt === attempt) settleArrival(result.arrival);
-    } catch (error) {
-      reconcileOwnership();
-      if (scope !== residencyScope || arrivalAttempt !== attempt) return;
-      const failure = normalizeApiError(error);
-      if (Number(failure.status) === 401) {
-        await terminal.refresh();
-        return;
-      }
-      if (!isRetry && [400, 403, 404, 422, 429].includes(Number(failure.status))) {
-        arrivalAttempt = null;
-        arrivalMessage = failure.message;
-      } else attempt.status = "unconfirmed";
-      scheduleRender();
     }
   }
 
@@ -363,7 +289,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
         await terminal.refresh();
         return null;
       }
-      const detail = departureIntent ? "We couldn’t confirm your departure. Check your trip before trying again." : stateMessage(normalized);
+      const detail = departureIntent ? "We couldn’t confirm your departure. Check your trip before trying again." : worldStateMessage(normalized);
       setFormStatus(form, detail, true);
       message = detail;
       scheduleRender();
@@ -408,7 +334,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
         await terminal.refresh().catch(scheduleRender);
         return;
       }
-      residencyMessage = ambiguous ? "" : stateMessage(normalized);
+      residencyMessage = ambiguous ? "" : worldStateMessage(normalized);
       if (residencyMessage) setFormStatus(form, residencyMessage, true);
       scheduleRender();
     }
@@ -426,17 +352,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       return;
     }
     const operation = form.dataset.worldForm;
-    if (operation === "arrivalClass") {
-      const answers = selectedAnswers(form);
-      if (arrivalAttempt) return;
-      if (answers.length !== form.querySelectorAll("fieldset").length || answers.length < 6) {
-        setFormStatus(form, "Answer every Arrival Class question.", true);
-        return;
-      }
-      arrivalDraft = answers;
-      await sendArrival({ payload: { answers } });
-      return;
-    }
+    if (operation === "arrivalClass") return arrival.submit(form);
     if (operation === "travelQuote") {
       if (departureIntent || departureReceipts.held()) {
         message = "Check your current departure before requesting another quote.";
@@ -508,18 +424,9 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   function handleClick(event) {
     const action = event.target.closest?.("[data-world-action]");
     if (!action || !mount.contains(action)) return;
-    if (action.dataset.worldAction === "arrival-check") {
-      if (state !== "loading" && arrivalAttempt?.status === "unconfirmed") void load({ force: true }).catch(scheduleRender);
-    } else if (action.dataset.worldAction === "arrival-retry") {
-      if (state !== "loading" && arrivalAttempt?.status === "unconfirmed" && arrivalAttempt.checkedAbsent
-        && api.retainedWriteState("arrivalClass", arrivalAttempt.payload) === "retryable") void sendArrival(arrivalAttempt);
-    } else if (["retry", "refresh", "residency-refresh"].includes(action.dataset.worldAction)) void load({ force: true, reconcileResidency: true }).catch(scheduleRender);
+    if (arrival.handleAction(action.dataset.worldAction, state === "loading")) return;
+    if (["retry", "refresh", "residency-refresh"].includes(action.dataset.worldAction)) void load({ force: true, reconcileResidency: true }).catch(scheduleRender);
     else handleDepartureControl(action);
-  }
-
-  function handleChange(event) {
-    const form = event.target.closest?.('[data-world-form="arrivalClass"]');
-    if (form && mount.contains(form) && reconcileOwnership()) arrivalDraft = selectedAnswers(form);
   }
 
   function handleConnectivity() {
@@ -541,7 +448,6 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
   });
   mount.addEventListener("submit", handleSubmit);
   mount.addEventListener("click", handleClick);
-  mount.addEventListener("change", handleChange);
   globalThis.addEventListener("online", handleConnectivity);
   globalThis.addEventListener("offline", handleConnectivity);
   const staleTimer = globalThis.setInterval(scheduleRender, WORLD_REFRESH_ADVISORY_MS / 4);
@@ -577,7 +483,7 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
       travelView.destroy();
       mount.removeEventListener("submit", handleSubmit);
       mount.removeEventListener("click", handleClick);
-      mount.removeEventListener("change", handleChange);
+      arrival.destroy();
       globalThis.removeEventListener("online", handleConnectivity);
       globalThis.removeEventListener("offline", handleConnectivity);
       resetWorldRouteViewState();
