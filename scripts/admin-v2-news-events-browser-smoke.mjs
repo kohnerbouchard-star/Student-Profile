@@ -1333,6 +1333,119 @@ async function compactRecoveryScenario(browser, fixture, viewport) {
   }
 }
 
+async function filteredSavedRecoveryScenario(browser, fixture, viewport) {
+  const effectsPath = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/world/campaign/effects`;
+  const recoveryPath = `${effectsPath}/${FAILED_EFFECT_ID}/recover`;
+  const otherDefinition = "news.classroom.separate_bulletin";
+  const effects = [
+    newsEffect("failed", FAILED_EFFECT_ID, 0, {
+      payload: { newsDefinitionId: LONG_FAILED_DEFINITION, audience: "all_players" },
+    }),
+    newsEffect("failed", COMPLETED_EFFECT_ID, 1, {
+      payload: { newsDefinitionId: otherDefinition, audience: "affected_locations" },
+    }),
+  ];
+  const posts = [], reads = [], replies = [];
+  const runtime = await createRuntime(browser, fixture, "compact-recovery", viewport, async (page) => {
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === recoveryPath) {
+        replies.push([response.request().method(), response.status()]);
+      }
+    });
+    await page.route(`**${effectsPath}?*`, (route) =>
+      jsonRoute(route, 200, envelope({ effects, summary: { failed: effects.length } })));
+    await page.route(`**${recoveryPath}`, async (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "POST");
+      const body = request.postDataJSON();
+      const headers = await request.allHeaders();
+      assert.equal(body.requestId, headers["idempotency-key"]);
+      assert.equal(headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+      assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      posts.push(body);
+      return jsonRoute(route, 503, { code: "UPSTREAM_UNAVAILABLE" });
+    });
+    await page.route(`**${recoveryPath}?*`, (route) => {
+      const request = route.request();
+      assert.equal(request.method(), "GET");
+      const params = new URL(request.url()).searchParams;
+      assert.deepEqual([...params], [["requestId", posts[0].requestId]]);
+      reads.push(params.get("requestId"));
+      if (reads.length === 1) return jsonRoute(route, 503, { code: "UPSTREAM_UNAVAILABLE" });
+      effects[0] = { ...effects[0], status: "processing", attempt_count: 4 };
+      return jsonRoute(route, 200, envelope({ receipt: {
+        command_id: FAILED_EFFECT_ID, command_status: "processing", attempt_count: 4,
+        recovered_attempt_count: 3, recovered_at: POSTED_AT,
+      } }));
+    });
+  });
+  try {
+    const { page } = runtime;
+    await waitForState(page, "ready");
+    const search = timelineSearch(page);
+    const opener = page.getByRole("button", { name: "Open saved recovery request", exact: true });
+    const details = timelineRows(page).getByRole("button", { name: "View details", exact: true });
+    const initial = page.getByRole("dialog", { name: "News publication detail" });
+    assert.equal(await opener.count(), 0);
+    await search.fill(LONG_FAILED_DEFINITION);
+    await details.press("Enter");
+    await initial.getByLabel("Recovery reason").fill("Reviewed the original class bulletin after an uncertain response.");
+    await initial.getByRole("button", { name: "Recover failed publication", exact: true }).press("Enter");
+    await initial.getByText(/We couldn’t confirm that the recovery request was queued/).waitFor();
+    await page.keyboard.press("Escape");
+    await initial.waitFor({ state: "detached" });
+    assert.equal(await details.evaluate((button) => document.activeElement === button), true);
+    await search.fill(otherDefinition);
+    assert.equal(await timelineRows(page).count(), 1);
+    await opener.waitFor();
+    const panel = page.getByRole("region", { name: "Saved publication recovery", exact: true });
+    const nextPanel = page.locator(".admin-news-events__summary");
+    const [panelBounds, nextBounds] = await Promise.all([panel.boundingBox(), nextPanel.boundingBox()]);
+    assert.ok(nextBounds.y - panelBounds.y - panelBounds.height >= 12);
+    await opener.press("Enter");
+    const saved = page.getByRole("dialog", { name: "Saved publication recovery", exact: true });
+    const check = saved.getByRole("button", { name: "Check recovery receipt", exact: true });
+    const resend = saved.getByRole("button", { name: "Resend same recovery request", exact: true });
+    assert.equal(await resend.isDisabled(), true);
+    assert.deepEqual(reads, []);
+    await check.press("Enter");
+    await saved.getByText(/The recovery receipt could not be checked/).waitFor();
+    assert.equal(await resend.isDisabled(), true);
+    await page.keyboard.press("Escape");
+    await saved.waitFor({ state: "detached" });
+    assert.equal(await opener.evaluate((button) => document.activeElement === button), true);
+    assert.equal(await search.inputValue(), otherDefinition);
+    await opener.scrollIntoViewIfNeeded();
+    const image = `news-filtered-saved-recovery-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, image), animations: "disabled" });
+
+    await opener.press("Enter");
+    await check.press("Enter");
+    await saved.getByText(/The recovery request was confirmed/).waitFor();
+    const recordedTime = saved.locator("time");
+    assert.equal(await recordedTime.getAttribute("datetime"), POSTED_AT);
+    assert.equal(await resend.count(), 0);
+    await recordedTime.scrollIntoViewIfNeeded();
+    const receiptImage = `news-filtered-saved-receipt-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, receiptImage), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await saved.waitFor({ state: "detached" });
+    assert.equal(await search.inputValue(), otherDefinition);
+    assert.equal(await search.evaluate((field) => document.activeElement === field), true);
+    assert.equal(await timelineRows(page).count(), 1);
+    assert.equal(await opener.count(), 0);
+    assert.equal(posts.length, 1);
+    assert.deepEqual(reads, [posts[0].requestId, posts[0].requestId]);
+    await assertNoPrivateIds(page, "Filtered saved News recovery");
+    await assertNoHorizontalOverflow(page, "Filtered saved News recovery");
+    assert.deepEqual(replies, [["POST", 503], ["GET", 503], ["GET", 200]]);
+    assert.deepEqual(runtime.browserErrors.filter((error) => error.startsWith("pageerror:")), []);
+    return { viewport, syntheticSends: posts.length, receiptReads: reads.length, filterRetained: true, image, receiptImage };
+  } finally {
+    await runtime.context.close();
+  }
+}
+
 async function selectedClassSwitchScenario(browser, fixture, viewport) {
   const otherGameId = OTHER_GAME_ID;
   const initialEvent = "Class one current fixture event";
@@ -1780,6 +1893,7 @@ const publicationHandoffs = [];
 const recoveryTargets = [];
 const recoveryReceipts = [];
 const durableRecoveries = [];
+const filteredSavedRecoveries = [];
 const partialAvailability = [];
 const retainedScopes = [];
 const campaignTiming = [];
@@ -1801,6 +1915,8 @@ try {
     checks.push(`compact-recovery-${viewport.width}x${viewport.height}`);
     recoveryReceipts.push(await recoveryReceiptScenario(browser, fixture, viewport));
     checks.push(`publication-recovery-receipt-${viewport.width}x${viewport.height}`);
+    filteredSavedRecoveries.push(await filteredSavedRecoveryScenario(browser, fixture, viewport));
+    checks.push(`filtered-saved-recovery-${viewport.width}x${viewport.height}`);
     for (const scenario of ["confirmed", "retry", "advanced"]) {
       durableRecoveries.push(await durableRecoveryScenario(browser, fixture, viewport, scenario));
       checks.push(`durable-recovery-${scenario}-${viewport.width}x${viewport.height}`);
@@ -1845,6 +1961,7 @@ const result = {
   recoveryTargets,
   recoveryReceipts,
   durableRecoveries,
+  filteredSavedRecoveries,
   partialAvailability,
   retainedScopes,
   campaignTiming,

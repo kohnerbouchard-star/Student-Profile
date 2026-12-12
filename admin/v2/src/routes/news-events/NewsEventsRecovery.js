@@ -22,7 +22,9 @@ function canReview(row) {
   return row?.status === "failed" && Number.isSafeInteger(row.attemptCount) && row.recoveryAvailable !== false;
 }
 
-export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send, readReceipt, journal, notify }) {
+export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send, readReceipt, journal, notify,
+  onSavedRequestsChange = () => {},
+}) {
   const attempts = new Map();
   const listeners = new Map();
   let storageReady = !journal;
@@ -64,6 +66,7 @@ export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send,
     if (!retire(target, attempt)) return view(target, attempt, latestStatus);
     const result = { phase: "superseded", latestStatus };
     listeners.get(target)?.(result);
+    if (canOperate()) onSavedRequestsChange();
     return result;
   }
 
@@ -81,6 +84,13 @@ export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send,
   function announce(target, attempt) {
     const snapshot = view(target, attempt);
     listeners.get(target)?.(snapshot);
+    return snapshot;
+  }
+
+  function markUnconfirmed(target, attempt) {
+    attempt.phase = "unconfirmed";
+    const snapshot = announce(target, attempt);
+    if (canOperate()) onSavedRequestsChange();
     return snapshot;
   }
 
@@ -146,8 +156,7 @@ export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send,
       }
       const currentRow = effectFor(target);
       if (!canOperate() || !originIsCurrent() || !canReview(currentRow) || currentRow.attemptCount !== attempt.attemptCount) {
-        attempt.phase = "unconfirmed";
-        return announce(target, attempt);
+        return markUnconfirmed(target, attempt);
       }
     }
 
@@ -169,8 +178,7 @@ export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send,
         listeners.get(target)?.(rejected);
         return rejected;
       }
-      attempt.phase = "unconfirmed";
-      return announce(target, attempt);
+      return markUnconfirmed(target, attempt);
     }
 
     announce(target, attempt);
@@ -226,6 +234,7 @@ export function createNewsEventsRecovery({ canOperate, effectFor, refresh, send,
     restore,
     has: (target) => Boolean(current(target)),
     targets: () => [...attempts.keys()],
+    isUnconfirmed: (target) => attempts.get(target)?.phase === "unconfirmed",
     state: (target) => view(target, current(target)),
     subscribe(target, listener) {
       listeners.set(target, listener);

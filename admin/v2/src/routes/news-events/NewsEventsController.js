@@ -279,6 +279,7 @@ export function createNewsEventsController({
     readReceipt: recoveryJournal ? (terms) => api.readNewsRecoveryReceipt({ gameId: selectedGameId, ...terms }) : null,
     journal: recoveryJournal,
     notify,
+    onSavedRequestsChange: publish,
   });
 
   function publish() {
@@ -333,8 +334,8 @@ export function createNewsEventsController({
   }
 
   function savedRecoveries() {
-    const visibleTargets = new Set(resourceIds.values());
-    return recovery.targets().filter((target) => !visibleTargets.has(target));
+    const loadedTargets = new Set(resourceIds.values());
+    return recovery.targets().filter((target) => recovery.isUnconfirmed(target) || !loadedTargets.has(target));
   }
 
   function showDetail(row, trigger, reviewedResourceIds, savedTarget) {

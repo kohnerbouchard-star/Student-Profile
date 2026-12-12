@@ -97,6 +97,10 @@
 .admin-news-events__timeline { border-block-start: 2px solid var(--admin-color-orange); }
 .admin-news-events__schedule { border-block-start: 2px solid var(--admin-color-purple); }
 
+.admin-news-events__schedule[aria-labelledby="admin-news-saved-recoveries"] {
+  margin-block-end: var(--admin-space-5);
+}
+
 .admin-news-events__section-head {
   display: flex;
   min-inline-size: 0;
