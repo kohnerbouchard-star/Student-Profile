@@ -61,6 +61,112 @@ async function expectContained(page) {
   expect(geometry.pickerHeight).toBeGreaterThanOrEqual(44);
 }
 
+test("compact Market starts with the selected chart and lets Find asset reach the same directory", async ({ page, baseURL }, testInfo) => {
+  const second = { ...asset, assetId: "FGM", ticker: "FGM", companyName: "Forge Materials · 단조 소재" };
+  const otherSector = { ...asset, assetId: "HBR", ticker: "HBR", companyName: "Harbor Lines", sector: "Shipping" };
+  let history = records;
+  const observed = await openChronicleFixture(page, baseURL, {
+    routeName: "market", noChronicle: true,
+    market: { assets: [asset, second, otherSector], respond(selected) {
+      return { json: { ok: true, asset: selected, history } };
+    } },
+  });
+  const market = page.locator('[data-page="market"]');
+  const directory = market.getByRole("region", { name: "Asset directory" });
+  const chart = market.locator(".player-terminal-chart-panel");
+  const find = market.getByRole("button", { name: "Find asset", exact: true });
+  const directoryToggle = directory.getByRole("button", { name: "Search assets" });
+  const search = directory.getByRole("searchbox", { name: "Search by company or ticker" });
+  const research = directory.getByRole("button", { name: "Research", exact: true });
+  const result = directory.getByRole("button", { name: /Forge Materials/ });
+  await expect(chartPrice(page)).toHaveText("ECO 8.1251");
+  await research.click();
+  await expect(research).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.getByRole("button", { name: /Harbor Lines/ })).toHaveCount(0);
+  await keyboardActivate(range(page, "recent"));
+  const originalChart = await chart.elementHandle();
+  const originalDirectory = await directory.elementHandle();
+
+  async function expectLayout(compact) {
+    await expect.poll(() => market.evaluate((element) => {
+      const plot = element.querySelector(".player-terminal-chart-panel");
+      const directory = element.querySelector(".player-terminal-asset-browser");
+      const summary = element.querySelector(".player-terminal-market-summary");
+      const chartBox = plot.getBoundingClientRect(), directoryBox = directory.getBoundingClientRect();
+      return {
+        chartFirst: plot.nextElementSibling === summary && summary.nextElementSibling === directory
+          && chartBox.top < directoryBox.top,
+        directoryBeside: directory.nextElementSibling === plot && directoryBox.right <= chartBox.left,
+        pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    })).toEqual({ chartFirst: compact, directoryBeside: !compact, pageOverflow: false });
+  }
+
+  await expectLayout(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(find).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("market-compact-chart-first.png"), scale: "css" });
+  await keyboardActivate(find);
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 0.98 });
+  await search.fill("Forge");
+  await expect(result).toBeVisible();
+  await expect(directory.getByRole("button", { name: /Arc Materials/ })).toBeHidden();
+  await expect(directoryToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(research).toHaveAttribute("aria-pressed", "true");
+
+  for (const viewport of [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expectLayout(viewport.width <= 1080);
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("Forge");
+    await expect(research).toHaveAttribute("aria-pressed", "true");
+    await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
+    expect(await originalChart.evaluate((element) => element.isConnected)).toBe(true);
+    expect(await originalDirectory.evaluate((element) => element.isConnected)).toBe(true);
+    if (viewport.width === 1440) {
+      await expect(find).toBeHidden();
+      await result.focus();
+      await page.keyboard.press("Tab");
+      expect(await chart.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+      await search.focus();
+    } else {
+      await expect(find).toBeVisible();
+    }
+  }
+
+  if (testInfo.project.name.includes("mobile")) await find.tap();
+  else await find.click();
+  await expect(search).toHaveValue("Forge");
+  await expect(search).toBeFocused();
+  history = [...records, point(29, 41, "8.2502")];
+  await page.clock.fastForward(15_150);
+  await expect(chartPrice(page)).toHaveText("ECO 8.2502");
+  await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toHaveValue("Forge");
+  await expect(search).toBeFocused();
+  await keyboardActivate(result);
+  const newAsset = chart.getByRole("heading", { name: second.companyName });
+  await expect(newAsset).toBeFocused();
+  await expect(newAsset).toBeInViewport();
+  await expect(chart.getByRole("img", { name: `Recorded price observations for ${second.companyName}` })).toBeVisible();
+  await expect(search).toHaveValue("Forge");
+  await expect(research).toHaveAttribute("aria-pressed", "true");
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("market-selected-asset-focus.png"), scale: "css" });
+
+  await keyboardActivate(find);
+  await expect(search).toHaveValue("Forge");
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(find).toBeFocused();
+  await expect(find).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expectLayout(false);
+  await expect(directoryToggle).toBeFocused();
+  await expect(find).toBeHidden();
+});
+
 test("installed Market exposes the exact chart range and keeps the inspected record and keyboard focus through updates and Story", async ({ page, baseURL }, testInfo) => {
   let history = records;
   let showBriefing = false;

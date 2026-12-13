@@ -596,6 +596,7 @@
 }
 
 .player-terminal-app-root .player-terminal-market-page :is(
+  [data-player-market-selected-asset],
   .player-terminal-asset-row,
   .player-terminal-market-funding-help > summary,
   .player-terminal-market-directory-feedback
@@ -612,4 +613,15 @@
 
 .player-terminal-market-page .player-terminal-order-ticket select.player-terminal-control-field {
   block-size: var(--player-control-md);
+}
+
+/* Let the focused shortcut hand off to directory search when the layout widens. */
+.player-terminal-market-page [data-player-local-action="market-find-asset"]:not(:focus) {
+  display: none;
+}
+
+@media (max-width: 67.5rem) {
+  .player-terminal-market-page [data-player-local-action="market-find-asset"]:not(:focus) {
+    display: inline-flex;
+  }
 }

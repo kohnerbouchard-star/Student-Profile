@@ -152,7 +152,10 @@ export function renderMarketPage(data, ui, config) {
   return `<section class="player-terminal-page player-terminal-market-page" data-page="market">
     <header class="player-terminal-page-heading">
       <div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets and review a purchase or sale before you trade.</p></div>
-      <div class="player-terminal-heading-actions">${renderPlayerButton({ label: "Portfolio", iconName: "portfolio", data: { route: "portfolio" } })}${statusPill}${renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}</div>
+      <div class="player-terminal-heading-actions">
+        ${renderPlayerButton({ label: "Find asset", iconName: "search", controls: "playerMarketSearchPanel", data: { "player-local-action": "market-find-asset" } })}
+        ${renderPlayerButton({ label: "Portfolio", iconName: "portfolio", data: { route: "portfolio" } })}${statusPill}${renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}
+      </div>
     </header>
 
     <p class="player-terminal-inline-empty" data-player-market-quote-status role="status"${isResourceUnavailable(data, "market") ? "" : " hidden"}>Showing the last loaded quotes. Refresh market data to try again.</p>
@@ -165,7 +168,7 @@ export function renderMarketPage(data, ui, config) {
     </div>
 
     <div class="player-terminal-market-layout">
-      <section class="player-terminal-panel player-terminal-asset-browser">
+      <section class="player-terminal-panel player-terminal-asset-browser" aria-label="Asset directory">
         <header class="player-terminal-panel-header"><div><span>ASSET DIRECTORY</span><strong>${escapeHtml(assets.length)} instruments</strong></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
         <p class="player-terminal-market-change-meaning">Percentage moves use each listing’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
@@ -180,10 +183,10 @@ export function renderMarketPage(data, ui, config) {
         ${nextMarketPage(market) ? renderPlayerButton({ label: "Load more instruments", controls: "playerMarketAssetList", data: { "player-market-load-more": null } }) : ""}
       </section>
 
-      <section class="player-terminal-panel player-terminal-chart-panel">
+      <section class="player-terminal-panel player-terminal-chart-panel" aria-labelledby="playerMarketSelectedAsset">
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
-          <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
+          <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3 id="playerMarketSelectedAsset" data-player-market-selected-asset="${escapeHtml(selected.id)}" tabindex="-1">${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
