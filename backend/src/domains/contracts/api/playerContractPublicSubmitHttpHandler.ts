@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { sha256Hex } from "../../../platform/supabase/edgeCrypto.ts";
+import { isRecord } from "../../../platform/supabase/edgeParsing.ts";
 import {
   EdgeActivationError,
   jsonError,
@@ -86,6 +87,7 @@ export async function handlePlayerContractPublicSubmitRequest(
     return jsonError(405, { code: "method_not_allowed", message: "Use POST to submit Contract evidence.", retryable: false });
   }
 
+  let storyPresentationVersionOmitted = false;
   try {
     const url = new URL(request.url);
     rejectClientSuppliedScope(url.searchParams, request.headers);
@@ -156,6 +158,10 @@ export async function handlePlayerContractPublicSubmitRequest(
       });
     }
 
+    const storyEvidence = submitBody.evidencePayload.storyDecision;
+    storyPresentationVersionOmitted = storyDecision && isRecord(storyEvidence) &&
+      !Object.hasOwn(storyEvidence, "presentationVersion");
+
     // Preserve the manual progress just read if another command commits first.
     // Story decisions retain their existing atomic choice and capture trigger.
     const progress = await repository.upsertPlayerContractProgress({
@@ -197,7 +203,7 @@ export async function handlePlayerContractPublicSubmitRequest(
       ...(storyRoleplay ? { storyRoleplay } : {}),
     });
   } catch (error) {
-    return playerContractPublicSubmitErrorToResponse(error);
+    return playerContractPublicSubmitErrorToResponse(error, storyPresentationVersionOmitted);
   }
 }
 
@@ -212,7 +218,7 @@ function invalidRequest(message: string): EdgeActivationError {
   return new EdgeActivationError("invalid_player_contract_submit_request", message, 400, false);
 }
 
-function playerContractPublicSubmitErrorToResponse(error: unknown): Response {
+function playerContractPublicSubmitErrorToResponse(error: unknown, storyPresentationVersionOmitted: boolean): Response {
   if (error instanceof EdgeActivationError) {
     return jsonError(error.status, { code: error.code, message: error.message, retryable: error.retryable });
   }
@@ -221,7 +227,10 @@ function playerContractPublicSubmitErrorToResponse(error: unknown): Response {
       return jsonError(409, { code: error.code, message: "Check your current Contract before submitting again.", retryable: false });
     }
     if (error.code === "story_presentation_changed") {
-      return jsonError(409, { code: error.code, message: "The Story has changed. Review it before choosing.", retryable: false });
+      const message = storyPresentationVersionOmitted
+        ? "Refresh this page to review the Story before choosing."
+        : "The Story has changed. Review it before choosing.";
+      return jsonError(409, { code: error.code, message, retryable: false });
     }
     if (error.code === "story_choice_locked") {
       return jsonError(409, { code: "contract_progress_locked", message: "A Story choice was already saved.", retryable: false });

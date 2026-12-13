@@ -269,28 +269,70 @@ Deno.test("Story submission returns the stored immutable snapshot and keeps a su
   assertEquals((await successful.json()).progress.recordedStoryPresentation, undefined);
 });
 
-Deno.test("Story presentation conflict remains an explicit 409 and skips rendering", async () => {
+Deno.test("Story presentation conflict tailors recovery to whether the caller sent a version", async () => {
+  let writes = 0;
   let renders = 0;
   let reads = 0;
   const repository = {
     ...repositoryFor(),
     upsertPlayerContractProgress: async () => {
-      throw new ContractRepositoryError("story_presentation_changed", "opaque", "player_contract_progress", "upsert");
+      writes++;
+      throw new ContractRepositoryError("story_presentation_changed", CONTRACT_ID, "player_contract_progress", "upsert");
     },
     listRecordedStoryPresentations: async () => { reads++; return []; },
   };
-  const response = await handlePlayerContractPublicSubmitRequest(
-    storyRequest({ optionKey: "multilateral", rationale: RATIONALE, presentationVersion: storyPresentation().presentationVersion }),
-    { kind: "submit", contractKey: CONTRACT_KEY },
-    dependencies(repository, { renderStoryRoleplay: async () => { renders++; return null; } }),
-  );
-  assertEquals(response.status, 409);
-  assertEquals((await response.json()).error.code, "story_presentation_changed");
+  const route = { kind: "submit" as const, contractKey: CONTRACT_KEY };
+  const deps = dependencies(repository, { renderStoryRoleplay: async () => { renders++; return null; } });
+  const choice = { optionKey: "multilateral", rationale: RATIONALE };
+  for (const [input, message] of [
+    [choice, "Refresh this page to review the Story before choosing."],
+    [{ ...choice, presentationVersion: storyPresentation().presentationVersion }, "The Story has changed. Review it before choosing."],
+  ] as const) {
+    const response = await handlePlayerContractPublicSubmitRequest(storyRequest(input), route, deps);
+    assertEquals(response.status, 409);
+    assertEquals((await response.json()).error, { code: "story_presentation_changed", message, retryable: false });
+  }
+
+  const invalid = await handlePlayerContractPublicSubmitRequest(storyRequest({ ...choice, presentationVersion: null }), route, deps);
+  assertEquals(invalid.status, 400);
+  assertEquals((await invalid.json()).error.code, "invalid_player_contract_submit_request");
+  assertEquals(writes, 2);
   assertEquals(renders, 0);
   assertEquals(reads, 0);
 });
 
-function storyRequest(input: { readonly optionKey: string; readonly rationale: string; readonly presentationVersion?: string }): Request {
+Deno.test("Story explanation revision without a version still sends the original choice to the existing writer", async () => {
+  const previous = { optionKey: "multilateral", rationale: RATIONALE };
+  const updated = { ...previous, rationale: `${RATIONALE} The longer review protects smaller institutions.` };
+  const resultPayload = { feedback: "Explain whose interests the safeguards protect." };
+  const writes: unknown[] = [];
+  const repository = {
+    ...repositoryFor({ onUpsert: (input) => { writes.push(input); } }),
+    getPlayerContractProgress: async () => progressRecord({
+      evidencePayload: { storyDecision: previous },
+      resultPayload,
+      submittedAt: "2026-08-17T00:30:00.000Z",
+    }),
+  };
+  const response = await handlePlayerContractPublicSubmitRequest(
+    storyRequest(updated),
+    { kind: "submit", contractKey: CONTRACT_KEY },
+    dependencies(repository, { renderStoryRoleplay: async () => null }),
+  );
+  assertEquals(response.status, 200);
+  assertEquals(writes, [{
+    gameSessionId: GAME_ID,
+    contractId: CONTRACT_ID,
+    playerId: PLAYER_ID,
+    status: "submitted",
+    evidencePayload: { storyDecision: updated },
+    resultPayload,
+    submittedAt: NOW,
+  }]);
+  assertEquals((await response.json()).progress.evidencePayload.storyDecision, updated);
+});
+
+function storyRequest(input: { readonly optionKey: string; readonly rationale: string; readonly presentationVersion?: string | null }): Request {
   return new Request(`https://example.test/players/me/contracts/${CONTRACT_KEY}/submit`, {
     method: "POST",
     headers: {
