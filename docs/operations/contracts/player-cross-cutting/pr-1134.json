@@ -65,6 +65,7 @@
     "player-terminal/tests/terminal-live-render.mjs",
     "scripts/admin-v2-attendance-route.test.mjs",
     "scripts/admin-v2-control-catalogue-browser.mjs",
+    "scripts/business-financial-market-client.test.mjs",
     "scripts/fixtures/admin-attendance-function-hashes.json",
     "scripts/fixtures/admin-attendance-route-harness.mjs",
     "scripts/fixtures/admin-inventory-route-harness.mjs",
@@ -133,6 +134,7 @@
     "player-terminal/tests/terminal-live-render.mjs",
     "scripts/admin-v2-attendance-route.test.mjs",
     "scripts/admin-v2-control-catalogue-browser.mjs",
+    "scripts/business-financial-market-client.test.mjs",
     "scripts/fixtures/admin-attendance-function-hashes.json",
     "scripts/fixtures/admin-attendance-route-harness.mjs",
     "scripts/fixtures/admin-inventory-route-harness.mjs",
@@ -151,14 +153,16 @@
     "admin-business-supervision-source",
     "business-player-store-fx-final-v2-source",
     "business-store-sales-convergence-v2-source",
-    "Paired-source disposable roster integration (not hosted capacity)"
+    "Paired-source disposable roster integration (not hosted capacity)",
+    "business-financial-market-source"
   ],
   "criticalJobChecks": [
     "Verify C4 source, public contracts, and retained application boundaries",
     "admin-business-supervision-source",
     "business-player-store-fx-final-v2-source",
     "business-store-sales-convergence-v2-source",
-    "Paired-source disposable roster integration (not hosted capacity)"
+    "Paired-source disposable roster integration (not hosted capacity)",
+    "business-financial-market-source"
   ],
   "authorizationNote": "FRD-010 applies the reviewed installed Admin and Player control catalogues and includes their scoped evidence. Verification is limited to these source paths and the existing disposable roster job. Branch preview is disabled and this authority grants no production deployment, production mutation or access to secret values."
 }
