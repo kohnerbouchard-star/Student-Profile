@@ -273,6 +273,8 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     } finally {
       attempt.checking = false;
       if (viewCurrent(attempt) && submissions.get(attempt.contractId) === attempt) {
+        const form = contractForm(attempt.contractId);
+        renderFeedback(form, attempt);
         if (attempt.phase === "rejected") {
           terminal.requestRender?.();
           requestAnimationFrame(() => {
@@ -280,7 +282,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
               contractForm(attempt.contractId)?.querySelector("[data-story-decision-question]")?.focus();
             }
           });
-        } else focusFeedback(contractForm(attempt.contractId), "[data-player-story-decision-check]");
+        } else focusFeedback(form, "[data-player-story-decision-check]");
       }
     }
   }
