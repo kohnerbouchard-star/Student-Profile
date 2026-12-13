@@ -16,14 +16,21 @@ declare const Deno: { test(name: string, run: () => void | Promise<void>): void 
 
 Deno.test("Admin Messaging search remains public-ID only and bounded", async () => {
   const service = new FakeService({
-    threads: [
-      thread("Market coordination"),
-      thread("Attendance notice", "Attendance posted."),
-    ],
+    threads: [thread("Market coordination")],
   });
   const result = await operation(service, { method: "GET", query: "q=market&limit=10&offset=0&status=all" });
   assertEquals(result.status, 200);
-  assertEquals(service.calls[0].args.p_limit, 51);
+  assertEquals(service.calls, [{
+    name: "read_admin_message_threads_v2",
+    args: {
+      p_game_session_id: GAME,
+      p_staff_user_id: STAFF,
+      p_status: null,
+      p_limit: 11,
+      p_offset: 0,
+      p_query: "market",
+    },
+  }]);
   const data = (result.body as { data: { threads: unknown[]; filters: { query: string } } }).data;
   assertEquals(data.threads.length, 1);
   assertEquals(data.filters.query, "market");
