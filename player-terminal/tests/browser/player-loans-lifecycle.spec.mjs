@@ -96,15 +96,15 @@ test("facility-bound repayment account updates on refresh without sending a paym
 test("facility receipts open by keyboard, retain reversals, and clear after unavailable refresh", async ({ page }) => {
   const receipts = page.locator('[data-player-loan-payment-history]');
   await expect(receipts).toHaveCount(1);
-  await expect(receipts.locator('summary')).toContainText('Payments for Working capital');
-  await receipts.locator('summary').focus();
+  await expect(receipts.locator(':scope > summary')).toContainText('Payments for Working capital');
+  await receipts.locator(':scope > summary').focus();
   await page.keyboard.press('Enter');
   await expect(receipts).toHaveAttribute('open', '');
   await expect(receipts.getByText('Principal NRC 0.80', { exact: false })).toHaveCount(2);
   await expect(receipts.getByText('Reversed payment; not counted toward installment payments.')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(receipts).not.toHaveAttribute('open', '');
-  await receipts.locator('summary').click();
+  await receipts.locator(':scope > summary').click();
   await expect(receipts).toHaveAttribute('open', '');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.evaluate(async () => { loansTest.models.loans.lifecycle = { version: 1, state: 'unavailable' }; await loansTest.terminal.refreshResources(['loans']); });
@@ -127,7 +127,7 @@ test("repayment receipts label UTC instants and keep exact recorded and applied 
     await loansTest.terminal.refreshResources(["loans"]);
   }, { recorded, applied });
   const receipts = page.locator('[data-player-loan-payment-history]');
-  await receipts.locator("summary").focus();
+  await receipts.locator(":scope > summary").focus();
   await page.keyboard.press("Enter");
   await expect(receipts).toHaveAttribute("open", "");
   const posted = receipts.locator("article").first();
@@ -147,6 +147,49 @@ test("repayment receipts label UTC instants and keep exact recorded and applied 
   await posted.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("loan-repayment-exact-time.png") });
+
+  const { facilities, payments } = loansFixture().lifecycle;
+  const loanId = facilities.items[0].id;
+  const facility = page.locator("section.player-terminal-active-loans")
+    .filter({ has: page.getByText("FACILITY HISTORY", { exact: true }) })
+    .locator(":scope > article").filter({ hasText: "Recorded outstanding: NRC 4.01" });
+  const witnesses = [
+    { owner: facility, label: "Loan reference", reference: loanId },
+    { owner: receipts, label: "Loan reference", reference: loanId },
+    { owner: posted, label: "Payment reference", reference: payments.items[0].id },
+    { owner: reversed, label: "Payment reference", reference: payments.items[1].id },
+  ];
+  await expect(receipts.locator(":scope > summary")).toContainText("2 recorded receipts");
+  await expect(receipts.locator(":scope > summary")).not.toContainText(loanId);
+  for (const { owner, label, reference } of witnesses) {
+    const support = owner.locator(":scope > [data-player-loan-support]");
+    const toggle = support.locator(":scope > summary");
+    const value = support.locator("dd");
+    await expect(toggle).toHaveText("Support details");
+    await expect(support).not.toHaveAttribute("open", "");
+    const renderedReference = owner.getByText(reference, { exact: true });
+    await expect(renderedReference).toHaveCount(1);
+    await expect(renderedReference).toBeHidden();
+    if (isMobile) await toggle.tap();
+    else {
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toBeFocused();
+    }
+    await expect(support).toHaveAttribute("open", "");
+    await expect(support.locator("dt")).toHaveText(label);
+    await expect(value).toHaveText(reference);
+    await expect(value).toBeVisible();
+    expect(await value.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    if (owner === posted) {
+      await value.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath("loan-repayment-support-details.png") });
+    }
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(value).toBeHidden();
+    await expect(receipts).toHaveAttribute("open", "");
+  }
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
 });
 
@@ -207,7 +250,7 @@ test('compact repayment review wraps long facility details and exposes the recor
   })).toEqual({ titleFits: true, titleIsVisible: true, installmentStartsInView: true });
 
   const receipts = page.locator(`[data-player-loan-payment-history="${id}"]`);
-  await receipts.locator('summary').click();
+  await receipts.locator(':scope > summary').click();
   await expect(receipts.getByText('NRC 9,999,999,999,999,999.97', { exact: true })).toBeVisible();
   await expect(receipts.getByText('Reversed payment; not counted toward installment payments.')).toBeVisible();
   expect(await receipts.evaluate((panel) => {

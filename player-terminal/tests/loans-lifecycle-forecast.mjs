@@ -116,7 +116,7 @@ test("payment receipts are grouped by facility without combining debts or hiding
   f.lifecycle.facilities.items[1].currentProduct = { ...f.lifecycle.facilities.items[1].currentProduct, name: "Equipment loan" };
   f.lifecycle.payments.items.push({ ...f.lifecycle.payments.items[0], id: `pay_${"f".repeat(32)}`, loanId: f.lifecycle.facilities.items[1].id, currencyCode: "LUM" });
   const html = render(f);
-  const groups = [...html.matchAll(/<details[^>]+data-player-loan-payment-history="([^"]+)"[\s\S]*?<\/details>/g)];
+  const groups = [...html.matchAll(/<details[^>]+data-player-loan-payment-history="([^"]+)"[\s\S]*?(?=<details[^>]+data-player-loan-payment-history=|<\/section>)/g)];
   assert.equal(groups.length, 2);
   assert.equal(groups[0][1], f.lifecycle.facilities.items[0].id);
   assert.match(groups[0][0], /Payments for Working capital/);
