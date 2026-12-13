@@ -47,6 +47,7 @@
     "player-terminal/tests/feature-read-model-projections.mjs",
     "player-terminal/tests/market-order-flow.mjs",
     "player-terminal/tests/market-price-history.mjs",
+    "scripts/business-banking-player-market-browser-acceptance.core.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
@@ -92,6 +93,7 @@
     "player-terminal/tests/feature-read-model-projections.mjs",
     "player-terminal/tests/market-order-flow.mjs",
     "player-terminal/tests/market-price-history.mjs",
+    "scripts/business-banking-player-market-browser-acceptance.core.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/roster-connected/sources.json",
     "vercel.json"
