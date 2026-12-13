@@ -19,14 +19,16 @@ export function AdminValidationSummary({
 
   function setErrors(nextErrors = [], { focus = false } = {}) {
     replaceContent(list, nextErrors.map(({ fieldId, label, message }) => {
+      const text = label ? `${label}: ${message}` : message;
+      if (!fieldId) return createElement("li", { text });
       const button = createElement("button", {
         className: "admin-validation-summary__link",
         attrs: { type: "button" },
-        text: `${label ? `${label}: ` : ""}${message}`,
+        text,
       });
       button.addEventListener("click", () => {
-        const field = document.getElementById(fieldId);
-        field?.focus({ preventScroll: false });
+        const field = root.ownerDocument.getElementById(fieldId);
+        if (field && !field.matches(":disabled")) field.focus({ preventScroll: false });
       });
       return createElement("li", { children: button });
     }));

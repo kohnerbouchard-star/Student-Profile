@@ -58,10 +58,34 @@ test('common-share sale returns Checking proceeds through the retained review',a
   await expect(page.locator('body')).not.toContainText(/00000000-0000-4000/);
 });
 test('fractional or unavailable common-share tickets cannot settle and Portfolio labels stale positions',async({page})=>{
-  await mount(page);await page.locator('[data-player-form="market-buy"] [name="quantity"]').fill('0.5');
-  await page.locator('[data-player-form="market-buy"]').evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
-  await expect.poll(()=>page.evaluate(()=>marketTest.toasts.join(' '))).toContain('whole shares');
-  expect(await page.evaluate(()=>marketTest.calls.length)).toBe(0);
+  await mount(page);
+  const buy = page.locator('[data-player-form="market-buy"]');
+  const quantity = buy.locator('[name="quantity"]');
+  await quantity.evaluate(field => {
+    const help = Object.assign(document.createElement('span'), { id: 'quantity-help', textContent: 'Enter the purchase quantity.' });
+    field.after(help);
+    field.setAttribute('aria-describedby', help.id);
+  });
+  await quantity.fill('0.5');
+  await buy.evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  const error = buy.getByRole('alert');
+  await expect(error).toContainText('whole shares');
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+  await expect(quantity).toHaveAttribute('aria-describedby', `quantity-help ${await error.getAttribute('id')}`);
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(0);
+  await quantity.fill('1');
+  await expect(error).toHaveCount(0);
+  await expect(quantity).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(quantity).toHaveAttribute('aria-describedby', 'quantity-help');
+  const account = buy.locator('[name="sourceAccountKey1"]');
+  await account.selectOption('');
+  await buy.evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  await expect(error).toBeVisible();
+  await expect(account).toBeFocused();
+  await expect(account).toHaveAttribute('aria-invalid', 'true');
+  await expect(account).toHaveAttribute('aria-describedby', await error.getAttribute('id'));
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(0);
   await mount(page,{unavailable:true});await expect(page.getByRole('button',{name:'Create exact quote'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Review sale'})).toBeDisabled();
   await mount(page,{portfolio:true,stale:true});await expect(page.locator('[data-page="portfolio"]')).toContainText('last loaded amounts');

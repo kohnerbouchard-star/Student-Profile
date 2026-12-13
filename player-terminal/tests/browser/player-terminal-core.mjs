@@ -177,7 +177,28 @@ test("C3E immediate Stock ticket replaces the retired limit-order interface", as
   await expect(buy.locator("[data-player-market-remaining-total]")).toBeVisible();
   await expect(buy.getByRole("button", { name: /Create exact quote/i })).toBeVisible();
   await expect(sell.getByRole("button", { name: /Review sale/i })).toBeVisible();
-  await expect(page.getByText("C3 QUOTE + SETTLEMENT", { exact: true })).toBeVisible();
+  await expect(page.getByText("REVIEW REQUIRED", { exact: true })).toBeVisible();
+});
+
+test("Market listings contain long company names and their metadata", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openTerminal(page, "market");
+  const result = await page.locator(".player-terminal-asset-list").evaluate(async (list) => {
+    await document.fonts.ready;
+    const [asset, nextAsset] = list.querySelectorAll(".player-terminal-asset-row");
+    asset.querySelector(".player-terminal-asset-name").textContent =
+      "글로벌 경제 협력 연구 기술 국제 시장 분석 Novaria Systems International Exchange";
+    const [identity] = asset.getElementsByClassName("player-terminal-asset-identity");
+    return {
+      metadataBottom: identity.getBoundingClientRect().bottom,
+      rowBottom: asset.getBoundingClientRect().bottom,
+      nextTop: nextAsset.getBoundingClientRect().top,
+      documentWidth: document.documentElement.scrollWidth,
+    };
+  });
+  expect(result.metadataBottom).toBeLessThan(result.rowBottom);
+  expect(result.rowBottom).toBeLessThan(result.nextTop);
+  expect(result.documentWidth).toBe(320);
 });
 
 test("market search and Banking export work; undated Market fixtures do not produce a price graph", async ({ page }, testInfo) => {
@@ -195,6 +216,10 @@ test("market search and Banking export work; undated Market fixtures do not prod
   await expect(page.locator("[data-player-market-search-empty]")).toBeVisible();
   await search.fill("");
   expect(await page.locator(".player-terminal-asset-row:visible").count()).toBeGreaterThan(0);
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(searchToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(searchToggle).toBeFocused();
 
   const market = page.locator('[data-page="market"]');
   await expect(market.getByText("History unavailable", { exact: true })).toBeVisible();
