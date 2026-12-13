@@ -279,3 +279,7 @@ The exact PR head passed Repository Quality, Player Terminal Verify, Vercel Depl
 ## Merged shared controls
 
 [Shared-controls PR #1134](https://github.com/kohnerbouchard-star/Student-Profile/pull/1134) merged on 13 December 2026 Asia/Seoul as `5a9e78e5669712430a85e9127b4d975f6d9433e4`, exact head `e0639544c33ce05638c57f2e880f7b675e1aa59d`. The merge commit preserves the pinned disposable roster source. The reviewed control catalogue carries Admin and Player layouts and states, keyboard/touch evidence and sampled true 200% zoom. All 101 applicable checks passed for FRD-010. Later joined application bytes and route evidence were preserved when bringing in the merged ancestry. [Exact GitHub checks](https://github.com/kohnerbouchard-star/Student-Profile/pull/1134/checks)
+
+## Merged loan notices
+
+[Loan-notice PR #1118](https://github.com/kohnerbouchard-star/Student-Profile/pull/1118) merged from exact checked head `96c80435efded35eb26304091740f9c913c00524` as `e4ec18b02278c61793ad27fa85031db2d5ce89e9` after 106 checks. Active application bytes were preserved during main ancestry reconciliation. This lands the scope and permission owner for pending-loan notices. Separate exact checkout and hosted qualification remain part of the redesign.
