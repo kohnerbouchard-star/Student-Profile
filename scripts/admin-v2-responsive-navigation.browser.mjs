@@ -12,6 +12,7 @@ const output = process.env.ADMIN_V2_RESPONSIVE_NAVIGATION_EVIDENCE_DIR;
 const fixture = await startAdminV2FixtureServer();
 let browser;
 const navigation = ".admin-shell__navigation";
+const overviewLink = `${navigation} a[data-route="overview"]`;
 const main = ".admin-shell__main";
 const toggle = "[data-admin-navigation-toggle]";
 
@@ -47,6 +48,13 @@ async function requireFocus(page, selector) {
   }, selector);
 }
 
+async function openRailFromToggle(page) {
+  await page.keyboard.press("Enter");
+  await requireRail(page, { open: true });
+  // Opening schedules its first link focus on the next frame.
+  await requireFocus(page, overviewLink);
+}
+
 async function requireNoOverflow(page) {
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -65,14 +73,12 @@ try {
     await page.keyboard.press("Tab");
     await requireFocus(page, toggle);
 
-    await page.keyboard.press("Enter");
-    await requireRail(page, { open: true });
-    await requireFocus(page, `${navigation} a[data-route]`);
+    await openRailFromToggle(page);
     await page.keyboard.press("Escape");
     await requireRail(page, { open: false });
     await requireFocus(page, toggle);
 
-    await page.keyboard.press("Enter");
+    await openRailFromToggle(page);
     await page.locator(`${navigation} a[data-route="contracts"]`).press("Enter");
     await page.waitForURL((url) => url.hash === "#contracts");
     await requireRail(page, { open: false });
@@ -82,13 +88,14 @@ try {
     assert.equal(new URL(page.url()).hash, "#contracts");
     await requireFocus(page, main);
 
-    await page.locator(toggle).press("Enter");
-    await page.locator(`${navigation} a[data-route="overview"]`).press("Shift+Tab");
+    await page.locator(toggle).focus();
+    await openRailFromToggle(page);
+    await page.keyboard.press("Shift+Tab");
     await requireRail(page, { open: false });
     await requireFocus(page, ".admin-shell__skip-link");
 
-    await page.locator(toggle).press("Enter");
-    await requireRail(page, { open: true });
+    await page.locator(toggle).focus();
+    await openRailFromToggle(page);
     await requireNoOverflow(page);
     if (output) {
       await page.screenshot({ path: path.join(output, `admin-expand-${viewport.width}x${viewport.height}.png`), animations: "disabled" });
@@ -103,14 +110,12 @@ try {
 
   const page = await mount({ width: 1024, height: 540 });
   await requireRail(page, { open: false, mobile: false });
-  await page.locator(`${navigation} a[data-route="overview"]`).press("End");
+  await page.locator(overviewLink).press("End");
   await requireFocus(page, `${navigation} a[data-route="logs"]`);
   await page.setViewportSize({ width: 760, height: 540 });
   await requireRail(page, { open: false });
   await requireFocus(page, toggle);
-  await page.keyboard.press("Enter");
-  await requireRail(page, { open: true });
-  await requireFocus(page, `${navigation} a[data-route]`);
+  await openRailFromToggle(page);
   await page.setViewportSize({ width: 761, height: 540 });
   await requireRail(page, { open: false, mobile: false });
   await requireFocus(page, `${navigation} a[data-route]`);
