@@ -22,7 +22,9 @@ async function mount(page,options={}) {
       const action=context.payload.action;
       if (heldConfirmation && action !== "create_buy_quote") await heldConfirmation;
       if(action!=='create_buy_quote' && options.uncertain && ++attempt===1)throw new ApiRequestError('Fixture response lost',{code:'REQUEST_TIMEOUT'});
-      if(options.confirmationDenied && action!=='create_buy_quote')throw new ApiRequestError('Internal description',{code:'stale_stock_price',status:409});
+      if(options.confirmationDenied && action!=='create_buy_quote')throw new ApiRequestError('Internal description',{
+        code:options.confirmationCode || 'stale_stock_price',status:409,requestId:'ptr_market_review_fixture'
+      });
       if(options.confirmationMissingReceipt && action!=='create_buy_quote')return {ok:true};
       if(options.denied)throw new ApiRequestError('There are not enough common shares available on the Market.',{code:'insufficient_shares',status:409});
       return fixture.tradeResponse(action,context.payload.quantity||1);
@@ -31,6 +33,13 @@ async function mount(page,options={}) {
       if(options.refreshFailure)throw new Error('Fixture refresh failed');
       state.data.portfolio.holdings[0].quantity=21;state.data.portfolio.holdings[0].marketValue=52.5;render();return{errors:{}};
     }};
+    if (options.recovery) {
+      const { installPlayerRecoveryController, installPlayerRecoveryInstrumentation } =
+        await import('/src/recovery/player-recovery-controller.js');
+      terminal.refresh = terminal.refreshResources;
+      installPlayerRecoveryInstrumentation();
+      installPlayerRecoveryController({ mount: host, terminal, config });
+    }
     render();const flow=installMarketOrderFlow({mount:host,terminal,config});globalThis.marketTest={state,calls,toasts,flow,render,terminal,releaseConfirmation};
   },options);
 }
@@ -68,7 +77,7 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
       { opener: "Get a buy quote", confirm: "Confirm purchase", guidance: "Check the price, payment", actions: ["create_buy_quote", "settle_buy_quote"] },
       { opener: "Review sale", confirm: "Confirm sale", guidance: "Your sale pays", actions: ["settle_sell"] },
     ]) {
-      await mount(page, { ...scenario.fixture, holdConfirmation: true });
+      await mount(page, { ...scenario.fixture, holdConfirmation: true, recovery: true });
       const opener = page.getByRole("button", { name: review.opener, exact: true });
       await opener.press("Enter");
       const dialog = page.getByRole("dialog");
@@ -98,6 +107,15 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
       await expect(dialog).not.toContainText(review.guidance);
       await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
       await expect(confirm).toBeDisabled();
+      if (scenario.fixture.confirmationDenied) {
+        await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
+        const support = dialog.locator("details").filter({ hasText: "Request reference" });
+        const reference = support.getByText("ptr_market_review_fixture", { exact: true });
+        await expect(reference).toBeHidden();
+        await support.locator("summary").press("Enter");
+        await expect(reference).toBeVisible();
+        await reason.focus();
+      }
       await page.keyboard.press("Tab");
       await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
@@ -108,17 +126,34 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
   }
 });
 test("a rejected Market retry leaves the original trade unconfirmed", async ({ page }) => {
-  await mount(page, { uncertain: true, confirmationDenied: true });
+  await mount(page, { uncertain: true, confirmationDenied: true, recovery: true });
   await page.getByRole("button", { name: "Review sale", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Confirm sale", exact: true }).click();
+  const notice = page.locator("[data-player-recovery-region]");
+  await expect(notice).toHaveAttribute("data-recovery-kind", "ambiguous_write");
   await dialog.getByRole("button", { name: "Retry same order", exact: true }).click();
+  await expect(notice).toHaveAttribute("data-recovery-kind", "conflict");
   await expect(dialog.getByText("Trade unconfirmed", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("alert")).toContainText("Check your holdings and checking activity");
   await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
   const calls = await page.evaluate(() => marketTest.calls);
   expect(calls.map(({ request }) => request.payload.action)).toEqual(["settle_sell", "settle_sell"]);
   expect(calls[0].key).toBe(calls[1].key);
+});
+test("closing a pending Market review leaves a plain refresh notice for the resolved price change", async ({ page }) => {
+  await mount(page, { confirmationDenied: true, confirmationCode: "stale_stock_tick", holdConfirmation: true, recovery: true });
+  await page.getByRole("button", { name: "Review sale", exact: true }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Confirm sale", exact: true }).press("Enter");
+  await expect(dialog.locator("[data-player-market-order-confirm]")).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => marketTest.releaseConfirmation());
+  const notice = page.locator("[data-player-recovery-region]");
+  await expect(notice).toContainText("Check the latest prices before reviewing a new order.");
+  await expect(notice).not.toContainText(/Diagnostic:|STALE_STOCK_TICK|Status 409/u);
+  expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
 });
 test("short Market reviews keep scrolling and footer actions in the keyboard sequence", async ({page}) => {
   await page.setViewportSize({width: 320, height: 568});

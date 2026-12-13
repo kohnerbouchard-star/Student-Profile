@@ -148,6 +148,7 @@ function createRuntime() {
   const instrumentation = installPlayerRecoveryInstrumentation({ runtime });
   let attempt = 0;
   let arrivalCode = "WORLD_TRAVEL_ARRIVAL_NOT_DUE";
+  let marketIssue;
   const api = new PlayerApi({
     usePreviewData: false,
     authenticated: true,
@@ -160,6 +161,7 @@ function createRuntime() {
       calls.push({ endpointKey: context.endpointKey, idempotencyKey: context.idempotencyKey });
       if (context.endpointKey === "travelComplete") throw new ApiRequestError("", { status: 409, code: arrivalCode });
       if (context.endpointKey === "arrivalClass") throw new ApiRequestError("", { code: "NETWORK_ERROR" });
+      if (context.endpointKey === "marketOrder") throw new ApiRequestError("", marketIssue);
       attempt += 1;
       if (attempt === 1) {
         throw new ApiRequestError("Network unavailable", {
@@ -214,6 +216,28 @@ function createRuntime() {
   assert.equal(events.at(-1).inlineRecovery, true);
   await assert.rejects(api.execute("arrivalClass", questionnaire), { code: "NETWORK_ERROR" });
   assert.equal(events.at(-1).inlineRecovery, false);
+
+  const confirmation = { action: "settle_buy_quote", quoteKey: `sbq_${"a".repeat(32)}` };
+  for (const code of ["STALE_STOCK_PRICE", "STALE_STOCK_TICK"]) {
+    marketIssue = { code, status: 409 };
+    await assert.rejects(api.execute("marketOrder", confirmation, {}, { marketPriceReview: () => true }), { code });
+    assert.equal(events.at(-1).marketPriceReview, true);
+    assert.equal(events.at(-1).inlineRecovery, true);
+
+    await assert.rejects(api.execute("marketOrder", confirmation, {}, { marketPriceReview: () => false }), { code });
+    assert.equal(events.at(-1).marketPriceReview, true);
+    assert.equal(events.at(-1).inlineRecovery, false);
+
+    await assert.rejects(api.execute("marketOrder", confirmation), { code });
+    assert.equal(events.at(-1).marketPriceReview, undefined);
+    assert.equal(events.at(-1).inlineRecovery, false);
+  }
+  for (const issue of [{ code: "STALE_STOCK_PRICE", status: 503 }, { code: "STOCK_MARKET_IDEMPOTENCY_CONFLICT", status: 409 }]) {
+    marketIssue = issue;
+    await assert.rejects(api.execute("marketOrder", confirmation, {}, { marketPriceReview: () => true }), issue);
+    assert.equal(events.at(-1).marketPriceReview, undefined);
+    assert.equal(events.at(-1).inlineRecovery, false);
+  }
 
   instrumentation.destroy();
   assert.equal(PlayerApi.prototype.execute, original, "Recovery instrumentation must restore the original API method when destroyed.");

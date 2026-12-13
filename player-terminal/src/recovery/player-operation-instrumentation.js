@@ -104,6 +104,8 @@ function instrumentPlayerApi() {
       (error) => {
         const safeError = boundedError(error);
         const arrivalWaiting = endpointKey === "travelComplete" && safeError.code === "WORLD_TRAVEL_ARRIVAL_NOT_DUE";
+        const marketPriceReview = endpointKey === "marketOrder" && typeof options?.marketPriceReview === "function"
+          && safeError.status === 409 && ["STALE_STOCK_PRICE", "STALE_STOCK_TICK"].includes(safeError.code);
         for (const runtime of instrumentationRuntimes) {
           dispatchOperation(runtime, {
             phase: "failed",
@@ -112,7 +114,8 @@ function instrumentPlayerApi() {
             idempotentWrite,
             operationLabel,
             error: safeError,
-            inlineRecovery: inlineRecovery || arrivalWaiting,
+            inlineRecovery: inlineRecovery || arrivalWaiting || (marketPriceReview && options.marketPriceReview()),
+            ...(marketPriceReview ? { marketPriceReview: true } : {}),
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });
         }

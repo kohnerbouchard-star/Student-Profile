@@ -3,12 +3,13 @@ import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
 import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 
-function saleSupportDetails(accountKey, settlementKey) {
-  if (!accountKey && !settlementKey) return "";
+function marketSupportDetails({ accountKey, settlementKey, requestReference } = {}) {
+  if (!accountKey && !settlementKey && !requestReference) return "";
   return `<details class="player-terminal-disclosure"><summary>Support details</summary>
     <dl class="player-terminal-connector-meta">
       ${accountKey ? `<div><dt>Account reference</dt><dd>${escapeHtml(accountKey)}</dd></div>` : ""}
       ${settlementKey ? `<div><dt>Settlement reference</dt><dd>${escapeHtml(settlementKey)}</dd></div>` : ""}
+      ${requestReference ? `<div><dt>Request reference</dt><dd>${escapeHtml(requestReference)}</dd></div>` : ""}
     </dl>
   </details>`;
 }
@@ -48,7 +49,7 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(quote.priceTickIndex ?? transaction.expectedTickIndex ?? 0))}</dd></div>
             <div><dt>EXPIRES</dt><dd>${escapeHtml(isoLabel(quote.expiresAt))}</dd></div>
           </dl>
-          ${publicFundingLines(transaction)}
+          ${publicFundingLines(transaction)}${marketSupportDetails({ requestReference: transaction.requestReference })}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${expired || !canConfirm ? " disabled" : ""}>${icon("send")} ${unconfirmed && !expired && canConfirm ? "Retry same order" : "Confirm purchase"}</button></footer>
       </section>
@@ -70,7 +71,10 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
             <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(destinationCurrency)}</dd></div>
-          </dl>${saleSupportDetails(destination.accountKey || transaction.payload?.destinationAccountKey)}
+          </dl>${marketSupportDetails({
+            accountKey: destination.accountKey || transaction.payload?.destinationAccountKey,
+            requestReference: transaction.requestReference,
+          })}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${canConfirm ? "" : " disabled"}>${icon("send")} ${unconfirmed && canConfirm ? "Retry same order" : "Confirm sale"}</button></footer>
       </section>
@@ -96,7 +100,9 @@ export function renderMarketOrderDialogView(transaction, {
           <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatBankingCurrency(settlement.averageCostAfter, code))}</dd></div>
           <div><dt>FILLED AT</dt><dd>${escapeHtml(isoLabel(settlement.filledAt))}</dd></div>
           ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(code)} Checking</dd></div>` : `<div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
-        </dl>${isSell ? saleSupportDetails(settlement.destinationAccountKey, settlement.settlementTransactionKey) : publicFundingLines(transaction)}
+        </dl>${isSell ? marketSupportDetails({
+          accountKey: settlement.destinationAccountKey, settlementKey: settlement.settlementTransactionKey,
+        }) : publicFundingLines(transaction)}
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-route="portfolio">${icon("portfolio")} Open portfolio</button><button class="player-terminal-primary-button" type="button" data-player-market-order-close>Close receipt</button></footer>
     </section>

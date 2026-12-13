@@ -406,7 +406,9 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
-      const operation = await api.execute("marketOrder", payload);
+      const operation = await api.execute("marketOrder", payload, {}, {
+        marketPriceReview: transaction.confirmation ? undefined : active,
+      });
       if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
@@ -421,10 +423,11 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     } catch (error) {
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
-      const refusal = transaction.confirmation === "unconfirmed"
+      const refusal = transaction.confirmation === "unconfirmed" || Number(error?.status) !== 409
         ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
+      const requestReference = refusal && /^ptr_[a-z0-9_-]{1,96}$/iu.test(error?.requestId || "") ? error.requestId : "";
       const retrySameOrder = !refusal && payload && api.retainedWriteState("marketOrder", payload) === "retryable";
-      transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder,
+      transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
         error: refusal || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
       renderTransaction();
     } finally { restore(); pending = false; }
