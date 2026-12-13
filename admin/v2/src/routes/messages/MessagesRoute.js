@@ -147,7 +147,7 @@ function threadCard({ thread, onRequestAction, review }) {
 
   const actions = createElement("div", { className: "admin-messages-route__thread-actions" });
   const match = thread.messageMatch;
-  if (match && (!match.before || review.history)) {
+  if (match && (!match.before || (review.history && !review.history.isMatchUnavailable(thread)))) {
     actions.append(review.track(thread.id, "matching-open", button({
       label: "Open matching message",
       icon: "search",
@@ -266,6 +266,8 @@ export function MessagesRoute({
     disclosures: new Map(),
     matchTargets: new Map(),
     history,
+    refreshSearch: showingPreviousResults ? null : onRefresh,
+    searchRefreshing: state.status === ADMIN_DATA_STATES.REFRESHING,
     track(threadId, actionKey, element) {
       controlsByElement.set(element, { threadId, actionKey });
       disableUnavailableAction(element, { threadId, actionKey });
@@ -422,6 +424,7 @@ export function MessagesRoute({
       !element.disabled && key.threadId === threadId && key.actionKey === action)?.[0];
     const matchFocus = actionKey.startsWith("matching-")
       ? findControl("matching-target") || findControl("matching-retry") || findControl("matching-progress")
+        || findControl("matching-open")
       : null;
     const target = matchFocus || findControl(actionKey) || findControl("history")
       || review.disclosures.get(threadId)?.children[0]

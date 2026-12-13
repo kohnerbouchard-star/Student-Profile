@@ -245,12 +245,25 @@ test("Messages only opens a bounded older context containing its exact search ma
     onChange() {},
   });
   history.activate();
+  const earlierSearchVersion = history.getMatchVersion();
   await history.openMatch(conversation);
   assert.equal(history.get(conversation.id).status, "match-unavailable");
   assert.equal(history.get(conversation.id).page, null);
   await history.openMatch(conversation);
+  await history.retry(conversation.id);
+  history.syncThreads([conversation], earlierSearchVersion);
+  assert.equal(history.isMatchUnavailable(conversation), true);
+  history.newer(conversation.id);
+  await history.openMatch(conversation);
+  assert.equal(calls.length, 1);
+
+  history.syncThreads([conversation], history.getMatchVersion());
+  assert.equal(history.isMatchUnavailable(conversation), false);
+  await history.openMatch(conversation);
   assert.deepEqual(history.get(conversation.id).page.messages, [old, matching]);
   const retired = history.openMatch(conversation);
+  await history.openMatch(conversation);
+  assert.equal(calls.length, 3);
   history.syncThreads([{ ...conversation, messageMatch: { messageId: old.id, before: matching.id } }]);
   assert.equal(calls.at(-1).signal.aborted, true);
   pending.resolve({ data: { threadId: conversation.id, messages: [matching], nextBefore: null } });

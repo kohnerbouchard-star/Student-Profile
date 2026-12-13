@@ -216,13 +216,14 @@ export function createMessagesController({
     requestVersion += 1;
     const version = requestVersion;
     const targetVersion = moderationTargetVersion;
+    const searchMatchVersion = history?.getMatchVersion();
     state = beginAdminDataLoad(state, { requestVersion: version });
     publish();
     try {
       const result = await api.readMessages({ gameId: selectedGameId, ...requestFilters });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeMessagesReadModel(result);
-      history?.syncThreads(model.threads);
+      history?.syncThreads(model.threads, searchMatchVersion);
       if (targetVersion === moderationTargetVersion) unavailableTargets.clear();
       const data = Object.freeze({ ...model, resultFilters: requestFilters });
       state = resolveAdminDataLoad(state, data, { empty: model.isEmpty, requestVersion: version });

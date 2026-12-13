@@ -929,11 +929,13 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
   const olderBody = "오래된 메시지 · Workshop note 004";
   const embeddedBody = "현재 메시지 · Embedded match";
   const missingBody = "Missing older match";
+  const retiredBody = "Earlier class discussion";
   const title = "Retained discussion";
   const id = (n) => `msg_${n.toString(16).padStart(32, "0")}`;
   const older = { messageId: id(75), before: id(76) };
   const embedded = { messageId: id(188), before: null };
   const missing = { messageId: id(80), before: id(81) };
+  const retired = { messageId: id(82), before: id(83) };
   const record = (n, body = `Stored message ${n}`) => ({
     id: id(n), body, senderName: "김하늘 Workshop participant", senderType: "player", hidden: false, hiddenReason: "",
   });
@@ -943,6 +945,7 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
   });
   const historyRequests = [], searchRequests = [], errors = [];
   const firstOlder = Promise.withResolvers();
+  let retiredSearches = 0;
   const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
   try {
     await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
@@ -958,7 +961,12 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
       if (url.pathname === prefix) {
         const query = url.searchParams.get("q") || "";
         searchRequests.push(query);
-        const messageMatch = query === olderBody ? older : query === embeddedBody ? embedded : query === missingBody ? missing : undefined;
+        if (query === retiredBody && ++retiredSearches === 2) {
+          return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
+        }
+        const messageMatch = new Map([
+          [olderBody, older], [embeddedBody, embedded], [missingBody, missing], [retiredBody, retired],
+        ]).get(query);
         return route.fulfill({ json: { data: { threads: [{
           id: PUBLIC_THREAD_ID, title, type: "player", status: "active", messages: newest,
           ...(messageMatch ? { messageMatch } : {}),
@@ -971,7 +979,11 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
         await firstOlder.promise;
         return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
       }
-      const messages = before === older.before ? [record(74), record(75, olderBody)] : [record(79, "Unrelated older message")];
+      if (before === retired.before && retiredSearches === 1) {
+        return route.fulfill({ status: 404, json: { code: "message_thread_not_found", retryable: false } });
+      }
+      const messages = before === older.before ? [record(74), record(75, olderBody)]
+        : before === retired.before ? [record(82, retiredBody)] : [record(79, "Unrelated older message")];
       return route.fulfill({ json: { data: { threadId: PUBLIC_THREAD_ID, messages, nextBefore: null } } });
     });
 
@@ -1030,10 +1042,48 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
     assert.equal(await focus(olderPanel.getByRole("heading", { name: "Older messages", exact: true })), true);
     const unavailableCapture = `messages-search-context-unavailable-${viewport.width}x${viewport.height}.png`;
     await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, unavailableCapture), animations: "disabled" });
-    assert.deepEqual(historyRequests, [older.before, older.before, missing.before]);
-    assert.deepEqual(searchRequests, ["", olderBody, embeddedBody, title, missingBody]);
+    assert.equal(await open.count(), 0);
+
+    await doSearch(retiredBody);
+    await open.press("Enter");
+    const deniedHeading = olderPanel.getByRole("heading", { name: "Older messages", exact: true });
+    await olderPanel.getByText("This search result could not be opened. Refresh the search to check again.", { exact: true }).waitFor();
+    assert.equal(await focus(deniedHeading), true);
+    assert.equal(await open.count(), 0);
+    assert.equal(await retry.count(), 0);
+    const tab = browser.browserType().name() === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    await page.keyboard.press(tab);
+    assert.equal(await focus(olderPanel.getByRole("button", { name: "Back to recent messages", exact: true })), true);
+    await page.keyboard.press(tab);
+    const refreshSearch = olderPanel.getByRole("button", { name: "Refresh search", exact: true });
+    assert.equal(await focus(refreshSearch), true);
+    assert.equal(await refreshSearch.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      const point = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return rect.top >= 0 && rect.bottom <= window.innerHeight && node.contains(point);
+    }), true);
+    const deniedCapture = `messages-search-context-denied-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, deniedCapture), animations: "disabled" });
+    assert.deepEqual(historyRequests, [older.before, older.before, missing.before, retired.before]);
+
+    await refreshSearch.press("Enter");
+    await page.locator('.admin-messages-route[data-admin-v2-state="stale"]').waitFor();
+    assert.equal(await focus(deniedHeading), true);
+    assert.equal(await open.count(), 0);
+    assert.deepEqual(historyRequests, [older.before, older.before, missing.before, retired.before]);
+    await refreshSearch.press("Enter");
+    await open.waitFor();
+    assert.equal(await focus(open), true);
+    assert.equal(await olderPanel.count(), 0);
+    assert.deepEqual(historyRequests, [older.before, older.before, missing.before, retired.before]);
+    await open.press("Enter");
+    const restored = olderPanel.getByText(retiredBody, { exact: true });
+    await restored.waitFor();
+    assert.equal(await focus(restored), true);
+    assert.deepEqual(historyRequests, [older.before, older.before, missing.before, retired.before, retired.before]);
+    assert.deepEqual(searchRequests, ["", olderBody, embeddedBody, title, missingBody, retiredBody, retiredBody, retiredBody]);
     assert.deepEqual(errors, []);
-    return { viewport, capture, unavailableCapture, searchRequests, historyRequests };
+    return { viewport, capture, unavailableCapture, deniedCapture, searchRequests, historyRequests };
   } finally {
     firstOlder.resolve();
     await context.close();

@@ -28,19 +28,23 @@ export function MessagesHistoryView({ thread, history, review, button, renderMes
   const retry = failed && !matchUnavailable
     ? action("Retry older messages", () => history.retry(thread.id), false, matchRequest ? "matching-retry" : "history")
     : null;
+  const refresh = matchUnavailable && review.refreshSearch
+    ? action(review.searchRefreshing ? "Refreshing search…" : "Refresh search",
+      review.refreshSearch, review.searchRefreshing, "matching-refresh")
+    : null;
   const status = matchUnavailable
     ? "This search result could not be opened. Refresh the search to check again."
     : HISTORY_STATUS[current.status] || (page?.nextBefore === null ? "These are the earliest retained messages." : "");
   const heading = loading
     ? track(createElement("p", { attrs: { role: "status", tabindex: "-1" }, text: status }), matchRequest ? "matching-progress" : "history")
-    : track(createElement("h3", { attrs: { tabindex: "-1" }, text: "Older messages" }));
+    : track(createElement("h3", { attrs: { tabindex: "-1" }, text: "Older messages" }), matchRequest ? "matching-progress" : "history");
   const newerLabel = page?.newerPages.length ? "Back to newer messages" : "Back to recent messages";
   const controls = createElement("div", {
     className: "admin-messages-route__history-actions",
     children: [
       action(newerLabel, () => history.newer(thread.id), loading),
       page?.nextBefore ? action("Load earlier messages", () => history.earlier(thread.id), loading || failed) : null,
-      retry || (!loading && !matchUnavailable ? action("Refresh older messages", () => history.retry(thread.id)) : null),
+      refresh || retry || (!loading && !matchUnavailable ? action("Refresh older messages", () => history.retry(thread.id)) : null),
     ],
   });
   return createElement("section", {

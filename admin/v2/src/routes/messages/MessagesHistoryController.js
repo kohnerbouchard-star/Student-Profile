@@ -1,12 +1,26 @@
 const PAGE_SIZE = 25;
 
+function sameMatch(left, right) {
+  return Boolean(left && right && left.messageId === right.messageId && left.before === right.before);
+}
+
 export function olderMessagesAnchor(thread) {
   return thread.messages.length === 100 ? thread.messages[0].id : "";
 }
 
 export function createMessagesHistoryController({ api, gameId, normalizeMessage, onChange }) {
   const histories = new Map();
+  const unavailableMatches = new Map();
+  let matchVersion = 0;
   let active = false;
+
+  function retireMatch(threadId, match) {
+    unavailableMatches.set(threadId, { match, version: ++matchVersion });
+  }
+
+  function isMatchUnavailable(thread) {
+    return sameMatch(unavailableMatches.get(thread.id)?.match, thread.messageMatch);
+  }
 
   function retire(threadId) {
     histories.get(threadId)?.controller?.abort();
@@ -38,6 +52,7 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
         throw new Error("Invalid older message references");
       }
       if (match && !messageIds.has(match.messageId)) {
+        retireMatch(threadId, match);
         histories.set(threadId, { anchor, originMatch, request, page: null, status: "match-unavailable" });
       } else {
         histories.set(threadId, {
@@ -49,6 +64,7 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
     } catch (error) {
       if (!active || histories.get(threadId) !== pending) return;
       const unavailable = error?.code === "NOT_FOUND";
+      if (unavailable && match) retireMatch(threadId, match);
       histories.set(threadId, {
         anchor, originMatch, request, page: unavailable ? null : pending.page,
         status: unavailable ? "unavailable" : "failed",
@@ -60,6 +76,8 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
   return {
     activate() { active = true; },
     get(threadId) { return histories.get(threadId); },
+    getMatchVersion() { return matchVersion; },
+    isMatchUnavailable,
     open(thread) {
       const anchor = olderMessagesAnchor(thread);
       if (anchor && !histories.has(thread.id)) return load(thread.id, anchor, anchor);
@@ -67,7 +85,11 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
     openMatch(thread) {
       const anchor = olderMessagesAnchor(thread);
       const match = thread.messageMatch;
-      if (anchor && match?.before) return load(thread.id, anchor, match.before, [], match);
+      const current = histories.get(thread.id);
+      const openingMatch = current?.status === "loading" && sameMatch(current.request.match, match);
+      if (anchor && match?.before && !openingMatch && !isMatchUnavailable(thread)) {
+        return load(thread.id, anchor, match.before, [], match);
+      }
     },
     earlier(threadId) {
       const history = histories.get(threadId);
@@ -88,16 +110,22 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
     },
     retry(threadId) {
       const history = histories.get(threadId);
-      if (!history || history.status === "loading") return;
+      if (!history || history.status === "loading"
+        || sameMatch(unavailableMatches.get(threadId)?.match, history.request.match)) return;
       return load(threadId, history.anchor, history.request.before, history.request.newerPages, history.request.match);
     },
-    syncThreads(threads) {
+    syncThreads(threads, searchMatchVersion = matchVersion) {
       const available = new Map(threads.map((thread) => [thread.id, thread]));
+      for (const [threadId, blocked] of unavailableMatches) {
+        if (blocked.version > searchMatchVersion && sameMatch(blocked.match, available.get(threadId)?.messageMatch)) continue;
+        if (sameMatch(blocked.match, histories.get(threadId)?.originMatch)) retire(threadId);
+        unavailableMatches.delete(threadId);
+      }
       for (const [threadId, history] of histories) {
         const thread = available.get(threadId);
         const match = history.originMatch;
         if (!thread || history.anchor !== olderMessagesAnchor(thread)
-          || (match && (thread.messageMatch?.messageId !== match.messageId || thread.messageMatch.before !== match.before))) {
+          || (match && !sameMatch(thread.messageMatch, match))) {
           retire(threadId);
         }
       }
@@ -121,6 +149,7 @@ export function createMessagesHistoryController({ api, gameId, normalizeMessage,
     destroy() {
       active = false;
       for (const threadId of histories.keys()) retire(threadId);
+      unavailableMatches.clear();
     },
   };
 }
