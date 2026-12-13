@@ -14,6 +14,29 @@ export interface ContractChoiceQuestion {
   readonly options: readonly ContractChoiceOption[];
 }
 
+export interface RecordedContractChoiceAnswer {
+  readonly questionKey: string;
+  readonly optionKey: string;
+  readonly prompt: string;
+  readonly answer: string;
+}
+
+export function readRecordedContractChoiceAnswers(value: unknown): readonly RecordedContractChoiceAnswer[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > 10) return null;
+  const answers: RecordedContractChoiceAnswer[] = [];
+  const keys = new Set<string>();
+  for (const entry of value) {
+    const row = asRecord(entry);
+    const { questionKey, optionKey, prompt, answer } = row;
+    if (Object.keys(row).length !== 4 || !validKey(questionKey) || !validKey(optionKey) || keys.has(questionKey) ||
+      typeof prompt !== "string" || prompt !== label(prompt, 320) || !prompt ||
+      typeof answer !== "string" || answer !== label(answer, 160) || !answer) return null;
+    keys.add(questionKey);
+    answers.push({ questionKey, optionKey, prompt, answer });
+  }
+  return answers;
+}
+
 export function readContractChoiceQuestions(value: unknown): readonly ContractChoiceQuestion[] | null {
   if (!Array.isArray(value) || value.length > 10) return null;
   const questions: ContractChoiceQuestion[] = [];

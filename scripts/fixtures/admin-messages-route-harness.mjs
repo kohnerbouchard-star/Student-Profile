@@ -20,7 +20,10 @@ export function createMessagesRouteHarness() {
     node.append(options.children); nodes.push(node); return node;
   }
   function AdminField(options) {
-    const field = { options, value: options.value ?? "", control: createElement(options.type || "input"), element: createElement("field"), focused: 0,
+    const control = createElement(options.type || "input");
+    control.value = options.value ?? "";
+    const field = { options, control, element: createElement("field"), focused: 0,
+      get value() { return control.value; }, set value(next) { control.value = next; },
       getValue() { return String(this.value); }, setError(error) { this.error = error; }, focus() { this.focused += 1; },
       setDisabled(value) { this.control.disabled = Boolean(value); },
     };
@@ -31,6 +34,7 @@ export function createMessagesRouteHarness() {
       element: { classList: { add() {} } },
       open(opener) { this.opens.push(opener); return new Promise((resolve) => { this.resolve = resolve; }); },
       settle(accepted) { this.resolve?.(accepted); this.resolve = null; },
+      close() { this.settle(false); },
       setDetail(detail) { this.detail = detail; },
       setContent(content) { this.content = content; },
       setTone(tone) { this.tone = tone; },

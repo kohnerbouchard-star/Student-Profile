@@ -399,7 +399,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const inventory = inventoryRelated.transition(route, previous);
     if (inventory.itemId) restoreFocusSelector = `[data-player-inventory-inspect="${CSS.escape(inventory.itemId)}"]`;
     const preservePosition = inventory.ownsScroll || (route === "news" && previous.route !== route && news.hasReturnPosition());
-    const force = Boolean(target || inventory.force);
+    const force = route === "contracts" || Boolean(target || inventory.force);
     const leavingPendingChoices = previous.route === "chronicle" && route !== "chronicle" && previous.data?.storyChronicleView?.section === "pending";
     store.setState((state) => ({
       ...state, route, modal: inventory.modal || null,

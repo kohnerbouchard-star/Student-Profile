@@ -7,6 +7,7 @@ const PUBLIC_CONTRACT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const PRIVATE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const CANONICAL_ITEM_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/u;
 const STORE_ITEM_KEY = /^[a-z0-9_-]{1,64}$/u;
+const RECEIPT_CURSOR = /^pcr_[A-Za-z0-9_-]{150,230}$/u;
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -170,15 +171,36 @@ export function isAwaitingFirstStoryChoice(contract) {
     contract.interaction?.type === "story_decision" && !contract.submission;
 }
 
-function readExpiredWrittenReceipt(value) {
+function readExpiredReceiptAnswers(value) {
+  if (!Array.isArray(value) || !value.length) return null;
+  const keys = new Set();
+  const answers = [];
+  for (const entry of value) {
+    const { questionKey, optionKey, prompt, answer } = object(entry);
+    if (![questionKey, optionKey].every((key) => typeof key === "string" && PUBLIC_CONTRACT_KEY.test(key) && !PRIVATE_ID.test(key))
+      || keys.has(questionKey) || !text(prompt) || !text(answer)) return null;
+    keys.add(questionKey);
+    answers.push({ questionKey, optionKey, prompt, label: answer });
+  }
+  return answers;
+}
+
+function readExpiredReceipt(value) {
   const receipt = object(value);
   const id = publicContractKey(receipt);
   const evidence = object(receipt.evidencePayload);
+  const choice = Object.hasOwn(evidence, "answers");
+  const answers = choice ? readExpiredReceiptAnswers(evidence.answers) : null;
   if (!id || receipt.contractKey !== id || PRIVATE_ID.test(id) || receipt.status !== "completed" || !text(receipt.title)
     || ![receipt.submittedAt, receipt.completedAt, receipt.expiresAt].every((time) => Number.isFinite(contractInstant(time)))
-    || typeof evidence.note !== "string"
+    || (evidence.note !== undefined && typeof evidence.note !== "string")
     || (evidence.submissionUrl !== undefined && typeof evidence.submissionUrl !== "string")
-    || !(evidence.note.trim() || evidence.submissionUrl?.trim())) return null;
+    || (choice ? !answers : typeof evidence.note !== "string" || !(evidence.note.trim() || evidence.submissionUrl?.trim()))) return null;
+  const manualEvidence = {
+    ...(evidence.note === undefined ? {} : { note: evidence.note }),
+    ...(evidence.submissionUrl ? { submissionUrl: evidence.submissionUrl } : {}),
+    ...(choice ? { answers: evidence.answers } : {}),
+  };
   return {
     id,
     title: text(receipt.title),
@@ -191,35 +213,42 @@ function readExpiredWrittenReceipt(value) {
     completion: formatContractInstant(receipt.completedAt),
     rewardIssuedAt: Number.isFinite(contractInstant(receipt.rewardIssuedAt)) ? receipt.rewardIssuedAt : "",
     reviewFeedback: reviewFeedback(receipt),
+    ...(choice ? { interaction: { type: "multiple_choice", questions: [] } } : {}),
     submission: {
-      note: evidence.note,
+      note: evidence.note || "",
       url: evidence.submissionUrl || "",
       recordedAt: receipt.submittedAt,
-      manualEvidence: { note: evidence.note, ...(evidence.submissionUrl ? { submissionUrl: evidence.submissionUrl } : {}) },
+      ...(choice ? { answers } : {}),
+      manualEvidence,
     },
   };
 }
 
-function readExpiredWrittenReceipts(body) {
+export function readExpiredReceiptPage(response) {
+  const body = object(response);
   if (!Object.hasOwn(body, "expiredWrittenReceipts")) return null;
   const history = object(body.expiredWrittenReceipts);
   if (history.availability !== "available" || !Array.isArray(history.receipts)) {
     return { items: [], availability: "unavailable" };
   }
-  const items = history.receipts.map(readExpiredWrittenReceipt);
+  const { nextCursor } = history;
+  if (nextCursor !== undefined && nextCursor !== null &&
+    (typeof nextCursor !== "string" || !RECEIPT_CURSOR.test(nextCursor))) return { items: [], availability: "unavailable" };
+  const items = history.receipts.map(readExpiredReceipt);
   if (items.some((item) => !item) || new Set(items.map(({ id }) => id)).size !== items.length) {
     return { items: [], availability: "unavailable" };
   }
-  return { items, availability: "available", moreAvailable: history.moreAvailable === true };
+  return { items, availability: "available", nextCursor, moreAvailable: Boolean(nextCursor) || history.moreAvailable === true };
 }
 
 export function withExpiredWrittenReceipts(contracts, response) {
-  const receipts = readExpiredWrittenReceipts(object(response));
+  const receipts = readExpiredReceiptPage(response);
   if (!receipts) return contracts;
   const currentKeys = new Set(contracts.items.map(({ id }) => id));
   return {
     ...contracts,
     expiredReceiptAvailability: receipts.availability,
+    ...(receipts.nextCursor ? { expiredReceiptNextCursor: receipts.nextCursor } : {}),
     moreExpiredReceipts: receipts.moreAvailable === true,
     items: [...contracts.items, ...receipts.items.filter(({ id }) => !currentKeys.has(id))],
   };

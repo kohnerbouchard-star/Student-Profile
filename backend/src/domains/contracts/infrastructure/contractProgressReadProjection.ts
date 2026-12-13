@@ -7,6 +7,7 @@ import {
   ContractRepositoryError,
   type GetContractProgressByIdInput,
   type GetPlayerContractProgressInput,
+  type ListCompletedPlayerContractProgressInput,
   type ListContractProgressForStaffInput,
   type ListPlayerContractProgressInput,
   type PlayerContractProgressRecord,
@@ -27,6 +28,10 @@ interface ProgressReadQuery
   extends PromiseLike<ProgressReadResponse<unknown[]>> {
   eq(column: string, value: unknown): ProgressReadQuery;
   in(column: string, values: readonly unknown[]): ProgressReadQuery;
+  lte(column: string, value: string): ProgressReadQuery;
+  not?(column: string, operator: "is", value: null): ProgressReadQuery;
+  or?(filters: string): ProgressReadQuery;
+  limit(count: number): ProgressReadQuery;
   order(
     column: string,
     options?: { readonly ascending?: boolean; readonly nullsFirst?: boolean },
@@ -109,6 +114,32 @@ export class ContractProgressReadProjection {
     return (response.data ?? []).map((row) =>
       toPlayerContractProgressRecord(row as PlayerContractProgressRow)
     );
+  }
+
+  async listCompletedPlayerContractProgress(
+    input: ListCompletedPlayerContractProgressInput,
+  ): Promise<readonly PlayerContractProgressRecord[]> {
+    const scoped = this.client.from("player_contract_progress")
+      .select(PLAYER_CONTRACT_PROGRESS_SELECT)
+      .eq("game_session_id", input.gameSessionId)
+      .eq("player_id", input.playerId)
+      .eq("status", "completed")
+      .lte("completed_at", input.asOf);
+    if (!scoped.not) throw new Error("Completed Contract receipt filtering is unavailable");
+    let query = scoped.not("submitted_at", "is", null);
+
+    if (input.after) {
+      if (!query.or) throw new Error("Completed Contract receipt continuation is unavailable");
+      // The two values come from the verified cursor in fixed UTC/UUID syntax.
+      const { completedAt, progressId } = input.after;
+      query = query.or(`completed_at.lt.${completedAt},and(completed_at.eq.${completedAt},id.lt.${progressId})`);
+    }
+    const response = await query
+      .order("completed_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(input.limit);
+    assertNoError(response, "player_contract_progress", "select");
+    return (response.data ?? []).map((row) => toPlayerContractProgressRecord(row as PlayerContractProgressRow));
   }
 
   async listContractProgressForStaff(

@@ -4,6 +4,7 @@ import { firstInvalidPlayerField, showFormError } from "../../components/control
 import { escapeHtml } from "../../core/format.js";
 import { usesWrittenContractReview } from "./contract-interaction-v2.js";
 import { contractInstant } from "./contract-timing.js";
+import { createContractReceiptPaging } from "./contract-receipt-paging.js";
 
 const FORM = "[data-player-manual-contract-form]";
 const STATUS = "[data-player-contract-submission-message]";
@@ -108,6 +109,7 @@ export function renderContractReviewRefresh(contract, manual) {
 }
 
 export function createManualContractSubmission({ mount, store, api, lifecycle, render, updateUi, preview }) {
+  const receiptPaging = createContractReceiptPaging({ mount, store, api, lifecycle, render, preview });
   const attempts = new Map();
   const drafts = new Map();
   let scope = lifecycle.capture();
@@ -140,8 +142,10 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
 
   function view(state) {
     synchronize(state);
+    const receiptPages = receiptPaging.view(state);
     if (preview || state.route !== "contracts" || state.status !== "ready") return null;
     return {
+      receiptPages,
       pinnedKey: pinned?.id || follow?.id,
       pinnedAttempt: pinned,
       reviewPhase(id) { return review?.id === id ? review.phase : ""; },
@@ -375,6 +379,7 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
   return {
     view,
     destroy() {
+      receiptPaging.destroy();
       mount.removeEventListener("submit", handleSubmit, true);
       mount.removeEventListener("click", handleClick, true);
       mount.removeEventListener("input", handleInput);

@@ -23,6 +23,7 @@ import type {
   GetContractProgressByIdInput,
   GetGameSessionContractByIdInput,
   GetPlayerContractProgressInput,
+  ListCompletedPlayerContractProgressInput,
   ListContractProgressForStaffInput,
   ListGameSessionContractsInput,
   ListPlayerAvailableContractsInput,
@@ -357,6 +358,10 @@ export class SupabaseContractRepository implements ContractRepository {
     input: ListPlayerContractProgressInput,
   ): Promise<readonly PlayerContractProgressRecord[]> {
     return this.progressReads.listPlayerContractProgress(input);
+  }
+
+  listCompletedPlayerContractProgress(input: ListCompletedPlayerContractProgressInput) {
+    return this.progressReads.listCompletedPlayerContractProgress(input);
   }
 
   listCurrentStoryPresentations(contractKeys: readonly string[]) {

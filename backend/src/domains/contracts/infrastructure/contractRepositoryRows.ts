@@ -40,6 +40,10 @@ interface SupabaseContractQueryBuilder {
 interface SupabaseContractFilterBuilder
   extends PromiseLike<SupabaseContractQueryResponse<unknown[]>> {
   eq(column: string, value: unknown): SupabaseContractFilterBuilder;
+  lte(column: string, value: string): SupabaseContractFilterBuilder;
+  not?(column: string, operator: "is", value: null): SupabaseContractFilterBuilder;
+  or?(filters: string): SupabaseContractFilterBuilder;
+  limit(count: number): SupabaseContractFilterBuilder;
   in(
     column: string,
     values: readonly unknown[],

@@ -32,7 +32,11 @@ export function dependencies(
   options: { readonly sessionValid?: boolean } = {},
 ) {
   return {
-    readSupabaseEnv: () => ({ ok: true as const, value: {} as never }),
+    readSupabaseEnv: () => ({ ok: true as const, value: {
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "fixture-publishable",
+      supabaseServiceRoleKey: "fixture-secret-contract-receipt-key",
+    } }),
     createServiceClient: () => ({} as never),
     hashSessionToken: async () => "hash",
     resolvePlayerSession: async () =>

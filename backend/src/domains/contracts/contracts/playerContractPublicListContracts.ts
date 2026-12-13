@@ -1,4 +1,4 @@
-import { activeContractChoiceQuestions } from "./contractChoiceQuestions.ts";
+import { activeContractChoiceQuestions, type RecordedContractChoiceAnswer } from "./contractChoiceQuestions.ts";
 import { usesPlayerCountryCashReward } from "./contractHttpContracts.ts";
 import {
   type PublicStoryPresentation,
@@ -103,17 +103,19 @@ export interface PublicExpiredWrittenContractReceipt {
   readonly rewardIssuedAt: string | null;
   readonly updatedAt: string;
   readonly evidencePayload: {
-    readonly note: string;
+    readonly note?: string;
     readonly submissionUrl?: string;
+    readonly answers?: readonly RecordedContractChoiceAnswer[];
   };
   readonly resultPayload: Readonly<Record<string, string>>;
 }
 
 export type PublicExpiredWrittenContractReceipts =
   | { readonly availability: "available"; readonly receipts: readonly PublicExpiredWrittenContractReceipt[];
-    /** The bounded receipt lookup may leave additional matching records unshown. */
+    readonly nextCursor: string | null;
+    /** There are more records to check for eligible receipts. */
     readonly moreAvailable?: true }
-  | { readonly availability: "unavailable"; readonly receipts: readonly [] };
+  | { readonly availability: "unavailable"; readonly receipts: readonly []; readonly nextCursor: null };
 
 export interface PublicPlayerContractListResponseBody {
   readonly ok: true;

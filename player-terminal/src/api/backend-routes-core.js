@@ -381,6 +381,10 @@ const ROUTE_BUILDERS = Object.freeze({
     }),
   }),
   contracts: () => ({ method: "GET", path: "/players/me/contracts" }),
+  contractReceipts: ({ params }) => ({
+    method: "GET",
+    path: queryPath("/players/me/contracts", { receiptCursor: requiredText(params.receiptCursor, "receiptCursor", "contractReceipts") }),
+  }),
   contractAccept: ({ path, params = {}, payload = {} }) => ({
     method: "POST",
     path: `/players/me/contracts/${encodeURIComponent(requiredText(params.contractKey || params.contractId || payload.contractKey || payload.contractId || resolvedPathValue(path, /^\/contracts\/([^/]+)\/accept$/), "contractKey", "contractAccept"))}/accept`,

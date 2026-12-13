@@ -188,7 +188,7 @@ function renderSubmittedAnswers(contract) {
   const rows = contract.submission.answers.map(({ questionKey, optionKey, prompt, label }, index) => {
     const question = contract.interaction.questions.find((entry) => entry.questionKey === questionKey);
     const option = question?.options.find((entry) => entry.optionKey === optionKey);
-    return `<li><span>${index + 1}</span><div><strong>${escapeHtml(prompt || question?.prompt || "Question wording unavailable")}</strong><p>${escapeHtml(label || option?.label || "Answer recorded")}</p></div></li>`;
+    return `<li><span>${index + 1}</span><div><strong>${responseLines(prompt || question?.prompt || "Question wording unavailable")}</strong><p>${responseLines(label || option?.label || "Answer recorded")}</p></div></li>`;
   }).join("");
   return `<div class="player-terminal-contract-section"><small>SUBMITTED ANSWERS</small><ol class="player-terminal-contract-answer-summary">${rows}</ol></div>`;
 }
@@ -207,7 +207,7 @@ function renderReceiptTime(value) {
   return `<time datetime="${escapeHtml(value)}">${escapeHtml(formatContractInstant(value))}</time>`;
 }
 
-function renderExpiredWrittenReceipt(receipt, attempt) {
+function renderExpiredReceipt(receipt, attempt) {
   const { submission, reviewFeedback, rewardIssuedAt } = receipt;
   return `<section class="player-terminal-panel player-terminal-contract-detail" data-player-contract-detail-key="${escapeHtml(receipt.id)}">
     <header><div><h3 tabindex="-1">${escapeHtml(receipt.title)}</h3><p>Contract closed ${renderReceiptTime(receipt.expiresAt)}</p></div>${renderStatusPill("Completed", "green")}</header>
@@ -215,6 +215,7 @@ function renderExpiredWrittenReceipt(receipt, attempt) {
       <h4>Recorded submission</h4>
       <p>Submitted ${renderReceiptTime(receipt.submittedAt)}</p>
       <p>Completed ${renderReceiptTime(receipt.completedAt)}</p>
+      ${renderSubmittedAnswers(receipt)}
       ${submission.note ? `<p>${responseLines(submission.note)}</p>` : ""}
       ${submission.url ? `<p><strong>Submission link</strong> ${escapeHtml(submission.url)}</p>` : ""}
       ${reviewFeedback ? `<div><strong>Teacher feedback</strong><p>${responseLines(reviewFeedback)}</p></div>` : ""}
@@ -224,13 +225,24 @@ function renderExpiredWrittenReceipt(receipt, attempt) {
   </section>`;
 }
 
-function renderExpiredReceiptNotice(tab, contracts) {
+function renderExpiredReceiptNotice(tab, contracts, pages) {
   if (tab !== "Completed") return "";
   if (contracts.expiredReceiptAvailability === "unavailable") {
     return '<div class="player-terminal-inline-empty"><p role="status">Couldn’t load completed receipts from expired Contracts.</p><button type="button" class="player-terminal-secondary-button" data-player-action="retry-route">Refresh Contracts</button></div>';
   }
-  if (contracts.moreExpiredReceipts) return '<p class="player-terminal-inline-empty">Some older completed receipts may be missing.</p>';
+  if (contracts.moreExpiredReceipts && !pages) return '<p class="player-terminal-inline-empty">Some older completed receipts may be missing.</p>';
   return "";
+}
+
+function renderExpiredReceiptPager(tab, pages) {
+  if (tab !== "Completed" || !pages) return "";
+  if (pages.phase === "exhausted") {
+    return '<p class="player-terminal-inline-empty" role="status" tabindex="-1" data-player-contract-receipts-end>All available completed receipts are shown.</p>';
+  }
+  const loading = pages.phase === "loading";
+  const unavailable = pages.phase === "unavailable";
+  const status = loading ? "Loading older receipts…" : unavailable ? "Couldn’t load older receipts." : "";
+  return `<div class="player-terminal-inline-empty">${status ? `<p role="status">${status}</p>` : ""}<button type="button" class="player-terminal-secondary-button" data-player-contract-receipts-older${loading ? ' aria-disabled="true"' : ""}>${unavailable ? "Retry older receipts" : "Show older completed receipts"}</button></div>`;
 }
 
 function rewardSummary(contract) {
@@ -294,6 +306,8 @@ export function renderContractsPage(data, ui) {
   if (inventoryContext && !linked) return renderUnavailableInventoryContract(inventoryContext);
 
   const manual = ui.manualContractView;
+  const pages = manual?.receiptPages;
+  const items = pages?.items.length ? [...data.contracts.items, ...pages.items] : data.contracts.items;
   const pinnedKey = !ui.storyChoiceTarget && manual?.pinnedKey;
   const pinned = pinnedKey && data.contracts.items.filter((item) => item.id === pinnedKey);
   const pinnedContract = pinned?.length === 1 ? pinned[0] : null;
@@ -305,17 +319,19 @@ export function renderContractsPage(data, ui) {
   const targetRecorded = referenceMatches && hasRecordedStoryDecision(target);
   const targetAvailable = referenceMatches && (targetRecorded || (isAwaitingFirstStoryChoice(target) && Boolean(target.interaction.presentation)));
   const requestedTab = ui.contractTab;
-  const fallbackTab = data.contracts.tabs.find((candidate) => data.contracts.items.some((item) => item.status === candidate)) || data.contracts.tabs[0] || "Active";
+  const fallbackTab = data.contracts.tabs.find((candidate) => items.some((item) => item.status === candidate)) || data.contracts.tabs[0] || "Active";
   const tab = linked?.status || pinnedContract?.status || (targetRecorded ? target.status : null) || (data.contracts.tabs.includes(requestedTab) ? requestedTab : fallbackTab);
-  const contracts = data.contracts.items.filter((item) => item.status === tab);
+  const contracts = items.filter((item) => item.status === tab);
   const selectedId = linked?.id || (ui.storyChoiceTarget ? (targetAvailable ? target.id : null)
     : pinnedKey ? pinnedContract?.id : ui.contractId && contracts.some((item) => item.id === ui.contractId) ? ui.contractId : contracts[0]?.id);
-  const selected = data.contracts.items.find((item) => item.id === selectedId);
+  const selected = items.find((item) => item.id === selectedId);
   const currencyCode = data.session.currencyCode;
-  const expiredReceiptNotice = renderExpiredReceiptNotice(tab, data.contracts);
-  const completedCountUnknown = data.contracts.expiredReceiptAvailability === "unavailable" || data.contracts.moreExpiredReceipts;
+  const expiredReceiptNotice = renderExpiredReceiptNotice(tab, data.contracts, pages);
+  const expiredReceiptPager = renderExpiredReceiptPager(tab, pages);
+  const completedCountUnknown = data.contracts.expiredReceiptAvailability === "unavailable" ||
+    (pages ? Boolean(pages.cursor) : data.contracts.moreExpiredReceipts);
   const countKnown = tab !== "Completed" || !completedCountUnknown;
-  const emptyMessage = expiredReceiptNotice ? "" : tab === "Completed" && data.contracts.expiredReceiptAvailability === "available"
+  const emptyMessage = expiredReceiptNotice || (tab === "Completed" && pages?.cursor) ? "" : tab === "Completed" && data.contracts.expiredReceiptAvailability === "available"
     ? '<p class="player-terminal-inline-empty">No completed contracts yet.</p>' : '<p class="player-terminal-inline-empty">No contracts in this state.</p>';
   const inventoryNotice = linked ? renderInventoryContractNotice(inventoryContext) : "";
   const interactionLabel = selected?.interaction?.type === "story_decision" ? "Story conversation" : selected?.interaction?.type === "multiple_choice" ? "Multiple choice" : selected?.interaction?.type === "evidence" ? "Evidence" : "Written response";
@@ -333,9 +349,9 @@ export function renderContractsPage(data, ui) {
     <p>This Contract is no longer available in your current list.</p>
     ${renderManualContractStatus(manual.pinnedAttempt, true)}</section>` : "";
   return `<section class="player-terminal-page player-terminal-contracts-page" data-page="contracts"><header class="player-terminal-page-heading"><div><small>MISSION & WORKFLOW CENTER</small><h2>Contracts</h2><p>Accept missions, complete structured tasks, submit evidence, and track review and reward status without leaving the live game.</p></div><div class="player-terminal-heading-actions">${chronicleLink}${countKnown ? renderStatusPill(`${contracts.length} ${tab.toUpperCase()}`, contractTone(selected || { urgency: "low" })) : ""}</div></header>
-    <div class="player-terminal-contract-tabs">${data.contracts.tabs.map((item) => `<button type="button" class="${item === tab ? "active" : ""}" data-player-contract-tab="${escapeHtml(item)}" aria-pressed="${item === tab}"><strong>${escapeHtml(item)}</strong>${item === "Completed" && completedCountUnknown ? "" : `<small>${data.contracts.items.filter((contract) => contract.status === item).length}</small>`}</button>`).join("")}</div>
-    <div class="player-terminal-contract-layout"><section class="player-terminal-panel player-terminal-contract-list"><header class="player-terminal-panel-header"><div><span>${escapeHtml(tab.toUpperCase())} CONTRACTS</span>${countKnown ? `<strong>${escapeHtml(contracts.length)} records</strong>` : ""}</div></header><div>${expiredReceiptNotice}${contracts.map((contract) => renderContractRow(contract, selectedId, currencyCode)).join("") || emptyMessage}</div></section>
+    <div class="player-terminal-contract-tabs">${data.contracts.tabs.map((item) => `<button type="button" class="${item === tab ? "active" : ""}" data-player-contract-tab="${escapeHtml(item)}" aria-pressed="${item === tab}"><strong>${escapeHtml(item)}</strong>${item === "Completed" && completedCountUnknown ? "" : `<small>${items.filter((contract) => contract.status === item).length}</small>`}</button>`).join("")}</div>
+    <div class="player-terminal-contract-layout"><section class="player-terminal-panel player-terminal-contract-list"><header class="player-terminal-panel-header"><div><span>${escapeHtml(tab.toUpperCase())} CONTRACTS</span>${countKnown ? `<strong>${escapeHtml(contracts.length)} records</strong>` : ""}</div></header><div>${expiredReceiptNotice}${contracts.map((contract) => renderContractRow(contract, selectedId, currencyCode)).join("") || emptyMessage}${expiredReceiptPager}</div></section>
       ${targetNotice}${missingSubmission}
-      ${selected?.receiptOnly ? renderExpiredWrittenReceipt(selected, manual?.attemptFor(selected)) : selected ? `<section class="player-terminal-panel player-terminal-contract-detail" data-player-contract-detail-key="${escapeHtml(selected.id)}"><header><div><small>${escapeHtml(selected.issuer)} · ${escapeHtml(selected.category || "General")}${selected.difficulty ? ` · ${escapeHtml(selected.difficulty)}` : ""}</small><h3${linked ? ' id="inventoryLinkedContractHeading" tabindex="-1"' : ' tabindex="-1"'}>${escapeHtml(selected.title)}</h3><p>${escapeHtml(contractDetailTiming(selected))}</p></div>${renderStatusPill(selected.status, contractTone(selected))}</header>${inventoryNotice}${renderAttention(selected)}${renderLifecycle(selected, data.contracts.lifecycle)}<div class="player-terminal-contract-rewards"><span><small>LISTED CASH REWARD</small><strong>${escapeHtml(listedCashReward(selected, currencyCode))}</strong></span><span><small>LISTED EXPERIENCE</small><strong>${selected.rewardXp > 0 ? `${escapeHtml(selected.rewardXp)} XP` : "Not shown"}</strong></span><span><small>INTERACTION</small><strong>${escapeHtml(interactionLabel)}</strong></span></div>${renderProgressRail({ value: selected.progress, label: "Contract progress", detail: selected.status })}<div class="player-terminal-contract-detail-grid"><div><div class="player-terminal-contract-section"><small>OBJECTIVE</small><p>${escapeHtml(selected.objective)}</p></div>${selected.instructions ? `<div class="player-terminal-contract-section"><small>INSTRUCTIONS</small><p>${escapeHtml(selected.instructions)}</p></div>` : ""}${renderSubmissionRequirements(selected)}${renderListedItemRequirements(selected)}${renderRewardItems(selected)}</div>${renderTimeline(selected)}</div>${renderContractAction(selected, manual)}${renderManualContractStatus(manual?.attemptFor(selected), !["Active", "Revision Required"].includes(selected.status))}${renderReviewedSubmission(selected)}${renderContractReviewRefresh(selected, manual)}</section>` : ""}
+      ${selected?.receiptOnly ? renderExpiredReceipt(selected, manual?.attemptFor(selected)) : selected ? `<section class="player-terminal-panel player-terminal-contract-detail" data-player-contract-detail-key="${escapeHtml(selected.id)}"><header><div><small>${escapeHtml(selected.issuer)} · ${escapeHtml(selected.category || "General")}${selected.difficulty ? ` · ${escapeHtml(selected.difficulty)}` : ""}</small><h3${linked ? ' id="inventoryLinkedContractHeading" tabindex="-1"' : ' tabindex="-1"'}>${escapeHtml(selected.title)}</h3><p>${escapeHtml(contractDetailTiming(selected))}</p></div>${renderStatusPill(selected.status, contractTone(selected))}</header>${inventoryNotice}${renderAttention(selected)}${renderLifecycle(selected, data.contracts.lifecycle)}<div class="player-terminal-contract-rewards"><span><small>LISTED CASH REWARD</small><strong>${escapeHtml(listedCashReward(selected, currencyCode))}</strong></span><span><small>LISTED EXPERIENCE</small><strong>${selected.rewardXp > 0 ? `${escapeHtml(selected.rewardXp)} XP` : "Not shown"}</strong></span><span><small>INTERACTION</small><strong>${escapeHtml(interactionLabel)}</strong></span></div>${renderProgressRail({ value: selected.progress, label: "Contract progress", detail: selected.status })}<div class="player-terminal-contract-detail-grid"><div><div class="player-terminal-contract-section"><small>OBJECTIVE</small><p>${escapeHtml(selected.objective)}</p></div>${selected.instructions ? `<div class="player-terminal-contract-section"><small>INSTRUCTIONS</small><p>${escapeHtml(selected.instructions)}</p></div>` : ""}${renderSubmissionRequirements(selected)}${renderListedItemRequirements(selected)}${renderRewardItems(selected)}</div>${renderTimeline(selected)}</div>${renderContractAction(selected, manual)}${renderManualContractStatus(manual?.attemptFor(selected), !["Active", "Revision Required"].includes(selected.status))}${renderReviewedSubmission(selected)}${renderContractReviewRefresh(selected, manual)}</section>` : ""}
     </div></section>`;
 }

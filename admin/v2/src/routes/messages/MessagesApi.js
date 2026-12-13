@@ -10,6 +10,7 @@ const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const THREAD_ACTIONS = new Set(["disable", "enable", "close"]);
 const MESSAGE_ACTIONS = new Set(["hide", "unhide"]);
 const THREAD_STATUSES = new Set(["all", "active", "disabled", "closed"]);
+const rejectedPolicyUpdates = new WeakSet();
 
 class MessagesTransportDiagnostic extends Error {
   constructor({ status = 0, code = "REQUEST_FAILED", requestId = "", retryAfterSeconds = null } = {}) {
@@ -109,6 +110,7 @@ async function requestJson(fetchImpl, path, {
   headers = {},
   signal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  policyUpdate = false,
 } = {}) {
   const controller = new AbortController();
   const unlink = linkAbortSignal(signal, controller);
@@ -137,11 +139,14 @@ async function requestJson(fetchImpl, path, {
     return await parseResponse(response);
   } catch (error) {
     if (error && typeof error === "object" && "userMessage" in error) throw error;
-    throw normalizeAdminError(error, {
+    const envelope = normalizeAdminError(error, {
       timedOut,
       networkError: !timedOut && !controller.signal.aborted && !(error instanceof MessagesTransportDiagnostic),
       code: !timedOut && controller.signal.aborted ? "REQUEST_ABORTED" : "",
     });
+    if (policyUpdate && error instanceof MessagesTransportDiagnostic && error.status === 400 &&
+      error.code === "invalid_admin_message_request") rejectedPolicyUpdates.add(envelope);
+    throw envelope;
   } finally {
     clearTimeout(timer);
     unlink();
@@ -248,21 +253,26 @@ export function createMessagesAdminClient({
     return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/messages/policy`, { signal, timeoutMs });
   }
 
-  function updatePolicy({ gameId, policy, signal } = {}) {
+  function updatePolicy({ gameId, policy, idempotencyKey, signal } = {}) {
     if (typeof policy?.playerThreadsEnabled !== "boolean"
       || !Number.isSafeInteger(policy?.defaultRetentionDays)
       || policy.defaultRetentionDays < 1 || policy.defaultRetentionDays > 730) {
       return Promise.reject(normalizeAdminError(new MessagesTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" })));
     }
-    return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/messages/policy`, {
-      method: "POST", signal, timeoutMs,
-      body: { playerThreadsEnabled: policy.playerThreadsEnabled, defaultRetentionDays: policy.defaultRetentionDays },
-    });
+    try {
+      return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/messages/policy`, {
+        method: "POST", signal, timeoutMs, policyUpdate: true, headers: mutationHeaders(idempotencyKey),
+        body: { playerThreadsEnabled: policy.playerThreadsEnabled, defaultRetentionDays: policy.defaultRetentionDays },
+      });
+    } catch (error) {
+      return Promise.reject(normalizeAdminError(error));
+    }
   }
 
   return Object.freeze({
     readPolicy,
     updatePolicy,
+    isPolicyUpdateRejected(error) { return rejectedPolicyUpdates.has(error); },
     readMessages,
     cancelMessagesRequest,
     moderateThread,

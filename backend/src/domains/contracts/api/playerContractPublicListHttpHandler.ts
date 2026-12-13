@@ -25,6 +25,7 @@ import {
 } from "../contracts/playerContractPublicListContracts.ts";
 import { readPlayerContractItemReferences } from "../infrastructure/supabasePlayerContractItemReferences.ts";
 import { SupabaseContractRepository } from "../infrastructure/supabaseContractRepository.ts";
+import { isContractReceiptCursor, openContractReceiptCursor } from "../services/expiredContractReceiptCursor.ts";
 import { readExpiredWrittenContractReceipts } from "../services/expiredWrittenContractReceipts.ts";
 import { listPlayerContractsAvailableNow } from "../services/playerContractAvailabilityService.ts";
 import { resolveActivePlayerCountryCode } from "../infrastructure/supabaseContractAvailabilityReadRepository.ts";
@@ -72,7 +73,7 @@ export async function handlePlayerContractPublicListRequest(
 
   try {
     const url = new URL(request.url);
-    rejectClientSuppliedScope(url.searchParams, request.headers);
+    const receiptCursor = readListQuery(url.searchParams, request.headers);
 
     const sessionToken = readPlayerSessionTokenFromRequest(request);
     if (!sessionToken) return invalidPlayerSessionResponse();
@@ -99,6 +100,11 @@ export async function handlePlayerContractPublicListRequest(
 
     const gameSessionId = sessionResult.session.game_session_id;
     const playerId = sessionResult.player.id;
+    const scope = { gameSessionId, playerId, sessionId: sessionResult.session.id };
+    const serverSecret = envResult.value.supabaseServiceRoleKey;
+    const cursor = receiptCursor && await openContractReceiptCursor(receiptCursor, scope, serverSecret);
+    if (receiptCursor && !cursor) throw invalidReceiptCursor();
+
     const repository = dependencies.createRepository
       ? dependencies.createRepository(serviceClient)
       : new SupabaseContractRepository(serviceClient as never);
@@ -119,6 +125,11 @@ export async function handlePlayerContractPublicListRequest(
         : {}),
       nowIso,
     };
+    const expiredWrittenReceipts = readExpiredWrittenContractReceipts(
+      repository, availabilityInput, { scope, serverSecret, ...(cursor ? { cursor } : {}) },
+    );
+    if (cursor) return jsonResponse(200, { ok: true, expiredWrittenReceipts: await expiredWrittenReceipts });
+
     const [contracts, progress] = await Promise.all([
       listPlayerContractsAvailableNow(repository, availabilityInput),
       repository.listPlayerContractProgress({
@@ -129,9 +140,6 @@ export async function handlePlayerContractPublicListRequest(
 
     const scopedContracts = contracts.filter((contract) => contract.gameSessionId === gameSessionId);
     const contractKeyById = new Map(scopedContracts.map((contract) => [contract.id, contract.contractKey]));
-    const expiredWrittenReceipts = readExpiredWrittenContractReceipts(
-      repository, availabilityInput, new Set(contractKeyById.keys()), progress,
-    );
     const scopedProgress = progress.filter((entry) =>
       entry.gameSessionId === gameSessionId && entry.playerId === playerId &&
       contractKeyById.has(entry.contractId)
@@ -189,11 +197,12 @@ export async function handlePlayerContractPublicListRequest(
   }
 }
 
-function rejectClientSuppliedScope(
+function readListQuery(
   searchParams: URLSearchParams,
   headers: Headers,
-): void {
-  if ([...searchParams.keys()].length > 0) {
+): string | null {
+  const keys = [...searchParams.keys()];
+  if (keys.length && (keys.length !== 1 || keys[0] !== "receiptCursor")) {
     throw invalidRequest(
       "Player Contract list scope is derived from x-player-session-token.",
     );
@@ -205,6 +214,18 @@ function rejectClientSuppliedScope(
       );
     }
   }
+  const cursor = searchParams.get("receiptCursor");
+  if (cursor !== null && !isContractReceiptCursor(cursor)) throw invalidReceiptCursor();
+  return cursor;
+}
+
+function invalidReceiptCursor(): EdgeActivationError {
+  return new EdgeActivationError(
+    "invalid_player_contract_receipt_cursor",
+    "Return to the first page to load completed Contract receipts.",
+    400,
+    false,
+  );
 }
 
 function invalidRequest(message: string): EdgeActivationError {

@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1837,
+    "sourceFiles": 1839,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
@@ -147,7 +147,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 87,
+      "sourceFiles": 88,
       "publicBoundaryFiles": [
         "backend/src/domains/contracts/index.ts"
       ]
@@ -3619,7 +3619,8 @@
       {
         "capability": "policy.update",
         "locations": [
-          "admin/v2/src/routes/marketplace/MarketplaceController.js"
+          "admin/v2/src/routes/marketplace/MarketplaceController.js",
+          "admin/v2/src/routes/messages/MessagesController.js"
         ]
       },
       {

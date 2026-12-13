@@ -56,6 +56,10 @@ export interface ContractRepository {
     input: ListPlayerContractProgressInput,
   ): Promise<readonly PlayerContractProgressRecord[]>;
 
+  listCompletedPlayerContractProgress?(
+    input: ListCompletedPlayerContractProgressInput,
+  ): Promise<readonly PlayerContractProgressRecord[]>;
+
   listCurrentStoryPresentations?(
     contractKeys: readonly string[],
   ): Promise<readonly CurrentStoryPresentation[]>;
@@ -228,6 +232,19 @@ export interface ListPlayerContractProgressInput {
   readonly gameSessionId: string;
   readonly playerId: string;
   readonly statuses?: readonly PlayerContractStatus[];
+}
+
+export interface CompletedContractProgressPosition {
+  readonly completedAt: string;
+  readonly progressId: string;
+}
+
+export interface ListCompletedPlayerContractProgressInput {
+  readonly gameSessionId: string;
+  readonly playerId: string;
+  readonly asOf: string;
+  readonly after?: CompletedContractProgressPosition;
+  readonly limit: number;
 }
 
 export interface ListContractProgressForStaffInput {

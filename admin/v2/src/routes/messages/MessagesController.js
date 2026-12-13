@@ -166,6 +166,7 @@ export function createMessagesController({
   let destroyed = false;
   let currentView = null;
   let policyPanel = null;
+  let policyAttempt = null;
   let refreshTimer = null;
   const activeMutations = new Set();
 
@@ -310,9 +311,16 @@ export function createMessagesController({
   function render() {
     if (destroyed) throw new Error("Messages controller has been destroyed.");
     const reviewPosition = currentView?.captureReviewPosition();
+    const policyElement = policyPanel?.element;
+    const policyFocus = policyElement?.ownerDocument?.activeElement;
+    const restorePolicyFocus = policyFocus && policyElement.contains(policyFocus);
     currentView?.destroy?.();
     if (!policyPanel && hasPermission("messaging.moderate") && typeof api.readPolicy === "function" && typeof api.updatePolicy === "function") {
-      policyPanel = createMessagesPolicyPanel({ api, gameId: selectedGameId, hasPermission });
+      policyPanel = createMessagesPolicyPanel({
+        api, gameId: selectedGameId, hasPermission, savedAttempt: policyAttempt,
+        createRequestKey: () => nextIdempotencyKey("policy.update"),
+        onAttemptChange: (attempt) => { if (!destroyed) policyAttempt = attempt; },
+      });
     }
     currentView = MessagesRoute({
       policyPanel: policyPanel?.element,
@@ -326,6 +334,12 @@ export function createMessagesController({
       onModerateMessage: moderateMessage,
       onDeleteExpiredThread: deleteExpiredThread,
     });
+    if (restorePolicyFocus) {
+      queueMicrotask(() => {
+        if (policyPanel?.element === policyElement && policyFocus.isConnected &&
+          policyElement.ownerDocument.activeElement === policyElement.ownerDocument.body) policyFocus.focus();
+      });
+    }
     return currentView;
   }
 
@@ -365,6 +379,7 @@ export function createMessagesController({
       destroyed = true;
       policyPanel?.destroy();
       policyPanel = null;
+      policyAttempt = null;
       requestVersion += 1;
       api.cancelMessagesRequest?.();
       if (refreshTimer !== null) globalThis.clearTimeout(refreshTimer);

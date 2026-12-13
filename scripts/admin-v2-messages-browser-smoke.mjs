@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +16,7 @@ const EVIDENCE_DIRECTORY = path.resolve(
 const PRIVATE_UUID = "40000000-0000-4000-8000-000000000004";
 const PUBLIC_THREAD_ID = `thr_${"a".repeat(32)}`;
 const PUBLIC_MESSAGE_ID = `msg_${"b".repeat(32)}`;
+const RECOVERY_OTHER_GAME = "10000000-0000-4000-8000-000000000002";
 const VIEWPORTS = Object.freeze([
   Object.freeze({ width: 1440, height: 900 }),
   Object.freeze({ width: 768, height: 1024 }),
@@ -387,9 +388,178 @@ async function verifyMountedModeration(browser, fixture, viewport) {
   }
 }
 
+async function verifyMountedPolicyRecovery(browser, fixture, viewport) {
+  const gameId = ADMIN_V2_FIXTURE_GAME_ID;
+  const sameTerms = viewport.width === 320;
+  const label = `${viewport.width}x${viewport.height}`;
+  const prefix = (id) => `/functions/v1/web-session-api/proxy/games/${id}/messages`;
+  const initial = { playerThreadsEnabled: true, defaultRetentionDays: 365, maxParticipants: 2, attachmentsEnabled: false };
+  let active = { ...initial };
+  const foreign = { ...initial, defaultRetentionDays: 90 };
+  const reads = [], writes = [], requestKeys = [], pageErrors = [], captures = [];
+  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce", hasTouch: sameTerms });
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    const session = createAdminV2FixtureSession("ready");
+    const second = { ...session.activeGameSessions[0], id: RECOVERY_OTHER_GAME, gameSessionId: RECOVERY_OTHER_GAME, name: "Other policy class" };
+    await context.addInitScript((data) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(data));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, session);
+    await context.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      return route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, second] } });
+    });
+    await context.route((url) => url.origin === fixture.origin
+      && [gameId, RECOVERY_OTHER_GAME].some((id) => url.pathname === prefix(id) || url.pathname === `${prefix(id)}/policy`), async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      const selected = path.startsWith(prefix(gameId)) ? gameId : RECOVERY_OTHER_GAME;
+      assert.equal(request.headers()["x-econovaria-game-id"], selected);
+      assert.equal(request.headers().authorization, undefined);
+      if (path === prefix(selected)) {
+        assert.equal(request.method(), "GET");
+        return route.fulfill({ json: { data: { threads: [{
+          id: PUBLIC_THREAD_ID, type: "player", title: "Class conversation", status: "active", participants: [], messages: [],
+        }], pagination: { returned: 1, limit: 25, offset: 0 } } } });
+      }
+      if (request.method() === "GET") {
+        reads.push(selected);
+        if (reads.length === 2) return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
+        return route.fulfill({ json: { data: { policy: selected === gameId ? active : foreign } } });
+      }
+      assert.equal(request.method(), "POST");
+      assert.equal(selected, gameId);
+      assert.equal(request.headers()["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+      const key = request.headers()["idempotency-key"];
+      assert.match(key, /^admin\.messages\.policy\.update\./u);
+      assert.equal(request.headers()["x-request-id"], key);
+      requestKeys.push(key);
+      const policy = request.postDataJSON();
+      writes.push(policy);
+      active = { ...active, ...policy };
+      if (writes.length === 1 || writes.length === 3) {
+        if (!sameTerms && writes.length === 1) active = { ...active, playerThreadsEnabled: true, defaultRetentionDays: 60 };
+        return route.abort("failed");
+      }
+      return route.fulfill({ json: { data: { policy: active } } });
+    });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const route = page.locator('.admin-messages-route[data-admin-v2-state="ready"]');
+    const panel = page.locator(".admin-messages-route__policy");
+    const retention = panel.getByRole("spinbutton", { name: /^Default retention for new Player conversations/ });
+    const enabled = panel.getByLabel("Player-created conversations", { exact: true });
+    const review = panel.getByRole("button", { name: "Review policy changes", exact: true });
+    const dialog = page.getByRole("alertdialog", { name: "Update messaging policy?" });
+    const save = dialog.getByRole("button", { name: "Save policy", exact: true });
+    const check = panel.getByRole("button", { name: "Check current policy", exact: true });
+    const capture = async (state) => {
+      const name = `messages-policy-${state}-${label}.png`;
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, name), animations: "disabled" });
+      captures.push(name);
+    };
+    const setDraft = async (days) => {
+      await retention.fill(String(days));
+      await enabled.selectOption("false");
+      await review.press("Enter");
+      const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+      assert.equal(await cancel.evaluate((node) => node === document.activeElement), true);
+    };
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${gameId}#messages`, { waitUntil: "domcontentloaded" });
+    await route.waitFor();
+    await panel.locator("summary").press("Enter");
+    await panel.getByRole("button", { name: "Load policy", exact: true }).press("Enter");
+    await panel.getByText("Current game policy loaded.", { exact: true }).waitFor();
+    await setDraft(30);
+    if (sameTerms) await save.tap();
+    else await save.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
+    await panel.getByText(/couldn’t confirm the save/).waitFor();
+    assert.equal(await check.evaluate((node) => node === document.activeElement), true);
+    assert.equal(await retention.inputValue(), "30");
+    assert.equal(await retention.isDisabled(), true);
+    assert.equal(await review.isDisabled(), true);
+    await panel.locator("form").evaluate((form) => form.requestSubmit());
+    assert.equal(await dialog.isVisible(), false);
+    assert.deepEqual(reads, [gameId]);
+    assert.deepEqual(writes, [{ playerThreadsEnabled: false, defaultRetentionDays: 30 }]);
+    await assertNoHorizontalOverflow(page, `policy recovery ${label}`);
+    await capture("unconfirmed");
+
+    if (sameTerms) {
+      const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === prefix(gameId) && response.request().method() === "GET");
+      await page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).press("Enter");
+      await refreshed;
+      await route.waitFor();
+    } else {
+      await page.evaluate(() => { location.hash = "#overview"; });
+      await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+      await page.evaluate(() => { location.hash = "#messages"; });
+      await route.waitFor();
+    }
+    await check.waitFor();
+    assert.equal(await retention.inputValue(), "30");
+    assert.equal(await review.isDisabled(), true);
+    assert.deepEqual(reads, [gameId]);
+    await check.press("Enter");
+    await panel.getByText(/couldn’t check the current policy/).waitFor();
+    assert.equal(await check.evaluate((node) => node === document.activeElement), true);
+    assert.equal(await review.isDisabled(), true);
+    assert.equal(await retention.inputValue(), "30");
+    assert.equal(writes.length, 1);
+    await check.press("Enter");
+    await panel.getByText(sameTerms ? "The current policy matches your draft." : /current policy differs from the last attempt/).waitFor();
+    assert.deepEqual(reads, [gameId, gameId, gameId]);
+    if (sameTerms) {
+      assert.equal(await review.isDisabled(), true);
+      assert.equal(await panel.getByText("Messaging policy saved.", { exact: true }).count(), 0);
+      await capture("matched");
+    } else {
+      const comparison = panel.locator('[aria-label="Policy check result"]');
+      assert.match(await comparison.innerText(), /Current policy.*allowed.*60 days.*Last attempted change.*disabled.*30 days/s);
+      assert.equal(await review.isDisabled(), false);
+      await capture("different");
+      await review.press("Enter");
+      assert.match(await dialog.locator(".admin-confirm-dialog__changes").innerText(), /60 days.*30 days/s);
+      assert.equal(writes.length, 1);
+      await save.press("Enter");
+      await panel.getByText("Messaging policy saved.", { exact: true }).waitFor();
+      assert.equal(writes.length, 2);
+      await setDraft(45);
+      await save.press("Enter");
+      await panel.getByText(/couldn’t confirm the save/).waitFor();
+      const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+      if (await navigation.isVisible()) await navigation.press("Enter");
+      await page.getByRole("button", { name: /Select game,/ }).press("Enter");
+      await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: /Other policy class/ }).press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("game") === RECOVERY_OTHER_GAME && url.hash === "#messages");
+      await route.waitFor();
+      await panel.locator("summary").press("Enter");
+      assert.equal(await check.count(), 0);
+      assert.equal(await retention.inputValue(), "");
+      assert.equal(await review.isDisabled(), true);
+      await panel.getByRole("button", { name: "Load policy", exact: true }).press("Enter");
+      await panel.getByText("Current game policy loaded.", { exact: true }).waitFor();
+      assert.equal(await retention.inputValue(), "90");
+      assert.deepEqual(reads, [gameId, gameId, gameId, RECOVERY_OTHER_GAME]);
+      assert.equal(writes.length, 3);
+    }
+    await assertNoHorizontalOverflow(page, `policy recovery ${label}`);
+    assert.deepEqual(pageErrors, []);
+    assert.equal(new Set(requestKeys).size, writes.length);
+    return { label, readOutcome: sameTerms ? "matched" : "different", scopedReads: reads.length, writes: writes.length, captures };
+  } finally {
+    await context.close();
+  }
+}
+
 const server = await startServer();
 const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
+const policyRecovery = [];
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
@@ -399,8 +569,10 @@ try {
   await verifyState(browser, server, "denied", /Permission denied before protected Messages read/);
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     await verifyMountedModeration(browser, installedFixture, viewport);
+    policyRecovery.push(await verifyMountedPolicyRecovery(browser, installedFixture, viewport));
   }
-  console.log("Admin UI V2 Messages browser smoke passed, including two installed moderation viewports.");
+  writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-policy-recovery.json"), `${JSON.stringify(policyRecovery, null, 2)}\n`);
+  console.log("Admin UI V2 Messages browser smoke passed, including installed moderation and policy recovery at two compact sizes.");
 } finally {
   await browser.close();
   await installedFixture.close();

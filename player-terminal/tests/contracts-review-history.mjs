@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { renderContractsPage } from "../src/pages/contracts-page.js";
-import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
+import { normalizePlayerContracts, readExpiredReceiptPage } from "../src/features/contracts/contract-read-model.js";
 import { mergeTerminalRead } from "../src/api/read-model.js";
+import { PlayerApi } from "../src/api/player-api.js";
+import { createStudentProfileApiCall } from "../src/integrations/student-profile-api-call.js";
 
 const render = (status, evidencePayload, metadata = {}, extra = {}, contractKey = "review-example", rewardPayload) => {
   const contracts = normalizePlayerContracts({
@@ -35,7 +37,6 @@ assert.doesNotMatch(render("revision_requested", {}), /RECORDED SUBMISSION/);
 assert.match(render("revision_requested", {}), /data-player-form="contract-submit"/);
 assert.match(render("approved", {}, {}, {}, "review-example", { cash: { amount: 50 } }), /Awaiting confirmation/);
 assert.match(render("approved", {}), /Reward status is not available/);
-console.log("Contracts reviewed-submission history checks passed.");
 
 for (const status of ["approved", "rejected", "completed"]) {
   const html = render(status, { storyDecision: { optionKey: "multilateral", rationale: "My recorded Story rationale" } }, {}, {}, "contract.meridian.compare-financing-governance.v1");
@@ -111,3 +112,41 @@ for (const payload of [
   assert.match(unavailable, /data-player-action="retry-route"/);
   assert.doesNotMatch(unavailable, /No completed contracts yet|0 records|Completed workshop/);
 }
+
+const cursor = `pcr_${"A".repeat(170)}`;
+const archivedChoice = {
+  ...expired,
+  contractKey: "completed-choice",
+  title: "Completed choice",
+  evidencePayload: { answers: [{ questionKey: "local-market", optionKey: "a", prompt: "어느 시장?\nWhich <market>?", answer: "지역 시장 · Local supply" }] },
+};
+const pageBody = { ok: true, expiredWrittenReceipts: { availability: "available", receipts: [archivedChoice], nextCursor: null } };
+const choicePage = readExpiredReceiptPage(pageBody);
+assert.equal(choicePage.nextCursor, null);
+assert.equal(choicePage.items[0].submission.answers[0].prompt, archivedChoice.evidencePayload.answers[0].prompt);
+const headPage = normalizePlayerContracts({ expiredWrittenReceipts: { ...available, nextCursor: cursor } });
+assert.equal(headPage.expiredReceiptNextCursor, cursor);
+assert.equal(headPage.moreExpiredReceipts, true);
+const choiceHtml = renderContractsPage({ contracts: headPage, session: { currencyCode: "ECO" } }, {
+  contractId: archivedChoice.contractKey,
+  contractTab: "Completed",
+  manualContractView: { receiptPages: { items: choicePage.items, cursor: null, phase: "exhausted" }, attemptFor() {} },
+});
+assert.match(choiceHtml, /어느 시장\?<br>Which &lt;market&gt;\?/);
+assert.match(choiceHtml, /지역 시장 · Local supply/);
+assert.match(choiceHtml, /All available completed receipts are shown/);
+assert.doesNotMatch(choiceHtml, /data-player-contract-receipts-older|data-player-form="contract-submit"|data-player-contract-accept=|LISTED CASH REWARD/);
+assert.equal(readExpiredReceiptPage({ expiredWrittenReceipts: { ...available, nextCursor: "private-id" } }).availability, "unavailable");
+assert.equal(readExpiredReceiptPage({ expiredWrittenReceipts: {
+  availability: "available", receipts: [{ ...archivedChoice, evidencePayload: { answers: [{ questionKey: "local-market", optionKey: "a" }] } }],
+} }).availability, "unavailable");
+const calls = [];
+const api = new PlayerApi({ authenticated: true, deviceId: "0ca1fe36-658d-4eba-a4e3-2abcef356ac9", apiCall: createStudentProfileApiCall({ request: (read) => {
+  calls.push({ endpoint: read.endpointKey, path: read.path, method: read.method });
+  return read.endpointKey === "contracts" ? { expiredWrittenReceipts: available } : pageBody;
+} }) });
+assert.equal((await api.request("contracts")).items[0].id, expired.contractKey);
+assert.equal(readExpiredReceiptPage(await api.request("contractReceipts", { params: { receiptCursor: cursor } })).items[0].id, archivedChoice.contractKey);
+assert.equal((await api.request("contracts", { force: true })).items[0].id, expired.contractKey);
+assert.deepEqual(calls[1], { endpoint: "contractReceipts", path: `/players/me/contracts?receiptCursor=${cursor}`, method: "GET" });
+console.log("Contracts reviewed-submission history checks passed.");
