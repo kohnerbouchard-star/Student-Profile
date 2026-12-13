@@ -71,6 +71,11 @@ on:
 permissions:
   contents: read
 
+# Reclaim runners on a new PR commit; leave main and non-PR runs independent.
+concurrency:
+  group: backend-typecheck-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend-typecheck:
     runs-on: ubuntu-latest

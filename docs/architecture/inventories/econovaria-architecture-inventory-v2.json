@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1673,
+    "sourceFiles": 1678,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 83,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 209,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -2558,6 +2558,15 @@
       {
         "file": "frontend/src/core/runtime-config.js",
         "markers": []
+      },
+      {
+        "file": "player-terminal/src/api/banking-balance-values.js",
+        "markers": [
+          "fallback",
+          "legacy",
+          "legacy_scale",
+          "legacyunits"
+        ]
       },
       {
         "file": "player-terminal/src/api/portfolio-market-holdings.js",

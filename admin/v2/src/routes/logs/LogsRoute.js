@@ -5,6 +5,7 @@ import {
   AdminField,
   AdminIcon,
   AdminPageFrame,
+  AdminPagination,
   AdminStaleState,
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
@@ -272,30 +273,15 @@ function logTable(model) {
 
 function pagination(model, onPageChange, refreshing) {
   const { page, totalPages, hasPreviousPage, hasNextPage } = model.pagination;
-  return createElement("nav", {
+  return AdminPagination({
     className: "admin-logs-route__pagination",
-    attrs: { "aria-label": "Audit log pagination" },
-    children: [
-      createElement("p", { text: `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}` }),
-      createElement("div", {
-        children: [
-          logsButton({
-            label: "Previous",
-            icon: "chevronLeft",
-            quiet: true,
-            disabled: refreshing || !hasPreviousPage,
-            onClick() { onPageChange?.(Math.max(1, page - 1)); },
-          }),
-          logsButton({
-            label: "Next",
-            icon: "chevronRight",
-            quiet: true,
-            disabled: refreshing || !hasNextPage,
-            onClick() { onPageChange?.(Math.min(totalPages, page + 1)); },
-          }),
-        ],
-      }),
-    ],
+    label: "Audit log pagination",
+    status: `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}`,
+    hasPrevious: hasPreviousPage,
+    hasNext: hasNextPage,
+    busy: refreshing,
+    onPrevious: () => onPageChange?.(Math.max(1, page - 1)),
+    onNext: () => onPageChange?.(Math.min(totalPages, page + 1)),
   });
 }
 

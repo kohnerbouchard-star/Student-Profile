@@ -1,3 +1,4 @@
+import { clearFormError, firstInvalidPlayerField, showFormError } from "../components/controls.js";
 import { bankAvailabilityNumber } from "../api/banking-balance-values.js";
 import { formatCurrency, serializeForm } from "./format.js";
 import { marketplaceDraftInventory, marketplaceListableItems } from "../features/marketplace/marketplace-read-model.js";
@@ -5,20 +6,6 @@ import { marketplaceDraftInventory, marketplaceListableItems } from "../features
 // Keep validation, estimates and form dispatch together. Economic authority and
 // mutation lifetime remain in the existing API/lifecycle owners.
 export function createPlayerTerminalForms({ store, mount, showToast, executeEndpoint }) {
-  function clearFormError(form) {
-    form?.querySelector("[data-player-form-error]")?.remove();
-  }
-
-  function showFormError(form, message) {
-    clearFormError(form);
-    const error = document.createElement("p");
-    error.className = "player-terminal-form-error";
-    error.dataset.playerFormError = "true";
-    error.setAttribute("role", "alert");
-    error.textContent = message;
-    form.prepend(error);
-  }
-
   function updateMarketOrderEstimate(form) {
     const state = store.getState();
     const assetId = form.elements.namedItem("assetId")?.value;
@@ -56,7 +43,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
     field?.setCustomValidity?.("");
     const parentForm = field?.closest("[data-player-form]");
     parentForm?.classList.remove("has-validation-error");
-    clearFormError(parentForm);
+    if (parentForm) clearFormError(parentForm);
     if (parentForm?.dataset.endpoint === "marketOrder") updateMarketOrderEstimate(parentForm);
     if (parentForm?.dataset.endpoint === "marketplacePurchase") updateMarketplaceEstimate(parentForm);
 
@@ -143,7 +130,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
           ? "Inventory unavailable. Refresh before creating a draft."
           : "Choose an Inventory item with available units before creating a draft.";
         form.classList.add("has-validation-error");
-        showFormError(form, message);
+        showFormError(form, message, itemKey);
         itemKey?.focus();
         return;
       }
@@ -171,8 +158,8 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
 
     if (!form.checkValidity()) {
       form.classList.add("has-validation-error");
-      const invalidField = form.querySelector(":invalid");
-      showFormError(form, invalidField?.validationMessage || "Complete the highlighted fields before continuing.");
+      const invalidField = firstInvalidPlayerField(form);
+      showFormError(form, invalidField?.validationMessage || "Complete the highlighted fields before continuing.", invalidField);
       invalidField?.focus();
       showToast("Complete the highlighted fields before continuing.", "red");
       return;

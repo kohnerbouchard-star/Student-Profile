@@ -47,6 +47,7 @@ export function createInventoryRouteHarness() {
   }
   const component = (kind) => (options) => ({ kind, options });
   const components = { AdminDataTable, AdminField, AdminDialog, AdminIcon: component("icon"),
+    AdminBadge: component("badge"), AdminPagination: component("pagination"),
     AdminEmptyState: component("empty"), AdminErrorState: component("error"), AdminStaleState: component("stale"),
     AdminPageFrame: (options) => { const frame = { element: createElement("page", { children: options.content }), options }; frames.push(frame); return frame; },
   };
