@@ -250,23 +250,12 @@
 }
 
 .admin-logs-route__pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--admin-space-3);
   padding-block-start: var(--admin-space-2);
   border-block-start: 1px solid var(--admin-color-line);
 }
 
-.admin-logs-route__pagination p {
-  color: var(--admin-color-text-muted);
+.admin-logs-route__pagination .admin-pagination__status {
   font-family: var(--admin-font-mono);
-  font-size: var(--admin-text-xs);
-}
-
-.admin-logs-route__pagination > div {
-  display: flex;
-  gap: var(--admin-space-2);
 }
 
 @media (max-width: 1180px) {
@@ -298,7 +287,7 @@
     inline-size: 100%;
   }
 
-  .admin-logs-route__pagination .admin-button {
+  .admin-logs-route__pagination .admin-action-control {
     flex: 1 1 0;
   }
 }

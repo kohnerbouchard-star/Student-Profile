@@ -96,3 +96,31 @@ for (const side of ['buy-quote', 'sell-review']) {
     });
   }
 }
+
+test('Market review preserves focus moved inside before its initial frame', async ({ page }) => {
+  await mountReviewFixture(page);
+  await page.evaluate(() => {
+    const schedule = window.requestAnimationFrame.bind(window);
+    let pendingFocus;
+    window.requestAnimationFrame = callback => {
+      if (document.querySelector('[data-player-market-order-dialog]')
+        && new Error().stack.includes('focusFirstInteractive')) {
+        pendingFocus = callback;
+        return -1;
+      }
+      return schedule(callback);
+    };
+    marketRefreshProbe.releaseInitialFocus = () => {
+      window.requestAnimationFrame = schedule;
+      if (!pendingFocus) throw new Error('The dialog did not schedule its initial focus');
+      pendingFocus(performance.now());
+    };
+  });
+  await page.getByRole('button', { name: 'Review sale' }).click();
+  const confirm = page.locator('[data-player-market-order-confirm]');
+  await expect(confirm).toBeVisible();
+  await confirm.focus();
+  await expect(confirm).toBeFocused();
+  await page.evaluate(() => marketRefreshProbe.releaseInitialFocus());
+  await expect(confirm).toBeFocused();
+});

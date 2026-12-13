@@ -1,3 +1,4 @@
+import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
@@ -255,11 +256,26 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     return false;
   }
 
+  function validateControls(form) {
+    const field = firstInvalidPlayerField(form);
+    if (!field) {
+      clearFormError(form);
+      return true;
+    }
+    const fractionalShares = field.name === "quantity" && field.step === "1"
+      && Number.isFinite(field.valueAsNumber) && !Number.isInteger(field.valueAsNumber);
+    const message = fractionalShares ? "Enter a quantity in whole shares." : field.validationMessage;
+    showFormError(form, message || "Check this field before reviewing the order.", field);
+    field.focus();
+    return false;
+  }
+
   async function createBuyQuote(form) {
     if (pending || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
+    if (!validateControls(form)) return;
     const asset = assetForForm(terminal, form);
     if (!asset) return;
     let payload;
@@ -314,6 +330,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
+    if (!validateControls(form)) return;
     const asset = assetForForm(terminal, form);
     if (!asset) return;
     let payload;
@@ -394,6 +411,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   function handleInput(event) {
     const form = event.target.closest?.("[data-player-market-order-form]");
     if (!form) return;
+    clearFormError(form);
     if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(terminal, form, config);
     else updateSellSummary(terminal, form);
   }

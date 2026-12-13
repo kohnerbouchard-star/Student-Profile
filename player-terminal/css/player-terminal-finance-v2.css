@@ -308,3 +308,64 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Market row identity and control context. */
+.player-terminal-market-page .player-terminal-asset-list {
+  grid-auto-rows: max-content;
+}
+
+.player-terminal-market-page .player-terminal-asset-row {
+  grid-template-columns: 1.875rem minmax(0, 1fr) fit-content(42%);
+  align-items: start;
+  gap: var(--player-space-2);
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-symbol {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-name,
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-identity > small {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-transform: none;
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-name {
+  font-family: var(--player-control-font);
+  font-size: var(--player-text-meta);
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-quote {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-quote > strong {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-selection {
+  color: var(--player-control-accent);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.player-terminal-app-root .player-terminal-market-page :is(
+  .player-terminal-asset-row,
+  .player-terminal-market-funding-help > summary,
+  .player-terminal-market-directory-feedback
+):focus-visible {
+  outline: 2px solid var(--player-control-accent);
+  outline-offset: -2px;
+}
+
+.player-terminal-market-page .player-terminal-market-funding-help > p {
+  margin: 0;
+  padding: 0 var(--player-space-4) var(--player-space-3);
+  color: var(--player-control-muted);
+}

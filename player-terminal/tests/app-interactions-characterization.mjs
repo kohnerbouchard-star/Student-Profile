@@ -44,7 +44,7 @@ function formFor(endpoint, values = {}, dataset = {}) {
   form.elements.forEach((field) => { field.matchesSet.add("input, select, textarea"); field.selectors.set("closest:[data-player-form]", form); });
   const button = new Element(); button.childNodes = [{ textContent: "Submit" }]; form.selectors.set('button[type="submit"]', button);
   form.checkValidity = () => !form.elements.some((field) => field.validationMessage);
-  form.querySelector = (selector) => selector === ":invalid" ? form.elements.find((field) => field.validationMessage) : selector === "[data-player-form-error]" ? form.childNodes.find((child) => child.dataset?.playerFormError) : form.selectors.get(selector) ?? null;
+  form.querySelector = (selector) => selector === "input:invalid, select:invalid, textarea:invalid" ? form.elements.find((field) => field.validationMessage) : selector === "[data-player-form-error]" ? form.childNodes.find((child) => child.dataset?.playerFormError) : form.selectors.get(selector) ?? null;
   return form;
 }
 function targetFor(dataset, selectors = []) {
