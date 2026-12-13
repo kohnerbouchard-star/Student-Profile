@@ -19,7 +19,6 @@ import {
   rpcError,
   normalizeThreadRead,
   normalizeThread,
-  threadMatches,
   summarize,
   failed,
   isRecord,
@@ -135,24 +134,21 @@ async function readThreads(
       return invalid("Messaging filters, search, or pagination are invalid.");
     }
 
-    const response = await service.rpc<Record<string, unknown>>(
-      "read_admin_message_threads_v1",
-      {
-        p_game_session_id: input.gameId,
-        p_staff_user_id: input.staffUserId,
-        p_status: status,
-        p_limit: query ? 51 : limit + 1,
-        p_offset: offset,
-      },
-    );
+    const page = {
+      p_game_session_id: input.gameId,
+      p_staff_user_id: input.staffUserId,
+      p_status: status,
+      p_limit: limit + 1,
+      p_offset: offset,
+    };
+    const response = query
+      ? await service.rpc<Record<string, unknown>>("read_admin_message_threads_v2", { ...page, p_query: query })
+      : await service.rpc<Record<string, unknown>>("read_admin_message_threads_v1", page);
     if (response.error) return rpcError(response.error);
     const raw = normalizeThreadRead(response.data);
     const normalized = raw.threads.map(normalizeThread);
-    const filtered = query
-      ? normalized.filter((thread) => threadMatches(thread, query))
-      : normalized;
-    const hasMore = filtered.length > limit;
-    const threads = filtered.slice(0, limit);
+    const hasMore = normalized.length > limit;
+    const threads = normalized.slice(0, limit);
     return {
       handled: true,
       status: 200,

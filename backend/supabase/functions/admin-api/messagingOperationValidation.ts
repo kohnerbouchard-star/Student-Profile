@@ -136,18 +136,6 @@ export function normalizeDeletionRow(value: DeletionRow | undefined, expectedThr
 }
 
 
-export function threadMatches(thread: ReturnType<typeof normalizeThread>, query: string): boolean {
-  const needle = query.toLocaleLowerCase();
-  return [
-    thread.title,
-    thread.contractKey,
-    thread.type,
-    ...thread.participants.flatMap((participant) => [participant.reference, participant.displayName, participant.rosterLabel]),
-    ...thread.messages.flatMap((message) => [message.senderName, message.body]),
-  ].some((value) => String(value || "").toLocaleLowerCase().includes(needle));
-}
-
-
 export function summarize(threads: readonly { readonly status: ThreadStatus }[]) {
   return Object.freeze({
     returned: threads.length,

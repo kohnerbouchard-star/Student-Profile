@@ -26,6 +26,43 @@ Deno.test("Admin Messaging reads UUID-private threads with bounded pagination", 
   assertNoUuid(JSON.stringify(result.body));
 });
 
+Deno.test("Admin Messaging search passes literal text, status and matching page offset to the database", async () => {
+  const query = "시장 %_ price";
+  const matches = ["a", "b", "c"].map(value => ({
+    ...thread(), id: `thr_${value.repeat(32)}`, status: "disabled",
+    messages: [{ ...thread().messages[0], hidden: true, hiddenReason: "Classroom review." }],
+  }));
+  const service = new FakeService({ threads: matches, returned: 3 });
+  const result = await operation(service, { query: new URLSearchParams({
+    q: query, status: "disabled", limit: "2", offset: "4",
+  }).toString() });
+  assertEquals(result.status, 200);
+  assertEquals(service.calls, [{
+    name: "read_admin_message_threads_v2",
+    args: { p_game_session_id: GAME, p_staff_user_id: STAFF, p_status: "disabled", p_limit: 3, p_offset: 4, p_query: query },
+  }]);
+  const { data } = result.body as { data: Record<string, unknown> };
+  assertEquals(data.pagination, { limit: 2, offset: 4, returned: 2, hasMore: true });
+  assertEquals(data.summary, { returned: 2, active: 0, disabled: 2, closed: 0 });
+  assertEquals(data.filters, { status: "disabled", query });
+  assertEquals((data.threads as typeof matches).map(({ id, messages }) => [id, messages[0].hidden]),
+    matches.slice(0, 2).map(({ id }) => [id, true]));
+  assertNoUuid(JSON.stringify(result.body));
+});
+
+Deno.test("Admin Messaging search preserves denial and reports a missing database search owner", async () => {
+  for (const [error, status, code] of [
+    [{ message: "ADMIN_MESSAGES_SCOPE_FORBIDDEN" }, 404, "message_thread_not_found"],
+    [{ message: "Could not find the function in the schema cache", code: "PGRST202" }, 503, "messaging_schema_not_applied"],
+  ] as const) {
+    const service = new FakeService(null, error);
+    const result = await operation(service, { query: "q=workshop" });
+    assertEquals(result.status, status);
+    assertEquals((result.body as { code: string }).code, code);
+    assertEquals(service.calls.map(({ name }) => name), ["read_admin_message_threads_v2"]);
+  }
+});
+
 Deno.test("Admin Messaging creates typed Contract threads with public Player IDs", async () => {
   const service = new FakeService([{
     create_outcome: "applied",
@@ -194,7 +231,7 @@ Deno.test("Admin Messaging reports unavailable moderation targets without reveal
 class FakeService {
   readonly calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   constructor(private readonly data: unknown, private readonly error: { readonly message: string; readonly code?: string } | null = null) {}
-  rpc<T>(name: string, args: unknown): Promise<{ data: T | null; error: typeof this.error }> {
+  rpc<T>(name: string, args: unknown) {
     this.calls.push({ name, args: args as Record<string, unknown> });
     return Promise.resolve({ data: this.data as T | null, error: this.error });
   }
