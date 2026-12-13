@@ -63,7 +63,7 @@ export function createMessageSearch({ mount, api, store, lifecycle, render, prev
     if (!canOpen) retireDetail(scope);
 
     const node = mount.ownerDocument?.activeElement;
-    if (!focus && node?.id && node.closest(OWN_WORKSPACE)) {
+    if (!focus && node?.id && node.closest(OWN_WORKSPACE) && !node.closest("[data-player-message-history]")) {
       const selection = node.id === SEARCH_INPUT ? [node.selectionStart, node.selectionEnd] : null;
       focus = { owner: scope, id: node.id, selection };
     }

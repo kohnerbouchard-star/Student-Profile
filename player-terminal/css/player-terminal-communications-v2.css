@@ -16,6 +16,19 @@
   max-block-size: clamp(10rem, 45dvh, 32rem);
 }
 
+.player-terminal-message-history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--player-space-2);
+  padding: var(--player-space-3);
+}
+
+.player-terminal-message-history-controls p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .player-terminal-message-log article > div {
   min-inline-size: 0;
   overflow-wrap: anywhere;

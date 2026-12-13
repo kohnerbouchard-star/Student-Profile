@@ -29,7 +29,7 @@ function deferred() {
   return { promise, release };
 }
 
-async function installMessages(page, baseURL, { search, detail, send } = {}) {
+async function installMessages(page, baseURL, { search, detail, send, inbox } = {}) {
   const gameSession = { name: "Synthetic conversation-search class", status: "active" };
   const player = { playerIdentifier: "CARD-42", displayName: "Fixture student", currencyCode: "ECO", status: "active" };
   const expiresAt = "2099-08-28T03:00:00.000Z";
@@ -41,7 +41,7 @@ async function installMessages(page, baseURL, { search, detail, send } = {}) {
     ["messageSend", "POST", `${INBOX}/threads/:threadId/messages`],
     ["messageRead", "POST", `${INBOX}/threads/:threadId/read`],
   ];
-  const observed = { searches: [], details: [], writes: [], inbox: 0 };
+  const observed = { searches: [], details: [], pages: [], writes: [], inbox: 0 };
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
     name: "econovaria_player_session", value: "v1.search-fixture.http-only-envelope",
@@ -79,7 +79,7 @@ async function installMessages(page, baseURL, { search, detail, send } = {}) {
       expect(request.method()).toBe("GET");
       expect([...url.searchParams]).toEqual([]);
       observed.inbox++;
-      return response(route, { unread: 7, threads: [thread(INBOX_ID, INBOX_TITLE, INBOX_BODY)] });
+      return response(route, inbox || { unread: 7, threads: [thread(INBOX_ID, INBOX_TITLE, INBOX_BODY)] });
     }
     if (path === `${INBOX}/search`) {
       expect(request.method()).toBe("GET");
@@ -95,6 +95,14 @@ async function installMessages(page, baseURL, { search, detail, send } = {}) {
     const match = /^\/players\/me\/messages\/threads\/(thr_[0-9a-f]{32})(\/messages|\/read)?$/.exec(path);
     if (match && !match[2]) {
       expect(request.method()).toBe("GET");
+      const cursor = url.searchParams.get("cursor");
+      if (cursor) {
+        expect(url.searchParams.get("messageLimit")).toBe("50");
+        observed.pages.push({ threadId: match[1], cursor });
+        const next = await detail(match[1], cursor);
+        if (next.status) return route.fulfill({ status: next.status, json: { ok: false } });
+        return response(route, { thread: next });
+      }
       expect([...url.searchParams]).toEqual([]);
       observed.details.push(match[1]);
       return response(route, { thread: await detail(match[1]) });
@@ -333,4 +341,135 @@ test("an exact conversation check gates a refused reply and restores the unsent 
   await expect(detail.getByRole("heading", { name: archived.title, exact: true })).toBeFocused();
   expect(observed.writes.map(({ threadId, payload }) => [threadId, payload.body])).toEqual([[FIRST_ID, DRAFT]]);
   await expect(page.getByText("7 UNREAD", { exact: true })).toBeVisible();
+});
+
+function longHistory(id, title) {
+  const full = Array.from({ length: 105 }, (_, index) => ({
+    id: `msg_${(index + 1).toString(16).padStart(32, "0")}`,
+    sender: "Class Archivist", initials: "CA", time: TIME,
+    body: index === 1 ? "Message removed by an administrator." : `Saved message ${index + 1} · 기록된 대화`,
+    moderated: index === 1,
+  }));
+  return (lo, hi, hasOlder = true) => ({
+    ...thread(id, title, ""), messages: full.slice(lo - 1, hi),
+    nextMessageCursor: hasOlder ? `${id}|2026-12-10T04:45:12.123456Z|${full[lo - 1].id}` : null,
+  });
+}
+
+test("earlier history keeps the inbox and draft, with retry and focused chronological recovery", async ({ page, baseURL }, testInfo) => {
+  await compact(page, testInfo);
+  const saved = longHistory(INBOX_ID, INBOX_TITLE);
+  const partialRead = deferred();
+  let counts = 0;
+  const initial = saved(56, 105);
+  const observed = await installMessages(page, baseURL, {
+    inbox: { unread: 7, threads: [initial] },
+    async detail(id, cursor) {
+      expect(id).toBe(INBOX_ID);
+      if (++counts === 1) {
+        await partialRead.promise;
+        return { status: 400 };
+      }
+      if (counts === 2) return saved(6, 55);
+      expect(cursor).toBe(saved(6, 55).nextMessageCursor);
+      return saved(1, 5, false);
+    },
+  });
+  const log = page.getByRole("region", { name: "Conversation history" });
+  await expect(log.locator("article")).toHaveCount(50);
+  const composer = page.locator('form[data-endpoint="messageSend"]').locator("textarea");
+  await composer.fill(DRAFT);
+  const load = page.getByRole("button", { name: "Load earlier messages", exact: true });
+  try {
+    if (testInfo.project.name.includes("mobile")) await load.tap();
+    else await load.press("Enter");
+    await expect(load).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText("Loading earlier messages…", { exact: true })).toBeVisible();
+    await expect(composer).toHaveValue(DRAFT);
+  } finally { partialRead.release(); }
+  const retry = page.getByRole("button", { name: "Retry earlier messages" });
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect(log.locator("article")).toHaveCount(100);
+  await expect(log.getByText("Saved message 55 · 기록된 대화", { exact: true }).locator("../..")).toBeFocused();
+  await load.press("Enter");
+  await expect(log.locator("article")).toHaveCount(105);
+  await expect(log.locator("article").first()).toContainText("Saved message 1");
+  await expect(log.locator("article").last()).toContainText("Saved message 105");
+  await expect(log.getByText("Moderated", { exact: true })).toBeVisible();
+  await expect(page.getByText("You’ve reached the earliest available messages.", { exact: true })).toBeVisible();
+  await expect(composer).toHaveValue(DRAFT);
+  await expect(page.getByText("7 UNREAD", { exact: true })).toBeVisible();
+  expect(observed.details).toEqual([]);
+  expect(observed.pages.map(({ cursor }) => cursor)).toEqual([
+    initial.nextMessageCursor, initial.nextMessageCursor, saved(6, 55).nextMessageCursor,
+  ]);
+  expect(observed.writes).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("messages-inbox-history.png"), animations: "disabled" });
+});
+
+test("search opens fresh exact history, and the older read retires when selection changes", async ({ page, baseURL }, testInfo) => {
+  await compact(page, testInfo);
+  const saved = longHistory(FIRST_ID, "Retained older conversation");
+  const late = deferred();
+  let hold = true;
+  const observed = await installMessages(page, baseURL, {
+    search: () => ({ threads: [saved(105, 105)], nextCursor: "" }),
+    async detail(id, cursor) {
+      expect(id).toBe(FIRST_ID);
+      if (!cursor) return saved(6, 105);
+      expect(cursor).toBe(saved(6, 105).nextMessageCursor);
+      if (hold) await late.promise;
+      return saved(1, 5, false);
+    },
+  });
+  const search = searchPage(page);
+  await search.search(QUERY);
+  const result = search.form.getByRole("button", { name: "Open Retained older conversation" });
+  await result.press("Enter");
+  const pane = page.locator("[data-player-message-search-detail]");
+  const log = pane.getByRole("region", { name: "Conversation history" });
+  await expect(log.locator("article")).toHaveCount(100);
+  const load = pane.getByRole("button", { name: "Load earlier messages" });
+  try {
+    await load.press("Enter");
+    await expect.poll(() => observed.pages.length).toBe(1);
+    await pane.getByRole("button", { name: "Back to search results" }).press("Enter");
+    await expect(pane).toHaveCount(0);
+    await expect(result).toBeFocused();
+  } finally { late.release(); }
+  await expect(page.getByText("Saved message 1 · 기록된 대화", { exact: true })).toHaveCount(0);
+  hold = false;
+  await result.press("Enter");
+  await expect(log.locator("article")).toHaveCount(100);
+  await load.press("Enter");
+  await expect(log.locator("article")).toHaveCount(105);
+  await expect(log.locator("article").first()).toContainText("Saved message 1");
+  await expect(page.getByText("7 UNREAD", { exact: true })).toBeVisible();
+  expect(observed.details).toEqual([FIRST_ID, FIRST_ID]);
+  expect(observed.pages.length).toBe(2);
+  expect(observed.writes).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("messages-search-history.png"), animations: "disabled" });
+});
+
+test("an exact history denial removes the old writable view and keeps the unsent draft", async ({ page, baseURL }, testInfo) => {
+  await compact(page, testInfo);
+  const initial = longHistory(INBOX_ID, INBOX_TITLE)(56, 105);
+  const observed = await installMessages(page, baseURL, {
+    inbox: { unread: 7, threads: [initial] },
+    detail: () => ({ status: 404 }),
+  });
+  const log = page.getByRole("region", { name: "Conversation history" });
+  await expect(log.locator("article")).toHaveCount(50);
+  await page.locator('form[data-endpoint="messageSend"] textarea').fill(DRAFT);
+  await page.getByRole("button", { name: "Load earlier messages" }).press("Enter");
+  const status = page.getByText("This conversation is no longer available.", { exact: true });
+  await expect(status).toBeFocused();
+  await expect(log).toHaveCount(0);
+  await expect(page.locator('form[data-endpoint="messageSend"]')).toHaveCount(0);
+  const draft = page.getByRole("textbox", { name: "Unsent draft", exact: true });
+  await expect(draft).toHaveValue(DRAFT);
+  await expect(draft).not.toBeEditable();
+  expect(observed.pages).toEqual([{ threadId: INBOX_ID, cursor: initial.nextMessageCursor }]);
+  expect(observed.writes).toEqual([]);
 });

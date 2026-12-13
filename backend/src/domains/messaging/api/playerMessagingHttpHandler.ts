@@ -114,11 +114,19 @@ async function handleRead(
     const response = await readPlayerMessageThread(scope, {
       threadId: route.threadId,
       messageLimit: readRequest.limits.messageLimit,
+      ...(readRequest.before ? { before: readRequest.before } : {}),
     }, createSupabasePlayerMessageThreadReadRepository(client));
     if (response.error) return mapRpcError(response.error);
+    const thread = normalizeThread(response.data);
+    const before = readRequest.before;
+    if (thread.id !== route.threadId || thread.messages.length > readRequest.limits.messageLimit ||
+      (before && (thread.nextMessageCursor === undefined ||
+        thread.nextMessageCursor === `${thread.id}|${before.beforeCreatedAt}|${before.beforeMessageId}`))) {
+      throw new Error("invalid exact message thread");
+    }
     return privateJsonResponse(200, {
       ok: true,
-      data: { thread: normalizeThread(response.data) },
+      data: { thread },
     });
   }
 

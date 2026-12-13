@@ -1,5 +1,7 @@
 import type { PlayerMessagingRoute } from "./playerMessagingRoutePaths.ts";
 import type { InboxCursor } from "./playerMessagingResponseProjection.ts";
+import type { PlayerMessageHistoryBoundary } from "../contracts/playerMessageThreadRead.ts";
+import { parseMessageHistoryCursor } from "./playerMessageHistoryCursor.ts";
 import {
   hasUnsafeText,
   parseInboxCursor,
@@ -17,20 +19,23 @@ export function parseReadRequest(request: Request, route: ReadRoute):
     readonly limits: InboxLimits;
     readonly query: string;
     readonly cursor: InboxCursor | null;
+    readonly before?: PlayerMessageHistoryBoundary;
   }
   | { readonly ok: false; readonly response: Response } {
   const url = new URL(request.url);
   if (route.kind === "thread") {
-    const allowed = new Set(["messageLimit"]);
+    const allowed = new Set(["messageLimit", "cursor"]);
     for (const key of searchParameterKeys(url.searchParams)) {
       if (!allowed.has(key) || url.searchParams.getAll(key).length !== 1) {
         return invalidResult(`Unsupported or repeated query parameter: ${key}.`);
       }
     }
     const messageLimit = boundedInteger(url.searchParams.get("messageLimit"), 100, 1, 100);
-    return messageLimit === null
-      ? invalidResult("Message pagination is invalid.")
-      : { ok: true, limits: { threadLimit: 1, messageLimit }, query: "", cursor: null };
+    if (messageLimit === null) return invalidResult("Message pagination is invalid.");
+    const input = url.searchParams.get("cursor");
+    const before = input === null ? null : parseMessageHistoryCursor(input, route.threadId);
+    if (input !== null && before === null) return invalidResult("Message history cursor is invalid.");
+    return { ok: true, limits: { threadLimit: 1, messageLimit }, query: "", cursor: null, ...(before ? { before } : {}) };
   }
   const allowed = new Set(route.kind === "search"
     ? ["q", "threadLimit", "messageLimit", "cursor"]

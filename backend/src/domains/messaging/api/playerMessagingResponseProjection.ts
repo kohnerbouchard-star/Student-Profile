@@ -3,6 +3,7 @@ export type { RawInbox } from "../contracts/playerMessageInboxRead.ts";
 export type { RawThread } from "../contracts/playerMessageThreadRead.ts";
 import { jsonError, jsonResponse } from "../../../platform/supabase/edgeResponse.ts";
 import { postgrestTimestampMicros } from "../../../platform/supabase/postgrestTimestamp.ts";
+import { projectMessageHistoryCursor } from "./playerMessageHistoryCursor.ts";
 
 interface RpcError { readonly code?: string; readonly message: string }
 
@@ -91,6 +92,9 @@ export function normalizeThread(value: unknown) {
   const rawMessages = Array.isArray(value.messages) ? value.messages : null;
   if (unread === null || participantCount === null || !rawMessages || rawMessages.length > 100) throw new Error("invalid thread");
   const messages = rawMessages.map(normalizeMessage);
+  const oldest = rawMessages[0];
+  const historyCursor = value.nextMessageCursor === undefined ? undefined
+    : projectMessageHistoryCursor(value.nextMessageCursor, id, isRecord(oldest) ? oldest : null);
   const last = messages.at(-1);
   const tone = type === "announcement" ? "amber" : type === "system" ? "cyan" : type === "contract" ? "purple" : "green";
   return Object.freeze({
@@ -112,6 +116,7 @@ export function normalizeThread(value: unknown) {
     initials: initials(title),
     tone,
     messages: Object.freeze(messages),
+    ...(historyCursor === undefined ? {} : { nextMessageCursor: historyCursor }),
   });
 }
 

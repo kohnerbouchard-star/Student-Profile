@@ -1,9 +1,10 @@
 import type { PlayerRequestScope } from "../../players/index.ts";
-import type { RawThread } from "../contracts/playerMessageThreadRead.ts";
+import type { PlayerMessageHistoryBoundary, RawThread } from "../contracts/playerMessageThreadRead.ts";
 
 export interface PlayerMessageThreadReadQuery {
   readonly threadId: string;
   readonly messageLimit: number;
+  readonly before?: PlayerMessageHistoryBoundary;
 }
 
 export interface PlayerMessageThreadReadRepository {

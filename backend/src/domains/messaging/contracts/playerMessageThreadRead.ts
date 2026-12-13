@@ -10,4 +10,10 @@ export interface RawThread {
   readonly updatedAt?: unknown;
   readonly retentionUntil?: unknown;
   readonly messages?: unknown;
+  readonly nextMessageCursor?: unknown;
+}
+
+export interface PlayerMessageHistoryBoundary {
+  readonly beforeCreatedAt: string;
+  readonly beforeMessageId: string;
 }

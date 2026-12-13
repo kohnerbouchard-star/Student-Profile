@@ -98,7 +98,9 @@ export function resolveMessagingBackendRequest({ endpointKey, payload = {}, para
   }
   if (endpointKey === "messageThread") {
     const id = threadId(params.threadId || payload.threadId, endpointKey);
-    return { method: "GET", path: queryPath(`/players/me/messages/threads/${encodeURIComponent(id)}`, { messageLimit: payload.messageLimit }) };
+    return { method: "GET", path: queryPath(`/players/me/messages/threads/${encodeURIComponent(id)}`, {
+      messageLimit: payload.messageLimit, cursor: payload.cursor,
+    }) };
   }
   if (endpointKey === "messageFriends") {
     const operation = payload.operation;

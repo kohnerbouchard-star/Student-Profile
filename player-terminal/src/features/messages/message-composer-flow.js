@@ -1,6 +1,7 @@
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { createMessageFriendControls } from "./message-friend-controls.js";
 import { createMessageSearch } from "./message-search-flow.js";
+import { createMessageHistory } from "./message-history-flow.js";
 
 const CREATE = "messageThreadCreate";
 const REPLY = "messageSend";
@@ -14,6 +15,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
   let scope = null;
   let restore = null;
   const search = createMessageSearch({ mount, api, lifecycle, store, render, preview });
+  const history = createMessageHistory({ mount, api, lifecycle, store, render, preview });
   const friends = createMessageFriendControls({
     mount, api, capture: lifecycle.capture, current: lifecycle.current,
     onRelationshipChanged: () => { if (scope) void refreshReplies(scope, true); },
@@ -32,6 +34,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
     const allowed = state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages");
     const searchView = search.beforeRender(state, allowed);
+    const historyView = history.beforeRender(state, allowed, searchView);
     if (!allowed || (scope && !lifecycle.current(scope.ticket))) reset();
     const canCreate = isEndpointEnabled(capabilities, CREATE);
     const hasPolicy = canCreate && !preview && capabilities?.endpointKeys?.[POLICY] === true;
@@ -79,12 +82,14 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
       deniedReplies: scope.replies,
       replyDrafts: scope.drafts,
       search: searchView,
+      history: historyView,
     };
   }
 
   function afterRender() {
     friends.afterRender();
     search.afterRender();
+    history.afterRender();
     const pending = restore;
     restore = null;
     if (!pending || !active(pending.owner) || store.getState().modal || store.getState().ui.mobileMenuOpen) return;
@@ -220,6 +225,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
     reset();
     friends.destroy();
     search.destroy();
+    history.destroy();
     mount.removeEventListener("click", handleClick);
     mount.removeEventListener("input", handleInput);
   } };

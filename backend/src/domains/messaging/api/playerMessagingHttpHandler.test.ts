@@ -174,6 +174,50 @@ Deno.test("Messaging search keeps every scoped microsecond boundary and public-k
   assertEquals(seen, threads.map(({ id }) => id));
 });
 
+Deno.test("older exact history keeps a scoped six-place boundary and current moderation projection", async () => {
+  const timestamp = "2026-07-20T04:00:00.123456Z";
+  const cursor = `${THREAD}|${timestamp}|${MESSAGE}`;
+  const route = { kind: "thread", threadId: THREAD } as const;
+  const next = `${THREAD}|2026-07-20T04:00:00.123455Z|${MESSAGE_TWO}`;
+  const calls: unknown[] = [];
+  const fixture = {
+    ...dependencies({}),
+    createServiceClient: () => ({
+      rpc: (name: string, args: unknown) => {
+        calls.push([name, args]);
+        return Promise.resolve({ data: {
+          id: THREAD, type: "player", title: "Retained history", status: "active", allowPlayerReplies: false,
+          participantCount: 2, unreadCount: 0, updatedAt: NOW.toISOString(), retentionUntil: "2027-07-20T04:00:00.000Z",
+          nextMessageCursor: next,
+          messages: [{
+            id: MESSAGE_TWO, senderType: "staff_user", senderName: "Teacher",
+            body: "Message removed by an administrator.", moderated: true, createdAt: "2026-07-20T06:00:00.123455+02:00",
+          }],
+        }, error: null });
+      },
+    }) as never,
+  };
+  for (const bad of ["", `${THREAD_TWO}|${timestamp}|${MESSAGE}`, cursor.replace("07-20", "02-31"), cursor.replace("123456", "123")]) {
+    const params = new URLSearchParams({ cursor: bad });
+    const result = await handlePlayerMessagingRequest(request(`/players/me/messages/threads/${THREAD}?${params}`), route, fixture);
+    assertEquals(result.status, 400);
+  }
+  assertEquals(calls.length, 0);
+
+  const params = new URLSearchParams({ messageLimit: "1", cursor });
+  const result = await handlePlayerMessagingRequest(request(`/players/me/messages/threads/${THREAD}?${params}`), route, fixture);
+  assertEquals(result.status, 200);
+  assertEquals(result.headers.get("cache-control"), "private, no-store");
+  const body = await result.json();
+  assertEquals(body.data.thread.nextMessageCursor, next);
+  assertEquals(body.data.thread.messages.map(({ id, moderated }: { id: string; moderated: boolean }) => [id, moderated]), [[MESSAGE_TWO, true]]);
+  assertEquals(calls, [["read_player_message_thread_page_v1", {
+    p_game_session_id: GAME, p_player_id: PLAYER, p_thread_public_id: THREAD, p_message_limit: 1,
+    p_before_created_at: timestamp, p_before_public_message_id: MESSAGE,
+  }]]);
+  assertNoUuid(JSON.stringify(body));
+});
+
 Deno.test("player messaging handler reads an exact participant thread outside inbox pagination", async () => {
   const response = await handlePlayerMessagingRequest(
     request(`/players/me/messages/threads/${THREAD}?messageLimit=25`),

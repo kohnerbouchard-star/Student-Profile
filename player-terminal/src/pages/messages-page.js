@@ -2,6 +2,7 @@ import { escapeHtml } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 import { renderMessageSearch, renderSearchConversation } from "../features/messages/message-search-view.js";
+import { messageHistoryRowId } from "../features/messages/message-history-flow.js";
 
 const PUBLIC_THREAD_ID = /^thr_[0-9a-f]{32}$/;
 const MODERATION_COPY = "Class staff can review messages.";
@@ -25,14 +26,14 @@ function isWritableThread(thread) {
     /^(PLAYER DIRECT|CONTRACT CHANNEL)$/i.test(String(thread.type || ""));
 }
 
-function composer(thread, view, verified = true) {
+function composer(thread, view, verified = true, unavailable = false) {
   const denial = view?.deniedReplies?.get(thread.id);
   if (!verified || !isWritableThread(thread) || denial) {
     const draft = view?.replyDrafts?.get(thread.id);
-    const notice = verified ? "You can read this conversation, but you can’t reply."
+    const notice = unavailable ? "" : verified ? "You can read this conversation, but you can’t reply."
       : "Replies are available after the conversation is confirmed.";
     return `<div class="player-terminal-message-compose">
-      <small${verified ? ' role="status"' : ""}>${notice}${verified && denial === "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" ? " You can only reply to accepted friends." : ""}</small>
+      ${notice ? `<small${verified ? ' role="status"' : ""}>${notice}${verified && denial === "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" ? " You can only reply to accepted friends." : ""}</small>` : ""}
       ${draft ? `<label><span>Unsent draft</span><textarea id="player-message-reply" rows="3" readonly>${escapeHtml(draft)}</textarea></label>` : ""}
       <div><small>${MODERATION_COPY}</small>${verified && denial ? '<button id="player-message-reply-refresh" class="player-terminal-secondary-button" type="button" data-player-message-reply-refresh>Check conversation</button>' : ""}</div>
     </div>`;
@@ -85,14 +86,35 @@ function friendsPanel() {
   </details>`;
 }
 
+function renderHistoryControls(history) {
+  if (!history || (!history.canLoad && !history.notice)) return "";
+  return `<div class="player-terminal-message-history-controls" data-player-message-history>
+    ${history.canLoad ? `<button id="player-message-history-more" class="player-terminal-secondary-button" type="button" data-player-message-history-more${history.status === "loading" ? ' aria-disabled="true"' : ""}>${history.status === "error" ? "Retry earlier messages" : "Load earlier messages"}</button>` : ""}
+    ${history.notice ? `<p role="status" tabindex="-1" id="player-message-history-status">${history.notice}</p>` : ""}
+  </div>`;
+}
+
+function renderHistoryLog(thread, history) {
+  const rows = (history?.messages ?? thread.messages).map((message) => {
+    const anchor = history ? messageHistoryRowId(message.id) : "";
+    return `<article${anchor ? ` id="${anchor}" tabindex="-1"` : ""} class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`;
+  }).join("");
+  return `<div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0"${history ? ` data-player-message-history data-player-message-history-log="${escapeHtml(thread.id)}"` : ""}>${rows}</div>`;
+}
+
 function renderConversation(thread, view, detail = null) {
-  const verified = !detail || detail.status === "ready";
+  const history = view?.history?.base === thread ? view.history : null;
+  const unavailable = history?.status === "unavailable";
+  const verified = !unavailable && (!detail || detail.status === "ready");
   const canReply = verified && isWritableThread(thread) && !view?.deniedReplies?.has(thread.id);
   const titleId = detail ? "player-message-search-detail-title" : "player-message-conversation-title";
+  const status = unavailable ? "Unavailable" : canReply ? "Open" : verified ? "Read-only" : "Last loaded";
+  const header = `<header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="${titleId}" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div></div>${renderStatusPill(status, canReply ? "green" : "cyan")}</header>`;
+  const controls = renderHistoryControls(history);
   return `<section class="player-terminal-panel player-terminal-message-thread" data-player-message-conversation="${escapeHtml(thread.id)}">
-        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="${titleId}" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div></div>${renderStatusPill(canReply ? "Open" : verified ? "Read-only" : "Last loaded", canReply ? "green" : "cyan")}</header>
-        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`).join("")}</div>
-        ${composer(thread, view, verified)}
+        ${controls ? `<div>${header}${controls}</div>` : header}
+        ${!unavailable ? renderHistoryLog(thread, history) : ""}
+        ${!unavailable || view?.replyDrafts?.get(thread.id) ? composer(thread, view, verified, unavailable) : ""}
       </section>`;
 }
 
