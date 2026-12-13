@@ -112,6 +112,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-registration']=false;
  expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-foundations']=false;
  expected.git.deploymentEnabled['feat/econovaria-shared-frontend-controls']=false;
+ expected.git.deploymentEnabled['feat/admin-loan-review-notifications']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {

@@ -954,6 +954,7 @@ export async function startAdminV2FixtureServer({
     const isOverviewRead = upstreamPath === overviewPath
       || upstreamPath === "/games"
       || upstreamPath === "/notifications"
+      || upstreamPath === `/games/${gameId}/notifications`
       || upstreamPath === storePath
       || isMarketRead;
 
@@ -1111,7 +1112,7 @@ export async function startAdminV2FixtureServer({
       sendJson(response, 200, responseEnvelope({ games: [fixtureGame()] }, "admin-v2-games"));
       return;
     }
-    if (upstreamPath === "/notifications") {
+    if (upstreamPath === "/notifications" || upstreamPath === `/games/${gameId}/notifications`) {
       const inbox = scenario === "notifications-not-configured"
         ? { notifications: [], notificationCount: 0, notificationPreferences: {}, implementationStatus: "not_configured" }
         : notificationsData({ empty });

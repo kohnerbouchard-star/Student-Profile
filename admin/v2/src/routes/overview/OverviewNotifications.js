@@ -21,12 +21,25 @@ export function overviewNotificationUnavailable({ model, result, onRetry } = {})
     requestId: error?.requestId,
     retryAfterSeconds: error?.retryAfterSeconds,
     compact: true,
-    retry: error?.retryable ? { label: "Retry Overview", onClick: onRetry } : null,
+    retry: error?.retryable || model?.notificationImplementationStatus === "unavailable"
+      ? { label: "Retry notifications", onClick: onRetry }
+      : null,
   });
 }
 
+export function loanReviewAction(notice, onReviewLoan) {
+  if (!notice.applicationId || typeof onReviewLoan !== "function") return null;
+  const action = createElement("button", {
+    className: "admin-button admin-button--quiet",
+    attrs: { type: "button" },
+    text: "Review loan application",
+  });
+  action.addEventListener("click", () => onReviewLoan(notice.applicationId));
+  return action;
+}
+
 /** Presents Overview notification data in the shell-owned notification drawer. */
-export function OverviewNotifications({ data, onRetry } = {}) {
+export function OverviewNotifications({ data, onRetry, onReviewLoan } = {}) {
   const unavailable = overviewNotificationUnavailable({
     model: data?.model,
     result: data?.panels?.notifications,
@@ -53,6 +66,7 @@ export function OverviewNotifications({ data, onRetry } = {}) {
           ? createElement("p", { text: notice.message || notice.description })
           : null,
         notice.createdAt ? createElement("small", { text: notice.createdAt }) : null,
+        loanReviewAction(notice, onReviewLoan),
       ],
     }));
   });

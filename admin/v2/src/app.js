@@ -62,6 +62,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
 
   const permissions = permissionSet(session);
   const hasPermission = (permission) => permissions.has(permission);
+  const onReviewLoan = hasPermission("economy.adjust") ? reviewLoanFromNotification : undefined;
   const transport = createAdminBffTransport({
     selectedGameId,
     session: () => window.EconovariaAdminAuthSession?.read?.(),
@@ -81,7 +82,10 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   const routeControllers = Object.freeze({
     overview: Object.freeze({
       controller: overview,
-      render: () => overview.render({ onOpenLegacy: (routeId, intent) => navigate(routeId, intent) }),
+      render: () => overview.render({
+        onOpenLegacy: (routeId, intent) => navigate(routeId, intent),
+        onReviewLoan,
+      }),
     }),
     attendance: Object.freeze({
       controller: attendance,
@@ -179,7 +183,10 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       name: text(session.user?.displayName || session.user?.email, "Administrator"),
       gameName: initialGame.name,
     },
-    onNotifications() { notificationDrawer?.open(); },
+    onNotifications() {
+      notificationDrawer?.open();
+      void overview.refreshNotifications();
+    },
     onIdentity() { accountDrawer?.open(); },
   });
 
@@ -188,7 +195,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   notificationDrawer = AdminDrawer({
     title: "Notifications",
     description: "Administrator alerts for the current game context.",
-    content: overview.renderNotifications(),
+    content: overview.renderNotifications({ onReviewLoan }),
   });
   const accountDetails = createElement("div", {
     children: accountDrawerContent(session, initialGame),
@@ -221,6 +228,12 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
         message: "The selected game context could not be applied. Try again.",
       });
     }
+  }
+
+  function reviewLoanFromNotification(applicationId) {
+    if (!hasPermission("economy.adjust") || !loans.openApplicationReviewQueue(applicationId)) return;
+    notificationDrawer.close();
+    navigate("loans");
   }
 
   function navigate(routeId, intent = "") {
@@ -333,7 +346,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       gameName: game.name,
     });
     topbar.setNotificationCount(data.model.notificationCount, data.model.notificationImplementationStatus);
-    notificationDrawer.setContent(overview.renderNotifications());
+    notificationDrawer.setContent(overview.renderNotifications({ onReviewLoan }));
     accountDetails.replaceChildren(accountDrawerContent(session, game));
     gameDrawer.setContent(gameDrawerContent({
       session,

@@ -292,12 +292,19 @@ function normalizeContract(row) {
 
 function normalizeNotification(row) {
   if (!isRecord(row)) return null;
+  const kind = safeText(row.kind, 80);
+  const applicationId = kind === "loan_application_review" && typeof row.applicationId === "string"
+    && /^lna_[a-f0-9]{32}$/.test(row.applicationId)
+    ? row.applicationId
+    : null;
   return compactObject({
     title: safeText(firstDefined(row.title, row.label), 240),
     label: safeText(firstDefined(row.label, row.title), 240),
     description: safeText(firstDefined(row.description, row.message), 2_000),
     message: safeText(firstDefined(row.message, row.description), 2_000),
     type: safeText(row.type, 80),
+    kind,
+    applicationId,
     status: safeText(row.status, 64),
     priority: safeText(row.priority, 64),
     read: safeBoolean(row.read),
