@@ -15,6 +15,7 @@ import {
   ADMIN_V2_FIXTURE_ADMIN_ID,
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
+  ADMIN_V2_FIXTURE_GAME_UPDATED_AT,
   ADMIN_V2_FIXTURE_OPAQUE_GAME_ID,
   ADMIN_V2_FIXTURE_LONG_ADMIN_NAME,
   ADMIN_V2_FIXTURE_LONG_GAME_NAME,
@@ -177,6 +178,19 @@ async function assertNoRuntimeErrors(runtime, label, {
       assert.match(resource.contentType, /^text\/css\b/i, `${label} served invalid CSS MIME for ${resource.url}`);
     }
   }
+}
+
+async function assertClassRecordTime(page, label) {
+  const card = page.getByRole("region", { name: "Current game", exact: true });
+  const time = card.locator("time");
+  assert.equal(await time.getAttribute("datetime"), ADMIN_V2_FIXTURE_GAME_UPDATED_AT, label);
+  const formatted = await page.evaluate(() => new Intl.DateTimeFormat(undefined, {
+    timeZone: "UTC", year: "numeric", month: "short", day: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).format(new Date("2026-08-06T15:15:30Z")));
+  assert.equal(await time.innerText(), formatted + " · UTC", label);
+  assert.ok((await card.innerText()).includes("Class record updated " + formatted), label);
+  assert.doesNotMatch(await card.innerText(), /\d{4}-\d{2}-\d{2}T/u, label);
 }
 
 async function assertMeaningfulOverview(page, label) {
@@ -437,7 +451,7 @@ function overviewNotificationPath() {
     : "/notifications";
 }
 
-async function assertBffReadBoundary(fixture, runId) {
+async function assertBffReadBoundary(fixture, runId, { notificationsOnly = false } = {}) {
   const overviewRequests = fixture.requestsFor(runId).filter((request) =>
     request.pathname === "/games"
       || request.pathname === overviewNotificationPath()
@@ -446,12 +460,12 @@ async function assertBffReadBoundary(fixture, runId) {
   );
   assert.deepEqual(
     overviewRequests.map((request) => request.pathname).sort(),
-    [
+    (notificationsOnly ? [overviewNotificationPath()] : [
       "/games",
       `/games/${ADMIN_V2_FIXTURE_GAME_ID}/dashboard`,
       `/games/${ADMIN_V2_FIXTURE_GAME_ID}/store/items`,
       overviewNotificationPath(),
-    ].sort(),
+    ]).sort(),
   );
   for (const request of overviewRequests) {
     assert.equal(request.method, "GET");
@@ -1122,6 +1136,7 @@ try {
       await waitForState(runtime.page, "ready");
       await waitForSessionGateRelease(runtime.page);
       await assertMeaningfulOverview(runtime.page, label);
+      if (STATIC_ROOT === REPOSITORY_ROOT) await assertClassRecordTime(runtime.page, label);
       await verifyCanonicalNavigationLayout(runtime.page, label, { openMobile: viewport.width <= 760 });
       if (viewport.width === 320 && viewport.height === 568) {
         await verifyShortRail(runtime.page, { openMobile: true });
@@ -1132,6 +1147,7 @@ try {
       await assertBffReadBoundary(fixture, runtime.runId);
       if (STATIC_ROOT === REPOSITORY_ROOT && viewport.width === DEFAULT_VIEWPORT.width) {
         const offset = fixture.requestsFor(runtime.runId).length;
+        const overview = await runtime.page.getByRole("region", { name: "Current game", exact: true }).elementHandle();
         const refresh = runtime.page.waitForResponse(response => new URL(response.url()).pathname.endsWith(overviewNotificationPath()));
         await assertNotificationSurface(runtime.page, {
           label: "Open notifications, 2 notifications",
@@ -1140,7 +1156,10 @@ try {
           count: "2",
         });
         await refresh;
-        await assertBffReadBoundary({ requestsFor: () => fixture.requestsFor(runtime.runId).slice(offset) }, runtime.runId);
+        assert.equal(await overview.evaluate((node) => node.isConnected), true, "Notice refresh replaced the Overview");
+        await assertBffReadBoundary({ requestsFor: () => fixture.requestsFor(runtime.runId).slice(offset) }, runtime.runId, {
+          notificationsOnly: true,
+        });
       }
       // The historical baseline intentionally retains its original assertions.
       if (STATIC_ROOT === REPOSITORY_ROOT) {
@@ -1155,6 +1174,56 @@ try {
       }
       checks.push({ scenario: "ready", viewport: `${viewport.width}x${viewport.height}`, status: "passed" });
     } finally {
+      await runtime.close();
+    }
+  }
+
+  if (STATIC_ROOT === REPOSITORY_ROOT) {
+    const dashboardStarted = Promise.withResolvers();
+    const noticeStarted = Promise.withResolvers();
+    const releaseDashboard = Promise.withResolvers();
+    const releaseNotices = Promise.withResolvers();
+    let noticeRequests = 0;
+    const runtime = await createScenarioRuntime(browser, fixture, "ready", DEFAULT_VIEWPORT, {
+      async configureContext(context) {
+        await context.route(`**/games/${ADMIN_V2_FIXTURE_GAME_ID}/dashboard`, async (route) => {
+          dashboardStarted.resolve();
+          await releaseDashboard.promise;
+          await route.continue();
+        });
+        await context.route(`**${overviewNotificationPath()}`, async (route) => {
+          noticeRequests += 1;
+          noticeStarted.resolve();
+          await releaseNotices.promise;
+          await route.continue();
+        });
+      },
+    });
+    try {
+      await waitForState(runtime.page, "initial-loading");
+      await waitForSessionGateRelease(runtime.page);
+      await Promise.all([dashboardStarted.promise, noticeStarted.promise]);
+      const bell = runtime.page.getByRole("button", { name: /open notifications/i });
+      await bell.click();
+      const drawer = runtime.page.getByRole("dialog", { name: "Notifications", exact: true });
+      await drawer.getByText("Loading notifications…", { exact: true }).waitFor({ state: "visible" });
+      releaseNotices.resolve();
+      await drawer.getByText("Contract submissions ready", { exact: true }).waitFor({ state: "visible" });
+      await waitForState(runtime.page, "initial-loading");
+      assert.equal(await runtime.page.locator("button.admin-topbar__notification").getAttribute("aria-label"),
+        "Open notifications, 2 notifications");
+      assert.equal(noticeRequests, 1, "The bell duplicated the active notification read");
+      releaseDashboard.resolve();
+      await waitForState(runtime.page, "ready");
+      await runtime.page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      const metric = runtime.page.locator(".admin-overview-route__metric").filter({ hasText: "Alerts" });
+      assert.equal(await metric.locator("output").innerText(), "2");
+      await assertBffReadBoundary(fixture, runtime.runId);
+      checks.push({ scenario: "notifications-independent-of-dashboard", status: "passed" });
+    } finally {
+      releaseDashboard.resolve();
+      releaseNotices.resolve();
       await runtime.close();
     }
   }
@@ -1441,6 +1510,12 @@ try {
       );
       await waitForState(runtime.page, "stale");
       await runtime.page.locator(".admin-stale-state").waitFor({ state: "visible" });
+      if (STATIC_ROOT === REPOSITORY_ROOT) {
+        await assertClassRecordTime(runtime.page, "retained class record time");
+        const card = runtime.page.getByRole("region", { name: "Current game", exact: true });
+        assert.equal(await card.getByRole("heading", { level: 2 }).innerText(), ADMIN_V2_FIXTURE_LONG_GAME_NAME);
+        assert.match(await card.innerText(), /Last confirmed Active/i);
+      }
       assert.ok(
         (await runtime.page.locator("body").innerText()).includes(ADMIN_V2_FIXTURE_LONG_PLAYER_NAME),
         "Stale state discarded previously resolved content",
@@ -1567,8 +1642,8 @@ try {
         await waitForSessionGateRelease(runtime.page);
         await assertNotificationSurface(runtime.page, {
           label: "Open notifications, not configured",
-          panelText: "Notifications are not configured",
-          drawerText: "Notifications are not configured",
+          panelText: "Notifications aren’t available here",
+          drawerText: "Notifications aren’t available here",
           count: null,
         });
         await assertNoRuntimeErrors(runtime, "unconfigured Administrator notifications");
