@@ -30,6 +30,8 @@ The palette starts from graphite `#101820`, surfaces `#18242d`, ink `#ecf3f5`, t
 
 Chromium 159.0.8154.6 on macOS arm64 rendered six states at 1440×900, 390×844, 320×568 and 1024×540. All 24 captures fit their document width. The 390px Market chart ended at 541px, above the bottom navigation, with the search field visible. Review actions remained reachable in the short viewport. [Capture and source checksums](receipt.json)
 
+The reference uses explicit Dashboard, Market, Contracts and Story state routing. The capture checks that an unknown route opens Dashboard and that the existing interactions still work. A corrected rerun matched all 24 screenshots at the pixel and layout level. The receipt records the current source and PNG checksums.
+
 ## Reproduce the render
 
 Install the repository's root dependencies and cached Chromium using the FRD-005 environment. From the repository root, pass a scratch directory for the artifacts.
