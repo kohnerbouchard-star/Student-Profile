@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-active-story-arrival-pr-1138.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1138,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/architecture/inventories/econovaria-architecture-inventory-v2.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1138.json",
+    "player-terminal/css/player-story-cutscene.css",
+    "player-terminal/css/player-terminal-recovery-base.css",
+    "player-terminal/src/api/resource-plan.js",
+    "player-terminal/src/app.js",
+    "player-terminal/src/components/modal.js",
+    "player-terminal/src/features/notifications/story-delivery-flow.js",
+    "player-terminal/src/features/notifications/story-delivery-records.js",
+    "player-terminal/tests/browser/player-story-active-arrival.spec.mjs",
+    "player-terminal/tests/browser/player-story-response-recovery.spec.mjs",
+    "player-terminal/tests/world-runtime-flow.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "docs/architecture/inventories/econovaria-architecture-inventory-v2.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1138.json",
+    "player-terminal/css/player-story-cutscene.css",
+    "player-terminal/css/player-terminal-recovery-base.css",
+    "player-terminal/src/api/resource-plan.js",
+    "player-terminal/src/app.js",
+    "player-terminal/src/components/modal.js",
+    "player-terminal/src/features/notifications/story-delivery-flow.js",
+    "player-terminal/src/features/notifications/story-delivery-records.js",
+    "player-terminal/tests/browser/player-story-active-arrival.spec.mjs",
+    "player-terminal/tests/browser/player-story-response-recovery.spec.mjs",
+    "player-terminal/tests/world-runtime-flow.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Repository Quality",
+    "Roster Connected E2E"
+  ]
+}
