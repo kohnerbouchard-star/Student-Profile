@@ -32,6 +32,12 @@ function focusableElements(root) {
     .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }
 
+function syncStoryContentTabOrder(overlay, modal) {
+  if (modal?.type !== "storyCutscene") return;
+  const content = overlay?.querySelector('.player-terminal-modal-body[role="region"]');
+  if (content) content.tabIndex = modal.checkResponse || content.scrollHeight > content.clientHeight ? 0 : -1;
+}
+
 function initialMarkup(label = "INITIALIZING PLAYER TERMINAL") {
   return `<div class="player-terminal-overview player-terminal-loading-shell" role="status" aria-live="polite"><div class="player-terminal-loading-brand"><span>E</span><div><strong>ECONOVARIA</strong><small>${escapeHtml(label)}</small></div></div>${renderSkeletonPage()}</div>`;
 }
@@ -139,6 +145,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       if (state.modal) {
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
+        syncStoryContentTabOrder(modal, state.modal);
         focusCurrent(modal);
         return;
       }
@@ -311,6 +318,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (event.key !== "Tab") return;
     const overlay = state.modal ? mount.querySelector(".player-terminal-modal") : state.ui.mobileMenuOpen ? mount.querySelector(".player-terminal-mobile-sheet > section") : null;
     if (!overlay) return;
+    syncStoryContentTabOrder(overlay, state.modal);
     const focusables = focusableElements(overlay);
     if (!focusables.length) {
       event.preventDefault();
