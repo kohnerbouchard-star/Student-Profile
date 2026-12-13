@@ -30,7 +30,7 @@ async function mount(page, deferPostRefresh = false) {
   }, deferPostRefresh);
   await page.locator('form[data-player-market-order-form="sell-review"] button[type="submit"]').click();
   await page.locator('[data-player-market-order-confirm]').click();
-  if(!deferPostRefresh) await expect(page.locator('[data-player-market-order-dialog]').getByText('FILLED',{exact:true})).toBeVisible();
+  if(!deferPostRefresh) await expect(page.locator('[data-player-market-order-dialog]').getByText('Trade complete',{exact:true})).toBeVisible();
 }
 test('accepted receipt survives late and repeated real terminal renders with focus and one mutation', async({page})=>{
   await mount(page);
