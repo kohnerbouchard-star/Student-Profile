@@ -11,7 +11,8 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MessagesSkeleton } from "./MessagesSkeleton.js";
-import { displayTime, participantSummary, replyStatus, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
+import { MessagesResultsView } from "./MessagesResultsView.js";
+import { displayTime, participantSummary, replyStatus, statusBadge, titleCase } from "./MessagesReadPanels.js";
 
 function button({ label, icon, quiet = false, tone = null, disabled = false, onClick }) {
   const element = createElement("button", {
@@ -202,105 +203,11 @@ function threadCard({ thread, onRequestAction, review }) {
   });
 }
 
-function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestAction, review }) {
-  const search = AdminField({
-    name: "messagesSearch",
-    label: "Search messages",
-    type: "search",
-    value: filters.query,
-    placeholder: "Title, Player ID, sender, or message text",
-    autocomplete: "off",
-    prefix: AdminIcon({ name: "search", size: 16 }),
-  });
-  search.control.maxLength = 100;
-  const status = AdminField({
-    name: "messagesStatus",
-    label: "Conversation state",
-    type: "select",
-    value: filters.status,
-    options: [
-      { value: "all", label: "All states" },
-      { value: "active", label: "Active" },
-      { value: "disabled", label: "Disabled" },
-      { value: "closed", label: "Closed" },
-    ],
-  });
-  const filterButton = button({
-    label: "Apply filters",
-    icon: "search",
-    onClick() {
-      onApplyFilters({ query: search.getValue(), status: status.getValue() });
-    },
-  });
-  search.control.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    onApplyFilters({ query: search.getValue(), status: status.getValue() });
-  });
-  const clearFilters = button({
-    label: "Clear filters",
-    quiet: true,
-    onClick() { onApplyFilters({ query: "", status: "all" }); },
-  });
-
-  const controls = createElement("section", {
-    className: "admin-messages-route__controls",
-    attrs: { "aria-label": "Messages moderation filters" },
-    children: [search.element, status.element, filterButton, clearFilters],
-  });
-  const list = createElement("section", {
-    className: "admin-messages-route__thread-list",
-    attrs: { "aria-label": "Message conversations" },
-  });
-  if (model.isEmpty) {
-    list.append(AdminEmptyState({
-      title: filters.query || filters.status !== "all" ? "No conversations match" : "No messages yet",
-      message: filters.query || filters.status !== "all"
-        ? "Change the search or conversation-state filter."
-        : "No authoritative messaging conversations are available for this game.",
-    }));
-  } else {
-    model.threads.forEach((thread) => list.append(threadCard({ thread, onRequestAction, review })));
-  }
-
-  const previousOffset = Math.max(0, model.pagination.offset - model.pagination.limit);
-  const nextOffset = model.pagination.offset + model.pagination.limit;
-  const rangeStart = model.pagination.returned > 0 ? model.pagination.offset + 1 : model.pagination.offset;
-  const rangeEnd = model.pagination.offset + model.pagination.returned;
-  const pagination = createElement("nav", {
-    className: "admin-messages-route__pagination",
-    attrs: { "aria-label": "Messages pages" },
-    children: [
-      button({
-        label: "Previous",
-        icon: "chevronLeft",
-        quiet: true,
-        disabled: model.pagination.offset === 0,
-        onClick: () => onPage(previousOffset),
-      }),
-      createElement("span", {
-        text: `${rangeStart.toLocaleString()}–${rangeEnd.toLocaleString()}`,
-      }),
-      button({
-        label: "Next",
-        icon: "chevronRight",
-        quiet: true,
-        disabled: !model.pagination.hasMore,
-        onClick: () => onPage(nextOffset),
-      }),
-    ],
-  });
-
-  return createElement("div", {
-    className: "admin-messages-route__resolved",
-    children: [summary(model), controls, list, pagination],
-  });
-}
-
 export function MessagesRoute({
   state,
   policyPanel = null,
   filters = { query: "", status: "all", limit: 25, offset: 0 },
+  showingPreviousResults = false,
   onApplyFilters = async () => {},
   onPage = async () => {},
   onRefresh = async () => {},
@@ -406,10 +313,9 @@ export function MessagesRoute({
   const route = createElement("div", {
     className: "admin-messages-route",
     dataset: { adminV2State: state.status },
-    attrs: {
-      "aria-busy": [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status),
-    },
+    attrs: { "aria-busy": [ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status) ? "true" : null },
   });
+  const focusTargets = new Map([["refresh", refreshButton]]);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(MessagesSkeleton());
@@ -422,29 +328,39 @@ export function MessagesRoute({
       retry: state.error?.retryable ? { label: "Retry Messages", onClick: onRefresh } : null,
     }));
   } else if (state.data) {
-    const content = resolvedContent({
+    const results = MessagesResultsView({
       model: state.data,
       filters,
+      showingPreviousResults,
       onApplyFilters,
       onPage,
-      onRequestAction: requestAction,
-      review,
+      renderThread: (thread) => threadCard({ thread, onRequestAction: requestAction, review }),
+      button,
     });
+    results.focusTargets.forEach((element, key) => focusTargets.set(key, element));
     if (state.status === ADMIN_DATA_STATES.STALE) {
-      route.append(AdminStaleState({
-        message: state.error?.userMessage || "Showing the last successful messaging snapshot while the service recovers.",
-        retry: { label: "Retry", onClick: onRefresh },
-        content,
-      }));
+      const staleResults = AdminStaleState({
+        message: showingPreviousResults
+          ? "The requested results didn’t load. You can retry or review the last loaded results."
+          : state.error?.userMessage || "Showing the last successful messaging snapshot while the service recovers.",
+        retry: { label: showingPreviousResults ? "Retry requested results" : "Retry", onClick: onRefresh },
+        content: results.element,
+      });
+      focusTargets.set("retry", staleResults.querySelector?.(".admin-stale-state__banner button"));
+      route.append(staleResults);
     } else {
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
-        route.append(createElement("div", {
+        const progress = createElement("div", {
           className: "admin-messages-route__refresh-state",
-          attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative messaging data…"],
-        }));
+          attrs: { role: "status", tabindex: "-1" },
+          children: [AdminIcon({ name: "refresh", size: 17 }), showingPreviousResults
+            ? "Loading the requested results…"
+            : "Refreshing conversations…"],
+        });
+        focusTargets.set("progress", progress);
+        route.append(progress);
       }
-      route.append(content);
+      route.append(results.element);
     }
   }
 
@@ -466,14 +382,30 @@ export function MessagesRoute({
     queueMicrotask(() => {
       if (target.isConnected) target.focus();
     });
+  } else if (reviewPosition?.listFocus) {
+    const key = reviewPosition.listFocus;
+    const original = focusTargets.get(key);
+    const previousPageControl = key === "previous" || key === "next";
+    const retry = showingPreviousResults ? focusTargets.get("retry") : null;
+    const target = retry || (original?.disabled ? null : original)
+      || focusTargets.get(previousPageControl ? "page" : "progress")
+      || focusTargets.get("search");
+    queueMicrotask(() => {
+      if (target?.isConnected) target.focus();
+    });
   }
 
   return {
     ...pageFrame,
     captureReviewPosition() {
+      const active = route.ownerDocument?.activeElement;
+      const focusedControl = active && [...focusTargets].find(([, element]) => element === active)?.[0];
+      const previousControl = reviewPosition?.listFocus;
+      const paging = previousControl === "previous" || previousControl === "next";
       return {
         openThreads: new Set([...review.disclosures].filter(([, disclosure]) => disclosure.open).map(([threadId]) => threadId)),
-        focus: controlsByElement.get(route.ownerDocument?.activeElement),
+        focus: controlsByElement.get(active),
+        listFocus: focusedControl === "page" && showingPreviousResults && paging ? previousControl : focusedControl,
       };
     },
     destroy() {

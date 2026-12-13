@@ -31,11 +31,10 @@ test("Messages preserves its sole public route export", async () => {
 });
 
 test("Messages read-panel functions retain their reviewed source bindings", () => {
-  // Read functions retain the b77c9610 extraction baseline. MessagesRoute is
-  // updated for the reviewed policy mount and thread reply status.
+  // Check the route and both presentation owners against the reviewed source.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-messages-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/messages", actual = {};
-  for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels)\.js$/.test(name))) {
+  for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels|ResultsView)\.js$/.test(name))) {
     const source = readFileSync(`${directory}/${file}`, "utf8");
     for (const match of source.matchAll(/^(?:export )?function (\w+)\(/gm)) {
       const end = match.index + source.slice(match.index).match(/^}$/m).index + 1;
@@ -54,7 +53,7 @@ for (const status of ["initial-loading", "failed", "empty", "ready", "refreshing
     const frame = h.frames[0], content = frame.options.content;
     assert.equal(frame.options.title, "Messages Moderation");
     assert.equal(content.dataset.adminV2State, status);
-    assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status));
+    assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status) ? "true" : null);
     assert.equal(frame.options.actions[0].disabled, status === "refreshing");
     await frame.options.actions[0].dispatch("click"); assert.equal(refreshes, 1);
     if (status === "initial-loading") assert.equal(content.children[0].className, "admin-messages-route__loading-layout");
@@ -172,6 +171,33 @@ test("Messages filtered empty state retains its distinct explanation", () => {
   const h = ready({ data, filters: { query: "missing", status: "all" } });
   assert.equal(nodesWith(h, "thread-list")[0].children[0].options.title, "No conversations match");
   assert.equal(nodesWith(h, "pagination")[0].children[1].textContent, "0–0");
+});
+
+test("Messages labels the prior result scope and locks its pagination while the requested filters lack results", () => {
+  const targetFilters = { query: "새로운 항구", status: "closed", offset: 0, limit: 25 };
+  for (const status of ["refreshing", "stale"]) {
+    const data = model();
+    data.resultFilters = { query: "한강 시장", status: "active", offset: 25, limit: 25 };
+    data.pagination = { offset: 25, limit: 25, returned: 1, hasMore: true };
+    const h = ready({ status, data, filters: targetFilters, showingPreviousResults: true });
+    assert.equal(h.fields.get("messagesSearch").value, targetFilters.query);
+    assert.equal(h.fields.get("messagesStatus").value, targetFilters.status);
+    assert.equal(text(nodesWith(h, "previous-results")[0]), "Showing last loaded results for “한강 시장” · active conversations.");
+    assert.equal(text(nodesWith(h, "thread-list")[0]).includes("가상 대화"), true);
+    assert.equal(text(nodesWith(h, "pagination")[0].children[1]), "26–26");
+    assert.equal(h.button("Previous").disabled, true);
+    assert.equal(h.button("Next").disabled, true);
+  }
+});
+
+test("Messages does not attribute the previous empty result to a failed new search", () => {
+  const data = model();
+  data.isEmpty = true;
+  data.threads = [];
+  data.pagination.returned = 0;
+  data.resultFilters = { query: "older filter", status: "all", offset: 0, limit: 25 };
+  const h = ready({ status: "stale", data, filters: { query: "new filter", status: "all" }, showingPreviousResults: true });
+  assert.equal(nodesWith(h, "thread-list")[0].children[0].options.title, "No conversations in the last loaded results");
 });
 
 for (const scenario of [

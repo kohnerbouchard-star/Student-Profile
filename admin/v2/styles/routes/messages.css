@@ -86,6 +86,12 @@
   color: var(--admin-color-cyan);
 }
 
+.admin-messages-route__previous-results {
+  margin: 0;
+  color: var(--admin-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .admin-messages-route__thread {
   display: grid;
   gap: var(--admin-space-4);

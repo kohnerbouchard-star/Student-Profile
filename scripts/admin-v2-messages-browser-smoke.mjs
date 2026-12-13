@@ -623,12 +623,180 @@ async function verifyMountedPolicyRecovery(browser, fixture, viewport) {
   }
 }
 
+async function verifyMountedSearchRecovery(browser, fixture, viewport) {
+  const firstClass = ADMIN_V2_FIXTURE_GAME_ID;
+  const secondClass = RECOVERY_OTHER_GAME;
+  const firstPrefix = `/functions/v1/web-session-api/proxy/games/${firstClass}/messages`;
+  const secondPrefix = `/functions/v1/web-session-api/proxy/games/${secondClass}/messages`;
+  const previousQuery = "한강 시장 " + "교실대화".repeat(15);
+  const requestedQuery = "새로운 항구";
+  const priorTitle = "Previous active conversation";
+  const newTitle = "Requested closed conversation";
+  const otherTitle = "Other class conversation";
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+  const reads = [], pageErrors = [];
+  const rejected = Promise.withResolvers();
+  const retryReady = Promise.withResolvers();
+  let firstPageAttempts = 0;
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    const session = createAdminV2FixtureSession("ready");
+    const other = { ...session.activeGameSessions[0], id: secondClass, gameSessionId: secondClass, name: "Other messaging class" };
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, session);
+    await context.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const status = await response.json();
+      await route.fulfill({ response, json: { ...status, activeGameSessions: [...status.activeGameSessions, other] } });
+    });
+    await context.route((url) => url.origin === fixture.origin && [firstPrefix, secondPrefix].includes(url.pathname), async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const gameId = url.pathname === firstPrefix ? firstClass : secondClass;
+      const query = url.searchParams.get("q") || "";
+      const status = url.searchParams.get("status");
+      const offset = Number(url.searchParams.get("offset"));
+      assert.equal(request.method(), "GET");
+      assert.equal(request.headers()["x-econovaria-game-id"], gameId);
+      reads.push({ gameId, query, status, offset });
+      if (query === requestedQuery && offset === 0) {
+        firstPageAttempts += 1;
+        if (firstPageAttempts === 1) {
+          await rejected.promise;
+          return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
+        }
+        await retryReady.promise;
+      }
+      const isOther = gameId === secondClass;
+      const isRequested = query === requestedQuery;
+      const title = isOther ? otherTitle : isRequested ? newTitle : priorTitle;
+      const id = `thr_${(isOther ? "c" : isRequested ? "b" : "a").repeat(32)}`;
+      return route.fulfill({ json: { data: { threads: [{
+        id, type: "player", title, status: isRequested ? "closed" : "active", participants: [],
+        messages: [{ id: PUBLIC_MESSAGE_ID, senderName: "Synthetic Player", senderType: "player", body: "Retained conversation message." }],
+      }], pagination: { returned: 1, limit: 25, offset, hasMore: !isOther && (!isRequested || offset === 0) } } } });
+    });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const route = page.locator(".admin-messages-route");
+    const state = (value) => page.locator(`.admin-messages-route[data-admin-v2-state="${value}"]`);
+    const search = page.getByRole("searchbox", { name: "Search messages", exact: true });
+    const status = page.getByLabel("Conversation state", { exact: true });
+    const apply = page.getByRole("button", { name: "Apply filters", exact: true });
+    const pager = page.getByRole("navigation", { name: "Messages pages", exact: true });
+    const next = pager.getByRole("button", { name: "Next", exact: true });
+    const previous = pager.getByRole("button", { name: "Previous", exact: true });
+    const prior = page.getByRole("heading", { name: priorTitle, exact: true });
+    const fresh = page.getByRole("heading", { name: newTitle, exact: true });
+    const disclosure = page.locator(".admin-messages-route__messages");
+    const snapshot = page.getByText(`Showing last loaded results for “${previousQuery}” · active conversations.`, { exact: true });
+    const isFocused = (locator) => locator.evaluate((node) => node === document.activeElement);
+    async function keyboardRead(query, offset, activate) {
+      const pending = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === "GET" && url.pathname === firstPrefix
+          && url.searchParams.get("q") === query && Number(url.searchParams.get("offset")) === offset;
+      });
+      await activate();
+      const response = await pending;
+      assert.equal(response.status(), 200);
+      await state("ready").waitFor();
+    }
+
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${firstClass}#messages`, { waitUntil: "domcontentloaded" });
+    await state("ready").waitFor();
+    await search.fill(previousQuery);
+    await status.selectOption("active");
+    await keyboardRead(previousQuery, 0, () => search.press("Enter"));
+    assert.equal(await isFocused(search), true);
+    await keyboardRead(previousQuery, 25, () => next.press("Enter"));
+    assert.equal(await isFocused(next), true);
+    await disclosure.locator("summary").press("Enter");
+    await disclosure.getByText("Retained conversation message.", { exact: true }).waitFor();
+
+    await search.fill(requestedQuery);
+    await status.selectOption("closed");
+    await apply.press("Enter");
+    await state("refreshing").waitFor();
+    assert.equal(await route.getAttribute("aria-busy"), "true");
+    await route.getByText("Loading the requested results…", { exact: true }).waitFor();
+    await snapshot.waitFor();
+    assert.equal(await isFocused(apply), true);
+    assert.equal(await next.isDisabled(), true);
+    assert.equal(await previous.isDisabled(), true);
+    rejected.resolve();
+
+    await state("stale").waitFor();
+    const stale = route.getByRole("region", { name: "Data may be out of date", exact: true });
+    const retry = stale.getByRole("button", { name: "Retry requested results", exact: true });
+    await stale.getByText("The requested results didn’t load. You can retry or review the last loaded results.", { exact: true }).waitFor();
+    assert.equal(await stale.getAttribute("aria-live"), "polite");
+    assert.equal(await isFocused(retry), true);
+    assert.equal(await search.inputValue(), requestedQuery);
+    assert.equal(await status.inputValue(), "closed");
+    assert.equal(await next.isDisabled(), true);
+    assert.equal(await previous.isDisabled(), true);
+    assert.equal(await prior.isVisible(), true);
+    assert.equal(await disclosure.evaluate((node) => node.open), true);
+    await pager.getByText("26–26", { exact: true }).waitFor();
+    await next.evaluate((node) => node.click());
+    assert.equal(reads.length, 4);
+    await assertNoHorizontalOverflow(page, `retained Messages search ${viewport.width}px`);
+    const capture = `messages-search-recovery-${viewport.width}x${viewport.height}.png`;
+    await snapshot.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, capture), animations: "disabled" });
+
+    await retry.press("Enter");
+    await state("refreshing").waitFor();
+    const progress = route.getByText("Loading the requested results…", { exact: true });
+    assert.equal(await isFocused(progress), true);
+    retryReady.resolve();
+    await fresh.waitFor();
+    await state("ready").waitFor();
+    assert.equal(await isFocused(search), true);
+    assert.equal(await prior.count(), 0);
+    assert.equal(await snapshot.count(), 0);
+    assert.equal(await next.isEnabled(), true);
+    await keyboardRead(requestedQuery, 25, () => next.press("Enter"));
+    assert.equal(await next.isDisabled(), true);
+    assert.equal(await isFocused(pager.getByText("26–26", { exact: true })), true);
+    const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+    if (await navigation.isVisible()) await navigation.press("Enter");
+    await page.getByRole("button", { name: /Select game,/ }).press("Enter");
+    await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: /Other messaging class/ }).press("Enter");
+    await page.waitForURL((url) => url.searchParams.get("game") === secondClass && url.hash === "#messages");
+    await page.getByRole("heading", { name: otherTitle, exact: true }).waitFor();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await status.inputValue(), "all");
+    assert.equal(await fresh.count(), 0);
+    assert.deepEqual(reads, [
+      { gameId: firstClass, query: "", status: "all", offset: 0 },
+      { gameId: firstClass, query: previousQuery, status: "active", offset: 0 },
+      { gameId: firstClass, query: previousQuery, status: "active", offset: 25 },
+      { gameId: firstClass, query: requestedQuery, status: "closed", offset: 0 },
+      { gameId: firstClass, query: requestedQuery, status: "closed", offset: 0 },
+      { gameId: firstClass, query: requestedQuery, status: "closed", offset: 25 },
+      { gameId: secondClass, query: "", status: "all", offset: 0 },
+    ]);
+    assert.deepEqual(pageErrors, []);
+    return { viewport, readCount: reads.length, capture, reads };
+  } finally {
+    rejected.resolve();
+    retryReady.resolve();
+    await context.close();
+  }
+}
+
 const server = await startServer();
 const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 const policyRecovery = [];
 const replyAvailability = [];
 const missingModerationTargets = [];
+const searchRecovery = [];
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
@@ -640,6 +808,7 @@ try {
     await verifyMountedModeration(browser, installedFixture, viewport);
     policyRecovery.push(await verifyMountedPolicyRecovery(browser, installedFixture, viewport));
     missingModerationTargets.push(await verifyMountedModeration(browser, installedFixture, viewport, { missingTarget: true }));
+    searchRecovery.push(await verifyMountedSearchRecovery(browser, installedFixture, viewport));
   }
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-policy-recovery.json"), `${JSON.stringify(policyRecovery, null, 2)}\n`);
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-moderation-target-changed.json"), `${JSON.stringify(missingModerationTargets, null, 2)}\n`);
@@ -647,7 +816,8 @@ try {
     replyAvailability.push(await verifyMountedModeration(browser, installedFixture, viewport, { checkReplies: true }));
   }
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-reply-availability.json"), `${JSON.stringify(replyAvailability, null, 2)}\n`);
-  console.log("Admin UI V2 Messages browser smoke passed, including installed moderation, policy recovery and reply states.");
+  writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-search-recovery.json"), `${JSON.stringify(searchRecovery, null, 2)}\n`);
+  console.log("Admin UI V2 Messages browser smoke passed, including installed moderation, policy recovery, reply states and search recovery.");
 } finally {
   await browser.close();
   await installedFixture.close();

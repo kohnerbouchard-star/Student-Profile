@@ -147,6 +147,11 @@ function validReason(reason, required) {
   return normalized;
 }
 
+function sameReadFilters(left, right) {
+  return Boolean(left && right && left.query === right.query && left.status === right.status
+    && left.limit === right.limit && left.offset === right.offset);
+}
+
 export function createMessagesController({
   api,
   selectedGameId,
@@ -191,6 +196,7 @@ export function createMessagesController({
   async function load(nextFilters = null) {
     if (destroyed || !hasPermission("messaging.moderate")) return state;
     if (nextFilters) setFilters(nextFilters);
+    const requestFilters = filters;
     api.cancelMessagesRequest?.();
     requestVersion += 1;
     const version = requestVersion;
@@ -198,11 +204,12 @@ export function createMessagesController({
     state = beginAdminDataLoad(state, { requestVersion: version });
     publish();
     try {
-      const result = await api.readMessages({ gameId: selectedGameId, ...filters });
+      const result = await api.readMessages({ gameId: selectedGameId, ...requestFilters });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeMessagesReadModel(result);
       if (targetVersion === moderationTargetVersion) unavailableTargets.clear();
-      state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
+      const data = Object.freeze({ ...model, resultFilters: requestFilters });
+      state = resolveAdminDataLoad(state, data, { empty: model.isEmpty, requestVersion: version });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
@@ -349,10 +356,14 @@ export function createMessagesController({
       policyPanel: policyPanel?.element,
       state,
       filters,
+      showingPreviousResults: state.hasResolved && !sameReadFilters(state.data?.resultFilters, filters),
       reviewPosition,
       unavailableTargets,
       onApplyFilters: (next) => load({ ...filters, ...next, offset: 0 }),
-      onPage: (offset) => load({ ...filters, offset }),
+      onPage: (offset) => {
+        const resultFilters = state.data?.resultFilters;
+        if (sameReadFilters(resultFilters, filters)) return load({ ...resultFilters, offset });
+      },
       onRefresh: () => load(),
       onModerateThread: moderateThread,
       onModerateMessage: moderateMessage,
@@ -375,13 +386,15 @@ export function createMessagesController({
       if (!state.hasResolved) {
         state = createAdminDataState();
       } else if (state.status === ADMIN_DATA_STATES.REFRESHING) {
-        state = createAdminDataState({
-          status: state.data?.isEmpty ? ADMIN_DATA_STATES.EMPTY : ADMIN_DATA_STATES.READY,
-          data: state.data,
-          hasResolved: true,
-          requestVersion,
-          updatedAt: state.updatedAt,
-        });
+        state = sameReadFilters(state.data?.resultFilters, filters)
+          ? createAdminDataState({
+            status: state.data?.isEmpty ? ADMIN_DATA_STATES.EMPTY : ADMIN_DATA_STATES.READY,
+            data: state.data,
+            hasResolved: true,
+            requestVersion,
+            updatedAt: state.updatedAt,
+          })
+          : rejectAdminDataLoad(state, null, { requestVersion });
       }
     }
     currentView?.destroy?.();

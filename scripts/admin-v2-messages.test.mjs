@@ -235,6 +235,48 @@ test("Returning to Messages retains the moderation query and ignores the cancele
   controller.destroy();
 });
 
+test("Messages retains the accepted filter and page until the requested read succeeds", async () => {
+  const retired = Promise.withResolvers();
+  const requests = [];
+  const accepted = { query: "처음 시장", status: "active", limit: 25, offset: 25 };
+  const requested = { query: "새로운 항구", status: "closed", limit: 25, offset: 0 };
+  const firstThread = thread(0, { title: "Previously loaded" });
+  const nextThread = thread(1, { title: "Newly loaded", status: "closed" });
+  const client = createMessagesAdminClient({ fetchImpl(url) {
+    const parsed = new URL(url, "https://fixture.invalid");
+    requests.push({
+      query: parsed.searchParams.get("q"), status: parsed.searchParams.get("status"),
+      limit: Number(parsed.searchParams.get("limit")), offset: Number(parsed.searchParams.get("offset")),
+    });
+    const requestNumber = requests.length;
+    if (requestNumber === 1) return Promise.resolve(jsonResponse(readPayload([firstThread], accepted)));
+    if (requestNumber === 2) return retired.promise;
+    if (requestNumber === 3) return Promise.resolve(jsonResponse({ code: "UPSTREAM_UNAVAILABLE" }, { status: 503 }));
+    return Promise.resolve(jsonResponse(readPayload([nextThread], requested)));
+  } });
+  const controller = createMessagesController({ api: client, selectedGameId: GAME_ID, hasPermission: () => true });
+  await controller.load(accepted);
+  const pending = controller.load(requested);
+  assert.deepEqual(controller.getFilters(), requested);
+  assert.deepEqual(controller.getState().data.resultFilters, accepted);
+  assert.equal(controller.getState().status, "refreshing");
+  controller.deactivate();
+  assert.equal(controller.getState().status, "stale");
+  await controller.load();
+  assert.equal(controller.getState().status, "stale");
+  assert.deepEqual(controller.getState().data.resultFilters, accepted);
+  assert.equal(controller.getState().data.threads[0].title, "Previously loaded");
+  retired.resolve(jsonResponse(readPayload([], requested)));
+  await pending;
+  assert.deepEqual(controller.getState().data.resultFilters, accepted);
+  await controller.load();
+  assert.equal(controller.getState().status, "ready");
+  assert.deepEqual(controller.getState().data.resultFilters, requested);
+  assert.equal(controller.getState().data.threads[0].title, "Newly loaded");
+  assert.deepEqual(requests, [accepted, requested, requested, requested]);
+  controller.destroy();
+});
+
 test("Messages controller fails closed on permission and owns ready, empty, stale, and mutation validation", async () => {
   let allowed = false;
   let reads = 0;
