@@ -1,4 +1,5 @@
 import { escapeHtml, formatCurrency, formatPercent, toneFromChange } from "../core/format.js";
+import { renderPlayerButton } from "./controls.js";
 import { icon } from "./icons.js";
 import { playerSafeErrorMessage } from "../api/errors.js";
 import { renderRouteSkeleton } from "./route-skeletons.js";
@@ -22,8 +23,8 @@ export function renderChange(value) {
   return `<span class="player-terminal-market-change ${toneFromChange(value)}">${escapeHtml(formatPercent(value))}</span>`;
 }
 
-export function renderEmptyState({ title, detail, iconName = "globe" }) {
-  return `<section class="player-terminal-empty-state">
+export function renderEmptyState({ title, detail, iconName = "globe", unavailable = false }) {
+  return `<section class="player-terminal-empty-state player-terminal-feedback-state${unavailable ? " is-unavailable" : ""}">
     <span>${icon(iconName)}</span>
     <strong>${escapeHtml(title)}</strong>
     <p>${escapeHtml(detail)}</p>
@@ -35,11 +36,11 @@ export function renderSkeletonPage(route) {
 }
 
 export function renderConnectionError(error) {
-  return `<section class="player-terminal-page player-terminal-error-page">
+  return `<section class="player-terminal-page player-terminal-error-page player-terminal-feedback-state is-unavailable">
     <span class="player-terminal-error-icon">!</span>
     <small>GAME SERVICE UNAVAILABLE</small>
     <h2>Connection could not be established</h2>
     <p>${escapeHtml(playerSafeErrorMessage(error))}</p>
-    <button class="player-terminal-primary-button" type="button" data-player-action="refresh-data">${icon("refresh")} Retry connection</button>
+    ${renderPlayerButton({ label: "Retry connection", variant: "primary", iconName: "refresh", data: { "player-action": "refresh-data" } })}
   </section>`;
 }

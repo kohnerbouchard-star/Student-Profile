@@ -102,6 +102,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
  expected.git.deploymentEnabled['docs/econovaria-audit-reconciliation-20261208']=false;
  expected.git.deploymentEnabled['fix/database-replay-context-lint-20261210']=false;
+ expected.git.deploymentEnabled['fix/player-banking-exact-decimal-20261210']=false;
  expected.git.deploymentEnabled['feat/player-messaging-friendship-v1']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-04-worker-schedulers']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06b-marketplace-writer']=false;
@@ -109,6 +110,11 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-05-admin-notifications']=false;
  expected.git.deploymentEnabled['fix/audit-20261208-05-api-metadata']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
+ expected.git.deploymentEnabled['ci/cancel-superseded-pr-checks']=false;
+ expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-registration']=false;
+ expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-foundations']=false;
+ expected.git.deploymentEnabled['feat/econovaria-shared-frontend-controls']=false;
+ expected.git.deploymentEnabled['feat/admin-loan-review-notifications']=false;
  const policies=expected.headers.flatMap(rule=>rule.headers).filter(header=>/^content-security-policy(?:-report-only)?$/i.test(header.key));
  assert.equal(policies.length,2);
  for(const policy of policies) {
@@ -116,6 +122,17 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
   policy.value=policy.value.replaceAll('https://eecvbssdvarfcykcfrny.supabase.co','https://hyagywlfurjjscsfxhkr.supabase.co').replaceAll('wss://eecvbssdvarfcykcfrny.supabase.co','wss://hyagywlfurjjscsfxhkr.supabase.co');
  }
  assert.deepEqual(current,expected);
+});
+
+test('CI cancellation only shares a run group for the same workflow and pull request', () => {
+ for (const name of ['backend-typecheck','admin-shell-smoke','runtime-interaction-wiring']) {
+  const source = readFileSync(`.github/workflows/${name}.yml`,'utf8');
+  const blocks = [...source.matchAll(/^concurrency:\n((?:^ +[^\n]+\n)+)/gmu)].map((match) => match[1].trim().split('\n').map((line) => line.trim()));
+  assert.deepEqual(blocks, [[
+   `group: ${name}-` + "${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}",
+   "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  ]], name);
+ }
 });
 
 test('the checked-out migration directory passes the real Git source-integrity guard', () => {
