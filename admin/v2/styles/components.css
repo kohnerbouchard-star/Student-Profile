@@ -1318,6 +1318,10 @@ select.admin-field__control optgroup {
   transform: none;
 }
 
+.admin-action-control > button:disabled[aria-busy="true"] {
+  opacity: 1;
+}
+
 .admin-action-control > .admin-icon-button[aria-busy="true"] {
   display: inline-flex;
   inline-size: auto;

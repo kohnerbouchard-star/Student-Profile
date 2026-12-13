@@ -132,6 +132,7 @@ try {
     const pending = page.getByRole("button", { name: "Waiting for class review…" });
     assert.equal(await pending.isDisabled(), true);
     assert.equal(await pending.getAttribute("aria-busy"), "true");
+    assert.equal(await pending.evaluate((button) => getComputedStyle(button).opacity), "1");
     assert.equal(await page.getByRole("button", { name: "Close example" }).getAttribute("aria-label"), "Close example");
     if (output) {
       await pending.scrollIntoViewIfNeeded();
