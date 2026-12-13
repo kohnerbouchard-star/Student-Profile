@@ -44,3 +44,11 @@ The final application `b6fc7bac62a174afddcf0aefbb2e1f02c8801fd9` passed 108 moun
 | `work/frd300-exact-root.log` | `e28d5df17544f89b05eb764cf806d5e6f055f7e968b068a61d1d4ee3416934ef` |
 | `work/frd300-exact-player.log` | `94bd9ad1bcc3981aeba93e0c7124738a39f140f61d05fa3949b5653b9068548b` |
 | `work/frd300-exact-browser.log` | `105a00204ad98a8db5d8b01e2e88b272c24c6d52eaca370babb7bab266c44cd1` |
+
+## Exact price through trade review
+
+The quote display and chart retain stored decimal text. The existing trade transport converts the reviewed price and funding amounts through JavaScript Number. The admitted four-place prices `999999999999.9997` and `999999999999.9998` become the same Number. A selected tick alone cannot establish which exact price the Player reviewed. Keep the existing command price bound below `1000000000000`, retain admitted allocation limits and reuse the existing Banking currency scale. The database stores settled gross to four places. Broader-scale totals need their own receipt and ledger proof.
+
+The isolated source-only Stock child `cf3d3cf3364e9f187f172c0fbda7e849712a79cd`, tree `c89af1acbb2438efac1122c5355b358b9ff4fd5c`, follows exact Stock read parent `86624c7089d9be96186776953685132659752e8f`. Quote creation and sale accept an explicit decimal price and paired funding field on the existing public route. The numeric input and its original quote request hash remain stable. A stored buy quote still settles by its quote key. Exact receipt fields come from the database’s decimal text alongside the existing numeric properties. The original wire form is retained for same-key retries because the request hash includes the funding JSON. This child changes seven backend source and test files. SQL, scheduler and application release inputs retain their earlier source.
+
+Pinned Deno 2.9.3 passed all 20 focused scoped handler and repository cases and typechecked the Stock Trading, Stock Read and Classroom Edge entries. Evidence log SHA-256 `1b27e8fb0a42a7e85712b609e383dd1edd60c7d75ac05deb7411567333eeb821` is in `work/frd020-after-stock-precision-review-plan/`. The actual PostgREST numeric binding, exact ledger settlement and same-key replay, plus the Player form, adapter and retained review, need their own proof. The mounted Market quote and chart acceptance at the earlier ordinary amount remains valid on its exact source.
