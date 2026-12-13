@@ -42,7 +42,7 @@ async function mountStory(page, baseURL, testInfo, scenario) {
   const isDismissal = scenario === "lost-dismissal";
   const delivery = { ...first, requiresAcknowledgement: !isDismissal };
   const historyRead = latch();
-  await page.setViewportSize(testInfo.project.name.includes("mobile")
+  await page.setViewportSize(testInfo.project.use.hasTouch
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
@@ -184,9 +184,16 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
       await expect(check).toBeFocused();
       const geometry = await check.evaluate((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
-        return { viewport: [innerWidth, innerHeight], document: document.documentElement.scrollWidth, x, y, width, height };
+        const alert = node.parentElement.querySelector("[role=alert]").getBoundingClientRect();
+        return { viewport: [innerWidth, innerHeight], document: document.documentElement.scrollWidth, x, y, width, height,
+          alert: { top: alert.top, bottom: alert.bottom, left: alert.left, right: alert.right } };
       });
+      expect(geometry.viewport).toEqual(testInfo.project.use.hasTouch ? [320, 568] : [1024, 540]);
       expect(geometry.document).toBe(geometry.viewport[0]);
+      expect(geometry.alert.top).toBeGreaterThanOrEqual(0);
+      expect(geometry.alert.bottom).toBeLessThanOrEqual(geometry.y);
+      expect(geometry.alert.left).toBeGreaterThanOrEqual(0);
+      expect(geometry.alert.right).toBeLessThanOrEqual(geometry.viewport[0]);
       expect(geometry.x + geometry.width).toBeLessThanOrEqual(geometry.viewport[0]);
       expect(geometry.y + geometry.height).toBeLessThanOrEqual(geometry.viewport[1]);
       expect(geometry.height).toBeGreaterThanOrEqual(44);

@@ -33,6 +33,16 @@
   z-index: 1;
 }
 
+.player-story-cutscene-modal > .player-story-cutscene-response-footer {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.player-story-cutscene-response-footer > [role="alert"] {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .player-story-cutscene-media,
 .player-story-cutscene-fallback {
   width: 100%;

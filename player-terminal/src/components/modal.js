@@ -201,10 +201,12 @@ function renderStoryCutsceneModal(modal, config) {
       <div class="player-terminal-modal-body" role="region" aria-label="Briefing content" tabindex="0">
         ${media}
         <p id="storyCutsceneSummary" class="player-story-cutscene-summary">${escapeHtml(delivery.summary || "A new story development is available.")}</p>
-        ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
-        ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+        ${delivery.requiresAcknowledgement && !modal.checkResponse ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : ""}>${responseLabel}</button></footer>
+      <footer class="player-terminal-modal-footer${modal.error ? " player-story-cutscene-response-footer" : ""}">
+        ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+        <button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : ""}>${responseLabel}</button>
+      </footer>
     </section>
   </div>`;
 }
