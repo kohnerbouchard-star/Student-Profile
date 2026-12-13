@@ -2,6 +2,7 @@ import type {
   PlayerStockAssetDto,
   PlayerStockAssetRecord,
 } from "./playerStockAssetListContracts.ts";
+import type { StockMarketHistoryDecimalFields } from "./stockMarketReadContracts.ts";
 
 export interface PlayerStockAssetDetailQuery {
   readonly assetId: string;
@@ -25,6 +26,7 @@ export interface PlayerStockAssetHistoryRecord {
   readonly volume: number;
   readonly createdAt: string;
   readonly resolution?: "5m";
+  readonly decimals?: StockMarketHistoryDecimalFields;
 }
 
 export interface PlayerStockAssetDetailRepositoryResult {
@@ -41,7 +43,7 @@ export interface PlayerStockAssetDetailRepository {
   }): Promise<PlayerStockAssetDetailRepositoryResult>;
 }
 
-export interface PlayerStockAssetHistoryPointDto {
+export interface PlayerStockAssetHistoryPointDto extends StockMarketHistoryDecimalFields {
   readonly tickIndex: number;
   readonly price: number;
   readonly previousPrice: number;
