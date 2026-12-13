@@ -18,4 +18,4 @@ Installed Admin Messages passed in Chromium at 320 × 568 and WebKit at 1024 × 
 | Native Staff Edge result | `3ba12312bf53d777cd9c732bb16032f42811b0d45bd33ac884d1e5030ac04297` |
 | Mounted Admin result | `49ba4ab23e990eda67999270012e06e22989602cb66b000a06f497522b740d3d` |
 
-Standard Docker replay, database lint and protected Admin acceptance remain open. If a different term fails to load, the current Admin controller retains the earlier results. Qualify a clear label for the displayed terms and an exact retry before closing the recovery portion of FRD-215. See [Player conversation search](../frd-114/conversation-search.md) for the participant-scoped read and moderated-content exclusion.
+Standard Docker replay, database lint and protected Admin acceptance remain open. A follow-up qualifies the displayed terms and exact retry when a different query fails. [Admin filter recovery](filter-recovery.md) · [Player conversation search](../frd-114/conversation-search.md).

@@ -25,4 +25,10 @@ The full Player source gate passed. The exact backend focus suite had 63 passing
 | Browser source receipt | `0841c40c94638336836ebe1811fd6ab2ec9e0e1b11d9776eb79af9387cdcdb16` |
 | Complete native and mounted evidence receipt | `524297ec066f2f4f557ddfe108c96475fcc31b86001205c7113b1d0962d50065` |
 
-The local search child is ready for protected Player qualification. [Retained reply ownership and policy evidence](../frd-307/scoped-policy-and-replies.md) remains part of the complete two-role journey. The large-message-history, supported attachment and protected class cases still require acceptance for the parent task.
+The local search child is ready for protected Player qualification. [Retained reply ownership and policy evidence](../frd-307/scoped-policy-and-replies.md) remains part of the complete two-role journey. The large-message-history and protected class cases still require acceptance for the parent task.
+
+## Older history baseline
+
+At joined source `0efb97a73a3fb175b395571583e43f98b60df0ab`, a 105-message conversation could be found using an older matching body but its exact detail displayed only ranks 6–105. Both 320 × 568 Chromium and 1024 × 540 WebKit reproduced the missing older control with one exact GET and zero writes. The local baseline log SHA-256 is `bed67ef67e2f3566026086ad2e12e48f754cf27ffda2fa5fba62f112263f3a03`. Ordinary Inbox selection has its own initial preview window. The next implementation continues each initial window through the existing scoped history authority.
+
+The supported policy fixes attachments to false and retains plain text and links. The composer presents that restriction. Protected acceptance should verify the same policy and display. [Stored policy constraint](../../../../../backend/supabase/migrations/20260721152000_complete_messaging_lifecycle_v1.sql) · [Player composer](../../../../../player-terminal/src/pages/messages-page.js).
