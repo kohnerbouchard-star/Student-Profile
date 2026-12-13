@@ -31,6 +31,7 @@ export function setButtonProcessing(button, label = "Processing") {
 
 export function focusFirstInteractive(root) {
   requestAnimationFrame(() => {
-    root?.querySelector("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])")?.focus();
+    if (!root || root.contains?.(document.activeElement)) return;
+    root.querySelector("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])")?.focus();
   });
 }

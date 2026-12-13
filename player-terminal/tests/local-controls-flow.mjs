@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { renderMarketPage } from "../src/pages/market-page.js";
+import { previewData } from "../src/data/preview-data.js";
 import {
   bankingTransactionsCsv,
   marketRowMatchesQuery,
@@ -38,7 +40,16 @@ for (const capability of ["bankingExport", "chartRange", "marketSearch"]) {
 }
 assert.match(marketSource, /data-player-market-search-panel/);
 assert.match(marketSource, /data-player-market-chart-history/);
-assert.match(marketSource, /aria-pressed="true"/);
+const chartData = structuredClone(previewData);
+const chartAsset = chartData.market.assets[0];
+chartAsset.history = Array.from({ length: 25 }, (_, tickIndex) => ({
+  tickIndex,
+  price: 20 + tickIndex / 10,
+  createdAt: new Date(Date.UTC(2026, 0, 1, 0, tickIndex)).toISOString(),
+}));
+const marketHtml = renderMarketPage(chartData, { marketAssetId: chartAsset.id });
+assert.match(marketHtml, /data-player-local-action="chart-range" data-range="all" aria-pressed="true"/);
+assert.match(marketHtml, /data-player-local-action="chart-range" data-range="recent" aria-pressed="false"/);
 assert.match(bankingSource, /data-player-local-action="download-transactions"/);
 
 console.log("Player local control wiring tests passed.");

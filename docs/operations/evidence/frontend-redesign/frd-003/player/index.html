@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Player design reference · Econovaria</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="reference.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#dashboard">
+        <img src="../../../../../../player-terminal/assets/econovaria-icon.webp" alt="" width="36" height="36">
+        <span><strong>Econovaria</strong><small>Player Terminal</small></span>
+      </a>
+      <nav class="navigation" aria-label="Player reference views"></nav>
+      <div class="sidebar-context">
+        <span class="caption">Game code</span>
+        <strong>ECN-204</strong>
+        <span>International Economics</span>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="class-context">
+          <span class="caption">Current class</span>
+          <strong>Global Markets · Class 2B</strong>
+        </div>
+        <div class="player-context">
+          <span class="initials" aria-hidden="true">MP</span>
+          <span><strong>Mina Park</strong><small>Northreach</small></span>
+        </div>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+    <nav class="bottom-nav navigation" aria-label="Player reference shortcuts"></nav>
+  </div>
+  <dialog id="review" aria-labelledby="review-title">
+    <div class="dialog-head">
+      <span class="caption">Global Markets · Class 2B</span>
+      <h2 id="review-title"></h2>
+    </div>
+    <div class="dialog-body"></div>
+    <form method="dialog" class="dialog-actions">
+      <button class="button" value="back">Back to draft</button>
+      <button class="button primary" type="button" disabled>Confirm unavailable</button>
+    </form>
+  </dialog>
+</body>
+</html>
