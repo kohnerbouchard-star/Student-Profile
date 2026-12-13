@@ -27,6 +27,7 @@ export function toPlayerStockAssetDto(
     dayLow: asset.dayLow,
     volume,
     marketCap: asset.marketCap,
+    ...asset.decimals,
     currentVolatility: asset.currentVolatility,
     longRunVolatility: asset.longRunVolatility,
     description: asset.description,
