@@ -922,6 +922,120 @@ async function verifyMountedOlderHistory(browser, fixture, viewport) {
   }
 }
 
+async function verifyMountedSearchContext(browser, fixture, viewport) {
+  const gameId = ADMIN_V2_FIXTURE_GAME_ID;
+  const prefix = `/functions/v1/web-session-api/proxy/games/${gameId}/messages`;
+  const historyPath = `${prefix}/threads/${PUBLIC_THREAD_ID}/messages`;
+  const olderBody = "오래된 메시지 · Workshop note 004";
+  const embeddedBody = "현재 메시지 · Embedded match";
+  const missingBody = "Missing older match";
+  const title = "Retained discussion";
+  const id = (n) => `msg_${n.toString(16).padStart(32, "0")}`;
+  const older = { messageId: id(75), before: id(76) };
+  const embedded = { messageId: id(188), before: null };
+  const missing = { messageId: id(80), before: id(81) };
+  const record = (n, body = `Stored message ${n}`) => ({
+    id: id(n), body, senderName: "김하늘 Workshop participant", senderType: "player", hidden: false, hiddenReason: "",
+  });
+  const newest = Array.from({ length: 100 }, (_, index) => {
+    const n = index + 100;
+    return record(n, n === 188 ? embeddedBody : undefined);
+  });
+  const historyRequests = [], searchRequests = [], errors = [];
+  const firstOlder = Promise.withResolvers();
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, createAdminV2FixtureSession("ready"));
+    await context.route((url) => url.origin === fixture.origin && [prefix, historyPath].includes(url.pathname), async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      assert.equal(request.method(), "GET");
+      assert.equal(request.headers()["x-econovaria-game-id"], gameId);
+      if (url.pathname === prefix) {
+        const query = url.searchParams.get("q") || "";
+        searchRequests.push(query);
+        const messageMatch = query === olderBody ? older : query === embeddedBody ? embedded : query === missingBody ? missing : undefined;
+        return route.fulfill({ json: { data: { threads: [{
+          id: PUBLIC_THREAD_ID, title, type: "player", status: "active", messages: newest,
+          ...(messageMatch ? { messageMatch } : {}),
+        }], pagination: { limit: 25, offset: 0, returned: 1, hasMore: false } } } });
+      }
+      const before = url.searchParams.get("before");
+      historyRequests.push(before);
+      assert.equal(url.searchParams.get("limit"), "25");
+      if (historyRequests.length === 1) {
+        await firstOlder.promise;
+        return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
+      }
+      const messages = before === older.before ? [record(74), record(75, olderBody)] : [record(79, "Unrelated older message")];
+      return route.fulfill({ json: { data: { threadId: PUBLIC_THREAD_ID, messages, nextBefore: null } } });
+    });
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    const ready = page.locator('.admin-messages-route[data-admin-v2-state="ready"]');
+    const open = page.getByRole("button", { name: "Open matching message", exact: true });
+    const olderPanel = page.getByRole("region", { name: "Older messages", exact: true });
+    const search = page.getByRole("searchbox", { name: "Search messages", exact: true });
+    const focus = (locator) => locator.evaluate((node) => document.activeElement === node);
+    async function doSearch(query) {
+      const request = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === prefix && url.searchParams.get("q") === query;
+      });
+      await search.fill(query);
+      await search.press("Enter");
+      assert.equal((await request).status(), 200);
+      await ready.waitFor();
+    }
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${gameId}#messages`, { waitUntil: "domcontentloaded" });
+    await ready.waitFor();
+    await doSearch(olderBody);
+    await open.press("Enter");
+    const loading = olderPanel.getByText("Loading older messages…", { exact: true });
+    assert.equal(await focus(loading), true);
+    firstOlder.resolve();
+    const retry = olderPanel.getByRole("button", { name: "Retry older messages", exact: true });
+    await retry.waitFor();
+    assert.equal(await focus(retry), true);
+    await retry.press("Enter");
+    const olderResult = olderPanel.getByText(olderBody, { exact: true });
+    await olderResult.waitFor();
+    assert.equal(await focus(olderResult), true);
+    assert.equal(await olderResult.getAttribute("tabindex"), "-1");
+    await assertNoHorizontalOverflow(page, `Admin matching older message ${viewport.width}px`);
+    const capture = `messages-search-context-older-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, capture), animations: "disabled" });
+
+    await doSearch(embeddedBody);
+    await open.press("Enter");
+    const embeddedResult = page.getByText(embeddedBody, { exact: true });
+    await embeddedResult.waitFor();
+    assert.equal(await focus(embeddedResult), true);
+    assert.equal(await olderPanel.count(), 0);
+    assert.deepEqual(historyRequests, [older.before, older.before]);
+
+    await doSearch(title);
+    assert.equal(await open.count(), 0);
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await doSearch(missingBody);
+    await open.press("Enter");
+    await olderPanel.getByText("The matching message is no longer available. Refresh the search to check again.", { exact: true }).waitFor();
+    assert.equal(await olderPanel.getByText("Unrelated older message", { exact: true }).count(), 0);
+    assert.deepEqual(historyRequests, [older.before, older.before, missing.before]);
+    assert.deepEqual(searchRequests, ["", olderBody, embeddedBody, title, missingBody]);
+    assert.deepEqual(errors, []);
+    return { viewport, capture, searchRequests, historyRequests };
+  } finally {
+    firstOlder.resolve();
+    await context.close();
+  }
+}
+
 const server = await startServer();
 const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
@@ -930,6 +1044,7 @@ const replyAvailability = [];
 const missingModerationTargets = [];
 const searchRecovery = [];
 const olderHistory = [];
+const searchContext = [];
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
@@ -943,6 +1058,7 @@ try {
     missingModerationTargets.push(await verifyMountedModeration(browser, installedFixture, viewport, { missingTarget: true }));
     searchRecovery.push(await verifyMountedSearchRecovery(browser, installedFixture, viewport));
     olderHistory.push(await verifyMountedOlderHistory(browser, installedFixture, viewport));
+    searchContext.push(await verifyMountedSearchContext(browser, installedFixture, viewport));
   }
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-policy-recovery.json"), `${JSON.stringify(policyRecovery, null, 2)}\n`);
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-moderation-target-changed.json"), `${JSON.stringify(missingModerationTargets, null, 2)}\n`);
@@ -952,7 +1068,8 @@ try {
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-reply-availability.json"), `${JSON.stringify(replyAvailability, null, 2)}\n`);
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-search-recovery.json"), `${JSON.stringify(searchRecovery, null, 2)}\n`);
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-older-history.json"), `${JSON.stringify(olderHistory, null, 2)}\n`);
-  console.log("Admin UI V2 Messages browser smoke passed, including older history and search recovery.");
+  writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-search-context.json"), `${JSON.stringify(searchContext, null, 2)}\n`);
+  console.log("Admin UI V2 Messages browser smoke passed, including older history, search recovery and exact search context.");
 } finally {
   await browser.close();
   await installedFixture.close();

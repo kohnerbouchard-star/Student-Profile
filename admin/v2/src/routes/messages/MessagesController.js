@@ -63,6 +63,15 @@ function normalizeMessage(value) {
   });
 }
 
+function normalizeMessageMatch(value, messages) {
+  if (!isRecord(value)) return null;
+  const messageId = publicId(value.messageId, MESSAGE_PATTERN);
+  const before = value.before === null ? null : publicId(value.before, MESSAGE_PATTERN);
+  if (!messageId || before === "" || before === messageId
+    || messages.some((message) => message.id === messageId) !== (before === null)) return null;
+  return Object.freeze({ messageId, before });
+}
+
 function normalizeThread(value, index) {
   if (!isRecord(value)) return null;
   const id = publicId(value.id, THREAD_PATTERN);
@@ -75,6 +84,7 @@ function normalizeThread(value, index) {
   const messages = Array.isArray(value.messages)
     ? value.messages.slice(0, 100).map(normalizeMessage).filter(Boolean)
     : [];
+  const messageMatch = normalizeMessageMatch(value.messageMatch, messages);
   return Object.freeze({
     id,
     rowKey: `message-thread-${index + 1}`,
@@ -90,6 +100,7 @@ function normalizeThread(value, index) {
     updatedAt: timestamp(value.updatedAt),
     participants: Object.freeze(participants),
     messages: Object.freeze(messages),
+    ...(messageMatch ? { messageMatch } : {}),
   });
 }
 

@@ -225,6 +225,57 @@ test("Messages older pages keep exact target, retry, teardown, and confirmed mod
   history.destroy();
 });
 
+test("Messages only opens a bounded older context containing its exact search match", async () => {
+  const latest = Array.from({ length: 100 }, (_, index) => message(index + 200));
+  const old = message(5);
+  const matching = message(6);
+  const inScope = { messageId: matching.id, before: message(7).id };
+  const conversation = thread(0, { messages: latest, messageMatch: inScope });
+  const calls = [];
+  const pending = Promise.withResolvers();
+  const history = createMessagesHistoryController({
+    api: { readOlderMessages(request) {
+      calls.push(request);
+      if (calls.length === 3) return pending.promise;
+      const messages = calls.length === 1 ? [old] : [old, matching];
+      return Promise.resolve({ data: { threadId: conversation.id, messages, nextBefore: null } });
+    } },
+    gameId: GAME_ID,
+    normalizeMessage: (message) => message,
+    onChange() {},
+  });
+  history.activate();
+  await history.openMatch(conversation);
+  assert.equal(history.get(conversation.id).status, "match-unavailable");
+  assert.equal(history.get(conversation.id).page, null);
+  await history.openMatch(conversation);
+  assert.deepEqual(history.get(conversation.id).page.messages, [old, matching]);
+  const retired = history.openMatch(conversation);
+  history.syncThreads([{ ...conversation, messageMatch: { messageId: old.id, before: matching.id } }]);
+  assert.equal(calls.at(-1).signal.aborted, true);
+  pending.resolve({ data: { threadId: conversation.id, messages: [matching], nextBefore: null } });
+  await retired;
+  assert.equal(history.get(conversation.id), undefined);
+  assert.ok(calls.every(({ gameId, threadId, before, limit }) => gameId === GAME_ID && threadId === conversation.id
+    && before === inScope.before && limit === 25));
+  history.destroy();
+});
+
+test("Messages only displays a public message pointer with a valid embedded or older anchor", () => {
+  const recent = message(0);
+  const older = message(4);
+  for (const [messageMatch, supported] of [
+    [{ messageId: recent.id, before: null }, true],
+    [{ messageId: older.id, before: recent.id }, true],
+    [{ messageId: older.id, before: null }, false],
+    [{ messageId: recent.id, before: older.id }, false],
+    [{ messageId: older.id, before: PRIVATE_UUID }, false],
+  ]) {
+    const payload = readPayload([thread(0, { messages: [recent], messageMatch })]);
+    assert.deepEqual(normalizeMessagesReadModel(payload).threads[0].messageMatch, supported ? messageMatch : undefined);
+  }
+});
+
 test("Messages model preserves Korean and long text while redacting private UUID-shaped presentation data", () => {
   const longKorean = "경제 토론 ".repeat(80);
   const input = thread(0, {

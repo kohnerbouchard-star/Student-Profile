@@ -43,6 +43,16 @@ function reasonField(label, hint) {
 function messageCard({ thread, message, onRequestAction, review, disabled = false }) {
   const action = message.hidden ? "unhide" : "hide";
   const restrictive = action === "hide";
+  const isMatch = !disabled && message.id === thread.messageMatch?.messageId;
+  const body = createElement("p", {
+    className: "admin-messages-route__body",
+    text: message.body || "Message body unavailable.",
+    attrs: { tabindex: isMatch ? "-1" : null },
+  });
+  if (isMatch) {
+    review.matchTargets.set(thread.id, body);
+    review.track(thread.id, "matching-target", body);
+  }
   const card = createElement("article", {
     className: "admin-messages-route__message",
     dataset: { hidden: message.hidden },
@@ -62,7 +72,7 @@ function messageCard({ thread, message, onRequestAction, review, disabled = fals
           }),
         ],
       }),
-      createElement("p", { className: "admin-messages-route__body", text: message.body || "Message body unavailable." }),
+      body,
       message.hidden ? createElement("p", {
         className: "admin-messages-route__moderation-note",
         children: [
@@ -136,6 +146,21 @@ function threadCard({ thread, onRequestAction, review }) {
   const statusAction = thread.status === "active" ? "disable" : thread.status === "disabled" ? "enable" : "";
 
   const actions = createElement("div", { className: "admin-messages-route__thread-actions" });
+  const match = thread.messageMatch;
+  if (match && (!match.before || review.history)) {
+    actions.append(review.track(thread.id, "matching-open", button({
+      label: "Open matching message",
+      icon: "search",
+      quiet: true,
+      onClick() {
+        const disclosure = review.disclosures.get(thread.id);
+        if (!disclosure) return;
+        disclosure.open = true;
+        if (match.before) void review.history.openMatch(thread);
+        else review.matchTargets.get(thread.id)?.focus();
+      },
+    })));
+  }
   if (statusAction) {
     actions.append(review.track(thread.id, "status", button({
       label: statusAction === "enable" ? "Enable conversation" : "Disable conversation",
@@ -239,6 +264,7 @@ export function MessagesRoute({
   const review = {
     openThreads: reviewPosition?.openThreads || new Set(),
     disclosures: new Map(),
+    matchTargets: new Map(),
     history,
     track(threadId, actionKey, element) {
       controlsByElement.set(element, { threadId, actionKey });
@@ -392,8 +418,12 @@ export function MessagesRoute({
   if (reviewPosition?.focus) {
     const { threadId, actionKey } = reviewPosition.focus;
     const entries = [...controlsByElement];
-    const target = entries.find(([element, key]) => !element.disabled && key.threadId === threadId && key.actionKey === actionKey)?.[0]
-      || entries.find(([element, key]) => !element.disabled && key.threadId === threadId && key.actionKey === "history")?.[0]
+    const findControl = (action) => entries.find(([element, key]) =>
+      !element.disabled && key.threadId === threadId && key.actionKey === action)?.[0];
+    const matchFocus = actionKey.startsWith("matching-")
+      ? findControl("matching-target") || findControl("matching-retry") || findControl("matching-progress")
+      : null;
+    const target = matchFocus || findControl(actionKey) || findControl("history")
       || review.disclosures.get(threadId)?.children[0]
       || refreshButton;
     queueMicrotask(() => {

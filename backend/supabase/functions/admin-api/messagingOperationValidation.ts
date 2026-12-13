@@ -40,6 +40,7 @@ export function normalizeThread(value: unknown) {
     });
   }) : [];
   const messages = Array.isArray(value.messages) ? value.messages.slice(0, 100).map(normalizeAdminMessage) : [];
+  const messageMatch = normalizeMessageMatch(value.messageMatch, messages);
   return Object.freeze({
     id,
     type,
@@ -54,7 +55,18 @@ export function normalizeThread(value: unknown) {
     updatedAt: timestamp(value.updatedAt),
     participants: Object.freeze(participants),
     messages: Object.freeze(messages),
+    ...(messageMatch ? { messageMatch } : {}),
   });
+}
+
+function normalizeMessageMatch(value: unknown, messages: readonly ReturnType<typeof normalizeAdminMessage>[]) {
+  if (value === undefined) return null;
+  if (!isRecord(value)) throw new Error("invalid message match");
+  const messageId = identifier(value.messageId, MESSAGE_ID_PATTERN);
+  const before = value.before === null ? null : identifier(value.before, MESSAGE_ID_PATTERN);
+  const embedded = messages.some((message) => message.id === messageId);
+  if (before === messageId || embedded !== (before === null)) throw new Error("invalid message match context");
+  return Object.freeze({ messageId, before });
 }
 
 export function normalizeAdminMessage(item: unknown) {

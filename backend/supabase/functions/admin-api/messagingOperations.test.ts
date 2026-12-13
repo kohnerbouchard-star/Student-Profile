@@ -63,6 +63,28 @@ Deno.test("Admin Messaging search preserves denial and reports a missing databas
   }
 });
 
+Deno.test("Admin Messaging search returns only validated public message context", async () => {
+  const older = `msg_${"c".repeat(32)}`;
+  for (const [match, expected] of [
+    [undefined, 200],
+    [{ messageId: MESSAGE, before: null }, 200],
+    [{ messageId: older, before: MESSAGE }, 200],
+    [{ messageId: older, before: null }, 500],
+    [{ messageId: MESSAGE, before: older }, 500],
+    [{ messageId: older, before: older }, 500],
+  ] as const) {
+    const service = new FakeService({ threads: [{ ...thread(), messageMatch: match }] });
+    const result = await operation(service, { query: "q=retained" });
+    assertEquals(result.status, expected);
+    if (result.status === 200) {
+      const { data } = result.body as { data: { threads: Record<string, unknown>[] } };
+      assertEquals(data.threads[0].messageMatch, match);
+      assertEquals(Object.hasOwn(data.threads[0], "messageMatch"), match !== undefined);
+      assertNoUuid(JSON.stringify(result.body));
+    }
+  }
+});
+
 Deno.test("Admin Messaging reads an exact bounded older page in chronological order", async () => {
   const older = (char: string) => ({ ...thread().messages[0], id: `msg_${char.repeat(32)}`, hidden: true, hiddenReason: "Stored review" });
   const rows = [older("d"), older("c"), older("a")];
