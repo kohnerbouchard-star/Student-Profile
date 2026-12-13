@@ -75,15 +75,21 @@ async function initializeStoryFixture({ firstItems, occurredAt, marketReview }) 
 
 async function install(page, firstItems = [], marketReview = false) {
   if (!marketReview) await page.clock.install({ time: new Date(occurredAt) });
+  // Serve the installed shell and its styles with the fixture supplying startup.
+  const productStartup = new Set([
+    "/runtime-config.env.js",
+    "/frontend/src/core/runtime-config.js",
+    "/host-runtime.js",
+    "/src/recovery/player-recovery-bootstrap.js",
+  ]);
+  await page.route((url) => productStartup.has(url.pathname), (route) =>
+    route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript((input) => { window.storyFixtureInput = input; }, { firstItems, occurredAt, marketReview });
-  const shell = (await (await page.request.get("/index.html")).text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gu, "")
-    .replace("</body>", '<script type="module" src="/story-arrival-bootstrap.js"></script></body>');
-  await page.route("**/story-arrival-bootstrap.js", (route) => route.fulfill({
+  await page.route("**/src/main.js", (route) => route.fulfill({
     contentType: "text/javascript",
     body: `(${initializeStoryFixture.toString()})(window.storyFixtureInput).catch(error => { window.storyFixtureError = String(error); });`,
   }));
-  await page.route("**/story-arrival-fixture", (route) => route.fulfill({ contentType: "text/html", body: shell }));
-  await page.goto("/story-arrival-fixture#market");
+  await page.goto("/index.html#market");
   await expect(page.locator('[data-page="market"]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.storyFixtureError || window.storyArrival?.reads)).toBe(1);
 }
