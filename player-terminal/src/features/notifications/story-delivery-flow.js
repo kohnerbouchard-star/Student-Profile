@@ -1,5 +1,7 @@
 import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
+import { resourceFreshnessMs } from "../../api/freshness.js";
+import { DEFAULT_PLAYER_INVALIDATION_EVENT, normalizePlayerInvalidationEvent } from "../../realtime/player-invalidation-controller.js";
 
 const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
 const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
@@ -7,6 +9,9 @@ const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
 const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
 const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
 const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
+const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]:not(.player-story-cutscene-modal)';
+const STORY_DECISION_FORM = '.player-terminal-story-decision[data-endpoint="contractSubmit"]';
+const DELIVERY_LIMIT = 10;
 
 function text(value, limit) {
   return typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -50,6 +55,7 @@ function normalizeItem(item) {
     deliveredAt,
     seenAt: optionalIso(item.seenAt),
     acknowledgedAt: optionalIso(item.acknowledgedAt),
+    dismissedAt: optionalIso(item.dismissedAt),
     requiresAcknowledgement: item.requiresAcknowledgement === true,
     content: Object.freeze({
       videoAssetKey,
@@ -65,7 +71,7 @@ export function normalizeStoryDeliveryList(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) {
     throw new TypeError("Story delivery response is invalid.");
   }
-  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, 10));
+  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, DELIVERY_LIMIT));
 }
 
 function normalizeCommittedState(body, expectedDeliveryId, expectedAction) {
@@ -103,17 +109,29 @@ function cookieBoundSessionKey(config, state) {
   const game = String(config.gameSessionId || state.data?.session?.gameSessionId || "");
   const player = String(state.data?.session?.playerId || "");
   if (config.authenticated !== true || !csrfToken || (!game && !player)) return "";
-  return `${game || player}:${expiresAt}:${csrfToken}`;
+  return JSON.stringify([game, player, expiresAt, csrfToken]);
 }
 
 export function installStoryDeliveryFlow({ mount, terminal, config, api: suppliedApi = null, runtime = globalThis }) {
   if (!(mount instanceof HTMLElement) || config.usePreviewData === true) return { destroy() {} };
   const api = suppliedApi || new PlayerApi(config);
+  const documentRef = runtime.document;
+  const interval = Math.max(resourceFreshnessMs("storyDeliveries"), resourceFreshnessMs("storyDeliveries", config.resourceFreshnessMs));
+  const invalidSessionEvent = String(config.sessionInvalidEvent || "econovaria:player-session-invalid");
+  const logoutEvent = String(config.logoutRequestedEvent || "econovaria:player-logout-requested");
+  const invalidationEvent = String(config.resourceInvalidationEvent || DEFAULT_PLAYER_INVALIDATION_EVENT);
+  const retiredDeliveries = new Set();
   let queue = [];
   let current = null;
-  let loadingList = false;
+  let read = null;
+  let timer = null;
+  let overlayObserver = null;
+  let nextReadAt = 0;
+  let admittedInitialList = false;
+  let reportedInitialError = false;
   let transitioning = false;
   let sessionKey = "";
+  let retiredSession = "";
   let destroyed = false;
   let version = 0;
   let opener = null;
@@ -131,26 +149,55 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     if (activeStoryModal()) terminal.closeModal();
   }
 
+  function isPresent() {
+    return documentRef?.visibilityState !== "hidden" && runtime.navigator?.onLine !== false;
+  }
+
+  function ownsSession() {
+    return !destroyed && Boolean(sessionKey) && sessionKey !== retiredSession && enabled()
+      && cookieBoundSessionKey(config, terminal.getState()) === sessionKey;
+  }
+
+  function stopTimer() {
+    if (timer !== null) runtime.clearTimeout?.(timer);
+    timer = null;
+  }
+
+  function retireRead() {
+    stopTimer();
+    const stale = read;
+    read = null;
+    stale?.abort();
+  }
+
+  function stopWatchingOverlays() {
+    overlayObserver?.disconnect();
+    overlayObserver = null;
+  }
+
   function clearState() {
+    retireRead();
+    stopWatchingOverlays();
     version += 1;
     queue = [];
     current = null;
     opener = null;
-    loadingList = false;
     transitioning = false;
     pendingDismissal = false;
     closeOwnedModal();
   }
 
+  function retireSession() {
+    if (sessionKey) retiredSession = sessionKey;
+    clearState();
+  }
+
   function dispatchInvalidSession(error) {
     if (Number(error?.status) !== 401) return false;
     const detail = invalidSessionDetail(error);
-    clearState();
+    retireSession();
     try { config.onSessionInvalid?.(detail); } catch { /* Safe exit continues. */ }
-    runtime.dispatchEvent?.(new runtime.CustomEvent(
-      String(config.sessionInvalidEvent || "econovaria:player-session-invalid"),
-      { detail },
-    ));
+    runtime.dispatchEvent?.(new runtime.CustomEvent(invalidSessionEvent, { detail }));
     return true;
   }
 
@@ -162,8 +209,8 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       return;
     }
     if (rememberOpener && !opener) {
-      const candidate = runtime.document?.activeElement;
-      opener = candidate instanceof HTMLElement && !candidate.closest?.(".player-terminal-modal")
+      const candidate = documentRef?.activeElement;
+      opener = candidate instanceof HTMLElement && candidate !== documentRef?.body && !candidate.closest?.(".player-terminal-modal")
         ? candidate
         : mount.querySelector?.("#player-main-content");
     }
@@ -173,50 +220,106 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     );
   }
 
-  async function load({ force = true } = {}) {
-    if (destroyed || loadingList || transitioning || !enabled()) return;
-    const loadVersion = ++version;
-    loadingList = true;
-    try {
-      api.setSession?.(config);
-      const body = await api.request("storyDeliveries", { force });
-      if (destroyed || loadVersion !== version) return;
-      queue = [...normalizeStoryDeliveryList(body)];
-    } catch (error) {
-      if (destroyed || loadVersion !== version) return;
-      if (!dispatchInvalidSession(error)) {
-        terminal.showToast("Story briefings are temporarily unavailable.", "amber");
+  function mergeQueue(incoming) {
+    const pending = new Map(queue.map((item) => [item.deliveryId, item]));
+    for (const item of incoming) {
+      const previous = pending.get(item.deliveryId);
+      if (retiredDeliveries.has(item.deliveryId) || (previous && previous.notificationId !== item.notificationId)) continue;
+      if (Boolean(item.acknowledgedAt) !== Boolean(item.dismissedAt)) {
+        pending.delete(item.deliveryId);
+        retiredDeliveries.add(item.deliveryId);
+      } else if (!item.acknowledgedAt && !item.dismissedAt
+        && (!admittedInitialList || previous || item.displayMode === "modal_immediate")) {
+        const sameDelivery = previous && !previous.seenAt && item.seenAt
+          ? Object.freeze({ ...previous, seenAt: item.seenAt }) : previous;
+        pending.set(item.deliveryId, sameDelivery || item);
+      }
+    }
+    queue = [...pending.values()].slice(0, DELIVERY_LIMIT);
+  }
+
+  function openQueuedBriefing() {
+    if (current || read || transitioning || !queue.length || !ownsSession() || !isPresent()) return;
+    const state = terminal.getState();
+    const decisionForm = mount.querySelector(STORY_DECISION_FORM);
+    const active = documentRef?.activeElement;
+    const decisionInUse = decisionForm && (decisionForm.contains(active)
+      || decisionForm.querySelector('button[aria-busy="true"]'));
+    if (state.modal || state.ui?.mobileMenuOpen || decisionInUse || mount.querySelector(BLOCKING_DIALOG)) {
+      if (!overlayObserver && typeof runtime.MutationObserver === "function") {
+        overlayObserver = new runtime.MutationObserver(openQueuedBriefing);
+        overlayObserver.observe(mount, { childList: true, subtree: true });
       }
       return;
-    } finally {
-      if (loadVersion === version) loadingList = false;
     }
-    if (destroyed || loadVersion !== version) return;
+    stopWatchingOverlays();
     renderCurrent({ rememberOpener: true });
     if (current && !current.seenAt) void updateState("seen", { keepOpen: true });
   }
 
+  function scheduleRead() {
+    stopTimer();
+    if (!ownsSession() || !isPresent()) { retireRead(); return; }
+    if (current || read || transitioning) return;
+    const remaining = nextReadAt - Date.now();
+    if (remaining <= 0) void load();
+    else timer = runtime.setTimeout?.(scheduleRead, remaining) ?? null;
+  }
+
+  async function load() {
+    if (read || current || transitioning || !ownsSession() || !isPresent()) return;
+    const controller = new AbortController();
+    const ownsRead = () => read === controller && ownsSession() && isPresent();
+    read = controller;
+    nextReadAt = Date.now() + interval;
+    try {
+      api.setSession?.(config);
+      const body = await api.request("storyDeliveries", { force: true, signal: controller.signal });
+      if (!ownsRead()) return;
+      mergeQueue(normalizeStoryDeliveryList(body));
+      admittedInitialList = true;
+    } catch (error) {
+      if (!ownsRead() || dispatchInvalidSession(error)) return;
+      const retryAfter = Number(error?.retryAfterMs);
+      if (Number.isFinite(retryAfter) && retryAfter > 0) nextReadAt = Math.max(nextReadAt, Date.now() + retryAfter);
+      if (Number(error?.status) === 403) queue = [];
+      if (!admittedInitialList && !reportedInitialError) {
+        reportedInitialError = true;
+        terminal.showToast("Story briefings are temporarily unavailable.", "amber");
+      }
+    } finally {
+      if (read === controller) {
+        read = null;
+        openQueuedBriefing();
+        scheduleRead();
+      }
+    }
+  }
+
   function removeCurrentAndContinue(message = "") {
     pendingDismissal = false;
+    if (current) retiredDeliveries.add(current.deliveryId);
     queue.shift();
     current = null;
     closeOwnedModal();
     if (message) terminal.showToast(message, "amber");
-    renderCurrent({ rememberOpener: false });
-    if (current && !current.seenAt) void updateState("seen", { keepOpen: true });
+    if (!queue.length) opener = null;
+    openQueuedBriefing();
+    scheduleRead();
   }
 
   async function reconcileConflict() {
     pendingDismissal = false;
-    queue = [];
+    transitioning = true;
+    queue.shift();
     current = null;
     closeOwnedModal();
     transitioning = false;
-    await load({ force: true });
+    await load();
   }
 
   async function updateState(action, { keepOpen = false } = {}) {
-    if (!ACTIONS.has(action) || !current || loadingList || transitioning || destroyed) return;
+    if (!ACTIONS.has(action) || !current || transitioning || !ownsSession()) return;
     const target = current;
     const transitionVersion = version;
     transitioning = true;
@@ -227,7 +330,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       api.setSession?.(config);
       operation = await api.execute("storyDeliveryState", { action }, { deliveryId: target.deliveryId });
     } catch (error) {
-      if (destroyed || transitionVersion !== version) return;
+      if (transitionVersion !== version || !ownsSession()) return;
       transitioning = false;
       pendingDismissal = false;
       if (dispatchInvalidSession(error)) return;
@@ -248,7 +351,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       return;
     }
 
-    if (destroyed || transitionVersion !== version) return;
+    if (transitionVersion !== version || !ownsSession()) return;
     let committed;
     try {
       committed = normalizeCommittedState(operation?.result, target.deliveryId, action);
@@ -295,31 +398,49 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     void updateState("dismissed");
   }
 
-  function handleSessionInvalid() {
-    clearState();
-  }
-
-  const unsubscribe = terminal.subscribe((state) => {
+  function observe(state) {
     if (destroyed) return;
-    if (state.status !== "ready") {
-      if (state.status === "error") clearState();
+    const nextSessionKey = cookieBoundSessionKey(config, state);
+    if (!nextSessionKey || !enabled()) {
+      if (state.status === "error" || (nextSessionKey && !enabled())) clearState();
+      else retireRead();
       return;
     }
-    const nextSessionKey = cookieBoundSessionKey(config, state);
-    if (!nextSessionKey || nextSessionKey === sessionKey) return;
-    clearState();
-    sessionKey = nextSessionKey;
-    void load();
-  });
-  mount.addEventListener("click", handleClick);
-  mount.addEventListener("econovaria:player-story-close-request", handleCloseRequest);
-  runtime.addEventListener?.(String(config.sessionInvalidEvent || "econovaria:player-session-invalid"), handleSessionInvalid);
-  const initial = terminal.getState();
-  const initialSessionKey = cookieBoundSessionKey(config, initial);
-  if (initialSessionKey) {
-    sessionKey = initialSessionKey;
-    void load();
+    if (nextSessionKey === retiredSession) return;
+    if (nextSessionKey !== sessionKey) {
+      sessionKey = nextSessionKey;
+      nextReadAt = 0;
+      admittedInitialList = false;
+      reportedInitialError = false;
+      retiredDeliveries.clear();
+      clearState();
+    }
+    resume();
   }
+
+  function resume() {
+    openQueuedBriefing();
+    scheduleRead();
+  }
+
+  function onInvalidation(event) {
+    const currentClass = config.gameSessionId || terminal.getState()?.data?.session?.gameSessionId;
+    if (normalizePlayerInvalidationEvent(event.detail, currentClass).includes("storyDeliveries")) scheduleRead();
+  }
+
+  function onFocusOut() { queueMicrotask(openQueuedBriefing); }
+
+  const unsubscribe = terminal.subscribe(observe);
+  mount.addEventListener("click", handleClick);
+  mount.addEventListener("focusout", onFocusOut);
+  mount.addEventListener("econovaria:player-story-close-request", handleCloseRequest);
+  runtime.addEventListener?.(invalidSessionEvent, retireSession);
+  runtime.addEventListener?.(logoutEvent, retireSession);
+  runtime.addEventListener?.(invalidationEvent, onInvalidation);
+  runtime.addEventListener?.("online", resume);
+  runtime.addEventListener?.("offline", retireRead);
+  documentRef?.addEventListener?.("visibilitychange", resume);
+  observe(terminal.getState());
 
   return {
     destroy() {
@@ -327,8 +448,14 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
       clearState();
       unsubscribe();
       mount.removeEventListener("click", handleClick);
+      mount.removeEventListener("focusout", onFocusOut);
       mount.removeEventListener("econovaria:player-story-close-request", handleCloseRequest);
-      runtime.removeEventListener?.(String(config.sessionInvalidEvent || "econovaria:player-session-invalid"), handleSessionInvalid);
+      runtime.removeEventListener?.(invalidSessionEvent, retireSession);
+      runtime.removeEventListener?.(logoutEvent, retireSession);
+      runtime.removeEventListener?.(invalidationEvent, onInvalidation);
+      runtime.removeEventListener?.("online", resume);
+      runtime.removeEventListener?.("offline", retireRead);
+      documentRef?.removeEventListener?.("visibilitychange", resume);
     },
   };
 }
