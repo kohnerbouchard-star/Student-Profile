@@ -45,7 +45,10 @@ function noticeList(notices, summary, onReviewLoan) {
   return createElement("div", {
     className: summary ? "admin-overview-route__notice-list" : "admin-u-stack",
     children: rows.map((notice) => {
-      const createdAt = formatAdminDateTime(notice.createdAt, { fallback: "", seconds: true });
+      const recordedAt = new Date(notice.createdAt || "");
+      const createdAt = Number.isFinite(recordedAt.getTime())
+        ? formatAdminDateTime(recordedAt, { seconds: true })
+        : "";
       const submittedAtId = notice.applicationId && createdAt ? createId("admin-loan-submitted-at") : null;
       const time = createdAt ? createElement("time", {
         attrs: { id: submittedAtId, datetime: notice.createdAt },
