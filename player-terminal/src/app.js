@@ -306,6 +306,14 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       overlay.focus();
       return;
     }
+    if (state.modal?.type === "storyCutscene" && state.modal.checkResponse && !overlay.querySelector("video[controls]")) {
+      const current = focusables.indexOf(document.activeElement);
+      const offset = event.shiftKey ? -1 : 1;
+      const next = current < 0 ? (event.shiftKey ? focusables.length - 1 : 0) : (current + offset + focusables.length) % focusables.length;
+      event.preventDefault();
+      focusables[next].focus();
+      return;
+    }
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     if (event.shiftKey && document.activeElement === first) {

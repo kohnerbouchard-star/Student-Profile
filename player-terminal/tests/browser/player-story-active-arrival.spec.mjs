@@ -64,7 +64,8 @@ async function initializeStoryFixture({ firstItems, occurredAt, marketReview }) 
       async execute(key, { action }, { deliveryId }) {
         if (key !== "storyDeliveryState") throw new Error(`Unexpected command: ${key}`);
         probe.writes.push({ action, deliveryId });
-        return { result: { ok: true, action, delivery: { deliveryId, seenAt: occurredAt,
+        return { result: { ok: true, action, delivery: { deliveryId,
+          notificationId: probe.items.find((item) => item.deliveryId === deliveryId)?.notificationId, seenAt: occurredAt,
           acknowledgedAt: action === "acknowledged" ? occurredAt : null,
           dismissedAt: action === "dismissed" ? occurredAt : null } } };
       },

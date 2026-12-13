@@ -2,91 +2,13 @@ import { PlayerApi } from "../../api/player-api.js";
 import { isEndpointEnabled } from "../../api/capabilities.js";
 import { resourceFreshnessMs } from "../../api/freshness.js";
 import { DEFAULT_PLAYER_INVALIDATION_EVENT, normalizePlayerInvalidationEvent } from "../../realtime/player-invalidation-controller.js";
+import { ACTIONS, DELIVERY_LIMIT, normalizeCommittedState, normalizeStoryDeliveryList, recordedResponse } from "./story-delivery-records.js";
 
-const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
-const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
-const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
-const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
-const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
-const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
+export { normalizeStoryDeliveryList } from "./story-delivery-records.js";
+
 const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]:not(.player-story-cutscene-modal)';
 const STORY_DECISION_FORM = '.player-terminal-story-decision[data-endpoint="contractSubmit"]';
-const DELIVERY_LIMIT = 10;
-
-function text(value, limit) {
-  return typeof value === "string" ? value.trim().slice(0, limit) : "";
-}
-
-function requiredIso(value) {
-  const normalized = text(value, 80);
-  return normalized && Number.isFinite(Date.parse(normalized)) ? normalized : "";
-}
-
-function optionalIso(value) {
-  if (value === null || value === undefined || value === "") return "";
-  return requiredIso(value);
-}
-
-function normalizeItem(item) {
-  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-  const deliveryId = text(item.deliveryId, 64).toLowerCase();
-  const notificationId = text(item.notificationId, 64).toLowerCase();
-  const content = item.content && typeof item.content === "object" && !Array.isArray(item.content) ? item.content : {};
-  const videoAssetKey = text(content.videoAssetKey, 160).toLowerCase();
-  const posterAssetKey = text(content.posterAssetKey, 160).toLowerCase();
-  const displayMode = text(item.displayMode, 40).toLowerCase();
-  const publishedAt = requiredIso(item.publishedAt);
-  const deliveredAt = requiredIso(item.deliveredAt);
-  if (
-    !DELIVERY_ID.test(deliveryId) || !NOTIFICATION_ID.test(notificationId) ||
-    !ASSET_KEY.test(videoAssetKey) || (posterAssetKey && !ASSET_KEY.test(posterAssetKey)) ||
-    !DISPLAY_MODES.has(displayMode) || !publishedAt || !deliveredAt
-  ) return null;
-  const priority = text(item.priority, 32).toLowerCase();
-  return Object.freeze({
-    deliveryId,
-    notificationId,
-    category: "story",
-    title: text(item.title, 180) || "Story briefing",
-    summary: text(item.summary, 1200),
-    priority: PRIORITIES.has(priority) ? priority : "normal",
-    displayMode,
-    publishedAt,
-    deliveredAt,
-    seenAt: optionalIso(item.seenAt),
-    acknowledgedAt: optionalIso(item.acknowledgedAt),
-    dismissedAt: optionalIso(item.dismissedAt),
-    requiresAcknowledgement: item.requiresAcknowledgement === true,
-    content: Object.freeze({
-      videoAssetKey,
-      posterAssetKey: posterAssetKey || null,
-      tone: text(content.tone, 64).toLowerCase() || null,
-      act: Number.isSafeInteger(content.act) && content.act >= 0 && content.act <= 1000 ? content.act : null,
-      sequence: Number.isSafeInteger(content.sequence) && content.sequence >= 0 && content.sequence <= 100000 ? content.sequence : null,
-    }),
-  });
-}
-
-export function normalizeStoryDeliveryList(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) {
-    throw new TypeError("Story delivery response is invalid.");
-  }
-  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, DELIVERY_LIMIT));
-}
-
-function normalizeCommittedState(body, expectedDeliveryId, expectedAction) {
-  const delivery = body?.delivery;
-  const action = text(body?.action, 32).toLowerCase();
-  const deliveryId = text(delivery?.deliveryId, 64).toLowerCase();
-  if (!ACTIONS.has(action) || action !== expectedAction || deliveryId !== expectedDeliveryId) {
-    throw new TypeError("Story delivery state response is invalid.");
-  }
-  return Object.freeze({
-    seenAt: optionalIso(delivery.seenAt),
-    dismissedAt: optionalIso(delivery.dismissedAt),
-    acknowledgedAt: optionalIso(delivery.acknowledgedAt),
-  });
-}
+const RESPONSE_UNCONFIRMED = "We couldn’t confirm your response. Check its status before continuing.";
 
 function invalidSessionDetail(error) {
   return Object.freeze({
@@ -123,6 +45,8 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   const retiredDeliveries = new Set();
   let queue = [];
   let current = null;
+  let unconfirmed = null;
+  let responseRead = null;
   let read = null;
   let timer = null;
   let overlayObserver = null;
@@ -177,10 +101,13 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
 
   function clearState() {
     retireRead();
+    responseRead?.abort();
+    responseRead = null;
     stopWatchingOverlays();
     version += 1;
     queue = [];
     current = null;
+    unconfirmed = null;
     opener = null;
     transitioning = false;
     pendingDismissal = false;
@@ -215,7 +142,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
         : mount.querySelector?.("#player-main-content");
     }
     terminal.openModal(
-      { type: "storyCutscene", delivery: current, error, processing },
+      { type: "storyCutscene", delivery: current, error, processing, checkResponse: Boolean(unconfirmed) },
       rememberOpener ? opener : null,
     );
   }
@@ -298,6 +225,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
 
   function removeCurrentAndContinue(message = "") {
     pendingDismissal = false;
+    unconfirmed = null;
     if (current) retiredDeliveries.add(current.deliveryId);
     queue.shift();
     current = null;
@@ -318,49 +246,89 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
     await load();
   }
 
+  function ownsResponse(target, transitionVersion) {
+    const state = terminal.getState();
+    return ownsSession() && transitionVersion === version && state.modal?.type === "storyCutscene"
+      && state.modal.delivery?.deliveryId === target.deliveryId;
+  }
+
+  async function checkResponseStatus() {
+    if (!unconfirmed || transitioning) return;
+    const { target, transitionVersion } = unconfirmed;
+    if (!ownsResponse(target, transitionVersion)) return;
+    const controller = new AbortController();
+    responseRead = controller;
+    transitioning = true;
+    renderCurrent({ processing: true });
+    let resolved = "";
+    try {
+      api.setSession?.(config);
+      if (terminal.getState().data?.capabilities?.endpointKeys?.notifications === true) {
+        const body = await api.request("notificationsPage", { payload: { status: "all", limit: 50 }, force: true, signal: controller.signal });
+        resolved = recordedResponse(body.items.filter((item) => item?.notificationType === "story_cutscene"), target);
+      } else {
+        const body = await api.request("storyDeliveries", { force: true, signal: controller.signal });
+        resolved = recordedResponse(normalizeStoryDeliveryList(body), target);
+      }
+    } catch (error) {
+      if (!ownsResponse(target, transitionVersion) || dispatchInvalidSession(error)) return;
+    } finally {
+      if (responseRead === controller) responseRead = null;
+    }
+    if (!ownsResponse(target, transitionVersion)) return;
+    transitioning = false;
+    // A bounded page can omit this delivery. Only a matched timestamp resolves the response.
+    if (!resolved) {
+      renderCurrent({ error: RESPONSE_UNCONFIRMED });
+      return;
+    }
+    const message = resolved === "acknowledged" ? "This briefing was acknowledged." : "This briefing was dismissed.";
+    removeCurrentAndContinue(message);
+  }
+
   async function updateState(action, { keepOpen = false } = {}) {
-    if (!ACTIONS.has(action) || !current || transitioning || !ownsSession()) return;
+    if (!ACTIONS.has(action) || !current || transitioning || unconfirmed || !ownsSession()) return;
     const target = current;
     const transitionVersion = version;
     transitioning = true;
     renderCurrent({ processing: true });
 
-    let operation;
+    let committed;
     try {
       api.setSession?.(config);
-      operation = await api.execute("storyDeliveryState", { action }, { deliveryId: target.deliveryId });
+      const operation = await api.execute("storyDeliveryState", { action }, { deliveryId: target.deliveryId });
+      committed = normalizeCommittedState(operation?.result, target, action);
     } catch (error) {
-      if (transitionVersion !== version || !ownsSession()) return;
+      if (!ownsResponse(target, transitionVersion)) return;
       transitioning = false;
       pendingDismissal = false;
       if (dispatchInvalidSession(error)) return;
       const code = errorCode(error);
-      if (Number(error?.status) === 404 || code === "player_story_delivery_not_found") {
+      const status = Number(error?.status);
+      if (code === "player_story_delivery_not_found") {
         removeCurrentAndContinue("That story briefing is no longer available.");
         return;
       }
-      if (Number(error?.status) === 409 || code === "player_story_delivery_conflict") {
-        await reconcileConflict();
+      if (keepOpen) {
+        if (status === 409) await reconcileConflict();
+        else renderCurrent({ error: "We couldn’t confirm that this briefing was marked as seen." });
         return;
       }
-      renderCurrent({
-        error: keepOpen
-          ? "This briefing remains open, but its seen status could not be synchronized."
-          : "The story response could not be saved. Try again.",
-      });
+      if (action === "dismissed" && code === "player_story_delivery_acknowledgement_required") {
+        queue[0] = Object.freeze({ ...target, requiresAcknowledgement: true });
+        renderCurrent({ error: "Acknowledge this briefing before continuing." });
+      } else if (status >= 400 && status < 500 && status !== 408 && status !== 409) {
+        renderCurrent({ error: status === 403
+          ? "You don’t have permission to respond to this briefing."
+          : "Your response wasn’t accepted." });
+      } else {
+        unconfirmed = { target, transitionVersion };
+        await checkResponseStatus();
+      }
       return;
     }
 
-    if (transitionVersion !== version || !ownsSession()) return;
-    let committed;
-    try {
-      committed = normalizeCommittedState(operation?.result, target.deliveryId, action);
-    } catch {
-      transitioning = false;
-      await reconcileConflict();
-      return;
-    }
-
+    if (!ownsResponse(target, transitionVersion)) return;
     transitioning = false;
     if (action === "seen" && keepOpen) {
       current = Object.freeze({ ...target, ...committed });
@@ -376,6 +344,11 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   }
 
   function handleClick(event) {
+    if (event.target.closest?.("[data-player-story-check-response]")) {
+      event.preventDefault();
+      void checkResponseStatus();
+      return;
+    }
     const button = event.target.closest?.("[data-player-story-action]");
     if (!button) return;
     event.preventDefault();
@@ -383,7 +356,7 @@ export function installStoryDeliveryFlow({ mount, terminal, config, api: supplie
   }
 
   function handleCloseRequest(event) {
-    if (!current || event.detail?.deliveryId !== current.deliveryId) return;
+    if (!current || unconfirmed || event.detail?.deliveryId !== current.deliveryId) return;
     if (current.requiresAcknowledgement) {
       renderCurrent({
         error: "Acknowledge this briefing before continuing.",
