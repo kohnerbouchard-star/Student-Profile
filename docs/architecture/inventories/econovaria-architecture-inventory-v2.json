@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 208,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -2560,6 +2560,15 @@
       {
         "file": "frontend/src/core/runtime-config.js",
         "markers": []
+      },
+      {
+        "file": "player-terminal/src/api/banking-balance-values.js",
+        "markers": [
+          "fallback",
+          "legacy",
+          "legacy_scale",
+          "legacyunits"
+        ]
       },
       {
         "file": "player-terminal/src/api/portfolio-market-holdings.js",
