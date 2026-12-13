@@ -35,7 +35,10 @@ test('load more retains search and shows newly loaded matching assets',async({pa
   await page.locator('[data-player-market-search]').fill('Additional');
   await expect(page.locator('[data-player-market-search-empty]')).toBeVisible();
   await page.locator('form[data-player-market-order-form="buy-quote"] input[name="quantity"]').fill('7');
-  await page.getByRole('button',{name:'Load more instruments'}).click();
+  const loadMore = page.getByRole('button',{name:'Load more instruments'});
+  await loadMore.focus();
+  await expect(loadMore).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button',{name:'Loading instruments'})).toBeDisabled();
   await page.evaluate(()=>probe.release());
   await expect(page.locator('[data-player-market-search]')).toHaveValue('Additional');
