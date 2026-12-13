@@ -54,7 +54,7 @@ for (const status of ["initial-loading", "failed", "ready", "empty", "refreshing
     assert.equal(content.dataset.adminV2State, status);
     assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status));
     assert.equal(route.options.title, "Market Monitor");
-    assert.match(route.options.description, /read-only/);
+    assert.equal(route.options.description, "Read-only view of listed instruments, prices, recent trades, and events for this class.");
     assert.equal(h.button("refresh").attrs.disabled, status === "refreshing");
     await h.button("refresh").dispatch("click");
     assert.equal(refreshed, 1);
@@ -83,7 +83,7 @@ test("Market panel/column order, Unicode and public row keys stay intact", () =>
   const panels = h.route.options.content.children[0].children;
   assert.deepEqual(panels.map((p) => p.className), ["admin-market-route__summary", "admin-market-route__session-note", "admin-market-route__catalog", "admin-market-route__activity-grid"]);
   assert.equal(panels[1].attrs.role, "note");
-  assert.equal(panels[1].attrs["aria-label"], "Market session contract");
+  assert.equal(panels[1].attrs["aria-label"], "Exchange information");
   assert.equal(panels[2].attrs["aria-labelledby"], "admin-market-instrument-directory");
   const table = h.tables[0];
   assert.equal(table.options.caption, "Listed financial Market instruments");
@@ -244,7 +244,7 @@ test("Market safe failure text and no-data branches preserve fail-closed renderi
   const h = createMarketRouteHarness();
   const failed = h.MarketRoute({ state: { status: "failed", error: { userMessage: "40000000-0000-4000-8000-000000000004", retryable: false, retryAfterSeconds: 1.5 } } });
   const error = failed.options.content.children[0];
-  assert.equal(error.options.message, "Authoritative Market data is temporarily unavailable.");
+  assert.equal(error.options.message, "We couldn’t load market data for this class.");
   assert.equal(error.options.retry, null);
   assert.equal(error.options.retryAfterSeconds, null);
   const noData = h.MarketRoute({ state: { status: "ready", data: null } });

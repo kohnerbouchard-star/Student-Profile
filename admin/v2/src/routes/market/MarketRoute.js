@@ -17,6 +17,8 @@ const MARKET_OBSERVATION_PICKER = "[data-market-observation-picker]";
 const HISTORY_REFRESH = "[data-market-detail-refresh]";
 const HISTORY_RANGE_ALL = '[data-market-history-range="all"]';
 const HISTORY_RANGE_RECENT = '[data-market-history-range="recent"]';
+const FINANCIALS_HEADING = "#admin-market-detail-fundamentals";
+const FINANCIALS_RETRY = "[data-market-financials-retry]";
 
 function resolvedMarket(model, options) {
   const directory = instrumentDirectory({ model, ...options });
@@ -70,8 +72,10 @@ export function MarketRoute({
   function drawerPosition() {
     const body = drawer?.body;
     const active = body?.ownerDocument.activeElement;
-    const focus = body?.contains(active) && [MARKET_OBSERVATION_PICKER, HISTORY_REFRESH, HISTORY_RANGE_ALL, HISTORY_RANGE_RECENT]
-      .find((selector) => active.matches(selector));
+    const focus = body?.contains(active) && (active.matches(FINANCIALS_RETRY)
+      ? FINANCIALS_HEADING
+      : [MARKET_OBSERVATION_PICKER, HISTORY_REFRESH, HISTORY_RANGE_ALL, HISTORY_RANGE_RECENT, FINANCIALS_HEADING]
+        .find((selector) => active.matches(selector)));
     return { scrollTop: body?.scrollTop ?? 0, focus };
   }
 
@@ -124,7 +128,7 @@ export function MarketRoute({
     if (drawer) return drawer;
     drawer = AdminDrawer({
       title: "Instrument detail",
-      description: "Authoritative Market instrument detail.",
+      description: "Instrument details and recorded prices.",
       content: createElement("div"),
       size: "large",
       closeLabel: "Close instrument detail",
@@ -185,7 +189,7 @@ export function MarketRoute({
       title: "Market Monitor could not be loaded",
       message: safeText(
         state.error?.userMessage,
-        "Authoritative Market data is temporarily unavailable.",
+        "We couldn’t load market data for this class.",
         360,
       ),
       retryAfterSeconds: Number.isSafeInteger(state.error?.retryAfterSeconds)
@@ -204,7 +208,7 @@ export function MarketRoute({
       route.append(AdminStaleState({
         message: safeText(
           state.error?.userMessage,
-          "Showing the last authoritative Market data while the service recovers.",
+          "Showing the last loaded market data for this class.",
           360,
         ),
         retry: { label: "Retry", onClick: onRefresh },
@@ -215,7 +219,7 @@ export function MarketRoute({
         route.append(createElement("div", {
           className: "admin-market-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Market data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing market data…"],
         }));
       }
       route.append(directory.element);
@@ -225,7 +229,7 @@ export function MarketRoute({
   const pageFrame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Market Monitor",
-    description: "Monitor listed instruments, price movement, aggregate activity, and market events. This route is read-only until a supported market-control mutation exists.",
+    description: "Read-only view of listed instruments, prices, recent trades, and events for this class.",
     actions: refreshButton,
     content: route,
   });

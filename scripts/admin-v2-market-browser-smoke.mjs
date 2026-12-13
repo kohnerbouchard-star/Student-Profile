@@ -1540,6 +1540,60 @@ try {
     }
   });
 
+  await runCheck("instrument-financial-read-recovery", async () => {
+    const results = [];
+    for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
+      const financialRequests = [];
+      let failure = true;
+      const financialPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_NO_HISTORY_ASSET_ID}/financials`;
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.route((url) => url.pathname.endsWith(financialPath), async (route) => {
+            const request = route.request();
+            financialRequests.push([request.method(), request.headers()["x-econovaria-game-id"]]);
+            await route.fulfill(failure ? {
+              status: 503,
+              json: { error: { code: "UPSTREAM_UNAVAILABLE", message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC, retryable: true } },
+            } : { json: { data: { financials: { cashReserves: 0 } } } });
+          });
+        },
+      });
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const { dialog, opener } = await openInstrumentDetail(page, "HANUL");
+        const financials = dialog.locator(".admin-market-detail__section").filter({
+          has: page.locator("#admin-market-detail-fundamentals"),
+        });
+        const retry = financials.getByRole("button", { name: "Retry instrument detail" });
+        await retry.waitFor();
+        assert.equal(await financials.getByText("Financial details aren’t available for this asset.", { exact: true }).count(), 0);
+        assert.equal(await financials.locator("dl").count(), 0);
+        assert.match(await dialog.getByRole("heading", { name: /Hanul/i }).first().innerText(), /Hanul/i);
+        await assertNoPrivateIdsOrRawDetails(page, "Market financial read failure");
+        await assertNoHorizontalOverflow(page, "Market financial read failure");
+        await retry.scrollIntoViewIfNeeded();
+        await capture(page, "instrument-financial-read-failure", viewport);
+        failure = false;
+        await retry.press("Enter");
+        const reserves = financials.getByText("Cash reserves", { exact: true }).locator("..").locator("dd");
+        await reserves.waitFor();
+        assert.equal(await reserves.textContent(), "0");
+        const heading = financials.getByRole("heading", { name: "Financial details", exact: true });
+        assert.equal(await heading.evaluate((element) => document.activeElement === element), true);
+        assert.equal(await retry.count(), 0);
+        assert.deepEqual(financialRequests, [["GET", ADMIN_V2_FIXTURE_GAME_ID], ["GET", ADMIN_V2_FIXTURE_GAME_ID]]);
+        await reserves.scrollIntoViewIfNeeded();
+        await capture(page, "instrument-financial-read-recovered", viewport);
+        await closeAndAssertFocus(page, opener, dialog, "Financial read recovery");
+        results.push({ viewport, financialReads: financialRequests.length, zeroCashReserves: true });
+      } finally {
+        await runtime.close();
+      }
+    }
+    return { results };
+  });
+
   await runCheck("instrument-detail-missing-history-fundamentals", async () => {
     const runtime = await createRuntime(browser, fixture, "ready");
     try {

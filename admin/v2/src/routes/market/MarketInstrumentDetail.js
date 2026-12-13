@@ -80,7 +80,7 @@ function instrumentIdentity(instrument) {
       createElement("span", {
         className: "admin-market-detail__listing-state",
         dataset: { status },
-        text: `${titleCase(status)} listing marker`,
+        text: status === "unknown" ? "Listing status unavailable" : `${titleCase(status)} listing`,
       }),
     ],
   });
@@ -116,7 +116,7 @@ function errorState(error, { title, retryLabel, onRetry }) {
     title,
     message: safeText(
       error?.userMessage,
-      "Authoritative Market data is temporarily unavailable.",
+      "We couldn’t load these instrument details.",
       360,
     ),
     retryAfterSeconds: Number.isSafeInteger(error?.retryAfterSeconds)
@@ -138,21 +138,23 @@ function panelFailure(panel, title, onRetry) {
 
 function fundamentalsPanel(values = {}, panel, onRetry) {
   const hasValue = FUNDAMENTALS.some(({ key }) => finiteNumber(values?.[key]) !== null);
+  const failure = panelFailure(panel, "Financial details could not be loaded", onRetry);
+  failure?.querySelector("button")?.setAttribute("data-market-financials-retry", "");
   return createElement("section", {
     className: "admin-market-detail__section",
     attrs: { "aria-labelledby": "admin-market-detail-fundamentals" },
     children: [
       createElement("h3", {
-        attrs: { id: "admin-market-detail-fundamentals" },
-        text: "Financial and exposure signals",
+        attrs: { id: "admin-market-detail-fundamentals", tabindex: "-1" },
+        text: "Financial details",
       }),
-      panelFailure(panel, "Financial signals are unavailable", onRetry),
+      failure,
       hasValue
         ? createElement("dl", {
           className: "admin-market-detail__fundamentals",
           children: FUNDAMENTALS.map(({ key, label }) => metric(label, displayNumber(values?.[key]))),
         })
-        : AdminEmptyState({
+        : !failure && AdminEmptyState({
           title: "Financial details unavailable",
           message: "Financial details aren’t available for this asset.",
           compact: true,
@@ -280,7 +282,7 @@ export function MarketInstrumentDetail({
     root.append(AdminStaleState({
       message: safeText(
         detailState.error?.userMessage,
-        "Showing the last authoritative instrument detail while the service recovers.",
+        "Showing the last loaded details for this instrument.",
         360,
       ),
       retry: typeof onRetry === "function" ? { label: "Retry", onClick: onRetry } : null,

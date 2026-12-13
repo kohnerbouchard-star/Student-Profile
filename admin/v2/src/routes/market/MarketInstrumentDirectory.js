@@ -222,7 +222,6 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
         children: [
           createElement("div", {
             children: [
-              createElement("span", { text: "Authoritative directory" }),
               createElement("h2", { attrs: { id: "admin-market-instrument-directory" }, text: "Listed instruments" }),
             ],
           }),
@@ -232,8 +231,8 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
       controls,
       model.isEmpty
         ? AdminEmptyState({
-          title: "No financial instruments are listed",
-          message: "The authoritative Market directory returned no instruments for the selected game.",
+          title: "No financial instruments are listed for this class",
+          message: "",
         })
         : table.element,
     ],
