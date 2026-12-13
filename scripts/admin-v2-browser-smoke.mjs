@@ -1714,7 +1714,12 @@ async function verifySelectedWorkspaceRecovery(browser, fixture, viewport) {
         }
         try {
           await route.fulfill({ json: { data: {
-            notifications: [{ title, kind: "loan_application_review", applicationId: "lna_0123456789abcdef0123456789abcdef" }],
+            notifications: [{
+              title,
+              kind: "loan_application_review",
+              applicationId: "lna_0123456789abcdef0123456789abcdef",
+              createdAt: "2026-12-13T02:15:30.236Z",
+            }],
             notificationCount: 1, implementationStatus: "available",
           } } });
         } catch (error) {
@@ -1784,7 +1789,13 @@ async function verifySelectedWorkspaceRecovery(browser, fixture, viewport) {
     assert.equal(await input.evaluate((node) => node.isConnected), true);
     await Promise.all([page.waitForRequest(activeNoticeUrl, { timeout: 10_000 }), bell.click()]);
     await drawer.getByText("First class loan review", { exact: true }).waitFor();
-    assert.equal(await drawer.getByRole("button", { name: "Review loan application", exact: true }).count(), 1);
+    const noticeAction = drawer.getByRole("button", { name: "Review loan application", exact: true });
+    assert.equal(await noticeAction.count(), 1);
+    const noticeTime = drawer.locator("time");
+    assert.equal(await noticeTime.getAttribute("datetime"), "2026-12-13T02:15:30.236Z");
+    assert.equal(await noticeAction.getAttribute("aria-describedby"), await noticeTime.getAttribute("id"));
+    assert.match(await noticeTime.innerText(), /^Submitted .+11:15:30.*Asia\/Seoul$/);
+    assert.doesNotMatch(await drawer.innerText(), /2026-12-13T02:15:30/);
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden" });
     await openNavigation();

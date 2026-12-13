@@ -1,6 +1,7 @@
 import { AdminEmptyState, AdminErrorState, AdminStaleState } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
+import { createElement, createId } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
 
 function unavailable(model, error, onRetry) {
   if (model?.notificationImplementationStatus === "not_configured") {
@@ -20,11 +21,11 @@ function unavailable(model, error, onRetry) {
   });
 }
 
-function loanReviewAction(notice, onReviewLoan) {
+function loanReviewAction(notice, onReviewLoan, submittedAtId) {
   if (!notice.applicationId || typeof onReviewLoan !== "function") return null;
   const action = createElement("button", {
     className: "admin-button admin-button--quiet",
-    attrs: { type: "button" },
+    attrs: { type: "button", "aria-describedby": submittedAtId },
     dataset: { loanReview: notice.applicationId },
     text: "Review loan application",
   });
@@ -43,23 +44,29 @@ function noticeList(notices, summary, onReviewLoan) {
   const rows = summary ? notices.slice(0, 5) : notices;
   return createElement("div", {
     className: summary ? "admin-overview-route__notice-list" : "admin-u-stack",
-    children: rows.map((notice) => createElement("article", {
-      className: "admin-overview-route__notice",
-      children: [
-        createElement("strong", { text: notice.title || notice.label || "Administrator notice" }),
-        notice.message || notice.description
-          ? createElement("p", { text: notice.message || notice.description })
-          : null,
-        notice.createdAt || summary ? createElement("small", {
-          text: summary
-            ? [(notice.priority || "Normal priority").replace(/[_-]+/g, " ")
-              .replace(/\b\w/g, (letter) => letter.toUpperCase()), notice.createdAt]
-              .filter(Boolean).join(" · ")
-            : notice.createdAt,
-        }) : null,
-        loanReviewAction(notice, onReviewLoan),
-      ],
-    })),
+    children: rows.map((notice) => {
+      const createdAt = formatAdminDateTime(notice.createdAt, { fallback: "", seconds: true });
+      const submittedAtId = notice.applicationId && createdAt ? createId("admin-loan-submitted-at") : null;
+      const time = createdAt ? createElement("time", {
+        attrs: { id: submittedAtId, datetime: notice.createdAt },
+        text: submittedAtId ? "Submitted " + createdAt : createdAt,
+      }) : null;
+      const priority = summary ? (notice.priority || "Normal priority").replace(/[_-]+/g, " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase()) : null;
+      return createElement("article", {
+        className: "admin-overview-route__notice",
+        children: [
+          createElement("strong", { text: notice.title || notice.label || "Administrator notice" }),
+          notice.message || notice.description
+            ? createElement("p", { text: notice.message || notice.description })
+            : null,
+          time || priority ? createElement("small", {
+            children: [priority, priority && time ? " · " : null, time],
+          }) : null,
+          loanReviewAction(notice, onReviewLoan, submittedAtId),
+        ],
+      });
+    }),
   });
 }
 

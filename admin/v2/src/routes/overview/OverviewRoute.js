@@ -75,7 +75,7 @@ function panel({ eyebrow, title, action, content, label = title }) {
   return root;
 }
 
-function gameHero(model) {
+function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
   return createElement("section", {
@@ -93,7 +93,7 @@ function gameHero(model) {
               createElement("span", {
                 className: "admin-overview__status",
                 dataset: { status: status || "unknown" },
-                text: titleCase(status),
+                text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
               game.updatedAt ? createElement("span", { text: `Updated ${present(game.updatedAt)}` }) : null,
             ],
@@ -350,7 +350,6 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   const root = createElement("div", {
     className: "admin-overview-route",
     children: [
-      gameHero(model),
       quickActions({ hasPermission, onOpenLegacy }),
       overviewMetrics(model, alerts),
     ],
@@ -419,6 +418,7 @@ export function OverviewRoute({
   });
 
   let content;
+  if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
   if (lifecyclePanel) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
@@ -458,7 +458,7 @@ export function OverviewRoute({
   const frame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Overview",
-    description: "Current operational status from the authoritative administrator service.",
+    description: "See class activity and review pending work.",
     actions: refreshButton(state, onRefresh),
     content: route,
   });
