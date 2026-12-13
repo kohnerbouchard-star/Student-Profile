@@ -139,6 +139,7 @@ async function installMessages(page, baseURL, { create = false } = {}) {
   await page.goto("/?api=1#messages");
   return {
     writes, reads: () => reads, policyReads: () => policyReads, blockReply: () => { allowReply = false; },
+    setUnread: (count) => { unread = count; },
     policy: (enabled, unavailable = false) => { policyEnabled = enabled; policyUnavailable = unavailable; },
     holdInbox: () => {
       const deferred = {};
@@ -154,6 +155,130 @@ async function installMessages(page, baseURL, { create = false } = {}) {
     },
   };
 }
+
+async function refreshInbox(page, messages, update) {
+  const before = messages.reads();
+  const release = messages.holdInbox();
+  const publication = page.evaluate(() => globalThis.Econovaria.playerTerminal.refreshResources(["messages"]));
+  try {
+    await expect.poll(messages.reads).toBeGreaterThan(before);
+    await update();
+  } finally { release(); }
+  await publication;
+}
+
+async function pressPointer(page, control) {
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  if (!box) throw new Error("The pointer control is missing.");
+  const owner = await control.elementHandle();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  return owner;
+}
+
+async function inboxCount(page, count) {
+  await expect.poll(() => page.evaluate(() => globalThis.Econovaria.playerTerminal.getState().data.messages.unread)).toBe(count);
+}
+
+test("an ordinary Inbox publication preserves a pressed disclosure and one Friends lookup", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const messages = await installMessages(page, baseURL, { create: true });
+  const panel = page.locator("[data-player-message-create-panel]");
+  const summary = panel.locator("summary");
+  const load = panel.getByRole("button", { name: "Load friends", exact: true });
+  await expect(panel.locator('[name="title"]')).toBeEditable();
+  const pressedSummary = await pressPointer(page, summary);
+  try {
+    await refreshInbox(page, messages, () => messages.setUnread(4));
+    await inboxCount(page, 5);
+    await expect(page.getByText("2 UNREAD", { exact: true })).toBeVisible();
+    expect(await pressedSummary.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(panel).not.toHaveAttribute("open", "");
+  } finally { await page.mouse.up(); }
+  await expect(panel).toHaveAttribute("open", "");
+  await expect(page.getByText("5 UNREAD", { exact: true })).toBeVisible();
+  const pressedLoad = await pressPointer(page, load);
+  try {
+    await refreshInbox(page, messages, () => messages.setUnread(7));
+    await inboxCount(page, 8);
+    await expect(page.getByText("5 UNREAD", { exact: true })).toBeVisible();
+    expect(await pressedLoad.evaluate((node) => node.isConnected)).toBe(true);
+    expect(messages.writes).toEqual([]);
+  } finally { await page.mouse.up(); }
+  await expect(page.getByText("8 UNREAD", { exact: true })).toBeVisible();
+  await expect(panel.locator("select")).toBeEnabled();
+  expect(messages.writes.map(({ path }) => path)).toEqual([FRIENDS]);
+});
+
+test("a pointer released away publishes the Inbox and authority and route changes render immediately", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const messages = await installMessages(page, baseURL, { create: true });
+  const panel = page.locator("[data-player-message-create-panel]");
+  const summary = panel.locator("summary");
+  await expect(panel.locator('[name="title"]')).toBeEditable();
+
+  await pressPointer(page, summary);
+  try {
+    await refreshInbox(page, messages, () => messages.setUnread(5));
+    await inboxCount(page, 6);
+    await expect(page.getByText("2 UNREAD", { exact: true })).toBeVisible();
+    await page.mouse.move(2, 2);
+  } finally { await page.mouse.up(); }
+  await expect(page.getByText("6 UNREAD", { exact: true })).toBeVisible();
+  await expect(panel).not.toHaveAttribute("open", "");
+  expect(messages.writes).toEqual([]);
+
+  const selected = page.locator(`[data-player-message-thread="${ACTIVE}"]`);
+  await selected.press("Enter");
+  const reply = page.locator('[data-endpoint="messageSend"]');
+  await expect(reply).toBeVisible();
+  await expect.poll(() => messages.writes.map(({ path }) => path)).toEqual([READ]);
+  await expect(selected).not.toHaveAttribute("data-player-message-unread", "true");
+  await expect(page.getByText("1 UNREAD", { exact: true })).toBeVisible();
+  const pressedSummary = await pressPointer(page, summary);
+  try {
+    await refreshInbox(page, messages, () => messages.blockReply());
+    expect(await pressedSummary.evaluate((node) => node.isConnected)).toBe(false);
+    await expect(reply).toHaveCount(0);
+    await expect(page.getByText("You can read this conversation, but you can’t reply.", { exact: true })).toBeVisible();
+  } finally { await page.mouse.up(); }
+  const retiredSummary = await pressPointer(page, summary);
+  try {
+    await refreshInbox(page, messages, () => messages.setUnread(9));
+    await inboxCount(page, 10);
+    await page.evaluate(() => { location.hash = "#dashboard"; });
+    await expect(page.getByRole("heading", { name: "Messages", exact: true })).toHaveCount(0);
+    expect(await retiredSummary.evaluate((node) => node.isConnected)).toBe(false);
+  } finally { await page.mouse.up(); }
+  expect(messages.writes.map(({ path }) => path)).toEqual([READ]);
+});
+
+test("a native touch cancellation releases the deferred Inbox view", async ({ page, baseURL, browserName }, testInfo) => {
+  test.skip(browserName !== "chromium" || !testInfo.project.name.includes("mobile"), "Native touch injection requires the Chromium phone profile.");
+  await page.setViewportSize({ width: 320, height: 568 });
+  const messages = await installMessages(page, baseURL, { create: true });
+  const panel = page.locator("[data-player-message-create-panel]");
+  await expect(panel.locator('[name="title"]')).toBeEditable();
+  const summary = panel.locator("summary");
+  await summary.scrollIntoViewIfNeeded();
+  const box = await summary.boundingBox();
+  if (!box) throw new Error("The disclosure is missing.");
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  });
+  try {
+    await refreshInbox(page, messages, () => messages.setUnread(3));
+    await inboxCount(page, 4);
+    await expect(page.getByText("2 UNREAD", { exact: true })).toBeVisible();
+  } finally { await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); }
+  await expect(page.getByText("4 UNREAD", { exact: true })).toBeVisible();
+  await expect(panel).not.toHaveAttribute("open", "");
+  expect(messages.writes).toEqual([]);
+});
 
 test("installed compact Messages keeps history and one scoped reply", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");

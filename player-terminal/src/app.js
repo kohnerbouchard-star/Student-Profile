@@ -429,7 +429,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     operation.catch((error) => { if (current(ticket) && !obsolete(error)) store.setState({ status: "error", error: normalizeApiError(error) }); });
   };
   globalThis.addEventListener(config.sessionReadyEvent, handleSessionReady);
-  const unsubscribe = subscribeTerminalRender(store, render);
+  const unsubscribe = subscribeTerminalRender(store, (previous, state) => {
+    if (!messages.deferInboxPublication(previous, state)) render(previous, state);
+  });
   render();
   loadData();
   clockTimer = globalThis.setInterval(updateClock, 1000);

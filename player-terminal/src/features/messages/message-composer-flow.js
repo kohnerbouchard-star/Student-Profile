@@ -2,6 +2,7 @@ import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { createMessageFriendControls } from "./message-friend-controls.js";
 import { createMessageSearch } from "./message-search-flow.js";
 import { createMessageHistory } from "./message-history-flow.js";
+import { createMessageInboxPublication } from "./message-inbox-publication.js";
 
 const CREATE = "messageThreadCreate";
 const REPLY = "messageSend";
@@ -16,6 +17,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
   let restore = null;
   const search = createMessageSearch({ mount, api, lifecycle, store, render, preview });
   const history = createMessageHistory({ mount, api, lifecycle, store, render, preview });
+  const inboxPublication = createMessageInboxPublication({ mount, store, lifecycle, render, preview });
   const friends = createMessageFriendControls({
     mount, api, capture: lifecycle.capture, current: lifecycle.current,
     onRelationshipChanged: () => { if (scope) void refreshReplies(scope, true); },
@@ -30,6 +32,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
   }
 
   function beforeRender(state) {
+    inboxPublication.retire();
     const capabilities = state.data?.capabilities;
     const allowed = state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages");
@@ -221,11 +224,12 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
 
   mount.addEventListener("click", handleClick);
   mount.addEventListener("input", handleInput);
-  return { beforeRender, afterRender, executeEndpoint, destroy() {
+  return { beforeRender, afterRender, executeEndpoint, deferInboxPublication: inboxPublication.defer, destroy() {
     reset();
     friends.destroy();
     search.destroy();
     history.destroy();
+    inboxPublication.destroy();
     mount.removeEventListener("click", handleClick);
     mount.removeEventListener("input", handleInput);
   } };
