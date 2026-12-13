@@ -15,3 +15,9 @@ The separate 22-call native check returned the original receipt on same-key repl
 | Mounted WebKit | `704fa344decbd372c792b8ec377464ed3030bd31b6cf6b9c5f1ccbd64fa8aff8` |
 
 At 320 × 568 the stale-price explanation starts below the review panel’s visible area. Moving that outcome into view and preserving in-dialog focus during a held confirmation are the next copy and keyboard checks. Ordinary protected access and laptop, tablet and phone qualification on the declared browser policy remain open.
+
+## Market review feedback and keyboard focus
+
+Detached `3893ed4bcedb70328db68d14fb6a569ee08ea66e` and its joined Player application bytes passed real locally connected Chromium 320 × 568 and 1440 × 900, and WebKit 1024 × 540 and 768 × 1024. When a focused confirmation went pending, focus stayed in the existing review. After the stale result it moved to the visible plain-language cause beside the heading at scroll position zero. The original review stayed unchanged during the chart refresh. A new purchase still required a fresh quote and confirmation. Every profile independently recorded one fresh settlement, two ARC shares and ELD 983.50 in Checking. Each disposable stack shut down.
+
+The pre-change browser checks reproduced the missing visible cause and the held-focus gap. The published child passed full Player verification, 14 focused browser tests and all four exact locally connected profiles. Final evidence manifest SHA-256 `fcc5a1019651107afc01b72f5c07d2640e5aa59d3cf190fa9d76cb2c7d115250`. The same Player source bytes pass joined Player verification. The generic banner behind the inert tablet dialog still displays an internal failure code. Keep that separate copy check and hosted chart delivery open.
