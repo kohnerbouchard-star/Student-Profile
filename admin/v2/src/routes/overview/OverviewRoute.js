@@ -9,7 +9,7 @@ import {
 } from "../../components/index.js";
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { overviewNotificationUnavailable } from "./OverviewNotifications.js";
+import { loanReviewAction, overviewNotificationUnavailable } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
 function present(value, fallback = "Not available") {
@@ -326,7 +326,7 @@ function contractsPanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function notificationsPanel(model, result, onRefresh) {
+function notificationsPanel(model, result, onRefresh, onReviewLoan) {
   const unavailable = overviewNotificationUnavailable({ model, result, onRetry: onRefresh });
   if (unavailable) {
     return panel({
@@ -356,13 +356,14 @@ function notificationsPanel(model, result, onRefresh) {
           ? createElement("p", { text: notice.message || notice.description })
           : null,
         createElement("small", { text: [titleCase(notice.priority, "Normal priority"), notice.createdAt].filter(Boolean).join(" · ") }),
+        loanReviewAction(notice, onReviewLoan),
       ],
     }));
   });
   return panel({ eyebrow: "Alerts", title: "Administrator notifications", content: list });
 }
 
-function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh }) {
+function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
   const root = createElement("div", {
@@ -394,7 +395,7 @@ function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh }) {
     className: "admin-u-stack",
     children: [
       contractsPanel(model, panels.dashboard, onRefresh),
-      notificationsPanel(model, panels.notifications, onRefresh),
+      notificationsPanel(model, panels.notifications, onRefresh, onReviewLoan),
     ],
   });
   layout.append(primary, secondary);
@@ -426,6 +427,7 @@ export function OverviewRoute({
   hasPermission = () => false,
   onOpenLegacy = () => {},
   onRefresh = () => {},
+  onReviewLoan,
 } = {}) {
   const route = createElement("div", {
     className: "admin-overview-route",
@@ -448,7 +450,7 @@ export function OverviewRoute({
         : null,
     }));
   } else if (state.data) {
-    const content = overviewContent({ data: state.data, hasPermission, onOpenLegacy, onRefresh });
+    const content = overviewContent({ data: state.data, hasPermission, onOpenLegacy, onRefresh, onReviewLoan });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful Overview while the service recovers.",

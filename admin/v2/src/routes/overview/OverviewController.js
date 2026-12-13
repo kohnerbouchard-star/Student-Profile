@@ -79,7 +79,8 @@ export function createOverviewController({
   return Object.freeze({
     getState: () => state,
     load,
-    render({ onOpenLegacy } = {}) {
+    refreshNotifications: loadOverview,
+    render({ onOpenLegacy, onReviewLoan } = {}) {
       if (!lifecycleView) lifecycleView = GameLifecyclePanel({ controller: lifecycle, hasPermission });
       lifecycleView.setGameName(state.data?.model?.game?.name);
       return OverviewRoute({
@@ -88,11 +89,12 @@ export function createOverviewController({
         hasPermission,
         onOpenLegacy,
         onRefresh: load,
+        onReviewLoan,
       });
     },
     deactivate() { lifecycleView?.deactivate(); },
-    renderNotifications() {
-      return OverviewNotifications({ data: state.data, onRetry: load });
+    renderNotifications({ onReviewLoan } = {}) {
+      return OverviewNotifications({ data: state.data, onRetry: loadOverview, onReviewLoan });
     },
     destroy() {
       if (destroyed) return;
