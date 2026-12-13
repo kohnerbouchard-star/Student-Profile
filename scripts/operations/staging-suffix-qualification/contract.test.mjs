@@ -106,6 +106,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/database-replay-context-lint-20261210']=false;
  expected.git.deploymentEnabled['fix/player-banking-exact-decimal-20261210']=false;
  expected.git.deploymentEnabled['fix/player-background-resource-freshness']=false;
+ expected.git.deploymentEnabled['feat/admin-overview-responsive-navigation']=false;
  expected.git.deploymentEnabled['feat/player-messaging-friendship-v1']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-04-worker-schedulers']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06b-marketplace-writer']=false;

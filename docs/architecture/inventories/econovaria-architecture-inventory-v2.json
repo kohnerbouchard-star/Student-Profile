@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
     "browserTransportShimFiles": 27,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 148
@@ -1843,12 +1843,6 @@
       {
         "file": "admin/v2/src/routes/overview/OverviewController.js",
         "markers": []
-      },
-      {
-        "file": "admin/v2/src/routes/overview/OverviewNotifications.js",
-        "markers": [
-          "fallback"
-        ]
       },
       {
         "file": "admin/v2/src/routes/overview/OverviewRoute.js",
