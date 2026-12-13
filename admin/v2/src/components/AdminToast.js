@@ -1,4 +1,5 @@
 import { AdminIcon } from "./AdminIcon.js";
+import { AdminActionButton } from "./AdminActionButton.js";
 import { appendContent, createElement, createId } from "./dom.js";
 
 const TOAST_ICONS = Object.freeze({
@@ -59,13 +60,13 @@ export function AdminToast({ container = document.body, label = "Notifications" 
       actions.append(actionButton);
     }
 
-    const closeButton = createElement("button", {
-      className: "admin-icon-button",
-      attrs: { type: "button", "aria-label": "Dismiss notification" },
-      children: AdminIcon({ name: "close", size: 18 }),
+    const closeButton = AdminActionButton({
+      label: "Dismiss notification",
+      icon: "close",
+      iconOnly: true,
+      onClick: () => dismiss(id),
     });
-    closeButton.addEventListener("click", () => dismiss(id));
-    actions.append(closeButton);
+    actions.append(closeButton.element);
     toast.append(
       createElement("div", {
         className: "admin-toast__icon",

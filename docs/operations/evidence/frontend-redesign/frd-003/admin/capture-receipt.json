@@ -1,0 +1,152 @@
+{
+  "node": "v22.23.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "osRelease": "25.5.0",
+  "playwright": "1.65.1",
+  "chromium": "159.0.8154.6",
+  "sourceFiles": {
+    "index.html": "132e5a8512b131dbcb234534624b5d98c5e8c2a023e7ce5aa99e61050e8b9e48",
+    "reference.css": "7824fb7359f7034446d74c4ef470ec96c21306d45a060b38aa92215ec4f665a5",
+    "reference.js": "ccfc95b7a66b3d9bc876e222d16faca02a9df1b5491933b7c88f9f59cf251c3a"
+  },
+  "screenshots": [
+    {
+      "file": "overview-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "f12eb319604497f10696727713361ab8ca925612b7615b1dd89019780739c691"
+    },
+    {
+      "file": "overview-state-unavailable-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "e65b91b1e8c8cb5b3453fc67272f3cf10ad293a83104862be093d9f28eac7e55"
+    },
+    {
+      "file": "players-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "36898ad3052a9ccc35d89aba39eda0f31821e701851e18796e7f8b345e1ec036"
+    },
+    {
+      "file": "players-detail-player-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "295dc51e15598a24a645389c50a89eaccafeaeede34ae7fb76ff66843a3deffa"
+    },
+    {
+      "file": "attendance-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "68ae2dd5ef0c18d8d25546005899949b61349a5311c180f6d38ab793ea61de40"
+    },
+    {
+      "file": "attendance-state-locked-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "64d8ddccac685aa0eb4957043567fddde6245ddc93d66eb7fde330e8edc9ac48"
+    },
+    {
+      "file": "contracts-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "fd9eefac9ac5cb0c4fde24b702c477a9a021fbfb3e9250ab12a4093eba969ec8"
+    },
+    {
+      "file": "contracts-detail-contract-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "b45b4cc9ae7ecca849eca0035a4e87e17a9529d87489c44ece00ee088b4699ec"
+    },
+    {
+      "file": "contracts-detail-contract-ko-1366x768.png",
+      "width": 1366,
+      "height": 768,
+      "documentWidth": 1366,
+      "sha256": "ca06a12b6ac363632c3a5a701f38d40faff727480a33c0ed01646cd2b4eac843"
+    },
+    {
+      "file": "overview-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "4db2b9bbbadb876daf643385c867634f5a496fe127f4940cb72a32f492e2467d"
+    },
+    {
+      "file": "overview-state-unavailable-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "b4df5bcea497ab33ab1a99359635d5e739b6a03d62d44eaad57952cfdae875bd"
+    },
+    {
+      "file": "players-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "804b37d71850a6506759646cd67ec27cc42cde48aedd6c8ae100f1d49c1173df"
+    },
+    {
+      "file": "players-detail-player-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "a2f78e9fbde6515f7066675e2362d4de840f56e3f2cd24a0061106abb8b5594d"
+    },
+    {
+      "file": "attendance-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "925d79e273623b81a38ad3ff38563b6ae5c6783e350c415a72cfb411aded0404"
+    },
+    {
+      "file": "attendance-state-locked-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "895cef8e2e916918884f07a7abb205f7ad4b468bbb025e7f791c52c6e519bc09"
+    },
+    {
+      "file": "contracts-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "f4881a6c3f8699630eb89c89369f7a200a4fee76b81df624e0654f92ac34e246"
+    },
+    {
+      "file": "contracts-detail-contract-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "fdadaece26944e7374c31f75722dd8b9c8f531893859c2edaa5b06b39e052397"
+    },
+    {
+      "file": "contracts-detail-contract-ko-390x844.png",
+      "width": 390,
+      "height": 844,
+      "documentWidth": 390,
+      "sha256": "61a47a08e6570212adb26d3dbd6cf5772e7954bee8a16221834f890b9e06e0e3"
+    }
+  ],
+  "modal": {
+    "file": "contract-review-dialog-390x844.png",
+    "sha256": "8601d65baabe2b315e3ce0f87e50b268be2b3e345c00a8df9087b20ca41019f4"
+  },
+  "interactionChecks": [
+    "Mobile keyboard navigation, roster filter, detail, back and focus restore",
+    "Sample attendance result, error and resumed scanner focus",
+    "Contract review cancellation, draft retention across resize and local sample result",
+    "Unavailable notice state omits a fixture count and links to Loans",
+    "320 CSS px reflow for all captured scenarios"
+  ]
+}

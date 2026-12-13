@@ -9,6 +9,10 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "docs/econovaria-frontend-redesign-registration": false,
+      "docs/econovaria-frontend-redesign-foundations": false,
+      "feat/econovaria-shared-frontend-controls": false,
+      "ci/cancel-superseded-pr-checks": false,
       "feat/player-messaging-friendship-v1": false,
       "main": false,
       "test/audit-phase15-disposable-qualification": false,
