@@ -1,17 +1,23 @@
+import { bankingBalanceUnits } from "../../api/banking-balance-values.js";
+import { reportedMarketDecimals } from "./market-values.js";
+
 const EMPTY_OBSERVATIONS = Object.freeze([]);
+const HISTORY_DECIMALS = [
+  "priceDecimal", "previousPriceDecimal", "openDecimal", "highDecimal", "lowDecimal", "closeDecimal",
+];
 export const RECENT_MARKET_OBSERVATIONS = 24;
 // These are gaps between loaded observations, not evidence of an outage.
 // Two minutes avoids breaking on minor jitter in minute-by-minute recording.
 // Archived candles are UTC bucket starts and cover the next five minutes.
 const HISTORY_GAP_MS = 120_000;
 const MARKET_MINUTE_MS = 60_000;
-const ARCHIVE_BUCKET_MS = 300_000;
+export const MARKET_ARCHIVE_BUCKET_MS = 300_000;
 
 function hasHistoryGap(left, right) {
   const elapsed = right.time - left.time;
   if (left.resolution !== "5m") return elapsed >= HISTORY_GAP_MS;
-  if (right.resolution === "5m") return elapsed > ARCHIVE_BUCKET_MS;
-  return elapsed >= ARCHIVE_BUCKET_MS + MARKET_MINUTE_MS;
+  if (right.resolution === "5m") return elapsed > MARKET_ARCHIVE_BUCKET_MS;
+  return elapsed >= MARKET_ARCHIVE_BUCKET_MS + MARKET_MINUTE_MS;
 }
 
 export function normalizeMarketObservations(value) {
@@ -25,19 +31,40 @@ export function normalizeMarketObservations(value) {
     }
     const time = Date.parse(point.createdAt);
     if (!Number.isFinite(time) || new Date(time).toISOString() !== point.createdAt) return EMPTY_OBSERVATIONS;
+    const decimals = reportedMarketDecimals(point, HISTORY_DECIMALS);
+    if (decimals.priceDecimal === null) return EMPTY_OBSERVATIONS;
     seen.add(point.tickIndex);
     observations.push(Object.freeze({
       tickIndex: point.tickIndex,
       price: point.price,
       createdAt: point.createdAt,
-      ...(point.resolution === "5m" && time % ARCHIVE_BUCKET_MS === 0 ? { resolution: "5m" } : {}),
+      ...decimals,
+      ...(point.resolution === "5m" && time % MARKET_ARCHIVE_BUCKET_MS === 0 ? { resolution: "5m" } : {}),
     }));
   }
   return Object.freeze(observations.sort((left, right) => left.tickIndex - right.tickIndex));
 }
 
-function formatUtc(iso) {
-  return `${iso.replace("T", " ").replace(/(?:\.000)?Z$/, "")} UTC`;
+export function marketObservationUtcLabel(iso, { includeZone = true } = {}) {
+  return `${iso.replace("T", " ").replace(/(?:\.000)?Z$/, "")}${includeZone ? " UTC" : ""}`;
+}
+
+export function marketObservationKey(record) {
+  return `${record.tickIndex}|${record.createdAt}|${record.resolution || "sample"}`;
+}
+
+export function marketObservationArchiveEnd(record) {
+  if (record.resolution !== "5m") return null;
+  const end = new Date(record.time + MARKET_ARCHIVE_BUCKET_MS);
+  return Number.isFinite(end.getTime()) ? end.toISOString() : null;
+}
+
+function projectedPrices(observations) {
+  if (observations.some(({ priceDecimal }) => priceDecimal !== undefined)) {
+    const units = observations.map(({ priceDecimal, price }) => bankingBalanceUnits(priceDecimal ?? price));
+    if (units.every((value) => value !== null)) return units;
+  }
+  return observations.map(({ price }) => price);
 }
 
 export function marketHistoryChart(observations, range = "all") {
@@ -48,17 +75,25 @@ export function marketHistoryChart(observations, range = "all") {
   const first = ordered[0];
   const last = ordered.at(-1);
   const timeSpan = last.time - first.time;
-  const minPrice = Math.min(...ordered.map((point) => point.price));
-  const maxPrice = Math.max(...ordered.map((point) => point.price));
+  // Subtract the exact integer origin before converting to display coordinates.
+  const prices = projectedPrices(ordered);
+  const minPrice = prices.reduce((min, price) => price < min ? price : min);
+  const maxPrice = prices.reduce((max, price) => price > max ? price : max);
   const priceSpan = maxPrice - minPrice;
-  const points = ordered.map((point) => [
+  const points = ordered.map((point, index) => [
     timeSpan ? 18 + ((point.time - first.time) / timeSpan) * 684 : 360,
-    priceSpan ? 242 - ((point.price - minPrice) / priceSpan) * 224 : 130,
+    priceSpan ? 242 - (Number(prices[index] - minPrice) / Number(priceSpan)) * 224 : 130,
   ]);
+  const records = ordered.map((point, index) => ({
+    ...point,
+    x: points[index][0],
+    y: points[index][1],
+    gapBefore: index > 0 && hasHistoryGap(ordered[index - 1], point),
+  }));
   const [firstX, firstY] = points[0];
   const segments = [[]];
   for (let index = 0; index < points.length; index++) {
-    if (index && hasHistoryGap(ordered[index - 1], ordered[index])) segments.push([]);
+    if (records[index].gapBefore) segments.push([]);
     segments.at(-1).push(points[index]);
   }
   const lineSegments = segments.filter((segment) => segment.length > 1);
@@ -68,10 +103,12 @@ export function marketHistoryChart(observations, range = "all") {
   const gaps = segments.length - 1;
   const isolatedDots = gaps ? segments.filter((segment) => segment.length === 1).map(([[x, y]]) =>
     `M${(x - 4).toFixed(2)},${y.toFixed(2)}a4,4 0 1,0 8,0a4,4 0 1,0 -8,0Z`).join(" ") : "";
-  const rangeText = first.time === last.time ? formatUtc(first.createdAt) : `${formatUtc(first.createdAt)} to ${formatUtc(last.createdAt)}`;
+  const rangeText = first.time === last.time ? marketObservationUtcLabel(first.createdAt)
+    : `${marketObservationUtcLabel(first.createdAt)} to ${marketObservationUtcLabel(last.createdAt)}`;
   const count = selected.length;
   return {
     count,
+    records,
     coverage: `${count} recorded observation${count === 1 ? "" : "s"} · ${rangeText}`
       + (gaps ? ` · ${gaps} gap${gaps === 1 ? "" : "s"} in loaded history` : ""),
     line: lineSegments.map(toPath).join(" "),
@@ -80,5 +117,6 @@ export function marketHistoryChart(observations, range = "all") {
     isolatedDots,
     dot: count === 1 || (!timeSpan && !priceSpan) ? { x: firstX, y: firstY } : null,
     latestPrice: last.price,
+    ...(last.priceDecimal === undefined ? {} : { latestPriceDecimal: last.priceDecimal }),
   };
 }

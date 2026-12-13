@@ -82,7 +82,7 @@ function mergeResourceData(currentData, patch, config) {
   return data;
 }
 
-export function installPlayerInvalidationController({ terminal, config, mount = globalThis.document?.getElementById?.("playerTerminal") || null, eventTarget = globalThis, documentRef = globalThis.document, debounceMs = 120, checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS }) {
+export function installPlayerInvalidationController({ terminal, config, marketHistory, mount = globalThis.document?.getElementById?.("playerTerminal") || null, eventTarget = globalThis, documentRef = globalThis.document, debounceMs = 120, checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS }) {
   if (!terminal || typeof terminal.getState !== "function" || typeof terminal.navigate !== "function") throw new TypeError("Realtime invalidation requires an active player terminal.");
 
   const freshness = terminal.freshness;
@@ -273,7 +273,10 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
   eventTarget.addEventListener("offline", handleOffline);
   eventTarget.addEventListener("hashchange", handleResume);
   documentRef?.addEventListener?.("visibilitychange", handleResume);
-  pollTimer = globalThis.setInterval(() => schedule(0), Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
+  pollTimer = globalThis.setInterval(() => {
+    marketHistory?.refreshWhenDue();
+    schedule(0);
+  }, Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
   setLiveState({ status: canRefreshNow() ? "connected" : "offline", updatedAt: Date.now(), error: "" });
 
   return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); eventTarget.removeEventListener("hashchange", handleResume); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); observedAt.clear(); observedReference.clear(); } };
