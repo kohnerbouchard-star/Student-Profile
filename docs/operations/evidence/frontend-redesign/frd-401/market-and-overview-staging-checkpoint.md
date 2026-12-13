@@ -69,3 +69,11 @@ Main now contains the exact reviewed controls. Repository, Player browser, conne
 Carry the Admin notice package first, preserve the Player owners' independent authority, and repeat checks against the actual base at each merge. Hosted staging still requires matching source, artifact and approved deployment targets.
 
 The 38 authority and staging-suffix contracts passed again on the exact merged controls tree. The frozen staging-suffix self-check also rejected the separate 510-file joined application tree as designed. Its evidence binds the original 476-file tree. The local app source-authority suite passed all 19 cases. A future staged application needs its own exact evidence and approved workflow scope.
+
+## Responsive child on verified main
+
+The bounded FRD-011 child `694110ae85d4294271cd267558be2a58b0b00af8`, tree `7fae7b7faa731cf013295072db62e3f014da6ee7`, carries the existing Admin navigation rail and Player review layout plus the scoped scroll fix. Its 11 paths include the roster pin and its scope is independent of the transaction and database owners. Admin had 141 passing source cases and the actual compact rail checks. Player had 12 Chromium review profiles, four compact WebKit profiles, eight browser regressions and true paired Chromium 200% navigation and review checks. At 1024 × 540 WebKit, the joined overlay reduced the 77px background position change to zero. The final joined app includes this scoped fix. Chart plot styling at short height still depends on the existing FRD-020/024 history and inspection markup. Local evidence manifest SHA-256 `479734a936d2800a4d53b4554edd21577cdc2942f8e905ca95e680c963cb5e6c`. This candidate verifies a child of FRD-011.
+
+The existing exact Checking owner `906ad99e157606c22c4ab9f5c58933d1f000a4ef` also passed the six-file format check and the eleven focused typecheck inputs from the Local Currency CI step using verified Deno 2.9.3 and the checked-in frozen dependency lock. Log SHA-256 `105e2a499bc2e792fa1963dfd03c0522d87ddeac4e8d755ce048cad68cf43978`.
+
+The final joined scroll revision `437e1f3bdcaa3064ea627fc427e2d55661b9ace1` passed the full repository suite after the scoped Chromium and WebKit regressions. The exact repository receipt SHA-256 is `07b49f208952203182d0c692d49fde993987d0b1c6aed6015fd3e0678b26b79d`.
