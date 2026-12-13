@@ -22,7 +22,9 @@
     "player-terminal/tests/browser/player-story-response-recovery.spec.mjs",
     "player-terminal/tests/world-runtime-flow.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json"
   ],
   "requiredFiles": [
