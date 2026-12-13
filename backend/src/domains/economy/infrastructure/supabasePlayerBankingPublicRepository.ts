@@ -31,9 +31,11 @@ export function queryPlayerBankAccounts(
   args: Readonly<Record<string, string>>,
 ): AccountsQuery {
   // Cast in PostgreSQL so the SDK's JSON parser never sees a NUMERIC token.
-  const query = client.rpc("list_player_bank_accounts_v1", args) as AccountsQuery & {
-    select(columns: string): AccountsQuery;
-  };
+  const query = client.rpc("list_player_bank_accounts_v1", args) as
+    & AccountsQuery
+    & {
+      select(columns: string): AccountsQuery;
+    };
   return query.select(
     "account_key,account_kind,currency_code,posted_amount::text,held_amount::text,available_amount::text",
   );
@@ -225,17 +227,24 @@ function balanceUnits(value: unknown, label: string): bigint {
   const match = /^(-?)(0|[1-9]\d{0,19})(?:\.(\d{1,18}))?$/u.exec(literal);
   if (!match) throw unavailable(`Player Banking ${label} is invalid.`);
   const [, sign, whole, fraction = ""] = match;
-  const units = BigInt(whole) * BALANCE_SCALE + BigInt(fraction.padEnd(18, "0"));
+  const units = BigInt(whole) * BALANCE_SCALE +
+    BigInt(fraction.padEnd(18, "0"));
   return sign ? -units : units;
 }
 
 function publicAmount(units: bigint): number | string {
   const magnitude = units < 0n ? -units : units;
   const whole = magnitude / BALANCE_SCALE;
-  const fraction = String(magnitude % BALANCE_SCALE).padStart(18, "0").replace(/0+$/u, "");
-  const decimal = `${units < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
+  const fraction = String(magnitude % BALANCE_SCALE).padStart(18, "0").replace(
+    /0+$/u,
+    "",
+  );
+  const decimal = `${units < 0n ? "-" : ""}${whole}${
+    fraction ? `.${fraction}` : ""
+  }`;
   const numeric = Number(decimal);
-  return Math.abs(numeric) <= Number.MAX_SAFE_INTEGER && String(numeric) === decimal
+  return Math.abs(numeric) <= Number.MAX_SAFE_INTEGER &&
+      String(numeric) === decimal
     ? numeric
     : decimal;
 }
