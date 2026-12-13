@@ -34,7 +34,7 @@ test("Messages read-panel functions retain their reviewed source bindings", () =
   // Check the route and both presentation owners against the reviewed source.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-messages-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/messages", actual = {};
-  for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels|ResultsView)\.js$/.test(name))) {
+  for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels|ResultsView|HistoryView)\.js$/.test(name))) {
     const source = readFileSync(`${directory}/${file}`, "utf8");
     for (const match of source.matchAll(/^(?:export )?function (\w+)\(/gm)) {
       const end = match.index + source.slice(match.index).match(/^}$/m).index + 1;
@@ -198,6 +198,28 @@ test("Messages does not attribute the previous empty result to a failed new sear
   data.resultFilters = { query: "older filter", status: "all", offset: 0, limit: 25 };
   const h = ready({ status: "stale", data, filters: { query: "new filter", status: "all" }, showingPreviousResults: true });
   assert.equal(nodesWith(h, "thread-list")[0].children[0].options.title, "No conversations in the last loaded results");
+});
+
+test("Messages gives bounded older history its own controls and existing message review", async () => {
+  const data = model();
+  const thread = data.threads[0];
+  const [recent] = thread.messages;
+  thread.messages = Array.from({ length: 100 }, (_, index) => ({ ...recent, id: `msg_${index.toString(16).padStart(32, "0")}` }));
+  const opened = [];
+  const initial = ready({ data, history: { get: () => null, open: (item) => opened.push(item) } });
+  assert.equal(text(nodesWith(initial, "messages")[0].children[0]).startsWith("100 recent messages"), true);
+  await initial.button("Review older messages").dispatch("click");
+  assert.deepEqual(opened, [thread]);
+  const prior = { ...recent, id: `msg_${"f".repeat(32)}`, body: "Previously retained history" };
+  const result = ready({ data, history: { get: () => ({
+    status: "failed", page: { messages: [prior], before: thread.messages[0].id, newerPages: [], nextBefore: prior.id },
+  }) } });
+  const older = nodesWith(result, "history")[0];
+  assert.match(text(older), /Previously retained history/);
+  assert.equal(result.button("Load earlier messages").disabled, true);
+  assert.equal(result.button("Retry older messages").disabled, false);
+  const priorCard = older.children.find((child) => child.className === "admin-messages-route__message");
+  assert.equal(priorCard.children.at(-1).children[0].disabled, true);
 });
 
 for (const scenario of [

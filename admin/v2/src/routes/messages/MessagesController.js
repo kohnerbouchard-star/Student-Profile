@@ -11,6 +11,7 @@ import {
   normalizeAdminError,
 } from "../../core/error-envelope.js";
 import { createMessagesPolicyPanel } from "./MessagesPolicyPanel.js";
+import { createMessagesHistoryController } from "./MessagesHistoryController.js";
 import { MessagesRoute } from "./MessagesRoute.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -176,6 +177,9 @@ export function createMessagesController({
   let moderationTargetVersion = 0;
   const activeMutations = new Set();
   const unavailableTargets = new Set();
+  const history = typeof api.readOlderMessages === "function"
+    ? createMessagesHistoryController({ api, gameId: selectedGameId, normalizeMessage, onChange: publish })
+    : null;
 
   function publish() {
     if (!destroyed) onChange(state);
@@ -207,6 +211,7 @@ export function createMessagesController({
       const result = await api.readMessages({ gameId: selectedGameId, ...requestFilters });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeMessagesReadModel(result);
+      history?.syncThreads(model.threads);
       if (targetVersion === moderationTargetVersion) unavailableTargets.clear();
       const data = Object.freeze({ ...model, resultFilters: requestFilters });
       state = resolveAdminDataLoad(state, data, { empty: model.isEmpty, requestVersion: version });
@@ -295,12 +300,12 @@ export function createMessagesController({
     });
   }
 
-  function moderateMessage(thread, message, action, reason = "") {
+  async function moderateMessage(thread, message, action, reason = "") {
     const safeReason = validReason(reason, action === "hide");
     if (!thread?.id || !message?.id || safeReason === null) {
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
-    return mutate({
+    const outcome = await mutate({
       threadId: thread.id,
       targetId: message.id,
       fingerprint: `message:${message.id}:${action}`,
@@ -316,6 +321,8 @@ export function createMessagesController({
       successTitle: action === "hide" ? "Message hidden" : "Message restored",
       successMessage: action === "hide" ? "The message is hidden from Player messaging." : "The message is visible again.",
     });
+    if (outcome.ok) history?.applyModeration(thread.id, message.id, action === "hide", safeReason, outcome.result);
+    return outcome;
   }
 
   function deleteExpiredThread(thread, reason = "") {
@@ -340,6 +347,7 @@ export function createMessagesController({
 
   function render() {
     if (destroyed) throw new Error("Messages controller has been destroyed.");
+    history?.activate();
     const reviewPosition = currentView?.captureReviewPosition();
     const policyElement = policyPanel?.element;
     const policyFocus = policyElement?.ownerDocument?.activeElement;
@@ -354,6 +362,7 @@ export function createMessagesController({
     }
     currentView = MessagesRoute({
       policyPanel: policyPanel?.element,
+      history,
       state,
       filters,
       showingPreviousResults: state.hasResolved && !sameReadFilters(state.data?.resultFilters, filters),
@@ -379,6 +388,7 @@ export function createMessagesController({
   }
 
   function deactivate() {
+    history?.deactivate();
     policyPanel?.destroy();
     policyPanel = null;
     if (api.cancelMessagesRequest?.() === true) {
@@ -414,6 +424,7 @@ export function createMessagesController({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      history?.destroy();
       policyPanel?.destroy();
       policyPanel = null;
       policyAttempt = null;

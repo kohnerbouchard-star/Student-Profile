@@ -122,6 +122,9 @@ export function readStaffMessagingRateLimitOperation(
   if (input.suffix === "/messages/policy" && method === "GET") {
     return operation("staff.messages.policy.read", "read");
   }
+  if (method === "GET" && /^\/messages\/threads\/thr_[0-9a-f]{32}\/messages$/.test(input.suffix)) {
+    return operation("staff.messages.history.read", "read");
+  }
   if (input.suffix === "/messages/policy" && method === "POST") {
     return operation("staff.messages.policy.write", "sensitive");
   }

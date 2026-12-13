@@ -92,6 +92,27 @@
   overflow-wrap: anywhere;
 }
 
+.admin-messages-route__history {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--admin-space-3);
+  padding: var(--admin-space-4);
+  border: 1px solid var(--admin-color-line);
+}
+
+.admin-messages-route__history h3,
+.admin-messages-route__history p {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-messages-route__history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-2);
+}
+
 .admin-messages-route__thread {
   display: grid;
   gap: var(--admin-space-4);

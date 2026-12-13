@@ -63,6 +63,47 @@ Deno.test("Admin Messaging search preserves denial and reports a missing databas
   }
 });
 
+Deno.test("Admin Messaging reads an exact bounded older page in chronological order", async () => {
+  const older = (char: string) => ({ ...thread().messages[0], id: `msg_${char.repeat(32)}`, hidden: true, hiddenReason: "Stored review" });
+  const rows = [older("d"), older("c"), older("a")];
+  const service = new FakeService({ threadId: THREAD, messages: rows });
+  const result = await operation(service, { suffix: `/messages/threads/${THREAD}/messages`, query: `before=${MESSAGE}&limit=2` });
+  assertEquals(result.status, 200);
+  assertEquals(service.calls, [{
+    name: "read_staff_message_history_v1",
+    args: {
+      p_game_session_id: GAME, p_staff_user_id: STAFF, p_thread_public_id: THREAD,
+      p_before_public_message_id: MESSAGE, p_limit: 3,
+    },
+  }]);
+  assertEquals(result.body, { data: { threadId: THREAD, messages: [rows[1], rows[0]], nextBefore: rows[1].id } });
+  assertNoUuid(JSON.stringify(result.body));
+});
+
+Deno.test("Admin Messaging history rejects mixed selectors and keeps missing cursors private", async () => {
+  const suffix = `/messages/threads/${THREAD}/messages`;
+  for (const query of [undefined, "before=invalid", `before=${MESSAGE}&before=${MESSAGE}`, `before=${MESSAGE}&q=trade`, `before=${MESSAGE}&limit=51`]) {
+    const service = new FakeService(null);
+    assertEquals((await operation(service, { suffix, query })).status, 400);
+    assertEquals(service.calls, []);
+  }
+  for (const [message, code] of [
+    ["ADMIN_MESSAGES_SCOPE_FORBIDDEN", "game_not_found"],
+    ["ADMIN_MESSAGE_THREAD_NOT_FOUND", "message_thread_not_found"],
+    ["ADMIN_MESSAGE_NOT_FOUND", "message_thread_not_found"],
+  ]) {
+    const result = await operation(new FakeService(null, { message }), { suffix, query: `before=${MESSAGE}` });
+    assertEquals(result.status, 404);
+    assertEquals((result.body as { code: string }).code, code);
+    assertNoUuid(JSON.stringify(result.body));
+  }
+  const mismatched = await operation(new FakeService({ threadId: `thr_${"c".repeat(32)}`, messages: [] }),
+    { suffix, query: `before=${MESSAGE}` });
+  assertEquals(mismatched.status, 500);
+  const empty = await operation(new FakeService({ threadId: THREAD, messages: [] }), { suffix, query: `before=${MESSAGE}` });
+  assertEquals(empty.body, { data: { threadId: THREAD, messages: [], nextBefore: null } });
+});
+
 Deno.test("Admin Messaging creates typed Contract threads with public Player IDs", async () => {
   const service = new FakeService([{
     create_outcome: "applied",

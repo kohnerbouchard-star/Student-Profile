@@ -10,6 +10,7 @@ import {
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
+import { MessagesHistoryView } from "./MessagesHistoryView.js";
 import { MessagesSkeleton } from "./MessagesSkeleton.js";
 import { MessagesResultsView } from "./MessagesResultsView.js";
 import { displayTime, participantSummary, replyStatus, statusBadge, titleCase } from "./MessagesReadPanels.js";
@@ -39,7 +40,7 @@ function reasonField(label, hint) {
   return field;
 }
 
-function messageCard({ thread, message, onRequestAction, review }) {
+function messageCard({ thread, message, onRequestAction, review, disabled = false }) {
   const action = message.hidden ? "unhide" : "hide";
   const restrictive = action === "hide";
   const card = createElement("article", {
@@ -75,6 +76,7 @@ function messageCard({ thread, message, onRequestAction, review }) {
           label: message.hidden ? "Restore message" : "Hide message",
           icon: message.hidden ? "success" : "warning",
           quiet: true,
+          disabled,
           tone: restrictive ? "danger" : null,
           onClick(event) {
             onRequestAction({
@@ -96,6 +98,14 @@ function messageCard({ thread, message, onRequestAction, review }) {
 
 function messageList({ thread, onRequestAction, review }) {
   const list = createElement("div", { className: "admin-messages-route__message-list" });
+  const history = MessagesHistoryView({
+    thread,
+    history: review.history,
+    review,
+    button,
+    renderMessage: (message, disabled) => messageCard({ thread, message, onRequestAction, review, disabled }),
+  });
+  if (history) list.append(history);
   if (!thread.messages.length) {
     list.append(AdminEmptyState({
       title: "No messages in this conversation",
@@ -109,7 +119,10 @@ function messageList({ thread, onRequestAction, review }) {
     className: "admin-messages-route__messages",
     open: review.openThreads.has(thread.id),
     label: [
-      createElement("strong", { text: `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}` }),
+      createElement("strong", {
+        text: history ? `${thread.messages.length.toLocaleString()} recent messages`
+          : `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}`,
+      }),
       createElement("span", { text: "Review conversation" }),
     ],
     content: list,
@@ -206,6 +219,7 @@ function threadCard({ thread, onRequestAction, review }) {
 export function MessagesRoute({
   state,
   policyPanel = null,
+  history = null,
   filters = { query: "", status: "all", limit: 25, offset: 0 },
   showingPreviousResults = false,
   onApplyFilters = async () => {},
@@ -225,6 +239,7 @@ export function MessagesRoute({
   const review = {
     openThreads: reviewPosition?.openThreads || new Set(),
     disclosures: new Map(),
+    history,
     track(threadId, actionKey, element) {
       controlsByElement.set(element, { threadId, actionKey });
       disableUnavailableAction(element, { threadId, actionKey });
@@ -376,7 +391,9 @@ export function MessagesRoute({
 
   if (reviewPosition?.focus) {
     const { threadId, actionKey } = reviewPosition.focus;
-    const target = [...controlsByElement].find(([, key]) => key.threadId === threadId && key.actionKey === actionKey)?.[0]
+    const entries = [...controlsByElement];
+    const target = entries.find(([element, key]) => !element.disabled && key.threadId === threadId && key.actionKey === actionKey)?.[0]
+      || entries.find(([element, key]) => !element.disabled && key.threadId === threadId && key.actionKey === "history")?.[0]
       || review.disclosures.get(threadId)?.children[0]
       || refreshButton;
     queueMicrotask(() => {

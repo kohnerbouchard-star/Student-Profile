@@ -39,18 +39,7 @@ export function normalizeThread(value: unknown) {
       lastReadAt: optionalTimestamp(item.lastReadAt),
     });
   }) : [];
-  const messages = Array.isArray(value.messages) ? value.messages.slice(0, 100).map((item) => {
-    if (!isRecord(item)) throw new Error("invalid message");
-    return Object.freeze({
-      id: identifier(item.id, MESSAGE_ID_PATTERN),
-      senderType: text(item.senderType),
-      senderName: outputText(item.senderName, 160) || "Unknown sender",
-      body: outputText(item.body, 1000),
-      hidden: item.hidden === true,
-      hiddenReason: optionalOutputText(item.hiddenReason, 1000),
-      createdAt: timestamp(item.createdAt),
-    });
-  }) : [];
+  const messages = Array.isArray(value.messages) ? value.messages.slice(0, 100).map(normalizeAdminMessage) : [];
   return Object.freeze({
     id,
     type,
@@ -65,6 +54,19 @@ export function normalizeThread(value: unknown) {
     updatedAt: timestamp(value.updatedAt),
     participants: Object.freeze(participants),
     messages: Object.freeze(messages),
+  });
+}
+
+export function normalizeAdminMessage(item: unknown) {
+  if (!isRecord(item)) throw new Error("invalid message");
+  return Object.freeze({
+    id: identifier(item.id, MESSAGE_ID_PATTERN),
+    senderType: text(item.senderType),
+    senderName: outputText(item.senderName, 160) || "Unknown sender",
+    body: outputText(item.body, 1000),
+    hidden: item.hidden === true,
+    hiddenReason: optionalOutputText(item.hiddenReason, 1000),
+    createdAt: timestamp(item.createdAt),
   });
 }
 

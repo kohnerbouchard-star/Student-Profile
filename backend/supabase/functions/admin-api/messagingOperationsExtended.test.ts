@@ -119,6 +119,7 @@ Deno.test("staff Messaging limiter separates policy/create and unifies commands 
     ["GET", "/messages", "", "staff.messages.read"],
     ["GET", "/messages", "q=market", "staff.messages.search"],
     ["GET", "/messages/policy", "", "staff.messages.policy.read"],
+    ["GET", `/messages/threads/${THREAD}/messages`, `?before=${MESSAGE}`, "staff.messages.history.read"],
     ["POST", "/messages/policy", "", "staff.messages.policy.write"],
     ["POST", "/messages/threads", "", "staff.messages.create"],
     ["POST", `/messages/threads/${THREAD}/disable`, "", THREAD_ACTION],

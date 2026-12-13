@@ -2,7 +2,7 @@ import {
   handleMessagingOperation as handleCoreMessagingOperation,
   type MessagingOperationResult,
 } from "./messagingOperationsCore.ts";
-import { rpcError as mapCoreMessagingError } from "./messagingOperationValidation.ts";
+import { boundedInteger, normalizeAdminMessage, rpcError as mapCoreMessagingError } from "./messagingOperationValidation.ts";
 import { handleMessagingParticipantOperation } from "./messagingParticipantOperations.ts";
 
 interface RpcError {
@@ -50,6 +50,12 @@ export async function handleMessagingOperation(
     return handlePolicy(service, input);
   }
 
+  const history = input.suffix.match(/^\/messages\/threads\/(thr_[0-9a-f]{32})\/messages$/);
+  if (history) {
+    if (input.request.method !== "GET") return response(405, "method_not_allowed", "Use GET to review older messages.");
+    return readOlderMessages(service, input, history[1]);
+  }
+
   if (
     input.suffix === "/messages/threads" &&
     input.request.method === "POST"
@@ -81,6 +87,42 @@ export async function handleMessagingOperation(
   }
 
   return handleCoreMessagingOperation(service, input);
+}
+
+async function readOlderMessages(
+  service: AdminService,
+  input: Parameters<typeof handleMessagingOperation>[1],
+  threadId: string,
+): Promise<MessagingOperationResult> {
+  const parameters = new URL(input.request.url).searchParams;
+  const before = parameters.get("before") || "";
+  const limit = boundedInteger(parameters.get("limit"), 25, 1, 50);
+  if (limit === null || !MESSAGE.test(before) || [...parameters.keys()].some(
+    (name) => !["before", "limit"].includes(name) || parameters.getAll(name).length !== 1,
+  )) {
+    return response(400, "invalid_messaging_request", "Older message paging is invalid.");
+  }
+
+  try {
+    const result = await service.rpc<Record<string, unknown>>("read_staff_message_history_v1", {
+      p_game_session_id: input.gameId,
+      p_staff_user_id: input.staffUserId,
+      p_thread_public_id: threadId,
+      p_before_public_message_id: before,
+      p_limit: limit + 1,
+    });
+    if (result.error) return rpcError(result.error);
+    if (result.data?.threadId !== threadId || !Array.isArray(result.data.messages)
+      || result.data.messages.length > limit + 1) throw new Error("Invalid message history page");
+    const newestFirst = result.data.messages.map(normalizeAdminMessage);
+    const pageIds = new Set(newestFirst.map((message) => message.id));
+    if (pageIds.size !== newestFirst.length || pageIds.has(before)) throw new Error("Invalid message history targets");
+    const messages = newestFirst.slice(0, limit).reverse();
+    const nextBefore = newestFirst.length > limit ? messages[0].id : null;
+    return { handled: true, status: 200, body: { data: { threadId, messages, nextBefore } } };
+  } catch {
+    return response(500, "admin_messaging_failed", "Older messages could not be loaded.");
+  }
 }
 
 async function validateCreateRequestText(

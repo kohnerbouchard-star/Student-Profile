@@ -209,6 +209,20 @@ export function createMessagesAdminClient({
     return true;
   }
 
+  async function readOlderMessages({ gameId, threadId, before, limit = 25, signal } = {}) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+      throw normalizeAdminError(new MessagesTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" }));
+    }
+    try {
+      const path = `/games/${requireGameToken(gameId)}/messages/threads/${requirePublicId(threadId, THREAD_PATTERN)}/messages`;
+      const query = new URLSearchParams({ before: requirePublicId(before, MESSAGE_PATTERN), limit: String(limit) });
+      return await requestJson(fetchImpl, `${path}?${query}`, { signal, timeoutMs });
+    } catch (error) {
+      if (error && typeof error === "object" && "userMessage" in error) throw error;
+      throw normalizeAdminError(error);
+    }
+  }
+
   function moderateThread({ gameId, threadId, action, reason = "", idempotencyKey, signal } = {}) {
     const normalizedAction = text(action).toLowerCase();
     if (!THREAD_ACTIONS.has(normalizedAction)) {
@@ -282,6 +296,7 @@ export function createMessagesAdminClient({
     isPolicyUpdateRejected(error) { return rejectedPolicyUpdates.has(error); },
     isModerationTargetUnavailable(error) { return unavailableModerationTargets.has(error); },
     readMessages,
+    readOlderMessages,
     cancelMessagesRequest,
     moderateThread,
     moderateMessage,

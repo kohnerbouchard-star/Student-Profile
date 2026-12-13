@@ -9,6 +9,7 @@ import {
   createMessagesController,
   normalizeMessagesReadModel,
 } from "../admin/v2/src/routes/messages/MessagesController.js";
+import { createMessagesHistoryController } from "../admin/v2/src/routes/messages/MessagesHistoryController.js";
 import { isAdminErrorEnvelope } from "../admin/v2/src/core/error-envelope.js";
 
 const GAME_ID = "10000000-0000-4000-8000-000000000001";
@@ -155,6 +156,73 @@ test("Only the exact moderation target 404 retires the reviewed target", async (
     await assert.rejects(attempt, error => isAdminErrorEnvelope(error) && api.isModerationTargetUnavailable(error) === unavailable);
     await assert.rejects(api.readMessages({ gameId: GAME_ID }), error => !api.isModerationTargetUnavailable(error));
   }
+});
+
+test("Messages client reads older messages independently with the exact public anchor and limit", async () => {
+  const calls = [];
+  const api = createMessagesAdminClient({ fetchImpl(url, options) {
+    calls.push({ url, method: options.method });
+    return Promise.resolve(jsonResponse({ data: { threadId: THREAD_ID, messages: [], nextBefore: null } }));
+  } });
+  await api.readOlderMessages({ gameId: GAME_ID, threadId: THREAD_ID, before: MESSAGE_ID, limit: 10 });
+  assert.deepEqual(calls, [{
+    url: `/api/admin/games/${GAME_ID}/messages/threads/${THREAD_ID}/messages?before=${MESSAGE_ID}&limit=10`,
+    method: "GET",
+  }]);
+  await assert.rejects(api.readOlderMessages({ gameId: GAME_ID, threadId: THREAD_ID, before: PRIVATE_UUID }), error => error.code === "INVALID_REQUEST");
+  assert.equal(calls.length, 1);
+});
+
+test("Messages older pages keep exact target, retry, teardown, and confirmed moderation scope", async () => {
+  const near = message(101);
+  const farther = message(102);
+  const latest = Array.from({ length: 100 }, (_, index) => message(index + 200));
+  const conversation = thread(0, { messages: latest });
+  const held = Promise.withResolvers();
+  const requests = [];
+  const history = createMessagesHistoryController({
+    api: { readOlderMessages(options) {
+      requests.push(options);
+      if (requests.length === 1) return Promise.reject({ code: "SERVICE_UNAVAILABLE" });
+      if (requests.length === 3) return held.promise;
+      if (requests.length === 5) return Promise.reject({ code: "NOT_FOUND" });
+      const messages = options.before === latest[0].id ? [near] : [farther];
+      const nextBefore = options.before === latest[0].id ? near.id : null;
+      return Promise.resolve({ data: { threadId: conversation.id, messages, nextBefore } });
+    } },
+    gameId: GAME_ID,
+    normalizeMessage: (value) => value,
+    onChange() {},
+  });
+  history.activate();
+  await history.open(conversation);
+  assert.equal(history.get(conversation.id).status, "failed");
+  await history.retry(conversation.id);
+  assert.equal(history.get(conversation.id).status, "ready");
+  const entering = history.earlier(conversation.id);
+  history.deactivate();
+  assert.equal(requests[2].signal.aborted, true);
+  history.activate();
+  await history.retry(conversation.id);
+  held.resolve({ data: { threadId: conversation.id, messages: [], nextBefore: null } });
+  await entering;
+  assert.deepEqual(history.get(conversation.id).page.messages, [farther]);
+  assert.ok(requests.every(({ gameId, threadId }) => gameId === GAME_ID && threadId === conversation.id));
+  assert.deepEqual(requests.map(({ before }) => before), [latest[0].id, latest[0].id, near.id, near.id]);
+  history.applyModeration(conversation.id, farther.id, true, "Scoped evidence", { data: {
+    threadId: conversation.id, messageId: near.id, messageHidden: true,
+  } });
+  assert.equal(history.get(conversation.id).page.messages[0].hidden, false);
+  history.applyModeration(conversation.id, farther.id, true, "Scoped evidence", { data: {
+    threadId: conversation.id, messageId: farther.id, messageHidden: true,
+  } });
+  assert.equal(history.get(conversation.id).page.messages[0].hidden, true);
+  await history.retry(conversation.id);
+  assert.equal(history.get(conversation.id).status, "unavailable");
+  assert.equal(history.get(conversation.id).page, null);
+  history.syncThreads([]);
+  assert.equal(history.get(conversation.id), undefined);
+  history.destroy();
 });
 
 test("Messages model preserves Korean and long text while redacting private UUID-shaped presentation data", () => {
