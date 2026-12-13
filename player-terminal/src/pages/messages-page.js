@@ -3,6 +3,7 @@ import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 
 const PUBLIC_THREAD_ID = /^thr_[0-9a-f]{32}$/;
+const MODERATION_COPY = "Class staff can review messages.";
 
 function conversationButton(thread, selected) {
   const unread = Number(thread.unread || 0) > 0 && PUBLIC_THREAD_ID.test(String(thread.id || ""));
@@ -23,29 +24,45 @@ function isWritableThread(thread) {
     /^(PLAYER DIRECT|CONTRACT CHANNEL)$/i.test(String(thread.type || ""));
 }
 
-function composer(thread) {
-  if (!isWritableThread(thread)) {
-    const status = ["closed", "disabled"].includes(thread.rawStatus) ? thread.rawStatus : "read-only";
-    return `<div class="player-terminal-message-compose" role="status"><small>This thread is ${status} and does not accept Player replies. Attachments remain disabled.</small></div>`;
+function composer(thread, view) {
+  const denial = view?.deniedReplies?.get(thread.id);
+  if (!isWritableThread(thread) || denial) {
+    const draft = view?.replyDrafts?.get(thread.id);
+    return `<div class="player-terminal-message-compose">
+      <small role="status">You can read this conversation, but you can’t reply.${denial === "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" ? " You can only reply to accepted friends." : ""}</small>
+      ${draft ? `<label><span>Unsent draft</span><textarea id="player-message-reply" rows="3" readonly>${escapeHtml(draft)}</textarea></label>` : ""}
+      <div><small>${MODERATION_COPY}</small>${denial ? '<button class="player-terminal-secondary-button" type="button" data-player-message-reply-refresh>Check conversation</button>' : ""}</div>
+    </div>`;
   }
   return `<form class="player-terminal-message-compose" data-player-form="message-send" data-endpoint="messageSend" data-thread-id="${escapeHtml(thread.id)}">
     <label><span>Message</span><textarea id="player-message-reply" name="body" rows="3" maxlength="1000" required placeholder="Write a message…"></textarea></label>
-    <div><button class="player-terminal-icon-button" type="button" disabled aria-disabled="true" aria-label="Attachments are unavailable">${icon("paperclip")}</button><small>Plain text and links only. Attachments are disabled. Messages remain visible to game administrators.</small><button class="player-terminal-primary-button" type="submit" data-player-message-send>${icon("send")} Send</button></div>
+    <div><button class="player-terminal-icon-button" type="button" disabled aria-disabled="true" aria-label="Attachments are unavailable">${icon("paperclip")}</button><small>Plain text and links only. Attachments are disabled. ${MODERATION_COPY}</small><button class="player-terminal-primary-button" type="submit" data-player-message-send>${icon("send")} Send message</button></div>
   </form>`;
 }
 
-function createThreadPanel() {
-  return `<details class="player-terminal-disclosure player-terminal-message-create">
-    <summary><span>${icon("messages")}</span><div><strong>Start a Player thread</strong><small>Message an accepted friend</small></div>${icon("chevronRight")}</summary>
+function createThreadPanel(view) {
+  const state = view?.create || "enabled";
+  if (state === "unsupported") return "";
+  const policyMessage = state === "checking" ? "Checking class messaging settings…"
+    : state === "disabled" ? "New conversations are turned off for this class."
+    : state === "unavailable" ? "Class messaging settings couldn’t be checked."
+    : "";
+  const notice = view?.notice === "policy" ? " Your draft was not sent."
+    : view?.notice === "friend" ? " Choose a current friend. Your draft was not sent." : "";
+  const readOnly = state === "enabled" ? "" : " readonly";
+  return `<details class="player-terminal-disclosure player-terminal-message-create" data-player-message-create-panel>
+    <summary><span>${icon("messages")}</span><div><strong>Message a friend</strong><small>${state === "disabled" ? "New conversations are off" : "Start a conversation"}</small></div>${icon("chevronRight")}</summary>
     <form data-player-form="message-thread-create" data-endpoint="messageThreadCreate">
       <label>RECIPIENT<select name="recipientPlayerId" data-player-friend-recipient required disabled>
         <option value="">Load your friends</option>
       </select></label>
       <button class="player-terminal-secondary-button" type="button" data-player-friends-load>Load friends</button>
-      <label>THREAD TITLE<input name="title" maxlength="160" required placeholder="Conversation title"></label>
-      <label>FIRST MESSAGE<textarea name="body" rows="4" maxlength="1000" required placeholder="Write the first message…"></textarea></label>
-      <p>Player UUIDs and attachments are never accepted. Administrators may moderate or retain this thread under the game policy.</p>
-      <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Create thread</button>
+      <label>CONVERSATION TITLE<input name="title" maxlength="160" required placeholder="Conversation title"${readOnly}></label>
+      <label>FIRST MESSAGE<textarea name="body" rows="4" maxlength="1000" required placeholder="Write the first message…"${readOnly}></textarea></label>
+      <p>Plain text and links only. Attachments are disabled. ${MODERATION_COPY}</p>
+      ${policyMessage || notice ? `<p role="status" tabindex="-1" data-player-message-policy-status>${policyMessage}${notice}</p>` : ""}
+      ${view?.hasPolicy ? '<button class="player-terminal-secondary-button" type="button" data-player-message-policy-refresh>Check messaging settings</button>' : ""}
+      <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Send message</button>
     </form>
   </details>`;
 }
@@ -67,30 +84,32 @@ function friendsPanel() {
 
 export function renderMessagesPage(data, ui) {
   const messages = data.messages || { unread: 0, threads: [] };
+  const view = ui.messageView;
   const threads = Array.isArray(messages.threads) ? messages.threads : [];
   const thread = threads.find((item) => item.id === ui.messageThreadId) || threads[0];
-  const heading = `<div class="player-terminal-page-heading"><div><small>PLAYER COMMUNICATIONS</small><h2>Messages</h2><p>Auditable Player, Contract, system, and administrator communication.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${Number(messages.unread || 0)} UNREAD`, messages.unread ? "amber" : "green")}</div></div>`;
+  const heading = `<div class="player-terminal-page-heading"><div><h2>Messages</h2><p>Read conversations and class updates.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${Number(messages.unread || 0)} UNREAD`, messages.unread ? "amber" : "green")}</div></div>`;
   if (!thread) {
     return `<section class="player-terminal-page player-terminal-messages-page">
       ${heading}
       ${friendsPanel()}
-      ${createThreadPanel()}
-      <section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Start a same-game Player thread or wait for a Contract, system, or administrator message.", iconName: "messages" })}</section>
+      ${createThreadPanel(view)}
+      <section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Your conversations and class updates will appear here.", iconName: "messages" })}</section>
     </section>`;
   }
+  const canReply = isWritableThread(thread) && !view?.deniedReplies?.has(thread.id);
   return `<section class="player-terminal-page player-terminal-messages-page">
     ${heading}
     ${friendsPanel()}
-    ${createThreadPanel()}
+    ${createThreadPanel(view)}
     <div class="player-terminal-messages-layout">
       <section class="player-terminal-panel player-terminal-thread-list">
         <header class="player-terminal-panel-header"><div><span>CONVERSATIONS</span><strong>${escapeHtml(threads.length)} threads</strong></div></header>
         <div>${threads.map((item) => conversationRow(item, item.id === thread.id)).join("")}</div>
       </section>
       <section class="player-terminal-panel player-terminal-message-thread" data-player-message-conversation="${escapeHtml(thread.id)}">
-        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="player-message-conversation-title" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)} · ${escapeHtml(thread.status)}</span></div></div>${renderStatusPill(thread.status, thread.status === "Online" ? "green" : "cyan")}</header>
-        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p></div></article>`).join("")}</div>
-        ${composer(thread)}
+        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="player-message-conversation-title" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div></div>${renderStatusPill(canReply ? "Open" : "Read-only", canReply ? "green" : "cyan")}</header>
+        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`).join("")}</div>
+        ${composer(thread, view)}
       </section>
     </div>
   </section>`;

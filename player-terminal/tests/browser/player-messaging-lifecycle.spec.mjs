@@ -49,7 +49,7 @@ async function mountMessagingFixture(page) {
 test("Messages page selects accepted friends without exposing attachments", async ({ page }) => {
   const fixture = await mountMessagingFixture(page);
   await expect(fixture.getByRole("heading", { name: "Messages" })).toBeVisible();
-  const disclosure = fixture.locator("details").filter({ hasText: "Start a Player thread" });
+  const disclosure = fixture.locator("details").filter({ hasText: "Message a friend" });
   await expect(disclosure).not.toHaveAttribute("open", "");
   await disclosure.locator("summary").click();
   await expect(disclosure).toHaveAttribute("open", "");

@@ -254,7 +254,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     return result;
   }
 
-  async function executeEndpoint(endpointKey, payload = {}, params = {}, button = null) {
+  async function executeEndpoint(endpointKey, payload = {}, params = {}, button = null, { onRejected } = {}) {
     if (freshness && destroyed) return null;
     const endpoint = PLAYER_ENDPOINTS[endpointKey];
     if (!endpoint) throw new Error(`Unknown endpoint ${endpointKey}`);
@@ -352,6 +352,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
         return null;
       }
       restoreButton();
+      if (onRejected?.(error) === true) return null;
       const retryDetail = Number(error?.status) === 429 && Number(error?.retryAfterMs) > 0
         ? ` Try again in ${Math.max(1, Math.ceil(error.retryAfterMs / 1000))} seconds.`
         : "";

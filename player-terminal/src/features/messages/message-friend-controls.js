@@ -1,11 +1,12 @@
 // Keep the lookup and its response local to the Messages panel. Nothing is
 // persisted in browser storage or broadcast through generic action events.
-export function createMessageFriendControls({ mount, api, capture = () => null, current = () => true }) {
+export function createMessageFriendControls({ mount, api, capture = () => null, current = () => true, onRelationshipChanged = () => {} }) {
   let controller = null;
   let retained = null;
   let recipients = null;
   let composeOpen = false;
   let canCompose = true;
+  let canRequest = true;
 
   function reset() {
     controller?.abort();
@@ -16,8 +17,9 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
 
   // Keep only Messages-owned local presentation through the shell's rerenders.
   // Leaving the route, disabling it, or rotating the session discards it.
-  function beforeRender(allowed, composerAllowed = true) {
+  function beforeRender(allowed, composerAllowed = true, friendshipAllowed = true) {
     canCompose = composerAllowed;
+    canRequest = friendshipAllowed;
     if (!allowed || (retained && !current(retained.ticket))) {
       reset();
       return;
@@ -36,8 +38,13 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
     const panel = retained?.scope.closest("details");
     if (replacement && panel && current(retained.ticket)) replacement.replaceWith(panel);
     const compose = mount.querySelector("[data-player-friend-recipient]")?.closest("details");
-    if (compose && canCompose) compose.open = composeOpen;
+    if (compose) compose.open = composeOpen;
     updateRecipients();
+    updateRequests();
+  }
+
+  function updateRequests() {
+    mount.querySelectorAll("[data-player-friend-request]").forEach((button) => { button.disabled = !canRequest; });
   }
 
   function updateRecipients() {
@@ -77,12 +84,14 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
         button.type = "button";
         button.className = "player-terminal-secondary-button";
         button.textContent = label;
-        button.addEventListener("click", () => void load({ operation, recipientPlayerId: person.playerId, revision: person.revision }, scope));
+        if (operation === "request" || operation === "accept") button.dataset.playerFriendRequest = "";
+        button.addEventListener("click", () => { if (!button.disabled) void load({ operation, recipientPlayerId: person.playerId, revision: person.revision }, scope); });
         li.append(button);
       }
       return li;
     });
     list.replaceChildren(...rows);
+    updateRequests();
     status.textContent = people.length ? (search ? "Matching classmates." : "Friends and pending requests.")
       : (search ? "No matching classmates are available." : "No friends or pending requests.");
     if (!search) {
@@ -106,6 +115,7 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
     try {
       const response = await api.execute("messageFriends", payload, {}, { signal: attempt.signal });
       if (!active()) return;
+      if (response.result?.updated === true && ["accept", "remove"].includes(payload.operation)) onRelationshipChanged();
       if (payload.operation === "search" || payload.operation === "list") render(scope, response.result, payload.operation === "search");
       else if (Array.isArray(response.result?.people)) render(scope, response.result, false);
       else if (response.result?.updated) {
@@ -142,7 +152,12 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
   }
   mount.addEventListener("submit", handleSubmit);
   mount.addEventListener("click", handleClick);
-  return { beforeRender, afterRender, destroy() {
+  return { beforeRender, afterRender, retireRecipient(playerId) {
+    if (!recipients) return;
+    recipients.friends = recipients.friends.filter((person) => person.playerId !== playerId);
+    if (recipients.selected === playerId) recipients.selected = "";
+    updateRecipients();
+  }, destroy() {
     reset();
     mount.removeEventListener("submit", handleSubmit);
     mount.removeEventListener("click", handleClick);

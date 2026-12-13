@@ -16,10 +16,18 @@ const INBOX = "/players/me/messages";
 const READ = `${INBOX}/threads/${ACTIVE}/read`;
 const READ_BLOCKED = `${INBOX}/threads/${BLOCKED}/read`;
 const SEND = `${INBOX}/threads/${ACTIVE}/messages`;
+const CREATE = `${INBOX}/threads`;
+const POLICY = `${INBOX}/policy`;
+const FRIENDS = `${INBOX}/friends`;
+const FRIEND_ID = "PLAYER-FRIEND";
 
-async function installMessages(page, baseURL) {
+async function installMessages(page, baseURL, { create = false } = {}) {
   const writes = [];
   let reads = 0;
+  let policyReads = 0;
+  let policyEnabled = true;
+  let policyUnavailable = false;
+  let holdInbox = null;
   let unread = 1;
   let blockedUnread = 1;
   let allowReply = true;
@@ -60,34 +68,60 @@ async function installMessages(page, baseURL) {
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "compact-messages-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, messages: true }, actions: { messageSend: true } },
+      capabilities: { routes: { dashboard: true, messages: true }, actions: {
+        messageSend: true, ...(create ? { messageThreadCreate: true, messageFriends: true } : {}) } },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
         { key: "messages", operations: [{ method: "GET", pathTemplate: INBOX }] },
         { key: "messageSend", operations: [{ method: "POST", pathTemplate: `${INBOX}/threads/:threadId/messages` }] },
         { key: "messageRead", operations: [{ method: "POST", pathTemplate: `${INBOX}/threads/:threadId/read` }] },
+        ...(create ? [
+          { key: "messagePolicy", operations: [{ method: "GET", pathTemplate: POLICY }] },
+          { key: "messageFriends", operations: [{ method: "POST", pathTemplate: FRIENDS }] },
+          { key: "messageThreadCreate", operations: [{ method: "POST", pathTemplate: CREATE }] },
+        ] : []),
       ],
     } });
     if (path === "/players/me/game/dashboard") return route.fulfill({ json: { gameSession: GAME, me: PLAYER, public: {} } });
     if (path === INBOX && request.method() === "GET") {
       reads++;
+      if (holdInbox) await holdInbox.promise;
       return route.fulfill({ json: { ok: true, data: { unread: unread + blockedUnread, threads: [
         buildThread(BLOCKED, "Historical thread · 이전 대화", false, [{ ...history[0], body: HISTORY }], blockedUnread),
         buildThread(ACTIVE, TITLE, allowReply, [...history, ...replies], unread),
       ] } } });
     }
+    if (path === POLICY && request.method() === "GET") {
+      policyReads++;
+      if (policyUnavailable) return route.fulfill({ status: 503, json: { error: { code: "player_messaging_failed" } } });
+      return route.fulfill({ json: { ok: true, data: { policy: {
+        playerThreadsEnabled: policyEnabled, maxParticipants: 4, defaultRetentionDays: 180, attachmentsEnabled: false,
+      } } } });
+    }
     if (request.method() === "POST") {
       const headers = await request.allHeaders();
       const payload = request.postDataJSON();
       writes.push({ path, payload, headers });
+      if (path === FRIENDS) return route.fulfill({ json: { ok: true, data: {
+        canRequest: policyEnabled,
+        people: [{ name: "Classroom friend", playerId: FRIEND_ID, relationship: "friend", revision: 2 }],
+      } } });
+      if (path === CREATE) {
+        if (!policyEnabled) return route.fulfill({ status: 423, json: { error: { code: "player_message_threads_disabled" } } });
+        return route.fulfill({ status: 201, json: {
+          ok: true, data: { outcome: "applied", threadId: ACTIVE, messageId: `msg_${"f".repeat(32)}`,
+            title: payload.title, recipientPlayerId: payload.recipientPlayerId, createdAt: TIME,
+          },
+        } });
+      }
       if (path === READ || path === READ_BLOCKED) {
         if (path === READ) unread = 0;
         else blockedUnread = 0;
         return route.fulfill({ json: { ok: true, data: { threadId: path === READ ? ACTIVE : BLOCKED, unread: 0 } } });
       }
       if (path === SEND) {
-        if (!allowReply) return route.fulfill({ status: 403, json: { error: { code: "FORBIDDEN", message: "This thread no longer accepts replies." } } });
+        if (!allowReply) return route.fulfill({ status: 403, json: { error: { code: "player_message_friendship_required" } } });
         const message = { id: `msg_${"e".repeat(32)}`, sender: PLAYER.displayName, self: true, initials: "FS", body: payload.body, time: TIME };
         replies = [...replies, message];
         return route.fulfill({ status: 201, json: { ok: true, data: { threadId: ACTIVE, message } } });
@@ -96,7 +130,16 @@ async function installMessages(page, baseURL) {
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto("/?api=1#messages");
-  return { writes, reads: () => reads, blockReply: () => { allowReply = false; } };
+  return {
+    writes, reads: () => reads, policyReads: () => policyReads, blockReply: () => { allowReply = false; },
+    policy: (enabled, unavailable = false) => { policyEnabled = enabled; policyUnavailable = unavailable; },
+    holdInbox: () => {
+      const deferred = {};
+      deferred.promise = new Promise((resolve) => { deferred.resolve = resolve; });
+      holdInbox = deferred;
+      return () => { holdInbox = null; deferred.resolve(); };
+    },
+  };
 }
 
 test("installed compact Messages keeps history and one scoped reply", async ({ page, baseURL }, testInfo) => {
@@ -124,7 +167,7 @@ test("installed compact Messages keeps history and one scoped reply", async ({ p
   await expect.poll(() => history.evaluate((element) =>
     element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
   const input = composer.getByRole("textbox", { name: "Message", exact: true });
-  const submit = composer.getByRole("button", { name: "Send", exact: true });
+  const submit = composer.getByRole("button", { name: "Send message", exact: true });
   await input.fill(REPLY);
   await input.evaluate((element) => element.setSelectionRange(2, 8));
   const scrollTop = await history.evaluate((element) => {
@@ -177,7 +220,7 @@ test("installed compact Messages keeps history and one scoped reply", async ({ p
   await expect(readOnly).toHaveAttribute("aria-current", "true");
   await expect(readOnly).not.toHaveAttribute("data-player-message-unread", "true");
   await expect(history.getByText(HISTORY)).toBeVisible();
-  const readOnlyNote = page.getByRole("status").filter({ hasText: "This thread is read-only" });
+  const readOnlyNote = page.getByRole("status").filter({ hasText: "You can read this conversation, but you can’t reply." });
   await expect(readOnlyNote).toBeVisible();
   await expect(composer).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Historical thread · 이전 대화" })).toBeFocused();
@@ -197,7 +240,7 @@ test("installed compact Messages keeps history and one scoped reply", async ({ p
   expect(headers["x-player-session-token"]).toBeUndefined();
 });
 
-test("installed Messages keeps a rejected reply draft until current policy makes the thread read-only", async ({ page, baseURL }, testInfo) => {
+test("installed Messages fences a rejected reply while preserving its draft and history", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
   await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   const messages = await installMessages(page, baseURL);
@@ -208,13 +251,88 @@ test("installed Messages keeps a rejected reply draft until current policy makes
   const input = composer.getByRole("textbox", { name: "Message", exact: true });
   await input.fill(REPLY);
   messages.blockReply();
-  await composer.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.locator(".player-terminal-toast")).toBeVisible();
-  await expect(input).toHaveValue(REPLY);
+  const release = messages.holdInbox();
+  try {
+    await composer.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Check conversation", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Unsent draft", exact: true })).toHaveValue(REPLY);
+    await expect(composer).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "You can only reply to accepted friends." })).toBeVisible();
+  } finally {
+    release();
+  }
   await expect(history.getByText(REPLY, { exact: true })).toHaveCount(0);
-  await page.evaluate(() => globalThis.Econovaria.playerTerminal.refreshResources(["messages"]));
+  await expect(page.getByRole("button", { name: "Check conversation", exact: true })).toHaveCount(0);
   await expect(composer).toHaveCount(0);
   await expect(history.getByText(new RegExp(HISTORY))).toHaveCount(8);
-  await expect(page.getByRole("status").filter({ hasText: "This thread is read-only" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "You can read this conversation, but you can’t reply." })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Unsent draft", exact: true })).toHaveValue(REPLY);
+  await expect(page.locator(".player-terminal-toast")).toHaveCount(0);
   expect(messages.writes.map(({ path }) => path)).toEqual([READ, SEND]);
+});
+
+test("installed class policy disables new conversations without closing existing replies", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const messages = await installMessages(page, baseURL, { create: true });
+  const create = page.locator('[data-endpoint="messageThreadCreate"]');
+  await page.getByText("Message a friend", { exact: true }).click();
+  const title = create.locator('[name="title"]');
+  const body = create.locator('[name="body"]');
+  const send = create.getByRole("button", { name: "Send message", exact: true });
+  const check = create.getByRole("button", { name: "Check messaging settings", exact: true });
+  await expect(title).toBeEditable();
+  expect(messages.policyReads()).toBe(1);
+  await create.getByRole("button", { name: "Load friends", exact: true }).click();
+  await create.locator("select").selectOption(FRIEND_ID);
+  await title.fill("Supply order for Friday");
+  await body.fill("Please hold the first order draft.");
+  await expect(send).toBeEnabled();
+  messages.policy(false);
+  await send.focus();
+  await send.press("Enter");
+  const denial = create.getByRole("status");
+  await expect(denial).toContainText("New conversations are turned off for this class. Your draft was not sent.");
+  await expect(send).toBeDisabled();
+  await expect(title).toHaveValue("Supply order for Friday");
+  await expect(body).toHaveValue("Please hold the first order draft.");
+  await expect(denial).toBeFocused();
+  await expect(denial).toBeInViewport();
+  await expect.poll(() => denial.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("messages-class-policy-disabled.png"), animations: "disabled", scale: "css" });
+
+  const current = page.locator(`[data-player-message-thread="${ACTIVE}"]`);
+  if (mobile) await current.tap();
+  else await current.press("Enter");
+  await expect(current).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => messages.writes.filter(({ path }) => path === READ).length).toBe(1);
+  const reply = page.locator('[data-endpoint="messageSend"]');
+  await reply.locator("textarea").fill(REPLY);
+  await reply.getByRole("button", { name: "Send message", exact: true }).click();
+  const history = page.getByRole("region", { name: "Conversation history" });
+  await expect(history.getByText(REPLY, { exact: true })).toHaveCount(1);
+  await expect(send).toBeDisabled();
+  await expect(body).toHaveValue("Please hold the first order draft.");
+
+  messages.policy(false, true);
+  const readsBeforeFailure = messages.policyReads();
+  await check.focus();
+  await check.press("Enter");
+  await expect(create.getByRole("status")).toContainText("Class messaging settings couldn’t be checked.");
+  await expect(check).toBeFocused();
+  await expect(send).toBeDisabled();
+  const readsAfterFailure = messages.policyReads();
+  expect(readsAfterFailure).toBeGreaterThan(readsBeforeFailure);
+  messages.policy(true);
+  await check.press("Enter");
+  await expect(send).toBeEnabled();
+  await expect(check).toBeFocused();
+  await expect(title).toHaveValue("Supply order for Friday");
+  await expect(body).toHaveValue("Please hold the first order draft.");
+  await expect(history.getByText(REPLY, { exact: true })).toHaveCount(1);
+  expect(messages.policyReads()).toBe(readsAfterFailure + 1);
+  expect(messages.writes.map(({ path }) => path)).toEqual([FRIENDS, CREATE, READ, SEND]);
 });

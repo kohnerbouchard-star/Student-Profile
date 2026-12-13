@@ -32,7 +32,7 @@ test("Messages preserves its sole public route export", async () => {
 
 test("Messages read-panel functions retain their reviewed source bindings", () => {
   // Read functions retain the b77c9610 extraction baseline. MessagesRoute is
-  // updated only for the reviewed native policy-panel mount.
+  // updated for the reviewed policy mount and thread reply status.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-messages-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/messages", actual = {};
   for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels)\.js$/.test(name))) {
@@ -96,6 +96,27 @@ test("Messages read presentation preserves summary, status, time and Unicode", (
   assert.equal(text(nodesWith(h, "contract")[0]), "Contract contextPUBLIC-CONTRACT");
   assert.equal(nodesWith(h, "thread-list")[0].attrs["aria-label"], "Message conversations");
   assert.equal(nodesWith(h, "pagination")[0].attrs["aria-label"], "Messages pages");
+});
+
+test("Messages derives the conversation reply status from lifecycle, expiry, and the stored setting", () => {
+  const openActions = ["Disable conversation", "Close conversation"];
+  for (const [status, expired, allowPlayerReplies, replies, actions] of [
+    ["active", false, true, "Allowed by this conversation", openActions],
+    ["active", false, false, "Read-only for players", openActions],
+    ["disabled", false, true, "Unavailable while this conversation is disabled", ["Enable conversation", "Close conversation"]],
+    ["closed", false, true, "Unavailable in a closed conversation", []],
+    ["active", true, true, "Unavailable after expiry", [...openActions, "Delete expired content"]],
+    ["closed", true, true, "Unavailable after expiry", ["Delete expired content"]],
+  ]) {
+    const data = model();
+    Object.assign(data.threads[0], { status, expired, allowPlayerReplies });
+    const h = ready({ data });
+    const metadata = nodesWith(h, "metadata")[0];
+    assert.equal(metadata.children[3].children[1].textContent, replies);
+    assert.deepEqual(nodesWith(h, "thread-actions")[0].children.map(text), actions);
+    assert.match(text(nodesWith(h, "messages")[0]), /Review conversation/);
+    h.route.destroy();
+  }
 });
 
 test("Messages participant labels retain six-label limit, reference fallback and duplicates", () => {

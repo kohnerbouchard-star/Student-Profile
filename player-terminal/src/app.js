@@ -3,12 +3,12 @@ import { createInventoryInspectionView } from "./features/inventory/inventory-in
 import { createInventoryRelationships } from "./features/inventory/inventory-relationships.js";
 import { createNewsWorkspace } from "./features/news/news-workspace.js";
 import { createWorldCountryInspection } from "./features/world/world-country-inspection.js";
-import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
+import { createMessageControls } from "./features/messages/message-composer-flow.js";
 import { captureMessageView } from "./features/messages/message-view-state.js";
 import { PlayerApi } from "./api/player-api.js";
 import { createResourceFreshnessCoordinator } from "./api/resource-freshness-coordinator.js";
 import { normalizeApiError } from "./api/errors.js";
-import { isEndpointEnabled, isRouteEnabled } from "./api/capabilities.js";
+import { isRouteEnabled } from "./api/capabilities.js";
 import { renderShell } from "./components/layout.js";
 import { renderModal } from "./components/modal.js";
 import { renderConnectionError, renderSkeletonPage } from "./components/ui.js";
@@ -84,7 +84,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   let pendingStoryContract = null;
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
-    loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
+    loadData, loadRouteData, connectSession, refreshResources } = lifecycle;
   const manualSubmission = createManualContractSubmission({ mount, store, api, lifecycle, render: () => render(), updateUi, preview: config.usePreviewData });
   const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame, selectorForElement });
   const inventoryRelated = createInventoryRelationships({ mount, store, api, lifecycle, inventoryInspection, render: () => render() });
@@ -94,8 +94,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus, openPendingStoryContract, openModal, news, inventoryRelated, worldCountryInspection
   });
-  const friendControls = createMessageFriendControls({ mount, api, capture, current });
-  const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
+  const messages = createMessageControls({ mount, api, store, lifecycle, render: () => render(), preview: config.usePreviewData });
+  const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint: messages.executeEndpoint });
 
   function focusElement(element) {
     pendingFocusSelector = selectorForElement(element);
@@ -181,9 +181,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const inventoryRoute = inventoryRelated.routeContext(state);
     const restoreInventoryView = inventoryInspection.beforeRender(state);
     news.beforeRender(state);
-    friendControls.beforeRender(state.status === "ready" && state.route === "messages"
-      && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
-    isEndpointEnabled(capabilities, "messageThreadCreate"));
+    const messageView = messages.beforeRender(state);
     if (state.status === "loading" || state.status === "waiting") {
       mount.innerHTML = initialMarkup(state.status === "waiting" ? "AWAITING EXISTING PLAYER SESSION" : "INITIALIZING PLAYER TERMINAL");
       mount.setAttribute("aria-busy", "true");
@@ -211,7 +209,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         const target = state.ui.storyChoiceTarget;
         const routeUi = target && !current(target.ticket)
           ? { ...state.ui, storyChoiceTarget: null, contractTab: "", contractId: "" } : state.ui;
-        const ui = { ...routeUi, ...inventoryRoute?.ui, manualContractView };
+        const ui = { ...routeUi, ...inventoryRoute?.ui, manualContractView, messageView };
         const data = newsView ? { ...state.data, news: newsView } :
           inventoryRoute?.retry ? { ...state.data, [state.route]: null } : state.data;
         pageHtml = renderPlayerRoute({ route: state.route, data, ui, config });
@@ -238,7 +236,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       }
     }
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
-    friendControls.afterRender();
+    messages.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
     const appRoot = mount.querySelector(".player-terminal-app-root");
     const shell = mount.querySelector(".player-terminal-shell");
@@ -469,7 +467,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return true;
     },
     destroy() {
-      friendControls.destroy();
+      messages.destroy();
       news.destroy();
       worldCountryInspection.destroy();
       inventoryRelated.destroy();

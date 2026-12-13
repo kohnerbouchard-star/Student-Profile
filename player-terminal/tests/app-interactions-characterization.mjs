@@ -238,10 +238,10 @@ for (const [endpoint, values, data, params, expected] of [
   ["craftItem", { quantity: "1" }, { recipeId: "recipe" }, { recipeId: "recipe" }, { quantity: 1 }],
   ["loanApply", { repaymentSource: " employment " }, { offerId: "offer" }, { offerId: "offer" }, { repaymentSource: "employment" }],
   ["loanRepay", { amount: "1" }, { loanId: "loan" }, { loanId: "loan" }, { amount: 1 }],
-  ["messageSend", { body: " hello " }, { threadId: "thread" }, { threadId: "thread" }, { body: "hello" }],
+  ["messageSend", { body: " hello " }, { threadId: `thr_${"a".repeat(32)}` }, { threadId: `thr_${"a".repeat(32)}` }, { body: "hello" }],
   ["bankTransfer", { amount: "2", gameSessionId: "untrusted-game" }, { employeeId: " employee " }, {}, { amount: 2, employeeKey: "employee" }],
 ]) test(`form ${endpoint} preserves dataset/payload parameter resolution ${JSON.stringify(params)}`, async (t) => {
-  const f = await fixture(t); const form = formFor(endpoint, values, data); form.classes.add("has-validation-error"); form.elements[0]?.setCustomValidity("stale validity");
+  const f = await fixture(t, endpoint === "messageSend" ? { route: "messages" } : {}); const form = formFor(endpoint, values, data); form.classes.add("has-validation-error"); form.elements[0]?.setCustomValidity("stale validity");
   await f.submit(form); assert.equal(f.requests.length, 1, f.toast()); const request = f.requests[0]; assert.equal(request.endpointKey, endpoint); assert.deepEqual(request.params, params);
   assert.deepEqual(request.payload, ["contractSubmit", "messageSend"].includes(endpoint) ? expected : { ...expected, gameSessionId: previewData.session.gameSessionId }); assert.equal(form.classes.has("has-validation-error"), false);
 });

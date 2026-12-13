@@ -2,6 +2,7 @@ const CONVERSATION = "[data-player-message-conversation]";
 const HISTORY = ".player-terminal-message-log";
 const FOCUSABLE = [
   "#player-message-conversation-title", HISTORY, "#player-message-reply", "[data-player-message-send]",
+  "[data-player-message-reply-refresh]",
 ];
 
 export function captureMessageView(mount) {
@@ -22,7 +23,8 @@ export function captureMessageView(mount) {
     next.querySelector(HISTORY).scrollTop = scrollTop;
     if (!focusSelector || !preserveFocus || ownerDocument.activeElement !== ownerDocument.body) return;
 
-    const target = next.querySelector(focusSelector);
+    const target = next.querySelector(focusSelector) ||
+      next.querySelector("#player-message-reply") || next.querySelector("#player-message-conversation-title");
     target?.focus({ preventScroll: true });
     if (selection && target instanceof HTMLTextAreaElement) {
       // The form draft observer restores the text before we restore its selection.

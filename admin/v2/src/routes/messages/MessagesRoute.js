@@ -11,7 +11,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MessagesSkeleton } from "./MessagesSkeleton.js";
-import { displayTime, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
+import { displayTime, replyStatus, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
 
 function button({ label, icon, quiet = false, tone = null, disabled = false, onClick }) {
   const element = createElement("button", {
@@ -208,7 +208,7 @@ function threadCard({ thread, onRequestAction, review }) {
           createElement("div", { children: [createElement("dt", { text: "Created" }), createElement("dd", { text: displayTime(thread.createdAt) })] }),
           createElement("div", { children: [createElement("dt", { text: "Updated" }), createElement("dd", { text: displayTime(thread.updatedAt) })] }),
           createElement("div", { children: [createElement("dt", { text: "Retention" }), createElement("dd", { text: `${displayTime(thread.retentionUntil)}${thread.expired ? " · expired" : ""}` })] }),
-          createElement("div", { children: [createElement("dt", { text: "Replies" }), createElement("dd", { text: thread.allowPlayerReplies ? "Player replies allowed" : "Read-only for players" })] }),
+          createElement("div", { children: [createElement("dt", { text: "Replies" }), createElement("dd", { text: replyStatus(thread) })] }),
         ],
       }),
       thread.contractKey ? createElement("p", {

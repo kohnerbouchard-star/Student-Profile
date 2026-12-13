@@ -47,3 +47,12 @@ export function statusBadge(status) {
     text: titleCase(status),
   });
 }
+
+export function replyStatus(thread) {
+  if (thread.expired) return "Unavailable after expiry";
+  if (thread.status === "disabled") return "Unavailable while this conversation is disabled";
+  if (thread.status === "closed") return "Unavailable in a closed conversation";
+  return thread.status === "active" && thread.allowPlayerReplies
+    ? "Allowed by this conversation"
+    : "Read-only for players";
+}

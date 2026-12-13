@@ -290,7 +290,7 @@ async function verifyState(browser, server, scenario, expectedText) {
   await context.close();
 }
 
-async function verifyMountedModeration(browser, fixture, viewport) {
+async function verifyMountedModeration(browser, fixture, viewport, { checkReplies = false } = {}) {
   const gameId = ADMIN_V2_FIXTURE_GAME_ID;
   const prefix = `/functions/v1/web-session-api/proxy/games/${gameId}/messages`;
   const title = `국제 경제 수업 대화 ${"InternationalMarketDiscussion".repeat(4)}`;
@@ -298,6 +298,13 @@ async function verifyMountedModeration(browser, fixture, viewport) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   const reads = [], writes = [], pageErrors = [];
   let hidden = false;
+  const examples = [
+    { title: "열린 수업 대화 · Active conversation", status: "active", expected: "Allowed by this conversation" },
+    { title: "읽기 전용 수업 안내 · Read-only conversation", status: "active", allowPlayerReplies: false, expected: "Read-only for players" },
+    { title: "일시 중지된 수업 대화 · Disabled conversation", status: "disabled", expected: "Unavailable while this conversation is disabled" },
+    { title: "닫힌 수업 대화 · Closed conversation", status: "closed", expected: "Unavailable in a closed conversation" },
+    { title: "보존 기한이 지난 수업 대화 · Expired conversation", status: "active", expired: true, expected: "Unavailable after expiry" },
+  ];
   try {
     await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
     await context.addInitScript((session) => {
@@ -312,12 +319,19 @@ async function verifyMountedModeration(browser, fixture, viewport) {
       assert.equal(request.headers().authorization, undefined);
       if (url.pathname === prefix && request.method() === "GET") {
         reads.push(url.search);
-        return route.fulfill({ json: { data: { threads: [{
+        const threads = checkReplies ? examples.map(({ title, status, expired = false, allowPlayerReplies = true }, index) => ({
+          id: `thr_${String(index + 1).padStart(32, "e")}`, type: "player", title, status, expired, allowPlayerReplies,
+          retentionUntil: expired ? "2026-08-01T00:00:00Z" : "2027-08-01T00:00:00Z",
+          participants: [{ displayName: "김하늘 International economics participant", reference: "STUDENT-PUBLIC-01" }],
+          messages: [{ id: `msg_${String(index + 1).padStart(32, "e")}`, senderType: "player", senderName: "김하늘",
+            body: "기록된 수업 대화 · Retained classroom message." }],
+        })) : [{
           id: PUBLIC_THREAD_ID, type: "player", title, status: "active", allowPlayerReplies: true,
           participants: [{ displayName: "김하늘 International economics participant", reference: "STUDENT-PUBLIC-01" }],
           messages: [{ id: PUBLIC_MESSAGE_ID, senderType: "player", senderName: "김하늘",
             body: "시장 토론 · " + "InternationalClassroomMarket ".repeat(12), hidden, hiddenReason: hidden ? reason : "" }],
-        }], pagination: { returned: 1, limit: 25, offset: 0 } } } });
+        }];
+        return route.fulfill({ json: { data: { threads, pagination: { returned: threads.length, limit: 25, offset: 0 } } } });
       }
       assert.equal(request.method(), "POST");
       assert.equal(url.pathname, `${prefix}/threads/${PUBLIC_THREAD_ID}/messages/${PUBLIC_MESSAGE_ID}/hide`);
@@ -335,6 +349,27 @@ async function verifyMountedModeration(browser, fixture, viewport) {
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(`${fixture.origin}/admin/v2.html?game=${gameId}#messages`, { waitUntil: "domcontentloaded" });
     await page.locator('.admin-messages-route[data-admin-v2-state="ready"]').waitFor();
+    if (checkReplies) {
+      const conversation = (title) => page.locator(".admin-messages-route__thread").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+      for (const { title, expected } of examples) await conversation(title).getByText(expected, { exact: true }).waitFor();
+      const disabled = conversation(examples[2].title);
+      const expired = conversation(examples[4].title);
+      await disabled.getByRole("button", { name: "Enable conversation", exact: true }).waitFor();
+      await expired.getByRole("button", { name: "Delete expired content", exact: true }).waitFor();
+      await disabled.locator(".admin-messages-route__messages summary").press("Enter");
+      await disabled.getByText(/Retained classroom message/).waitFor();
+      await assertNoHorizontalOverflow(page, `installed reply states ${viewport.width}px`);
+      await disabled.evaluate((card) => card.scrollIntoView({ block: "center" }));
+      const capture = `messages-replies-disabled-${viewport.width}x${viewport.height}.png`;
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, capture), animations: "disabled" });
+      await expired.evaluate((card) => card.scrollIntoView({ block: "center" }));
+      const expiredCapture = `messages-replies-expired-${viewport.width}x${viewport.height}.png`;
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, expiredCapture), animations: "disabled" });
+      assert.deepEqual(reads, ["?status=all&limit=25&offset=0"]);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(pageErrors, []);
+      return { viewport, labels: examples.map(({ expected }) => expected), reads: reads.length, writes: writes.length, captures: [capture, expiredCapture] };
+    }
     const closeConversation = page.getByRole("button", { name: "Close conversation", exact: true });
     await closeConversation.focus();
     await page.keyboard.press("Enter");
@@ -560,6 +595,7 @@ const server = await startServer();
 const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 const policyRecovery = [];
+const replyAvailability = [];
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
@@ -572,7 +608,11 @@ try {
     policyRecovery.push(await verifyMountedPolicyRecovery(browser, installedFixture, viewport));
   }
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-policy-recovery.json"), `${JSON.stringify(policyRecovery, null, 2)}\n`);
-  console.log("Admin UI V2 Messages browser smoke passed, including installed moderation and policy recovery at two compact sizes.");
+  for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }, { width: 1440, height: 900 }]) {
+    replyAvailability.push(await verifyMountedModeration(browser, installedFixture, viewport, { checkReplies: true }));
+  }
+  writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-reply-availability.json"), `${JSON.stringify(replyAvailability, null, 2)}\n`);
+  console.log("Admin UI V2 Messages browser smoke passed, including installed moderation, policy recovery and reply states.");
 } finally {
   await browser.close();
   await installedFixture.close();
