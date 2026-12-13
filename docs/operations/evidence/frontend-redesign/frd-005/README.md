@@ -38,3 +38,7 @@ Codex inspected the source screenshots for both tracks. These findings describe 
 - **Player Market.** The desktop chart shows the seeded discontinuity as a gap. At 1440×900 the first asset directory row wraps its name one character at a time and the label runs below its card. On mobile, the full row of summary cards becomes a column and the chart falls below the initial viewport. [Player Market task](../../../../roadmaps/econovaria-frontend-redesign-master-v1.md#frd-104)
 
 The tested fixture environment and screenshot comparison are available for FRD-003 to use. Release, 200% native zoom, fully connected cross-role journeys and physical-device validation retain their own evidence requirements.
+
+## Classroom device scope
+
+On 13 December 2026 the owner confirmed that laptops, tablets and phones are required. The confirmed form factors guide the responsive checks. Browser names and minimum versions, operating-system and managed update policy, required assistive combinations and the physical Attendance reader remain open. The original fixture support and later mounted proofs are exact local samples. Qualification still needs the representative approved browser and device configurations.

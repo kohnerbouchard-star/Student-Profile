@@ -1,0 +1,17 @@
+# FRD-020, FRD-104 and FRD-303 connected Market trade
+
+The installed Player Market at `b15bec9b0c668c5c56d982a742dd3b06a9f40cbc`, tree `b411e75dce3b44760ff7329cfb9fd27617134a5d`, ran against a disposable local native stack with the exact 510-file migration tree `0fa8ac6b5feb9afef49107ccaf896c5e326c4b1c`. The ordinary scoped APIs, market order owner and recorded settlement used that database. Browser session admission used the local role fixture.
+
+Both Chromium 147 at 320 × 568 and WebKit 26.4 at 1024 × 540 kept the same open review, shown ELD 16.25 terms and keyboard focus while the selected chart advanced from tick 42 to 43. No order was submitted during the refresh. Explicitly confirming the old price returned the expected stale-price decline with no funds or shares moved. A fresh quote showed ELD 16.50 and required a separate confirmation. The recorded purchase added two ARC shares to Portfolio and changed the bound ELD Checking account from 1,000.00 to 983.50.
+
+The separate 22-call native check returned the original receipt on same-key replay. A different Player in the same class and a Player in another class could neither settle nor read the receipt. Independent SQL in all three runs confirmed one order, one fill, one holding and one balanced payment with the exact Checking debit. The quote and settlement rules ran unchanged. A process-only clock on the disposable database provided the synthetic exchange session and verified the weekend closed boundary. The fixture wrote the next dated observation to storage. The evidence does not qualify the production scheduler, private delivery or protected staging.
+
+| Exact local receipt | SHA-256 |
+| --- | --- |
+| Evidence manifest | `6abf80d928315a76e09236361dbbd2089fd436716948597a7feee5ea6ce6b004` |
+| Native HTTP | `b0781f45be49436ced760adfd6cbbc738ed02fbb09a0b29ac820f1163c05133d` |
+| Independent stored settlement | `3b08882577e4403464fa7adc3b6c0eeab58b52358fd3f188ecc6b1baf5f385e2` |
+| Mounted Chromium | `652d545f4d60a9ac64e98c03eae88c4298426b012e4b36fb4390bf9e69ae1c27` |
+| Mounted WebKit | `704fa344decbd372c792b8ec377464ed3030bd31b6cf6b9c5f1ccbd64fa8aff8` |
+
+At 320 × 568 the stale-price explanation starts below the review panel’s visible area. Moving that outcome into view and preserving in-dialog focus during a held confirmation are the next copy and keyboard checks. Ordinary protected access and laptop, tablet and phone qualification on the declared browser policy remain open.

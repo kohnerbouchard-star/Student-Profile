@@ -19,3 +19,9 @@ Real installed Chromium at 320 × 568 and WebKit at 1024 × 540 focused the exac
 | Ordered migration manifest | `3c2e6d2a39ce0a9ccd3c2589e42f08e7023b51f1caf23599fd2f841f4aa12010` |
 
 Protected classroom and standard Docker verification remain open. [Paired moderation and older history](../frd-307/paired-older-history.md) records the shared Staff and Player authority.
+
+## Unavailable match recovery
+
+The installed baseline allowed keyboard activation of the same older match after a same-class history 404. Detached child `0ae94638bc4af660e9c1c2a13942ed74423b281f`, tree `d6b2f2c1a65f489bbf3cf3120829df9949962ca4`, was integrated as `8c30717510825ef78ab19df563c8a396424a65fa`. The existing Messages controller retires the missing match and focuses the older-history heading. **Refresh search** reads the same filter. Failed refresh preserves the safe state. A fresh exact result restores the action and focus, and an explicit reopen focuses its message body. Other results and older-history paging keep their separate owners.
+
+The exact child passed 94 focused source tests, 468 Admin tests, full installed Chromium, compact WebKit and three architecture checks. The simulated missing and retry responses covered 320 × 568 and 1024 × 540. Viewport bounds and center hit testing verified the local recovery action. The native 22-call authorization receipt above still applies to the unchanged API and database. Local evidence manifest SHA-256 `63e33dc03829d72c626827e2d15022f9a177a6e124904bd77bcec4f20b1379ce`.

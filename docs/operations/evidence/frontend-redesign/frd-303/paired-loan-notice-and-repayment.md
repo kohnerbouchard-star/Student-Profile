@@ -15,4 +15,4 @@ Separate native checks kept two pending applications in one class and verified t
 | Mounted Chromium journey | `15a7d9038922bb21d51af28dbf03478b2bab7941ad0f4701a477a565a8b79811` |
 | Mounted WebKit journey | `fc4bb6e8e57e362e42318b41679ac0e9bc8107ddb944d52209c337ab22067550` |
 
-The Staff notice still shows an ISO timestamp and Player loan history shows technical references in ordinary copy. Their presentation belongs with the existing notice and Loans owners. Protected identity and classroom qualification, uncertainty recovery for this exact loan journey, and the separate executed Market transaction and Checking reconciliation remain open.
+The Staff notice still shows an ISO timestamp and Player loan history shows technical references in ordinary copy. Their presentation belongs with the existing notice and Loans owners. Protected identity and classroom qualification, and uncertainty recovery for this exact loan journey remain open. The executed Market transaction and Checking reconciliation have their own [local receipt](connected-market-trade-and-checking.md).
