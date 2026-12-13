@@ -72,7 +72,7 @@ export function createMessageInboxPublication({ mount, store, lifecycle, render,
     if (preview || !event.isTrusted || !event.isPrimary || event.button !== 0 || !readyMessages(store.getState())) return;
     const control = pressedControl(event.target);
     if (!control || !mount.contains(control)) return;
-    // A new gesture may start before a released pointer's compatibility click arrives.
+    // A new gesture may start before the browser dispatches the previous pointer's click.
     const pending = press?.pending === true;
     retire();
     press = { id: event.pointerId, control, ticket: lifecycle.capture(), pending };

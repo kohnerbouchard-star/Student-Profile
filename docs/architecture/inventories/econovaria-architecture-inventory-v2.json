@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 211,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 150
@@ -2711,12 +2711,6 @@
         "file": "player-terminal/src/features/marketplace/marketplace-read-model.js",
         "markers": [
           "fallback"
-        ]
-      },
-      {
-        "file": "player-terminal/src/features/messages/message-inbox-publication.js",
-        "markers": [
-          "compatibility"
         ]
       },
       {
