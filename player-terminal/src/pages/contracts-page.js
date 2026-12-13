@@ -118,7 +118,7 @@ function renderStoryDecisionSubmission(contract, revision = false) {
   const rationalePrompt = chosenOption?.rationalePrompt || "Explain your reasoning.";
   const rationale = committed?.rationale || "";
 
-  return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit player-terminal-story-decision" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}" data-story-mode="${revision ? "revision" : "choice"}" data-story-presentation-version="${escapeHtml(presentation?.presentationVersion || "")}" ${unavailable ? 'aria-disabled="true"' : ""}>
+  return `${revision ? revisionBanner(contract) : ""}<form class="player-terminal-contract-submit player-terminal-story-decision" data-player-form="contract-submit" data-endpoint="contractSubmit" data-contract-id="${escapeHtml(contract.id)}" data-story-mode="${revision ? "revision" : "choice"}" data-story-presentation-version="${escapeHtml(presentation?.presentationVersion || "")}" data-story-contract-ref="${escapeHtml(contract.storyContractRef || "")}" ${unavailable ? 'aria-disabled="true"' : ""}>
     <div class="player-terminal-v2-panel player-terminal-contract-response-intro">
       ${presentation ? `<small>${escapeHtml(presentation.sceneTitle)}</small><h4>${escapeHtml(presentation.speakerRole)}</h4><p data-story-decision-question tabindex="-1">${escapeHtml(presentation.question)}</p>` : ""}
       ${unavailable ? `<p>${revision ? "We couldn’t verify the saved choice for this revision." : "Story choices are unavailable. Refresh Contracts to check again."}</p>` : ""}

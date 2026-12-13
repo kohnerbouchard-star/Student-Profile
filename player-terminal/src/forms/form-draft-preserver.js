@@ -5,6 +5,7 @@ const IDENTITY_ATTRIBUTES = Object.freeze([
   "contractId",
   "storyMode",
   "storyPresentationVersion",
+  "storyContractRef",
   "productId",
   "listingId",
   "recipeId",

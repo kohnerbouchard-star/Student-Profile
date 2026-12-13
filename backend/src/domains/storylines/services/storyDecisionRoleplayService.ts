@@ -3,11 +3,9 @@
 import { readPublicStoryPresentation } from "../contracts/publicStoryPresentation.ts";
 import type { StoryDecisionRoleplayReadRepository } from "../contracts/storyDecisionRoleplayReadRepository.ts";
 
-export interface StoryDecisionRoleplayInput {
-  readonly gameSessionId: string;
-  readonly playerId: string;
-  readonly contractKey: string;
-}
+export type StoryDecisionRoleplayInput = Parameters<
+  StoryDecisionRoleplayReadRepository["readDecision"]
+>[0];
 
 export interface StoryDecisionRoleplayResult {
   readonly dialogue: string;

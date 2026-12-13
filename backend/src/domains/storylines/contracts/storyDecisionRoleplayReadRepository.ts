@@ -9,6 +9,7 @@ export interface StoryDecisionRoleplayReadRepository {
     readonly gameSessionId: string;
     readonly playerId: string;
     readonly contractKey: string;
+    readonly contractId?: string;
   }): Promise<StoryDecisionRoleplayReadResult>;
   readDefinition(decisionKey: string): Promise<StoryDecisionRoleplayReadResult>;
   readRelationship(scope: {

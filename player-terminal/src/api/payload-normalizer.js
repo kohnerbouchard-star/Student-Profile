@@ -1,4 +1,5 @@
 import { ApiRequestError } from "./errors.js";
+import { readStoryContractRef } from "../features/contracts/story-presentation.js";
 
 const NUMBER_RULES = Object.freeze({
   amount: Object.freeze({ min: 0.01, max: 1_000_000_000_000 }),
@@ -207,7 +208,7 @@ export function normalizeWritePayload(endpointKey, raw = {}) {
   }
   if (endpointKey === "contractAccept") return {};
   if (endpointKey === "contractSubmit") {
-    if (raw.storyOption !== undefined || raw.storyRationale !== undefined || raw.storyPresentationVersion !== undefined) {
+    if ([raw.storyOption, raw.storyRationale, raw.storyPresentationVersion, raw.storyContractRef].some((value) => value !== undefined)) {
       const optionKey = requirePattern(raw.storyOption, STORY_OPTION, endpointKey, "storyOption");
       const rationale = normalizeString("storyRationale", raw.storyRationale, endpointKey);
       if (rationale.length < 20) throw invalidPayload(endpointKey, "storyRationale");
@@ -216,9 +217,16 @@ export function normalizeWritePayload(endpointKey, raw = {}) {
         && (typeof presentationVersion !== "string" || presentationVersion.length !== 68 || !STORY_PRESENTATION_VERSION.test(presentationVersion))) {
         throw invalidPayload(endpointKey, "storyPresentationVersion");
       }
-      return { evidencePayload: { storyDecision: {
-        optionKey, rationale, ...(presentationVersion === undefined ? {} : { presentationVersion }),
-      } } };
+      const storyContractRef = readStoryContractRef(raw.storyContractRef);
+      if (raw.storyContractRef !== undefined && !storyContractRef) {
+        throw invalidPayload(endpointKey, "storyContractRef");
+      }
+      return {
+        evidencePayload: { storyDecision: {
+          optionKey, rationale, ...(presentationVersion === undefined ? {} : { presentationVersion }),
+        } },
+        ...(storyContractRef ? { storyContractRef } : {}),
+      };
     }
     const answers = normalizeContractChoiceAnswers(raw, endpointKey);
     if (answers.length) {

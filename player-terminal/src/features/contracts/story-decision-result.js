@@ -15,6 +15,10 @@ function sameResponse(recorded, response) {
   return recorded?.optionKey === response.optionKey && recorded.rationale === response.rationale;
 }
 
+export function storyContractChanged(error) {
+  return Number(error?.status) === 409 && String(error?.code || "").toLowerCase() === "story_contract_changed";
+}
+
 export function storyPresentationChanged(error) {
   return Number(error?.status) === 409 && String(error?.code || "").toLowerCase() === "story_presentation_changed";
 }
@@ -26,11 +30,12 @@ export function storyDecisionRejection(error) {
   return REJECTIONS.get(String(error?.code || "").toUpperCase()) || "";
 }
 
-export function confirmsStoryDecision(result, contractId, response) {
+export function confirmsStoryDecision(result, contractId, response, storyContractRef) {
   const progress = result?.progress;
   const recorded = progress?.evidencePayload?.storyDecision;
   const presentation = readStoryPresentation(progress?.recordedStoryPresentation, contractId);
   return result?.ok === true && progress?.contractKey === contractId
+    && (!storyContractRef || result.contract?.storyContractRef === storyContractRef)
     && SUBMITTED_STATUSES.has(progress.status) && Number.isFinite(contractInstant(progress.submittedAt))
     && sameResponse(recorded, response) && (!response.presentationVersion
       || (presentation?.presentationVersion === response.presentationVersion && Boolean(findRecordedStoryOption(presentation, recorded))));

@@ -396,6 +396,7 @@ const ROUTE_BUILDERS = Object.freeze({
       evidencePayload: payload.evidencePayload && typeof payload.evidencePayload === "object" && !Array.isArray(payload.evidencePayload)
         ? payload.evidencePayload
         : { submissionUrl: typeof payload.submissionUrl === "string" ? payload.submissionUrl.trim() : "", note: typeof payload.note === "string" ? payload.note.trim() : "" },
+      ...(Object.hasOwn(payload, "storyContractRef") ? { storyContractRef: payload.storyContractRef } : {}),
     },
   }),
   notifications: ({ payload = {} }) => ({

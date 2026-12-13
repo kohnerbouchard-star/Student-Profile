@@ -4,7 +4,10 @@ import { EdgeActivationError } from "../../../platform/supabase/edgeResponse.ts"
 import { isRecord } from "../../../platform/supabase/edgeParsing.ts";
 import type { JsonObject } from "../../../supabase/tableTypes.ts";
 
-import { isStoryPresentationVersion } from "../../storylines/index.ts";
+import {
+  isStoryContractReference,
+  isStoryPresentationVersion,
+} from "../../storylines/index.ts";
 export { isStoryDecisionContract } from "../../storylines/index.ts";
 
 const MAX_BODY_LENGTH = 20_000;
@@ -17,7 +20,10 @@ const MIN_STORY_RATIONALE_LENGTH = 20;
 
 // Transport parsing must remain before session resolution. Keep evidence verbatim;
 // Story checks trim only for validation, never to rewrite the stored payload.
-export async function readPlayerContractSubmissionBody(request: Request): Promise<{ readonly evidencePayload: JsonObject }> {
+export async function readPlayerContractSubmissionBody(request: Request): Promise<{
+  readonly evidencePayload: JsonObject;
+  readonly storyContractRef?: string;
+}> {
   const text = await request.text();
   if (!text.trim()) return { evidencePayload: {} };
   if (text.length > MAX_BODY_LENGTH) throw invalidRequest("Contract evidence is too large.");
@@ -25,11 +31,20 @@ export async function readPlayerContractSubmissionBody(request: Request): Promis
   try { value = JSON.parse(text); } catch { throw invalidRequest("Request body must be valid JSON."); }
   if (!isRecord(value)) throw invalidRequest("Request body must be a JSON object.");
   for (const key of Object.keys(value)) {
-    if (key !== "evidencePayload") throw invalidRequest("Only evidencePayload is accepted; Contract and player scope come from the route and session.");
+    if (key !== "evidencePayload" && key !== "storyContractRef") {
+      throw invalidRequest("Only evidencePayload and storyContractRef are accepted. Contract and player scope come from the route and session.");
+    }
   }
   const evidencePayload = value.evidencePayload ?? {};
   if (!isRecord(evidencePayload)) throw invalidRequest("evidencePayload must be a JSON object.");
   assertBoundedJson(evidencePayload, 0);
+  if (Object.hasOwn(value, "storyContractRef")) {
+    const storyContractRef = value.storyContractRef;
+    if (!isStoryContractReference(storyContractRef)) {
+      throw invalidRequest("Review the current Story Contract before submitting a choice.");
+    }
+    return { evidencePayload: evidencePayload as JsonObject, storyContractRef };
+  }
   return { evidencePayload: evidencePayload as JsonObject };
 }
 

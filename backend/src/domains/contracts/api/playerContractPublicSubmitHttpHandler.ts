@@ -15,7 +15,9 @@ import {
 import {
   type RecordedStoryPresentation,
   renderStoryDecisionRoleplay,
+  storyContractReference,
   type StoryDecisionRoleplayClient,
+  type StoryDecisionRoleplayInput,
   type StoryDecisionRoleplayResult,
 } from "../../storylines/index.ts";
 import {
@@ -58,7 +60,7 @@ export interface PlayerContractPublicSubmitHttpHandlerDependencies {
   readonly createRepository?: (client: EdgeSupabaseClient) => ContractRepository;
   readonly renderStoryRoleplay?: (
     client: StoryDecisionRoleplayClient,
-    input: { readonly gameSessionId: string; readonly playerId: string; readonly contractKey: string },
+    input: StoryDecisionRoleplayInput,
   ) => Promise<StoryDecisionRoleplayResult | null>;
   readonly now?: () => string;
 }
@@ -127,6 +129,19 @@ export async function handlePlayerContractPublicSubmitRequest(
     }
 
     const storyDecision = isStoryDecisionContract(contract.contractKey);
+    const { storyContractRef } = submitBody;
+    if (storyContractRef) {
+      if (!storyDecision) {
+        throw invalidRequest("Only a Story Contract accepts a Story reference.");
+      }
+      if (await storyContractReference(contract) !== storyContractRef) {
+        return jsonError(409, {
+          code: "story_contract_changed",
+          message: "This Story Contract has changed. Refresh to review it before submitting again.",
+          retryable: false,
+        });
+      }
+    }
     if (storyDecision) {
       assertValidStoryDecisionEvidence(submitBody.evidencePayload);
     }
@@ -189,7 +204,12 @@ export async function handlePlayerContractPublicSubmitRequest(
       try {
         storyRoleplay = await (dependencies.renderStoryRoleplay ?? renderStoryDecisionRoleplay)(
           serviceClient as unknown as StoryDecisionRoleplayClient,
-          { gameSessionId, playerId, contractKey: contract.contractKey },
+          {
+            gameSessionId,
+            playerId,
+            contractKey: contract.contractKey,
+            ...(storyContractRef ? { contractId: contract.id } : {}),
+          },
         );
       } catch {
         storyRoleplay = null;
@@ -198,7 +218,10 @@ export async function handlePlayerContractPublicSubmitRequest(
 
     return jsonResponse(200, {
       ok: true,
-      contract: toPublicPlayerContractListItemDto(contract),
+      contract: {
+        ...toPublicPlayerContractListItemDto(contract),
+        ...(storyContractRef ? { storyContractRef } : {}),
+      },
       progress: toPublicPlayerContractProgressDto(progress, contract.contractKey, recorded),
       ...(storyRoleplay ? { storyRoleplay } : {}),
     });

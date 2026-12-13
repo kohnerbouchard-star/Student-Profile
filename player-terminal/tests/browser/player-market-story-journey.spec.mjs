@@ -40,10 +40,10 @@ for (const lostReply of [false, true]) {
         progress: archived ? [otherProgress] : [otherProgress, record],
       } }),
       submit: { contractKey: storyContractKey, respond(payload) {
-        expect(payload).toEqual({ evidencePayload });
+        expect(payload).toEqual({ evidencePayload, storyContractRef });
         record = saved;
         return lostReply ? { status: 504, json: { error: { code: "unconfirmed" } } } : { json: {
-          ok: true, progress: record, storyRoleplay: { characterName: "Mera Dalen", dialogue: "The council will review your response." },
+          ok: true, contract: { storyContractRef }, progress: record, storyRoleplay: { characterName: "Mera Dalen", dialogue: "The council will review your response." },
         } };
       } },
       respond: async (_cursor, _count, query) => {
@@ -113,7 +113,7 @@ for (const lostReply of [false, true]) {
     await detail.getByText("Multilateral governance", { exact: true }).evaluate((selected) => selected.scrollIntoView({ block: "center" }));
     expect(await detail.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("market-story-contract-result.png"), animations: "disabled", scale: "css" });
-    expect(observed.submissions).toEqual([{ evidencePayload }]);
+    expect(observed.submissions).toEqual([{ evidencePayload, storyContractRef }]);
 
     archived = true;
     await page.getByRole("button", { name: "View Chronicle" }).press("Enter");

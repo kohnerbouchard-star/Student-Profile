@@ -303,6 +303,49 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
     expect(state.writes).toEqual([{ evidencePayload }, { evidencePayload: updatedProgress.evidencePayload }]);
   });
 
+  test(`mounted Story checks a replacement assignment with the same wording at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
+    await page.setViewportSize(viewport);
+    const originalReference = `scl_${"a".repeat(64)}`;
+    const replacementReference = `scl_${"b".repeat(64)}`;
+    const state = await mountStoryFixture(page, baseURL, {
+      contract: { contractKey: storyKey, title: "Original Story assignment", status: "active",
+        storyPresentation: originalStoryPresentation, storyContractRef: originalReference },
+      submit: fixture => {
+        if (fixture.writes.length === 1) {
+          fixture.contracts[0] = { ...fixture.contracts[0], title: "Replacement Story assignment", storyContractRef: replacementReference };
+          return { status: 409, json: { error: { code: "story_contract_changed", message: "Review the current assignment." } } };
+        }
+        fixture.record = savedProgress;
+        return { json: { ok: true, contract: { storyContractRef: replacementReference }, progress: savedProgress } };
+      },
+    });
+    const detail = page.locator(".player-terminal-contract-detail");
+    const option = detail.getByRole("radio", { name: /Multilateral governance/ });
+    const action = detail.getByRole("button", { name: "Save choice" });
+    const explanation = detail.getByRole("textbox", { name: "Your explanation" });
+    await option.check();
+    await explanation.fill(rationale);
+    await action.click();
+
+    await expect(detail.getByRole("heading", { name: "Replacement Story assignment" })).toBeVisible();
+    await expect(detail.getByText(originalStoryPresentation.question, { exact: true })).toBeFocused();
+    await expect(detail.getByRole("status")).toHaveText("This Story assignment changed. Review it and choose an answer before saving.");
+    await expect(option).not.toBeChecked();
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("replacement-story-assignment.png") });
+    await action.click();
+    expect(state.writes).toEqual([{ evidencePayload, storyContractRef: originalReference }]);
+    await option.check();
+    await expect(explanation).toHaveValue(rationale);
+    await action.click();
+    await expect(page.getByRole("dialog", { name: "Story conversation" })).toContainText("Your choice was saved.");
+    expect(state.writes).toEqual([
+      { evidencePayload, storyContractRef: originalReference },
+      { evidencePayload, storyContractRef: replacementReference },
+    ]);
+  });
+
   test(`mounted Story revises the original wording after a definition edit at ${viewport.width}px`, async ({ page, baseURL }, testInfo) => {
     test.skip(testInfo.project.name.includes("mobile") !== (viewport.width === 320), "Match compact profile to its input mode");
     await page.setViewportSize(viewport);

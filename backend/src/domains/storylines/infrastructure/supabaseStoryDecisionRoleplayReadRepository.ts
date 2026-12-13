@@ -17,13 +17,14 @@ export class SupabaseStoryDecisionRoleplayReadRepository
   constructor(private readonly client: StoryDecisionRoleplayClient) {}
 
   async readDecision(scope: Parameters<StoryDecisionRoleplayReadRepository["readDecision"]>[0]): Promise<StoryDecisionRoleplayReadResult> {
-    return await this.client
+    const query = this.client
       .from("player_story_decisions")
       .select("decision_key,option_key,rationale,relationship_character_key,semantic_tags,dimensions,reviewed_presentation")
       .eq("game_session_id", scope.gameSessionId)
       .eq("player_id", scope.playerId)
-      .eq("contract_key", scope.contractKey)
-      .maybeSingle();
+      .eq("contract_key", scope.contractKey);
+    const decision = scope.contractId ? query.eq("contract_id", scope.contractId) : query;
+    return await decision.maybeSingle();
   }
 
   async readDefinition(decisionKey: string): Promise<StoryDecisionRoleplayReadResult> {

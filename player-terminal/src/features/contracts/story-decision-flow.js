@@ -4,7 +4,7 @@ import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { renderRoleplayDialog, storyDecisionFeedback } from "./story-decision-view.js";
 import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
-import { confirmsStoryDecision, readRecordedStoryDecision, storyDecisionRejection, storyPresentationChanged } from "./story-decision-result.js";
+import { confirmsStoryDecision, readRecordedStoryDecision, storyContractChanged, storyDecisionRejection, storyPresentationChanged } from "./story-decision-result.js";
 
 export const STORY_DECISION_TRANSITION = "data-player-story-decision-transition";
 const BLOCKING_DIALOG = '.player-terminal-modal[aria-modal="true"]';
@@ -147,7 +147,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const version = form.dataset.storyPresentationVersion;
     if (renderedAttempts.get(form) !== attempt && !unavailable) {
       renderedAttempts.set(form, attempt);
-      if (attempt.reviewVersion === version) {
+      if (attempt.reviewVersion === version && attempt.reviewContractRef === form.dataset.storyContractRef) {
         const option = [...form.querySelectorAll('input[name="storyOption"]')]
           .find(({ value }) => value === attempt.draftOption);
         if (option && !option.disabled) {
@@ -174,7 +174,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     if (attempt.requestId) reference.textContent = `Request reference ${attempt.requestId}`;
     reference.closest("details").hidden = !attempt.requestId;
   }
-
   function synchronize(state = terminal.getState()) {
     const nextView = viewKey(state);
     if (nextView !== view) {
@@ -247,40 +246,50 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
         return;
       }
       const contract = contracts.items.find(({ id }) => id === attempt.contractId);
-      if (contract?.status !== "Active") {
+      const reference = contract?.storyContractRef;
+      if (contract && attempt.storyContractRef && !reference) return;
+      const assignmentChanged = Boolean(attempt.storyContractRef && reference && reference !== attempt.storyContractRef);
+      if (contract?.status !== "Active" || attempt.revision) {
         submissions.delete(attempt.contractId);
         if (viewCurrent(attempt)) {
-          terminal.showToast?.("This Story is no longer open for choices.", "amber");
+          terminal.showToast?.(assignmentChanged
+            ? "This Story assignment changed. Open Contracts to review the current Story."
+            : "This Story is no longer open for choices.", "amber");
           returnToContract(attempt);
         }
         return;
       }
       const version = contract.interaction?.presentation?.presentationVersion;
-      if (!version || version === attempt.response.presentationVersion) return;
+      if (!version || (version === attempt.response.presentationVersion && !assignmentChanged)) return;
       attempt.phase = "rejected";
       attempt.reviewVersion = version;
+      attempt.reviewContractRef = reference || "";
       attempt.draftOption = "";
-      attempt.message = "The Story choices changed. Review them and choose an answer before saving.";
+      attempt.message = assignmentChanged
+        ? "This Story assignment changed. Review it and choose an answer before saving."
+        : "The Story choices changed. Review them and choose an answer before saving.";
     } catch {
       // A failed or retired read leaves the rejected choice locked.
     } finally {
       attempt.checking = false;
       if (viewCurrent(attempt) && submissions.get(attempt.contractId) === attempt) {
-        const form = contractForm(attempt.contractId);
-        renderFeedback(form, attempt);
-        if (attempt.phase === "rejected") form?.querySelector("[data-story-decision-question]")?.focus();
-        else focusFeedback(form, "[data-player-story-decision-check]");
+        if (attempt.phase === "rejected") {
+          terminal.requestRender?.();
+          requestAnimationFrame(() => {
+            if (viewCurrent(attempt) && submissions.get(attempt.contractId) === attempt) {
+              contractForm(attempt.contractId)?.querySelector("[data-story-decision-question]")?.focus();
+            }
+          });
+        } else focusFeedback(contractForm(attempt.contractId), "[data-player-story-decision-check]");
       }
     }
   }
-
   function focusFeedback(form, selector) {
     const target = form?.querySelector(selector);
     if (!target?.isConnected) return;
     target.focus({ preventScroll: true });
     target.closest("[data-player-story-decision-feedback]").scrollIntoView({ block: "center", behavior: "instant" });
   }
-
   function handleInput(event) {
     const form = storyDecisionForm(event.target);
     if (form && event.target === form) {
@@ -289,14 +298,14 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     }
     const attempt = submissions.get(form?.dataset.contractId);
     if (!attempt || attempt.phase !== "rejected") return;
-    if (attempt.reviewVersion !== form.dataset.storyPresentationVersion) {
+    if (attempt.reviewVersion !== form.dataset.storyPresentationVersion || attempt.reviewContractRef !== form.dataset.storyContractRef) {
       attempt.reviewVersion = form.dataset.storyPresentationVersion;
+      attempt.reviewContractRef = form.dataset.storyContractRef;
       attempt.draftOption = "";
     }
     if (event.target.name === "storyOption") attempt.draftOption = event.target.value;
     if (event.target.name === "storyRationale") attempt.draft = event.target.value;
   }
-
   function handleChange(event) {
     const option = event.target.closest?.("[data-story-reaction][data-story-rationale-prompt]");
     if (!(option instanceof HTMLInputElement) || option.type !== "radio" || !option.checked) return;
@@ -317,6 +326,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const selected = form.querySelector('input[name="storyOption"]:checked');
     const revision = form.dataset.storyMode === "revision";
     const presentationVersion = form.dataset.storyPresentationVersion || undefined;
+    const storyContractRef = form.dataset.storyContractRef || undefined;
     const submission = contract.submission;
     if (revision) {
       if (contract.status !== "Revision Required" || submission?.storyDecision?.optionKey !== selected?.value
@@ -333,6 +343,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
 
     const raw = Object.fromEntries(new FormData(form).entries());
     raw.storyPresentationVersion = presentationVersion;
+    raw.storyContractRef = storyContractRef;
 
     let payload;
     try {
@@ -340,6 +351,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     } catch {
       const attempt = {
         phase: "rejected", draftOption: raw.storyOption, draft: raw.storyRationale, reviewVersion: presentationVersion || "",
+        reviewContractRef: storyContractRef || "",
         message: "Choose an answer and check that your explanation is 20–4,000 characters.",
       };
       submissions.set(contractId, attempt);
@@ -357,7 +369,8 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       draftOption: raw.storyOption,
       draft: raw.storyRationale,
       reviewVersion: presentationVersion || "",
-      contractId, storyContractRef: contract.storyContractRef,
+      reviewContractRef: storyContractRef || "",
+      contractId, storyContractRef,
       button: form.querySelector('button[type="submit"]'),
       ticket: session,
       viewVersion,
@@ -378,7 +391,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     } catch (error) {
       if (!sessionCurrent(attempt.ticket) || dispatchInvalidSession(error, config)) return;
       attempt.message = error instanceof ApiConnectionPendingError ? "Reconnect to the game before sending your response." : storyDecisionRejection(error);
-      attempt.phase = !revision && storyPresentationChanged(error) ? "presentation-changed"
+      attempt.phase = storyContractChanged(error) || (!revision && storyPresentationChanged(error)) ? "presentation-changed"
         : attempt.message ? "rejected" : "unconfirmed";
       if (/^[a-z0-9_-]{1,100}$/iu.test(error?.requestId || "")) attempt.requestId = error.requestId;
     } finally {
@@ -391,7 +404,7 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     }
 
     const result = operation?.result;
-    if (confirmsStoryDecision(result, contractId, attempt.response)) {
+    if (confirmsStoryDecision(result, contractId, attempt.response, attempt.storyContractRef)) {
       attempt.phase = "confirmed";
       const replyEligible = viewCurrent(attempt) && Boolean(contractForm(contractId));
       const checked = await checkSavedResponse(attempt, operation.invalidatedResources);

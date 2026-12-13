@@ -138,6 +138,24 @@ const initial = { contractId: CONTRACT_KEY, response: currentResponse, revision:
 const revision = { ...initial, previousRecordedAt: recordedAt, revision: true };
 assert.equal(readRecordedStoryDecision(model, initial), "confirmed");
 const storyContractRef = `scl_${"a".repeat(64)}`;
+const exactChoice = normalizeWritePayload("contractSubmit", {
+  storyOption: "multilateral", storyRationale: rationale, storyPresentationVersion: presentationVersion, storyContractRef,
+});
+assert.deepEqual(exactChoice, { ...normalized, storyContractRef });
+assert.deepEqual(resolvePlayerBackendRequest({
+  endpointKey: "contractSubmit", method: "POST", path: `/contracts/${CONTRACT_KEY}/submissions`,
+  params: { contractId: CONTRACT_KEY }, payload: exactChoice,
+  session: { playerSessionToken: "token", gameSessionId: GAME_SESSION_ID },
+}).payload, exactChoice);
+for (const invalid of [null, "", INTERNAL_CONTRACT_ID, storyContractRef + "\n", storyContractRef.toUpperCase()]) {
+  assert.throws(() => normalizeWritePayload("contractSubmit", {
+    storyOption: "multilateral", storyRationale: rationale, storyContractRef: invalid,
+  }), /storyContractRef/i);
+}
+const exactReceipt = { ok: true, progress: response.progress[0], contract: { storyContractRef } };
+assert.equal(confirmsStoryDecision(exactReceipt, CONTRACT_KEY, currentResponse, storyContractRef), true);
+assert.equal(confirmsStoryDecision(exactReceipt, CONTRACT_KEY, currentResponse, `scl_${"b".repeat(64)}`), false);
+assert.equal(confirmsStoryDecision({ ...exactReceipt, contract: {} }, CONTRACT_KEY, currentResponse, storyContractRef), false);
 const exactModel = { ...model, items: [{ ...item, storyContractRef }] };
 assert.equal(readRecordedStoryDecision(exactModel, { ...initial, storyContractRef }), "confirmed");
 assert.equal(readRecordedStoryDecision(exactModel, { ...initial, storyContractRef: `scl_${"b".repeat(64)}` }), "");

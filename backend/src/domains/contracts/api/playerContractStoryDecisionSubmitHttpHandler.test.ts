@@ -1,24 +1,28 @@
 import { storyPresentation } from "./storyPresentationTestFixture.ts";
-import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import { handlePlayerContractPublicSubmitRequest } from "./playerContractPublicSubmitHttpHandler.ts";
-import type {
-  ContractRepository,
-  GameSessionContractRecord,
-  PlayerContractProgressRecord,
-} from "../contracts/contractRepositoryContracts.ts";
+import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
+import "./playerContractStoryDecisionSubmitHttpHandler.test.instance.cases.ts";
+import {
+  assert,
+  assertEquals,
+  CONTRACT_ID,
+  CONTRACT_KEY,
+  dependencies,
+  GAME_ID,
+  NOW,
+  PLAYER_ID,
+  PROGRESS_ID,
+  progressRecord,
+  RATIONALE,
+  repositoryFor,
+  contractRecord,
+  SESSION_ID,
+  storyRequest,
+} from "./playerContractStoryDecisionSubmitHttpHandler.test.fixtures.support.ts";
 
 declare const Deno: {
   test(name: string, run: () => void | Promise<void>): void;
 };
-
-const GAME_ID = "00000000-0000-4000-8000-000000000001";
-const SESSION_ID = "00000000-0000-4000-8000-000000000011";
-const PLAYER_ID = "00000000-0000-4000-8000-000000000021";
-const CONTRACT_ID = "00000000-0000-4000-8000-000000000101";
-const PROGRESS_ID = "00000000-0000-4000-8000-000000000201";
-const CONTRACT_KEY = "contract.meridian.compare-financing-governance.v1";
-const NOW = "2026-08-17T01:00:00.000Z";
-const RATIONALE = "Shared governance is slower, but it preserves review rights when participating institutions disagree.";
 
 Deno.test("Story decision submission commits deterministic evidence before roleplay rendering", async () => {
   const order: string[] = [];
@@ -60,6 +64,7 @@ Deno.test("Story decision submission commits deterministic evidence before rolep
     storyDecision: { optionKey: "multilateral", rationale: RATIONALE },
   });
   assertEquals(body.progress.status, "submitted");
+  assertEquals(body.contract.storyContractRef, undefined);
   assertEquals(body.storyRoleplay, {
     decisionKey: "meridian_model_recommendation",
     optionKey: "multilateral",
@@ -331,131 +336,3 @@ Deno.test("Story explanation revision without a version still sends the original
   }]);
   assertEquals((await response.json()).progress.evidencePayload.storyDecision, updated);
 });
-
-function storyRequest(input: { readonly optionKey: string; readonly rationale: string; readonly presentationVersion?: string | null }): Request {
-  return new Request(`https://example.test/players/me/contracts/${CONTRACT_KEY}/submit`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-player-session-token": "player-token",
-    },
-    body: JSON.stringify({
-      evidencePayload: {
-        storyDecision: input,
-      },
-    }),
-  });
-}
-
-function dependencies(
-  repository: ContractRepository,
-  options: {
-    readonly renderStoryRoleplay?: (
-      client: never,
-      input: { readonly gameSessionId: string; readonly playerId: string; readonly contractKey: string },
-    ) => Promise<any>;
-  } = {},
-) {
-  return {
-    readSupabaseEnv: () => ({ ok: true as const, value: {} as never }),
-    createServiceClient: () => ({} as never),
-    hashSessionToken: async () => "hash",
-    resolvePlayerCountryCode: async () => "ELDORAN",
-    resolvePlayerSession: async () => ({
-      ok: true as const,
-      session: {
-        id: SESSION_ID,
-        game_session_id: GAME_ID,
-        player_id: PLAYER_ID,
-        status: "active",
-        expires_at: "2026-08-18T00:00:00.000Z",
-        revoked_at: null,
-      },
-      gameSession: { id: GAME_ID, name: "Game", status: "active" },
-      player: {
-        id: PLAYER_ID,
-        display_name: "Player",
-        roster_label: "A-1",
-        status: "active",
-      },
-    }),
-    createRepository: () => repository,
-    renderStoryRoleplay: options.renderStoryRoleplay as never,
-    now: () => NOW,
-  };
-}
-
-function repositoryFor(options: { readonly onUpsert?: (input: unknown) => void | Promise<void> } = {}): ContractRepository {
-  return {
-    listPlayerAvailableContracts: async () => [contractRecord()],
-    listGameSessionContracts: async () => [],
-    getPlayerContractProgress: async () => progressRecord({ status: "in_progress" }),
-    upsertPlayerContractProgress: async (input: any) => {
-      await options.onUpsert?.(input);
-      return progressRecord({
-        status: input.status,
-        evidencePayload: input.evidencePayload,
-        resultPayload: input.resultPayload,
-        submittedAt: input.submittedAt,
-      });
-    },
-  } as unknown as ContractRepository;
-}
-
-function contractRecord(): GameSessionContractRecord {
-  return {
-    id: CONTRACT_ID,
-    gameSessionId: GAME_ID,
-    contractTemplateId: null,
-    contractKey: CONTRACT_KEY,
-    sourceType: "story",
-    sourceId: null,
-    createdByStaffId: null,
-    title: "Compare Meridian Financing and Governance",
-    description: "Choose a Meridian model recommendation.",
-    instructions: "Select one model and explain the tradeoff.",
-    category: "policy_analysis",
-    status: "active",
-    visibility: "public",
-    targetingPayload: {},
-    requirementsPayload: {},
-    rewardPayload: { cashAmount: 300, currencyCode: "ECO" },
-    completionMode: "manual_review",
-    publishedAt: "2026-08-17T00:00:00.000Z",
-    deadlineAt: null,
-    expiresAt: null,
-    metadata: { issuer: "Meridian Forum" },
-    createdAt: "2026-08-17T00:00:00.000Z",
-    updatedAt: NOW,
-  };
-}
-
-function progressRecord(
-  overrides: Partial<PlayerContractProgressRecord> = {},
-): PlayerContractProgressRecord {
-  return {
-    id: PROGRESS_ID,
-    gameSessionId: GAME_ID,
-    contractId: CONTRACT_ID,
-    playerId: PLAYER_ID,
-    status: "in_progress",
-    evidencePayload: {},
-    resultPayload: {},
-    submittedAt: null,
-    completedAt: null,
-    rewardIssuedAt: null,
-    createdAt: "2026-08-17T00:00:00.000Z",
-    updatedAt: NOW,
-    ...overrides,
-  };
-}
-
-function assert(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-function assertEquals(actual: unknown, expected: unknown): void {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(`Actual: ${JSON.stringify(actual)} Expected: ${JSON.stringify(expected)}`);
-  }
-}
