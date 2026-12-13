@@ -14,7 +14,7 @@
       "viewportWidth": 1440,
       "chartBottom": null,
       "mainOverflow": 0,
-      "sha256": "6125466f786c56209af984d5ea1022bd2615b9c94c59cd8580d0bf941290dc49"
+      "sha256": "3c40990638899f1c3f6560ff8fb551203e48b2add2d725fdb483c71fdd423a6c"
     },
     {
       "filename": "market-1440.png",
@@ -26,7 +26,7 @@
       "viewportWidth": 1440,
       "chartBottom": 644.109375,
       "mainOverflow": 0,
-      "sha256": "7d76884b8cb7c504a9afcefba6c298baea5877698d4c7b0e8c9d7ce2100dd0e7"
+      "sha256": "35e5c86e45a7a8b4c4766bd0e456556dea12d24ad1e7eeaa39cb4774dd2a354a"
     },
     {
       "filename": "story-decision-1440.png",
@@ -158,7 +158,7 @@
       "viewportWidth": 320,
       "chartBottom": null,
       "mainOverflow": 0,
-      "sha256": "bc874e8cb6c78bb5a947c2f106187833587b620ef39bdd6d5b18dcb27e76a1b3"
+      "sha256": "d40bb1e9dc3681f9b3fc12762b0ecb862067cb19e4f35b74f9b9807be27c1c40"
     },
     {
       "filename": "market-320.png",
@@ -242,7 +242,7 @@
       "viewportWidth": 1024,
       "chartBottom": 546.796875,
       "mainOverflow": 0,
-      "sha256": "18a6100621c089b3e14bfdb4c90ce705d16ab005771b7def6231abf493ca1f55"
+      "sha256": "3d97ce2801a38469b0bf01f3003347f14448ed769ce92b7aaab7d4d1a907d9c1"
     },
     {
       "filename": "story-decision-1024.png",
@@ -296,9 +296,9 @@
   "sourceBaseline": "c4caaef8150196cf58f1c044bfff34b9c06e4b64",
   "sourceSha256": {
     "docs/operations/evidence/frontend-redesign/frd-003/player/index.html": "0d5f06c916375892074523fcaf5a9365e0e3f32567deebbb46bda6ffb9d8d53f",
-    "docs/operations/evidence/frontend-redesign/frd-003/player/reference.js": "513e28073bc0f9dcaa914fcb792fb76ce1878cb9aa6d572179556846ee847ffb",
+    "docs/operations/evidence/frontend-redesign/frd-003/player/reference.js": "c6c734ba926bdf19073002e45bbc82417c4b30328e20b206ebea22724c0e63be",
     "docs/operations/evidence/frontend-redesign/frd-003/player/styles.css": "488e0a1275735ec2ba6990443aee6c358bf6e0d00ec12a32a92dbe125e674e91",
-    "docs/operations/evidence/frontend-redesign/frd-003/player/capture.mjs": "7644cc316459f00c1c5af2ee85c7ac6dc3416967a4f54b706d5fdd88465d1d4c",
+    "docs/operations/evidence/frontend-redesign/frd-003/player/capture.mjs": "4d8411efe47858c98d83e6c1c8eb3d229049ab3c291cb0f2662d7cb5ecc8891f",
     "docs/operations/evidence/frontend-redesign/frd-004/assets/northreach-cargo-pier.webp": "b9f1acbc045c7769efe62105cc2f48e79d0a08da8c2c1dff14a8aab29cac3710",
     "docs/operations/evidence/frontend-redesign/frd-004/assets/northreach-cargo-pier-small.webp": "5072ce097d1a0737207e98a5ab33b1c7f0d361a456289a6d2e4435e7fb597cf6",
     "docs/operations/evidence/frontend-redesign/frd-004/assets/world-map-preview.webp": "62e3736ccffad6e19f8241262ab7f8e41768c368af0d09dc2540b00c386fdcfb",
