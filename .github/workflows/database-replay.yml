@@ -56,6 +56,9 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
+      - "scripts/database-replay-context-lint.mjs"
+      - "scripts/database-replay-context-lint.test.mjs"
+      - "backend/tests/sql/baseline_temporary_context_lint_v1.sql"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
       - "scripts/operations/live-migration-reconciliation/**"
@@ -80,6 +83,9 @@ on:
       - "backend/src/domains/world/services/playerWorldRuntimeService.ts"
       - "backend/src/domains/world/services/playerWorldRuntimeService.test.ts"
       - "scripts/validate-supabase-migrations.mjs"
+      - "scripts/database-replay-context-lint.mjs"
+      - "scripts/database-replay-context-lint.test.mjs"
+      - "backend/tests/sql/baseline_temporary_context_lint_v1.sql"
       - "scripts/crafting-progression-*.sql"
       - "scripts/crafting-progression-concurrency.mjs"
       - "scripts/operations/live-migration-reconciliation/**"
@@ -138,6 +144,9 @@ jobs:
 
       - name: Validate migration source
         run: npm run audit:migrations
+
+      - name: Validate context-aware lint contract
+        run: node --test scripts/database-replay-context-lint.test.mjs
 
       - name: Validate immutable migration and reconciliation contracts
         run: |
@@ -231,7 +240,7 @@ jobs:
             | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
 
       - name: Lint rebuilt database
-        run: npx supabase db lint --workdir backend --local --level warning
+        run: node scripts/database-replay-context-lint.mjs
 
       - name: Capture local service diagnostics
         if: failure()
