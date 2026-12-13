@@ -60,3 +60,9 @@ The final harness used the same authorized synthetic Staff scope, actual Attenda
 | Loaded native production blob manifest | `bed6b34cef70290ad4318d6b001a5760e8f8d9a7db8960ca705038b4ad660c4a` |
 | `work/frd300-paired-attendance-native/run.svsdTq/verification.log` | `e4574bb945780911200a39140a98d7c9bfeb3dda14e13e917c9c2ba41d0e882f` |
 | Final database shutdown | `ca19178a35ab4153b75b494963b66ce8243e1b94c173107c87b44d09db23652d` |
+
+## Attendance on the active 510-migration source
+
+Chromium at 320 × 568 repeated the ordinary Staff class picker, exact Player drawer and Attendance route on `7f3a9186fbd319d3a8b0313609ed243299dd7b8e`, tree `de1de968ec605c1e9fe208d5d852c86db92a5678`. The stored `2026-12-13T05:13:03.821554Z` timestamp appeared in Staff roster and Player Profile for the UTC class date. The actual reward posted ELD 12.34 once, bringing Checking to ELD 22.34. A duplicate added zero. An in-class peer, same-name decoy and foreign class stayed unchanged. The native handlers denied a foreign Staff/class credential with 404, a stale reviewed class day with 409 and a missing Player session with 401.
+
+The local PostgreSQL 17.6 and PostgREST 14.14 fixture replayed all 510 source files with five provider-only substitutions. It was stopped and removed. The drawer and scanner controls fit within the phone width and the recorded amount remained visible at the Banking verification position. Earlier WebKit loss and recovery evidence remains separately pinned. Current native witness manifest SHA-256 `08f754a0daa9fe9186c674c86a9ee3a42e9ab17a34861a446062456e13b30a5c` and paired receipt SHA-256 `3afb3c8cf909a2520a6fdda33183ef3fef2e92eacce02afc1a66cef4abfef649` are in `work/frd300-attendance-current-native/run.HU6lqV/`. Protected sign-in, physical scanner, and ordinary matched hosted journeys remain open.
