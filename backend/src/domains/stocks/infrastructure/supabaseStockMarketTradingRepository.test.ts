@@ -79,16 +79,84 @@ Deno.test("Stock repository preserves retained execution and routes C3B/C3C/C3D 
     "settle_stock_buy_quote_v1",
     "settle_stock_sell_v1",
   ]);
-  assertEquals(client.calls[1].args.p_allocations, [{
-    sourceAccountKey: A,
-    targetAmount: 300,
-  }]);
+  assertEquals(client.calls[1].args, {
+    p_game_session_id: G,
+    p_player_id: P,
+    p_ticker: "AURA",
+    p_quantity: 3,
+    p_expected_price: 100,
+    p_expected_tick_index: 42,
+    p_allocations: [{ sourceAccountKey: A, targetAmount: 300 }],
+    p_idempotency_key: "stock-quote-0001",
+  });
   assertEquals(client.calls[3].args.p_destination_account_key, A);
   assertEquals([retained.order.orderId, retained.cash.balance], [ORDER, 9500]);
   assertEquals([quote.quoteKey, quote.listingCurrencyCode, quote.priceTickIndex], [Q, "XAL", 42]);
   assertEquals([buy.holdingQuantityAfter, buy.alreadyCompleted], [8, false]);
   assertEquals([sell.destinationAccountKey, sell.settlementTransactionKey], [A, T]);
   assertNoUuid({ quote, buy, sell });
+});
+
+Deno.test("Stock repository sends exact text to the existing commands and preserves stored receipt text", async () => {
+  const quotePrice = "999999999999.9997";
+  const sellPrice = "999999999999.9998";
+  const fundedGross = "999999999999.999700000000000000";
+  const client = new FakeClient({
+    create_stock_buy_quote_v1: { ...quoteRow(), quantity: "1.0000", quoted_price: quotePrice, gross_value: fundedGross },
+    settle_stock_buy_quote_v1: {
+      ...buyRow(), quantity: "1.0000", execution_price: quotePrice, gross_value: quotePrice,
+      holding_quantity_after: "1.0000", average_cost_after: quotePrice, already_completed: true,
+    },
+    settle_stock_sell_v1: {
+      ...sellRow(), quantity: "1.0000", execution_price: sellPrice, gross_value: sellPrice,
+      holding_quantity_after: "0.0000", average_cost_after: "0.0000",
+    },
+  });
+  const repo = new SupabaseStockMarketTradingRepository(client as any);
+  const common = { gameSessionId: G, playerId: P, ticker: "AURA", quantity: 1, expectedTickIndex: 42 };
+  const quote = await repo.createBuyQuote({
+    ...common, expectedPrice: quotePrice, allocations: [{ sourceAccountKey: A, targetAmount: quotePrice }],
+    idempotencyKey: "stock-exact-quote-0001",
+  });
+  const buy = await repo.settleBuyQuote({
+    gameSessionId: G, playerId: P, quoteKey: Q, idempotencyKey: "stock-exact-buy-0001",
+  });
+  const sell = await repo.settleSell({
+    ...common, expectedPrice: sellPrice, destinationAccountKey: A, idempotencyKey: "stock-exact-sale-0001",
+  });
+
+  assertEquals(client.calls.map(({ functionName, args }) => [
+    functionName, args.p_expected_price, args.p_allocations, args.p_quote_key, args.p_idempotency_key,
+  ]), [
+    ["create_stock_buy_quote_v1", quotePrice, [{ sourceAccountKey: A, targetAmount: quotePrice }], undefined, "stock-exact-quote-0001"],
+    ["settle_stock_buy_quote_v1", undefined, undefined, Q, "stock-exact-buy-0001"],
+    ["settle_stock_sell_v1", sellPrice, undefined, undefined, "stock-exact-sale-0001"],
+  ]);
+  assertEquals(quote.quotedPrice, sell.executionPrice);
+  assertEquals([quote.quotedPriceDecimal, sell.executionPriceDecimal], [quotePrice, sellPrice]);
+  assertEquals([quote.quantityDecimal, quote.grossValueDecimal], ["1.0000", fundedGross]);
+  assertEquals([
+    buy.quantityDecimal, buy.executionPriceDecimal, buy.grossValueDecimal,
+    buy.holdingQuantityAfterDecimal, buy.averageCostAfterDecimal, buy.alreadyCompleted,
+  ], ["1.0000", quotePrice, quotePrice, "1.0000", quotePrice, true]);
+  assertEquals([sell.grossValueDecimal, sell.holdingQuantityAfterDecimal, sell.averageCostAfterDecimal],
+    [sellPrice, "0.0000", "0.0000"]);
+  assertNoUuid({ quote, buy, sell });
+});
+
+Deno.test("Stock receipt aliases are absent when the RPC only supplied numeric values", async () => {
+  const repo = new SupabaseStockMarketTradingRepository(new FakeClient({
+    settle_stock_sell_v1: {
+      ...sellRow(), quantity: 2, execution_price: 105, gross_value: 210,
+      holding_quantity_after: 6, average_cost_after: 95,
+    },
+  }) as any);
+  const settlement = await repo.settleSell({
+    gameSessionId: G, playerId: P, ticker: "AURA", quantity: 2, expectedPrice: 105, expectedTickIndex: 43,
+    destinationAccountKey: A, idempotencyKey: "stock-sell-settle-0001",
+  });
+  assertEquals([settlement.quantity, settlement.executionPrice, settlement.grossValue], [2, 105, 210]);
+  assertEquals(Object.keys(JSON.parse(JSON.stringify(settlement))).filter((key) => key.endsWith("Decimal")), []);
 });
 
 Deno.test("Stock repository preserves retained and C3 conflict errors", async () => {
