@@ -28,6 +28,8 @@ const PRIVATE_UUID = "90000000-0000-4000-8000-000000000099";
 const DESKTOP = Object.freeze({ width: 1280, height: 720 });
 const MOBILE = Object.freeze({ width: 390, height: 844 });
 const SETTINGS_PROXY = `**/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/settings`;
+const SECOND_GAME_ID = "10000000-0000-4000-8000-000000000002";
+const RECEIPT_SAVED_AT = "2026-08-07T07:35:00.123456Z";
 const BOOTSTRAP_PROXY = "**/functions/v1/web-session-api/proxy/session/bootstrap";
 const MODIFIERS = Object.freeze([
   "priceMultiplier",
@@ -109,12 +111,13 @@ async function createRuntime(browser, fixture, {
   twoGames = false,
   holdPatch = false,
   holdFirstRead = false,
+  canonicalSaveReceipt = false,
 } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce", hasTouch: viewport.width === 320 });
   const runId = randomUUID();
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
-  if (twoGames) session.activeGameSessions.push({ ...session.activeGameSessions[0], id: "10000000-0000-4000-8000-000000000002", name: "Second game" });
+  if (twoGames) session.activeGameSessions.push({ ...session.activeGameSessions[0], id: SECOND_GAME_ID, gameSessionId: SECOND_GAME_ID, name: "Second game" });
   let releasePatch;
   const patchGate = new Promise((resolve) => { releasePatch = resolve; });
   const readGate = Promise.withResolvers();
@@ -160,6 +163,16 @@ async function createRuntime(browser, fixture, {
       activeGameSessions: session.activeGameSessions,
       csrfToken: session.csrfToken,
     }));
+    await page.route(SETTINGS_PROXY.replace(ADMIN_V2_FIXTURE_GAME_ID, SECOND_GAME_ID), (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      requests.push({ method: request.method(), headers, body: null });
+      assert.equal(request.method(), "GET");
+      assert.equal(headers["x-econovaria-game-id"], SECOND_GAME_ID);
+      const other = fixtureSettings();
+      other.attendanceWindow.presentRewardAmount = 12;
+      return fulfillJson(route, 200, readEnvelope(other));
+    });
   }
   if (permissions || twoGames) {
     await page.route(BOOTSTRAP_PROXY, (route) => fulfillJson(route, 200, bootstrapEnvelope(session)));
@@ -229,6 +242,21 @@ async function createRuntime(browser, fixture, {
       settings.difficultyBasePreset = "custom";
     } else if (incoming.difficultyPreset) {
       settings.difficultyBasePreset = incoming.difficultyPreset;
+    }
+    if (canonicalSaveReceipt) {
+      if (incoming.difficultyPreset || MODIFIERS.some((field) => Object.hasOwn(incoming, field))) settings.configLastSaved = RECEIPT_SAVED_AT;
+      return fulfillJson(route, 200, {
+        ok: true, replayed: false,
+        settings: {
+          difficultyPreset: settings.difficultyBasePreset, attendanceWindow: settings.attendanceWindow,
+          businessMarketWindow: {}, stockMarketWindow: {}, newsSchedule: {}, updatedAt: RECEIPT_SAVED_AT,
+        },
+        difficultyPolicy: {
+          difficulty_preset: settings.difficultyBasePreset, price_modifier: settings.priceMultiplier, income_modifier: settings.incomeMultiplier,
+          event_volatility_modifier: settings.shockFrequency, scarcity_modifier: settings.shockSeverity,
+          credit_modifier: settings.recoverySupport, trade_modifier: settings.tradeMultiplier, updated_at: settings.configLastSaved,
+        },
+      });
     }
     return fulfillJson(route, 200, { ok: true, settings });
   });
@@ -464,6 +492,74 @@ async function compactStale(browser, fixture, viewport) {
     assert.equal(await refresh.evaluate((node) => node === document.activeElement), true, label);
     assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "GET", "GET"], label);
     return { label, staleFocus, requests: runtime.requests.map(({ method }) => method), evidence: [staleCapture] };
+  } finally {
+    await runtime.close();
+  }
+}
+
+async function compactSavedReadback(browser, fixture, viewport) {
+  const classSwitch = viewport.width > 320;
+  const runtime = await createRuntime(browser, fixture, { viewport, failReadNumbers: [2], canonicalSaveReceipt: true, twoGames: classSwitch });
+  const { page } = runtime;
+  const label = `${viewport.width}x${viewport.height}`;
+  const reward = page.getByLabel("Present reward", { exact: true });
+  const price = page.getByLabel("Price multiplier", { exact: true });
+  const confirm = page.getByRole("alertdialog", { name: "Apply game settings?" }).getByRole("button", { name: "Apply settings", exact: true });
+  const banner = page.locator(".admin-stale-state__banner");
+  const retry = banner.getByRole("button", { name: "Refresh", exact: true });
+  try {
+    await waitReady(page);
+    assert.equal(await reward.inputValue(), "5");
+    await reward.fill("8");
+    if (classSwitch) await price.fill("1.35");
+    await page.getByRole("button", { name: "Review changes", exact: true }).press("Enter");
+    if (viewport.width === 320) await confirm.tap();
+    else await confirm.press("Enter");
+    await page.locator('.admin-shell[data-admin-v2-state="stale"]').waitFor();
+    assert.match(await banner.innerText(), /Settings saved. We couldn’t refresh./);
+    assert.equal(await reward.inputValue(), "8");
+    assert.equal(await price.inputValue(), classSwitch ? "1.35" : "1");
+    assert.equal(await page.getByLabel("Income multiplier", { exact: true }).inputValue(), "1.1");
+    assert.equal(await reward.isDisabled(), true);
+    assert.equal(await price.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Refresh before saving", exact: true }).isDisabled(), true);
+    assert.match(await page.locator(".admin-settings-actions").innerText(), /2026-08-07T07:35:00.123456Z/);
+    assert.equal(await retry.evaluate((node) => node === document.activeElement), true);
+    const focus = await activeControl(page);
+    assert.ok(focus.top >= 0 && focus.bottom <= viewport.height, label);
+    await assertNoSensitiveData(page, "saved Settings");
+    await assertNoOverflow(page, "saved Settings");
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "PATCH", "GET"]);
+    const [write] = runtime.requests.filter(({ method }) => method === "PATCH");
+    assert.equal(write.headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+    assert.equal(write.body.settings.attendanceWindow.presentRewardAmount, 8);
+    await page.locator(".admin-toast").first().waitFor({ state: "hidden" });
+    const bannerCapture = await capture(page, `settings-compact-${label}-saved-readback`);
+    await reward.scrollIntoViewIfNeeded();
+    const valueCapture = await capture(page, `settings-compact-${label}-confirmed-reward`);
+    if (classSwitch) {
+      const navigation = page.getByRole("button", { name: "Open navigation", exact: true });
+      if (await navigation.isVisible()) await navigation.press("Enter");
+      await page.getByRole("button", { name: /Select game,/ }).press("Enter");
+      await page.getByRole("dialog", { name: "Select game" }).getByRole("button", { name: /Second game/ }).press("Enter");
+      await page.waitForURL((url) => url.searchParams.get("game") === SECOND_GAME_ID && url.hash === "#settings");
+      await waitReady(page);
+      assert.equal(await reward.inputValue(), "12");
+      assert.equal(await reward.isDisabled(), false);
+      assert.equal(await banner.count(), 0);
+      assert.equal(runtime.requests.at(-1).headers["x-econovaria-game-id"], SECOND_GAME_ID);
+    } else {
+      await retry.press("Enter");
+      await waitReady(page);
+      assert.equal(await reward.inputValue(), "8");
+      assert.equal(await reward.isDisabled(), false);
+      assert.equal(await banner.count(), 0);
+      assert.match(await page.locator(".admin-settings-actions").innerText(), /2026-08-07T07:35:00.123456Z/);
+      assert.equal(runtime.requests.at(-1).headers["x-econovaria-game-id"], ADMIN_V2_FIXTURE_GAME_ID);
+    }
+    assert.deepEqual(runtime.requests.map(({ method }) => method), ["GET", "PATCH", "GET", "GET"]);
+    assertClean(runtime, label);
+    return { label, focus, classSwitch, patchCount: 1, evidence: [bannerCapture, valueCapture] };
   } finally {
     await runtime.close();
   }
@@ -817,8 +913,9 @@ try {
   for (const viewport of COMPACT) {
     const review = await compactReview(browser, fixture, viewport);
     const stale = await compactStale(browser, fixture, viewport);
-    compact.push({ viewport, review, stale });
-    evidence.push(...review.evidence, ...stale.evidence);
+    const savedReadback = await compactSavedReadback(browser, fixture, viewport);
+    compact.push({ viewport, review, stale, savedReadback });
+    evidence.push(...review.evidence, ...stale.evidence, ...savedReadback.evidence);
     pass(`compact Settings review and stale retry at ${viewport.width}x${viewport.height}`);
   }
   const failedRetry = await failedRetryFocus(browser, fixture, COMPACT[0]);

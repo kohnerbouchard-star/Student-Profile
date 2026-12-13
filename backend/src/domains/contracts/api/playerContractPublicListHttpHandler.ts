@@ -25,6 +25,7 @@ import {
 } from "../contracts/playerContractPublicListContracts.ts";
 import { readPlayerContractItemReferences } from "../infrastructure/supabasePlayerContractItemReferences.ts";
 import { SupabaseContractRepository } from "../infrastructure/supabaseContractRepository.ts";
+import { readExpiredWrittenContractReceipts } from "../services/expiredWrittenContractReceipts.ts";
 import { listPlayerContractsAvailableNow } from "../services/playerContractAvailabilityService.ts";
 import { resolveActivePlayerCountryCode } from "../infrastructure/supabaseContractAvailabilityReadRepository.ts";
 
@@ -109,16 +110,17 @@ export async function handlePlayerContractPublicListRequest(
         playerId,
       );
 
+    const availabilityInput = {
+      gameSessionId,
+      playerId,
+      ...(countryCode ? { countryCode } : {}),
+      ...(sessionResult.player.roster_label
+        ? { rosterLabel: sessionResult.player.roster_label }
+        : {}),
+      nowIso,
+    };
     const [contracts, progress] = await Promise.all([
-      listPlayerContractsAvailableNow(repository, {
-        gameSessionId,
-        playerId,
-        ...(countryCode ? { countryCode } : {}),
-        ...(sessionResult.player.roster_label
-          ? { rosterLabel: sessionResult.player.roster_label }
-          : {}),
-        nowIso,
-      }),
+      listPlayerContractsAvailableNow(repository, availabilityInput),
       repository.listPlayerContractProgress({
         gameSessionId,
         playerId,
@@ -127,6 +129,9 @@ export async function handlePlayerContractPublicListRequest(
 
     const scopedContracts = contracts.filter((contract) => contract.gameSessionId === gameSessionId);
     const contractKeyById = new Map(scopedContracts.map((contract) => [contract.id, contract.contractKey]));
+    const expiredWrittenReceipts = readExpiredWrittenContractReceipts(
+      repository, availabilityInput, new Set(contractKeyById.keys()), progress,
+    );
     const scopedProgress = progress.filter((entry) =>
       entry.gameSessionId === gameSessionId && entry.playerId === playerId &&
       contractKeyById.has(entry.contractId)
@@ -177,6 +182,7 @@ export async function handlePlayerContractPublicListRequest(
           : undefined;
         return [toPublicPlayerContractProgressDto(entry, contractKey, storyPresentation)];
       }),
+      expiredWrittenReceipts: await expiredWrittenReceipts,
     });
   } catch (error) {
     return playerContractPublicListErrorToResponse(error);

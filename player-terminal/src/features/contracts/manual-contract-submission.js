@@ -184,7 +184,9 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
     if (target === CHECK || target === STATUS) {
       element.closest(".player-terminal-contract-submission-status")?.scrollIntoView({ block: "center", behavior: "instant" });
     } else {
-      element.scrollIntoView({ block: "nearest", behavior: "instant" });
+      const navigation = target === "header h3" && mount.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+      const behindNavigation = navigation?.height && element.getBoundingClientRect().bottom > navigation.top;
+      element.scrollIntoView({ block: behindNavigation ? "center" : "nearest", behavior: "instant" });
     }
   }
 
@@ -196,7 +198,10 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
 
   function handleFocus(event) {
     const owner = pinned || review;
-    if (owner?.focus && !event.target.closest?.(`${FORM}, ${STATUS}, ${CHECK}, ${REVIEW}`)) owner.focus = false;
+    if (!owner?.focus) return;
+    const detail = event.target.closest?.("[data-player-contract-detail-key]");
+    if (detail?.dataset.playerContractDetailKey !== owner.id ||
+      !event.target.closest?.(`${FORM}, ${STATUS}, ${CHECK}, ${REVIEW}, header h3`)) owner.focus = false;
   }
 
   function showRecorded(attempt, contract) {
@@ -239,7 +244,7 @@ export function createManualContractSubmission({ mount, store, api, lifecycle, r
     const observed = await readCurrent(id, ["contracts"]);
     if (!lifecycle.current(request.ticket) || review !== request || request.viewVersion !== viewVersion) return;
     request.phase = observed === undefined ? "unavailable" : "";
-    paint(request, observed === null ? "header h3" : REVIEW);
+    paint(request, observed === null || observed?.receiptOnly ? "header h3" : REVIEW);
   }
 
   async function check(attempt, resources) {

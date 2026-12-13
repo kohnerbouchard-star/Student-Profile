@@ -194,6 +194,9 @@ export class SupabaseContractRepository implements ContractRepository {
       .select(GAME_SESSION_CONTRACT_SELECT)
       .eq("game_session_id", input.gameSessionId);
 
+    if (input.contractIds?.length) {
+      query = query.in("id", input.contractIds);
+    }
     if (input.contractKeys?.length) {
       query = query.in("contract_key", input.contractKeys);
     }

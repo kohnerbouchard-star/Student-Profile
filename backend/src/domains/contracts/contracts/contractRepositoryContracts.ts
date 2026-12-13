@@ -178,6 +178,7 @@ export interface CreateGameSessionContractInput {
 
 export interface ListGameSessionContractsInput {
   readonly gameSessionId: string;
+  readonly contractIds?: readonly string[];
   readonly contractKeys?: readonly string[];
   readonly statuses?: readonly ContractStatus[];
   readonly sourceTypes?: readonly ContractSourceType[];

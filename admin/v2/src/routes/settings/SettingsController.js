@@ -2,6 +2,7 @@ import {
   ADMIN_DATA_STATES,
   beginAdminDataLoad,
   createAdminDataState,
+  markAdminDataStale,
   rejectAdminDataLoad,
   resolveAdminDataLoad,
 } from "../../core/data-state.js";
@@ -24,6 +25,14 @@ const MODIFIER_FIELDS = Object.freeze([
   "recoverySupport",
   "tradeMultiplier",
 ]);
+const POLICY_RECEIPT_FIELDS = {
+  priceMultiplier: "price_modifier",
+  incomeMultiplier: "income_modifier",
+  shockFrequency: "event_volatility_modifier",
+  shockSeverity: "scarcity_modifier",
+  recoverySupport: "credit_modifier",
+  tradeMultiplier: "trade_modifier",
+};
 
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -81,10 +90,14 @@ function safeAttendanceWindow(value) {
   });
 }
 
-export function normalizeSettingsReadModel(result) {
+function readSettingsRecord(result) {
   const root = isRecord(result?.data) ? result.data : isRecord(result) ? result : null;
-  if (!root) throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
-  const settings = isRecord(root.settings) ? root.settings : root;
+  return isRecord(root?.settings) ? root.settings : root;
+}
+
+export function normalizeSettingsReadModel(result) {
+  const settings = readSettingsRecord(result);
+  if (!settings) throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
   const attendanceWindow = safeAttendanceWindow(settings.attendanceWindow ?? settings.attendance_window);
   const difficultyPreset = safeText(
     settings.difficultyBasePreset ?? settings.difficultyPreset ?? settings.difficulty,
@@ -102,6 +115,68 @@ export function normalizeSettingsReadModel(result) {
     attendanceWindow,
     configLastSaved: safeText(settings.configLastSaved, "", 80),
   });
+}
+
+function receiptNumber(value) {
+  if (typeof value !== "number" && (typeof value !== "string" || !/^-?\d+(?:\.\d+)?$/.test(value))) return null;
+  return finite(value, null);
+}
+
+function receiptText(value, maximum) {
+  return typeof value === "string" ? safeText(value, "", maximum) : "";
+}
+
+function confirmedSettingsRead(result) {
+  const settings = readSettingsRecord(result);
+  return Boolean(receiptText(settings?.difficultyBasePreset ?? settings?.difficultyPreset ?? settings?.difficulty, 80)) &&
+    isRecord(settings?.attendanceWindow ?? settings?.attendance_window) &&
+    MODIFIER_FIELDS.every((field) => receiptNumber(settings[field] ?? (field === "recoverySupport" ? settings.bankruptcyProtection : undefined)) !== null);
+}
+
+function newestSettingsTime(values) {
+  let latest = null;
+  for (const value of values) {
+    const time = typeof value === "string" && value.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/u);
+    const millis = time ? Date.parse(value) : NaN;
+    if (!Number.isFinite(millis)) continue;
+    const remainder = Number((time[1] || "").padEnd(6, "0").slice(3));
+    if (!latest || millis > latest.millis || (millis === latest.millis && remainder > latest.remainder)) {
+      latest = { value, millis, remainder };
+    }
+  }
+  return latest?.value;
+}
+
+function projectSettingsReceipt(current, receipt) {
+  if (!current || receipt?.replayed !== false || !isRecord(receipt.settings)) return null;
+  const settings = receipt.settings;
+  const policy = receipt.difficultyPolicy;
+  const overlay = {};
+  const preset = receiptText(policy?.difficulty_preset ?? (policy === null ? settings.difficultyPreset : ""), 80);
+  if (preset) overlay.difficultyPreset = preset;
+  for (const [field, key] of Object.entries(POLICY_RECEIPT_FIELDS)) {
+    const value = receiptNumber(policy?.[key]);
+    if (value !== null) overlay[field] = value;
+  }
+  const attendance = settings.attendanceWindow;
+  if (isRecord(attendance)) {
+    const values = {};
+    for (const field of ["presentRewardAmount", "lateRewardAmount"]) {
+      const value = receiptNumber(attendance[field]);
+      if (value !== null && value >= 0) values[field] = value;
+    }
+    const timezone = receiptText(attendance.timezone, 64);
+    if (timezone) values.timezone = timezone;
+    if (attendance.lateCutoff === "" || attendance.lateCutoff === null ||
+      (typeof attendance.lateCutoff === "string" && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(attendance.lateCutoff))) values.lateCutoff = attendance.lateCutoff;
+    if (attendance.currencyMode === "fixed" || attendance.currencyMode === "player_country") values.currencyMode = attendance.currencyMode;
+    if (typeof attendance.applyDifficultyIncomeModifier === "boolean") values.applyDifficultyIncomeModifier = attendance.applyDifficultyIncomeModifier;
+    if (typeof attendance.currencyCode === "string" && CURRENCY_PATTERN.test(attendance.currencyCode)) values.currencyCode = attendance.currencyCode;
+    if (Object.keys(values).length) overlay.attendanceWindow = Object.freeze({ ...current.attendanceWindow, ...values });
+  }
+  if (!Object.keys(overlay).length) return null;
+  const configLastSaved = newestSettingsTime([settings.updatedAt, policy?.updated_at, current.configLastSaved]) || current.configLastSaved;
+  return Object.freeze({ ...current, ...overlay, configLastSaved });
 }
 
 function validationError(field, message) {
@@ -217,6 +292,7 @@ export function createSettingsController({
   let destroyed = false;
   let currentView = null;
   let currentViewState = null;
+  let saveReadback = null;
   const pendingIdempotency = new Map();
   const activeMutations = new Set();
 
@@ -258,7 +334,15 @@ export function createSettingsController({
     try {
       const result = await api.readSettings({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion) return state;
-      state = resolveAdminDataLoad(state, normalizeSettingsReadModel(result), { requestVersion: version });
+      if (saveReadback && !confirmedSettingsRead(result)) {
+        throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+      }
+      const loaded = normalizeSettingsReadModel(result);
+      // The GET can return the policy timestamp even after a newer Attendance save.
+      const configLastSaved = newestSettingsTime([loaded.configLastSaved, state.data?.configLastSaved]) || loaded.configLastSaved;
+      const model = configLastSaved === loaded.configLastSaved ? loaded : Object.freeze({ ...loaded, configLastSaved });
+      state = resolveAdminDataLoad(state, model, { requestVersion: version });
+      saveReadback = null;
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
       state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
@@ -283,7 +367,7 @@ export function createSettingsController({
     if (destroyed || !hasPermission("settings.manage")) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }) };
     }
-    if (state.status === ADMIN_DATA_STATES.STALE) {
+    if ([ADMIN_DATA_STATES.STALE, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "CONFLICT", retryable: false }) };
     }
     const validation = validateSettingsDraft(draft);
@@ -311,13 +395,18 @@ export function createSettingsController({
         idempotencyKey,
       });
       pendingIdempotency.delete(fingerprint);
-      if (destroyed) return { ok: true, result };
+      if (destroyed || !hasPermission("settings.manage")) return { ok: true, result };
       const restoreFocus = currentView?.element?.isConnected;
       destroyView();
+      const confirmed = projectSettingsReceipt(state.data, result);
+      saveReadback = confirmed ? "projected" : result?.replayed === true ? "replayed" : "acknowledged";
+      if (confirmed) state = resolveAdminDataLoad(state, confirmed);
+      state = markAdminDataStale(state);
+      lastSettledState = state;
       notify({
         tone: "success",
-        title: "Settings saved",
-        message: "The authoritative game settings were updated.",
+        title: result?.replayed === true ? "Earlier settings save confirmed" : "Settings saved",
+        message: "Checking the latest class settings.",
       });
       if (!destroyed) void refresh(restoreFocus ? "save" : null);
       return { ok: true, result };
@@ -336,6 +425,7 @@ export function createSettingsController({
     destroyView();
     currentView = SettingsRoute({
       state,
+      saveReadback,
       onRetry: () => load({ restoreFocus: true }),
       onValidate: validateSettingsDraft,
       onSave: save,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { renderContractsPage } from "../src/pages/contracts-page.js";
 import { normalizePlayerContracts } from "../src/features/contracts/contract-read-model.js";
+import { mergeTerminalRead } from "../src/api/read-model.js";
 
 const render = (status, evidencePayload, metadata = {}, extra = {}, contractKey = "review-example", rewardPayload) => {
   const contracts = normalizePlayerContracts({
@@ -56,3 +57,57 @@ const before = JSON.stringify(frozenData);
 const firstRender = renderContractsPage(frozenData, {});
 assert.equal(renderContractsPage(frozenData, {}), firstRender);
 assert.equal(JSON.stringify(frozenData), before);
+
+const expired = {
+  contractKey: "completed-workshop",
+  title: "Completed workshop",
+  status: "completed",
+  expiresAt: "2026-12-12T01:10:00.000001+09:00",
+  submittedAt: "2026-12-12T01:00:00.000002+09:00",
+  completedAt: "2026-12-12T01:11:00.000003+09:00",
+  evidencePayload: { note: "Class observations\n<first sample>", submissionUrl: "https://example.test/worksheet" },
+  resultPayload: { feedback: "정확한 관찰 · Approved after review." },
+};
+const available = { availability: "available", receipts: [expired] };
+const renderCompleted = (contracts) => renderContractsPage({ contracts, session: { currencyCode: "ECO" } }, {
+  contractId: expired.contractKey, contractTab: "Completed"
+});
+const historical = normalizePlayerContracts({ contracts: [], progress: [], expiredWrittenReceipts: available });
+assert.equal(historical.items[0].status, "Completed");
+assert.equal(historical.items[0].eligible, false);
+assert.equal(historical.itemReferenceCoverage, true);
+const historicalHtml = renderCompleted(historical);
+for (const instant of [expired.submittedAt, expired.completedAt, expired.expiresAt]) {
+  assert.ok(historicalHtml.includes(`datetime="${instant}"`));
+}
+assert.match(historicalHtml, /Class observations<br>&lt;first sample&gt;/);
+assert.match(historicalHtml, /Approved after review\./);
+assert.match(historicalHtml, /https:\/\/example\.test\/worksheet/);
+assert.doesNotMatch(historicalHtml, /data-player-contract-accept|data-player-form="contract-submit"|LISTED CASH REWARD/);
+assert.deepEqual(mergeTerminalRead({}, "contracts", { expiredWrittenReceipts: available }).contracts.items, historical.items);
+
+const current = normalizePlayerContracts({
+  contracts: [{ contractKey: expired.contractKey, title: "Current copy" }],
+  expiredWrittenReceipts: available,
+});
+assert.equal(current.items.length, 1);
+assert.equal(current.items[0].title, "Current copy");
+assert.equal(current.items[0].receiptOnly, undefined);
+
+const completedWith = (expiredWrittenReceipts) => renderCompleted(normalizePlayerContracts({
+  contracts: [], progress: [], expiredWrittenReceipts
+}));
+assert.match(completedWith({ availability: "available", receipts: [] }), /No completed contracts yet/);
+const incomplete = completedWith({ availability: "available", receipts: [], moreAvailable: true });
+assert.match(incomplete, /Some older completed receipts may be missing/);
+assert.doesNotMatch(incomplete, /No completed contracts yet|0 records/);
+for (const payload of [
+  { availability: "unavailable", receipts: [] },
+  { availability: "available", receipts: [{ ...expired, status: "in_progress" }] },
+  { availability: "available", receipts: [expired, expired] },
+]) {
+  const unavailable = completedWith(payload);
+  assert.match(unavailable, /Couldn’t load completed receipts from expired Contracts/);
+  assert.match(unavailable, /data-player-action="retry-route"/);
+  assert.doesNotMatch(unavailable, /No completed contracts yet|0 records|Completed workshop/);
+}

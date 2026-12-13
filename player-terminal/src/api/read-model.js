@@ -3,6 +3,7 @@ import { projectBankingBalanceAmounts } from "./banking-balance-values.js";
 import { normalizeBankingRead } from "./banking-read-model.js";
 import { normalizeStore, normalizeInventory, normalizeInventoryRead, storeListingCoverage } from "./store-inventory-read-model.js";
 import { normalizeContracts } from "./contracts-read-model.js";
+import { withExpiredWrittenReceipts } from "../features/contracts/contract-read-model.js";
 import { normalizePortfolio } from "./portfolio-read-model.js";
 import { list, object, text, number, optionalNumber } from "./read-model-values.js";
 import { parsePlayerInstant } from "../core/date-time.js";
@@ -440,7 +441,9 @@ export function mergeTerminalRead(data, endpointKey, response) {
     next.store = { ...normalizeStore(snapshot), listingCoverage: storeListingCoverage(body) };
   }
   if (endpointKey === "contracts") {
-    next.contracts = normalizeContracts({ me: { contracts: { available: list(object(response).contracts), progress: list(object(response).progress) } } });
+    const body = object(response);
+    const snapshot = { me: { contracts: { available: list(body.contracts), progress: list(body.progress) } } };
+    next.contracts = withExpiredWrittenReceipts(normalizeContracts(snapshot), body);
   }
   if (endpointKey === "portfolio") {
     const portfolio = object(response);

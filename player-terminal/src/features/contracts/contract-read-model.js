@@ -170,6 +170,61 @@ export function isAwaitingFirstStoryChoice(contract) {
     contract.interaction?.type === "story_decision" && !contract.submission;
 }
 
+function readExpiredWrittenReceipt(value) {
+  const receipt = object(value);
+  const id = publicContractKey(receipt);
+  const evidence = object(receipt.evidencePayload);
+  if (!id || receipt.contractKey !== id || PRIVATE_ID.test(id) || receipt.status !== "completed" || !text(receipt.title)
+    || ![receipt.submittedAt, receipt.completedAt, receipt.expiresAt].every((time) => Number.isFinite(contractInstant(time)))
+    || typeof evidence.note !== "string"
+    || (evidence.submissionUrl !== undefined && typeof evidence.submissionUrl !== "string")
+    || !(evidence.note.trim() || evidence.submissionUrl?.trim())) return null;
+  return {
+    id,
+    title: text(receipt.title),
+    status: "Completed",
+    receiptOnly: true,
+    eligible: false,
+    submittedAt: receipt.submittedAt,
+    completedAt: receipt.completedAt,
+    expiresAt: receipt.expiresAt,
+    completion: formatContractInstant(receipt.completedAt),
+    rewardIssuedAt: Number.isFinite(contractInstant(receipt.rewardIssuedAt)) ? receipt.rewardIssuedAt : "",
+    reviewFeedback: reviewFeedback(receipt),
+    submission: {
+      note: evidence.note,
+      url: evidence.submissionUrl || "",
+      recordedAt: receipt.submittedAt,
+      manualEvidence: { note: evidence.note, ...(evidence.submissionUrl ? { submissionUrl: evidence.submissionUrl } : {}) },
+    },
+  };
+}
+
+function readExpiredWrittenReceipts(body) {
+  if (!Object.hasOwn(body, "expiredWrittenReceipts")) return null;
+  const history = object(body.expiredWrittenReceipts);
+  if (history.availability !== "available" || !Array.isArray(history.receipts)) {
+    return { items: [], availability: "unavailable" };
+  }
+  const items = history.receipts.map(readExpiredWrittenReceipt);
+  if (items.some((item) => !item) || new Set(items.map(({ id }) => id)).size !== items.length) {
+    return { items: [], availability: "unavailable" };
+  }
+  return { items, availability: "available", moreAvailable: history.moreAvailable === true };
+}
+
+export function withExpiredWrittenReceipts(contracts, response) {
+  const receipts = readExpiredWrittenReceipts(object(response));
+  if (!receipts) return contracts;
+  const currentKeys = new Set(contracts.items.map(({ id }) => id));
+  return {
+    ...contracts,
+    expiredReceiptAvailability: receipts.availability,
+    moreExpiredReceipts: receipts.moreAvailable === true,
+    items: [...contracts.items, ...receipts.items.filter(({ id }) => !currentKeys.has(id))],
+  };
+}
+
 export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
   const body = object(response);
   const progressByContract = new Map(list(body.progress).map((entryValue) => {
@@ -276,11 +331,11 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
   const present = new Set(items.map((item) => item.status));
   const tabs = preferredTabs.filter((status) => present.has(status) || ["Active", "Available", "Submitted", "Completed"].includes(status));
 
-  return {
+  return withExpiredWrittenReceipts({
     tabs,
     lifecycle: ["Available", "Active", "Submitted", "Reviewed", "Completed"],
     itemReferenceCoverage: Array.isArray(body.contracts) && items.length === body.contracts.length
       && items.every((item) => Array.isArray(item.itemReferences)),
     items
-  };
+  }, body);
 }

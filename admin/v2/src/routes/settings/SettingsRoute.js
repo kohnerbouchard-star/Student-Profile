@@ -92,7 +92,7 @@ function focusInView(element) {
   }
 }
 
-function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = false }) {
+function settingsForm(model, { onValidate, onSave, canSave = true, editingLocked = false }) {
   const form = createElement("form", {
     className: "admin-settings-form",
     attrs: { novalidate: "", "aria-label": "Game settings" },
@@ -346,7 +346,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!canSave || refreshing || submitting || destroyed) return;
+    if (!canSave || editingLocked || submitting || destroyed) return;
     const input = draft();
     const validation = onValidate(input);
     if (!showValidation(validation)) return;
@@ -368,11 +368,10 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
     try {
       const result = await onSave(input);
       if (result?.validation) showValidation(result.validation);
-      if (result?.ok === true) dirtyStatus.textContent = "Saved; refreshing authoritative values…";
     } finally {
       submitting = false;
       if (!destroyed) {
-        fields.forEach((field) => { field.control.disabled = refreshing; });
+        fields.forEach((field) => { field.control.disabled = editingLocked; });
         saveButton.textContent = canSave ? "Review changes" : "Refresh before saving";
         updateDirtyState();
         if (!saveButton.disabled && form.ownerDocument.activeElement === form.ownerDocument.body) {
@@ -383,7 +382,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
   });
 
   reset();
-  fields.forEach((field) => { field.control.disabled = refreshing; });
+  fields.forEach((field) => { field.control.disabled = editingLocked; });
   return {
     element: form,
     isDirty: () => changeSet().length > 0,
@@ -405,7 +404,7 @@ function loadingView() {
   });
 }
 
-export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({ ok: true, errors: [] }), onSave = async () => ({ ok: false }) } = {}) {
+export function SettingsRoute({ state, saveReadback = null, onRetry = () => {}, onValidate = () => ({ ok: true, errors: [] }), onSave = async () => ({ ok: false }) } = {}) {
   if (state?.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     const frame = loadingView();
     return { element: frame.element, destroy() {} };
@@ -431,17 +430,25 @@ export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({
     };
   }
 
+  const stale = state.status === ADMIN_DATA_STATES.STALE;
+  const refreshing = state.status === ADMIN_DATA_STATES.REFRESHING;
+  const saveConfirmed = saveReadback === "replayed" ? "Your earlier save is confirmed." : "Settings saved.";
+  const savedValues = saveReadback === "projected" ? "Showing confirmed values from your save and the last loaded settings."
+    : "Showing the last loaded settings.";
+  const readbackFailure = state.error ? "We couldn’t refresh. " : "";
   const formView = settingsForm(state.data, {
     onValidate,
     onSave: async (draft) => onSave(draft),
-    canSave: ![ADMIN_DATA_STATES.STALE, ADMIN_DATA_STATES.REFRESHING].includes(state.status),
-    refreshing: state.status === ADMIN_DATA_STATES.REFRESHING,
+    canSave: !stale && !refreshing,
+    editingLocked: refreshing || Boolean(saveReadback && stale),
   });
 
   const form = formView.element;
-  const inner = state.status === ADMIN_DATA_STATES.STALE
+  const inner = stale
     ? AdminStaleState({
-      message: state.error?.userMessage || "Showing the last confirmed settings. Refresh before making a change.",
+      message: saveReadback
+        ? `${saveConfirmed} ${readbackFailure}${savedValues} Refresh to edit.`
+        : state.error?.userMessage || "Showing the last confirmed settings. Refresh before making a change.",
       retry: { label: "Refresh", onClick: () => void onRetry() },
       content: form,
     })
@@ -459,7 +466,9 @@ export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({
     title: "Settings",
     description: "Manage the current game’s difficulty, economy, and attendance reward settings.",
     actions: refreshButton,
-    content: inner,
+    content: saveReadback && refreshing
+      ? [createElement("p", { attrs: { role: "status" }, text: `${saveConfirmed} Checking the latest class settings…` }), inner]
+      : inner,
   });
   return {
     element: frame.element,

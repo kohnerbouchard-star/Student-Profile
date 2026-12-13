@@ -93,10 +93,33 @@ export interface PublicPlayerContractProgressDto {
   readonly updatedAt: string;
 }
 
+export interface PublicExpiredWrittenContractReceipt {
+  readonly contractKey: string;
+  readonly title: string;
+  readonly status: "completed";
+  readonly expiresAt: string;
+  readonly submittedAt: string;
+  readonly completedAt: string;
+  readonly rewardIssuedAt: string | null;
+  readonly updatedAt: string;
+  readonly evidencePayload: {
+    readonly note: string;
+    readonly submissionUrl?: string;
+  };
+  readonly resultPayload: Readonly<Record<string, string>>;
+}
+
+export type PublicExpiredWrittenContractReceipts =
+  | { readonly availability: "available"; readonly receipts: readonly PublicExpiredWrittenContractReceipt[];
+    /** The bounded receipt lookup may leave additional matching records unshown. */
+    readonly moreAvailable?: true }
+  | { readonly availability: "unavailable"; readonly receipts: readonly [] };
+
 export interface PublicPlayerContractListResponseBody {
   readonly ok: true;
   readonly contracts: readonly PublicPlayerContractListItemDto[];
   readonly progress: readonly PublicPlayerContractProgressDto[];
+  readonly expiredWrittenReceipts: PublicExpiredWrittenContractReceipts;
 }
 
 export function toPublicPlayerContractListItemDto(

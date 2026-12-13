@@ -1,5 +1,6 @@
 import { assert, assertEquals, CONTRACT_ID, contractRecord, dependencies, GAME_ID, NOW, PLAYER_ID, request, SESSION_ID } from "./playerContractPublicListHttpHandler.test.fixtures.ts";
 import { REVIEWED_STORY_CONTRACT, storyPresentation } from "./storyPresentationTestFixture.ts";
+import "./playerContractPublicListHttpHandler.test.expiredReceipts.cases.ts";
 import { handlePlayerContractPublicListRequest } from "./playerContractPublicListHttpHandler.ts";
 import { readPlayerContractPublicListRoutePath } from "./playerContractPublicListRoutePaths.ts";
 import type {
