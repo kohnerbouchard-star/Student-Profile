@@ -481,7 +481,7 @@ for (const first of ["market", "dashboard"]) test(`mounted Market status follows
   active = "closed";
   await f.terminal.refreshResources(["dashboard"]);
   assert.match(markup(), /data-player-market-session-status="CLOSED"/);
-  assert.match(markup(), /The Stock market is closed/);
+  assert.match(markup(), /The market is closed\./);
 
   unavailable = true;
   await f.terminal.refreshResources(["dashboard"]);

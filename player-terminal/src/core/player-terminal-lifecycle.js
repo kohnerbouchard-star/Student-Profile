@@ -153,7 +153,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       applyPlayerSessionHandoff(config, existingSession);
       const previousSession = capture();
       api.setSession(existingSession);
-      if (!current(previousSession)) { retireEffects(false); store.setState({ status: "loading", data: null }); }
+      if (!current(previousSession)) { retireEffects(false); store.setState((state) => ({ ...state, status: "loading", data: null, ui: { ...state.ui, marketChartRange: null } })); }
     }
 
     store.setState({ status: "loading", error: null, modal: null, routeLoading: {}, routeErrors: {} });
@@ -198,7 +198,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     }
     const previousSession = capture();
     api.setSession(config);
-    if (!current(previousSession)) { retireEffects(false); store.setState({ status: "loading", data: null }); }
+    if (!current(previousSession)) { retireEffects(false); store.setState((state) => ({ ...state, status: "loading", data: null, ui: { ...state.ui, marketChartRange: null } })); }
     return loadData();
   }
 

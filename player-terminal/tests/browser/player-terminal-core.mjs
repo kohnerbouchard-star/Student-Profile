@@ -175,7 +175,7 @@ test("C3E immediate Stock ticket replaces the retired limit-order interface", as
   await expect(buy.locator("[data-player-market-estimated-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-funded-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-remaining-total]")).toBeVisible();
-  await expect(buy.getByRole("button", { name: /Create exact quote/i })).toBeVisible();
+  await expect(buy.getByRole("button", { name: "Get a buy quote", exact: true })).toBeVisible();
   await expect(sell.getByRole("button", { name: /Review sale/i })).toBeVisible();
   await expect(page.getByText("REVIEW REQUIRED", { exact: true })).toBeVisible();
 });

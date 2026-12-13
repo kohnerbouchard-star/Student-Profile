@@ -11,6 +11,8 @@ import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
 import { subscribeTerminalRender } from "./core/terminal-render-subscription.js";
+import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
+import { selectedMarketInstrument } from "./features/market/selected-market-history.js";
 import { applyCapabilityControls } from "./core/capability-controls.js";
 import { ROUTE_TITLES, renderPlayerRoute } from "./core/route-renderer.js";
 import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
@@ -158,8 +160,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     });
   }
 
-  function render() {
-    const state = store.getState();
+  function render(previous, state = store.getState()) {
+    if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
@@ -383,7 +385,13 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       shellRenderListeners.add(listener);
       return () => shellRenderListeners.delete(listener);
     },
-    requestRender: render,
+    requestRender: () => render(),
+    setMarketChartRange(range) {
+      const state = store.getState();
+      if (state.status !== "ready" || state.route !== "market" || !["all", "recent"].includes(range)) return;
+      const asset = selectedMarketInstrument(state.data, state.ui);
+      if (asset) updateUi({ marketChartRange: { assetId: asset.id, currency: asset.listingCurrencyCode, range } });
+    },
     openModal(modal, opener = null) {
       if (opener) rememberFocus(opener);
       store.setState((state) => ({
