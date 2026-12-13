@@ -95,6 +95,7 @@ export class AdapterTransport {
         if (
           !SAFE_READ_METHODS.has(method) ||
           !RETRYABLE_READ_STATUSES.has(status) ||
+          Number(error?.retryAfterMs) > 0 ||
           controller.signal.aborted
         ) {
           throw error;
