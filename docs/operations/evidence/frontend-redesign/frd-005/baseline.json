@@ -1,0 +1,135 @@
+{
+  "source": "c4caaef8150196cf58f1c044bfff34b9c06e4b64",
+  "os": "macOS 26.5.1 (25F80)",
+  "osRelease": "25.5.0",
+  "playwright": "1.65.1",
+  "chromium": "159.0.8154.6",
+  "platform": "darwin",
+  "cpu": "arm64",
+  "node": "v22.23.1",
+  "syntheticClock": "2026-12-10T01:00:00.000Z",
+  "locale": "en-US",
+  "timezone": "Asia/Seoul",
+  "animations": "disabled",
+  "reducedMotion": "reduce",
+  "colorScheme": "dark",
+  "evidence": [
+    {
+      "file": "admin-overview-1440x900.png",
+      "sha256": "f6d29750f5b6c59cdde4d335daa413a8d070b5f4f9ee0b8a306cb5e726979730",
+      "layout": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyWidth": 1440,
+        "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+        "imageCount": 0,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "admin-overview-390x844.png",
+      "sha256": "4e564024a9bf029e8c4e851f03a2e30ce9f5065f452205101260de992d627bcd",
+      "layout": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyWidth": 390,
+        "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+        "imageCount": 0,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "admin-overview-320x568.png",
+      "sha256": "21cdc78a417595eec3779555129ad03c946abffe6710e2e433f918f03f6a550b",
+      "layout": {
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "bodyWidth": 320,
+        "fontFamily": "Inter, ui-sans-serif, system-ui, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+        "imageCount": 0,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-dashboard-1440x900.png",
+      "sha256": "1e8eeac9147ba88631b71fb686d036d7e919798f413ffddc3c3520c848b112e9",
+      "layout": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyWidth": 1440,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 2,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-dashboard-390x844.png",
+      "sha256": "1b7b3d0e3262f4c429715c300cb1425494ac25e6499d8c2f6a0fbc1325bf54c8",
+      "layout": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyWidth": 390,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 2,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-dashboard-320x568.png",
+      "sha256": "8c981e559d8fb5e58c9f50d0cebc2d57c7af4614c13b5c858b2fa216e0275623",
+      "layout": {
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "bodyWidth": 320,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 2,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-market-1440x900.png",
+      "sha256": "4504e51a2fd7d18b9b8048aa25097769b36e4752e9261c3377f503f221c1af3d",
+      "layout": {
+        "clientWidth": 1440,
+        "scrollWidth": 1440,
+        "bodyWidth": 1440,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 1,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-market-390x844.png",
+      "sha256": "9b244e816539107b8e410a2f453b47dd03156ce9f2c6c8999d64f9b92f2a8661",
+      "layout": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "bodyWidth": 390,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 1,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    },
+    {
+      "file": "player-market-320x568.png",
+      "sha256": "f82c08db434614cd336e2a6ee4f7167f206562c279c8b37d59d062d0e9a2e85a",
+      "layout": {
+        "clientWidth": 320,
+        "scrollWidth": 320,
+        "bodyWidth": 320,
+        "fontFamily": "SFMono-Regular, Consolas, \"Liberation Mono\", monospace",
+        "imageCount": 1,
+        "dpr": 1,
+        "hasHorizontalOverflow": false
+      }
+    }
+  ]
+}
