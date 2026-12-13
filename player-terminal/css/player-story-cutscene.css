@@ -23,7 +23,9 @@
   position: relative;
   inset: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
 }
@@ -83,13 +85,15 @@
 }
 
 .player-story-cutscene-fallback strong {
-  max-width: 560px;
+  max-width: min(100%, 560px);
+  overflow-wrap: anywhere;
   font-size: clamp(1.25rem, 3vw, 2rem);
   line-height: 1.15;
 }
 
 .player-story-cutscene-summary {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 1rem;
   line-height: 1.65;
 }

@@ -185,11 +185,14 @@ for (const scenario of ["rejected", "lost-acknowledgement", "lost-dismissal"]) {
       const geometry = await check.evaluate((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
         const alert = node.parentElement.querySelector("[role=alert]").getBoundingClientRect();
+        const body = node.closest("[role=dialog]").querySelector("[role=region]");
         return { viewport: [innerWidth, innerHeight], document: document.documentElement.scrollWidth, x, y, width, height,
+          body: { width: body.clientWidth, scrollWidth: body.scrollWidth },
           alert: { top: alert.top, bottom: alert.bottom, left: alert.left, right: alert.right } };
       });
       expect(geometry.viewport).toEqual(testInfo.project.use.hasTouch ? [320, 568] : [1024, 540]);
       expect(geometry.document).toBe(geometry.viewport[0]);
+      expect(geometry.body.scrollWidth).toBe(geometry.body.width);
       expect(geometry.alert.top).toBeGreaterThanOrEqual(0);
       expect(geometry.alert.bottom).toBeLessThanOrEqual(geometry.y);
       expect(geometry.alert.left).toBeGreaterThanOrEqual(0);
