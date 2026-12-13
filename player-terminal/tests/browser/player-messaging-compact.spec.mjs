@@ -28,6 +28,7 @@ async function installMessages(page, baseURL, { create = false } = {}) {
   let policyEnabled = true;
   let policyUnavailable = false;
   let holdInbox = null;
+  let holdPolicy = null;
   let unread = 1;
   let blockedUnread = 1;
   let allowReply = true;
@@ -94,9 +95,14 @@ async function installMessages(page, baseURL, { create = false } = {}) {
     }
     if (path === POLICY && request.method() === "GET") {
       policyReads++;
-      if (policyUnavailable) return route.fulfill({ status: 503, json: { error: { code: "player_messaging_failed" } } });
+      const enabled = policyEnabled;
+      const unavailable = policyUnavailable;
+      const deferred = holdPolicy;
+      holdPolicy = null;
+      if (deferred) await deferred.promise;
+      if (unavailable) return route.fulfill({ status: 503, json: { error: { code: "player_messaging_failed" } } });
       return route.fulfill({ json: { ok: true, data: { policy: {
-        playerThreadsEnabled: policyEnabled, maxParticipants: 4, defaultRetentionDays: 180, attachmentsEnabled: false,
+        playerThreadsEnabled: enabled, maxParticipants: 4, defaultRetentionDays: 180, attachmentsEnabled: false,
       } } } });
     }
     if (request.method() === "POST") {
@@ -138,6 +144,12 @@ async function installMessages(page, baseURL, { create = false } = {}) {
       deferred.promise = new Promise((resolve) => { deferred.resolve = resolve; });
       holdInbox = deferred;
       return () => { holdInbox = null; deferred.resolve(); };
+    },
+    holdNextPolicy: () => {
+      const deferred = {};
+      deferred.promise = new Promise((resolve) => { deferred.resolve = resolve; });
+      holdPolicy = deferred;
+      return () => { if (holdPolicy === deferred) holdPolicy = null; deferred.resolve(); };
     },
   };
 }
@@ -335,4 +347,63 @@ test("installed class policy disables new conversations without closing existing
   await expect(history.getByText(REPLY, { exact: true })).toHaveCount(1);
   expect(messages.policyReads()).toBe(readsAfterFailure + 1);
   expect(messages.writes.map(({ path }) => path)).toEqual([FRIENDS, CREATE, READ, SEND]);
+});
+
+test("a held messaging settings check respects intervening conversation focus and navigation", async ({ page, baseURL }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const messages = await installMessages(page, baseURL, { create: true });
+  const create = page.locator('[data-endpoint="messageThreadCreate"]');
+  const check = create.getByRole("button", { name: "Check messaging settings", exact: true });
+  const summary = page.getByText("Message a friend", { exact: true });
+  const title = create.locator('[name="title"]');
+  const current = page.locator(`[data-player-message-thread="${ACTIVE}"]`);
+  const reply = page.locator('form[data-endpoint="messageSend"] [name="body"]');
+  await summary.click();
+  await expect(title).toBeEditable();
+  const baselineReads = messages.policyReads();
+
+  messages.policy(false);
+  const release = messages.holdNextPolicy();
+  try {
+    if (mobile) await check.tap();
+    else await check.press("Enter");
+    await expect.poll(messages.policyReads).toBe(baselineReads + 1);
+    await expect(create.getByRole("status")).toContainText("Checking class messaging settings");
+    if (mobile) await current.tap();
+    else await current.press("Enter");
+    await expect(current).toHaveAttribute("aria-current", "true");
+    await expect(page.getByRole("heading", { name: TITLE, exact: true })).toBeFocused();
+    await expect.poll(() => messages.writes.filter(({ path }) => path === READ).length).toBe(1);
+    await reply.focus();
+    await reply.fill("Keep this reply while settings are checked.");
+    await expect(reply).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(create.getByRole("status")).toContainText("New conversations are turned off for this class.");
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveValue("Keep this reply while settings are checked.");
+  await expect(current).toHaveAttribute("aria-current", "true");
+  await page.screenshot({ path: testInfo.outputPath("messages-held-check-reply-focus.png"), animations: "disabled", scale: "css" });
+
+  const releaseRetired = messages.holdNextPolicy();
+  try {
+    if (mobile) await check.tap();
+    else await check.press("Enter");
+    await expect.poll(messages.policyReads).toBe(baselineReads + 2);
+    await page.evaluate(() => { location.hash = "#dashboard"; });
+    await expect(page.getByRole("heading", { name: "Messages", exact: true })).toHaveCount(0);
+    messages.policy(true);
+    await page.evaluate(() => { location.hash = "#messages"; });
+    await summary.click();
+    await expect(title).toBeEditable();
+    await expect.poll(messages.policyReads).toBe(baselineReads + 3);
+  } finally {
+    releaseRetired();
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(title).toBeEditable();
+  await expect(create.getByRole("status")).toHaveCount(0);
+  expect(messages.writes.map(({ path }) => path)).toEqual([READ]);
 });

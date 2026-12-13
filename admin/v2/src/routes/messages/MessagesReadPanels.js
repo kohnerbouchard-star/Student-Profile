@@ -56,3 +56,26 @@ export function replyStatus(thread) {
     ? "Allowed by this conversation"
     : "Read-only for players";
 }
+
+function participantLabel(participant) {
+  const secondary = participant.rosterLabel || participant.reference;
+  return secondary && secondary !== participant.displayName
+    ? `${participant.displayName} · ${secondary}`
+    : participant.displayName;
+}
+
+export function participantSummary(thread) {
+  const labels = thread.participants.slice(0, 6).map(participantLabel).filter(Boolean);
+  const remaining = Math.max(0, thread.participants.length - labels.length);
+  return createElement("p", {
+    className: "admin-messages-route__participants",
+    children: [
+      createElement("strong", { text: `${thread.participants.length.toLocaleString()} participant${thread.participants.length === 1 ? "" : "s"}` }),
+      createElement("span", {
+        text: labels.length
+          ? `${labels.join(" · ")}${remaining ? ` · +${remaining.toLocaleString()} more` : ""}`
+          : "No visible participant labels",
+      }),
+    ],
+  });
+}

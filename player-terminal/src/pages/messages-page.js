@@ -61,7 +61,7 @@ function createThreadPanel(view) {
       <label>FIRST MESSAGE<textarea name="body" rows="4" maxlength="1000" required placeholder="Write the first message…"${readOnly}></textarea></label>
       <p>Plain text and links only. Attachments are disabled. ${MODERATION_COPY}</p>
       ${policyMessage || notice ? `<p role="status" tabindex="-1" data-player-message-policy-status>${policyMessage}${notice}</p>` : ""}
-      ${view?.hasPolicy ? '<button class="player-terminal-secondary-button" type="button" data-player-message-policy-refresh>Check messaging settings</button>' : ""}
+      ${view?.hasPolicy ? '<button id="player-message-policy-refresh" class="player-terminal-secondary-button" type="button" data-player-message-policy-refresh>Check messaging settings</button>' : ""}
       <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Send message</button>
     </form>
   </details>`;

@@ -155,6 +155,42 @@ Deno.test("Admin Messaging maps strict conflicts and leaves unrelated routes unt
   }
 });
 
+Deno.test("Admin Messaging reports unavailable moderation targets without revealing their scope", async () => {
+  for (const [message, suffix, messageId, action] of [
+    ["ADMIN_MESSAGE_THREAD_NOT_FOUND", `/messages/threads/${THREAD}/disable`, null, "disable_thread"],
+    ["ADMIN_MESSAGE_THREAD_NOT_FOUND", `/messages/threads/${THREAD}/messages/${MESSAGE}/hide`, MESSAGE, "hide_message"],
+    ["ADMIN_MESSAGE_NOT_FOUND", `/messages/threads/${THREAD}/messages/${MESSAGE}/hide`, MESSAGE, "hide_message"],
+  ] as const) {
+    const service = new FakeService(null, { code: "P0001", message });
+    const result = await operation(service, {
+      method: "POST",
+      suffix,
+      body: { reason: "Class moderation.", idempotencyKey: "moderate:001" },
+    });
+    assertEquals(result, {
+      handled: true,
+      status: 404,
+      body: {
+        code: "message_thread_not_found",
+        message: "Message thread or message was not found.",
+        retryable: false,
+      },
+    });
+    assertEquals(service.calls, [{
+      name: "moderate_admin_message_atomic_v2",
+      args: {
+        p_game_session_id: GAME,
+        p_staff_user_id: STAFF,
+        p_thread_public_id: THREAD,
+        p_message_public_id: messageId,
+        p_action: action,
+        p_reason: "Class moderation.",
+        p_idempotency_key: "moderate:001",
+      },
+    }]);
+  }
+});
+
 class FakeService {
   readonly calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   constructor(private readonly data: unknown, private readonly error: { readonly message: string; readonly code?: string } | null = null) {}

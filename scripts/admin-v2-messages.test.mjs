@@ -142,6 +142,21 @@ test("Messages client maps only authoritative moderation mutations", async () =>
   });
 });
 
+test("Only the exact moderation target 404 retires the reviewed target", async () => {
+  for (const [status, code, unavailable] of [
+    [404, "message_thread_not_found", true],
+    [404, "game_not_found", false],
+    [403, "message_thread_not_found", false],
+    [500, "message_thread_not_found", false],
+  ]) {
+    const api = createMessagesAdminClient({ fetchImpl: async () => jsonResponse({ code }, { status }) });
+    const attempt = api.moderateMessage({ gameId: GAME_ID, threadId: THREAD_ID, messageId: MESSAGE_ID,
+      action: "hide", reason: "Classroom review", idempotencyKey: "admin-messages-test-key" });
+    await assert.rejects(attempt, error => isAdminErrorEnvelope(error) && api.isModerationTargetUnavailable(error) === unavailable);
+    await assert.rejects(api.readMessages({ gameId: GAME_ID }), error => !api.isModerationTargetUnavailable(error));
+  }
+});
+
 test("Messages model preserves Korean and long text while redacting private UUID-shaped presentation data", () => {
   const longKorean = "경제 토론 ".repeat(80);
   const input = thread(0, {
@@ -274,13 +289,62 @@ test("Messages controller fails closed on permission and owns ready, empty, stal
   controller.destroy();
 });
 
+test("A missing moderation target stays blocked until the selected class is read successfully", async () => {
+  let nextRead = readPayload([thread(0, { messages: [message(0), message(1)] })]);
+  const posts = [];
+  const notices = [];
+  const api = createMessagesAdminClient({
+    async fetchImpl(url, { method }) {
+      if (method === "GET") {
+        const snapshot = await nextRead;
+        if (snapshot instanceof Error) throw snapshot;
+        return jsonResponse(snapshot);
+      }
+      posts.push(url);
+      return jsonResponse({ code: "message_thread_not_found" }, { status: 404 });
+    },
+  });
+  const controller = createMessagesController({ api, selectedGameId: GAME_ID, hasPermission: () => true,
+    notify: notice => notices.push(notice), cryptoObject: { randomUUID: () => V4_UUID } });
+  await controller.load({ query: "class reference" });
+  const [currentThread] = controller.getState().data.threads;
+  const [first, second] = currentThread.messages;
+  const held = Promise.withResolvers();
+  nextRead = held.promise;
+  const olderRead = controller.load();
+  const firstResult = await controller.moderateMessage(currentThread, first, "hide", "Original review");
+  assert.equal(firstResult.targetUnavailable, true);
+  assert.equal(firstResult.ok, false);
+  held.resolve(readPayload([thread(0, { messages: [message(0), message(1)] })]));
+  await olderRead;
+  assert.equal(controller.getState().status, "ready", "Teacher controls the read after a confirmed missing target");
+  assert.equal(notices[0].title, "Moderation target changed");
+  assert.equal((await controller.moderateMessage(currentThread, first, "unhide")).targetUnavailable, true);
+  assert.equal(posts.length, 1);
+  nextRead = new Error("Select-class read unavailable");
+  await controller.load();
+  assert.equal(controller.getState().status, "stale");
+  assert.equal((await controller.moderateMessage(currentThread, first, "hide", "Blocked review")).targetUnavailable, true);
+  assert.equal(posts.length, 1);
+  assert.equal((await controller.moderateMessage(currentThread, second, "hide", "Another message")).targetUnavailable, true);
+  assert.equal(posts.length, 2, "A separate message remains reviewable");
+  nextRead = readPayload([]);
+  await controller.load();
+  assert.equal(controller.getState().status, "empty");
+  assert.equal(controller.getFilters().query, "class reference");
+  assert.ok(posts.every(url => url.startsWith(`/api/admin/games/${GAME_ID}/messages/`)));
+  controller.destroy();
+});
+
 test("Messages route registration is V2-owned and presentation source excludes private identifiers and chat creation", () => {
   const nav = readFileSync("admin/v2/src/core/navigation-registry.js", "utf8");
   const app = readFileSync("admin/v2/src/app.js", "utf8");
   const html = readFileSync("admin/v2.html", "utf8");
   const route = readFileSync("admin/v2/src/routes/messages/MessagesRoute.js", "utf8");
+  const readPanels = readFileSync("admin/v2/src/routes/messages/MessagesReadPanels.js", "utf8");
   const controller = readFileSync("admin/v2/src/routes/messages/MessagesController.js", "utf8");
   const css = readFileSync("admin/v2/styles/routes/messages.css", "utf8");
+  const presentation = `${route}\n${readPanels}`;
 
   assert.match(nav, /id:\s*"messages"[\s\S]*permission:\s*"messaging\.moderate"[\s\S]*migration:\s*"v2"/);
   assert.match(app, /createMessagesController/);
@@ -289,10 +353,10 @@ test("Messages route registration is V2-owned and presentation source excludes p
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(route, /Messages Moderation/);
   assert.match(route, /senderName/);
-  assert.match(route, /participants/);
+  assert.match(readPanels, /participants/);
   assert.match(route, /moderationReason/);
   assert.match(route, /hiddenReason/);
-  assert.doesNotMatch(route, /text:\s*(?:thread|message)\.id/);
-  assert.doesNotMatch(`${route}\n${controller}`, /playerUuid|ownerUuid|rawToken|serviceRole|authorization|Bearer/i);
-  assert.doesNotMatch(route, /Create thread|New message|Send message|targetAllPlayers|allowPlayerReplies.*checkbox/i);
+  assert.doesNotMatch(presentation, /text:\s*(?:thread|message)\.id/);
+  assert.doesNotMatch(`${presentation}\n${controller}`, /playerUuid|ownerUuid|rawToken|serviceRole|authorization|Bearer/i);
+  assert.doesNotMatch(presentation, /Create thread|New message|Send message|targetAllPlayers|allowPlayerReplies.*checkbox/i);
 });

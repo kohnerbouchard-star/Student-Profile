@@ -11,6 +11,7 @@ const THREAD_ACTIONS = new Set(["disable", "enable", "close"]);
 const MESSAGE_ACTIONS = new Set(["hide", "unhide"]);
 const THREAD_STATUSES = new Set(["all", "active", "disabled", "closed"]);
 const rejectedPolicyUpdates = new WeakSet();
+const unavailableModerationTargets = new WeakSet();
 
 class MessagesTransportDiagnostic extends Error {
   constructor({ status = 0, code = "REQUEST_FAILED", requestId = "", retryAfterSeconds = null } = {}) {
@@ -111,6 +112,7 @@ async function requestJson(fetchImpl, path, {
   signal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   policyUpdate = false,
+  moderation = false,
 } = {}) {
   const controller = new AbortController();
   const unlink = linkAbortSignal(signal, controller);
@@ -146,6 +148,8 @@ async function requestJson(fetchImpl, path, {
     });
     if (policyUpdate && error instanceof MessagesTransportDiagnostic && error.status === 400 &&
       error.code === "invalid_admin_message_request") rejectedPolicyUpdates.add(envelope);
+    if (moderation && error instanceof MessagesTransportDiagnostic && error.status === 404 &&
+      error.code === "message_thread_not_found") unavailableModerationTargets.add(envelope);
     throw envelope;
   } finally {
     clearTimeout(timer);
@@ -214,6 +218,7 @@ export function createMessagesAdminClient({
     const key = requireIdempotencyKey(idempotencyKey);
     return requestJson(fetchImpl, path, {
       method: "POST",
+      moderation: true,
       headers: mutationHeaders(key),
       body: { reason: text(reason).slice(0, 1000), idempotencyKey: key },
       signal,
@@ -230,6 +235,7 @@ export function createMessagesAdminClient({
     const key = requireIdempotencyKey(idempotencyKey);
     return requestJson(fetchImpl, path, {
       method: "POST",
+      moderation: true,
       headers: mutationHeaders(key),
       body: { reason: text(reason).slice(0, 1000), idempotencyKey: key },
       signal,
@@ -242,6 +248,7 @@ export function createMessagesAdminClient({
     const key = requireIdempotencyKey(idempotencyKey);
     return requestJson(fetchImpl, path, {
       method: "POST",
+      moderation: true,
       headers: mutationHeaders(key),
       body: { reason: text(reason).slice(0, 1000), idempotencyKey: key },
       signal,
@@ -273,6 +280,7 @@ export function createMessagesAdminClient({
     readPolicy,
     updatePolicy,
     isPolicyUpdateRejected(error) { return rejectedPolicyUpdates.has(error); },
+    isModerationTargetUnavailable(error) { return unavailableModerationTargets.has(error); },
     readMessages,
     cancelMessagesRequest,
     moderateThread,

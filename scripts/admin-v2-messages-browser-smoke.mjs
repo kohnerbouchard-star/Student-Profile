@@ -290,7 +290,7 @@ async function verifyState(browser, server, scenario, expectedText) {
   await context.close();
 }
 
-async function verifyMountedModeration(browser, fixture, viewport, { checkReplies = false } = {}) {
+async function verifyMountedModeration(browser, fixture, viewport, { checkReplies = false, missingTarget = false } = {}) {
   const gameId = ADMIN_V2_FIXTURE_GAME_ID;
   const prefix = `/functions/v1/web-session-api/proxy/games/${gameId}/messages`;
   const title = `국제 경제 수업 대화 ${"InternationalMarketDiscussion".repeat(4)}`;
@@ -319,6 +319,10 @@ async function verifyMountedModeration(browser, fixture, viewport, { checkReplie
       assert.equal(request.headers().authorization, undefined);
       if (url.pathname === prefix && request.method() === "GET") {
         reads.push(url.search);
+        if (missingTarget && reads.length > 1) {
+          if (reads.length === 2) return route.fulfill({ status: 503, json: { code: "UPSTREAM_UNAVAILABLE" } });
+          return route.fulfill({ json: { data: { threads: [], pagination: { returned: 0, limit: 25, offset: 0 } } } });
+        }
         const threads = checkReplies ? examples.map(({ title, status, expired = false, allowPlayerReplies = true }, index) => ({
           id: `thr_${String(index + 1).padStart(32, "e")}`, type: "player", title, status, expired, allowPlayerReplies,
           retentionUntil: expired ? "2026-08-01T00:00:00Z" : "2027-08-01T00:00:00Z",
@@ -341,6 +345,9 @@ async function verifyMountedModeration(browser, fixture, viewport, { checkReplie
       assert.match(body.idempotencyKey, /^admin\.messages\.message\.hide\./u);
       assert.equal(request.headers()["idempotency-key"], body.idempotencyKey);
       writes.push(body.reason);
+      if (missingTarget) {
+        return route.fulfill({ status: 404, json: { code: "message_thread_not_found", retryable: false } });
+      }
       hidden = true;
       return route.fulfill({ json: { data: { outcome: "applied" } } });
     });
@@ -406,6 +413,30 @@ async function verifyMountedModeration(browser, fixture, viewport, { checkReplie
     await page.keyboard.press("Tab");
     const apply = dialog.getByRole("button", { name: "Apply action", exact: true });
     assert.equal(await apply.evaluate((node) => node === document.activeElement), true);
+    if (missingTarget) {
+      await page.keyboard.press("Enter");
+      await dialog.waitFor({ state: "hidden" });
+      await page.getByText("Moderation target changed", { exact: true }).waitFor();
+      const refresh = page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true });
+      assert.equal(await refresh.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await disclosure.getByRole("button", { name: "Hide message", exact: true }).isDisabled(), true);
+      assert.equal(await disclosure.evaluate((node) => node.open), true);
+      assert.equal(reads.length, 1, "The stale response does not automatically read or replay");
+      const capture = `messages-moderation-target-changed-${viewport.width}x${viewport.height}.png`;
+      await assertNoHorizontalOverflow(page, `missing moderation target ${viewport.width}px`);
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, capture), animations: "disabled" });
+      await page.keyboard.press("Enter");
+      await page.locator('.admin-messages-route[data-admin-v2-state="stale"]').waitFor();
+      assert.equal(await disclosure.getByRole("button", { name: "Hide message", exact: true }).isDisabled(), true);
+      assert.equal(await disclosure.evaluate((node) => node.open), true);
+      await refresh.press("Enter");
+      await page.getByText("No messages yet", { exact: true }).waitFor();
+      assert.equal(await disclosure.count(), 0);
+      assert.deepEqual(reads, Array(3).fill("?status=all&limit=25&offset=0"));
+      assert.deepEqual(writes, [reason]);
+      assert.deepEqual(pageErrors, []);
+      return { viewport, reads: reads.length, refusedWrites: writes.length, capture };
+    }
     const reread = page.waitForResponse((response) => new URL(response.url()).pathname === prefix && response.request().method() === "GET");
     await page.keyboard.press("Enter");
     await reread;
@@ -596,6 +627,7 @@ const installedFixture = await startAdminV2FixtureServer();
 const browser = await chromium.launch({ headless: true });
 const policyRecovery = [];
 const replyAvailability = [];
+const missingModerationTargets = [];
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
@@ -606,8 +638,10 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }]) {
     await verifyMountedModeration(browser, installedFixture, viewport);
     policyRecovery.push(await verifyMountedPolicyRecovery(browser, installedFixture, viewport));
+    missingModerationTargets.push(await verifyMountedModeration(browser, installedFixture, viewport, { missingTarget: true }));
   }
   writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-policy-recovery.json"), `${JSON.stringify(policyRecovery, null, 2)}\n`);
+  writeFileSync(path.join(EVIDENCE_DIRECTORY, "messages-moderation-target-changed.json"), `${JSON.stringify(missingModerationTargets, null, 2)}\n`);
   for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 }, { width: 1440, height: 900 }]) {
     replyAvailability.push(await verifyMountedModeration(browser, installedFixture, viewport, { checkReplies: true }));
   }

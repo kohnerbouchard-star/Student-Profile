@@ -2,6 +2,7 @@ import {
   handleMessagingOperation as handleCoreMessagingOperation,
   type MessagingOperationResult,
 } from "./messagingOperationsCore.ts";
+import { rpcError as mapCoreMessagingError } from "./messagingOperationValidation.ts";
 import { handleMessagingParticipantOperation } from "./messagingParticipantOperations.ts";
 
 interface RpcError {
@@ -267,6 +268,12 @@ function normalizePolicy(value: unknown) {
 }
 
 function rpcError(error: RpcError): MessagingOperationResult {
+  if (
+    error.message === "ADMIN_MESSAGE_THREAD_NOT_FOUND" ||
+    error.message === "ADMIN_MESSAGE_NOT_FOUND"
+  ) {
+    return mapCoreMessagingError(error);
+  }
   const source = `${error.code ?? ""} ${error.message}`.toUpperCase();
   if (source.includes("IDEMPOTENCY_CONFLICT")) {
     return response(409, "admin_message_idempotency_conflict", "This idempotency key was used for a different Messaging command.");

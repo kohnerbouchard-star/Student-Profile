@@ -11,7 +11,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MessagesSkeleton } from "./MessagesSkeleton.js";
-import { displayTime, replyStatus, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
+import { displayTime, participantSummary, replyStatus, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
 
 function button({ label, icon, quiet = false, tone = null, disabled = false, onClick }) {
   const element = createElement("button", {
@@ -22,29 +22,6 @@ function button({ label, icon, quiet = false, tone = null, disabled = false, onC
   });
   element.addEventListener("click", onClick);
   return element;
-}
-
-function participantLabel(participant) {
-  const secondary = participant.rosterLabel || participant.reference;
-  return secondary && secondary !== participant.displayName
-    ? `${participant.displayName} · ${secondary}`
-    : participant.displayName;
-}
-
-function participantSummary(thread) {
-  const labels = thread.participants.slice(0, 6).map(participantLabel).filter(Boolean);
-  const remaining = Math.max(0, thread.participants.length - labels.length);
-  return createElement("p", {
-    className: "admin-messages-route__participants",
-    children: [
-      createElement("strong", { text: `${thread.participants.length.toLocaleString()} participant${thread.participants.length === 1 ? "" : "s"}` }),
-      createElement("span", {
-        text: labels.length
-          ? `${labels.join(" · ")}${remaining ? ` · +${remaining.toLocaleString()} more` : ""}`
-          : "No visible participant labels",
-      }),
-    ],
-  });
 }
 
 function reasonField(label, hint) {
@@ -331,6 +308,7 @@ export function MessagesRoute({
   onModerateMessage = async () => ({ ok: false }),
   onDeleteExpiredThread = async () => ({ ok: false }),
   reviewPosition = null,
+  unavailableTargets = new Set(),
 } = {}) {
   let destroyed = false;
   let pendingAction = null;
@@ -342,9 +320,16 @@ export function MessagesRoute({
     disclosures: new Map(),
     track(threadId, actionKey, element) {
       controlsByElement.set(element, { threadId, actionKey });
+      disableUnavailableAction(element, { threadId, actionKey });
       return element;
     },
   };
+
+  function disableUnavailableAction(element, { threadId, actionKey }) {
+    if (actionKey !== "conversation" && (unavailableTargets.has(threadId) || unavailableTargets.has(actionKey))) {
+      element.disabled = true;
+    }
+  }
 
   function ensureConfirmDialog() {
     if (confirmDialog) return confirmDialog;
@@ -369,6 +354,12 @@ export function MessagesRoute({
           : kind === "retention"
             ? await onDeleteExpiredThread(thread, moderationReason)
             : await onModerateThread(thread, action, moderationReason);
+        if (result?.targetUnavailable) {
+          for (const [element, target] of controlsByElement) disableUnavailableAction(element, target);
+          confirmDialog?.close("target-unavailable");
+          if (!destroyed) refreshButton.focus();
+          return false;
+        }
         if (result?.ok !== true) throw new Error("MESSAGES_MODERATION_FAILED");
         return true;
       },

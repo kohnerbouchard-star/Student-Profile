@@ -168,7 +168,9 @@ export function createMessagesController({
   let policyPanel = null;
   let policyAttempt = null;
   let refreshTimer = null;
+  let moderationTargetVersion = 0;
   const activeMutations = new Set();
+  const unavailableTargets = new Set();
 
   function publish() {
     if (!destroyed) onChange(state);
@@ -192,12 +194,14 @@ export function createMessagesController({
     api.cancelMessagesRequest?.();
     requestVersion += 1;
     const version = requestVersion;
+    const targetVersion = moderationTargetVersion;
     state = beginAdminDataLoad(state, { requestVersion: version });
     publish();
     try {
       const result = await api.readMessages({ gameId: selectedGameId, ...filters });
       if (destroyed || version !== requestVersion) return state;
       const model = normalizeMessagesReadModel(result);
+      if (targetVersion === moderationTargetVersion) unavailableTargets.clear();
       state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
@@ -224,9 +228,12 @@ export function createMessagesController({
     }, 0);
   }
 
-  async function mutate({ fingerprint, action, request, successTitle, successMessage }) {
+  async function mutate({ threadId, targetId = threadId, fingerprint, action, request, successTitle, successMessage }) {
     if (destroyed || !hasPermission("messaging.moderate")) {
       return { ok: false, error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }) };
+    }
+    if (unavailableTargets.has(threadId) || unavailableTargets.has(targetId)) {
+      return { ok: false, targetUnavailable: true };
     }
     if (activeMutations.has(fingerprint)) {
       return { ok: false, busy: true, error: createAdminErrorEnvelope({ code: "CONFLICT", retryable: false }) };
@@ -240,6 +247,18 @@ export function createMessagesController({
       return { ok: true, result };
     } catch (error) {
       const envelope = safeError(error);
+      if (api.isModerationTargetUnavailable?.(envelope)) {
+        if (!destroyed && hasPermission("messaging.moderate")) {
+          unavailableTargets.add(targetId);
+          moderationTargetVersion += 1;
+          notify({
+            tone: "warning",
+            title: "Moderation target changed",
+            message: "This conversation or message is no longer available in this class. Refresh to review the current list.",
+          });
+        }
+        return { ok: false, error: envelope, targetUnavailable: true };
+      }
       notify({ tone: "error", title: "Moderation action failed", message: envelope.userMessage });
       return { ok: false, error: envelope };
     } finally {
@@ -254,6 +273,7 @@ export function createMessagesController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
+      threadId: thread.id,
       fingerprint: `thread:${thread.id}:${action}`,
       action: `thread.${action}`,
       request: (idempotencyKey) => api.moderateThread({
@@ -274,6 +294,8 @@ export function createMessagesController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
+      threadId: thread.id,
+      targetId: message.id,
       fingerprint: `message:${message.id}:${action}`,
       action: `message.${action}`,
       request: (idempotencyKey) => api.moderateMessage({
@@ -295,6 +317,7 @@ export function createMessagesController({
       return Promise.resolve({ ok: false, error: createAdminErrorEnvelope({ code: "VALIDATION_FAILED", retryable: false }) });
     }
     return mutate({
+      threadId: thread.id,
       fingerprint: `retention:${thread.id}`,
       action: "retention.delete",
       request: (idempotencyKey) => api.deleteExpiredThread({
@@ -327,6 +350,7 @@ export function createMessagesController({
       state,
       filters,
       reviewPosition,
+      unavailableTargets,
       onApplyFilters: (next) => load({ ...filters, ...next, offset: 0 }),
       onPage: (offset) => load({ ...filters, offset }),
       onRefresh: () => load(),
@@ -385,6 +409,7 @@ export function createMessagesController({
       if (refreshTimer !== null) globalThis.clearTimeout(refreshTimer);
       refreshTimer = null;
       activeMutations.clear();
+      unavailableTargets.clear();
       currentView?.destroy?.();
       currentView = null;
     },
