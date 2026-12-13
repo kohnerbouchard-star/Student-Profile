@@ -122,6 +122,11 @@ try {
     await page.reload();
     await page.getByText("Scene illustration unavailable.").waitFor();
     await page.getByRole("heading", { name: "Which shipment should leave first?" }).waitFor();
+    await page.goto(url + "#unknown-reference-route");
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+    const dashboardLinks = page.locator('.navigation a[href="#dashboard"]');
+    assert.ok((await dashboardLinks.count()) > 0);
+    assert.ok((await dashboardLinks.evaluateAll((links) => links.every((link) => link.getAttribute("aria-current") === "page"))));
     await page.close();
   }
   assert.deepEqual(failures, []);

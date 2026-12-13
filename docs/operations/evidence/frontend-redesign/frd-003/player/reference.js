@@ -272,13 +272,19 @@ function outcome() {
 
 function contracts() {
   const views = [["choice", "Decision"], ["pending", "Pending"], ["outcome", "Outcome"]];
+  let content;
+  switch (storyState) {
+    case "pending": content = pending(); break;
+    case "outcome": content = outcome(); break;
+    default: content = choice();
+  }
   return `<div class="story-page">
     ${heading("A difficult delivery", "Contracts · Chapter 1 · Northreach", `<div class="segmented" role="group" aria-label="Story reference state">${views.map(
       ([value, title]) => `<button type="button" data-story-state="${value}" aria-pressed="${storyState === value}">${title}</button>`,
     ).join("")}</div>`)}
     <article class="panel story-card" aria-labelledby="story-title">
       ${storyScene()}
-      <section class="panel-pad story-detail">${{ choice, pending, outcome }[storyState]()}</section>
+      <section class="panel-pad story-detail">${content}</section>
     </article>
   </div>`;
 }
@@ -304,14 +310,19 @@ function render({ focus = false } = {}) {
   for (const menu of document.querySelectorAll(".navigation")) {
     menu.innerHTML = nav.map(([value, title, symbol]) => `<a href="#${value}"${value === route ? ' aria-current="page"' : ""}>${icon(symbol)}<span>${title}</span></a>`).join("");
   }
-  main.innerHTML = { dashboard, market, contracts }[route]();
-  if (route === "market") {
-    main.querySelector("[data-search]").value = filter;
-    main.querySelector("[data-industry]").value = industry;
-    restoreTradeForm();
-  }
-  if (route === "contracts" && storyState === "choice") {
-    main.querySelector("#rationale").value = storyDraft.rationale;
+  switch (route) {
+    case "market":
+      main.innerHTML = market();
+      main.querySelector("[data-search]").value = filter;
+      main.querySelector("[data-industry]").value = industry;
+      restoreTradeForm();
+      break;
+    case "contracts":
+      main.innerHTML = contracts();
+      if (storyState === "choice") main.querySelector("#rationale").value = storyDraft.rationale;
+      break;
+    default:
+      main.innerHTML = dashboard();
   }
   if (focus) {
     main.focus({ preventScroll: true });
@@ -359,7 +370,7 @@ main.addEventListener("click", (event) => {
       control.setAttribute("aria-pressed", String(control.dataset.range === range));
     }
   }
-  if (newStory) {
+  if (newStory === "choice" || newStory === "pending" || newStory === "outcome") {
     storyState = newStory;
     render();
     main.querySelector(`[data-story-state="${storyState}"]`).focus({ preventScroll: true });
