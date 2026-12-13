@@ -14,4 +14,15 @@ The baseline paired run at `d92e1b61c045f11b82c553dc80485316fd764104` preserved 
 | Final measured Overview and paired outcomes | `76eb50c27522fb48d886149af203ad0c1b58ab067ef5953e760dd131d40fd584` |
 | Baseline evidence manifest | `ea7adff5c14dfb3d7d997738acd4805c4b790c0b31542d4d648abafee4c6a979` |
 
-Separate copy acceptance still covers the class card’s raw “Updated” timestamp. Ordinary protected admission, actual classroom devices, required assistive technology and the exact staging release remain open.
+Ordinary protected admission, actual classroom devices, required assistive technology and the exact staging release remain open.
+
+## Recorded class time
+
+Detached `78d012e0a434711cf4d243794ba5cc5fdd2d0676`, tree `5de0450fe95b46404718cc7365d693b4d8497ba9`, is integrated as `bfdc57e6fb1ad490e1afaa204d768d282efe90ad`. The Overview class card says **Class record updated** with the shared date formatter and explicit UTC. The existing Overview DTO supplies a recorded instant and no general class time zone. The exact signed-offset timestamp remains in semantic markup. A failed refresh retains that instant and the selected class with its last confirmed state.
+
+Exact installed Chromium 320 × 568 and WebKit 1366 × 768 repeated the paired loan approval, alert count 2→1 and same Player Checking repayment. The class record label stays in the first viewport. The full Chromium smoke passed 54 checks with eight expected legacy exceptions and 26 screenshots. All 468 Admin source tests and architecture checks passed. [Existing scoped role evidence](../frd-303/paired-loan-notice-and-repayment.md)
+
+| Exact local receipt | SHA-256 |
+| --- | --- |
+| Class-record and paired application evidence | `1c6979b78a84e5459ddf0e3bf0d59ccfb04b8d8394e15865252b7b460916e23d` |
+| Recorded time and layout measurements | `16911a94292dc65585dd1b7d75516fe84a586964db8d42aa1835f1f6d1af090d` |
