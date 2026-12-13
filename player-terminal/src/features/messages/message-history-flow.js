@@ -48,9 +48,10 @@ export function createMessageHistory({ mount, api, lifecycle, store, render, pre
     const admitted = supported && !preview && state.data.capabilities?.endpointKeys?.messageThread === true &&
       THREAD.test(thread?.id || "") && Array.isArray(thread?.messages);
     const cursor = admitted ? checkedCursor(thread.nextMessageCursor, thread) : undefined;
-    const replaced = scope && (!active(scope) || scope.base !== thread || scope.kind !== kind);
+    const sameConversation = scope && active(scope) && scope.base.id === thread?.id && scope.kind === kind;
+    const replaced = scope && (!sameConversation || scope.base !== thread);
     if (cursor === undefined || replaced) reset();
-    if (cursor === undefined) return null;
+    if (cursor === undefined || (cursor === null && !scope)) return null;
     if (!scope) scope = {
       ticket: lifecycle.capture(), base: thread, kind, cursor, status: "idle", older: [],
     };
@@ -62,8 +63,8 @@ export function createMessageHistory({ mount, api, lifecycle, store, render, pre
     }
     const document = mount.ownerDocument;
     const log = mount.querySelector("[data-player-message-history-log]");
-    if (!replaced && log?.dataset.playerMessageHistoryLog === thread.id) {
-      scroll = { owner: scope, top: log.scrollTop, height: log.scrollHeight };
+    if ((!replaced || sameConversation) && log?.dataset.playerMessageHistoryLog === thread.id) {
+      scroll = { owner: scope, top: log.scrollTop, height: log.scrollHeight, samePage: !replaced };
     }
     const node = document?.activeElement;
     if (!focus && !replaced && node?.id && node.closest("[data-player-message-history]")) focus = { owner: scope, id: node.id };
@@ -80,7 +81,8 @@ export function createMessageHistory({ mount, api, lifecycle, store, render, pre
     scroll = null;
     if (savedScroll && active(savedScroll.owner)) {
       const log = mount.querySelector("[data-player-message-history-log]");
-      if (log) log.scrollTop = savedScroll.top + Math.max(0, log.scrollHeight - savedScroll.height);
+      if (log) log.scrollTop = savedScroll.top +
+        (savedScroll.samePage ? Math.max(0, log.scrollHeight - savedScroll.height) : 0);
     }
     const state = store.getState();
     if (!saved || !active(saved.owner) || state.modal || state.ui.mobileMenuOpen || state.ui.notificationsOpen ||

@@ -20,7 +20,9 @@ export function captureMessageView(mount) {
   return ({ preserveFocus }) => {
     const next = mount.querySelector(CONVERSATION);
     if (!next || next.dataset.playerMessageConversation !== previous.dataset.playerMessageConversation) return;
-    next.querySelector(HISTORY).scrollTop = scrollTop;
+    const log = next.querySelector(HISTORY);
+    // The paged history owner preserves the scroll anchor as earlier rows are prepended.
+    if (log && !log.hasAttribute("data-player-message-history-log")) log.scrollTop = scrollTop;
     if (!focusSelector || !preserveFocus || ownerDocument.activeElement !== ownerDocument.body) return;
 
     const target = next.querySelector(focusSelector) ||

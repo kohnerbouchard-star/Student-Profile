@@ -40,7 +40,7 @@ async function installMessages(page, baseURL, { create = false } = {}) {
   const buildThread = (id, title, writable, messages, count) => ({
     id, title, type: "Player thread", threadType: "player", rawStatus: "active", status: "Online",
     allowPlayerReplies: writable, unread: count, participants: 2, members: "2 participants", tone: "green", initials: "CP",
-    preview: messages.at(-1)?.body || "No messages", time: TIME, messages,
+    preview: messages.at(-1)?.body || "No messages", time: TIME, messages, nextMessageCursor: null,
   });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
@@ -75,6 +75,7 @@ async function installMessages(page, baseURL, { create = false } = {}) {
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
         { key: "messages", operations: [{ method: "GET", pathTemplate: INBOX }] },
+        { key: "messageThread", operations: [{ method: "GET", pathTemplate: `${INBOX}/threads/:threadId` }] },
         { key: "messageSend", operations: [{ method: "POST", pathTemplate: `${INBOX}/threads/:threadId/messages` }] },
         { key: "messageRead", operations: [{ method: "POST", pathTemplate: `${INBOX}/threads/:threadId/read` }] },
         ...(create ? [

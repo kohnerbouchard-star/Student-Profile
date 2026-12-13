@@ -391,7 +391,9 @@ test("earlier history keeps the inbox and draft, with retry and focused chronolo
   await expect(retry).toBeFocused();
   await retry.press("Enter");
   await expect(log.locator("article")).toHaveCount(100);
-  await expect(log.getByText("Saved message 55 · 기록된 대화", { exact: true }).locator("../..")).toBeFocused();
+  const boundary = log.getByText("Saved message 55 · 기록된 대화", { exact: true }).locator("../..");
+  await expect(boundary).toBeFocused();
+  await expect(boundary).toBeInViewport();
   await load.press("Enter");
   await expect(log.locator("article")).toHaveCount(105);
   await expect(log.locator("article").first()).toContainText("Saved message 1");
@@ -454,6 +456,8 @@ test("search opens fresh exact history, and the older read retires when selectio
 
 test("an exact history denial removes the old writable view and keeps the unsent draft", async ({ page, baseURL }, testInfo) => {
   await compact(page, testInfo);
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   const initial = longHistory(INBOX_ID, INBOX_TITLE)(56, 105);
   const observed = await installMessages(page, baseURL, {
     inbox: { unread: 7, threads: [initial] },
@@ -472,4 +476,5 @@ test("an exact history denial removes the old writable view and keeps the unsent
   await expect(draft).not.toBeEditable();
   expect(observed.pages).toEqual([{ threadId: INBOX_ID, cursor: initial.nextMessageCursor }]);
   expect(observed.writes).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });
