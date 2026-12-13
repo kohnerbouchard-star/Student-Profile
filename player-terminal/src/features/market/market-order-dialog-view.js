@@ -22,18 +22,22 @@ export function renderMarketOrderDialogView(transaction, {
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
   const canConfirm = !transaction.confirmation || transaction.retrySameOrder;
   const closeLabel = unconfirmed ? "Close review" : "Cancel";
-  const error = transaction.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(transaction.error)}</p>` : "";
+  const error = transaction.error
+    ? `<p class="player-terminal-form-error" role="alert" tabindex="-1" data-player-market-order-outcome>${escapeHtml(transaction.error)}</p>`
+    : "";
 
   if (transaction.stage === "buy-quote") {
     const quote = transaction.quote || {};
     const funded = authoritativeFundingTotal(transaction);
     const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
     const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
+    const guidance = expired ? "This buy quote expired. Close it to get a new quote."
+      : "Check the price, payment from each account, and expiration before you buy.";
     return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0">
-          <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || unconfirmed ? "amber" : "cyan")}${unconfirmed ? "" : `<p>${expired ? "This buy quote expired. Close it to get a new quote." : "Check the price, payment from each account, and expiration before you buy."}</p>`}</div>
+          <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(quote.quoteKey || "")}</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
@@ -44,7 +48,7 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(quote.priceTickIndex ?? transaction.expectedTickIndex ?? 0))}</dd></div>
             <div><dt>EXPIRES</dt><dd>${escapeHtml(isoLabel(quote.expiresAt))}</dd></div>
           </dl>
-          ${publicFundingLines(transaction)}${error}
+          ${publicFundingLines(transaction)}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${expired || !canConfirm ? " disabled" : ""}>${icon("send")} ${unconfirmed && !expired && canConfirm ? "Retry same order" : "Confirm purchase"}</button></footer>
       </section>
@@ -58,7 +62,7 @@ export function renderMarketOrderDialogView(transaction, {
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Sale review</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0">
-          <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, unconfirmed ? "amber" : "cyan")}${unconfirmed ? "" : `<p>Your sale pays into a ${escapeHtml(code)} checking account. The proceeds stay in that currency. If the price changes, you’ll need to review the sale again.</p>`}</div>
+          <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>Your sale pays into a ${escapeHtml(code)} checking account. The proceeds stay in that currency. If the price changes, you’ll need to review the sale again.</p>`)}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
             <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(transaction.expectedPrice, code))}</dd></div>
@@ -66,7 +70,7 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
             <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(destinationCurrency)}</dd></div>
-          </dl>${saleSupportDetails(destination.accountKey || transaction.payload?.destinationAccountKey)}${error}
+          </dl>${saleSupportDetails(destination.accountKey || transaction.payload?.destinationAccountKey)}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${canConfirm ? "" : " disabled"}>${icon("send")} ${unconfirmed && canConfirm ? "Retry same order" : "Confirm sale"}</button></footer>
       </section>

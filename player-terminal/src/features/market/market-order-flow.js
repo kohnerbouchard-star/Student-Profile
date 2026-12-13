@@ -245,7 +245,9 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (transaction.stage === "receipt") receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }
-    focusFirstInteractive(modal);
+    const outcome = modal.querySelector("[data-player-market-order-outcome]");
+    if (outcome) outcome.focus({ preventScroll: true });
+    else focusFirstInteractive(modal);
   }
 
   async function refreshTradeResources() {
@@ -390,6 +392,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       if (transaction.confirmation !== "unconfirmed") transaction = { ...transaction, error: "This buy quote expired. Close it to get a new quote." };
       renderTransaction();
       return;
+    }
+    if (button === document.activeElement) {
+      button.closest("[data-player-market-order-dialog]")?.querySelector(".player-terminal-modal-body")
+        ?.focus({ preventScroll: true });
     }
     const restore = setButtonProcessing(button, "Confirming trade");
     pending = true;

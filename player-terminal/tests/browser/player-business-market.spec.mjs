@@ -9,15 +9,18 @@ async function mount(page,options={}) {
     const [{renderMarketPage},{renderPortfolioPage},{installMarketOrderFlow},fixture,{ApiRequestError},{resolvePlayerBackendRequest}]=await Promise.all([
       import('/src/pages/market-page.js'),import('/src/pages/portfolio-page.js'),import('/src/features/market/market-order-flow.js'),import('/tests/fixtures/business-market-fixture.mjs'),import('/src/api/errors.js'),import('/src/api/backend-routes.js')]);
     const state={route:options.portfolio?'portfolio':'market',data:fixture.businessMarketData()};const calls=[],toasts=[];let attempt=0;
+    let releaseConfirmation;
+    const heldConfirmation = options.holdConfirmation ? new Promise(resolve => { releaseConfirmation = resolve; }) : null;
     if(options.unavailable)state.data.resourceStatus.bankingFx={state:'unavailable'};
     if(options.emptyAccounts)state.data.bankingFx={...state.data.bankingFx,balances:[]};
     if(options.stale)state.data.resourceStatus.portfolio={state:'unavailable'};
     const host=document.getElementById('market-mount');
     const render=()=>{host.innerHTML=state.route==='portfolio'?renderPortfolioPage(state.data):renderMarketPage(state.data,{});};
-    const config={usePreviewData:false,authenticated:true,csrfToken:'a'.repeat(43),publishableKey:'sb_publishable_market_fixture',deviceId:'00000000-0000-4000-8000-000000000001',requestTimeoutMs:1000,writeCooldownMs:0,apiCall:async context=>{
+    const config={usePreviewData:false,authenticated:true,csrfToken:'a'.repeat(43),publishableKey:'sb_publishable_market_fixture',deviceId:'00000000-0000-4000-8000-000000000001',requestTimeoutMs: options.holdConfirmation ? 5000 : 1000,writeCooldownMs:0,apiCall:async context=>{
       if(context.endpointKey==='marketAsset') return {ok:true,asset:fixture.listedBusiness(),tickIndex:1,history:[]};
       calls.push({key:context.idempotencyKey,request:resolvePlayerBackendRequest({...context,payload:{...context.payload,idempotencyKey:context.idempotencyKey}})});
       const action=context.payload.action;
+      if (heldConfirmation && action !== "create_buy_quote") await heldConfirmation;
       if(action!=='create_buy_quote' && options.uncertain && ++attempt===1)throw new ApiRequestError('Fixture response lost',{code:'REQUEST_TIMEOUT'});
       if(options.confirmationDenied && action!=='create_buy_quote')throw new ApiRequestError('Internal description',{code:'stale_stock_price',status:409});
       if(options.confirmationMissingReceipt && action!=='create_buy_quote')return {ok:true};
@@ -28,7 +31,7 @@ async function mount(page,options={}) {
       if(options.refreshFailure)throw new Error('Fixture refresh failed');
       state.data.portfolio.holdings[0].quantity=21;state.data.portfolio.holdings[0].marketValue=52.5;render();return{errors:{}};
     }};
-    render();const flow=installMarketOrderFlow({mount:host,terminal,config});globalThis.marketTest={state,calls,toasts,flow,render,terminal};
+    render();const flow=installMarketOrderFlow({mount:host,terminal,config});globalThis.marketTest={state,calls,toasts,flow,render,terminal,releaseConfirmation};
   },options);
 }
 test('listed common shares show exact closed financials, authoritative positions and whole-share tickets',async({page})=>{
@@ -61,15 +64,47 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
     { fixture: { confirmationDenied: true }, status: "Order declined", text: "The price changed. Close this review and check the new price." },
     { fixture: { confirmationMissingReceipt: true }, status: "Trade unconfirmed", text: "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." },
   ]) {
-    await mount(page, scenario.fixture);
-    await page.getByRole("button", { name: "Review sale", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Confirm sale", exact: true }).click();
-    await expect(dialog.getByText(scenario.status, { exact: true })).toBeVisible();
-    await expect(dialog.getByRole("alert")).toHaveText(scenario.text);
-    await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Confirm sale", exact: true })).toBeDisabled();
-    expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+    for (const review of [
+      { opener: "Get a buy quote", confirm: "Confirm purchase", guidance: "Check the price, payment", actions: ["create_buy_quote", "settle_buy_quote"] },
+      { opener: "Review sale", confirm: "Confirm sale", guidance: "Your sale pays", actions: ["settle_sell"] },
+    ]) {
+      await mount(page, { ...scenario.fixture, holdConfirmation: true });
+      const opener = page.getByRole("button", { name: review.opener, exact: true });
+      await opener.press("Enter");
+      const dialog = page.getByRole("dialog");
+      const heading = dialog.getByRole("heading");
+      const confirm = dialog.getByRole("button", { name: review.confirm, exact: true });
+      await expect(dialog).toContainText(review.guidance);
+      await confirm.press("Enter");
+      await expect(dialog.locator("[data-player-market-order-confirm]")).toHaveAttribute("aria-busy", "true");
+      await expect(dialog.getByRole("region")).toBeFocused();
+      await page.keyboard.press("Tab");
+      expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+      await page.evaluate(() => marketTest.releaseConfirmation());
+      await expect(dialog.getByText(scenario.status, { exact: true })).toBeVisible();
+      const reason = dialog.getByRole("alert");
+      await expect(reason).toHaveText(scenario.text);
+      await expect.poll(() => reason.evaluate((message) => {
+        const dialog = message.closest('[role="dialog"]');
+        const body = message.closest(".player-terminal-modal-body");
+        const top = dialog.querySelector("h3").getBoundingClientRect().top;
+        const viewport = body.getBoundingClientRect();
+        const reason = message.getBoundingClientRect();
+        return body.scrollTop === 0 && top >= 0 && reason.top >= viewport.top
+          && reason.bottom <= viewport.bottom && reason.bottom <= window.innerHeight;
+      })).toBe(true);
+      await expect(reason).toBeFocused();
+      await expect(heading).toBeVisible();
+      await expect(dialog).not.toContainText(review.guidance);
+      await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
+      await expect(confirm).toBeDisabled();
+      await page.keyboard.press("Tab");
+      await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(review.actions);
+    }
   }
 });
 test("a rejected Market retry leaves the original trade unconfirmed", async ({ page }) => {
@@ -132,12 +167,27 @@ test("short Market reviews keep scrolling and footer actions in the keyboard seq
   }
   expect(await page.evaluate(() => marketTest.calls.map(({request}) => request.payload.action))).toEqual(["create_buy_quote"]);
 });
-test('common-share sale returns Checking proceeds through the retained review',async({page})=>{
-  await mount(page,{refreshFailure:true});await page.getByRole('button',{name:'Review sale'}).click();
-  const dialog=page.locator('[data-player-market-order-dialog]');await expect(dialog).toContainText('NRC');
-  await dialog.getByRole('button',{name:'Confirm sale'}).click();await expect(dialog).toContainText('Trade complete');
-  expect((await page.evaluate(()=>marketTest.calls))[0].request.payload.destinationAccountKey).toMatch(/^bac_/);
-  await expect(page.locator('body')).not.toContainText(/00000000-0000-4000/);
+test("common-share sale keeps keyboard focus in the review until its Checking receipt", async ({ page }) => {
+  await mount(page, { refreshFailure: true, holdConfirmation: true });
+  const opener = page.getByRole("button", { name: "Review sale", exact: true });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("NRC");
+  await dialog.getByRole("button", { name: "Confirm sale", exact: true }).press("Enter");
+  await expect(dialog.locator("[data-player-market-order-confirm]")).toHaveAttribute("aria-busy", "true");
+  const details = dialog.getByRole("region", { name: "Sale review details", exact: true });
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator("summary").filter({ hasText: "Support details" })).toBeFocused();
+  await page.evaluate(() => marketTest.releaseConfirmation());
+  await expect(dialog).toContainText("Trade complete");
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  const calls = await page.evaluate(() => marketTest.calls);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].request.payload.destinationAccountKey).toMatch(/^bac_/);
+  await expect(page.locator("body")).not.toContainText(/00000000-0000-4000/);
 });
 test('fractional or unavailable common-share tickets cannot settle and Portfolio labels stale positions',async({page})=>{
   await mount(page);
