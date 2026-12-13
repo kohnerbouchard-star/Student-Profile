@@ -145,6 +145,7 @@ function successfulMutation(result) {
 export function createPlayersController({
   api,
   selectedGameId,
+  selectedClassName,
   hasPermission = () => false,
   onChange = () => {},
   notify = () => {},
@@ -343,6 +344,7 @@ export function createPlayersController({
   }
 
   const dialogs = createPlayersDialogs({
+    selectedClassName: safeText(selectedClassName, 240),
     onCreate: createPlayer,
     onImportRoster: rosterImport.submit,
     onImportOpen: () => {

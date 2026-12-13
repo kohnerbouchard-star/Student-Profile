@@ -134,6 +134,7 @@ export function createAppControllers({
   const players = createPlayersController({
     api,
     selectedGameId,
+    selectedClassName,
     hasPermission,
     onChange: () => renderControllerChange("players"),
     notify: notify,

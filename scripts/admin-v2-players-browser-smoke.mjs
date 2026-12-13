@@ -405,14 +405,28 @@ async function mutations(browser, fixture) {
     await state(r.page, "ready");
     assert.ok(r.calls.some((c) => c.upstream.endsWith("/settings")));
 
-    await drawer.getByRole("button", { name: "Update credentials" }).click();
-    const credentials = r.page.locator(".admin-players-dialog[data-open='true']");
-    assert.equal(await credentials.getByLabel("New Player ID / RFID card").inputValue(), "");
-    assert.equal(await credentials.getByLabel("New Access Code").inputValue(), "");
-    await credentials.getByLabel("New Access Code").fill("NEW-CODE-77");
-    await credentials.getByRole("button", { name: "Update credentials" }).click();
+    await drawer.getByRole("button", { name: "Update credentials", exact: true }).press("Enter");
+    const credentials = r.page.getByRole("dialog", { name: "Update Player credentials", exact: true });
+    const target = player(0);
+    const [selectedClass] = createAdminV2FixtureSession("ready").activeGameSessions;
+    assert.equal(await credentials.evaluate((element) => (
+      document.getElementById(element.getAttribute("aria-describedby"))?.textContent
+    )), `${target.displayName} in ${selectedClass.name}. Roster label ${target.rosterLabel}.`);
+    const playerId = credentials.getByLabel("New Player ID / RFID card");
+    const accessCode = credentials.getByLabel("New Access Code");
+    await assertVisibleFocus(playerId);
+    assert.equal(await playerId.inputValue(), "");
+    assert.equal(await accessCode.inputValue(), "");
+    assert.equal(await accessCode.getAttribute("type"), "password");
+    assert.match(await credentials.innerText(), /Setting a new one signs this player out on all devices/);
+    assert.equal(r.calls.some((c) => c.upstream.endsWith("/access-code/reset")), false);
+    await accessCode.fill("NEW-CODE-77");
+    assert.doesNotMatch(await credentials.innerText(), /NEW-CODE-77/);
+    await credentials.getByRole("button", { name: "Update credentials", exact: true }).press("Enter");
     await credentials.waitFor({ state: "hidden" });
-    assert.deepEqual(JSON.parse(r.calls.find((c) => c.upstream.endsWith("/access-code/reset")).body), { accessCode: "NEW-CODE-77" });
+    const update = r.calls.find((c) => c.upstream.endsWith("/access-code/reset"));
+    assert.equal(update.upstream, `${PLAYERS}/${target.id}/access-code/reset`);
+    assert.deepEqual(JSON.parse(update.body), { accessCode: "NEW-CODE-77" });
     await r.page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden" });
 

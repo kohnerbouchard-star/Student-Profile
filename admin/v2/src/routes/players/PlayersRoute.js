@@ -14,7 +14,7 @@ import { createPlayerStoryChronicle } from "./PlayerStoryChronicle.js";
 /** Keeps the selected roster detail and its dialogs alive across same-class reads. */
 export function createPlayersDialogs({
   onCreate, onImportRoster, onImportOpen, onImportClose, onEditProfile, onUpdateCredentials,
-  storyChronicleAllowed, readStoryChronicle,
+  selectedClassName, storyChronicleAllowed, readStoryChronicle,
 }) {
   let detail = null;
   let activeDialog = null;
@@ -84,9 +84,11 @@ export function createPlayersDialogs({
   }
 
   function editCredentials(player, opener) {
+    const student = `${player.displayName} in ${selectedClassName || "the selected class"}.`;
+    const roster = player.rosterLabel ? ` Roster label ${player.rosterLabel}.` : "";
     openFormDialog({
       title: "Update Player credentials",
-      description: "Enter only the credential that should change. Existing Player IDs and Access Codes are not revealed by this screen.",
+      description: student + roster,
       opener,
       createForm: (options) => PlayerCredentialForm(options),
       submit: (input) => onUpdateCredentials(player, input),

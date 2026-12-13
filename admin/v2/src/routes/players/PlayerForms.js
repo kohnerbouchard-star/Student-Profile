@@ -239,7 +239,7 @@ export function PlayerCredentialForm({
     label: "New Player ID / RFID card",
     autocomplete: "off",
     placeholder: "Leave blank to keep the current Player ID",
-    hint: "The current identifier is intentionally not returned by the roster projection. Enter a value only when it should change.",
+    hint: "Enter a new ID only if you want to change it.",
   });
   const accessCode = AdminField({
     name: "accessCode",
@@ -247,7 +247,7 @@ export function PlayerCredentialForm({
     type: "password",
     autocomplete: "new-password",
     placeholder: "Leave blank to keep the current Access Code",
-    hint: "Existing Access Codes cannot be displayed. Setting a new code revokes existing Player sessions under the authoritative credential contract.",
+    hint: "You can’t view the current access code. Setting a new one signs this player out on all devices.",
   });
 
   return createFormShell({
