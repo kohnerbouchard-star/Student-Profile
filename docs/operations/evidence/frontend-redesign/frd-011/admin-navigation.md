@@ -11,3 +11,9 @@ On the earlier mounted `#players` route, native Tab reached a fully offscreen Ov
 - The pinned retained Admin smoke passed 35 checks with eight expected legacy-contract exceptions and 12 screenshots with #1118 integrated. The source suite passed 69 cases, including CSS ownership. No route, API or release changes are part of this slice.
 
 Continue with the existing Admin page frame and named table/dialog owners. Full route matrices, keyboard reachability across every overlay, and classroom devices remain to qualify.
+
+## Isolated Admin rail and Player Store slice
+
+Local source `6c22cb9abc2592b5168c57dd0f5cb9203727d65a`, tree `1ff444cab0d8b0be756487480a7a646b1bdc9bc1`, applies the Admin rail and [Player Store dialog](player-store-dialog.md) changes over the [shared-controls candidate](../frd-010/isolated-catalogue-candidate.md). The slice contains nine changed paths relative to that candidate. Its dedicated Admin Chromium fixture passed 320 × 568, 390 × 844, 683 × 384 and the short desktop and breakpoint cases. The Admin source test passed. The three Player Chromium reflow and focus cases passed, with three expected duplicate mobile profiles skipped by the test definitions.
+
+The Admin browser receipt is `6763f4ba3b4cd267cb283544875062efd7afd1505b2a67ccca7479f2bcbf46ba`, the Admin source receipt is `7b7205ad764e9ae4619b454eb20f4aee9fb38cea2c6c0759fe77a864fbe94246`, and the Player dialog receipt is `6f44bd36165232d420820e07fcc89fff17554d0ac469c0ebc2ff67d95cab931f`. This isolated slice awaits its own review and the remaining responsive scope retains the existing route evidence.

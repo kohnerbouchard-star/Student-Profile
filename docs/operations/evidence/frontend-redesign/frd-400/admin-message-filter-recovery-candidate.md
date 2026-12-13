@@ -6,7 +6,7 @@ The joined local candidate is `2a27126a2e86c32904cc271c2171a8532c62da5e`, tree `
 
 Repository gates, 468 Admin tests, Player verification, all Backend smoke groups, and all 28 Backend Edge typechecks passed. The official Admin Messages browser suite passed installed moderation, policy recovery, reply states and filter recovery. The shared Admin control browser check passed desktop and touch, including readable pending feedback while the action remains disabled.
 
-Two clean archive builds produced 29 matching artifacts with artifact-set SHA-256 `ba0063c56458993e25aa3b276b6384b50304892e0d0353b4b25f5453b5370bbd`. The check compared 67 browser files with the source, including the new results renderer and both affected stylesheets. All 28 independently extracted Edge roots typechecked. The source and archives include the same Admin search and Player cursor bytes as the shared read witness.
+Two clean archive builds produced 29 matching artifacts with artifact-set SHA-256 `ba0063c56458993e25aa3b276b6384b50304892e0d0353b4b25f5453b5370bbd`. The check compared 67 browser files with the source, including the new results renderer and both affected stylesheets. All 28 independently extracted Edge roots typechecked. The explicitly recorded archive-byte comparison covers the Admin search handler. The shared read witness covers the same Backend source and migration tree.
 
 | Local receipt | SHA-256 |
 | --- | --- |

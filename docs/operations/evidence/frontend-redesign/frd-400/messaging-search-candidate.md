@@ -6,7 +6,7 @@ The joined local application combines [Player search](../frd-114/conversation-se
 
 Repository checks, the 468-case Admin suite, Player verification, Backend typechecks and the full Backend smoke suite passed. The smoke suite’s 456 Admin Edge cases now include a fixture that checks the exact scoped search call and lookahead bound. The joined runtime matches the browser and native evidence sources. The last application commit updated only the older search fixture to represent results returned by the database filter.
 
-Two clean archive builds produced the same 29 artifacts with artifact-set SHA-256 `71fdac34035447ef96e5c95540e75d3fc3190314de014f4baae3d0c0494e9e45`. The check compared 64 frontend files to the source, including both new search modules, Messaging presentation and its stylesheet. All 28 independent Edge archives typechecked after extraction. The archive checks compared the installed Admin search handler and Player cursor projection to their source bytes. The native replay used the same migration tree with recorded provider exclusions.
+Two clean archive builds produced the same 29 artifacts with artifact-set SHA-256 `71fdac34035447ef96e5c95540e75d3fc3190314de014f4baae3d0c0494e9e45`. The check compared 64 frontend files to the source, including both new search modules, Messaging presentation and its stylesheet. All 28 independent Edge archives typechecked after extraction. The explicitly recorded archive-byte comparison covers the Admin search handler. The native replay used the same migration tree with recorded provider exclusions.
 
 | Local receipt | SHA-256 |
 | --- | --- |
