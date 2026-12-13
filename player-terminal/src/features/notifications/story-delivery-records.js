@@ -95,4 +95,3 @@ export function recordedResponse(items, target) {
   if (acknowledged === dismissed) return "";
   return acknowledged ? "acknowledged" : "dismissed";
 }
-
