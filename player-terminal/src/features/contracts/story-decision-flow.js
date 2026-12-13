@@ -141,6 +141,8 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const reference = panel.querySelector("[data-player-story-decision-reference]");
     const submit = form.querySelector('button[type="submit"]');
     const options = form.querySelector(".player-terminal-story-decision-options");
+    const replacement = attempt.storyContractRef && attempt.reviewContractRef !== attempt.storyContractRef;
+    if (replacement && panel.nextElementSibling !== options) options.before(panel);
     const rationale = form.elements.namedItem("storyRationale");
     const unavailable = form.getAttribute("aria-disabled") === "true";
     const locked = attempt.phase !== "rejected" || unavailable;
@@ -344,7 +346,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       form.querySelector(":invalid")?.focus();
       return;
     }
-
     const raw = Object.fromEntries(new FormData(form).entries());
     raw.storyPresentationVersion = presentationVersion;
     raw.storyContractRef = storyContractRef;
@@ -404,7 +405,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       await checkUpdatedChoices(attempt);
       return;
     }
-
     const result = operation?.result;
     if (confirmsStoryDecision(result, contractId, attempt.response, attempt.storyContractRef)) {
       attempt.phase = "confirmed";

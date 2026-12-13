@@ -332,7 +332,9 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 1024, height: 540 
     const question = detail.getByText(originalStoryPresentation.question, { exact: true });
     await expect(question).toBeFocused();
     await expect(question).toBeInViewport({ ratio: 1 });
-    await expect(detail.getByRole("status")).toHaveText("This Story assignment changed. Review it and choose an answer before saving.");
+    const reviewNotice = detail.getByRole("status");
+    await expect(reviewNotice).toHaveText("This Story assignment changed. Review it and choose an answer before saving.");
+    await expect(reviewNotice).toBeInViewport({ ratio: 1 });
     await expect(option).not.toBeChecked();
     await expect(page.getByRole("dialog", { name: "Story conversation" })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("replacement-story-assignment.png"), animations: "disabled" });
