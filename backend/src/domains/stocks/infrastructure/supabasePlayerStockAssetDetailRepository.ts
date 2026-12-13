@@ -8,6 +8,12 @@ import {
 import type {
   PlayerStockAssetRecord,
 } from "../contracts/playerStockAssetListContracts.ts";
+import {
+  readStockMarketAssetDecimals,
+  readStockMarketHistoryDecimals,
+  selectStockMarketHistoryDecimals,
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
+} from "./supabaseStockMarketDecimalProjection.ts";
 
 interface QueryError {
   readonly message: string;
@@ -60,6 +66,7 @@ const ASSET_SELECT = [
   "day_high",
   "day_low",
   "market_cap",
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
   "current_volatility",
   "long_run_volatility",
   "is_active",
@@ -96,7 +103,7 @@ export class SupabasePlayerStockAssetDetailRepository
     }
 
     const asset = toAssetRecord(assetRows[0]);
-    const historyResponse = await this.client.rpc<
+    const historyResponse = await selectStockMarketHistoryDecimals(this.client.rpc<
       readonly Record<string, unknown>[]
     >(
       "read_stock_market_history_v2",
@@ -106,7 +113,7 @@ export class SupabasePlayerStockAssetDetailRepository
         p_ticker: asset.ticker,
         p_limit: input.historyLimit,
       },
-    );
+    ));
 
     if (historyResponse.error) throw mapPersistenceError(historyResponse.error);
 
@@ -120,6 +127,7 @@ export class SupabasePlayerStockAssetDetailRepository
 
 function toAssetRecord(row: Record<string, unknown>): PlayerStockAssetRecord {
   if (row.is_active !== true) throw readFailed();
+  const decimals = readStockMarketAssetDecimals(row);
 
   return {
     internalAssetUuid: requireUuid(row.id),
@@ -139,6 +147,7 @@ function toAssetRecord(row: Record<string, unknown>): PlayerStockAssetRecord {
     dayHigh: requireFiniteNumber(row.day_high),
     dayLow: requireFiniteNumber(row.day_low),
     marketCap: optionalFiniteNumber(row.market_cap),
+    ...(decimals ? { decimals } : {}),
     currentVolatility: requireFiniteNumber(row.current_volatility),
     longRunVolatility: requireFiniteNumber(row.long_run_volatility),
   };
@@ -147,6 +156,7 @@ function toAssetRecord(row: Record<string, unknown>): PlayerStockAssetRecord {
 function toHistoryRecord(
   row: Record<string, unknown>,
 ): PlayerStockAssetHistoryRecord {
+  const decimals = readStockMarketHistoryDecimals(row);
   return {
     gameId: requireUuid(row.game_session_id),
     internalAssetUuid: requireUuid(row.stock_asset_id),
@@ -154,6 +164,7 @@ function toHistoryRecord(
     tickIndex: requireNonNegativeInteger(row.tick_index),
     price: requireFiniteNumber(row.price),
     previousPrice: requireFiniteNumber(row.previous_price),
+    ...(decimals ? { decimals } : {}),
     changePct: requireFiniteNumber(row.change_pct),
     volume: requireNonNegativeInteger(row.volume),
     createdAt: requireTimestamp(row.created_at),
