@@ -202,7 +202,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "b6e7c982ff7851f94064b6b305b10ce5b813d6f6ede8ac4e1afe22b388bfa2d2");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "6af85974722e24c6ceb2a6ca12cb63a0678d66bb7fe75465d97f6f07f4b1b2b5");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");

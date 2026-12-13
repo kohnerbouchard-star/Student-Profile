@@ -213,6 +213,40 @@ test("short Market reviews keep scrolling and footer actions in the keyboard seq
   }
   expect(await page.evaluate(() => marketTest.calls.map(({request}) => request.payload.action))).toEqual(["create_buy_quote"]);
 });
+test("keyboard scrolling at the end of a short buy review keeps the Market page in place", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 540 });
+  await mount(page);
+  const opener = page.getByRole("button", { name: "Get a buy quote", exact: true });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog");
+  const details = dialog.getByRole("region", { name: "Buy quote details", exact: true });
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(details).toBeFocused();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const middle = (document.documentElement.scrollHeight - window.innerHeight) / 2;
+    window.scrollTo({ top: middle, behavior: "instant" });
+    await new Promise(requestAnimationFrame);
+  });
+  const marketOffset = await page.evaluate(() => window.scrollY);
+  expect(marketOffset).toBeGreaterThan(0);
+
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => details.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await expect.poll(() => details.evaluate((node) => (
+    node.scrollHeight - node.clientHeight - node.scrollTop
+  ))).toBeLessThanOrEqual(1);
+  await page.keyboard.press("End");
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => window.scrollY)).toBe(marketOffset);
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(marketOffset);
+  expect(await page.evaluate(() => marketTest.calls.map(({request}) => request.payload.action))).toEqual(["create_buy_quote"]);
+});
 test("common-share sale keeps keyboard focus in the review until its Checking receipt", async ({ page }) => {
   await mount(page, { refreshFailure: true, holdConfirmation: true });
   const opener = page.getByRole("button", { name: "Review sale", exact: true });

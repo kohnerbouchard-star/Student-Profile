@@ -96,7 +96,7 @@ export function renderMarketOrderDialogView(transaction, {
     return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-        <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0">
+        <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
@@ -121,7 +121,7 @@ export function renderMarketOrderDialogView(transaction, {
     return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Sale review</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-        <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0">
+        <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>Your sale pays into a ${escapeHtml(code)} checking account. The proceeds stay in that currency. If the price changes, you’ll need to review the sale again.</p>`)}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
@@ -147,7 +147,7 @@ export function renderMarketOrderDialogView(transaction, {
   return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
       <header class="player-terminal-modal-head"><div><small>Trade receipt</small><h3 id="marketOrderModalTitle">${escapeHtml(settlement.ticker || transaction.asset?.symbol || "Stock trade")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
-      <div class="player-terminal-modal-body" role="region" aria-label="Receipt details" tabindex="0">
+      <div class="player-terminal-modal-body" role="region" aria-label="Receipt details" tabindex="0" data-player-market-order-details>
         <div class="player-terminal-connector-status">${renderStatusPill(status, transaction.refreshWarning ? "amber" : "green")}<p>${escapeHtml(transaction.refreshWarning || (replayed ? "This is the receipt for your original order. No second trade was placed." : ""))}</p></div>
         <dl class="player-terminal-connector-meta">
           <div><dt>SIDE</dt><dd>${escapeHtml(transaction.side.toUpperCase())}</dd></div>

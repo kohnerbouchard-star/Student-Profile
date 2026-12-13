@@ -445,7 +445,29 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const modal = orderModalElement(mount);
     if (!modal) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeModal(); return; }
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      const details = mount.ownerDocument.activeElement;
+      if (event.target !== details || !details?.matches("[data-player-market-order-details]")
+        || !modal.contains(details) || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      // Keep scrolling in the focused details even when they are already at an edge.
+      const { scrollTop, scrollHeight, clientHeight } = details;
+      const line = 40;
+      const page = Math.max(line, clientHeight - line);
+      const positions = {
+        Home: 0,
+        End: scrollHeight,
+        ArrowUp: scrollTop - line,
+        ArrowDown: scrollTop + line,
+        PageUp: scrollTop - page,
+        PageDown: scrollTop + page,
+        " ": scrollTop + (event.shiftKey ? -page : page),
+      };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      details.scrollTop = positions[event.key];
+      return;
+    }
     const focusables = focusableElements(modal);
     if (!focusables.length) return;
     const current = focusables.indexOf(document.activeElement);
