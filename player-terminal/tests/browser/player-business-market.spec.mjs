@@ -60,6 +60,18 @@ test('common-share purchase reviews by keyboard and preserves uncertain retry an
   await mount(page,{uncertain:true,refreshFailure:true});
   await page.getByRole('button',{name:'Get a buy quote'}).focus();await page.keyboard.press('Enter');
   const dialog=page.locator('[data-player-market-order-dialog]');await expect(dialog).toContainText('NRC 2.5');
+  const payment = dialog.locator(".player-terminal-connector-status").filter({ hasText: "Payment breakdown" });
+  await expect(payment.getByText("NRC Checking", { exact: true })).toBeVisible();
+  await expect(payment).not.toContainText(/bac_[a-f0-9]{32}/u);
+  const support = dialog.locator("details").filter({ hasText: "Support details" });
+  await expect(support.getByText(/^sbq_[a-f0-9]{32}$/u)).toBeHidden();
+  await expect(support.getByText(/^bac_[a-f0-9]{32}$/u)).toBeHidden();
+  await expect(support.getByText("Price tick", { exact: true })).toBeHidden();
+  await support.locator("summary").press("Enter");
+  await expect(support.getByText(/^sbq_[a-f0-9]{32}$/u)).toBeVisible();
+  await expect(support.getByText(/^bac_[a-f0-9]{32}$/u)).toBeVisible();
+  await expect(support.getByText("Price tick", { exact: true })).toBeVisible();
+  await support.locator("summary").press("Enter");
   await dialog.getByRole('button',{name:'Confirm purchase'}).click();await expect(dialog.locator('[role="alert"]')).toContainText('We couldn’t confirm this trade. Check your holdings and checking activity before placing another order.');
   await dialog.getByRole('button',{name:'Retry same order'}).click();await expect(dialog).toContainText('Trade complete');
   await expect(dialog).toContainText('Refresh Market data to update your balances and holdings');
@@ -181,14 +193,12 @@ test("short Market reviews keep scrolling and footer actions in the keyboard seq
       const item = element.getBoundingClientRect();
       return area.scrollTop > 0 && item.top >= viewport.top && item.bottom <= viewport.bottom;
     })).toBe(true);
-    if (review.opener === "Review sale") {
-      const support = details.locator("summary").filter({ hasText: "Support details" });
-      await page.keyboard.press("Tab");
-      await expect(support).toBeFocused();
-      await page.keyboard.press("Space");
-      await expect(details.getByText("Account reference", { exact: true })).toBeVisible();
-      await page.keyboard.press("Space");
-    }
+    const support = details.locator("summary").filter({ hasText: "Support details" });
+    await page.keyboard.press("Tab");
+    await expect(support).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(details.getByText("Account reference", { exact: true })).toBeVisible();
+    await page.keyboard.press("Space");
     await page.keyboard.press("Tab");
     await expect(cancel).toBeFocused();
     await page.keyboard.press("Tab");

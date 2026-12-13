@@ -1,24 +1,81 @@
+import { bankingBalanceDecimal } from "../../api/banking-balance-values.js";
 import { icon } from "../../components/icons.js";
 import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
-import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
+import { formatBankingCurrency, formatFxDecimal } from "../banking/fx-decimal-display.js";
 
-function marketSupportDetails({ accountKey, settlementKey, requestReference } = {}) {
-  if (!accountKey && !settlementKey && !requestReference) return "";
+function fundingLines(transaction) {
+  if (Array.isArray(transaction.settlement?.funding?.lines)) return transaction.settlement.funding.lines;
+  return Array.isArray(transaction.quote?.funding?.lines) ? transaction.quote.funding.lines : [];
+}
+
+function fundingPayments(lines, listingCode) {
+  const currencies = lines.map((line) => String(line.source_currency_code || "").toUpperCase());
+  return lines.map((line, index) => {
+    const sourceCurrency = currencies[index];
+    const targetCurrency = String(line.target_currency_code || listingCode).toUpperCase();
+    const accountKey = String(line.source_account_key || "").toLowerCase();
+    const accountReference = /^bac_[0-9a-f]{32}$/u.test(accountKey) ? accountKey : "";
+    const hasCurrency = /^[A-Z]{3}$/u.test(sourceCurrency);
+    // These funding rows only come from Player Checking. A numbered payment
+    // identifies a row without suggesting that it is a distinct account.
+    let label = `Checking payment ${index + 1}`;
+    if (hasCurrency && accountReference) {
+      label = `${sourceCurrency} Checking`;
+      if (currencies.indexOf(sourceCurrency) !== currencies.lastIndexOf(sourceCurrency)) {
+        label += ` · payment ${index + 1}`;
+      }
+    }
+    return {
+      label, accountReference,
+      sourceDebit: formatBankingCurrency(line.source_debit, sourceCurrency),
+      targetContribution: formatBankingCurrency(line.target_contribution, targetCurrency),
+      exchange: line.requires_fx ? `Exchange rate ${formatFxDecimal(bankingBalanceDecimal(line.customer_rate) ?? "")}` : "Same currency",
+    };
+  });
+}
+
+function renderFundingPayments(payments) {
+  if (!payments.length) return "";
+  return `<div class="player-terminal-connector-status"><strong>Payment breakdown</strong>
+    ${payments.map(({ label, sourceDebit, targetContribution, exchange }) =>
+      `<p><strong>${escapeHtml(label)}</strong> · ${escapeHtml(sourceDebit)} → ${escapeHtml(targetContribution)} · ${escapeHtml(exchange)}</p>`).join("")}
+  </div>`;
+}
+
+function marketSupportDetails({
+  accountKey, settlementKey, requestReference, quoteKey, priceTickIndex, payments = [],
+} = {}) {
+  const entries = [
+    ["Quote reference", quoteKey],
+    ["Price tick", Number.isSafeInteger(priceTickIndex) && priceTickIndex >= 0 ? `#${priceTickIndex}` : ""],
+    ["Account reference", accountKey],
+    ...payments.map(({ label, accountReference }) => [
+      payments.length === 1 ? "Account reference" : `Account reference · ${label}`, accountReference,
+    ]),
+    ["Settlement reference", settlementKey],
+    ["Request reference", requestReference],
+  ].filter(([, value]) => value);
+  if (!entries.length) return "";
   return `<details class="player-terminal-disclosure">
     <summary><span>${icon("document")}</span><strong>Support details</strong>${icon("chevronRight")}</summary>
     <dl class="player-terminal-connector-meta">
-      ${accountKey ? `<div><dt>Account reference</dt><dd>${escapeHtml(accountKey)}</dd></div>` : ""}
-      ${settlementKey ? `<div><dt>Settlement reference</dt><dd>${escapeHtml(settlementKey)}</dd></div>` : ""}
-      ${requestReference ? `<div><dt>Request reference</dt><dd>${escapeHtml(requestReference)}</dd></div>` : ""}
+      ${entries.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
     </dl>
   </details>`;
 }
 
+function marketTime(value, isoLabel) {
+  const label = isoLabel(value);
+  return label === "Unavailable" ? label : `<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>`;
+}
+
 export function renderMarketOrderDialogView(transaction, {
-  listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
+  listingCurrency, roundStock, orderLabel, isoLabel,
 }) {
   const code = listingCurrency(transaction);
+  const lines = fundingLines(transaction);
+  const payments = fundingPayments(lines, code);
   const unconfirmed = transaction.confirmation === "unconfirmed";
   const confirmationStatus = unconfirmed ? "Trade unconfirmed"
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
@@ -30,7 +87,8 @@ export function renderMarketOrderDialogView(transaction, {
 
   if (transaction.stage === "buy-quote") {
     const quote = transaction.quote || {};
-    const funded = authoritativeFundingTotal(transaction);
+    const total = lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
+    const funded = total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
     const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
     const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
     const guidance = expired ? "This buy quote expired. Close it to get a new quote."
@@ -41,16 +99,16 @@ export function renderMarketOrderDialogView(transaction, {
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0">
           <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
           <dl class="player-terminal-connector-meta">
-            <div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(quote.quoteKey || "")}</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
             <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(quote.quotedPrice, code))}</dd></div>
             <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(formatBankingCurrency(quote.grossValue, code))}</dd></div>
             <div><dt>FUNDED</dt><dd>${escapeHtml(formatBankingCurrency(funded, code))}</dd></div>
             <div><dt>REMAINING</dt><dd>${escapeHtml(formatBankingCurrency(remaining, code))}</dd></div>
-            <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(quote.priceTickIndex ?? transaction.expectedTickIndex ?? 0))}</dd></div>
-            <div><dt>EXPIRES</dt><dd>${escapeHtml(isoLabel(quote.expiresAt))}</dd></div>
+            <div><dt>EXPIRES</dt><dd>${marketTime(quote.expiresAt, isoLabel)}</dd></div>
           </dl>
-          ${publicFundingLines(transaction)}${marketSupportDetails({ requestReference: transaction.requestReference })}
+          ${renderFundingPayments(payments)}${marketSupportDetails({
+            quoteKey: quote.quoteKey, priceTickIndex: quote.priceTickIndex, payments, requestReference: transaction.requestReference,
+          })}
         </div>
         <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${expired || !canConfirm ? " disabled" : ""}>${icon("send")} ${unconfirmed && !expired && canConfirm ? "Retry same order" : "Confirm purchase"}</button></footer>
       </section>
@@ -69,11 +127,11 @@ export function renderMarketOrderDialogView(transaction, {
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
             <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(transaction.expectedPrice, code))}</dd></div>
             <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatBankingCurrency(transaction.estimatedGross, code))}</dd></div>
-            <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(transaction.expectedTickIndex))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
             <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(destinationCurrency)}</dd></div>
           </dl>${marketSupportDetails({
             accountKey: destination.accountKey || transaction.payload?.destinationAccountKey,
+            priceTickIndex: transaction.expectedTickIndex,
             requestReference: transaction.requestReference,
           })}
         </div>
@@ -96,14 +154,16 @@ export function renderMarketOrderDialogView(transaction, {
           <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(settlement.quantity ?? transaction.quantity))}</dd></div>
           <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(settlement.executionPrice, code))}</dd></div>
           <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(formatBankingCurrency(settlement.grossValue, code))}</dd></div>
-          <div><dt>PRICE TICK</dt><dd>#${escapeHtml(String(settlement.priceTickIndex ?? 0))}</dd></div>
           <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(formatNumber(settlement.holdingQuantityAfter))} shares</dd></div>
           <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatBankingCurrency(settlement.averageCostAfter, code))}</dd></div>
-          <div><dt>FILLED AT</dt><dd>${escapeHtml(isoLabel(settlement.filledAt))}</dd></div>
-          ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(code)} Checking</dd></div>` : `<div><dt>QUOTE REFERENCE</dt><dd>${escapeHtml(settlement.quoteKey || transaction.quote?.quoteKey || "")}</dd></div>`}
+          <div><dt>FILLED AT</dt><dd>${marketTime(settlement.filledAt, isoLabel)}</dd></div>
+          ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(code)} Checking</dd></div>` : ""}
         </dl>${isSell ? marketSupportDetails({
           accountKey: settlement.destinationAccountKey, settlementKey: settlement.settlementTransactionKey,
-        }) : publicFundingLines(transaction)}
+          priceTickIndex: settlement.priceTickIndex,
+        }) : `${renderFundingPayments(payments)}${marketSupportDetails({
+          quoteKey: settlement.quoteKey || transaction.quote?.quoteKey, priceTickIndex: settlement.priceTickIndex, payments,
+        })}`}
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-route="portfolio">${icon("portfolio")} Open portfolio</button><button class="player-terminal-primary-button" type="button" data-player-market-order-close>Close receipt</button></footer>
     </section>

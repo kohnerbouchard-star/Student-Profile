@@ -70,34 +70,9 @@ function orderLabel(transaction) {
   return `${transaction.side === "sell" ? "Sell" : "Buy"} ${formatNumber(transaction.quantity)} ${transaction.asset?.symbol || transaction.ticker || "Stock"}`;
 }
 
-function authoritativeFundingLines(transaction) {
-  if (Array.isArray(transaction.settlement?.funding?.lines)) return transaction.settlement.funding.lines;
-  return Array.isArray(transaction.quote?.funding?.lines) ? transaction.quote.funding.lines : [];
-}
-
-function authoritativeFundingTotal(transaction) {
-  const total = authoritativeFundingLines(transaction)
-    .reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
-  return total > 0 ? roundStock(total) : Number(transaction.quote?.grossValue || transaction.settlement?.grossValue || 0);
-}
-
-function publicFundingLines(transaction) {
-  const lines = authoritativeFundingLines(transaction);
-  if (!lines.length) return "";
-  return `<div class="player-terminal-connector-status"><strong>Payment breakdown</strong>${lines.map((line) => {
-    const sourceAccountKey = String(line.source_account_key || "").toLowerCase();
-    const sourceCurrency = String(line.source_currency_code || "").toUpperCase();
-    const targetCurrency = String(line.target_currency_code || listingCurrency(transaction)).toUpperCase();
-    const sourceDebit = formatBankingCurrency(line.source_debit, sourceCurrency || targetCurrency);
-    const targetContribution = formatBankingCurrency(line.target_contribution, targetCurrency);
-    const rate = Number(line.customer_rate);
-    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(sourceDebit)} → ${escapeHtml(targetContribution)}${line.requires_fx ? ` · Exchange rate ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · Same currency"}</p>`;
-  }).join("")}</div>`;
-}
-
 export function renderMarketOrderDialog(transaction) {
   return renderMarketOrderDialogView(transaction, {
-    listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
+    listingCurrency, roundStock, orderLabel, isoLabel,
   });
 }
 

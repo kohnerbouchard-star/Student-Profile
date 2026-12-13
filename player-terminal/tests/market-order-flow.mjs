@@ -29,7 +29,7 @@ const funding = {
     target_currency_code: "XAL",
     source_debit: "102.0049",
     target_contribution: 100,
-    customer_rate: 0.980392,
+    customer_rate: "0.980392123456789123",
     requires_fx: true,
   }],
 };
@@ -64,8 +64,33 @@ assert.ok(quote.includes("Confirm purchase"));
 assert.ok(quote.includes("Payment breakdown"));
 assert.ok(quote.includes(SOURCE));
 assert.ok(quote.includes("NOR 102.0049 → XAL 100"));
-assert.ok(quote.includes("Exchange rate"));
+assert.ok(quote.includes("Exchange rate 0.980392123456789123"));
 assert.ok(!quote.includes(ASSET_UUID));
+
+const visibleQuote = quote.split("<details")[0];
+assert.ok(visibleQuote.includes("NOR Checking"));
+assert.ok(visibleQuote.includes('datetime="2099-08-30T12:00:00.000Z"'));
+assert.ok(!visibleQuote.includes(QUOTE) && !visibleQuote.includes(SOURCE) && !visibleQuote.includes("#42"));
+assert.match(quote, /<dt>Quote reference<\/dt><dd>sbq_[a-f0-9]{32}<\/dd>/u);
+assert.ok(quote.includes("<dt>Price tick</dt><dd>#42</dd>"));
+
+const duplicateFunding = {
+  lines: [
+    ...funding.lines,
+    { ...funding.lines[0], source_account_key: DESTINATION },
+    { ...funding.lines[0], source_account_key: "", source_currency_code: "" },
+  ],
+};
+const distinctPaymentRows = renderMarketOrderDialog({
+  stage: "buy-quote", side: "buy", asset, quantity: 4,
+  quote: { quoteKey: QUOTE, listingCurrencyCode: "XAL", priceTickIndex: 0, grossValue: 100, funding: duplicateFunding },
+});
+assert.ok(distinctPaymentRows.includes("NOR Checking · payment 1"));
+assert.ok(distinctPaymentRows.includes("NOR Checking · payment 2"));
+assert.ok(distinctPaymentRows.includes("Checking payment 3"));
+assert.ok(distinctPaymentRows.includes("Unavailable → XAL 100"));
+assert.ok(distinctPaymentRows.includes("<dt>Price tick</dt><dd>#0</dd>"));
+assert.ok(!distinctPaymentRows.includes("XAL 102.0049"));
 
 const expired = renderMarketOrderDialog({
   stage: "buy-quote",
@@ -139,6 +164,10 @@ assert.ok(buyReceipt.includes(QUOTE));
 assert.ok(buyReceipt.includes("16 shares"));
 assert.ok(buyReceipt.includes("<dt>AVERAGE COST</dt><dd>XAL 0.0049</dd>"));
 assert.ok(buyReceipt.includes("Payment breakdown"));
+assert.ok(buyReceipt.includes('datetime="2026-08-30T12:00:00.000Z"'));
+assert.ok(!buyReceipt.split("<details")[0].includes(QUOTE));
+assert.ok(!buyReceipt.split("<details")[0].includes(SOURCE));
+assert.ok(!buyReceipt.split("<details")[0].includes("#42"));
 assert.ok(!buyReceipt.includes(ASSET_UUID));
 
 const sellReceipt = renderMarketOrderDialog({
@@ -172,8 +201,8 @@ assert.ok(!sellReceipt.includes(ASSET_UUID));
 const source = await readFile(new URL("../src/features/market/market-order-flow.js", import.meta.url), "utf8");
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
-const rendererBody = dialogView.split("}) {\n")[1].trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "2b6bfb68c97f4f406df0eb2ccc10e04d2cf8d1fd3538fb2c398274d5f08b9fab");
+const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "b6e7c982ff7851f94064b6b305b10ce5b813d6f6ede8ac4e1afe22b388bfa2d2");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
