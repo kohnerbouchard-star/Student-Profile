@@ -238,7 +238,7 @@ export function PlayerCredentialForm({
     name: "playerIdentifier",
     label: "New Player ID / RFID card",
     autocomplete: "off",
-    placeholder: "Leave blank to keep the current Player ID",
+    placeholder: "Leave blank to keep ID",
     hint: "Enter a new ID only if you want to change it.",
   });
   const accessCode = AdminField({
@@ -246,7 +246,7 @@ export function PlayerCredentialForm({
     label: "New Access Code",
     type: "password",
     autocomplete: "new-password",
-    placeholder: "Leave blank to keep the current Access Code",
+    placeholder: "Leave blank to keep code",
     hint: "You can’t view the current access code. Setting a new one signs this player out on all devices.",
   });
 
