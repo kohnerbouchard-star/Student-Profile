@@ -267,11 +267,13 @@ function paymentsTable(model) {
   ], emptyState: AdminEmptyState({ title: "No repayments", message: "No loan payments have been posted yet.", compact: true }) }).element;
 }
 function resolvedContent(model, handlers) {
+  const applications = section("Applications", "Review pending applications.", applicationsTable(model, handlers.onOpenReview));
+  applications.dataset.loanApplications = "";
   return createElement("div", { className: "admin-u-stack", children: [
     summary(model),
     createElement("aside", { className: "admin-banking-route__contract-note", attrs: { "aria-label": "Loan authority boundary" }, children: [AdminIcon({ name: "info", size: 18 }), createElement("p", { text: "Loan applications, products, repayment history, and servicing actions are scoped to the selected game. Internal ownership and ledger identifiers are not exposed." })] }),
     section("Exposure by currency", "Currencies remain separate and are never cross-summed.", currencyTable(model)),
-    section("Applications", "Review pending applications.", applicationsTable(model, handlers.onOpenReview)),
+    applications,
     section("Loan portfolio", "Current balances, due dates, delinquency, and default states.", loansTable(model, handlers.onOpenRestructure)),
     section("Loan products", "Configure the lending catalog.", productsTable(model, handlers.onOpenProduct)),
     section("Repayment history", "Posted repayments; repayment itself remains a player-owned action.", paymentsTable(model)),
@@ -297,5 +299,21 @@ export function LoansRoute({ state, onRefresh = async () => {}, onReviewApplicat
   } else content = AdminEmptyState({ title: "No loan data", message: "Create a loan product or wait for player applications." });
   const frame = AdminPageFrame({ eyebrow: "Economy supervision", title: "Loans", description: "Review lending exposure, applications, products, repayment history, and servicing controls.", actions, content });
   frame.element.dataset.implementationStatus = "configured";
-  return Object.freeze({ element: frame.element, destroy() { if (destroyed) return; destroyed = true; [...dialogs].forEach((dialog) => dialog.destroy()); dialogs.clear(); } });
+  return Object.freeze({
+    element: frame.element,
+    focusApplication(applicationId) {
+      const applications = frame.element.querySelector("[data-loan-applications]");
+      if (!applications) return;
+      const row = applications.querySelector(`tr[data-row-key="${applicationId}"]`);
+      const target = row || applications;
+      target.tabIndex = -1;
+      target.focus();
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      [...dialogs].forEach((dialog) => dialog.destroy());
+      dialogs.clear();
+    },
+  });
 }

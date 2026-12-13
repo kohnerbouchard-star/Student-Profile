@@ -627,6 +627,30 @@ test("Overview separates unconfigured, unverified, configured-empty, and populat
   assert.equal(JSON.stringify(populated).includes(OTHER_INTERNAL_ID), false);
 });
 
+test("Overview keeps only canonical public loan-review action identifiers", () => {
+  const applicationId = `lna_${"a".repeat(32)}`;
+  const notice = { kind: "loan_application_review", title: "Loan application needs review" };
+  const model = normalizeOverviewReadModel({
+    panels: {
+      notifications: fulfilled({ data: {
+        implementationStatus: "available",
+        notificationCount: 10,
+        notifications: [
+          { ...notice, applicationId, href: "https://outside.invalid" },
+          { ...notice, applicationId: OTHER_INTERNAL_ID },
+          { ...notice, applicationId: [applicationId] },
+          { ...notice, applicationId, kind: "unreviewed_kind" },
+        ],
+      } }),
+    },
+  });
+  assert.equal(model.notificationCount, 10);
+  assert.equal(model.notifications[0].applicationId, applicationId);
+  assert.equal(model.notifications[0].href, undefined);
+  assert.equal(JSON.stringify(model).includes(OTHER_INTERNAL_ID), false);
+  assert.ok(model.notifications.slice(1).every((row) => !row.applicationId));
+});
+
 test("Overview API client performs the four read-only scoped requests through /api/admin", async () => {
   const calls = [];
   const rawLeak = "SELECT secret FROM auth.users WITH service_role";
@@ -655,7 +679,7 @@ test("Overview API client performs the four read-only scoped requests through /a
     [
       `/api/admin/games/${GAME_ID}/dashboard`,
       "/api/admin/games",
-      "/api/admin/notifications?scope=admin-console",
+      `/api/admin/games/${GAME_ID}/notifications`,
       `/api/admin/games/${GAME_ID}/store/items?include=stock,prices,purchaseStats`,
     ],
   );
@@ -680,5 +704,6 @@ test("Overview API client performs the four read-only scoped requests through /a
   assert.equal(invalid.panels.store.status, "rejected");
   assert.equal(invalid.panels.store.reason.code, "GAME_CONTEXT_REQUIRED");
   assert.equal(invalid.panels.games.status, "fulfilled");
-  assert.equal(invalid.panels.notifications.status, "fulfilled");
+  assert.equal(invalid.panels.notifications.status, "rejected");
+  assert.equal(invalid.panels.notifications.reason.code, "GAME_CONTEXT_REQUIRED");
 });
