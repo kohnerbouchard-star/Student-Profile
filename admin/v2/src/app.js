@@ -76,7 +76,8 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     overview, attendance, store, inventory, market, business, crafting, marketplace, banking, loans,
     players, contracts, worldManagement, newsEvents, messages, progression, settings, logs,
   } = createAppControllers({
-    transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell, renderControllerChange,
+    transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell, updateNotificationCount,
+    renderControllerChange,
     notify: (notification) => toast?.push(notification),
   });
   const routeControllers = Object.freeze({
@@ -194,7 +195,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   toast = AdminToast();
   notificationDrawer = AdminDrawer({
     title: "Notifications",
-    description: "Administrator alerts for the current game context.",
+    description: "Updates for this class.",
     content: overview.renderNotifications({ onReviewLoan }),
   });
   const accountDetails = createElement("div", {
@@ -345,8 +346,6 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       name: text(session.user?.displayName || session.user?.email, "Administrator"),
       gameName: game.name,
     });
-    topbar.setNotificationCount(data.model.notificationCount, data.model.notificationImplementationStatus);
-    notificationDrawer.setContent(overview.renderNotifications({ onReviewLoan }));
     accountDetails.replaceChildren(accountDrawerContent(session, game));
     gameDrawer.setContent(gameDrawerContent({
       session,
@@ -354,6 +353,10 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       onSelect: selectGame,
       error: data.panels.games?.status === "rejected" ? data.panels.games.reason : null,
     }));
+  }
+
+  function updateNotificationCount(model) {
+    topbar.setNotificationCount(model?.notificationCount ?? null, model?.notificationImplementationStatus);
   }
 
   function handleHashChange() {

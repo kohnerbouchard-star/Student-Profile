@@ -37,7 +37,10 @@ import { createSettingsController } from "./routes/settings/SettingsController.j
 import { createStoreController } from "./routes/store/StoreController.js";
 import { createWorldManagementController } from "./routes/world-management/WorldManagementController.js";
 
-export function createAppControllers({ transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell, renderControllerChange, notify }) {
+export function createAppControllers({
+  transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell,
+  updateNotificationCount, renderControllerChange, notify,
+}) {
   const api = createAdminApiClient({ fetchImpl: transport });
   const attendanceApi = createAttendanceApi({ fetchImpl: transport });
   const bankingApi = createBankingApiClient({ fetchImpl: transport });
@@ -58,6 +61,7 @@ export function createAppControllers({ transport, selectedGameId, hasPermission,
     hasPermission,
     onChange: renderOverviewChange,
     onResolved: updateOverviewShell,
+    onNotificationsChange: updateNotificationCount,
   });
   const attendance = createAttendanceController({
     api: attendanceApi,
@@ -119,7 +123,7 @@ export function createAppControllers({ transport, selectedGameId, hasPermission,
     selectedGameId,
     hasPermission,
     onChange: () => renderControllerChange("loans"),
-    onReviewCompleted: () => { void overview.refreshNotifications(); },
+    onReviewCompleted: () => { void overview.refreshNotifications({ afterMutation: true }); },
   });
   const players = createPlayersController({
     api,

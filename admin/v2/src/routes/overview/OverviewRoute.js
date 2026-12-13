@@ -9,7 +9,8 @@ import {
 } from "../../components/index.js";
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { loanReviewAction, overviewNotificationUnavailable } from "./OverviewNotifications.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
+import { OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
 function present(value, fallback = "Not available") {
@@ -75,9 +76,15 @@ function panel({ eyebrow, title, action, content, label = title }) {
   return root;
 }
 
-function gameHero(model) {
+function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
+  const recordedAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(game.updatedAt)
+    ? new Date(game.updatedAt)
+    : null;
+  const updatedAt = recordedAt && Number.isFinite(recordedAt.getTime())
+    ? formatAdminDateTime(recordedAt, { timeZone: "UTC", seconds: true })
+    : "";
   return createElement("section", {
     className: "admin-overview__hero",
     attrs: { "aria-label": "Current game" },
@@ -93,9 +100,14 @@ function gameHero(model) {
               createElement("span", {
                 className: "admin-overview__status",
                 dataset: { status: status || "unknown" },
-                text: titleCase(status),
+                text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
-              game.updatedAt ? createElement("span", { text: `Updated ${present(game.updatedAt)}` }) : null,
+              updatedAt ? createElement("span", {
+                children: [
+                  "Class record updated ",
+                  createElement("time", { attrs: { datetime: game.updatedAt }, text: updatedAt }),
+                ],
+              }) : null,
             ],
           }),
         ],
@@ -166,13 +178,12 @@ function metric(label, value, detail) {
   });
 }
 
-function overviewMetrics(model) {
+function overviewMetrics(model, alerts) {
   const attendance = model.attendance || {};
   const summary = attendance.summary || {};
   const totalPlayers = count(attendance.totalPlayers, attendance.rows);
   const presentCount = count(summary.presentCount, null);
   const contractCount = count(null, model.contracts);
-  const notificationCount = count(model.notificationCount, model.notifications);
   return createElement("section", {
     className: "admin-overview-route__metrics",
     attrs: { "aria-label": "Overview metrics" },
@@ -180,7 +191,7 @@ function overviewMetrics(model) {
       metric("Total players", totalPlayers, "Active game roster"),
       metric("Present", presentCount, presentCount === null ? "Attendance unavailable" : "Today"),
       metric("Contracts", contractCount, contractCount === null ? "Contracts unavailable" : "Current dashboard view"),
-      metric("Alerts", notificationCount, notificationCount === null ? "Notifications unavailable" : "Administrator notifications"),
+      alerts,
     ],
   });
 }
@@ -326,59 +337,40 @@ function contractsPanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function notificationsPanel(model, result, onRefresh, onReviewLoan) {
-  const unavailable = overviewNotificationUnavailable({ model, result, onRetry: onRefresh });
-  if (unavailable) {
-    return panel({
-      eyebrow: "Alerts",
-      title: "Administrator notifications",
-      content: unavailable,
-    });
-  }
-  if (model.notifications.length === 0) {
-    return panel({
-      eyebrow: "Alerts",
-      title: "Administrator notifications",
-      content: AdminEmptyState({
-        title: "No administrator alerts",
-        message: "There are no notifications for the current administrator scope.",
-        compact: true,
-      }),
-    });
-  }
-  const list = createElement("div", { className: "admin-overview-route__notice-list" });
-  model.notifications.slice(0, 5).forEach((notice) => {
-    list.append(createElement("article", {
-      className: "admin-overview-route__notice",
-      children: [
-        createElement("strong", { text: present(notice.title || notice.label, "Administrator notice") }),
-        notice.message || notice.description
-          ? createElement("p", { text: notice.message || notice.description })
-          : null,
-        createElement("small", { text: [titleCase(notice.priority, "Normal priority"), notice.createdAt].filter(Boolean).join(" · ") }),
-        loanReviewAction(notice, onReviewLoan),
-      ],
-    }));
-  });
-  return panel({ eyebrow: "Alerts", title: "Administrator notifications", content: list });
-}
-
-function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh, onReviewLoan }) {
+function overviewContent({ data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
+  const alerts = metric("Alerts", null, "Notifications unavailable");
+  const alertCount = alerts.querySelector("output");
+  const alertDetail = alerts.querySelector("small");
+  const notifications = OverviewNotifications({
+    state: notificationState,
+    onRetry: onRefreshNotifications,
+    onReviewLoan,
+    summary: true,
+  });
+  function updateNotifications(state) {
+    const count = state.data?.notificationCount ?? null;
+    const detail = state.status === ADMIN_DATA_STATES.STALE ? "Last confirmed notification count"
+      : count === null ? "Notifications unavailable" : "Administrator notifications";
+    const value = displayNumber(count);
+    if (alertCount.textContent !== value) alertCount.textContent = value;
+    if (alertDetail.textContent !== detail) alertDetail.textContent = detail;
+    notifications.update(state);
+  }
+  updateNotifications(notificationState);
   const root = createElement("div", {
     className: "admin-overview-route",
     children: [
-      gameHero(model),
       quickActions({ hasPermission, onOpenLegacy }),
-      overviewMetrics(model),
+      overviewMetrics(model, alerts),
     ],
   });
 
   if (model.isEmpty) {
     root.append(AdminEmptyState({
-      title: "No Overview activity yet",
-      message: "The current game is available, but its Overview collections are empty.",
+      title: "No dashboard activity yet",
+      message: "The current game has no attendance, leaderboard, contract, or store activity in this view.",
       compact: true,
     }));
   }
@@ -395,12 +387,12 @@ function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh, onRevie
     className: "admin-u-stack",
     children: [
       contractsPanel(model, panels.dashboard, onRefresh),
-      notificationsPanel(model, panels.notifications, onRefresh, onReviewLoan),
+      panel({ eyebrow: "Alerts", title: "Administrator notifications", content: notifications.element }),
     ],
   });
   layout.append(primary, secondary);
   root.append(layout);
-  return root;
+  return { element: root, updateNotifications };
 }
 
 function refreshButton(state, onRefresh) {
@@ -423,10 +415,12 @@ function refreshButton(state, onRefresh) {
 /** Renders a complete Overview route from the shared six-state data contract. */
 export function OverviewRoute({
   state,
+  notificationState,
   lifecyclePanel = null,
   hasPermission = () => false,
   onOpenLegacy = () => {},
   onRefresh = () => {},
+  onRefreshNotifications = () => {},
   onReviewLoan,
 } = {}) {
   const route = createElement("div", {
@@ -435,6 +429,8 @@ export function OverviewRoute({
     attrs: { "aria-busy": state.status === ADMIN_DATA_STATES.INITIAL_LOADING || state.status === ADMIN_DATA_STATES.REFRESHING },
   });
 
+  let content;
+  if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
   if (lifecyclePanel) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
@@ -450,12 +446,14 @@ export function OverviewRoute({
         : null,
     }));
   } else if (state.data) {
-    const content = overviewContent({ data: state.data, hasPermission, onOpenLegacy, onRefresh, onReviewLoan });
+    content = overviewContent({
+      data: state.data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+    });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful Overview while the service recovers.",
         retry: { label: "Retry", onClick: onRefresh },
-        content,
+        content: content.element,
       }));
     } else {
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
@@ -465,15 +463,16 @@ export function OverviewRoute({
           children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Overview data…"],
         }));
       }
-      route.append(content);
+      route.append(content.element);
     }
   }
 
-  return AdminPageFrame({
+  const frame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Overview",
-    description: "Current operational status from the authoritative administrator service.",
+    description: "See class activity and review pending work.",
     actions: refreshButton(state, onRefresh),
     content: route,
   });
+  return { ...frame, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
 }
