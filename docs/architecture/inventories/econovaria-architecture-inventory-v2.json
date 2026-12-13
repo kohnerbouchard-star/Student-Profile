@@ -8,13 +8,13 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1847,
+    "sourceFiles": 1848,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 211,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 150
@@ -2711,6 +2711,12 @@
         "file": "player-terminal/src/features/marketplace/marketplace-read-model.js",
         "markers": [
           "fallback"
+        ]
+      },
+      {
+        "file": "player-terminal/src/features/messages/message-inbox-publication.js",
+        "markers": [
+          "compatibility"
         ]
       },
       {
