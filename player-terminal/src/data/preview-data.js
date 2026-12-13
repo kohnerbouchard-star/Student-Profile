@@ -216,6 +216,7 @@ export const previewData = Object.freeze({
     currentQuote: null,
     error: ""
   },
+  businessWorkforce: { candidates: [] },
   business: {
     configured: true,
     company: { name: "Crescent Dynamics", registration: "ELD-BIZ-4418", status: "Operating", industry: "Precision Manufacturing", headquarters: "Crescent Bay, Eldoran", cash: 12600, reputation: 74, reputationLabel: "Trusted supplier", summary: "A compact player-owned manufacturer producing logistics and analytical equipment for regional buyers." },
