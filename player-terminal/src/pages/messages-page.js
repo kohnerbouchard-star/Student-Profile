@@ -1,6 +1,7 @@
 import { escapeHtml } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
+import { renderMessageSearch, renderSearchConversation } from "../features/messages/message-search-view.js";
 
 const PUBLIC_THREAD_ID = /^thr_[0-9a-f]{32}$/;
 const MODERATION_COPY = "Class staff can review messages.";
@@ -24,14 +25,16 @@ function isWritableThread(thread) {
     /^(PLAYER DIRECT|CONTRACT CHANNEL)$/i.test(String(thread.type || ""));
 }
 
-function composer(thread, view) {
+function composer(thread, view, verified = true) {
   const denial = view?.deniedReplies?.get(thread.id);
-  if (!isWritableThread(thread) || denial) {
+  if (!verified || !isWritableThread(thread) || denial) {
     const draft = view?.replyDrafts?.get(thread.id);
+    const notice = verified ? "You can read this conversation, but you can’t reply."
+      : "Replies are available after the conversation is confirmed.";
     return `<div class="player-terminal-message-compose">
-      <small role="status">You can read this conversation, but you can’t reply.${denial === "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" ? " You can only reply to accepted friends." : ""}</small>
+      <small${verified ? ' role="status"' : ""}>${notice}${verified && denial === "PLAYER_MESSAGE_FRIENDSHIP_REQUIRED" ? " You can only reply to accepted friends." : ""}</small>
       ${draft ? `<label><span>Unsent draft</span><textarea id="player-message-reply" rows="3" readonly>${escapeHtml(draft)}</textarea></label>` : ""}
-      <div><small>${MODERATION_COPY}</small>${denial ? '<button class="player-terminal-secondary-button" type="button" data-player-message-reply-refresh>Check conversation</button>' : ""}</div>
+      <div><small>${MODERATION_COPY}</small>${verified && denial ? '<button id="player-message-reply-refresh" class="player-terminal-secondary-button" type="button" data-player-message-reply-refresh>Check conversation</button>' : ""}</div>
     </div>`;
   }
   return `<form class="player-terminal-message-compose" data-player-form="message-send" data-endpoint="messageSend" data-thread-id="${escapeHtml(thread.id)}">
@@ -82,35 +85,43 @@ function friendsPanel() {
   </details>`;
 }
 
+function renderConversation(thread, view, detail = null) {
+  const verified = !detail || detail.status === "ready";
+  const canReply = verified && isWritableThread(thread) && !view?.deniedReplies?.has(thread.id);
+  const titleId = detail ? "player-message-search-detail-title" : "player-message-conversation-title";
+  return `<section class="player-terminal-panel player-terminal-message-thread" data-player-message-conversation="${escapeHtml(thread.id)}">
+        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="${titleId}" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div></div>${renderStatusPill(canReply ? "Open" : verified ? "Read-only" : "Last loaded", canReply ? "green" : "cyan")}</header>
+        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`).join("")}</div>
+        ${composer(thread, view, verified)}
+      </section>`;
+}
+
 export function renderMessagesPage(data, ui) {
   const messages = data.messages || { unread: 0, threads: [] };
   const view = ui.messageView;
+  const search = view?.search;
   const threads = Array.isArray(messages.threads) ? messages.threads : [];
   const thread = threads.find((item) => item.id === ui.messageThreadId) || threads[0];
   const heading = `<div class="player-terminal-page-heading"><div><h2>Messages</h2><p>Read conversations and class updates.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${Number(messages.unread || 0)} UNREAD`, messages.unread ? "amber" : "green")}</div></div>`;
-  if (!thread) {
+  const top = `${heading}${friendsPanel()}${createThreadPanel(view)}${renderMessageSearch(search)}`;
+  if (!thread && !search?.detail) {
     return `<section class="player-terminal-page player-terminal-messages-page">
-      ${heading}
-      ${friendsPanel()}
-      ${createThreadPanel(view)}
+      ${top}
       <section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Your conversations and class updates will appear here.", iconName: "messages" })}</section>
     </section>`;
   }
-  const canReply = isWritableThread(thread) && !view?.deniedReplies?.has(thread.id);
+  const detail = search?.detail;
+  const selected = detail
+    ? renderSearchConversation(detail, detail.thread ? renderConversation(detail.thread, view, detail) : "")
+    : renderConversation(thread, view);
   return `<section class="player-terminal-page player-terminal-messages-page">
-    ${heading}
-    ${friendsPanel()}
-    ${createThreadPanel(view)}
+    ${top}
     <div class="player-terminal-messages-layout">
-      <section class="player-terminal-panel player-terminal-thread-list">
+      <section class="player-terminal-panel player-terminal-thread-list" aria-label="Inbox">
         <header class="player-terminal-panel-header"><div><span>CONVERSATIONS</span><strong>${escapeHtml(threads.length)} threads</strong></div></header>
-        <div>${threads.map((item) => conversationRow(item, item.id === thread.id)).join("")}</div>
+        <div>${threads.map((item) => conversationRow(item, item.id === thread?.id)).join("")}</div>
       </section>
-      <section class="player-terminal-panel player-terminal-message-thread" data-player-message-conversation="${escapeHtml(thread.id)}">
-        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><h3 id="player-message-conversation-title" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div></div>${renderStatusPill(canReply ? "Open" : "Read-only", canReply ? "green" : "cyan")}</header>
-        <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`).join("")}</div>
-        ${composer(thread, view)}
-      </section>
+      ${selected}
     </div>
   </section>`;
 }

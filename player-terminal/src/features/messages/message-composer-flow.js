@@ -1,5 +1,6 @@
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { createMessageFriendControls } from "./message-friend-controls.js";
+import { createMessageSearch } from "./message-search-flow.js";
 
 const CREATE = "messageThreadCreate";
 const REPLY = "messageSend";
@@ -12,6 +13,7 @@ const THREAD_ID = /^thr_[0-9a-f]{32}$/;
 export function createMessageControls({ mount, api, lifecycle, store, render, preview }) {
   let scope = null;
   let restore = null;
+  const search = createMessageSearch({ mount, api, lifecycle, store, render, preview });
   const friends = createMessageFriendControls({
     mount, api, capture: lifecycle.capture, current: lifecycle.current,
     onRelationshipChanged: () => { if (scope) void refreshReplies(scope, true); },
@@ -29,6 +31,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
     const capabilities = state.data?.capabilities;
     const allowed = state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages");
+    const searchView = search.beforeRender(state, allowed);
     if (!allowed || (scope && !lifecycle.current(scope.ticket))) reset();
     const canCreate = isEndpointEnabled(capabilities, CREATE);
     const hasPolicy = canCreate && !preview && capabilities?.endpointKeys?.[POLICY] === true;
@@ -75,11 +78,13 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
       notice: scope.notice,
       deniedReplies: scope.replies,
       replyDrafts: scope.drafts,
+      search: searchView,
     };
   }
 
   function afterRender() {
     friends.afterRender();
+    search.afterRender();
     const pending = restore;
     restore = null;
     if (!pending || !active(pending.owner) || store.getState().modal || store.getState().ui.mobileMenuOpen) return;
@@ -156,6 +161,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
       ["PLAYER_MESSAGE_FRIENDSHIP_REQUIRED", "PLAYER_MESSAGE_THREAD_LOCKED"].includes(code)) {
       owner.replies.set(params.threadId, code);
       void refreshReplies(owner);
+      void search.reloadSelected(params.threadId);
     } else return false;
     if (endpoint === CREATE && failureFocus()) restore = { owner, selector: POLICY_STATUS, reveal: true };
     render();
@@ -174,16 +180,31 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
     const ownedFocus = before === document?.body || button?.form?.contains(before);
     const failureFocus = () => ownedFocus &&
       [before, button, document?.body].includes(document?.activeElement);
-    return lifecycle.executeEndpoint(endpoint, payload, params, button, {
+    const operation = lifecycle.executeEndpoint(endpoint, payload, params, button, {
       onRejected: (error) => onRejected(owner, endpoint, payload, params, error, failureFocus),
     });
+    return endpoint === REPLY ? operation.then((result) => {
+      if (result?.threadId === params.threadId && active(owner)) void search.reloadSelected(params.threadId);
+      return result;
+    }) : operation;
   }
 
   function handleClick(event) {
     if (!scope) return;
     const policyButton = event.target.closest?.(POLICY_REFRESH);
     if (policyButton) void checkPolicy(scope, policyButton);
-    if (event.target.closest?.(REPLY_REFRESH)) void refreshReplies(scope, true);
+    const replyRefresh = event.target.closest?.(REPLY_REFRESH);
+    if (replyRefresh) {
+      const owner = scope;
+      const id = replyRefresh.closest("[data-player-message-conversation]")?.dataset.playerMessageConversation;
+      const selectedRead = search.reloadSelected(id, {
+        trigger: replyRefresh,
+        onReady: (thread) => {
+          if (active(owner) && thread.rawStatus === "active" && thread.allowPlayerReplies === true) owner.replies.delete(id);
+        },
+      });
+      if (!selectedRead) void refreshReplies(owner, true);
+    }
   }
 
   function handleInput(event) {
@@ -198,6 +219,7 @@ export function createMessageControls({ mount, api, lifecycle, store, render, pr
   return { beforeRender, afterRender, executeEndpoint, destroy() {
     reset();
     friends.destroy();
+    search.destroy();
     mount.removeEventListener("click", handleClick);
     mount.removeEventListener("input", handleInput);
   } };

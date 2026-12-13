@@ -2,6 +2,7 @@ import type { RawInbox } from "../contracts/playerMessageInboxRead.ts";
 export type { RawInbox } from "../contracts/playerMessageInboxRead.ts";
 export type { RawThread } from "../contracts/playerMessageThreadRead.ts";
 import { jsonError, jsonResponse } from "../../../platform/supabase/edgeResponse.ts";
+import { postgrestTimestampMicros } from "../../../platform/supabase/postgrestTimestamp.ts";
 
 interface RpcError { readonly code?: string; readonly message: string }
 
@@ -43,8 +44,10 @@ export function parseInboxCursor(value: string | null): InboxCursor | null | und
   if (!/^thr_[0-9a-f]{32}$/.test(beforeThreadId)) return undefined;
   const timestamp = Date.parse(beforeUpdatedAt);
   if (!Number.isFinite(timestamp)) return undefined;
+  const milliseconds = new Date(timestamp).toISOString();
+  const exact = postgrestTimestampMicros(beforeUpdatedAt, milliseconds);
   return Object.freeze({
-    beforeUpdatedAt: new Date(timestamp).toISOString(),
+    beforeUpdatedAt: exact && !exact.endsWith("000Z") ? exact : milliseconds,
     beforeThreadId,
   });
 }

@@ -45,7 +45,77 @@
   overflow-wrap: anywhere;
 }
 
+.player-terminal-message-search,
+.player-terminal-message-search-detail-nav.player-terminal-panel {
+  display: grid;
+  gap: var(--player-space-3);
+  padding: var(--player-space-4);
+}
+
+.player-terminal-message-search form > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--player-space-2);
+  align-items: center;
+}
+
+.player-terminal-message-search input {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: var(--player-space-3);
+  color: inherit;
+  background: var(--player-color-surface-1);
+  border: 1px solid var(--player-color-line);
+  border-radius: var(--player-radius-sm);
+}
+
+.player-terminal-message-search ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.player-terminal-message-search .player-terminal-thread-row {
+  min-block-size: 44px;
+  block-size: auto;
+}
+
+.player-terminal-message-search .player-terminal-thread-row strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-message-search-detail {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--player-space-3);
+}
+
+.player-terminal-message-search-detail-nav {
+  display: grid;
+  justify-items: start;
+  gap: var(--player-space-2);
+}
+
+.player-terminal-message-search-detail-nav h3 {
+  margin: 0;
+}
+
+#player-message-search-detail-title {
+  scroll-margin-block-start: 4rem;
+}
+
 @media (max-width: 26.25rem) {
+  .player-terminal-message-search form > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .player-terminal-message-search input,
+  .player-terminal-message-search form button:only-of-type {
+    grid-column: 1 / -1;
+  }
+
   .player-terminal-message-compose > div {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
