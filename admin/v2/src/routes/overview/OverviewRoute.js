@@ -9,6 +9,7 @@ import {
 } from "../../components/index.js";
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
 import { OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
@@ -78,6 +79,12 @@ function panel({ eyebrow, title, action, content, label = title }) {
 function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
+  const recordedAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(game.updatedAt)
+    ? new Date(game.updatedAt)
+    : null;
+  const updatedAt = recordedAt && Number.isFinite(recordedAt.getTime())
+    ? formatAdminDateTime(recordedAt, { timeZone: "UTC", seconds: true })
+    : "";
   return createElement("section", {
     className: "admin-overview__hero",
     attrs: { "aria-label": "Current game" },
@@ -95,7 +102,12 @@ function gameHero(model, { stale }) {
                 dataset: { status: status || "unknown" },
                 text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
-              game.updatedAt ? createElement("span", { text: `Updated ${present(game.updatedAt)}` }) : null,
+              updatedAt ? createElement("span", {
+                children: [
+                  "Class record updated ",
+                  createElement("time", { attrs: { datetime: game.updatedAt }, text: updatedAt }),
+                ],
+              }) : null,
             ],
           }),
         ],

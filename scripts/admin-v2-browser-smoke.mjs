@@ -15,6 +15,7 @@ import {
   ADMIN_V2_FIXTURE_ADMIN_ID,
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
+  ADMIN_V2_FIXTURE_GAME_UPDATED_AT,
   ADMIN_V2_FIXTURE_OPAQUE_GAME_ID,
   ADMIN_V2_FIXTURE_LONG_ADMIN_NAME,
   ADMIN_V2_FIXTURE_LONG_GAME_NAME,
@@ -177,6 +178,19 @@ async function assertNoRuntimeErrors(runtime, label, {
       assert.match(resource.contentType, /^text\/css\b/i, `${label} served invalid CSS MIME for ${resource.url}`);
     }
   }
+}
+
+async function assertClassRecordTime(page, label) {
+  const card = page.getByRole("region", { name: "Current game", exact: true });
+  const time = card.locator("time");
+  assert.equal(await time.getAttribute("datetime"), ADMIN_V2_FIXTURE_GAME_UPDATED_AT, label);
+  const formatted = await page.evaluate(() => new Intl.DateTimeFormat(undefined, {
+    timeZone: "UTC", year: "numeric", month: "short", day: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).format(new Date("2026-08-06T15:15:30Z")));
+  assert.equal(await time.innerText(), formatted + " · UTC", label);
+  assert.ok((await card.innerText()).includes("Class record updated " + formatted), label);
+  assert.doesNotMatch(await card.innerText(), /\d{4}-\d{2}-\d{2}T/u, label);
 }
 
 async function assertMeaningfulOverview(page, label) {
@@ -1875,6 +1889,7 @@ try {
       await waitForState(runtime.page, "ready");
       await waitForSessionGateRelease(runtime.page);
       await assertMeaningfulOverview(runtime.page, label);
+      if (STATIC_ROOT === REPOSITORY_ROOT) await assertClassRecordTime(runtime.page, label);
       await verifyCanonicalNavigationLayout(runtime.page, label, { openMobile: viewport.width <= 760 });
       if (viewport.width === 320 && viewport.height === 568) {
         await verifyShortRail(runtime.page, { openMobile: true });
@@ -2273,6 +2288,12 @@ try {
       );
       await waitForState(runtime.page, "stale");
       await runtime.page.locator(".admin-stale-state").waitFor({ state: "visible" });
+      if (STATIC_ROOT === REPOSITORY_ROOT) {
+        await assertClassRecordTime(runtime.page, "retained class record time");
+        const card = runtime.page.getByRole("region", { name: "Current game", exact: true });
+        assert.equal(await card.getByRole("heading", { level: 2 }).innerText(), ADMIN_V2_FIXTURE_LONG_GAME_NAME);
+        assert.match(await card.innerText(), /Last confirmed Active/i);
+      }
       assert.ok(
         (await runtime.page.locator("body").innerText()).includes(ADMIN_V2_FIXTURE_LONG_PLAYER_NAME),
         "Stale state discarded previously resolved content",
