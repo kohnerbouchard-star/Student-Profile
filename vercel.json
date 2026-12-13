@@ -60,6 +60,7 @@
       "fix/database-replay-context-lint-20261210": false,
       "feat/admin-loan-review-notifications": false,
       "fix/player-banking-exact-decimal-20261210": false,
+      "fix/player-background-resource-freshness": false,
       "feat/admin-overview-responsive-navigation": false
     }
   },
