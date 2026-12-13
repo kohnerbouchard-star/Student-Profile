@@ -5,7 +5,8 @@ import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 
 function marketSupportDetails({ accountKey, settlementKey, requestReference } = {}) {
   if (!accountKey && !settlementKey && !requestReference) return "";
-  return `<details class="player-terminal-disclosure"><summary>Support details</summary>
+  return `<details class="player-terminal-disclosure">
+    <summary><span>${icon("document")}</span><strong>Support details</strong>${icon("chevronRight")}</summary>
     <dl class="player-terminal-connector-meta">
       ${accountKey ? `<div><dt>Account reference</dt><dd>${escapeHtml(accountKey)}</dd></div>` : ""}
       ${settlementKey ? `<div><dt>Settlement reference</dt><dd>${escapeHtml(settlementKey)}</dd></div>` : ""}

@@ -111,6 +111,7 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
         await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
         const support = dialog.locator("details").filter({ hasText: "Request reference" });
         const reference = support.getByText("ptr_market_review_fixture", { exact: true });
+        await expect(support.locator("summary strong")).toHaveText("Support details");
         await expect(reference).toBeHidden();
         await support.locator("summary").press("Enter");
         await expect(reference).toBeVisible();
