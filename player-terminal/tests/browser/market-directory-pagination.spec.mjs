@@ -64,6 +64,8 @@ test('leave and return prevents old page from modifying new route data',async({p
 });
 
 test('compact Market leads with the chart and returns keyboard selection to it', async ({ page }) => {
+  // Test the compact layout even under the desktop browser project.
+  await page.setViewportSize({ width: 390, height: 844 });
   await setup(page, true);
   const chart = page.locator('.player-terminal-chart-panel');
   const directory = page.getByRole('region', { name: 'Asset directory' });

@@ -43,17 +43,24 @@ test('listed common shares show exact closed financials, authoritative positions
 });
 test('common-share purchase reviews by keyboard and preserves uncertain retry and committed success',async({page})=>{
   await mount(page,{uncertain:true,refreshFailure:true});
-  await page.getByRole('button',{name:'Create exact quote'}).focus();await page.keyboard.press('Enter');
+  await page.getByRole('button',{name:'Get a buy quote',exact:true}).focus();await page.keyboard.press('Enter');
   const dialog=page.locator('[data-player-market-order-dialog]');await expect(dialog).toContainText('NRC 2.5');
-  await dialog.getByRole('button',{name:'Confirm settlement'}).click();await expect(dialog.locator('[role="alert"]')).toContainText('Fixture response lost');
-  await dialog.getByRole('button',{name:'Confirm settlement'}).click();await expect(dialog).toContainText('FILLED · REFRESH PENDING');
+  await dialog.getByRole('button',{name:'Confirm purchase',exact:true}).click();
+  await expect(dialog).toContainText('Trade unconfirmed');
+  await expect(dialog.getByRole('alert')).toContainText('We couldn’t confirm this trade.');
+  await expect(dialog).not.toContainText('Fixture response lost');
+  await dialog.getByRole('button',{name:'Retry same order',exact:true}).click();
+  await expect(dialog).toContainText('Trade complete');
+  await expect(dialog).toContainText('Your trade went through. Refresh Market data');
   const calls=await page.evaluate(()=>marketTest.calls);expect(calls).toHaveLength(3);expect(calls[1].key).toBe(calls[2].key);
   expect(calls[1].request.payload.quoteKey).toMatch(/^sbq_/);expect(JSON.stringify(calls)).not.toMatch(/gameSessionId|playerId|stockAssetId/);
 });
 test('common-share sale returns Checking proceeds through the retained review',async({page})=>{
   await mount(page,{refreshFailure:true});await page.getByRole('button',{name:'Review sale'}).click();
   const dialog=page.locator('[data-player-market-order-dialog]');await expect(dialog).toContainText('NRC');
-  await dialog.getByRole('button',{name:'Confirm immediate sale'}).click();await expect(dialog).toContainText('FILLED · REFRESH PENDING');
+  await dialog.getByRole('button',{name:'Confirm sale',exact:true}).click();
+  await expect(dialog).toContainText('Trade complete');
+  await expect(dialog).toContainText('Your trade went through. Refresh Market data');
   expect((await page.evaluate(()=>marketTest.calls))[0].request.payload.destinationAccountKey).toMatch(/^bac_/);
   await expect(page.locator('body')).not.toContainText(/00000000-0000-4000/);
 });
@@ -86,7 +93,7 @@ test('fractional or unavailable common-share tickets cannot settle and Portfolio
   await expect(account).toHaveAttribute('aria-invalid', 'true');
   await expect(account).toHaveAttribute('aria-describedby', await error.getAttribute('id'));
   expect(await page.evaluate(() => marketTest.calls.length)).toBe(0);
-  await mount(page,{unavailable:true});await expect(page.getByRole('button',{name:'Create exact quote'})).toBeDisabled();
+  await mount(page,{unavailable:true});await expect(page.getByRole('button',{name:'Get a buy quote',exact:true})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Review sale'})).toBeDisabled();
   await mount(page,{portfolio:true,stale:true});await expect(page.locator('[data-page="portfolio"]')).toContainText('last loaded amounts');
 });
