@@ -453,7 +453,7 @@ export function MessagesRoute({
   const pageFrame = AdminPageFrame({
     eyebrow: "Game communications",
     title: "Messages Moderation",
-    description: "Supervise current-game conversations and apply only the moderation actions already supported by the authoritative messaging service.",
+    description: "Review conversations and moderate messages in this class.",
     actions: [refreshButton],
     content: route,
   });

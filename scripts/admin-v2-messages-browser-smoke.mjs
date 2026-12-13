@@ -356,6 +356,7 @@ async function verifyMountedModeration(browser, fixture, viewport, { checkReplie
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(`${fixture.origin}/admin/v2.html?game=${gameId}#messages`, { waitUntil: "domcontentloaded" });
     await page.locator('.admin-messages-route[data-admin-v2-state="ready"]').waitFor();
+    await page.getByText("Review conversations and moderate messages in this class.", { exact: true }).waitFor();
     if (checkReplies) {
       const conversation = (title) => page.locator(".admin-messages-route__thread").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
       for (const { title, expected } of examples) await conversation(title).getByText(expected, { exact: true }).waitFor();

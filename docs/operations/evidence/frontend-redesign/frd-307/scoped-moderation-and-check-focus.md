@@ -6,6 +6,8 @@ All 16 installed Chromium and WebKit checks passed at 320 × 568 and 1024 × 540
 
 The existing Admin atomic moderation write already limits targets to the selected class. Its strict Edge route previously translated the two missing-target errors to a generic HTTP 500. It now uses the existing Messaging 404 response for both missing thread and missing message. The response carries no individual target details and does not suggest retrying the write. The scoped command, permission, audit and idempotency owners remain the same. [Scoped Admin handler](../../../../../backend/supabase/functions/admin-api/messagingOperations.ts) · [Regression against both missing-target errors](../../../../../backend/supabase/functions/admin-api/messagingOperations.test.ts)
 
+The selected-class Admin workspace uses **Review conversations and moderate messages in this class.** for users admitted through its existing moderation permission. This resolves the P1 route introduction from the [UI text audit](../../../../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md).
+
 | Artifact within `work/` | SHA-256 |
 | --- | --- |
 | `frd114-messages-check-focus/compact-matrix.log` | `742adc3e9b98b1194ff219e33d127965fc597e5a3a1ae4214e0fde8c792bad8e` |
