@@ -1024,12 +1024,16 @@ async function verifyMountedSearchContext(browser, fixture, viewport) {
     await page.getByRole("heading", { name: title, exact: true }).waitFor();
     await doSearch(missingBody);
     await open.press("Enter");
-    await olderPanel.getByText("The matching message is no longer available. Refresh the search to check again.", { exact: true }).waitFor();
+    await olderPanel.getByText("This search result could not be opened. Refresh the search to check again.", { exact: true }).waitFor();
     assert.equal(await olderPanel.getByText("Unrelated older message", { exact: true }).count(), 0);
+    assert.equal(await olderPanel.getByRole("button", { name: "Retry older messages", exact: true }).count(), 0);
+    assert.equal(await focus(olderPanel.getByRole("heading", { name: "Older messages", exact: true })), true);
+    const unavailableCapture = `messages-search-context-unavailable-${viewport.width}x${viewport.height}.png`;
+    await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, unavailableCapture), animations: "disabled" });
     assert.deepEqual(historyRequests, [older.before, older.before, missing.before]);
     assert.deepEqual(searchRequests, ["", olderBody, embeddedBody, title, missingBody]);
     assert.deepEqual(errors, []);
-    return { viewport, capture, searchRequests, historyRequests };
+    return { viewport, capture, unavailableCapture, searchRequests, historyRequests };
   } finally {
     firstOlder.resolve();
     await context.close();

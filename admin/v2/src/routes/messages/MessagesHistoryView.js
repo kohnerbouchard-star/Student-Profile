@@ -29,7 +29,7 @@ export function MessagesHistoryView({ thread, history, review, button, renderMes
     ? action("Retry older messages", () => history.retry(thread.id), false, matchRequest ? "matching-retry" : "history")
     : null;
   const status = matchUnavailable
-    ? "The matching message is no longer available. Refresh the search to check again."
+    ? "This search result could not be opened. Refresh the search to check again."
     : HISTORY_STATUS[current.status] || (page?.nextBefore === null ? "These are the earliest retained messages." : "");
   const heading = loading
     ? track(createElement("p", { attrs: { role: "status", tabindex: "-1" }, text: status }), matchRequest ? "matching-progress" : "history")
