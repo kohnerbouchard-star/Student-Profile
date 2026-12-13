@@ -279,7 +279,9 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
           terminal.requestRender?.();
           requestAnimationFrame(() => {
             if (viewCurrent(attempt) && submissions.get(attempt.contractId) === attempt) {
-              contractForm(attempt.contractId)?.querySelector("[data-story-decision-question]")?.focus();
+              const question = contractForm(attempt.contractId)?.querySelector("[data-story-decision-question]");
+              question?.focus({ preventScroll: true });
+              question?.scrollIntoView({ block: "center", behavior: "instant" });
             }
           });
         } else focusFeedback(form, "[data-player-story-decision-check]");
@@ -346,7 +348,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const raw = Object.fromEntries(new FormData(form).entries());
     raw.storyPresentationVersion = presentationVersion;
     raw.storyContractRef = storyContractRef;
-
     let payload;
     try {
       payload = normalizeWritePayload("contractSubmit", raw);
@@ -386,7 +387,6 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
     const { contractId, revision } = attempt;
     const restoreButton = setButtonProcessing(attempt.button, "Sending response");
     renderFeedback(form, attempt);
-
     let operation;
     try {
       operation = await api.execute("contractSubmit", payload, { contractId });
