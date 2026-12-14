@@ -1,0 +1,71 @@
+name: Clean Staging Redesign API Pair
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_staging:
+        description: Deploy only Admin API and Player API to clean staging
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-function-inventory-convergence
+  cancel-in-progress: false
+
+env:
+  STAGING_PROJECT_REF: hyagywlfurjjscsfxhkr
+  SOURCE_COMMIT: 6821a18b0bfac86f785c5250fba6643205f1e0ea
+  SUPABASE_CLI_VERSION: 2.109.1
+
+jobs:
+  stage-api-pair:
+    if: github.ref == 'refs/heads/main' && inputs.apply_staging == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: staging
+    steps:
+      - name: Check out reviewed workflow and exact source history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check candidate ancestry and migration identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = kohnerbouchard-star/Student-Profile
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+          git merge-base --is-ancestor "$SOURCE_COMMIT" HEAD
+          git diff --quiet "$SOURCE_COMMIT" HEAD -- api admin player-terminal frontend assets auth backend index.html
+          test "$(git rev-parse "$SOURCE_COMMIT:backend/supabase/migrations")" = 5c3260f3112b2f2b51281ff6e7080930cbfd345f
+          git worktree add --detach "$RUNNER_TEMP/redesign-candidate" "$SOURCE_COMMIT"
+
+      - name: Validate protected staging environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging" > "$RUNNER_TEMP/redesign-environment.json"
+          gh api "repos/$GITHUB_REPOSITORY/environments/staging/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/redesign-branches.json"
+          node scripts/release-target/cli.mjs environment "$RUNNER_TEMP/redesign-environment.json" "$RUNNER_TEMP/redesign-branches.json"
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@ab058987d8d6c725971f6cf9d0b5c98467e30bd1 # v1
+        with:
+          version: 2.109.1
+
+      - name: Deploy and attest the two staging functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        shell: bash
+        run: |
+          bash scripts/staging/release-redesign-api-pair.sh
