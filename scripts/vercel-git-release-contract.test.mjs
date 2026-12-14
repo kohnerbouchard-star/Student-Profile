@@ -29,18 +29,31 @@ const releaseCondition =
 for (const [workflow, expectedJobs] of [
   [edgeWorkflow, ["staging", "production"]],
   [adminCutoverWorkflow, ["contract", "production"]],
-  [releaseWorkflow, ["static-contract", "staging-evidence", "production-evidence", "enforce-parity", "publish-release-branch"]],
+  [releaseWorkflow, ["static-contract", "staging-evidence", "december-migration-apply", "production-evidence", "enforce-parity", "publish-release-branch"]],
 ]) {
   assert.match(workflow, /workflow_dispatch:\n    inputs:\n      release_authorized:\n        description: [^\n]+\n        required: true\n        type: boolean\n        default: false/u);
   const jobs = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^  ([a-z-]+):\n([\s\S]*?)(?=^  [a-z-]+:\n|$(?![\s\S]))/gmu)];
   assert.deepEqual(jobs.map((job) => job[1]), expectedJobs);
   for (const [block, name] of jobs) {
     if (name === "static-contract" || name === "contract") continue;
-    assert.equal(block.match(/^    if: (.+)$/mu)?.[1], releaseCondition, `${name} needs explicit release authority`);
+    let condition = releaseCondition;
+    if (workflow === releaseWorkflow && name !== "staging-evidence") {
+      condition += name === "december-migration-apply"
+        ? " && inputs.apply_december_migrations == true"
+        : " && inputs.apply_december_migrations != true";
+    }
+    assert.equal(block.match(/^    if: (.+)$/mu)?.[1], condition, `${name} needs explicit release authority`);
+    if (name === "december-migration-apply") {
+      assert.match(block, /needs: \[static-contract, staging-evidence\]/u);
+      assert.match(block, /environment: production/u);
+      assert.match(block, /Verify production requires a native reviewer/u);
+      assert.doesNotMatch(block, /contents: write|git push/u);
+    }
   }
 }
 assert.equal((edgeWorkflow.match(/test "\$GITHUB_EVENT_NAME" = "workflow_dispatch"/gu) || []).length, 2);
 assert.ok(releaseWorkflow.includes("event=workflow_dispatch&per_page=20"));
+assert.match(releaseWorkflow, /Hold publication pending protected clean staging acceptance/u);
 assert.match(edgeWorkflow, /production:\n[\s\S]*?needs: staging/u);
 assert.match(releaseWorkflow, /publish-release-branch:\n[\s\S]*?needs: enforce-parity/u);
 

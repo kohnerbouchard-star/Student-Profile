@@ -88,6 +88,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/dashboard-optional-panels-20261203']=false;
  expected.git.deploymentEnabled['fix/banking-fx-display-precision-20261203']=false;
  expected.git.deploymentEnabled['fix/player-stock-exact-read-precision']=false;
+ expected.git.deploymentEnabled['feat/player-market-freshness-review-20261213']=false;
  expected.git.deploymentEnabled['dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9']=false;
  expected.git.deploymentEnabled['fix/production-web-session-canonical-origin-v1']=false;
  expected.git.deploymentEnabled['ops/staging-recovery-preflight-20261126']=false;
@@ -102,10 +103,12 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['fix/audit-20261208-05-campaign-effects']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06a-business-workspace']=false;
  expected.git.deploymentEnabled['docs/econovaria-audit-reconciliation-20261208']=false;
+ expected.git.deploymentEnabled['ops/production-release-preflight-20261210']=false;
  expected.git.deploymentEnabled['fix/database-replay-context-lint-20261210']=false;
  expected.git.deploymentEnabled['fix/player-banking-exact-decimal-20261210']=false;
  expected.git.deploymentEnabled['fix/player-background-resource-freshness']=false;
  expected.git.deploymentEnabled['feat/player-active-story-arrival-20261213']=false;
+ expected.git.deploymentEnabled['feat/admin-overview-responsive-navigation']=false;
  expected.git.deploymentEnabled['feat/player-messaging-friendship-v1']=false;
  expected.git.deploymentEnabled['feat/audit-20261208-04-worker-schedulers']=false;
  expected.git.deploymentEnabled['refactor/audit-20261208-06b-marketplace-writer']=false;

@@ -44,6 +44,7 @@
       "dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9": false,
       "fix/banking-fx-display-precision-20261203": false,
       "fix/player-stock-exact-read-precision": false,
+      "feat/player-market-freshness-review-20261213": false,
       "fix/production-web-session-canonical-origin-v1": false,
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
@@ -62,7 +63,9 @@
       "feat/admin-loan-review-notifications": false,
       "fix/player-banking-exact-decimal-20261210": false,
       "fix/player-background-resource-freshness": false,
-      "feat/player-active-story-arrival-20261213": false
+      "feat/player-active-story-arrival-20261213": false,
+      "feat/admin-overview-responsive-navigation": false,
+      "ops/production-release-preflight-20261210": false
     }
   },
   "functions": {
