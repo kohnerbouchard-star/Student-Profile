@@ -23,20 +23,20 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 
 | Field | Initial value |
 | --- | --- |
-| Last reconciled | 10 December 2026, Asia/Seoul |
-| Main source reviewed for FRD-000 | `9ff263893ae5bdd4891c4f4f3539020e35bb2d4a` (original planning anchor retained above) |
-| Current task | FRD-000 — docs registration submitted; merge and required checks pending |
-| Next exact task | Finish FRD-000 review/merge, then FRD-001 — capture the real baseline and active work |
-| Next eligible sequence | FRD-001 → FRD-002/005 in parallel; then FRD-003/006, FRD-004 and shared foundations by dependencies |
-| Player state | Redesign not implemented or accepted |
-| Admin state | Redesign not implemented or accepted |
-| Cross-role state | New redesign journeys not yet qualified |
-| Active implementation owner/branch | Unassigned. Docs registration: `docs/econovaria-frontend-redesign-registration`. |
+| Last reconciled | 13 December 2026, Asia/Seoul |
+| Main source | [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133) merged as `31ef4b79c948ec154c39a0fa4a7f835a7cc2645b`. Its exact verified head was `48edd101e3602e1b9a7e7d24fbc720d027945ac3`. Main retains the authorized #1132 registration at `1eb26624f0ca4aec344905f3e6fbf2dff948c13c`. |
+| Current task | FRD-010 implements the shared Admin and Player control catalogues. [Isolated candidate and rendered evidence](../operations/evidence/frontend-redesign/frd-010/isolated-catalogue-candidate.md). |
+| Next exact task | Complete the exact-source FRD-010 review and required checks. Advance responsive layouts and connected acceptance for Admin and Player. FRD-001 and FRD-005 still need the classroom browser, device, input and version policy and representative matrix testing. Protected classroom role checks, physical Attendance and release qualification including standard Docker replay and lint remain open. |
+| Next eligible sequence | Continue the shared controls, responsive layouts and scoped lifecycle work under FRD-010 through FRD-014. Keep the Admin and Player acceptance tracks separate. |
+| Player state | The served baseline, action inventory and reference compositions are recorded. [Player baseline actions](../operations/evidence/frontend-redesign/frd-002/player.md) · [Player references](../operations/evidence/frontend-redesign/frd-003/player/README.md). |
+| Admin state | The served baseline, action inventory and reference compositions are recorded. [Admin baseline actions](../operations/evidence/frontend-redesign/frd-002/admin.md) · [Admin references](../operations/evidence/frontend-redesign/frd-003/admin/README.md). |
+| Cross-role state | The dependency register identifies candidate owners and the connected evidence each journey still requires. [Contract and owner map](../operations/evidence/frontend-redesign/frd-006/contracts.md). |
+| Active implementation owner/branch | Foundation evidence from `docs/econovaria-frontend-redesign-20261210` at `9dc2c4c14dd0e6cf455d14dcb241e0eeea2a892e`. Application implementation remains on local `feat/econovaria-frontend-redesign-freshness-20261210`. |
 | Relevant existing owners | Merged Market baselines #1096/#1054 and Admin unavailable-inbox state #1108; related drafts #1114 paid Crafting identity, #1118 loan notices, #1122 scoped freshness, #1129 Banking precision, #1127 Messaging history and #1125 skill availability. CI-only #1119 merged. Draft and local proofs do not close redesign tasks; refresh owners at session start. |
-| Known evidence limit | Earlier review recorded 27 passing focused source tests, but no fresh visual certification because its browser executable was unavailable. Verify the actual new execution environment. |
+| Known evidence limit | The foundation captures use pinned local synthetic fixtures. Product device policy, the full compatibility matrix, protected role journeys and release qualification require their separate evidence. |
 | Production | Separate release handoff exists. Recheck its current state and exact authorized candidate; do not silently add redesign commits to that earlier promotion. |
 | Decisions awaiting implementation evidence | Visual references, transport admission, durable Chronicle contract, complete route/action inventory |
-| Files currently claimed | None |
+| Files currently claimed | Foundation evidence and these two roadmaps. See the [served baseline](../operations/evidence/frontend-redesign/frd-001/baseline.md), [visual baseline](../operations/evidence/frontend-redesign/frd-005/README.md) and [art manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). |
 
 ### Contents
 
@@ -447,14 +447,14 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 
 | Task | Track | Outcome / task title | Status | Owner, PR, evidence or next action |
 | --- | --- | --- | --- | --- |
-| [FRD-000](#frd-000) | Shared | Adopt the master and register the redesign | IMPLEMENTED_NOT_MERGED | Docs registration branch; required checks and merge pending. No runtime changes. |
-| [FRD-001](#frd-001) | Shared | Capture the real baseline and active work | PLANNED | Unassigned; see dependencies. |
-| [FRD-002](#frd-002) | Shared | Complete the route, action, state and role inventory | PLANNED | Unassigned; see dependencies. |
-| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | PLANNED | Unassigned; see dependencies. |
-| [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | PLANNED | Unassigned; see dependencies. |
-| [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | PLANNED | Unassigned; see dependencies. |
-| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | PLANNED | Unassigned; see dependencies. |
-| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | PLANNED | Unassigned; see dependencies. |
+| [FRD-000](#frd-000) | Shared | Adopt the master and register the redesign | VERIFIED_COMPLETE | Registration merged as `1eb26624f0ca4aec344905f3e6fbf2dff948c13c` through [#1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132). Scope Intake links the adopted master and execution prompt. Exact source, owner, ID and release evidence are recorded. [Adoption receipt](../operations/evidence/frontend-redesign/frd-000/adoption.md). |
+| [FRD-001](#frd-001) | Shared | Capture the real baseline and active work | IN_PROGRESS | Separate served-source and Chromium fixture evidence. [Baseline](../operations/evidence/frontend-redesign/frd-001/baseline.md). Evidence merged through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). Observed classroom support policy and its representative device and engine checks remain open under DEP-14. |
+| [FRD-002](#frd-002) | Shared | Complete the route, action, state and role inventory | VERIFIED_COMPLETE | Compared all 34 routes and global actions to mounted owners. [Player](../operations/evidence/frontend-redesign/frd-002/player.md) · [Admin](../operations/evidence/frontend-redesign/frd-002/admin.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
+| [FRD-003](#frd-003) | Shared | Resolve information architecture and visual compositions | VERIFIED_COMPLETE | Reviewed 24 Player captures and 18 Admin variants plus dialog, with responsive corrections. [Player](../operations/evidence/frontend-redesign/frd-003/player/README.md) · [Admin](../operations/evidence/frontend-redesign/frd-003/admin/README.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
+| [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | VERIFIED_COMPLETE | Token roles, contrast, shared SVG sources, asset provenance, original responsive Story media and tested fallback. [Manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
+| [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IN_PROGRESS | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). The classroom device, engine and version matrix and representative role checks remain open. Evidence merged through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). Observed classroom support policy and its representative device and engine checks remain open under DEP-14. |
+| [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | VERIFIED_COMPLETE | Mapped all DEP records, exact owning sources, compatibility and closure proofs. [Contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
+| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | IMPLEMENTED_NOT_MERGED | Both installed catalogue slices and narrow native zoom checks passed locally. [Admin](../operations/evidence/frontend-redesign/frd-010/admin-controls.md) · [Player](../operations/evidence/frontend-redesign/frd-010/player-controls.md) · [Exact local evidence](../operations/evidence/frontend-redesign/frd-010/isolated-catalogue-candidate.md). |
 | [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
 | [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
 | [FRD-013](#frd-013) | Admin | Strengthen Admin refresh, containment and class lifecycles | PLANNED | Unassigned; see dependencies. |
@@ -1882,7 +1882,8 @@ Frontend rollback restores a compatible prior UI; it does not reverse a committe
 | DEP-11 | Authorized update admission/public IDs/handover | FRD-021–023 | Qualify current publisher/session architecture; implement minimum missing contract. |
 | DEP-12 | Durable Chronicle/history/effect reads | FRD-033/034/306 | Reuse records; add scoped pagination/read support where absent. |
 | DEP-13 | Active Story delivery and presentation/choice metadata | FRD-030–035/306 | Explicit real delivery and owner mapping; no Campaign capability by implication. |
-| DEP-14 | Usable browser/visual execution environment | FRD-005/300/310/311/401 | Previous review could not launch browser; verify current environment and obtain actual visual evidence. |
+| DEP-14 | Usable browser and visual execution environment | FRD-005/300/310/311/401 | Pinned Chromium captures and comparison have local evidence. The classroom device, browser and version policy and representative coverage of that matrix remain open. [Browser baseline](../operations/evidence/frontend-redesign/frd-005/README.md). |
+| DEP-15 | Legacy Admin persistence IDs in installed class, roster, Market, Store and Contracts adapters | FRD-013/016/200/202/204/207/209/210/219/300/301/304/306 where affected | Introduce compatible public references through the scoped source owners before expanding deep links. [Admin compatibility review](../operations/evidence/frontend-redesign/frd-006/admin-compatibility.md#existing-browser-reference-boundaries). |
 
 Queue labels identify the saved audit execution list, not necessarily existing repository task IDs. FRD-000/006 must map them to current ledger IDs and active owners. A dependency is closed only by linked evidence, not by copying its label into this document.
 

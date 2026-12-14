@@ -142,9 +142,11 @@ function responseEnvelope(data, requestId) {
   };
 }
 
+export const ADMIN_V2_FIXTURE_GAME_UPDATED_AT = "2026-08-07T00:15:30.123456+09:00";
+
 function dashboardData({ empty = false, gameId = ADMIN_V2_FIXTURE_GAME_ID } = {}) {
   return {
-    game: fixtureGame(gameId),
+    game: { ...fixtureGame(gameId), updatedAt: ADMIN_V2_FIXTURE_GAME_UPDATED_AT },
     totalPlayers: empty ? 0 : 32,
     attendanceDate: "2026-08-06",
     attendanceLocked: false,
@@ -954,6 +956,7 @@ export async function startAdminV2FixtureServer({
     const isOverviewRead = upstreamPath === overviewPath
       || upstreamPath === "/games"
       || upstreamPath === "/notifications"
+      || upstreamPath === `/games/${gameId}/notifications`
       || upstreamPath === storePath
       || isMarketRead;
 
@@ -1111,7 +1114,7 @@ export async function startAdminV2FixtureServer({
       sendJson(response, 200, responseEnvelope({ games: [fixtureGame()] }, "admin-v2-games"));
       return;
     }
-    if (upstreamPath === "/notifications") {
+    if (upstreamPath === "/notifications" || upstreamPath === `/games/${gameId}/notifications`) {
       const inbox = scenario === "notifications-not-configured"
         ? { notifications: [], notificationCount: 0, notificationPreferences: {}, implementationStatus: "not_configured" }
         : notificationsData({ empty });

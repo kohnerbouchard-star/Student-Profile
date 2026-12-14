@@ -51,7 +51,11 @@ function setup() {
     const navigation = { setGameContext() {} };
     const topbar = { setIdentity() {}, setNotificationCount() {} };
     const notificationDrawer = { setContent() {} };
-    const overview = { renderNotifications() { return null; } };
+    const onReviewLoan = () => {};
+    const overview = { renderNotifications({ onReviewLoan: review }) {
+      if (review !== onReviewLoan) throw new Error('Loan review action did not reach the drawer');
+      return null;
+    } };
     const gameDrawer = { setContent() {} };
     function selectGame() {}
     function gameDrawerContent() { return null; }

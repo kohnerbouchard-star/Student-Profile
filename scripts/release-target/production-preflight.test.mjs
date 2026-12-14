@@ -128,6 +128,7 @@ test("runtime metadata snapshot stays read-only and projects no commands or prim
   assert.match(sql, /rollback;\s*$/u);
   assert.match(sql, /econovaria-autonomous-timed-services-v1/u);
   assert.match(sql, /econovaria-game-data-purge-scheduler-v1/u);
+  assert.match(sql, /'friendshipCleanupBlocking', count\(\*\) filter \(\s*where status not in \('completed','cancelled','failed'\)\s*and \(status = 'db_deleting' or db_delete_cursor <> 0\)/u);
   assert.doesNotMatch(sql, /\b(insert into|update\s+\S+\s+set|delete from|create|truncate|select \*)\b/iu);
   assert.doesNotMatch(sql, /'command'|'jobname'|'jobid'|'userId'|'email'|'path'/u);
 });

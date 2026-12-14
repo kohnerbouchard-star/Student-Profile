@@ -13,8 +13,8 @@ function onlyLiveChanged(previous, next) {
 export function subscribeTerminalRender(store, render) {
   let previous = store.getState();
   return store.subscribe((state) => {
-    const liveOnly = onlyLiveChanged(previous, state);
+    const before = previous;
     previous = state;
-    if (!liveOnly) render();
+    if (!onlyLiveChanged(before, state)) render(before, state);
   });
 }

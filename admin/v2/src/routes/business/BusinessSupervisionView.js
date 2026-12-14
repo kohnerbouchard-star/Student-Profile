@@ -21,7 +21,7 @@ export function BusinessSupervisionView(model) {
     const title = BUSINESS_SUPERVISION_LABELS[name];
     content.replaceChildren(createElement("h3", { text: title }));
     if (!section || section.status === "unavailable") {
-      content.append(AdminEmptyState({ title: "Evidence unavailable", message: "This source is not available in the current response. No zero balance or healthy status is inferred.", compact: true }));
+      content.append(AdminEmptyState({ title: "Evidence unavailable", message: "This source is not available in the current response. No zero balance or healthy status is inferred.", compact: true, unavailable: true }));
       return;
     }
     if (section.status === "empty") {

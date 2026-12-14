@@ -81,10 +81,13 @@ from private.fx_order_runtime_state where status in ('pending', 'claimed')
 select jsonb_build_object(
   'confirmed', count(*) filter (where status = 'confirmed'),
   'inProgress', count(*) filter (where status in ('r2_deleting', 'r2_deleted', 'db_deleting')),
-  'failed', count(*) filter (where status = 'failed')
+  'failed', count(*) filter (where status = 'failed'),
+  'friendshipCleanupBlocking', count(*) filter (
+    where status not in ('completed','cancelled','failed')
+      and (status = 'db_deleting' or db_delete_cursor <> 0)
+  )
 ) as purge
 from private.game_data_purge_requests
-where status in ('confirmed', 'r2_deleting', 'r2_deleted', 'db_deleting', 'failed')
 \gset
 \endif
 

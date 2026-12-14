@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
-async function setup(page) {
-  await page.route('**/directory-fixture', route => route.fulfill({contentType:'text/html',body:'<!doctype html><div id="playerTerminal"></div>'}));
+async function setup(page, installedShell = false) {
+  const shell = installedShell
+    ? (await (await page.request.get('/index.html')).text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gu, '')
+    : '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="playerTerminal"></div>';
+  await page.route('**/directory-fixture', route => route.fulfill({contentType:'text/html',body:shell}));
   await page.goto('/directory-fixture#market');
   await page.evaluate(async()=>{
     const [{createPlayerTerminal},{installMarketDirectoryFlow},{installLocalControlsFlow},{PlayerApi},{businessMarketData}]=await Promise.all([
@@ -35,7 +38,10 @@ test('load more retains search and shows newly loaded matching assets',async({pa
   await page.locator('[data-player-market-search]').fill('Additional');
   await expect(page.locator('[data-player-market-search-empty]')).toBeVisible();
   await page.locator('form[data-player-market-order-form="buy-quote"] input[name="quantity"]').fill('7');
-  await page.getByRole('button',{name:'Load more instruments'}).click();
+  const loadMore = page.getByRole('button',{name:'Load more instruments'});
+  await loadMore.focus();
+  await expect(loadMore).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button',{name:'Loading instruments'})).toBeDisabled();
   await page.evaluate(()=>probe.release());
   await expect(page.locator('[data-player-market-search]')).toHaveValue('Additional');
@@ -55,4 +61,37 @@ test('leave and return prevents old page from modifying new route data',async({p
   await page.evaluate(()=>probe.release());
   await expect(page.locator('[data-player-market-directory-status]')).toContainText('2 instruments loaded');
   await expect(page.locator('[data-player-market-select="additional"]')).toHaveCount(0);
+});
+
+test('compact Market leads with the chart and returns keyboard selection to it', async ({ page }) => {
+  // Test the compact layout even under the desktop browser project.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page, true);
+  const chart = page.locator('.player-terminal-chart-panel');
+  const directory = page.getByRole('region', { name: 'Asset directory' });
+  const find = page.getByRole('button', { name: 'Find asset' });
+  await expect(find).toBeVisible();
+  await expect(chart).toBeVisible();
+  const order = await chart.evaluate(element => {
+    const directory = element.parentElement.querySelector('.player-terminal-asset-browser');
+    return {
+      chartFirst: Boolean(element.compareDocumentPosition(directory) & Node.DOCUMENT_POSITION_FOLLOWING),
+      chartAbove: element.getBoundingClientRect().bottom <= directory.getBoundingClientRect().top,
+      noPageOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+    };
+  });
+  expect(order).toEqual({ chartFirst: true, chartAbove: true, noPageOverflow: true });
+  await find.focus();
+  await page.keyboard.press('Enter');
+  const search = directory.locator('[data-player-market-search]');
+  await expect(search).toBeFocused();
+  await search.fill('Second');
+  const second = directory.getByRole('button', { name: /Second instrument/ });
+  await second.focus();
+  await page.keyboard.press('Enter');
+  const heading = chart.getByRole('heading', { name: 'Second instrument' });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(search).toHaveValue('Second');
+  expect(await page.evaluate(() => probe.calls())).toBe(0);
 });

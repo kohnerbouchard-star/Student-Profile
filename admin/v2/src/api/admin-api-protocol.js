@@ -10,7 +10,6 @@ import { normalizeAdminError } from "../core/error-envelope.js";
 const ADMIN_OVERVIEW_RESOURCE_KEYS = Object.freeze([
   "dashboard",
   "games",
-  "notifications",
   "store",
 ]);
 const ADMIN_MARKET_RESOURCE_KEYS = Object.freeze([
@@ -138,7 +137,7 @@ function overviewResourceSpecs(gameId) {
   return Object.freeze({
     dashboard: () => `/games/${requireGameToken(gameId)}/dashboard`,
     games: () => "/games",
-    notifications: () => "/notifications?scope=admin-console",
+    notifications: () => `/games/${requireGameToken(gameId)}/notifications`,
     store: () => storeCollectionPath(gameId, { includeReadProjection: true }),
   });
 }

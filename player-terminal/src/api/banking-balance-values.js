@@ -1,46 +1,70 @@
-// Player ledger "balance" is a posted amount, not proof of usable funds.
-const DECIMAL = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/u;
-const MAX_AMOUNT = 1_000_000_000_000_000;
-// The Player Banking public repository roundMoney rule uses eight places.
-const SCALE = 100_000_000n;
-const SCALED_DECIMAL = /^(-?)(\d{0,16})(?:\.(\d{1,8}))?$/u;
+// Player ledger "balance" is a posted amount. Availability is a separate field.
+const DECIMAL = /^(-?)(\d{0,20})(?:\.(\d{1,18}))?$/u;
+const BALANCE_SCALE = 10n ** 18n;
+const LEGACY_SCALE = 100_000_000n;
+
+function numericLiteral(value) {
+  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) return "";
+  const literal = value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 18 });
+  return Number(literal) === value ? literal : "";
+}
+
+export function bankingBalanceDecimal(value) {
+  const raw = typeof value === "string" ? value.trim() : numericLiteral(value);
+  const match = DECIMAL.exec(raw);
+  if (!match) return null;
+  const [, sign, integer, fraction = ""] = match;
+  if (!integer && !fraction) return null;
+  const whole = integer.replace(/^0+/u, "") || "0";
+  const remainder = fraction.replace(/0+$/u, "");
+  const negative = sign && (whole !== "0" || remainder) ? "-" : "";
+  return `${negative}${whole}${remainder ? `.${remainder}` : ""}`;
+}
+
+export function bankingBalanceUnits(value) {
+  const decimal = bankingBalanceDecimal(value);
+  if (decimal === null) return null;
+  const [whole, remainder = ""] = decimal.replace(/^-/, "").split(".");
+  const units = BigInt(whole) * BALANCE_SCALE + BigInt(remainder.padEnd(18, "0"));
+  return decimal.startsWith("-") ? -units : units;
+}
+
+export function sumBankingBalances(left, right) {
+  const leftUnits = bankingBalanceUnits(left);
+  const rightUnits = bankingBalanceUnits(right);
+  if (leftUnits === null || rightUnits === null) return null;
+  const sum = leftUnits + rightUnits;
+  const magnitude = sum < 0n ? -sum : sum;
+  return `${sum < 0n ? "-" : ""}${magnitude / BALANCE_SCALE}.${String(magnitude % BALANCE_SCALE).padStart(18, "0")}`;
+}
 
 function bankingAmount(value) {
-  if (typeof value !== "number" && !(typeof value === "string" && DECIMAL.test(value.trim()))) return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) && Math.abs(amount) <= MAX_AMOUNT ? amount : null;
+  const decimal = bankingBalanceDecimal(value);
+  if (decimal === null) return null;
+  if (typeof value === "number") return value;
+  const numeric = Number(decimal);
+  return numericLiteral(numeric) === decimal ? numeric : decimal;
 }
 
 function reportedValue(row, canonical, alias) {
   return Object.hasOwn(row, canonical) ? row[canonical] : row[alias];
 }
 
-function scaledUnits(value) {
-  if (bankingAmount(value) === null) return null;
-  // A decimal string retains its precise digits. Large JSON numbers may
-  // already have lost a fractional balance even when they appear integral.
-  let literal = String(value).trim();
-  if (typeof value === "number") {
-    if (Math.abs(value) > Number.MAX_SAFE_INTEGER / Number(SCALE)) return null;
-    if (!Number.isSafeInteger(value)) {
-      literal = value.toFixed(8);
-      if (Number(literal) !== value) return null;
-    }
-  }
-  const match = literal.match(SCALED_DECIMAL);
-  if (!match) return null;
-  const [, sign, integer, fraction = ""] = match;
-  const units = BigInt(integer || "0") * SCALE + BigInt(fraction.padEnd(8, "0"));
-  return sign === "-" ? -units : units;
+function legacyUnits(value) {
+  // Legacy fallback rows omitted the available amount. For numbers, below 2^26
+  // the distance between neighbouring Numbers is less than one legacy unit.
+  if (typeof value === "number" && Math.abs(value) >= 2 ** 26) return null;
+  const units = bankingBalanceUnits(value);
+  const factor = BALANCE_SCALE / LEGACY_SCALE;
+  return units !== null && units % factor === 0n ? units / factor : null;
 }
 
 function reconciledAvailability(posted, held) {
-  const postedUnits = scaledUnits(posted);
-  const heldUnits = scaledUnits(held);
+  const postedUnits = legacyUnits(posted);
+  const heldUnits = legacyUnits(held);
   if (postedUnits === null || heldUnits === null || heldUnits < 0n || postedUnits < heldUnits) return null;
   const difference = postedUnits - heldUnits;
-  const result = Number(`${difference / SCALE}.${String(difference % SCALE).padStart(8, "0")}`);
-  return scaledUnits(result) === difference ? result : null;
+  return bankingAmount(`${difference / LEGACY_SCALE}.${String(difference % LEGACY_SCALE).padStart(8, "0")}`);
 }
 
 export function bankAvailability(account, expectedCurrency) {
@@ -49,12 +73,17 @@ export function bankAvailability(account, expectedCurrency) {
   return bankingAmount(reportedValue(account, "availableAmount", "available"));
 }
 
+export function bankAvailabilityNumber(account, expectedCurrency) {
+  const value = bankAvailability(account, expectedCurrency);
+  return typeof value === "number" ? value : null;
+}
+
 export function projectBankingBalanceAmounts(row, { deriveMissing = true } = {}) {
   const posted = reportedValue(row, "postedAmount", "balance");
   const rawHold = reportedValue(row, "heldAmount", "held");
   const postedAmount = bankingAmount(posted);
   const hold = bankingAmount(rawHold);
-  const heldAmount = hold !== null && hold >= 0 ? hold : null;
+  const heldAmount = hold !== null && !String(hold).startsWith("-") ? hold : null;
   let availableAmount = bankAvailability(row);
   const explicitlyReported = Object.hasOwn(row, "availableAmount") || Object.hasOwn(row, "available");
   if (deriveMissing && !explicitlyReported && postedAmount !== null && heldAmount !== null) {

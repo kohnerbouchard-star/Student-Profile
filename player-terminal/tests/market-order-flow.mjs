@@ -27,9 +27,9 @@ const funding = {
     source_account_key: SOURCE,
     source_currency_code: "NOR",
     target_currency_code: "XAL",
-    source_debit: 102,
+    source_debit: "102.0049",
     target_contribution: 100,
-    customer_rate: 0.980392,
+    customer_rate: "0.980392123456789123",
     requires_fx: true,
   }],
 };
@@ -54,17 +54,43 @@ const quote = renderMarketOrderDialog({
   },
   error: "",
 });
-assert.ok(quote.includes("IMMUTABLE BUY QUOTE"));
-assert.ok(quote.includes("CONFIRMATION REQUIRED"));
+assert.ok(quote.includes("Buy quote"));
+assert.ok(quote.includes("Confirmation required"));
 assert.ok(quote.includes(QUOTE));
 assert.ok(quote.includes("FUNDED"));
 assert.ok(quote.includes("REMAINING"));
 assert.ok(quote.includes("EXPIRES"));
-assert.ok(quote.includes("Confirm settlement"));
-assert.ok(quote.includes("AUTHORITATIVE FUNDING"));
+assert.ok(quote.includes("Confirm purchase"));
+assert.ok(quote.includes("Payment breakdown"));
 assert.ok(quote.includes(SOURCE));
-assert.ok(quote.includes("FX"));
+assert.ok(quote.includes("NOR 102.0049 → XAL 100"));
+assert.ok(quote.includes("Exchange rate 0.980392123456789123"));
 assert.ok(!quote.includes(ASSET_UUID));
+
+const visibleQuote = quote.split("<details")[0];
+assert.ok(visibleQuote.includes("NOR Checking"));
+assert.ok(visibleQuote.includes('datetime="2099-08-30T12:00:00.000Z"'));
+assert.ok(!visibleQuote.includes(QUOTE) && !visibleQuote.includes(SOURCE) && !visibleQuote.includes("#42"));
+assert.match(quote, /<dt>Quote reference<\/dt><dd>sbq_[a-f0-9]{32}<\/dd>/u);
+assert.ok(quote.includes("<dt>Price tick</dt><dd>#42</dd>"));
+
+const duplicateFunding = {
+  lines: [
+    ...funding.lines,
+    { ...funding.lines[0], source_account_key: DESTINATION },
+    { ...funding.lines[0], source_account_key: "", source_currency_code: "" },
+  ],
+};
+const distinctPaymentRows = renderMarketOrderDialog({
+  stage: "buy-quote", side: "buy", asset, quantity: 4,
+  quote: { quoteKey: QUOTE, listingCurrencyCode: "XAL", priceTickIndex: 0, grossValue: 100, funding: duplicateFunding },
+});
+assert.ok(distinctPaymentRows.includes("NOR Checking · payment 1"));
+assert.ok(distinctPaymentRows.includes("NOR Checking · payment 2"));
+assert.ok(distinctPaymentRows.includes("Checking payment 3"));
+assert.ok(distinctPaymentRows.includes("Unavailable → XAL 100"));
+assert.ok(distinctPaymentRows.includes("<dt>Price tick</dt><dd>#0</dd>"));
+assert.ok(!distinctPaymentRows.includes("XAL 102.0049"));
 
 const expired = renderMarketOrderDialog({
   stage: "buy-quote",
@@ -83,7 +109,7 @@ const expired = renderMarketOrderDialog({
     funding,
   },
 });
-assert.ok(expired.includes("QUOTE EXPIRED"));
+assert.ok(expired.includes("Quote expired"));
 assert.match(expired, /data-player-market-order-confirm disabled/);
 
 const sellReview = renderMarketOrderDialog({
@@ -100,11 +126,12 @@ const sellReview = renderMarketOrderDialog({
   payload: { destinationAccountKey: DESTINATION },
   error: "",
 });
-assert.ok(sellReview.includes("IMMEDIATE SELL REVIEW"));
-assert.ok(sellReview.includes("CONFIRMATION REQUIRED"));
+assert.ok(sellReview.includes("Sale review"));
+assert.ok(sellReview.includes("Confirmation required"));
 assert.ok(sellReview.includes("ESTIMATED PROCEEDS"));
-assert.ok(sellReview.includes(DESTINATION));
-assert.ok(sellReview.includes("no sell-side FX"));
+assert.ok(sellReview.includes("<dt>DESTINATION</dt><dd>XAL Checking</dd>"));
+assert.ok(sellReview.includes(`<dt>Account reference</dt><dd>${DESTINATION}</dd>`));
+assert.ok(sellReview.includes("The proceeds stay in that currency."));
 assert.ok(!sellReview.includes("Banking FX"));
 assert.ok(!sellReview.includes(ASSET_UUID));
 
@@ -124,18 +151,23 @@ const buyReceipt = renderMarketOrderDialog({
     priceTickIndex: 42,
     grossValue: 100,
     holdingQuantityAfter: 16,
-    averageCostAfter: 24.8,
+    averageCostAfter: 0.0049,
     filledAt: "2026-08-30T12:00:00.000Z",
     alreadyCompleted: true,
     funding,
   },
   refreshWarning: "",
 });
-assert.ok(buyReceipt.includes("IMMUTABLE STOCK RECEIPT"));
-assert.ok(buyReceipt.includes("REPLAYED RECEIPT"));
+assert.ok(buyReceipt.includes("Trade receipt"));
+assert.ok(buyReceipt.includes("Order already completed"));
 assert.ok(buyReceipt.includes(QUOTE));
 assert.ok(buyReceipt.includes("16 shares"));
-assert.ok(buyReceipt.includes("AUTHORITATIVE FUNDING"));
+assert.ok(buyReceipt.includes("<dt>AVERAGE COST</dt><dd>XAL 0.0049</dd>"));
+assert.ok(buyReceipt.includes("Payment breakdown"));
+assert.ok(buyReceipt.includes('datetime="2026-08-30T12:00:00.000Z"'));
+assert.ok(!buyReceipt.split("<details")[0].includes(QUOTE));
+assert.ok(!buyReceipt.split("<details")[0].includes(SOURCE));
+assert.ok(!buyReceipt.split("<details")[0].includes("#42"));
 assert.ok(!buyReceipt.includes(ASSET_UUID));
 
 const sellReceipt = renderMarketOrderDialog({
@@ -160,16 +192,17 @@ const sellReceipt = renderMarketOrderDialog({
   },
   refreshWarning: "The trade completed, but balances, holdings, and market data could not be refreshed.",
 });
-assert.ok(sellReceipt.includes("FILLED · REFRESH PENDING"));
-assert.ok(sellReceipt.includes(DESTINATION));
-assert.ok(sellReceipt.includes(SETTLEMENT));
+assert.ok(sellReceipt.includes("Trade complete"));
+assert.ok(sellReceipt.includes("<dt>DESTINATION</dt><dd>XAL Checking</dd>"));
+assert.ok(sellReceipt.includes(`<dt>Account reference</dt><dd>${DESTINATION}</dd>`));
+assert.ok(sellReceipt.includes(`<dt>Settlement reference</dt><dd>${SETTLEMENT}</dd>`));
 assert.ok(!sellReceipt.includes(ASSET_UUID));
 
 const source = await readFile(new URL("../src/features/market/market-order-flow.js", import.meta.url), "utf8");
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
-// Pure extraction from main 10eaebfe: every rendered branch stays byte-identical.
-const rendererBody = dialogView.split("}) {\n")[1].trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "e6fde022bbae2ecba9793c9bc0b83256fb89592f6e59ec2a1b5672479c85e550");
+// Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
+const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "6af85974722e24c6ceb2a6ca12cb63a0678d66bb7fe75465d97f6f07f4b1b2b5");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
@@ -201,18 +234,18 @@ assert.ok(source.includes("The Stock price changed. Review the refreshed price a
 assert.ok(source.includes('"stale_stock_tick", "stale_stock_price"'));
 assert.ok(source.includes('else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form)'));
 assert.ok(source.includes("asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode"));
-assert.ok(source.includes("const listingCurrencyCode = listingCurrencyForAsset(terminal, asset);"));
+assert.ok(source.includes("const listingCurrencyCode = listingCurrencyForAsset(state.data, asset);"));
 assert.ok(source.includes('terminal.refreshResources(["dashboard", "market", "portfolio", "banking", "bankingFx"])'));
 assert.ok(source.includes("normalizeWritePayload"));
 assert.ok(source.includes("marketPositionForAsset"));
 assert.ok(source.includes('if (!marketOpenForReview(state.data)) return;'));
 assert.ok(source.includes('String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode'));
-assert.ok(dialogView.includes("Stock sale proceeds do not auto-convert."));
+assert.ok(dialogView.includes("The proceeds stay in that currency."));
 assert.ok(!(source + dialogView).includes("any required Banking FX conversion"));
 assert.ok(marketPage.includes("listingCurrencyCheckingAccounts"));
 assert.ok(marketPage.includes("sellAccountOptions"));
-assert.ok(marketPage.includes("no sell-side FX"));
-assert.ok(marketPage.includes("Open an active ${escapeHtml(listingCurrencyCode)} Checking account before selling this asset."));
+assert.ok(marketPage.includes("The proceeds stay in that currency."));
+assert.ok(marketPage.includes("You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares."));
 assert.ok(!source.includes('orderType: "market"'));
 assert.ok(!(source + dialogView).includes("BACKEND INTEGRATION PENDING"));
 assert.ok(!(source + dialogView).includes("playerUuid") && !(source + dialogView).includes("recipientPlayerUuid"));
@@ -256,7 +289,7 @@ const flow = installMarketOrderFlow({
 });
 const submit = (name, values) => {
   const common = { ticker: TICKER, quantity: "1", expectedPrice: "2.5", expectedTickIndex: "1", ...values };
-  const button = { disabled: true };
+  const button = { disabled: true, getAttribute: () => null };
   const form = {
     values: common,
     dataset: { playerMarketOrderForm: name },
@@ -273,7 +306,7 @@ try {
     marketState.dashboard.reportedMarketStatus = dashboard ?? "OPEN";
     marketState.resourceStatus.dashboard.state = dashboard === null ? "unavailable" : "ready";
     const html = renderMarketPage(marketState, {}, config);
-    assert.match(html, /type="submit" disabled[^>]*>[^\n]*Create exact quote/);
+    assert.match(html, /type="submit" disabled[^>]*>[^\n]*Get a buy quote/);
     assert.match(html, /type="submit" disabled[^>]*>[^\n]*Review sale/);
     handlers.get("input")(buy.event);
     assert.equal(buy.button.disabled, true);
@@ -286,10 +319,14 @@ try {
   marketState.market.status = "CLOSED";
   marketState.resourceStatus.dashboard.state = "ready";
   marketState.dashboard.reportedMarketStatus = "OPEN";
+  marketState.capabilities.endpointKeys.marketOrder = false;
+  handlers.get("input")(buy.event);
+  assert.equal(buy.button.disabled, true);
+  marketState.capabilities.endpointKeys.marketOrder = true;
   handlers.get("input")(buy.event);
   assert.equal(buy.button.disabled, false);
   const html = renderMarketPage(marketState, {}, config);
-  assert.doesNotMatch(html, /type="submit" disabled[^>]*>[^\n]*(Create exact quote|Review sale)/);
+  assert.doesNotMatch(html, /type="submit" disabled[^>]*>[^\n]*(Get a buy quote|Review sale)/);
   for (const { event } of [buy, sell]) {
     handlers.get("submit")(event);
     await new Promise(setImmediate);

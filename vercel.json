@@ -10,6 +10,8 @@
   "git": {
     "deploymentEnabled": {
       "docs/econovaria-frontend-redesign-registration": false,
+      "docs/econovaria-frontend-redesign-foundations": false,
+      "feat/econovaria-shared-frontend-controls": false,
       "ci/cancel-superseded-pr-checks": false,
       "feat/player-messaging-friendship-v1": false,
       "main": false,
@@ -41,6 +43,8 @@
       "fix/dashboard-optional-panels-20261203": false,
       "dependabot/npm_and_yarn/routine-root-dependencies-05ebd4bfa9": false,
       "fix/banking-fx-display-precision-20261203": false,
+      "fix/player-stock-exact-read-precision": false,
+      "feat/player-market-freshness-review-20261213": false,
       "fix/production-web-session-canonical-origin-v1": false,
       "fix/econovaria-clean-staging-recovery-target-20261202": false,
       "ops/staging-recovery-preflight-20261126": false,
@@ -55,6 +59,11 @@
       "fix/audit-20261209-clean-staging-admin-identity": false,
       "refactor/audit-20261208-06c-player-economy-dispatch": false,
       "docs/econovaria-audit-reconciliation-20261208": false,
+      "fix/database-replay-context-lint-20261210": false,
+      "feat/admin-loan-review-notifications": false,
+      "fix/player-banking-exact-decimal-20261210": false,
+      "fix/player-background-resource-freshness": false,
+      "feat/admin-overview-responsive-navigation": false,
       "ops/production-release-preflight-20261210": false
     }
   },

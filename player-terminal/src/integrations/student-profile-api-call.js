@@ -241,6 +241,17 @@ export function createStudentProfileApiCall({ request } = {}) {
         || (context.endpointKey === "market" && marketVersion !== marketReadVersion))) {
       throw new ApiRequestError("The market read was superseded.", { code: "REQUEST_SUPERSEDED", endpointKey: context.endpointKey });
     }
+    if (context.endpointKey === "marketAsset" && context.params?.projection === "history") {
+      return {
+        asset: {
+          assetId: raw?.asset?.assetId,
+          ticker: raw?.asset?.ticker,
+          listingCurrencyCode: raw?.asset?.listingCurrencyCode,
+        },
+        history: raw?.history,
+        previousListingPeriod: raw?.previousListingPeriod,
+      };
+    }
     if (context.endpointKey === "session") {
       rawSession = raw;
       capabilityManifest = await loadCapabilityManifest(context);

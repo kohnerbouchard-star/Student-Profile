@@ -1,3 +1,5 @@
+import { bankingBalanceDecimal } from "../../api/banking-balance-values.js";
+
 // Presentation only: quotes/orders retain their original decimal strings for commands.
 const DECIMAL = /^(?:0|[1-9][0-9]{0,19})(?:\.[0-9]{1,18})?$/u;
 const UNAVAILABLE = "Unavailable";
@@ -32,4 +34,12 @@ export function formatFxCurrency(value, currencyCode, minorUnit, locale) {
   }
   const amount = formatFxDecimal(value, { minimumFractionDigits: minorUnit, locale });
   return amount === UNAVAILABLE ? amount : `${currencyCode} ${amount}`;
+}
+
+export function formatBankingCurrency(value, currencyCode) {
+  const decimal = bankingBalanceDecimal(value);
+  if (decimal === null || typeof currencyCode !== "string" || !/^[A-Z]{3}$/u.test(currencyCode)) return UNAVAILABLE;
+  const negative = decimal.startsWith("-");
+  const amount = formatFxDecimal(negative ? decimal.slice(1) : decimal);
+  return `${currencyCode} ${negative ? "-" : ""}${amount}`;
 }
