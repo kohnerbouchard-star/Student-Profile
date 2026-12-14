@@ -8,6 +8,16 @@ on:
         required: true
         type: boolean
         default: false
+      apply_december_migrations:
+        description: "Apply the reviewed December database migrations only; never publishes the app"
+        type: boolean
+        default: false
+      migration_source:
+        description: "Full current main SHA for the December apply operation"
+        type: string
+      migration_confirmation:
+        description: "For December apply only: APPLY DECEMBER 8 PRODUCTION"
+        type: string
   pull_request:
     branches: [main]
     paths:
@@ -139,6 +149,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/staging-evidence"
           psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(jsonb_agg(jsonb_build_object('version',version,'name',coalesce(name,'')) order by version),'[]'::jsonb)::text from supabase_migrations.schema_migrations" > "$RUNNER_TEMP/staging-evidence/staging-ledger.json"
           psql "$DATABASE_URL" -X -qAt -v ON_ERROR_STOP=1 -f scripts/release-integrity/export-schema-fingerprint.sql > "$RUNNER_TEMP/staging-evidence/staging-schema.json"
+          psql "$DATABASE_URL" -X -w -qAt -v ON_ERROR_STOP=1 -f scripts/release-target/december-staging-ledger.sql > "$RUNNER_TEMP/staging-evidence/december-staging-ledger.json"
           node scripts/release-target/cli.mjs capture staging "$RUNNER_TEMP/staging-evidence"
       - name: Upload staging evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -148,9 +159,55 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/staging-evidence
 
+  december-migration-apply:
+    name: Apply the eight reviewed December migrations
+    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main' && inputs.apply_december_migrations == true
+    needs: [static-contract, staging-evidence]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - name: Check out exact merged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up exact Node.js runtime
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "22.23.1"
+      - name: Download same-run protected staging evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: production-git-release-staging-${{ github.sha }}
+          path: ${{ runner.temp }}/december-staging
+      - name: Verify production requires a native reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" \
+            | jq -e '.name == "production" and any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' >/dev/null
+      - name: Verify current main and apply with callers held
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          DECEMBER_APPLY_RECEIPT: ${{ secrets.DECEMBER_PRODUCTION_APPLY_RECEIPT }}
+          DECEMBER_APPLY_SOURCE: ${{ inputs.migration_source }}
+          DECEMBER_APPLY_CONFIRM: ${{ inputs.migration_confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --no-tags --prune origin '+refs/heads/main:refs/remotes/origin/main'
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          node scripts/release-target/december-migration-apply.mjs "$RUNNER_TEMP/december-staging/december-staging-ledger.json"
+
   production-evidence:
     name: Capture exact production live parity evidence
-    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main' && inputs.apply_december_migrations != true
     needs: static-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -199,7 +256,7 @@ jobs:
 
   enforce-parity:
     name: Enforce exact bounded live parity
-    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main' && inputs.apply_december_migrations != true
     needs: [staging-evidence, production-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -273,7 +330,7 @@ jobs:
 
   publish-release-branch:
     name: Publish parity-verified source to release/production
-    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_authorized == true && github.ref == 'refs/heads/main' && inputs.apply_december_migrations != true
     needs: enforce-parity
     runs-on: ubuntu-24.04
     timeout-minutes: 20
