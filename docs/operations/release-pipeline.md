@@ -14,8 +14,8 @@ The only live entry points are:
 
 | Action | Inputs | Result |
 | --- | --- | --- |
-| **Deploy Staging** | Main push or manual run on main | Immutable source candidate and a staging release receipt. |
-| **Promote Production** | Successful staging run ID | The staging candidate applied and published under the protected production environment. |
+| **Deploy Staging** | Main push or manual run on main; optional paired failed run/attempt for continuation | Immutable source candidate and a staging release receipt. |
+| **Promote Production** | Successful staging run ID; optional paired failed production run/attempt for continuation | The staging candidate applied and published under the protected production environment. |
 | **Verify Release** | Environment and release run ID | Read-only database/runtime inspection plus authenticated fixture sessions; no SQL application or publication. |
 | **Recover Release** | Environment, previous qualified run, current successful/failed run | Conservative compatible artifact recovery, preserving database history. |
 
@@ -69,6 +69,8 @@ The required producer must observe actual backup custody/readback, an isolated r
 
 The owner-supplied backup is recorded in [the sanitized backup inspection](evidence/release-pipeline/backup-inspection-2026-12-14.json). Its checksum, encryption and independently observed restore status are distinct from its bundled historical receipt claims. A historical upload is not automatic current backup custody or a passing release-control artifact.
 
+On 2026-12-14 the owner confirmed that no workers run on their Mac. This removes that machine from the known scheduler inventory. It does not establish a provider-enforced pause of Player/Staff ingress or reconcile the observed Supabase scheduler differences. Keep those remaining controls tied to actual provider state.
+
 Compatible web recovery is implemented conservatively: current and predecessor migration contracts, Edge source, and API authorization source must match; trusted native references and the live schema must agree; the old immutable deployment must pass current Player/Staff acceptance before publication changes. Recovery verifies the actual current publication belongs to the authenticated current or predecessor release. Other changes require a qualified forward correction. The recovery path never runs down migrations or automatically restores the live database to an earlier data snapshot.
 
 Provider publication has an immediate predecessor check and subsequent verification. GitHub concurrency serializes this pipeline's mutations. Vercel does not expose a transactional compare-and-swap token for promotion; external dashboard/API writers must be eliminated or controlled during activation.
@@ -79,10 +81,22 @@ Read the run summary and `receipt.json`, then the affected phase's sanitized evi
 
 Never infer that a failed command made no changes. If application succeeded but final capture failed, inspect the actual ledger before retrying. If workers were paused, use the original saved identities and active flags. If runtime is published but acceptance/resume fails, the run is not qualified. Successful recovery writes a canonical environment receipt so the next normal release uses the recovered source as its predecessor.
 
-Normal staging and production inspect authenticated operational history, including earlier attempts of a rerun and overlapping runs. A newer unresolved mutation, interrupted mutation phase or missing evidence after a started release command blocks another normal release. GitHub job/step evidence can prove that the operation never started; a missing artifact alone cannot. The pre-operation receipt preserves harmless qualification failures without certifying completion. An incompatible schema/Edge failure still needs the explicit authenticated forward-correction/resume implementation tracked by RP-07; there is no override flag.
+Normal staging and production inspect authenticated operational history, including earlier attempts of a rerun and overlapping runs. A newer unresolved mutation, interrupted mutation phase or missing evidence after a started release command blocks another normal release. GitHub job/step evidence can prove that the operation never started; a missing artifact alone cannot. The pre-operation receipt preserves harmless qualification failures without certifying completion.
+
+### Continue an interrupted candidate or apply a forward correction
+
+Use the existing **Deploy Staging** or **Promote Production** operation with both `continue_from_run` and `continue_from_attempt`. The corresponding internal CLI options are `--continue-from-run` and `--continue-from-attempt`; neither can be supplied alone. Production still consumes the successful staging run for the exact candidate being promoted. A correction must be merged, descend from the failed source, and preserve every existing migration's version, name, order, path and raw bytes. New migration versions append to that prefix. This selects an authenticated failed attempt; it does not waive another release gate.
+
+The loader authenticates the selected artifact, all inherited failed attempts, the original worker-state anchor, and the last qualified baseline. A completed continuation resolves only those exact attempts. An unrelated failed or active run remains a blocker, including an earlier attempt of the same GitHub rerun.
+
+Before a new mutation, the pipeline compares the live ledger with the selected attempt's complete saved before/after states. An exact before-state is replanned and applied once. An exact after-state is replanned without replaying committed SQL. A partial batch, changed historical statement, unknown row or inconsistent plan is rejected. The previous release's risk and worker/caller requirements cannot be downgraded merely because its SQL already committed. Appended corrective migrations require an authenticated restore rehearsal bound to the failed plan, fresh observed ledger, new plan and exact candidate, in addition to ordinary backup/restore qualification.
+
+The current publication must match an authenticated candidate or predecessor deployment identity. The origin allowlist is recovered from the unchanged failed receipt and its authenticated phase checkpoint; the last qualified origin remains available for compatible recovery. During a maintenance continuation, every candidate Edge function is converged, then schema, runtime identity, real Player/Staff acceptance, publication and worker resume are verified again.
+
+Preflight or recovery-check failures record `requestedContinuation` only and leave the original mutation attempt unresolved. Once the new plan and recovery checks pass, the receipt saves its operative lineage and proof before entering maintenance. An inherited worker checkpoint retains its original identity in `inheritedMaintenanceHold`; it is never relabeled as a new successful hold. An adopted hold preserves the original job identities and active flags, including when the first hold was taken during a later corrective attempt. The live state must be entirely paused or exactly match the original state after an uncertain resume; mixed or changed state blocks continuation. Failure receipts and provider phase checkpoints remain available for the next exact-attempt reconciliation.
 
 ## Build verification and remaining qualification
 
 Local implementation checks include the complete root test command, canonical pipeline tests, meaningful PostgreSQL 17 transaction/maintenance fixtures, strict schema tests, and YAML/shell validation. Native local fixtures use single-user PostgreSQL and synthetic cron APIs; they do not claim concurrent-client lock behavior, running hosted schedulers, complete application replay, or live acceptance.
 
-The local backend core TypeScript check passed. Aggregate Edge typechecking and smoke require the repository's frozen Supabase dependency from `esm.sh`; the execution environment refused that connection. No pin or guard was weakened. Canonical hosted CI must complete those checks and its full disposable application replay. RP-09 then requires actual staging and protected production qualification; no local green test substitutes for those runs.
+The local backend core TypeScript check passed. Aggregate Edge typechecking and smoke require the repository's frozen Supabase dependency from `esm.sh`; the local execution environment refused that connection. No pin or guard was weakened. [Canonical hosted CI for initial commit `a45d500b`](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49223434525) passed the full repository suite, all backend typechecks, backend smoke, disposable application replay and native PostgreSQL checks. Subsequent source changes require their own exact-commit CI. RP-09 also requires actual staging and protected production qualification; passing source CI does not certify a hosted release.

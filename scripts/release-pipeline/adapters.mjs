@@ -6,7 +6,8 @@ import { deploymentPlan } from '../edge-function-inventory/deployment-plan.mjs';
 import { validateInventory } from '../edge-function-inventory/validate.mjs';
 import { staticValueImports } from '../../backend/src/security/staticValueImports.test.support.ts';
 import { captureMigrationLedgerSql, verifyAppliedPlan } from './migrations.mjs';
-import { createMaintenanceController, maintenanceGuardSql } from './maintenance.mjs';
+import { assertRequiredWorkers } from './manifest.mjs';
+import { createMaintenanceController, maintenanceGuardSql, validateContinuationEnvelope, validateWorkerHold } from './maintenance.mjs';
 import { assessRecovery, backupMetadata, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
 import { digest, writeJson } from './common.mjs';
 
@@ -374,9 +375,13 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       webNodeVersion: nodeRuntime(), providerProjectNodeVersion: webProject.nodeVersion ?? null,
       domainAssignment: 'disabled-on-create', publicationOwner: 'controlled-api' });
   }
-  async function readPublication(environment) {
+  async function readPublication(environment, { allowAbsent = false } = {}) {
     await vercelProject(environment);
     const id = await canonicalDeploymentId(environment);
+    if (id === null && allowAbsent === true && environment === 'staging' && !target(environment).vercel.canonicalOrigin) {
+      return result(environment, undefined, { scope: 'current-publication', deploymentId: null,
+        sourceCommit: null, publicationState: 'absent' });
+    }
     requireThat(/^dpl_[a-zA-Z0-9]+$/u.test(id ?? ''), 'VERCEL_PUBLICATION_UNAVAILABLE', 'Current published deployment identity is unavailable.');
     const observed = await vercel(environment, `/v13/deployments/${id}?withGitRepoInfo=true`);
     const commit = observed?.gitSource?.sha ?? observed?.meta?.githubCommitSha;
@@ -399,14 +404,14 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       'ORIGIN_METADATA_INVALID', 'Supabase origin-setting metadata is incomplete or ambiguous.');
     return found[0]?.value ?? null;
   }
-  function priorOriginStates(environment, receipt) {
+  function priorOriginStates(environment, receipt, originCheckpoint) {
     if (!receipt) return [];
     const { receiptSha256, ...content } = receipt;
     requireThat(receipt.schemaVersion === 1 && receipt.kind === 'econovaria-release-receipt' &&
       receipt.environment === environment && receipt.projectRef === target(environment).supabase.projectRef &&
       COMMIT.test(receipt.sourceCommit ?? '') && digest(content) === receiptSha256,
     'ORIGIN_RECEIPT_INVALID', 'Origin state requires an authenticated release receipt for this environment.');
-    const states = [receipt.steps?.origins, receipt.originAdmission, receipt.steps?.preflight?.originAdmission].filter((state) =>
+    const states = [originCheckpoint, receipt.steps?.origins, receipt.originAdmission, receipt.steps?.preflight?.originAdmission].filter((state) =>
       state?.kind === 'release-web-origin-admission');
     const candidates = [];
     for (const state of states) {
@@ -431,9 +436,27 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
     }
     return candidates;
   }
-  async function originBaseline(environment, { previousReceipt } = {}) {
+  async function originBaseline(environment, { previousReceipt, qualifiedReceipt, originCheckpoint, continuation, manifest } = {}) {
+    if (continuation) {
+      const { proof } = validateContinuationEnvelope(continuation, { environment,
+        projectRef: target(environment).supabase.projectRef, manifest });
+      requireThat(previousReceipt && previousReceipt.receiptSha256 === proof.failed.receiptSha256 &&
+        digest(previousReceipt) === digest(continuation.selected.receipt),
+      'ORIGIN_RECEIPT_INVALID', 'Continuation origin state must use the authenticated selected failed receipt unchanged.');
+      if (qualifiedReceipt) requireThat(proof.baseline && qualifiedReceipt.receiptSha256 === proof.baseline.receiptSha256 &&
+        qualifiedReceipt.releaseId === proof.baseline.releaseId && qualifiedReceipt.sourceCommit === proof.baseline.sourceCommit &&
+        qualifiedReceipt.candidateSha256 === proof.baseline.candidateSha256,
+      'ORIGIN_RECEIPT_INVALID', 'The qualified origin predecessor differs from the authenticated continuation baseline.');
+      if (originCheckpoint) requireThat(digest(originCheckpoint) === proof.failed.originAdmissionSha256 &&
+        digest(originCheckpoint) === digest(continuation.selected.originAdmission),
+      'ORIGIN_RECEIPT_INVALID', 'The independent origin checkpoint differs from the authenticated failed artifact.');
+    } else requireThat(originCheckpoint === undefined || originCheckpoint === null,
+      'ORIGIN_RECEIPT_INVALID', 'An independent origin checkpoint requires its authenticated continuation envelope.');
+    if (qualifiedReceipt) requireThat(qualifiedReceipt.status === 'completed',
+      'ORIGIN_RECEIPT_INVALID', 'The preserved runtime predecessor must have a completed qualified receipt.');
     const valueSha256 = await originDigest(environment);
-    const previous = priorOriginStates(environment, previousReceipt);
+    const previous = [...priorOriginStates(environment, previousReceipt, originCheckpoint),
+      ...priorOriginStates(environment, qualifiedReceipt)];
     const matched = previous.find((candidate) => candidate.valueSha256 === valueSha256);
     if (matched) return { ...matched, provenance: 'authenticated-release-receipt' };
     const protectedValue = env[ORIGIN_SETTING];
@@ -448,7 +471,7 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       'The current allowed-origin value cannot be recovered from provider hashes. Supply its exact protected baseline or an authenticated matching release state; no existing origins were replaced.');
   }
   async function preflightOriginAdmission(environment, manifest, options = {}) {
-    const baseline = await originBaseline(environment, options);
+    const baseline = await originBaseline(environment, { ...options, manifest });
     return result(environment, manifest, { schemaVersion: 1, kind: 'release-web-origin-admission',
       scope: 'origin-admission-baseline', settingName: ORIGIN_SETTING,
       valueSha256: baseline.valueSha256, baselineOriginCount: baseline.baselineOrigins.length,
@@ -456,17 +479,19 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       managedOrigins: baseline.allowedOrigins.filter((origin) => !baseline.baselineOrigins.includes(origin)),
       provenance: baseline.provenance, mutationAttempted: false, containsSecretValues: false });
   }
-  async function admitWebOrigin(environment, manifest, { deploymentId, previousReceipt } = {}) {
-    const baseline = await originBaseline(environment, { previousReceipt });
+  async function admitWebOrigin(environment, manifest, { deploymentId, previousReceipt, qualifiedReceipt,
+    originCheckpoint, continuation } = {}) {
+    const baseline = await originBaseline(environment, { previousReceipt, qualifiedReceipt, originCheckpoint, continuation, manifest });
     const candidate = await verifyArtifactWeb(environment, manifest, { deploymentId });
     const currentId = await canonicalDeploymentId(environment);
     const current = currentId ? await readPublication(environment) : null;
     let previous;
-    if (previousReceipt?.status === 'completed') {
-      const previousId = previousReceipt.steps?.publication?.deploymentId ?? previousReceipt.steps?.web?.deploymentId;
+    const qualified = qualifiedReceipt ?? (previousReceipt?.status === 'completed' ? previousReceipt : null);
+    if (qualified) {
+      const previousId = qualified.steps?.publication?.deploymentId ?? qualified.steps?.web?.deploymentId;
       requireThat(previousId, 'ORIGIN_PREDECESSOR_REQUIRED', 'The authenticated predecessor has no qualified web deployment identity.');
-      previous = await verifyArtifactWeb(environment, { id: previousReceipt.releaseId,
-        source: { commit: previousReceipt.sourceCommit } }, { deploymentId: previousId });
+      previous = await verifyArtifactWeb(environment, { id: qualified.releaseId,
+        source: { commit: qualified.sourceCommit } }, { deploymentId: previousId });
     }
     const requiredOrigins = originList([target(environment).vercel.canonicalOrigin, current?.origin,
       current?.deploymentUrl, previous?.origin, candidate.origin].filter(Boolean).join(','));
@@ -521,8 +546,10 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       throw failure;
     }
   }
-  async function verifyOriginAdmission(environment, manifest, { receipt, deploymentId } = {}) {
-    const baseline = await originBaseline(environment, { previousReceipt: receipt });
+  async function verifyOriginAdmission(environment, manifest, { receipt, deploymentId, qualifiedReceipt,
+    originCheckpoint, continuation } = {}) {
+    const baseline = await originBaseline(environment, { previousReceipt: receipt, qualifiedReceipt,
+      originCheckpoint, continuation, manifest: continuation ? undefined : manifest });
     const candidate = await verifyArtifactWeb(environment, manifest, { deploymentId });
     requireThat(baseline.allowedOrigins.includes(candidate.origin) &&
       (!target(environment).vercel.canonicalOrigin || baseline.allowedOrigins.includes(target(environment).vercel.canonicalOrigin)),
@@ -581,12 +608,14 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   async function verifyEdge(environment, manifest) {
     await exactSource(manifest);
     const inventory = await edgeManifest();
+    const planned = deploymentPlan(inventory);
+    assertRequiredWorkers(manifest, planned.map(entry => entry.slug));
     const actual = await supabase(environment, 'functions');
     const validation = validateInventory({ manifest: inventory, environment, inventory: actual });
     requireThat(validation.ok && validation.projectRef === target(environment).supabase.projectRef,
       'EDGE_INVENTORY_MISMATCH', 'Deployed Edge inventory, target, JWT policy, versions, or bundle digests differ from canonical inventory.');
     const functions = [];
-    for (const entry of deploymentPlan(inventory)) {
+    for (const entry of planned) {
       const metadata = actual.find((row) => row.slug === entry.slug);
       requireThat(metadata.status === 'ACTIVE', 'EDGE_NOT_ACTIVE', 'A canonical Edge function is not active.');
       const response = await supabase(environment, `functions/${entry.slug}/body`, { raw: true });
@@ -606,6 +635,7 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
     await exactSource(manifest);
     const inventory = await edgeManifest();
     const planned = deploymentPlan(inventory);
+    assertRequiredWorkers(manifest, planned.map(entry => entry.slug));
     const cliVersion = configuration.toolchain?.supabase ?? '2.109.1';
     const cliEnv = safeProcessEnvironment(env, { SUPABASE_ACCESS_TOKEN: env.SUPABASE_ACCESS_TOKEN });
     requireThat(cliEnv.SUPABASE_ACCESS_TOKEN, 'PROVIDER_CREDENTIAL_REQUIRED', 'Supabase deployment credential is unavailable.');
@@ -772,13 +802,18 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   const resumeWorkers = (environment, options) => maintenance(environment).resume(options);
   const restoreWorkerHold = (environment, hold, { manifest, callerEvidence } = {}) => maintenance(environment).restore(hold, {
     releaseId: manifest?.id ?? hold?.releaseId, sourceCommit: sourceCommit(manifest) ?? hold?.sourceCommit, callerEvidence });
+  const continueWorkerHold = (environment, options) => maintenance(environment).continueHold(options);
   async function verifyWorkerHold(environment, { manifest, hold } = {}) {
-    requireThat(hold?.environment === environment && hold.projectRef === target(environment).supabase.projectRef &&
-      hold.releaseId === manifest?.id && hold.sourceCommit === sourceCommit(manifest),
-    'MAINTENANCE_RECEIPT_INVALID', 'The worker hold must belong to the exact release and environment.');
+    requireThat(typeof manifest?.id === 'string' && COMMIT.test(sourceCommit(manifest) ?? ''),
+      'MAINTENANCE_RECEIPT_INVALID', 'The worker guard requires the exact current candidate identity.');
+    const checked = validateWorkerHold(hold, { environment, projectRef: target(environment).supabase.projectRef,
+      releaseId: manifest?.id, sourceCommit: sourceCommit(manifest), candidateSha256: manifest?.candidateSha256,
+      policy: target(environment).maintenance ?? configuration.maintenance, now: now() });
     const guard = maintenanceGuardSql({ hold, policy: target(environment).maintenance ?? configuration.maintenance });
     await sql(environment, `BEGIN TRANSACTION READ ONLY;\n${guard}\nROLLBACK;`);
     return result(environment, manifest, { scope: 'current-worker-hold', priorStateSha256: hold.priorStateSha256,
+      ...(checked.adopted ? { originalHoldSha256: checked.originalHoldSha256,
+        continuationSha256: checked.continuationSha256 } : {}),
       ...(hold.callerEvidenceExpiresAt ? { callerEvidenceExpiresAt: hold.callerEvidenceExpiresAt } : {}) });
   }
 
@@ -830,5 +865,5 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   }
   return { preflight, readPublication, preflightOriginAdmission, admitWebOrigin, verifyOriginAdmission,
     readLedger, readSchema, applyMigrations, deployEdge, verifyEdge, deployWeb, publishWeb, verifyWeb, verifyArtifactWeb, verifyRuntime,
-    captureRecovery, holdWorkers, resumeWorkers, restoreWorkerHold, verifyWorkerHold, rollbackArtifacts };
+    captureRecovery, holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
 }

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { splitSqlStatements } from './migration-risk.mjs';
 import { createMaintenanceController, cronSnapshotSql, cronTransitionSql, maintenanceGuardSql } from './maintenance.mjs';
+import { continuationCandidate, continuationEvidence, continuationEnvelope } from './maintenance.test-support.mjs';
 
 /** Actual PostgreSQL semantics with a synthetic cron API, never a hosted or running scheduler. */
 export async function runNativeMaintenanceChecks({ binaryDirectory = process.env.RELEASE_PG_BIN,
@@ -155,6 +156,44 @@ INSERT INTO cron.job VALUES
     assert.deepEqual(JSON.parse(readFileSync(reconciled.reconciliation.originalReceiptPath, 'utf8')), uncertainHold);
     assert.equal(JSON.parse(readFileSync(uncertainHold.receiptPath, 'utf8')).status, 'held');
     checks.push('a committed resume with lost verification is reheld from authenticated prior states; mixed states remain untouched');
+    await recovery.resume({ hold: reconciled, verification: { status: 'verified', environment: 'staging',
+      projectRef: 'hyagywlfurjjscsfxhkr', releaseId: reconciled.releaseId, sourceCommit, schemaCompatible: true } });
+
+    const oldManifest = continuationCandidate('a');
+    const candidate = continuationCandidate('b');
+    const originalController = createMaintenanceController({ environment: 'staging', projectRef: 'hyagywlfurjjscsfxhkr', policy,
+      executeRead, executeWrite, evidenceDirectory: path.join(directory, 'continuation-original') });
+    const originalHold = await originalController.hold({ releaseId: oldManifest.id, sourceCommit: oldManifest.source.commit });
+    const originalBytes = JSON.stringify(originalHold);
+    const rootEvidence = continuationEvidence({ manifest: oldManifest, hold: originalHold });
+    const continuation = continuationEnvelope({ manifest: candidate, selected: rootEvidence });
+    const adopter = createMaintenanceController({ environment: 'staging', projectRef: 'hyagywlfurjjscsfxhkr', policy,
+      executeRead, executeWrite, evidenceDirectory: path.join(directory, 'continuation-adopted') });
+    const adopted = await adopter.continueHold({ manifest: candidate, originalHold, continuation });
+    assert.equal(adopted.kind, 'release-worker-maintenance-adopted');
+    assert.equal(JSON.stringify(adopted.originalHold), originalBytes);
+    single(`BEGIN; CREATE TABLE public.continuation_guard_committed(id bigint); ${maintenanceGuardSql({ hold: adopted, policy })} COMMIT;`);
+    assert.equal(query("SELECT to_jsonb(to_regclass('public.continuation_guard_committed') IS NOT NULL)"), true);
+    await adopter.resume({ hold: adopted, verification: { status: 'verified', environment: 'staging',
+      projectRef: 'hyagywlfurjjscsfxhkr', releaseId: candidate.id, sourceCommit: candidate.source.commit, schemaCompatible: true } });
+    assert.deepEqual(states(), [true, false]);
+    checks.push('an explicitly adopted forward hold passes the real SQL guard and resumes exact original flags');
+
+    const nextCandidate = continuationCandidate('c');
+    const failedAdoption = continuationEvidence({ manifest: candidate, hold: adopted, runId: 102,
+      continuation: continuation.lineage, continuationProof: continuation.proof });
+    const nextContinuation = continuationEnvelope({ manifest: nextCandidate, selected: failedAdoption, root: rootEvidence });
+    const nextAdopter = createMaintenanceController({ environment: 'staging', projectRef: 'hyagywlfurjjscsfxhkr', policy,
+      executeRead, executeWrite, evidenceDirectory: path.join(directory, 'continuation-reheld') });
+    const reheld = await nextAdopter.continueHold({ manifest: nextCandidate, originalHold: adopted, continuation: nextContinuation });
+    assert.equal(reheld.reconciliation.mode, 'reheld_after_uncertain_resume');
+    assert.equal(JSON.stringify(reheld.originalHold), originalBytes);
+    assert.deepEqual(states(), [false, false]);
+    single(`BEGIN READ ONLY; ${maintenanceGuardSql({ hold: reheld, policy })} ROLLBACK;`);
+    await nextAdopter.resume({ hold: reheld, verification: { status: 'verified', environment: 'staging',
+      projectRef: 'hyagywlfurjjscsfxhkr', releaseId: nextCandidate.id, sourceCommit: nextCandidate.source.commit, schemaCompatible: true } });
+    assert.deepEqual(states(), [true, false]);
+    checks.push('an adopted checkpoint after committed resume is reheld under its full lineage without replacing the original snapshot');
     return { schemaVersion: 1, kind: 'native-maintenance-engine-test', status: 'passed', engine,
       mode: 'disposable-single-user', cronApi: 'synthetic-schema-and-function', checks,
       schedulerExecutionTested: false, externalCallerControlTested: false,

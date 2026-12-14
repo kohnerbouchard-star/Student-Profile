@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { demand, digest, loadJson, run, writeJson } from './common.mjs';
+import { COMMIT, HASH, demand, digest, hash, loadJson, run, writeJson } from './common.mjs';
 import { assertMutationContext, loadConfiguration } from './configuration.mjs';
 import { buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
@@ -16,10 +16,12 @@ import { newReceipt, PHASES, receiptSummary, sealReceipt, validateReceipt } from
 import { verifySchemaReference } from './schema.mjs';
 import { compareSchemaSnapshots } from './schema-compare.mjs';
 import { auditWorkflowInventory } from './workflow-inventory.mjs';
+import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
   validate: ['output'], candidate: ['source', 'output'],
-  staging: ['candidate', 'output'], production: ['candidate-run', 'candidate', 'staging-receipt', 'output'],
+  staging: ['candidate', 'output', 'continue-from-run', 'continue-from-attempt'],
+  production: ['candidate-run', 'candidate', 'staging-receipt', 'output', 'continue-from-run', 'continue-from-attempt'],
   'verify-run': ['run-id', 'kind', 'allow-incomplete', 'output'],
   verify: ['environment', 'candidate', 'output'],
   recover: ['environment', 'candidate-run', 'candidate', 'current-receipt', 'output'],
@@ -34,6 +36,11 @@ export function parseArguments(argv) {
       value && !value.startsWith('--'), 'ARGUMENT', 'Unknown, duplicate, or incomplete command argument.');
     options[key] = value;
   }
+  demand((options['continue-from-run'] === undefined) === (options['continue-from-attempt'] === undefined),
+    'CONTINUATION_SELECTION', 'Continuation requires both the failed run ID and its exact attempt.');
+  for (const key of ['continue-from-run', 'continue-from-attempt']) if (options[key] !== undefined)
+    demand(/^[1-9]\d*$/u.test(options[key]) && Number.isSafeInteger(Number(options[key])),
+      'CONTINUATION_SELECTION', 'Continuation run and attempt must be positive safe integers.');
   demand(options.output, 'OUTPUT', '--output is required for durable evidence.');
   return { command, options };
 }
@@ -85,6 +92,92 @@ async function authenticatedArtifact(github, origin, directory, { configuration,
   return { manifest, receipt, origin };
 }
 
+async function optionalArtifactJson(directory, name) {
+  const file = path.join(directory, name);
+  try {
+    const stat = await lstat(file);
+    demand(stat.isFile() && stat.size > 0 && stat.size <= 16 * 1024 * 1024,
+      'CONTINUATION_EVIDENCE_FILE', 'A continuation checkpoint must be a bounded regular artifact file.');
+    return await loadJson(file);
+  } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+
+function attemptReference(evidence) {
+  const { run: origin, artifact } = evidence.origin;
+  return { runId: origin.id, runAttempt: origin.run_attempt, workflow: origin.path,
+    artifactId: artifact.id, artifactDigest: artifact.digest, sourceCommit: evidence.manifest.source.commit,
+    releaseId: evidence.manifest.id, candidateSha256: evidence.manifest.candidateSha256,
+    receiptSha256: evidence.receipt.receiptSha256 };
+}
+const attemptKey = value => `${value.runId}:${value.runAttempt}`;
+const sameReference = (left, right) => {
+  const { originalHoldSha256: _left, ...a } = left;
+  const { originalHoldSha256: _right, ...b } = right;
+  return digest(a) === digest(b);
+};
+
+function validateAttemptReference(value, { root = false } = {}) {
+  const fields = ['runId', 'runAttempt', 'workflow', 'artifactId', 'artifactDigest', 'sourceCommit', 'releaseId', 'candidateSha256', 'receiptSha256'];
+  demand(value && typeof value === 'object' && Object.keys(value).every(key => fields.includes(key) || (root && key === 'originalHoldSha256')) &&
+    ['runId', 'runAttempt', 'artifactId'].every(key => Number.isSafeInteger(value[key]) && value[key] > 0) &&
+    ['.github/workflows/deploy-staging.yml', '.github/workflows/promote-production.yml', '.github/workflows/release-recovery.yml'].includes(value.workflow) &&
+    /^sha256:[a-f0-9]{64}$/u.test(value.artifactDigest ?? '') && COMMIT.test(value.sourceCommit ?? '') &&
+    /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(value.releaseId ?? '') &&
+    HASH.test(value.candidateSha256 ?? '') && HASH.test(value.receiptSha256 ?? '') &&
+    (!root || value.originalHoldSha256 === null || HASH.test(value.originalHoldSha256 ?? '')),
+  'CONTINUATION_REFERENCE', 'Continuation lineage has an incomplete or invalid immutable attempt reference.');
+  return value;
+}
+
+function validateLineageShape(lineage) {
+  demand(lineage?.schemaVersion === 1 && lineage.kind === 'econovaria-release-continuation' &&
+    Array.isArray(lineage.resolvedAttempts) && lineage.resolvedAttempts.length > 0 && lineage.resolvedAttempts.length <= 50,
+  'CONTINUATION_LINEAGE', 'Continuation lineage must name its bounded, exact attempted chain.');
+  validateAttemptReference(lineage.root, { root: true });
+  if (lineage.holdAnchor !== null) validateAttemptReference(lineage.holdAnchor, { root: true });
+  validateAttemptReference(lineage.selected);
+  for (const reference of lineage.resolvedAttempts) validateAttemptReference(reference);
+  if (lineage.baseline !== null) validateAttemptReference(lineage.baseline);
+  demand(new Set(lineage.resolvedAttempts.map(attemptKey)).size === lineage.resolvedAttempts.length &&
+    sameReference(lineage.root, lineage.resolvedAttempts[0]) &&
+    sameReference(lineage.selected, lineage.resolvedAttempts.at(-1)),
+  'CONTINUATION_LINEAGE', 'Continuation lineage is cyclic or does not bind its root and selected attempts.');
+  return lineage;
+}
+
+async function continuationCheckpoints(evidence, directory, configuration, environment) {
+  const plan = await optionalArtifactJson(directory, 'migration-plan.json');
+  demand(plan, 'CONTINUATION_PLAN_REQUIRED', 'The selected attempt has no authenticated migration plan; select its last mutation attempt instead.');
+  const checkpoint = await optionalArtifactJson(directory, `maintenance-${environment}-${evidence.manifest.id}.json`);
+  const maintenance = evidence.receipt.steps?.maintenance;
+  const copiedHold = maintenance?.status === 'verified' && maintenance.holdStatus
+    ? (({ holdStatus, ...value }) => ({ ...value, status: holdStatus }))(maintenance) : null;
+  const hold = checkpoint ?? evidence.receipt.maintenanceHold ?? copiedHold;
+  const inheritedHold = evidence.receipt.inheritedMaintenanceHold ?? null;
+  if (inheritedHold) demand(inheritedHold.environment === environment &&
+    inheritedHold.projectRef === configuration.environments[environment].supabase.projectRef,
+  'CONTINUATION_HOLD_TARGET', 'Inherited worker checkpoint belongs to another environment.');
+  if (hold) {
+    demand(hold.environment === environment && hold.projectRef === configuration.environments[environment].supabase.projectRef,
+      'CONTINUATION_HOLD_TARGET', 'Worker checkpoint belongs to another environment.');
+    if (checkpoint && evidence.receipt.maintenanceHold) demand(
+      digest(checkpoint.jobs) === digest(evidence.receipt.maintenanceHold.jobs) && checkpoint.priorStateSha256 === evidence.receipt.maintenanceHold.priorStateSha256,
+      'CONTINUATION_HOLD_CHANGED', 'The phase checkpoint and failure receipt disagree about original worker state.');
+  }
+  const originAdmission = await optionalArtifactJson(directory, `origin-admission-${environment}-${hash(evidence.manifest.id)}.json`)
+    ?? evidence.receipt.originAdmission ?? null;
+  if (originAdmission) demand(originAdmission.kind === 'release-web-origin-admission' && originAdmission.environment === environment &&
+    originAdmission.projectRef === configuration.environments[environment].supabase.projectRef &&
+    originAdmission.sourceCommit === evidence.manifest.source.commit && originAdmission.releaseId === evidence.manifest.id &&
+    originAdmission.containsSecretValues === false, 'CONTINUATION_ORIGIN_TARGET', 'Origin checkpoint belongs to another candidate or environment.');
+  return { ...evidence, plan, hold, inheritedHold, originAdmission };
+}
+
+function firstHoldAnchor(chain) {
+  return chain.find(evidence => evidence.hold?.kind === 'release-worker-maintenance') ?? null;
+}
+const holdAnchorReference = evidence => evidence ? { ...attemptReference(evidence), originalHoldSha256: digest(evidence.hold) } : null;
+
 /** An incomplete attempt is harmless only when its authenticated checkpoint
  * proves it stopped before every mutation phase. In particular, a running
  * maintenance/database/origins checkpoint can precede the catch handler that
@@ -94,65 +187,179 @@ export function receiptStoppedBeforeMutation(receipt) {
     ['databaseWriteAttempted', 'databaseApplied', 'databaseCommitUncertain', 'published', 'workersResumed']
       .every(flag => receipt[flag] === false) &&
     ['runtimeMutationAttempted', 'recoveryRequired'].every(flag => receipt[flag] === undefined || receipt[flag] === false) &&
-    !receipt.maintenanceHold && !receipt.originAdmission &&
+    !receipt.maintenanceHold && !receipt.inheritedMaintenanceHold && !receipt.originAdmission && !receipt.continuation &&
     PHASES.slice(PHASES.indexOf('maintenance')).every(phase => receipt.steps?.[phase]?.status === 'pending');
 }
 
 /** Return the last authenticated qualified state only after newer failed,
  * cancelled, interrupted, or active attempts have been accounted for. The
  * environment job lock surrounds this entire read and the subsequent release. */
-export async function resolveReleaseHistory({ github, configuration, environment, directory, currentRunId, currentRunAttempt }) {
-  let previous = null;
-  const uncertain = [];
+export async function resolveReleaseHistory({ github, configuration, environment, directory, currentRunId, currentRunAttempt,
+  manifest, continueFromRun, continueFromAttempt }) {
+  const continuing = continueFromRun !== undefined || continueFromAttempt !== undefined;
+  if (continuing) {
+    demand([continueFromRun, continueFromAttempt].every(value => /^[1-9]\d*$/u.test(String(value)) && Number.isSafeInteger(Number(value))),
+      'CONTINUATION_SELECTION', 'Select the exact failed run and attempt together.');
+    validateManifest(manifest);
+  }
+  const cache = new Map();
+  async function authenticate(origin, { checkpoints = false } = {}) {
+    const key = `${origin.run.id}:${origin.run.run_attempt}`;
+    const destination = path.join(directory, `${origin.run.id}-${origin.run.run_attempt}`);
+    let evidence = cache.get(key);
+    if (evidence) demand(evidence.origin.artifact.id === origin.artifact.id && evidence.origin.artifact.digest === origin.artifact.digest,
+      'ARTIFACT_CHANGED', 'Historical release evidence changed during authentication.');
+    else {
+      evidence = await authenticatedArtifact(github, origin, destination,
+        { configuration, kind: environment, allowIncomplete: origin.run.conclusion !== 'success', checkAge: false });
+      cache.set(key, evidence);
+    }
+    if (checkpoints && !evidence.plan) {
+      evidence = await continuationCheckpoints(evidence, destination, configuration, environment);
+      cache.set(key, evidence);
+    }
+    return evidence;
+  }
+  async function referenced(reference, { complete = false, checkpoints = !complete } = {}) {
+    validateAttemptReference(reference);
+    const origin = await github.verifyRun({ runId: reference.runId, runAttempt: reference.runAttempt, kind: environment, allowFailure: !complete });
+    const evidence = await authenticate(origin, { checkpoints });
+    demand(sameReference(reference, attemptReference(evidence)), 'CONTINUATION_REFERENCE_CHANGED', 'A referenced attempt differs from its authenticated artifact.');
+    if (!complete) demand(origin.run.conclusion !== 'success' && ['failed', 'running'].includes(evidence.receipt.status),
+      'CONTINUATION_NOT_FAILED', 'A continuation may resolve only failed or interrupted attempts.');
+    return evidence;
+  }
+  async function authenticatedLineage(owner) {
+    const lineage = validateLineageShape(owner.receipt.continuation);
+    demand(!lineage.resolvedAttempts.some(reference => attemptKey(reference) === attemptKey(attemptReference(owner))),
+      'CONTINUATION_CYCLE', 'A receipt cannot resolve its own run attempt.');
+    const chain = [];
+    for (let index = 0; index < lineage.resolvedAttempts.length; index++) {
+      const evidence = await referenced(lineage.resolvedAttempts[index]);
+      if (index === 0) demand(!evidence.receipt.continuation, 'CONTINUATION_ROOT', 'The root must be the original failed attempt.');
+      else {
+        const inherited = validateLineageShape(evidence.receipt.continuation);
+        demand(digest(inherited.root) === digest(lineage.root) && digest(inherited.baseline) === digest(lineage.baseline) &&
+          digest(inherited.holdAnchor) === digest(holdAnchorReference(firstHoldAnchor(chain))) &&
+          digest(inherited.resolvedAttempts) === digest(lineage.resolvedAttempts.slice(0, index)) &&
+          sameReference(inherited.selected, lineage.resolvedAttempts[index - 1]),
+        'CONTINUATION_PREFIX', 'Every continued attempt must preserve the exact preceding authenticated chain.');
+        await github.assertAncestor(chain.at(-1).manifest.source.commit, evidence.manifest.source.commit);
+        const inheritedProof = validateContinuationEvidence({ manifest: evidence.manifest, failedEvidence: chain.at(-1), rootEvidence: chain[0],
+          holdEvidence: firstHoldAnchor(chain) ?? chain[0], lineage: inherited, configuration, environment });
+        demand(evidence.receipt.continuationProof && digest(evidence.receipt.continuationProof) === digest(inheritedProof),
+          'CONTINUATION_PROOF_CHANGED', 'An intermediate continued attempt changed its authenticated plan or lineage proof.');
+      }
+      chain.push(evidence);
+    }
+    const root = chain[0]; const selected = chain.at(-1);
+    const holdAnchor = firstHoldAnchor(chain);
+    demand(lineage.root.originalHoldSha256 === (root.hold ? digest(root.hold) : null),
+      'CONTINUATION_ORIGINAL_HOLD', 'Continuation lineage changed the original worker hold.');
+    demand(digest(lineage.holdAnchor) === digest(holdAnchorReference(holdAnchor)),
+      'CONTINUATION_HOLD_ANCHOR', 'Continuation did not preserve the first authenticated worker snapshot.');
+    await github.assertAncestor(selected.manifest.source.commit, owner.manifest.source.commit);
+    const baseline = lineage.baseline ? await referenced(lineage.baseline, { complete: true }) : null;
+    if (baseline) demand(Date.parse(baseline.receipt.completedAt) < Date.parse(root.receipt.startedAt),
+      'CONTINUATION_BASELINE', 'The qualified baseline must precede the original failed attempt.');
+    const proof = validateContinuationEvidence({ manifest: owner.manifest, failedEvidence: selected, rootEvidence: root,
+      holdEvidence: holdAnchor ?? root, lineage, configuration, environment });
+    demand(owner.receipt.continuationProof && digest(owner.receipt.continuationProof) === digest(proof),
+      'CONTINUATION_PROOF_CHANGED', 'The operative receipt does not preserve the verified proof for its exact authenticated lineage.');
+    return { selected, root, holdAnchor, lineage, proof, baseline, chain };
+  }
+
+  let selected;
+  if (continuing) {
+    const origin = await github.verifyRun({ runId: continueFromRun, runAttempt: continueFromAttempt, kind: environment, allowFailure: true });
+    selected = await authenticate(origin, { checkpoints: true });
+    demand(origin.run.conclusion !== 'success' && ['failed', 'running'].includes(selected.receipt.status),
+      'CONTINUATION_NOT_FAILED', 'Select a failed or interrupted release attempt.');
+  }
+  let previous = null; let previousResolution = null;
+  const uncertain = []; const qualified = []; const observed = new Map();
   let inspected = 0;
+  const boundaryTime = () => previousResolution
+    ? previousResolution.baseline ? Date.parse(previousResolution.baseline.receipt.completedAt) : -Infinity
+    : previous ? Date.parse(previous.receipt.completedAt) : -Infinity;
   for await (const pending of github.releaseAttempts(environment, { currentRunId, currentRunAttempt })) {
-    const boundary = previous ? Date.parse(previous.receipt.completedAt) : -Infinity;
-    if (!pending.mayStillRun && pending.historyUpperBound + 1000 < boundary) break;
-    const attempt = await pending.inspect();
-    inspected++;
+    if (!pending.mayStillRun && pending.historyUpperBound + 1000 < boundaryTime()) break;
+    const attempt = await pending.inspect(); inspected++;
     if (attempt.activity.state === 'not_started') continue;
-    if (attempt.run.status === 'completed' && attempt.endedAt + 1000 < boundary) continue;
     const identity = { runId: attempt.run.id, runAttempt: attempt.run.run_attempt,
       endedAt: attempt.endedAt, active: attempt.run.status !== 'completed' };
-    if (identity.active) {
-      uncertain.push({ ...identity, reason: 'ACTIVE_OPERATION' });
-      continue;
-    }
-    if (!attempt.artifact) {
-      uncertain.push({ ...identity, reason: attempt.artifactError ?? 'MISSING_MUTATION_EVIDENCE' });
-      continue;
-    }
+    if (identity.active) { uncertain.push({ ...identity, reason: 'ACTIVE_OPERATION' }); continue; }
+    if (!attempt.artifact) { uncertain.push({ ...identity, reason: attempt.artifactError ?? 'MISSING_MUTATION_EVIDENCE' }); continue; }
     try {
       const complete = attempt.run.conclusion === 'success';
-      const evidence = await authenticatedArtifact(github, attempt,
-        path.join(directory, `${attempt.run.id}-${attempt.run.run_attempt}`),
-        { configuration, kind: environment, allowIncomplete: !complete, checkAge: false });
+      const evidence = await authenticate(attempt);
       const started = Date.parse(evidence.receipt.startedAt);
       demand(Number.isFinite(started) && started <= attempt.endedAt + 1000 &&
         (attempt.activity.startedAt === undefined || started >= attempt.activity.startedAt - 1000),
       'HISTORY_RECEIPT_TIME', 'Receipt does not belong to the execution interval of this attempt.');
+      observed.set(attemptKey(identity), evidence);
       if (complete) {
         const completed = Date.parse(evidence.receipt.completedAt);
         demand(completed >= started && completed <= attempt.endedAt + 1000,
           'HISTORY_RECEIPT_TIME', 'Qualified receipt lies outside its workflow attempt.');
-        if (!previous || completed > Date.parse(previous.receipt.completedAt)) previous = evidence;
+        const resolution = evidence.receipt.continuation ? await authenticatedLineage(evidence) : null;
+        qualified.push(evidence);
+        if (!previous || completed > Date.parse(previous.receipt.completedAt)) { previous = evidence; previousResolution = resolution; }
       } else if (!receiptStoppedBeforeMutation(evidence.receipt)) {
         uncertain.push({ ...identity, reason: 'UNRESOLVED_MUTATION', phase: evidence.receipt.phase,
-          sourceCommit: evidence.manifest.source.commit, receiptSha256: evidence.receipt.receiptSha256 });
+          ...attemptReference(evidence) });
       }
     } catch (error) {
       uncertain.push({ ...identity, reason: /^[A-Z_0-9]+$/u.test(error.code ?? '') ? error.code : 'UNREADABLE_MUTATION_EVIDENCE' });
     }
   }
-  const boundary = previous ? Date.parse(previous.receipt.completedAt) : -Infinity;
-  const unresolved = uncertain.filter(item => item.active || !Number.isFinite(item.endedAt) || item.endedAt + 1000 >= boundary);
-  if (unresolved.length) {
-    const error = Object.assign(new Error(`Normal ${environment} release is blocked by unresolved run ${unresolved[0].runId}, attempt ${unresolved[0].runAttempt}. Recover the authenticated prior state or implement a qualified forward correction that preserves the original hold; a fresh release cannot discard it.`),
-      { code: 'RELEASE_HISTORY_UNRESOLVED', history: { status: 'blocked', environment, unresolved, inspected } });
-    throw error;
+  const boundary = boundaryTime();
+  const resolved = previousResolution?.lineage.resolvedAttempts ?? [];
+  let unresolved = uncertain.filter(item => (item.active || !Number.isFinite(item.endedAt) || item.endedAt + 1000 >= boundary) &&
+    !resolved.some(reference => item.reason === 'UNRESOLVED_MUTATION' && sameReference(reference, {
+      runId: item.runId, runAttempt: item.runAttempt, workflow: item.workflow, artifactId: item.artifactId,
+      artifactDigest: item.artifactDigest, sourceCommit: item.sourceCommit, releaseId: item.releaseId,
+      candidateSha256: item.candidateSha256, receiptSha256: item.receiptSha256 })));
+  let continuation = null;
+  if (selected) {
+    const inherited = selected.receipt.continuation ? await authenticatedLineage(selected) : null;
+    const root = inherited?.root ?? selected;
+    const chain = [...(inherited?.chain ?? []), selected];
+    const baseline = previous ? attemptReference(previous) : null;
+    demand(!inherited || digest(inherited.lineage.baseline) === digest(baseline),
+      'CONTINUATION_BASELINE_CHANGED', 'The last qualified state changed after this failure chain began.');
+    const references = chain.map(attemptReference);
+    demand(references.length <= 50 && new Set(references.map(attemptKey)).size === references.length,
+      'CONTINUATION_LINEAGE', 'Continuation chain is cyclic or exceeds its bounded length.');
+    demand(unresolved.some(item => references.some(reference => attemptKey(item) === attemptKey(reference))) &&
+      observed.has(attemptKey(attemptReference(selected))), 'CONTINUATION_NOT_UNRESOLVED', 'The selected chain is not the current unresolved deployment state.');
+    const lineage = { schemaVersion: 1, kind: 'econovaria-release-continuation',
+      root: { ...attemptReference(root), originalHoldSha256: root.hold ? digest(root.hold) : null },
+      holdAnchor: holdAnchorReference(firstHoldAnchor(chain)), selected: attemptReference(selected), resolvedAttempts: references, baseline };
+    if (previous) demand(Date.parse(previous.receipt.completedAt) < Date.parse(root.receipt.startedAt),
+      'CONTINUATION_BASELINE', 'The original failure has already been superseded by a qualified release.');
+    await github.assertAncestor(selected.manifest.source.commit, manifest.source.commit);
+    const holdAnchor = firstHoldAnchor(chain);
+    const proof = validateContinuationEvidence({ manifest, failedEvidence: selected, rootEvidence: root,
+      holdEvidence: holdAnchor ?? root, lineage, configuration, environment });
+    continuation = { selected, root, holdAnchor, lineage, proof };
+    unresolved = unresolved.filter(item => !references.some(reference => item.reason === 'UNRESOLVED_MUTATION' && sameReference(reference, {
+      runId: item.runId, runAttempt: item.runAttempt, workflow: item.workflow, artifactId: item.artifactId,
+      artifactDigest: item.artifactDigest, sourceCommit: item.sourceCommit, releaseId: item.releaseId,
+      candidateSha256: item.candidateSha256, receiptSha256: item.receiptSha256 })));
   }
-  return { previous, history: { status: 'verified', environment, inspected,
-    qualifiedRunId: previous?.origin.run.id ?? null, qualifiedRunAttempt: previous?.origin.run.run_attempt ?? null } };
+  if (previousResolution) {
+    const rootStarted = Date.parse(previousResolution.root.receipt.startedAt);
+    const baselineCompleted = previousResolution.baseline ? Date.parse(previousResolution.baseline.receipt.completedAt) : -Infinity;
+    demand(!qualified.some(evidence => Date.parse(evidence.receipt.completedAt) < rootStarted &&
+      Date.parse(evidence.receipt.completedAt) > baselineCompleted),
+    'CONTINUATION_BASELINE_CHANGED', 'Completed continuation did not identify the actual prior qualified baseline.');
+  }
+  if (unresolved.length) throw Object.assign(new Error(`The ${environment} release is blocked by unresolved run ${unresolved[0].runId}, attempt ${unresolved[0].runAttempt}. Explicit continuation may resolve only its authenticated failure chain.`),
+    { code: 'RELEASE_HISTORY_UNRESOLVED', history: { status: 'blocked', environment, unresolved, inspected } });
+  return { previous, continuation, history: { status: 'verified', environment, inspected,
+    qualifiedRunId: previous?.origin.run.id ?? null, qualifiedRunAttempt: previous?.origin.run.run_attempt ?? null,
+    continuation: continuation?.lineage ?? null } };
 }
 
 async function nativeReference(github, manifest, directory) {
@@ -199,6 +406,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const mutationCommand = ['staging', 'production', 'recover'].includes(command);
   const pending = mutationCommand ? newReceipt({ environment, operation: command, manifest, configuration,
     runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT }) : null;
+  if (pending && options['continue-from-run']) pending.requestedContinuation = {
+    runId: Number(options['continue-from-run']), runAttempt: Number(options['continue-from-attempt']) };
   let executionCheckpointStarted = false;
   const savePending = async () => {
     await writeJson(path.join(output, 'manifest.json'), manifest);
@@ -249,13 +458,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
         digest(stagingEvidence.receipt) === digest(await loadJson(path.resolve(required(options, 'staging-receipt')))),
       'STAGING_ARTIFACT_CHANGED', 'Local staging candidate or receipt differs from the authenticated artifact.');
     }
-    const { previous, history } = await resolveReleaseHistory({ github, configuration, environment,
+    const { previous, continuation, history } = await resolveReleaseHistory({ github, configuration, environment, manifest,
+      continueFromRun: options['continue-from-run'], continueFromAttempt: options['continue-from-attempt'],
       directory: path.join(inputs, 'release-history'), currentRunId: env.GITHUB_RUN_ID, currentRunAttempt: env.GITHUB_RUN_ATTEMPT });
     await writeJson(path.join(output, 'history.json'), history);
     if (previous) await run('git', ['merge-base', '--is-ancestor', previous.manifest.source.commit, manifest.source.commit], { cwd: root });
     executionCheckpointStarted = true;
     return await executeRelease({ root, output, environment, configuration, manifest, previousManifest: previous?.manifest, previousReceipt: previous?.receipt,
-      stagingEvidence, ...qualified, adapters, acceptance, controls,
+      stagingEvidence, ...qualified, adapters, acceptance, controls, continuation,
       refreshControls: () => operationalEvidence(github, manifest, environment, path.join(inputs, 'resumed-controls')),
       runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
       onProgress: value => console.log(JSON.stringify(value)) });
@@ -394,7 +604,7 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     await writeFile(path.join(output, 'summary.md'), receiptSummary(sealed));
     return result;
   } catch (error) {
-    if (!hold && error.receipt?.kind === 'release-worker-maintenance') hold = error.receipt;
+    if (['release-worker-maintenance', 'release-worker-maintenance-adopted'].includes(error.receipt?.kind)) hold = error.receipt;
     if (hold) progress.maintenanceHold = hold;
     progress.status = 'failed'; progress.failedAt = new Date().toISOString();
     progress.failure = { code: /^[A-Z_0-9]+$/u.test(error.code ?? '') ? error.code : 'RECOVERY_FAILED' };

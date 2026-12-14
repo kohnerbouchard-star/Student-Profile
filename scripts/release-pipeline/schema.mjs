@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { stable } from "./common.mjs";
 import { validateConfiguration } from "./configuration.mjs";
 import { GROUPS, exactDifferenceCounts, normalizeSupabaseHostedPair } from "./schema-normalize.mjs";
-import { validateCronSnapshot } from "./maintenance.mjs";
+import { validateWorkerHold } from "./maintenance.mjs";
 
 export const EFFECTIVE_SCHEMA_SQL_PATH = "scripts/release-pipeline/sql/export-effective-schema-v2.sql";
 export const RUNTIME_CATALOG_SQL_PATH = "scripts/release-pipeline/sql/export-runtime-catalog-v2.sql";
@@ -160,18 +160,14 @@ function differenceKeys(left, right, prefix) {
 
 function normalizeHeldCron(catalog, hold, { environment, projectRef, sourceCommit, manifest, now }) {
   if (hold === undefined || hold === null) return null;
-  requireThat(hold.schemaVersion === 1 && hold.kind === "release-worker-maintenance" && hold.status === "held" &&
-    hold.environment === environment && hold.projectRef === projectRef && hold.sourceCommit === sourceCommit &&
-    typeof manifest.id === "string" && manifest.id.length > 0 && hold.releaseId === manifest.id &&
-    hold.containsSecretValues === false && Array.isArray(hold.jobs) &&
-    digest(hold.jobs) === hold.priorStateSha256 &&
-    Number.isFinite(Date.parse(hold.capturedAt)) && Number.isFinite(Date.parse(hold.heldAt)) &&
-    Date.parse(hold.capturedAt) <= Date.parse(hold.heldAt) && Date.parse(hold.heldAt) <= now &&
-    (hold.callerEvidenceExpiresAt === undefined || Date.parse(hold.callerEvidenceExpiresAt) > now),
-  "SCHEMA_MAINTENANCE", "Maintenance catalog projection requires the exact current release-bound hold and unchanged prior-state receipt.");
-  let jobs;
-  try { jobs = validateCronSnapshot(hold.jobs, configuration.maintenance); }
-  catch { throw new SchemaVerificationError("SCHEMA_MAINTENANCE", "Maintenance catalog jobs do not match the canonical control policy."); }
+  let checked;
+  try {
+    requireThat(typeof manifest.id === "string" && manifest.id.length > 0,
+      "SCHEMA_MAINTENANCE", "An exact source candidate is required to project held worker states.");
+    checked = validateWorkerHold(hold, { environment, projectRef, sourceCommit, releaseId: manifest.id,
+      candidateSha256: manifest.candidateSha256, policy: configuration.environments[environment].maintenance ?? configuration.maintenance, now });
+  } catch { throw new SchemaVerificationError("SCHEMA_MAINTENANCE", "Maintenance catalog projection requires the exact current hold, control policy and unchanged authenticated original state."); }
+  const { jobs } = checked;
   for (const job of jobs) {
     const rows = catalog.cron.filter((row) => row.name === job.jobName);
     requireThat(rows.length === 1 && rows[0].active === false && rows[0].schedule === job.schedule &&
@@ -182,7 +178,9 @@ function normalizeHeldCron(catalog, hold, { environment, projectRef, sourceCommi
     rows[0].active = job.active;
   }
   return { status: "held-state-projected", heldJobCount: jobs.length, priorStateSha256: hold.priorStateSha256,
-    jobIdentitySha256: jobs.map((job) => job.identitySha256).sort(), requiresPostResumeVerification: true };
+    jobIdentitySha256: jobs.map((job) => job.identitySha256).sort(), requiresPostResumeVerification: true,
+    ...(checked.adopted ? { originalHoldSha256: checked.originalHoldSha256,
+      continuationSha256: checked.continuationSha256 } : {}) };
 }
 
 /**

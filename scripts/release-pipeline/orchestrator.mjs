@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
-import { demand, writeJson } from './common.mjs';
-import { executionRisk, validateManifest } from './manifest.mjs';
-import { planMigrations, renderMigrationTransaction, verifyAppliedPlan } from './migrations.mjs';
+import { demand, digest, writeJson } from './common.mjs';
+import { continuationRisk, validateContinuationEvidence, validateContinuationPublication,
+  validateContinuationRehearsal } from './continuation.mjs';
+import { assertRequiredWorkers, executionRisk, validateManifest } from './manifest.mjs';
+import { classifyLedgerAgainstPlan, planMigrations, renderMigrationTransaction, verifyAppliedPlan } from './migrations.mjs';
 import { verifySchemaReference } from './schema.mjs';
-import { maintenanceGuardSql } from './maintenance.mjs';
+import { maintenanceGuardSql, validateWorkerHold, workerHoldFromEvidence } from './maintenance.mjs';
 import { newReceipt, receiptSummary, sealReceipt, validateReceipt } from './receipts.mjs';
 
 const verified = (value, environment, projectRef, sourceCommit, phase) => {
@@ -16,14 +18,22 @@ const verified = (value, environment, projectRef, sourceCommit, phase) => {
 /** One mutation state machine for both environments. All provider effects are
  * injected, but the live CLI only supplies the canonical production adapters. */
 export async function executeRelease({ root, output, configuration, environment, manifest, previousManifest, previousReceipt,
-  stagingEvidence, qualification, reference, referenceRunId, adapters, acceptance,
+  stagingEvidence, qualification, reference, referenceRunId, adapters, acceptance, continuation,
   controls = {}, refreshControls, runId, runAttempt, now = () => new Date(), onProgress = () => {},
-  services = { planMigrations, renderMigrationTransaction, verifyAppliedPlan, verifySchemaReference, maintenanceGuardSql } }) {
+  services = {} }) {
   validateManifest(manifest);
   demand(['staging', 'production'].includes(environment), 'ENVIRONMENT', 'Unknown release environment.');
   const target = configuration.environments[environment];
+  const gates = { planMigrations, renderMigrationTransaction, verifyAppliedPlan, verifySchemaReference, maintenanceGuardSql,
+    classifyLedgerAgainstPlan, validateContinuationEvidence, validateContinuationPublication, validateContinuationRehearsal,
+    continuationRisk, validateWorkerHold, ...services };
   let receipt = newReceipt({ environment, operation: environment, manifest, configuration, runId, runAttempt, now: now() });
   let hold;
+  let continued;
+  let continuedHold;
+  let ledgerOutcome;
+  if (continuation) receipt.requestedContinuation = { runId: continuation.selected?.origin?.run?.id,
+    runAttempt: continuation.selected?.origin?.run?.run_attempt };
   const save = async () => {
     receipt = sealReceipt(receipt);
     await writeJson(path.join(output, 'receipt.json'), receipt);
@@ -49,6 +59,15 @@ export async function executeRelease({ root, output, configuration, environment,
         validateReceipt(stagingEvidence.receipt, { manifest, configuration, environment: 'staging',
           runId: stagingEvidence.origin.run.id, runAttempt: stagingEvidence.origin.run.run_attempt, now: now().getTime() });
       }
+      if (continuation) {
+        const proof = gates.validateContinuationEvidence({ manifest, failedEvidence: continuation.selected,
+          rootEvidence: continuation.root, holdEvidence: continuation.holdAnchor,
+          lineage: continuation.lineage, configuration, environment });
+        demand(!continuation.proof || digest(continuation.proof) === digest(proof),
+          'CONTINUATION_PROOF', 'Continuation evidence changed after authenticated history resolution.');
+        continued = { ...continuation, proof };
+        continuedHold = workerHoldFromEvidence(continued.selected);
+      }
       return { status: 'verified', runId: qualification.run.id, runAttempt: qualification.run.run_attempt,
         sourceCommit: manifest.source.commit, artifactId: qualification.artifact.id,
         ...(stagingEvidence ? { stagingRunId: stagingEvidence.origin.run.id, stagingReceiptSha256: stagingEvidence.receipt.receiptSha256 } : {}) };
@@ -60,36 +79,78 @@ export async function executeRelease({ root, output, configuration, environment,
       // missing browser fixture must never be discovered after SQL is committed.
       await acceptance.preflight();
       demand(typeof adapters.preflight === 'function', 'PREFLIGHT_REQUIRED', 'Provider readiness validation is required.');
-      verified(await adapters.preflight(environment, manifest), environment, target.supabase.projectRef, manifest.source.commit, 'preflight');
+      const provider = verified(await adapters.preflight(environment, manifest), environment,
+        target.supabase.projectRef, manifest.source.commit, 'preflight');
       demand(typeof adapters.preflightOriginAdmission === 'function', 'ORIGIN_PREFLIGHT_REQUIRED', 'Current exact-origin allowlist authentication is required before release mutation.');
-      const originAdmission = verified(await adapters.preflightOriginAdmission(environment, manifest, { previousReceipt }),
+      const originOptions = continued ? { previousReceipt: continued.selected.receipt, qualifiedReceipt: previousReceipt,
+        originCheckpoint: continued.selected.originAdmission, continuation: continued } : { previousReceipt };
+      const originAdmission = verified(await adapters.preflightOriginAdmission(environment, manifest, originOptions),
         environment, target.supabase.projectRef, manifest.source.commit, 'origin preflight');
-      if (previousManifest) await adapters.verifyWeb(environment, previousManifest, { published: true,
+      let publication;
+      if (continued) {
+        demand(typeof adapters.readPublication === 'function', 'CONTINUATION_PUBLICATION_REQUIRED',
+          'Continuation must observe the current published deployment before any mutation.');
+        const observed = await adapters.readPublication(environment, { allowAbsent: true });
+        publication = gates.validateContinuationPublication({ publication: observed, manifest,
+          failedEvidence: continued.selected, previousManifest, previousReceipt, continuation: continued.proof,
+          environment, projectRef: target.supabase.projectRef });
+        demand(provider.previousDeploymentId === observed.deploymentId, 'CONTINUATION_PUBLICATION_CHANGED',
+          'The published deployment changed during continuation preflight.');
+      } else if (previousManifest) await adapters.verifyWeb(environment, previousManifest, { published: true,
         deploymentId: previousReceipt?.steps.publication.deploymentId ?? previousReceipt?.steps.web.deploymentId });
       const ledger = await adapters.readLedger(environment);
-      plan = services.planMigrations({ root, environment, projectRef: target.supabase.projectRef, ledger });
-      effective = { ...manifest, risk: executionRisk(manifest, plan, previousManifest) };
+      if (continued) ledgerOutcome = gates.classifyLedgerAgainstPlan({ plan: continued.selected.plan, ledger });
+      plan = gates.planMigrations({ root, environment, projectRef: target.supabase.projectRef, ledger });
+      const risk = executionRisk(manifest, plan, previousManifest);
+      effective = { ...manifest, risk: continued ? gates.continuationRisk({ risk, continuation: continued.proof }) : risk };
+      assertRequiredWorkers(effective, manifest.artifacts.edge.functions.map(worker => worker.name));
       receipt.risk = effective.risk;
       await writeJson(path.join(output, 'migration-plan.json'), plan);
       return { status: 'verified', pendingVersions: plan.pending.map(row => row.version),
         planSha256: plan.planSha256, beforeLedgerSha256: plan.beforeLedgerSha256,
         afterLedgerSha256: plan.afterLedgerSha256, risk: effective.risk,
-        previousSourceCommit: previousManifest?.source.commit ?? null, originAdmission };
+        previousSourceCommit: previousManifest?.source.commit ?? null, provider, originAdmission,
+        ...(continued ? { continuationLedger: ledgerOutcome, publication } : {}) };
     });
-    await phase('recovery', () => adapters.captureRecovery(environment, effective, controls),
+    await phase('recovery', async () => {
+      const recovery = await adapters.captureRecovery(environment, effective, controls);
+      if (!continued) return recovery;
+      const rehearsal = gates.validateContinuationRehearsal({ manifest, continuation: continued.proof, plan,
+        ledgerOutcome, controls, now: now().getTime() });
+      return { ...recovery, continuationRehearsal: rehearsal };
+    },
       { required: effective.risk.requiresMaintenance || plan.pending.length > 0, identity: true });
+    if (continued) {
+      // Preflight failures leave the last mutating attempt unresolved. Only once
+      // this attempt owns a complete plan and recovery proof does it enter the
+      // operative chain. The older worker checkpoint keeps its original identity.
+      receipt.continuation = continued.lineage;
+      receipt.continuationProof = continued.proof;
+      if (continuedHold) receipt.inheritedMaintenanceHold = continuedHold;
+      await save();
+    }
     await phase('maintenance', async () => {
-      hold = await adapters.holdWorkers(environment, { manifest: effective, callerEvidence: controls.paused });
+      if (continuedHold) {
+        demand(typeof adapters.continueWorkerHold === 'function', 'CONTINUATION_MAINTENANCE_REQUIRED',
+          'Continuation must reconcile the authenticated original worker states.');
+        hold = await adapters.continueWorkerHold(environment, { manifest: effective, originalHold: continuedHold,
+          continuation: continued, callerEvidence: controls.paused });
+        gates.validateWorkerHold(hold, { environment, projectRef: target.supabase.projectRef, releaseId: manifest.id,
+          sourceCommit: manifest.source.commit, candidateSha256: manifest.candidateSha256,
+          policy: target.maintenance ?? configuration.maintenance, now: now().getTime() });
+      } else hold = await adapters.holdWorkers(environment, { manifest: effective, callerEvidence: controls.paused });
       demand(hold?.status === 'held' && hold.environment === environment && hold.projectRef === target.supabase.projectRef &&
         hold.sourceCommit === manifest.source.commit && hold.releaseId === manifest.id,
       'MAINTENANCE_UNVERIFIED', 'Maintenance did not become quiescent.');
+      receipt.maintenanceHold = hold;
+      await save();
       return { ...hold, status: 'verified', holdStatus: hold.status };
     }, { required: effective.risk.requiresMaintenance });
     await phase('database', async () => {
-      const guardSql = hold ? services.maintenanceGuardSql({ hold, policy: configuration.maintenance }) : '';
-      const sql = services.renderMigrationTransaction({ root, plan, guardSql });
+      const guardSql = hold ? gates.maintenanceGuardSql({ hold, policy: target.maintenance ?? configuration.maintenance }) : '';
+      const sql = gates.renderMigrationTransaction({ root, plan, guardSql });
       if (plan.pending.length === 0) {
-        const proof = services.verifyAppliedPlan(plan, await adapters.readLedger(environment));
+        const proof = gates.verifyAppliedPlan(plan, await adapters.readLedger(environment));
         return { status: 'verified', environment, projectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit,
           appliedCount: 0, ledgerSha256: proof.ledgerSha256 };
       }
@@ -104,7 +165,7 @@ export async function executeRelease({ root, output, configuration, environment,
     }, { identity: true });
     const schema = await phase('schema', async () => {
       const actual = await adapters.readSchema(environment);
-      return services.verifySchemaReference({ root, environment, projectRef: target.supabase.projectRef, manifest,
+      return gates.verifySchemaReference({ root, environment, projectRef: target.supabase.projectRef, manifest,
         reference, referenceRunId, actualSchema: actual.schema, actualCatalog: actual.catalog, maintenanceHold: hold });
     });
     const checkHold = async () => {
@@ -113,13 +174,17 @@ export async function executeRelease({ root, output, configuration, environment,
       verified(await adapters.verifyWorkerHold(environment, { manifest: effective, hold }), environment, target.supabase.projectRef, manifest.source.commit, 'maintenance');
     };
     await checkHold();
-    await phase('edge', () => previousManifest?.artifacts.edge.sha256 === manifest.artifacts.edge.sha256
+    const verifyUnchangedEdge = previousManifest?.artifacts.edge.sha256 === manifest.artifacts.edge.sha256 &&
+      (!continued || !effective.risk.requiresMaintenance);
+    await phase('edge', () => verifyUnchangedEdge
       ? adapters.verifyEdge(environment, effective) : adapters.deployEdge(environment, effective), { identity: true });
     const web = await phase('web', () => adapters.deployWeb(environment, effective), { identity: true });
     const deploymentId = web.deploymentId;
     await phase('origins', async () => {
       demand(typeof adapters.admitWebOrigin === 'function', 'ORIGIN_ADMISSION_REQUIRED', 'The immutable deployment needs exact-origin admission before acceptance.');
-      return adapters.admitWebOrigin(environment, effective, { deploymentId, previousReceipt });
+      return adapters.admitWebOrigin(environment, effective, { deploymentId,
+        ...(continued ? { previousReceipt: continued.selected.receipt, qualifiedReceipt: previousReceipt,
+          originCheckpoint: continued.selected.originAdmission, continuation: continued } : { previousReceipt }) });
     }, { identity: true });
     await phase('runtime', () => adapters.verifyRuntime(environment, effective, { deploymentId, published: false }), { identity: true });
     const accepted = await phase('acceptance', () => acceptance.verify({ environment, projectRef: target.supabase.projectRef,
@@ -143,14 +208,14 @@ export async function executeRelease({ root, output, configuration, environment,
       demand(resumed?.status === 'resumed', 'RESUME_UNVERIFIED', 'Prior worker states did not verify.');
       receipt.workersResumed = true;
       const resumedSchema = await adapters.readSchema(environment);
-      services.verifySchemaReference({ root, environment, projectRef: target.supabase.projectRef, manifest,
+      gates.verifySchemaReference({ root, environment, projectRef: target.supabase.projectRef, manifest,
         reference, referenceRunId, actualSchema: resumedSchema.schema, actualCatalog: resumedSchema.catalog });
       return { ...resumed, status: 'verified', resumeStatus: resumed.status };
     }, { required: !!hold });
     receipt.status = 'completed'; receipt.completedAt = now().toISOString(); await save();
     return receipt;
   } catch (error) {
-    if (!hold && error.receipt?.kind === 'release-worker-maintenance') hold = error.receipt;
+    if (['release-worker-maintenance', 'release-worker-maintenance-adopted'].includes(error.receipt?.kind)) hold = error.receipt;
     receipt.status = 'failed'; receipt.failedAt = now().toISOString();
     receipt.failure = { code: /^[A-Z_0-9]+$/u.test(error.code ?? '') ? error.code : 'RELEASE_PHASE_FAILED' };
     receipt.steps[receipt.phase] = { status: 'failed', code: receipt.failure.code };

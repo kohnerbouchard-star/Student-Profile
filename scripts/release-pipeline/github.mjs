@@ -126,6 +126,12 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     demand(['ahead', 'identical'].includes(comparison.status) && comparison.merge_base_commit?.sha === commit,
       'SOURCE_NOT_MERGED', 'Candidate is not an ancestor of the current main branch.');
   }
+  async function assertAncestor(ancestor, descendant) {
+    demand(COMMIT.test(ancestor ?? '') && COMMIT.test(descendant ?? ''), 'SOURCE_SHA', 'Continuation ancestry requires exact immutable commits.');
+    const comparison = await api(`/compare/${ancestor}...${descendant}`);
+    demand(['ahead', 'identical'].includes(comparison.status) && comparison.merge_base_commit?.sha === ancestor,
+      'CONTINUATION_SOURCE_ANCESTRY', 'A continuation must retain the failed source as an ancestor.');
+  }
   async function verifyRun({ runId, runAttempt, kind, allowFailure = false, expectedCommit }) {
     demand(/^\d+$/u.test(String(runId)) && Number.isSafeInteger(Number(runId)) && Number(runId) > 0,
       'RUN_ID', 'A numeric workflow run ID is required.');
@@ -250,5 +256,5 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
-  return { api, assertMerged, verifyRun, download, qualification, latest, controls, releaseAttempts };
+  return { api, assertMerged, assertAncestor, verifyRun, download, qualification, latest, controls, releaseAttempts };
 }

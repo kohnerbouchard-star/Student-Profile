@@ -1,17 +1,31 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
 import { digest } from './common.mjs';
 import { resolveReleaseHistory } from './cli.mjs';
-import { createGitHub } from './github.mjs';
+import { createGitHub, selectTrustedArtifact } from './github.mjs';
+import { continuationAttemptIdentity, validateContinuationEvidence } from './continuation.mjs';
+import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { newReceipt, PHASES, sealReceipt } from './receipts.mjs';
 
 const repository = { id: configuration.repository.id, full_name: configuration.repository.fullName };
 const baseTime = Date.now() - 3_600_000;
 const iso = seconds => new Date(baseTime + seconds * 1000).toISOString();
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const realMigrations = discoverMigrations(root);
+const projectRef = configuration.environments.staging.supabase.projectRef;
+const provenance = JSON.parse(readFileSync(new URL('../../config/release/ledger-baseline.json', import.meta.url), 'utf8'));
+const stored = (row, sha = row.sha256, count = 1) => ({ version: row.version, name: row.name, statementCount: count, statementSha256: sha });
+const rows = new Map(realMigrations.map(row => [row.version, stored(row)]));
+for (const row of provenance.postCutoff.aliases) rows.set(row.canonicalVersion,
+  stored({ ...row, version: row.canonicalVersion }, row.stagingStatementSha256, row.stagingStatementCount));
+for (const row of provenance.postCutoff.forwardMigrations) rows.set(row.version, stored(row, row.stagingStatementSha256));
+const savedPlan = planMigrations({ root, environment: 'staging', projectRef, ledger: { projectRef, migrations: [...rows.values()] } });
 const names = {
   staging: { workflow: 'deploy-staging.yml', job: 'Apply, deploy, and verify staging',
     source: 'Build immutable merged source candidate',
@@ -20,10 +34,10 @@ const names = {
     source: 'Verify staging run provenance before accepting artifacts',
     step: 'Apply the accepted manifest and publish only after production verification' },
 };
-function manifest(source = 'a'.repeat(40)) {
+function manifest(source = 'a'.repeat(40), migrations = [{ version: '20261214000000', sha256: 'c'.repeat(64) }]) {
   const content = { schemaVersion: 1, kind: 'econovaria-release-candidate', repository: configuration.repository,
     source: { commit: source, tree: 'b'.repeat(40) }, configuration: { sha256: digest(configuration) },
-    migrations: [{ version: '20261214000000', sha256: 'c'.repeat(64) }],
+    migrations,
     artifacts: { web: { sha256: 'd'.repeat(64), files: [] }, edge: { sha256: 'e'.repeat(64), functions: [] } } };
   const candidateSha256 = digest(content);
   return { ...content, candidateSha256, id: `release-${source.slice(0, 12)}-${candidateSha256.slice(0, 16)}`, createdAt: iso(0) };
@@ -61,7 +75,64 @@ function attempt({ id = 100, runAttempt = 1, environment = 'staging', recovery =
   }
   return { run, jobs: [job], artifacts: evidence ? [artifact] : [], bundle: { 'manifest.json': candidate, 'receipt.json': sealReceipt(value) } };
 }
-async function fixture(t, entries, { environment = 'staging', currentRunId = 999, currentRunAttempt = 1 } = {}) {
+function continuable(entry, { hold = true, checkpointOnly = false, risk } = {}) {
+  const candidate = manifest(entry.run.head_sha, realMigrations);
+  entry.bundle['manifest.json'] = candidate;
+  const receipt = { ...entry.bundle['receipt.json'], releaseId: candidate.id, candidateSha256: candidate.candidateSha256,
+    risk: risk ?? { class: hold ? 'C' : 'A', requiresMaintenance: hold, requiredWorkers: [], affectedCallers: [] } };
+  receipt.steps.preflight = { status: 'verified', planSha256: savedPlan.planSha256,
+    beforeLedgerSha256: savedPlan.beforeLedgerSha256, afterLedgerSha256: savedPlan.afterLedgerSha256 };
+  entry.bundle['migration-plan.json'] = structuredClone(savedPlan);
+  if (hold) {
+    const jobs = [true, false].map((active, index) => ({ jobId: index + 1, jobName: `fixture-${index}`,
+      active, schedule: '* * * * *', commandSha256: digest({ command: index }), identitySha256: digest({ job: index }) }));
+    const snapshot = { schemaVersion: 1, kind: 'release-worker-maintenance', status: 'held', environment: 'staging', projectRef,
+      sourceCommit: candidate.source.commit, releaseId: candidate.id, jobs, priorStateSha256: digest(jobs),
+      capturedAt: receipt.startedAt, heldAt: receipt.startedAt, containsSecretValues: false };
+    entry.bundle[`maintenance-staging-${candidate.id}.json`] = snapshot;
+    if (!checkpointOnly) receipt.maintenanceHold = snapshot;
+  }
+  entry.bundle['receipt.json'] = sealReceipt(receipt);
+  return entry;
+}
+function evidenceOf(entry) {
+  const candidate = entry.bundle['manifest.json'];
+  return { manifest: candidate, receipt: entry.bundle['receipt.json'], plan: entry.bundle['migration-plan.json'],
+    hold: entry.bundle[`maintenance-staging-${candidate.id}.json`] ?? entry.bundle['receipt.json'].maintenanceHold ?? null,
+    inheritedHold: entry.bundle['receipt.json'].inheritedMaintenanceHold ?? null,
+    origin: { run: entry.run, artifact: selectTrustedArtifact(entry.artifacts, { runInfo: entry.run, kind: 'staging' }) } };
+}
+const referenceOf = entry => continuationAttemptIdentity(evidenceOf(entry));
+function lineageFor(chain, baseline = null) {
+  const first = evidenceOf(chain[0]);
+  const anchor = chain.find(entry => evidenceOf(entry).hold?.kind === 'release-worker-maintenance');
+  const holdAnchor = anchor ? { ...referenceOf(anchor), originalHoldSha256: digest(evidenceOf(anchor).hold) } : null;
+  return { schemaVersion: 1, kind: 'econovaria-release-continuation',
+    root: { ...referenceOf(chain[0]), originalHoldSha256: first.hold ? digest(first.hold) : null }, holdAnchor,
+    selected: referenceOf(chain.at(-1)), resolvedAttempts: chain.map(referenceOf), baseline: baseline ? referenceOf(baseline) : null };
+}
+function adopt(entry, chain, baseline = null, { beforeAdoption = false } = {}) {
+  const original = evidenceOf(chain.find(item => evidenceOf(item).hold?.kind === 'release-worker-maintenance'));
+  const lineage = lineageFor(chain, baseline);
+  const current = evidenceOf(entry);
+  const proof = validateContinuationEvidence({ manifest: current.manifest, failedEvidence: evidenceOf(chain.at(-1)),
+    rootEvidence: evidenceOf(chain[0]), holdEvidence: original, lineage, configuration, environment: 'staging' });
+  const receipt = { ...entry.bundle['receipt.json'], continuation: lineage, continuationProof: proof };
+  const snapshot = { ...original.hold, kind: 'release-worker-maintenance-adopted', releaseId: current.manifest.id,
+    sourceCommit: current.manifest.source.commit, originalHold: original.hold,
+    originalHoldSha256: digest(original.hold), continuation: proof };
+  if (beforeAdoption) {
+    delete receipt.maintenanceHold;
+    delete entry.bundle[`maintenance-staging-${current.manifest.id}.json`];
+    receipt.inheritedMaintenanceHold = evidenceOf(chain.at(-1)).hold;
+  } else {
+    receipt.maintenanceHold = snapshot;
+    entry.bundle[`maintenance-staging-${current.manifest.id}.json`] = snapshot;
+  }
+  entry.bundle['receipt.json'] = sealReceipt(receipt);
+  return entry;
+}
+async function fixture(t, entries, { environment = 'staging', currentRunId = 999, currentRunAttempt = 1, rejectAncestry } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'econovaria-history-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const current = attempt({ id: currentRunId, runAttempt: currentRunAttempt, environment, start: 1200, conclusion: null });
@@ -77,7 +148,8 @@ async function fixture(t, entries, { environment = 'staging', currentRunId = 999
       const suffix = url.pathname.replace(`/repos/${configuration.repository.fullName}`, '');
       let result;
       let match;
-      if (suffix.startsWith('/compare/')) result = { status: 'ahead', merge_base_commit: { sha: suffix.slice('/compare/'.length).split('...')[0] } };
+      if (suffix.startsWith('/compare/')) result = { status: rejectAncestry && suffix.endsWith(`...${rejectAncestry}`) ? 'diverged' : 'ahead',
+        merge_base_commit: { sha: suffix.slice('/compare/'.length).split('...')[0] } };
       else if ((match = suffix.match(/^\/actions\/workflows\/([^/]+)\/runs$/u)))
         result = { workflow_runs: [...latest.values()].filter(entry => entry.run.path === `.github/workflows/${match[1]}`).map(entry => entry.run) };
       else if ((match = suffix.match(/^\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/u)))
@@ -100,7 +172,7 @@ async function fixture(t, entries, { environment = 'staging', currentRunId = 999
       assert(entry); await mkdir(target, { recursive: true });
       for (const [file, value] of Object.entries(entry.bundle)) await writeFile(path.join(target, file), `${JSON.stringify(value)}\n`);
     } });
-  return { requests, downloads, resolve: () => resolveReleaseHistory({ github, configuration, environment, directory, currentRunId, currentRunAttempt }) };
+  return { requests, downloads, resolve: options => resolveReleaseHistory({ github, configuration, environment, directory, currentRunId, currentRunAttempt, ...options }) };
 }
 const blocked = error => error.code === 'RELEASE_HISTORY_UNRESOLVED';
 
@@ -242,4 +314,167 @@ test('production applies the same fail-closed history gate', async t => {
   const harness = await fixture(t, [attempt({ id: 100, environment: 'production', conclusion: 'success' }),
     attempt({ id: 200, start: 300, environment: 'production', phase: 'origins', changes: { status: 'running' } })], { environment: 'production' });
   await assert.rejects(harness.resolve(), blocked);
+});
+
+test('an explicit exact-attempt continuation authenticates its plan and phase checkpoint without discarding original flags', async t => {
+  const failed = continuable(attempt({ id: 200, runAttempt: 2, start: 300, phase: 'maintenance', conclusion: 'cancelled', changes: { status: 'running' } }), { checkpointOnly: true });
+  const earlier = attempt({ id: 200, runAttempt: 1, start: 200, jobState: 'skipped', evidence: false });
+  const harness = await fixture(t, [earlier, failed]);
+  const result = await harness.resolve({ manifest: failed.bundle['manifest.json'], continueFromRun: '200', continueFromAttempt: '2' });
+  assert.equal(result.history.status, 'verified');
+  assert.equal(result.continuation.proof.mode, 'same-candidate');
+  assert.equal(result.continuation.selected.origin.run.run_attempt, 2);
+  assert.deepEqual(result.continuation.root.hold.jobs.map(job => job.active), [true, false]);
+  assert.equal(result.continuation.selected.receipt.maintenanceHold, undefined);
+  assert.equal(result.continuation.lineage.holdAnchor.originalHoldSha256, digest(result.continuation.root.hold));
+  assert.deepEqual(result.continuation.lineage.resolvedAttempts, [referenceOf(failed)]);
+});
+
+test('forward continuation requires merged ancestry and preserves the complete immutable migration prefix', async t => {
+  const failed = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+  const appended = { version: '20261215093000', name: 'forward_fix', path: 'backend/supabase/migrations/20261215093000_forward_fix.sql', sha256: '7'.repeat(64) };
+  const candidate = manifest('b'.repeat(40), [...realMigrations, appended]);
+  const harness = await fixture(t, [failed]);
+  const result = await harness.resolve({ manifest: candidate, continueFromRun: '200', continueFromAttempt: '1' });
+  assert.equal(result.continuation.proof.mode, 'forward');
+  assert.deepEqual(result.continuation.proof.migrationPrefix.appendedVersions, [appended.version]);
+  assert(harness.requests.some(value => value.endsWith(`/compare/${failed.run.head_sha}...${candidate.source.commit}`)));
+  const divergent = await fixture(t, [failed], { rejectAncestry: candidate.source.commit });
+  await assert.rejects(divergent.resolve({ manifest: candidate, continueFromRun: '200', continueFromAttempt: '1' }),
+    error => error.code === 'CONTINUATION_SOURCE_ANCESTRY');
+});
+
+test('explicit continuation cannot dismiss an unrelated failed, active, or missing-evidence attempt', async t => {
+  for (const issue of ['failed', 'active', 'missing']) await t.test(issue, async child => {
+    const failed = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+    const unrelated = attempt({ id: 250, start: 500, phase: 'database',
+      conclusion: issue === 'active' ? null : 'failure', evidence: issue !== 'missing' });
+    const harness = await fixture(child, [failed, unrelated]);
+    await assert.rejects(harness.resolve({ manifest: failed.bundle['manifest.json'], continueFromRun: '200', continueFromAttempt: '1' }),
+      error => blocked(error) && error.history.unresolved.some(item => item.runId === 250));
+  });
+});
+
+test('planless and altered plan selections cannot turn continuation into a bypass', async t => {
+  for (const issue of ['missing', 'changed', 'wrong-receipt']) await t.test(issue, async child => {
+    const failed = continuable(attempt({ id: 200, start: 300, phase: 'database' }));
+    if (issue === 'missing') delete failed.bundle['migration-plan.json'];
+    if (issue === 'changed') failed.bundle['migration-plan.json'].beforeLedgerSha256 = '0'.repeat(64);
+    if (issue === 'wrong-receipt') {
+      failed.bundle['receipt.json'].steps.preflight.planSha256 = '0'.repeat(64);
+      failed.bundle['receipt.json'] = sealReceipt(failed.bundle['receipt.json']);
+    }
+    const harness = await fixture(child, [failed]);
+    await assert.rejects(harness.resolve({ manifest: failed.bundle['manifest.json'], continueFromRun: '200', continueFromAttempt: '1' }));
+  });
+});
+
+test('continued retries authenticate every exact preceding attempt and preserve the original hold', async t => {
+  const first = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+  const second = adopt(continuable(attempt({ id: 300, start: 500, phase: 'origins', source: 'b'.repeat(40) })), [first]);
+  const harness = await fixture(t, [first, second]);
+  const result = await harness.resolve({ manifest: manifest('c'.repeat(40), realMigrations), continueFromRun: '300', continueFromAttempt: '1' });
+  assert.deepEqual(result.continuation.lineage.resolvedAttempts, [referenceOf(first), referenceOf(second)]);
+  assert.equal(result.continuation.lineage.root.originalHoldSha256, digest(evidenceOf(first).hold));
+  assert.equal(result.continuation.selected.hold.kind, 'release-worker-maintenance-adopted');
+  assert.equal(result.continuation.holdAnchor.origin.run.id, 200);
+  assert.deepEqual(result.continuation.selected.hold.originalHold.jobs.map(job => job.active), [true, false]);
+});
+
+test('interruption before hold adoption preserves an inherited checkpoint and exact continuation proof', async t => {
+  const first = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+  const second = adopt(continuable(attempt({ id: 300, start: 500, phase: 'maintenance', source: 'b'.repeat(40), changes: { status: 'running' } })), [first], null, { beforeAdoption: true });
+  const harness = await fixture(t, [first, second]);
+  const result = await harness.resolve({ manifest: second.bundle['manifest.json'], continueFromRun: '300', continueFromAttempt: '1' });
+  assert.equal(result.continuation.selected.hold, null);
+  assert.equal(result.continuation.proof.failed.maintenanceHoldKind, 'inherited');
+  assert.equal(result.continuation.proof.failed.maintenanceHoldSha256, digest(evidenceOf(first).hold));
+});
+
+test('an explicitly qualified continuation resolves only its declared failure chain back to its baseline', async t => {
+  for (const unrelated of [false, true]) await t.test(unrelated ? 'unrelated failure remains blocked' : 'declared chain is resolved', async child => {
+    const baseline = attempt({ id: 100, start: 100, conclusion: 'success', source: '9'.repeat(40) });
+    const failed = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+    const successful = attempt({ id: 300, start: 600, conclusion: 'success', source: 'b'.repeat(40) });
+    const candidate = manifest(successful.run.head_sha, realMigrations);
+    const lineage = lineageFor([failed], baseline);
+    const proof = validateContinuationEvidence({ manifest: candidate, failedEvidence: evidenceOf(failed),
+      rootEvidence: evidenceOf(failed), holdEvidence: evidenceOf(failed), lineage, configuration, environment: 'staging' });
+    successful.bundle['manifest.json'] = candidate;
+    successful.bundle['receipt.json'] = sealReceipt({ ...successful.bundle['receipt.json'], releaseId: candidate.id,
+      candidateSha256: candidate.candidateSha256, continuation: lineage, continuationProof: proof });
+    const entries = [baseline, failed, successful];
+    if (unrelated) entries.push(attempt({ id: 150, start: 250, phase: 'publication' }));
+    const harness = await fixture(child, entries);
+    if (unrelated) await assert.rejects(harness.resolve(), error => blocked(error) && error.history.unresolved.some(item => item.runId === 150));
+    else {
+      const result = await harness.resolve();
+      assert.equal(result.previous.origin.run.id, 300);
+      assert.equal(result.continuation, null);
+    }
+  });
+});
+
+test('a later first hold has its own authenticated anchor while the original failure root remains unchanged', async t => {
+  const first = continuable(attempt({ id: 200, start: 300, phase: 'web' }), { hold: false });
+  const second = continuable(attempt({ id: 300, start: 500, phase: 'edge', source: 'b'.repeat(40) }));
+  const firstLineage = lineageFor([first]);
+  const firstProof = validateContinuationEvidence({ manifest: second.bundle['manifest.json'], failedEvidence: evidenceOf(first),
+    rootEvidence: evidenceOf(first), lineage: firstLineage, configuration, environment: 'staging' });
+  second.bundle['receipt.json'] = sealReceipt({ ...second.bundle['receipt.json'], continuation: firstLineage, continuationProof: firstProof });
+  const third = adopt(continuable(attempt({ id: 400, start: 700, phase: 'origins', source: 'c'.repeat(40) })), [first, second]);
+  const harness = await fixture(t, [first, second, third]);
+  const result = await harness.resolve({ manifest: manifest('d'.repeat(40), realMigrations), continueFromRun: '400', continueFromAttempt: '1' });
+  assert.equal(result.continuation.root.origin.run.id, 200);
+  assert.equal(result.continuation.lineage.root.originalHoldSha256, null);
+  assert.equal(result.continuation.holdAnchor.origin.run.id, 300);
+  assert.equal(result.continuation.lineage.holdAnchor.originalHoldSha256, digest(evidenceOf(second).hold));
+  assert.equal(result.continuation.proof.originalHold.sha256, digest(evidenceOf(second).hold));
+  assert.deepEqual(result.continuation.lineage.resolvedAttempts.map(item => item.runId), [200, 300, 400]);
+});
+
+test('altered artifact references, truncated prefixes, and changed original hold anchors cannot be continued', async t => {
+  for (const issue of ['artifact', 'duplicate', 'hold-anchor', 'original-flags', 'proof']) await t.test(issue, async child => {
+    const first = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+    const second = adopt(continuable(attempt({ id: 300, start: 500, phase: 'web', source: 'b'.repeat(40) })), [first]);
+    const receipt = second.bundle['receipt.json'];
+    if (issue === 'artifact') {
+      receipt.continuation.root.artifactDigest = `sha256:${'0'.repeat(64)}`;
+      receipt.continuation.selected.artifactDigest = receipt.continuation.root.artifactDigest;
+      receipt.continuation.resolvedAttempts[0].artifactDigest = receipt.continuation.root.artifactDigest;
+    }
+    if (issue === 'duplicate') receipt.continuation.resolvedAttempts.push(receipt.continuation.resolvedAttempts[0]);
+    if (issue === 'hold-anchor') receipt.continuation.holdAnchor.originalHoldSha256 = '0'.repeat(64);
+    if (issue === 'proof') receipt.continuationProof = { ...receipt.continuationProof, riskFloor: { ...receipt.continuationProof.riskFloor, class: 'A' } };
+    if (issue === 'original-flags') {
+      const hold = evidenceOf(second).hold;
+      hold.originalHold.jobs[0].active = false;
+      hold.originalHold.priorStateSha256 = digest(hold.originalHold.jobs);
+    }
+    second.bundle['receipt.json'] = sealReceipt(receipt);
+    const harness = await fixture(child, [first, second]);
+    await assert.rejects(harness.resolve({ manifest: second.bundle['manifest.json'], continueFromRun: '300', continueFromAttempt: '1' }));
+  });
+});
+
+test('a requested but unactivated continuation failure stays harmless and cannot replace the last mutation attempt', async t => {
+  const first = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
+  const harmless = attempt({ id: 300, start: 500, phase: 'preflight',
+    changes: { requestedContinuation: { runId: 200, runAttempt: 1 } } });
+  const harness = await fixture(t, [first, harmless]);
+  const result = await harness.resolve({ manifest: first.bundle['manifest.json'], continueFromRun: '200', continueFromAttempt: '1' });
+  assert.deepEqual(result.continuation.lineage.resolvedAttempts.map(item => item.runId), [200]);
+  const badSelection = await fixture(t, [first, harmless]);
+  await assert.rejects(badSelection.resolve({ manifest: first.bundle['manifest.json'], continueFromRun: '300', continueFromAttempt: '1' }),
+    error => error.code === 'CONTINUATION_PLAN_REQUIRED');
+});
+
+test('continuation rejects a replaced qualified baseline instead of silently choosing another predecessor', async t => {
+  const oldBaseline = attempt({ id: 100, start: 100, conclusion: 'success', source: '8'.repeat(40) });
+  const actualBaseline = attempt({ id: 150, start: 200, conclusion: 'success', source: '9'.repeat(40) });
+  const first = continuable(attempt({ id: 200, start: 400, phase: 'edge' }));
+  const second = adopt(continuable(attempt({ id: 300, start: 600, phase: 'web', source: 'b'.repeat(40) })), [first], oldBaseline);
+  const harness = await fixture(t, [oldBaseline, actualBaseline, first, second]);
+  await assert.rejects(harness.resolve({ manifest: second.bundle['manifest.json'], continueFromRun: '300', continueFromAttempt: '1' }),
+    error => error.code === 'CONTINUATION_BASELINE_CHANGED');
 });

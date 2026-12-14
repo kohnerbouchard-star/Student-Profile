@@ -107,3 +107,16 @@ export function executionRisk(manifest, plan, previousManifest) {
     affectedCallers: plan.affectedCallers ?? [],
     reason: previousManifest ? 'Pending migrations and changes since the last qualified target release.' : 'First canonical deployment has no qualified predecessor.' };
 }
+
+/** Risk metadata names deployed Edge functions, including obligations retained
+ * from failed attempts. A source correction cannot retire one implicitly. */
+export function assertRequiredWorkers(manifest, functionNames) {
+  const required = manifest?.risk?.requiredWorkers === undefined ? [] : manifest.risk.requiredWorkers;
+  const validName = name => typeof name === 'string' && name.length <= 100 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name);
+  demand(Array.isArray(required) && required.length <= 100 && required.every(validName) &&
+    new Set(required).size === required.length && Array.isArray(functionNames) && functionNames.every(validName),
+  'EDGE_REQUIRED_WORKERS_INVALID', 'Required workers must name explicit canonical Edge functions.');
+  demand(required.every(name => functionNames.includes(name)),
+    'EDGE_REQUIRED_WORKER_MISSING', 'A worker required by the current or unresolved release is absent from the canonical deployment inventory.');
+  return [...required];
+}

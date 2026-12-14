@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createAdapters, databaseEnvironment, parseEdgeSource, parseLedger, runCommand, verifyEdgeSource } from './adapters.mjs';
+import { assertRequiredWorkers } from './manifest.mjs';
 import { stable } from './common.mjs';
+import { continuationCandidate, continuationEvidence, continuationEnvelope, continuationReference } from './maintenance.test-support.mjs';
 
 const staging = 'hyagywlfurjjscsfxhkr';
 const production = 'cgiukdjwicykrmtkhudh';
@@ -112,7 +114,7 @@ async function fixture(t, { environment = 'staging', run: runOverride, fetch: fe
 }
 
 async function originFixture(t, { environment = 'production', initial = 'https://approved.school.example, https://legacy.example',
-  onWrite, override, provideBaseline = true } = {}) {
+  onWrite, override, provideBaseline = true, candidate = manifest } = {}) {
   let value = initial;
   let instance;
   instance = await fixture(t, { environment, config: { ...configuration, originPollAttempts: 2, originPollIntervalMs: 1 },
@@ -127,7 +129,7 @@ async function originFixture(t, { environment = 'production', initial = 'https:/
         assert.equal(body.length, 1);
         assert.equal(body[0].name, 'ECONOVARIA_WEB_ALLOWED_ORIGINS');
         const file = path.join(instance.root, '.release-evidence/econovaria-release-evidence',
-          `origin-admission-${environment}-${sha256(manifest.id)}.json`);
+          `origin-admission-${environment}-${sha256(candidate.id)}.json`);
         const beforeRequest = JSON.parse(await readFile(file, 'utf8'));
         assert.equal(beforeRequest.mutationAttempted, true);
         assert.equal(beforeRequest.status, 'running');
@@ -248,6 +250,29 @@ test('Edge deploy uses pinned CLI/canonical inventory then verifies deployed byt
   assert.equal(deploy.options.env.PGPASSWORD, undefined);
   assert.ok(requests.filter((item) => item.url.includes('api.supabase.com')).every((item) => item.url.includes(staging)));
   assert.ok(!JSON.stringify(result).includes('private-'));
+});
+
+test('inherited required workers must remain in the canonical inventory before any Edge deployment', async (t) => {
+  const candidate = { ...manifest, risk: { class: 'C', requiresMaintenance: true, requiredWorkers: ['worker', 'removed-worker'] } };
+  assert.throws(() => assertRequiredWorkers(candidate, ['worker']), { code: 'EDGE_REQUIRED_WORKER_MISSING' });
+  const missing = await fixture(t);
+  await assert.rejects(missing.adapters.deployEdge('staging', candidate), { code: 'EDGE_REQUIRED_WORKER_MISSING' });
+  await assert.rejects(missing.adapters.verifyEdge('staging', candidate), { code: 'EDGE_REQUIRED_WORKER_MISSING' });
+  assert(!missing.calls.some(call => call.command === 'supabase' && call.args[0] === 'functions'));
+  assert.equal(missing.requests.length, 0);
+  const supported = { ...candidate, risk: { ...candidate.risk, requiredWorkers: ['worker'] } };
+  const verified = await missing.adapters.verifyEdge('staging', supported);
+  assert.deepEqual(verified.functions.map(row => row.name), ['worker']);
+  assert.equal(verified.functions[0].version, 2);
+  assert.match(verified.functions[0].sourceSha256, /^[a-f0-9]{64}$/u);
+});
+
+test('required worker identities cannot be replaced by cron names, objects, or malformed metadata', () => {
+  for (const requiredWorkers of [['worker with spaces'], [{ name: 'worker' }], 'worker', ['worker', 'worker'], null]) {
+    assert.throws(() => assertRequiredWorkers({ risk: { requiredWorkers } }, ['worker']), { code: 'EDGE_REQUIRED_WORKERS_INVALID' });
+  }
+  assert.throws(() => assertRequiredWorkers({ risk: { requiredWorkers: ['econovaria-autonomous-timed-services-v1'] } }, ['worker']),
+    { code: 'EDGE_REQUIRED_WORKER_MISSING' });
 });
 
 test('Edge deployment does not report success when provider accepts changed or incomplete source', async (t) => {
@@ -427,6 +452,28 @@ test('publication inspection reads current provider identity without requiring a
   assert.equal(calls.length, 0);
 });
 
+test('only explicit staging bootstrap inspection can verify an absent published target', async (t) => {
+  const empty = await fixture(t, { fetch: url => url.pathname === '/v9/projects/prj_Staging'
+    ? json({ id: 'prj_Staging', accountId: 'team_Example', name: 'empty-staging',
+      link: { repoId: 1264495890 }, targets: {} }) : undefined });
+  await assert.rejects(empty.adapters.readPublication('staging'), { code: 'VERCEL_PUBLICATION_UNAVAILABLE' });
+  const proof = await empty.adapters.readPublication('staging', { allowAbsent: true });
+  assert.equal(proof.status, 'verified');
+  assert.equal(proof.environment, 'staging');
+  assert.equal(proof.projectRef, staging);
+  assert.equal(proof.scope, 'current-publication');
+  assert.equal(proof.deploymentId, null);
+  assert.equal(proof.sourceCommit, null);
+  assert.equal(proof.publicationState, 'absent');
+  assert(empty.requests.every(request => request.options.method === 'GET'));
+  const wrongProject = await fixture(t, { fetch: url => url.pathname === '/v9/projects/prj_Staging'
+    ? json({ id: 'prj_Other', accountId: 'team_Example', name: 'wrong', link: { repoId: 1264495890 }, targets: {} }) : undefined });
+  await assert.rejects(wrongProject.adapters.readPublication('staging', { allowAbsent: true }), { code: 'VERCEL_BINDING' });
+  const productionEmpty = await fixture(t, { environment: 'production', fetch: url => url.pathname.startsWith('/v4/aliases/')
+    ? json({ alias: 'www.example.com', projectId: 'prj_Production', deploymentId: null }) : undefined });
+  await assert.rejects(productionEmpty.adapters.readPublication('production', { allowAbsent: true }), { code: 'VERCEL_ALIAS_BINDING' });
+});
+
 test('old promoted artifact can be verified for recovery at its immutable URL without changing publication', async (t) => {
   const { adapters, requests } = await fixture(t, { environment: 'production' });
   const proof = await adapters.verifyArtifactWeb('production', { ...manifest, source: { commit: previousCommit } },
@@ -511,8 +558,10 @@ for (const environment of ['staging', 'production']) for (const alreadyCurrent o
 
 test('worker hold revalidation executes the intact guard in a read-only transaction and refuses failed or cross-target proof', async (t) => {
   const config = { ...configuration, maintenance: { cronJobs: [], leaseChecks: [], externalCallers: [] } };
-  const hold = { status: 'held', environment: 'staging', projectRef: staging, releaseId: manifest.id,
-    sourceCommit: commit, jobs: [], priorStateSha256: sha256([]) };
+  const hold = { schemaVersion: 1, kind: 'release-worker-maintenance', status: 'held',
+    environment: 'staging', projectRef: staging, releaseId: manifest.id,
+    sourceCommit: commit, jobs: [], priorStateSha256: sha256([]), containsSecretValues: false,
+    capturedAt: new Date(Date.now() - 1000).toISOString(), heldAt: new Date().toISOString() };
   const { adapters, calls } = await fixture(t, { config });
   const result = await adapters.verifyWorkerHold('staging', { manifest, hold });
   assert.equal(result.status, 'verified');
@@ -665,6 +714,74 @@ test('authenticated preflight origin state recovers a failure before admission w
   assert.equal(proof.status, 'verified');
   assert.equal(proof.provenance, 'authenticated-release-receipt');
   assert.ok(fixture.requests.every((request) => request.options.method === 'GET'));
+});
+
+async function forwardOriginFixture(t, { checkpoint = true } = {}) {
+  const candidate = { ...manifest, ...continuationCandidate('a') };
+  const failedManifest = continuationCandidate('b');
+  const qualifiedManifest = continuationCandidate('c');
+  const baseline = ['https://approved.school.example'];
+  const allowed = [...baseline, 'https://qualified.vercel.app', 'https://previous.vercel.app',
+    'https://obsolete.vercel.app', 'https://www.example.com'];
+  const state = { ...originState(allowed, baseline), releaseId: failedManifest.id };
+  const qualifiedState = { ...originState(allowed, baseline), releaseId: qualifiedManifest.id,
+    sourceCommit: qualifiedManifest.source.commit };
+  const qualified = continuationEvidence({ manifest: qualifiedManifest, environment: 'production', projectRef: production,
+    runId: 99, steps: { origins: qualifiedState, publication: { status: 'verified', deploymentId: 'dpl_Qualified' } } });
+  const { receiptSha256: _old, ...content } = qualified.receipt;
+  const complete = { ...content, status: 'completed' };
+  qualified.receipt = { ...complete, receiptSha256: sha256(complete) };
+  qualified.origin.run.conclusion = 'success';
+  const selected = continuationEvidence({ manifest: failedManifest, environment: 'production', projectRef: production,
+    originAdmission: checkpoint ? state : undefined, steps: { origins: { status: 'pending' } } });
+  const continuation = continuationEnvelope({ manifest: candidate, selected, baseline: continuationReference(qualified) });
+  const instance = await originFixture(t, { candidate, initial: state.allowedOrigins.join(','), provideBaseline: false,
+    override: (url, _options, deployment) => {
+      if (url.pathname === '/v13/deployments/dpl_Qualified') return json({ ...deployment,
+        id: 'dpl_Qualified', url: 'qualified.vercel.app', readySubstate: 'PROMOTED',
+        gitSource: { type: 'github', repoId: 1264495890, sha: qualifiedManifest.source.commit } });
+      if (url.hostname === 'qualified.vercel.app' && url.pathname === '/api/health') return json({ ok: true,
+        status: 'ready', environment: 'production', projectRef: production, sourceCommit: qualifiedManifest.source.commit });
+      return undefined;
+    } });
+  return { ...instance, candidate, selected, qualified, state, options: {
+    previousReceipt: selected.receipt, qualifiedReceipt: qualified.receipt,
+    ...(checkpoint ? { originCheckpoint: state } : {}), continuation } };
+}
+
+test('forward release admits its exact origin from an authenticated failed checkpoint and preserves the qualified predecessor', async (t) => {
+  const instance = await forwardOriginFixture(t);
+  const originalReceipt = JSON.stringify(instance.selected.receipt);
+  const preflight = await instance.adapters.preflightOriginAdmission('production', instance.candidate, instance.options);
+  assert.equal(preflight.provenance, 'authenticated-release-receipt');
+  assert.equal(preflight.mutationAttempted, false);
+  const admitted = await instance.adapters.admitWebOrigin('production', instance.candidate,
+    { ...instance.options, deploymentId: 'dpl_Example' });
+  assert.deepEqual(admitted.allowedOrigins, ['https://approved.school.example', 'https://exact.vercel.app',
+    'https://previous.vercel.app', 'https://qualified.vercel.app', 'https://www.example.com']);
+  assert.deepEqual(admitted.removedManagedOrigins, ['https://obsolete.vercel.app']);
+  assert.equal(JSON.stringify(instance.selected.receipt), originalReceipt);
+  assert.equal(instance.requests.filter(({ options }) => options.method === 'POST').length, 1);
+});
+
+test('forward origin preflight falls back to the qualified receipt when failure preceded origin admission', async (t) => {
+  const instance = await forwardOriginFixture(t, { checkpoint: false });
+  const result = await instance.adapters.preflightOriginAdmission('production', instance.candidate, instance.options);
+  assert.equal(result.valueSha256, sha256(instance.value()));
+  assert.deepEqual(result.baselineOrigins, ['https://approved.school.example']);
+  assert.equal(instance.requests.filter(({ options }) => options.method === 'POST').length, 0);
+});
+
+test('independent origin checkpoint and qualified predecessor cannot be substituted after authentication', async (t) => {
+  const instance = await forwardOriginFixture(t);
+  const changed = { ...instance.state, allowedOrigins: [...instance.state.allowedOrigins, 'https://unreviewed.example'] };
+  for (const options of [
+    { ...instance.options, originCheckpoint: changed },
+    { ...instance.options, continuation: undefined },
+    { ...instance.options, qualifiedReceipt: { ...instance.qualified.receipt, releaseId: instance.candidate.id } },
+  ]) await assert.rejects(instance.adapters.preflightOriginAdmission('production', instance.candidate, options),
+    { code: 'ORIGIN_RECEIPT_INVALID' });
+  assert.equal(instance.requests.filter(({ options }) => options.method === 'POST').length, 0);
 });
 
 test('uncertain secret update retains an authenticated proposal and only a matching live digest can recover it', async (t) => {

@@ -4,7 +4,16 @@ name: Deploy Staging
   push:
     branches:
     - main
-  workflow_dispatch: null
+  workflow_dispatch:
+    inputs:
+      continue_from_run:
+        description: Optional failed staging run to resume or correct; requires its exact attempt
+        required: false
+        type: string
+      continue_from_attempt:
+        description: Exact failed attempt paired with continue_from_run
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -23,9 +32,22 @@ jobs:
       source_commit: ${{ github.sha }}
     steps:
     - name: Require the protected main entry point
+      env:
+        RELEASE_CONTINUE_FROM_RUN: ${{ inputs.continue_from_run }}
+        RELEASE_CONTINUE_FROM_ATTEMPT: ${{ inputs.continue_from_attempt }}
       run: |
         test "$GITHUB_REF" = 'refs/heads/main'
         [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+        if [ -n "$RELEASE_CONTINUE_FROM_RUN" ] || [ -n "$RELEASE_CONTINUE_FROM_ATTEMPT" ]; then
+          [[ "$RELEASE_CONTINUE_FROM_RUN" =~ ^[1-9][0-9]*$ ]]
+          [[ "$RELEASE_CONTINUE_FROM_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          for RELEASE_CONTINUATION_ID in "$RELEASE_CONTINUE_FROM_RUN" "$RELEASE_CONTINUE_FROM_ATTEMPT"; do
+            test "${#RELEASE_CONTINUATION_ID}" -le 16
+            if [ "${#RELEASE_CONTINUATION_ID}" -eq 16 ]; then
+              [[ "$RELEASE_CONTINUATION_ID" < '9007199254740992' ]]
+            fi
+          done
+        fi
     - name: Check out immutable source
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
@@ -130,6 +152,8 @@ jobs:
       env:
         RELEASE_OPERATION: staging
         RELEASE_ENVIRONMENT: staging
+        RELEASE_CONTINUE_FROM_RUN: ${{ inputs.continue_from_run }}
+        RELEASE_CONTINUE_FROM_ATTEMPT: ${{ inputs.continue_from_attempt }}
         GH_TOKEN: ${{ github.token }}
         SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
         SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
@@ -144,8 +168,12 @@ jobs:
         RELEASE_STAFF_TOTP_SECRET: ${{ secrets.RELEASE_STAFF_TOTP_SECRET }}
         RELEASE_STAFF_GAME_ID: ${{ secrets.RELEASE_STAFF_GAME_ID }}
         VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      run: node scripts/release-pipeline/cli.mjs staging --candidate "$RUNNER_TEMP/release/manifest.json" --output
-        "$RUNNER_TEMP/release"
+      run: |
+        RELEASE_CONTINUATION_ARGS=()
+        if [ -n "$RELEASE_CONTINUE_FROM_RUN" ] || [ -n "$RELEASE_CONTINUE_FROM_ATTEMPT" ]; then
+          RELEASE_CONTINUATION_ARGS=(--continue-from-run "$RELEASE_CONTINUE_FROM_RUN" --continue-from-attempt "$RELEASE_CONTINUE_FROM_ATTEMPT")
+        fi
+        node scripts/release-pipeline/cli.mjs staging --candidate "$RUNNER_TEMP/release/manifest.json" --output "$RUNNER_TEMP/release" "${RELEASE_CONTINUATION_ARGS[@]}"
     - name: Report actual release outcome
       if: always()
       env:

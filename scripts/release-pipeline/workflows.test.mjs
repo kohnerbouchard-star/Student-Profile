@@ -156,6 +156,24 @@ test('all environment mutations and recoveries use the same uncancellable lock w
   }
 });
 
+test('continuation uses paired run and attempt controls inside the existing protected release path', () => {
+  for (const [file, sourceJob, mutationJob] of [['deploy-staging.yml', 'candidate', 'staging'], ['promote-production.yml', 'resolve', 'production']]) {
+    const source = read(file); const jobs = jobBlocks(source);
+    assert.match(source, /continue_from_run:\n/);
+    assert.match(source, /continue_from_attempt:\n/);
+    for (const job of [jobs[sourceJob], jobs[mutationJob]]) {
+      assert.match(job, /RELEASE_CONTINUE_FROM_RUN: \$\{\{ inputs.continue_from_run \}\}/);
+      assert.match(job, /RELEASE_CONTINUE_FROM_ATTEMPT: \$\{\{ inputs.continue_from_attempt \}\}/);
+    }
+    assert.match(jobs[sourceJob], /\[\[ "\$RELEASE_CONTINUE_FROM_RUN" =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
+    assert.match(jobs[sourceJob], /\[\[ "\$RELEASE_CONTINUE_FROM_ATTEMPT" =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
+    assert.match(jobs[mutationJob], /RELEASE_CONTINUATION_ARGS=\(\)/);
+    assert.match(jobs[mutationJob], /--continue-from-run "\$RELEASE_CONTINUE_FROM_RUN" --continue-from-attempt "\$RELEASE_CONTINUE_FROM_ATTEMPT"/);
+    assert.match(jobs[mutationJob], /"\$\{RELEASE_CONTINUATION_ARGS\[@\]\}"/);
+    assert.doesNotMatch(jobs[mutationJob], /--(?:force|skip|override)/);
+  }
+});
+
 test('verification accepts trusted manifests but has no publishing permission or mutation command', () => {
   const source = read('release-verify.yml');
   const jobs = assertCommonSafety(source);

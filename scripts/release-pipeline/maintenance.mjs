@@ -1,11 +1,16 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { digest } from './common.mjs';
+import { continuationAttemptIdentity, validateContinuationProof } from './continuation.mjs';
 
 const REF = /^[a-z0-9]{20}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$/u;
 const CHECKS = new Set(['manufacturing', 'business', 'standardFx', 'purger']);
+const COMMIT = /^[a-f0-9]{40}$/u;
+const HOLD_KINDS = new Set(['release-worker-maintenance', 'release-worker-maintenance-adopted']);
+const ATTEMPT_FIELDS = ['runId', 'runAttempt', 'workflow', 'artifactId', 'artifactDigest',
+  'sourceCommit', 'releaseId', 'candidateSha256', 'receiptSha256'];
 
 export class MaintenanceError extends Error {
   constructor(code, message, receipt = undefined) {
@@ -117,6 +122,179 @@ export function validateCronSnapshot(jobs, policy) {
     ({ jobId, jobName, active, schedule, commandSha256, identitySha256 }));
 }
 
+function attemptIdentity(value, environment) {
+  const workflows = environment === 'production'
+    ? ['.github/workflows/promote-production.yml', '.github/workflows/release-recovery.yml']
+    : ['.github/workflows/deploy-staging.yml', '.github/workflows/release-recovery.yml'];
+  requireThat(value && Number.isSafeInteger(Number(value.runId)) && Number(value.runId) > 0 &&
+    Number.isSafeInteger(Number(value.runAttempt)) && Number(value.runAttempt) > 0 && workflows.includes(value.workflow) &&
+    Number.isSafeInteger(value.artifactId) && value.artifactId > 0 && /^sha256:[a-f0-9]{64}$/u.test(value.artifactDigest ?? '') &&
+    COMMIT.test(value.sourceCommit ?? '') && IDENTIFIER.test(value.releaseId ?? '') &&
+    HASH.test(value.candidateSha256 ?? '') && HASH.test(value.receiptSha256 ?? ''),
+  'MAINTENANCE_CONTINUATION_INVALID', 'Continuation lineage must identify exact authenticated source, workflow attempt, artifact and receipt.');
+  return Object.fromEntries(ATTEMPT_FIELDS.map((key) => [key, key === 'runId' ? String(value[key]) :
+    key === 'runAttempt' ? Number(value[key]) : value[key]]));
+}
+
+/** A structural seal is checked here; GitHub artifact authentication is performed
+ * by the canonical CLI before it calls the continuation engine or adapters. */
+export function validateHoldContinuation(proof, { environment, projectRef, releaseId, sourceCommit, candidateSha256 } = {}) {
+  try { validateContinuationProof(proof, { environment, projectRef }); }
+  catch { throw new MaintenanceError('MAINTENANCE_CONTINUATION_INVALID', 'The continuation proof is not intact and target bound.'); }
+  const { continuationSha256, ...content } = proof ?? {};
+  requireThat(proof?.schemaVersion === 1 && proof.kind === 'release-continuation' && proof.status === 'verified' &&
+    ['forward', 'same-candidate'].includes(proof.mode) && digest(content) === continuationSha256 &&
+    proof.environment === environment && proof.projectRef === projectRef &&
+    proof.candidate?.releaseId === releaseId && proof.candidate.sourceCommit === sourceCommit &&
+    HASH.test(proof.candidate.candidateSha256 ?? '') &&
+    (candidateSha256 === undefined || proof.candidate.candidateSha256 === candidateSha256),
+  'MAINTENANCE_CONTINUATION_INVALID', 'A sealed exact-candidate continuation proof is required to adopt an existing hold.');
+  const root = attemptIdentity(proof.root, environment);
+  const selected = attemptIdentity(proof.failed, environment);
+  const anchor = attemptIdentity(proof.holdAnchor, environment);
+  const holdSource = proof.failed.maintenanceHoldSource;
+  const same = proof.candidate.sourceCommit === selected.sourceCommit && proof.candidate.releaseId === selected.releaseId &&
+    proof.candidate.candidateSha256 === selected.candidateSha256;
+  requireThat(proof.mode === (same ? 'same-candidate' : 'forward') &&
+    (same || proof.candidate.sourceCommit !== selected.sourceCommit) &&
+    (proof.root.originalHoldSha256 === null || HASH.test(proof.root.originalHoldSha256 ?? '')) &&
+    HASH.test(proof.holdAnchor.originalHoldSha256 ?? '') && HASH.test(proof.failed.maintenanceHoldSha256 ?? '') &&
+    ['current', 'inherited'].includes(proof.failed.maintenanceHoldKind) &&
+    IDENTIFIER.test(holdSource?.releaseId ?? '') && COMMIT.test(holdSource?.sourceCommit ?? '') &&
+    HASH.test(holdSource?.candidateSha256 ?? '') &&
+    proof.originalHold?.sha256 === proof.holdAnchor.originalHoldSha256 && proof.originalHold.releaseId === anchor.releaseId &&
+    proof.originalHold.sourceCommit === anchor.sourceCommit && HASH.test(proof.originalHold.priorStateSha256 ?? '') &&
+    Array.isArray(proof.resolvedAttempts) && proof.resolvedAttempts.length > 0 && proof.resolvedAttempts.length <= 100,
+  'MAINTENANCE_CONTINUATION_INVALID', 'Continuation does not preserve its original hold and exact failed-attempt identities.');
+  const attempts = proof.resolvedAttempts.map((attempt) => attemptIdentity(attempt, environment));
+  requireThat(new Set(attempts.map((attempt) => `${attempt.runId}:${attempt.runAttempt}`)).size === attempts.length &&
+    digest(attempts[0]) === digest(root) && digest(attempts.at(-1)) === digest(selected) &&
+    attempts.some((attempt) => digest(attempt) === digest(anchor)) &&
+    attempts.some((attempt) => attempt.releaseId === holdSource.releaseId && attempt.sourceCommit === holdSource.sourceCommit &&
+      attempt.candidateSha256 === holdSource.candidateSha256) &&
+    (proof.failed.maintenanceHoldKind !== 'current' || (holdSource.releaseId === selected.releaseId &&
+      holdSource.sourceCommit === selected.sourceCommit && holdSource.candidateSha256 === selected.candidateSha256)),
+  'MAINTENANCE_CONTINUATION_INVALID', 'Continuation must preserve its complete ordered root-to-selected attempt lineage.');
+  return { proof, root, selected, anchor, attempts };
+}
+
+/** Shared by schema projection, migration guards, runtime guards and resume. */
+export function validateWorkerHold(hold, { environment, projectRef, releaseId, sourceCommit, candidateSha256,
+  policy, now = Date.now(), requireHeld = true, requireFresh = true } = {}) {
+  const state = hold?.status === 'verified' && hold.holdStatus === 'held' ? 'held' : hold?.status;
+  requireThat(hold?.schemaVersion === 1 && HOLD_KINDS.has(hold.kind) &&
+    (requireHeld ? state === 'held' : ['captured', 'paused', 'held', 'hold_failed', 'resumed'].includes(state)) &&
+    ['staging', 'production'].includes(hold.environment) && REF.test(hold.projectRef ?? '') &&
+    IDENTIFIER.test(hold.releaseId ?? '') && COMMIT.test(hold.sourceCommit ?? '') &&
+    (environment === undefined || hold.environment === environment) && (projectRef === undefined || hold.projectRef === projectRef) &&
+    (releaseId === undefined || hold.releaseId === releaseId) && (sourceCommit === undefined || hold.sourceCommit === sourceCommit) &&
+    hold.containsSecretValues === false && Array.isArray(hold.jobs) && hold.priorStateSha256 === digest(hold.jobs) &&
+    Number.isFinite(Date.parse(hold.capturedAt)) && Date.parse(hold.capturedAt) <= now &&
+    (!requireHeld || (Number.isFinite(Date.parse(hold.heldAt)) && Date.parse(hold.capturedAt) <= Date.parse(hold.heldAt) &&
+      Date.parse(hold.heldAt) <= now)) &&
+    (!requireFresh || hold.callerEvidenceExpiresAt === undefined || Date.parse(hold.callerEvidenceExpiresAt) > now),
+  'MAINTENANCE_RECEIPT_INVALID', 'An intact release-bound worker hold with its original state is required.');
+  const jobs = validateCronSnapshot(hold.jobs, policy ?? { cronJobs: hold.jobs.map((job) => job.jobName) });
+  if (hold.kind === 'release-worker-maintenance') {
+    requireThat(hold.originalHold === undefined && hold.continuation === undefined,
+      'MAINTENANCE_CONTINUATION_INVALID', 'Inherited hold evidence must use the explicit adopted-hold kind.');
+    return { jobs, originalHold: hold, originalHoldSha256: digest(hold), adopted: false };
+  }
+  requireThat(hold.originalHold?.kind === 'release-worker-maintenance' &&
+    hold.originalHoldSha256 === digest(hold.originalHold) &&
+    JSON.stringify(hold.jobs) === JSON.stringify(hold.originalHold.jobs) &&
+    hold.priorStateSha256 === hold.originalHold.priorStateSha256,
+  'MAINTENANCE_CONTINUATION_INVALID', 'Adoption must preserve the original receipt and recorded worker states unchanged.');
+  validateWorkerHold(hold.originalHold, { environment: hold.environment, projectRef: hold.projectRef,
+    policy, now, requireHeld: false, requireFresh: false });
+  const lineage = validateHoldContinuation(hold.continuation, { environment: hold.environment, projectRef: hold.projectRef,
+    releaseId: hold.releaseId, sourceCommit: hold.sourceCommit, candidateSha256 });
+  requireThat(lineage.proof.originalHold.sha256 === hold.originalHoldSha256 &&
+    lineage.proof.originalHold.priorStateSha256 === hold.priorStateSha256 &&
+    lineage.anchor.sourceCommit === hold.originalHold.sourceCommit && lineage.anchor.releaseId === hold.originalHold.releaseId &&
+    hold.sourceHoldSha256 === lineage.proof.failed.maintenanceHoldSha256 &&
+    Number.isFinite(Date.parse(hold.adoptedAt)) && Date.parse(hold.originalHold.capturedAt) <= Date.parse(hold.adoptedAt) &&
+    Date.parse(hold.adoptedAt) <= now,
+  'MAINTENANCE_CONTINUATION_INVALID', 'Adopted hold lineage does not match its authenticated original and selected checkpoints.');
+  return { jobs, originalHold: hold.originalHold, originalHoldSha256: hold.originalHoldSha256,
+    adopted: true, continuation: hold.continuation, continuationSha256: hold.continuation.continuationSha256 };
+}
+
+/** Checkpoint files are authenticated by the workflow artifact loader. A phase
+ * result is unwrapped only when no newer exact checkpoint is available. */
+export function workerHoldFromEvidence(evidence) {
+  if (evidence?.hold) return evidence.hold;
+  if (evidence?.receipt?.maintenanceHold) return evidence.receipt.maintenanceHold;
+  const step = evidence?.receipt?.steps?.maintenance;
+  if (step?.status === 'verified' && step.holdStatus) {
+    const { holdStatus, ...hold } = step;
+    return { ...hold, status: holdStatus };
+  }
+  return evidence?.inheritedHold ?? evidence?.receipt?.inheritedMaintenanceHold ?? null;
+}
+
+/** Authentication of remote artifacts belongs to the canonical GitHub loader;
+ * this boundary rejects changing any authenticated input after that handoff. */
+export function validateContinuationEnvelope(continuation, { environment, projectRef, manifest } = {}) {
+  const proof = continuation?.proof;
+  try { validateContinuationProof(proof, { environment, projectRef, manifest }); }
+  catch { throw new MaintenanceError('MAINTENANCE_CONTINUATION_INVALID', 'An intact exact-candidate continuation proof is required.'); }
+  const validateEvidence = (evidence, expected) => {
+    const receipt = evidence?.receipt;
+    const { receiptSha256, ...content } = receipt ?? {};
+    requireThat(receipt?.schemaVersion === 1 && receipt.kind === 'econovaria-release-receipt' &&
+      ['failed', 'running'].includes(receipt.status) && receipt.containsSecretValues === false &&
+      digest(content) === receiptSha256 && receiptSha256 === expected.receiptSha256 &&
+      receipt.environment === environment && receipt.projectRef === projectRef &&
+      receipt.releaseId === expected.releaseId && receipt.sourceCommit === expected.sourceCommit &&
+      receipt.candidateSha256 === expected.candidateSha256 && evidence?.manifest?.id === expected.releaseId &&
+      evidence.manifest.source?.commit === expected.sourceCommit && evidence.manifest.candidateSha256 === expected.candidateSha256 &&
+      String(receipt.runId) === String(expected.runId) && Number(receipt.runAttempt) === Number(expected.runAttempt) &&
+      evidence.origin?.run && evidence.origin.artifact,
+    'MAINTENANCE_CONTINUATION_INVALID', 'Continuation evidence does not match its authenticated release receipt.');
+    const actual = attemptIdentity(continuationAttemptIdentity(evidence), environment);
+    const run = evidence.origin.run;
+    const artifact = evidence.origin.artifact;
+    requireThat(digest(actual) === digest(attemptIdentity(expected, environment)) && run.status === 'completed' &&
+      ['failure', 'cancelled', 'timed_out'].includes(run.conclusion) && COMMIT.test(run.head_sha ?? '') &&
+      String(artifact.runId) === String(run.id) && Number(artifact.runAttempt) === Number(run.run_attempt) &&
+      artifact.workflow === run.path && artifact.sourceCommit === run.head_sha &&
+      artifact.name === `econovaria-${environment}-release-${run.run_attempt}`,
+    'MAINTENANCE_CONTINUATION_INVALID', 'Continuation run or immutable artifact changed after authentication.');
+    return actual;
+  };
+  const root = validateEvidence(continuation?.root, proof.root);
+  const selected = validateEvidence(continuation?.selected, proof.failed);
+  const anchorEvidence = continuation.holdAnchor ?? (proof.holdAnchor ? continuation.root : null);
+  const anchor = proof.holdAnchor ? validateEvidence(anchorEvidence, proof.holdAnchor) : null;
+  const lineage = continuation.lineage;
+  requireThat(lineage?.schemaVersion === 1 && lineage.kind === 'econovaria-release-continuation' &&
+    digest(attemptIdentity(lineage.root, environment)) === digest(root) &&
+    lineage.root.originalHoldSha256 === proof.root.originalHoldSha256 &&
+    digest(attemptIdentity(lineage.selected, environment)) === digest(selected) &&
+    Array.isArray(lineage.resolvedAttempts) && Array.isArray(proof.resolvedAttempts) &&
+    digest(lineage.resolvedAttempts.map((item) => attemptIdentity(item, environment))) ===
+      digest(proof.resolvedAttempts.map((item) => attemptIdentity(item, environment))) &&
+    digest(lineage.baseline ?? null) === digest(proof.baseline ?? null) &&
+    (anchor ? digest(attemptIdentity(lineage.holdAnchor, environment)) === digest(anchor) &&
+      lineage.holdAnchor.originalHoldSha256 === proof.holdAnchor.originalHoldSha256 : lineage.holdAnchor === null),
+  'MAINTENANCE_CONTINUATION_INVALID', 'Continuation lineage changed after its immutable evidence was authenticated.');
+  const selectedHold = workerHoldFromEvidence(continuation.selected);
+  requireThat((selectedHold ? digest(selectedHold) : null) === proof.failed.maintenanceHoldSha256,
+    'MAINTENANCE_CONTINUATION_INVALID', 'The selected maintenance checkpoint differs from the authenticated proof.');
+  if (selectedHold) {
+    const hasCurrent = continuation.selected.hold || continuation.selected.receipt.maintenanceHold ||
+      (continuation.selected.receipt.steps?.maintenance?.status === 'verified' &&
+        continuation.selected.receipt.steps.maintenance.holdStatus);
+    requireThat(proof.failed.maintenanceHoldKind === (hasCurrent ? 'current' : 'inherited') &&
+      selectedHold.releaseId === proof.failed.maintenanceHoldSource?.releaseId &&
+      selectedHold.sourceCommit === proof.failed.maintenanceHoldSource?.sourceCommit,
+    'MAINTENANCE_CONTINUATION_INVALID', 'The selected checkpoint source was changed or an inherited hold was relabeled as current.');
+  }
+  return { proof, selectedHold, rootHold: workerHoldFromEvidence(continuation.root),
+    anchorHold: workerHoldFromEvidence(anchorEvidence), root, selected, anchor };
+}
+
 export function cronTransitionSql(jobs, action) {
   requireThat(['hold', 'resume'].includes(action), 'MAINTENANCE_ACTION', 'Unknown cron transition.');
   validateCronSnapshot(jobs, { cronJobs: jobs.map((job) => job.jobName) });
@@ -194,9 +372,7 @@ export function validateDrain(snapshot, policy) {
 /** Envelope-free guard for use both before and after SQL inside the migration transaction. */
 export function maintenanceGuardSql({ hold, policy }) {
   const normalized = validateMaintenancePolicy(policy);
-  requireThat(hold?.status === 'held' && REF.test(hold.projectRef ?? '') &&
-    hold.priorStateSha256 === digest(hold.jobs), 'MAINTENANCE_RECEIPT_INVALID', 'An intact verified worker hold is required for the migration guard.');
-  const jobs = validateCronSnapshot(hold.jobs, normalized);
+  const { jobs } = validateWorkerHold(hold, { policy: normalized, requireFresh: false });
   const query = workerDrainSql({ projectRef: hold.projectRef, jobs, policy: normalized })
     .replace(/^BEGIN TRANSACTION READ ONLY;\nSET LOCAL row_security = off;\n/u, '')
     .replace(/\nROLLBACK;$/u, '').replace(/::text;\s*$/u, ' INTO observed;');
@@ -335,10 +511,11 @@ export function createMaintenanceController({ environment, projectRef, policy, e
   }
 
   async function resume({ hold: receipt, verification, callerEvidence } = {}) {
-    requireThat(receipt?.kind === 'release-worker-maintenance' && ['held', 'hold_failed', 'paused'].includes(receipt.status) &&
-      receipt.environment === environment && receipt.projectRef === projectRef && IDENTIFIER.test(receipt.releaseId ?? '') &&
-      receipt.priorStateSha256 === digest(receipt.jobs), 'MAINTENANCE_RECEIPT_INVALID', 'The original worker hold receipt is required.');
-    const jobs = validateCronSnapshot(receipt.jobs, normalized);
+    const checked = validateWorkerHold(receipt, { environment, projectRef, policy: normalized, now: now(),
+      requireHeld: false, requireFresh: false });
+    requireThat(['held', 'hold_failed', 'paused'].includes(receipt.status),
+      'MAINTENANCE_RECEIPT_INVALID', 'A current held checkpoint is required before restoring worker states.');
+    const { jobs } = checked;
     requireThat(verification?.status === 'verified' && verification.environment === environment &&
       verification.projectRef === projectRef && verification.releaseId === receipt.releaseId &&
       verification.schemaCompatible === true && /^[a-f0-9]{40}$/u.test(verification.sourceCommit ?? ''),
@@ -356,8 +533,11 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     requireThat(typeof receipt.receiptPath === 'string' && path.resolve(receipt.receiptPath) === expectedPath,
       'MAINTENANCE_RECEIPT_INVALID', 'Worker receipt path is outside the configured evidence directory.');
     const saved = JSON.parse(await readFile(expectedPath, 'utf8'));
-    requireThat(saved.priorStateSha256 === receipt.priorStateSha256 && saved.releaseId === receipt.releaseId &&
-      saved.projectRef === projectRef && saved.status !== 'resumed',
+    validateWorkerHold(saved, { environment, projectRef, releaseId: receipt.releaseId, sourceCommit: receipt.sourceCommit,
+      policy: normalized, now: now(), requireHeld: false, requireFresh: false });
+    requireThat(saved.priorStateSha256 === receipt.priorStateSha256 && saved.kind === receipt.kind &&
+      saved.originalHoldSha256 === receipt.originalHoldSha256 &&
+      saved.continuation?.continuationSha256 === receipt.continuation?.continuationSha256 && saved.status !== 'resumed',
     'MAINTENANCE_RECEIPT_INVALID', 'Saved hold receipt does not match or was already resumed.');
     await executeWrite(cronTransitionSql(jobs, 'resume'));
     const actual = await snapshot();
@@ -369,11 +549,40 @@ export function createMaintenanceController({ environment, projectRef, policy, e
   }
 
   async function restore(receipt, { releaseId = receipt?.releaseId, sourceCommit = receipt?.sourceCommit, callerEvidence } = {}) {
-    requireThat(receipt?.kind === 'release-worker-maintenance' && ['held', 'hold_failed', 'paused'].includes(receipt.status) &&
-      receipt.environment === environment && receipt.projectRef === projectRef && IDENTIFIER.test(releaseId ?? '') &&
-      /^[a-f0-9]{40}$/u.test(sourceCommit ?? '') && receipt.releaseId === releaseId && receipt.sourceCommit === sourceCommit &&
-      receipt.priorStateSha256 === digest(receipt.jobs), 'MAINTENANCE_RECEIPT_INVALID', 'An authenticated original hold receipt is required for recovery.');
-    const jobs = validateCronSnapshot(receipt.jobs, normalized);
+    validateWorkerHold(receipt, { environment, projectRef, releaseId, sourceCommit,
+      policy: normalized, now: now(), requireHeld: false, requireFresh: false });
+    return reconcile(receipt, { callerEvidence });
+  }
+
+  async function continueHold({ manifest, originalHold: receipt, continuation, callerEvidence } = {}) {
+    const binding = validateContinuationEnvelope(continuation, { environment, projectRef, manifest });
+    const { proof, selectedHold, anchorHold } = binding;
+    const { releaseId, sourceCommit, candidateSha256 } = proof.candidate;
+    validateHoldContinuation(proof, { environment, projectRef, releaseId, sourceCommit, candidateSha256 });
+    requireThat(receipt && selectedHold && digest(receipt) === digest(selectedHold),
+      'MAINTENANCE_CONTINUATION_INVALID', 'The hold supplied for continuation is not the authenticated selected checkpoint.');
+    const selected = validateWorkerHold(receipt, { environment, projectRef,
+      ...proof.failed.maintenanceHoldSource, policy: normalized, now: now(), requireHeld: false, requireFresh: false });
+    requireThat(anchorHold?.kind === 'release-worker-maintenance' &&
+      digest(anchorHold) === proof.holdAnchor.originalHoldSha256 &&
+      selected.originalHoldSha256 === digest(anchorHold) &&
+      proof.originalHold.priorStateSha256 === anchorHold.priorStateSha256,
+    'MAINTENANCE_CONTINUATION_INVALID', 'The inherited original hold differs from its authenticated anchor checkpoint.');
+    // Preserve the exact original object and job bytes. Only the explicit new
+    // adoption envelope receives the forward candidate identity.
+    const adopted = { schemaVersion: 1, kind: 'release-worker-maintenance-adopted', status: 'captured',
+      environment, projectRef, releaseId, sourceCommit, capturedAt: new Date(now()).toISOString(),
+      adoptedAt: new Date(now()).toISOString(), jobs: anchorHold.jobs,
+      priorStateSha256: anchorHold.priorStateSha256, originalHold: anchorHold,
+      originalHoldSha256: digest(anchorHold), sourceHoldSha256: digest(receipt),
+      continuation: proof, containsSecretValues: false };
+    return reconcile(adopted, { callerEvidence, sourceReceipt: receipt, originalReceipt: anchorHold,
+      continuationSha256: proof.continuationSha256 });
+  }
+
+  async function reconcile(receipt, { callerEvidence, sourceReceipt = receipt,
+    originalReceipt, continuationSha256 } = {}) {
+    const { jobs, releaseId } = receipt;
     const callers = validateCallerEvidence(callerEvidence, { policy: normalized, environment, projectRef, releaseId, state: 'paused', now: now() });
     const observed = await inventory();
     const actual = observed.jobs;
@@ -385,28 +594,32 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     const exactPrior = jobs.every((prior) => actual.some((item) => item.jobId === prior.jobId && item.active === prior.active));
     requireThat(allPaused || exactPrior, 'WORKER_HOLD_NOT_CURRENT',
       'Worker states are neither all paused nor the exact authenticated prior states. Mixed recovery requires investigation.');
-    const original = await preserveOriginal(receipt);
+    const original = await preserveOriginal(sourceReceipt);
+    const anchor = originalReceipt ? await preserveOriginal(originalReceipt) : null;
     const reconciliation = { mode: allPaused ? 'restored_paused_hold' : 'reheld_after_uncertain_resume',
-      observedAt: new Date(now()).toISOString(), observedCronInventorySha256: observed.cronInventorySha256, ...original };
+      observedAt: new Date(now()).toISOString(), observedCronInventorySha256: observed.cronInventorySha256, ...original,
+      ...(anchor ? { anchorReceiptSha256: anchor.originalReceiptSha256, anchorReceiptPath: anchor.originalReceiptPath } : {}),
+      ...(continuationSha256 ? { continuationSha256 } : {}) };
+    const base = { ...receipt, externalCallers: callers, reconciliation,
+      cronInventory: observed.cronInventory, cronInventorySha256: observed.cronInventorySha256 };
+    for (const field of ['receiptPath', 'callerEvidenceExpiresAt', 'resumedAt', 'resumedSourceCommit',
+      'failureCode', 'failedAt', 'failureReceiptPersisted', 'resumeRequired']) delete base[field];
+    if (callerEvidence?.expiresAt) base.callerEvidenceExpiresAt = callerEvidence.expiresAt;
     if (!allPaused) {
       // A resume can COMMIT before its verification or receipt write fails. The
       // exact original flags prove which known jobs may be paused again; a
       // freshly captured disabled snapshot must never replace those flags.
-      let fresh = { schemaVersion: 1, kind: 'release-worker-maintenance', status: 'captured', environment,
-        projectRef, releaseId, sourceCommit, capturedAt: new Date(now()).toISOString(), jobs,
-        priorStateSha256: receipt.priorStateSha256, cronInventory: observed.cronInventory,
-        cronInventorySha256: observed.cronInventorySha256, externalCallers: callers, reconciliation,
-        ...(callerEvidence?.expiresAt ? { callerEvidenceExpiresAt: callerEvidence.expiresAt } : {}), containsSecretValues: false };
+      let fresh = { ...base, status: 'captured', capturedAt: new Date(now()).toISOString() };
+      delete fresh.heldAt;
+      delete fresh.pausedAt;
       try { fresh = await persist(fresh, true); }
       catch { throw new MaintenanceError('MAINTENANCE_RECEIPT_REQUIRED', 'A fresh recovery hold could not be recorded without overwriting an existing receipt. No pause was attempted.'); }
       return pauseAndDrain(fresh, callerEvidence);
     }
     const drain = parse(await executeRead(workerDrainSql({ projectRef, jobs, policy: normalized })));
     requireThat(validateDrain(drain, normalized), 'WORKER_HOLD_NOT_CURRENT', 'The saved worker hold is no longer drained.');
-    const restored = { ...receipt, status: 'held', heldAt: new Date(now()).toISOString(), drain,
-      rehydratedAt: new Date(now()).toISOString(), externalCallers: callers, reconciliation,
-      cronInventory: observed.cronInventory, cronInventorySha256: observed.cronInventorySha256,
-      ...(callerEvidence?.expiresAt ? { callerEvidenceExpiresAt: callerEvidence.expiresAt } : {}) };
+    const restored = { ...base, status: 'held', heldAt: new Date(now()).toISOString(), drain,
+      rehydratedAt: new Date(now()).toISOString() };
     // Persist authenticated original active flags; the live read above is only a
     // hold check and can never replace originally active flags with false.
     delete restored.receiptPath;
@@ -414,5 +627,5 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     catch { throw new MaintenanceError('MAINTENANCE_RECEIPT_REQUIRED', 'Recovery receipt could not be persisted without overwriting an existing hold.'); }
   }
 
-  return { hold, resume, restore, snapshot };
+  return { hold, resume, restore, continueHold, snapshot };
 }

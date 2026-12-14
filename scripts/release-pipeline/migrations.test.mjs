@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { digest } from "./common.mjs";
 import { splitSqlStatements } from "./migration-risk.mjs";
-import { captureMigrationLedgerSql, discoverMigrations, planMigrations, renderMigrationTransaction, verifyAppliedPlan } from "./migrations.mjs";
+import { captureMigrationLedgerSql, classifyLedgerAgainstPlan, discoverMigrations, planMigrations, renderMigrationTransaction, verifyAppliedPlan } from "./migrations.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const policyRelative = "config/release/migration-policy.json";
@@ -108,6 +109,83 @@ test("complete staging and complete production produce verified no-op plans", ()
     assert.match(sql, /Release before migration ledger mismatch/u);
     assert.match(sql, /Release after migration ledger mismatch/u);
   }
+});
+
+test("continuation classifies the complete before, committed after, and no-op outcomes", () => {
+  const saved = plan();
+  for (const state of ["before", "after"]) {
+    const ledger = structuredClone(saved[`${state}Ledger`]);
+    ledger.migrations.reverse(); // Live capture ordering cannot change identity.
+    const result = classifyLedgerAgainstPlan({ plan: saved, ledger });
+    assert.equal(result.status, "PASS");
+    assert.equal(result.state, state);
+    assert.equal(result.ledgerSha256, saved[`${state}LedgerSha256`]);
+    assert.equal(result.effectiveSchemaVerified, false);
+  }
+  const noOp = plan("staging");
+  assert.equal(classifyLedgerAgainstPlan({ plan: noOp, ledger: noOp.afterLedger }).state, "unchanged");
+});
+
+test("continuation rejects intermediate outcomes and changed unpinned legacy bytes", () => {
+  const saved = plan();
+  for (let count = 1; count < saved.pending.length; count++) {
+    const ledger = structuredClone(saved.beforeLedger);
+    ledger.migrations.push(...saved.pending.slice(0, count).map((row) => stored(row)));
+    assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger }), { code: "MIGRATION_LEDGER_OUTSIDE_PLAN" });
+  }
+  for (const state of ["before", "after"]) {
+    const ledger = structuredClone(saved[`${state}Ledger`]);
+    const unpinned = ledger.migrations.find((row) => row.statementCount === null);
+    unpinned.statementCount = 1; unpinned.statementSha256 = "a".repeat(64);
+    assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger }), { code: "MIGRATION_LEDGER_OUTSIDE_PLAN" });
+  }
+  assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger: { ...saved.afterLedger, projectRef: TARGETS.staging } }), /project ref/u);
+  const duplicate = structuredClone(saved.afterLedger);
+  duplicate.migrations.push(duplicate.migrations[0]);
+  assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger: duplicate }), /Duplicate captured/u);
+});
+
+test("saved plan validation rejects broken seals and inconsistent resealed outcomes", () => {
+  const original = plan();
+  const unsealed = structuredClone(original);
+  unsealed.afterLedger.migrations[0].name = "tampered";
+  assert.throws(() => classifyLedgerAgainstPlan({ plan: unsealed, ledger: original.beforeLedger }), /changed after planning/u);
+  const cases = [
+    [(saved) => { saved.beforeLedgerSha256 = "0".repeat(64); }, /before-state hash/u],
+    [(saved) => { saved.afterIdentitySha256 = "0".repeat(64); }, /after identities/u],
+    [(saved) => { saved.manifestSha256 = "0".repeat(64); }, /manifest hash/u],
+    [(saved) => { saved.historicalPolicySha256 = "0".repeat(64); }, /historical migration policy/u],
+    [(saved) => { saved.baseline.effectiveSchemaVerified = true; }, /baseline evidence/u],
+    [(saved) => { saved.pending.pop(); }, /pending migration set/u],
+    [(saved) => { saved.applied.pop(); }, /applied migration projection/u],
+    [(saved) => { saved.canonicalLedger.pop(); }, /canonical ledger projection/u],
+    [(saved) => { saved.requiresMaintenance = false; }, /aggregate migration requiresMaintenance/u],
+    [(saved) => {
+      saved.afterLedger.migrations.find((row) => row.version === saved.pending[0].version).statementSha256 = "0".repeat(64);
+      saved.afterLedgerSha256 = digest(saved.afterLedger);
+    }, /atomically append exactly/u],
+    [(saved) => {
+      const changed = saved.beforeLedger.migrations.find((row) => row.statementCount === null);
+      changed.statementCount = 1; changed.statementSha256 = "a".repeat(64);
+      saved.beforeLedgerSha256 = digest(saved.beforeLedger);
+    }, /baseline evidence|atomically append exactly/u],
+  ];
+  for (const [change, expected] of cases) {
+    const saved = JSON.parse(JSON.stringify(original)); // Persisted artifacts have no shared row references.
+    change(saved);
+    delete saved.planSha256; saved.planSha256 = digest(saved);
+    assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger: original.beforeLedger }), expected);
+  }
+});
+
+test("saved plan outcome classification remains pinned after a forward source append", (t) => {
+  const root = fixture(t);
+  const saved = plan("production", { root });
+  appendMigration(root);
+  assert.equal(classifyLedgerAgainstPlan({ plan: saved, ledger: saved.afterLedger }).state, "after");
+  const forward = plan("production", { root, ledger: saved.afterLedger });
+  assert.equal(forward.pending.length, 1);
+  assert.throws(() => classifyLedgerAgainstPlan({ plan: saved, ledger: forward.afterLedger }), { code: "MIGRATION_LEDGER_OUTSIDE_PLAN" });
 });
 
 test("partial December batches fail for every possible prefix", () => {

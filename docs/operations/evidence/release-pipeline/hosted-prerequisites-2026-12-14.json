@@ -200,5 +200,14 @@
     "The pipeline requires reviewed runtime/scheduler reconciliation and current schema reference comparison before activation.",
     "Secret values, job command text and application records are excluded.",
     "MD5 values identify observations only; the canonical release engine uses SHA-256 proof."
+  ],
+  "ownerClarifications": [
+    {
+      "date": "2026-12-14",
+      "scope": "Mac-hosted workers or scheduled callers",
+      "finding": "Owner reports none running on their Mac.",
+      "evidenceKind": "owner-statement",
+      "providerEnforcementVerified": false
+    }
   ]
 }

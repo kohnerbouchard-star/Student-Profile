@@ -5,6 +5,7 @@ import test from "node:test";
 import { GROUPS } from "./schema-normalize.mjs";
 import { SchemaVerificationError, schemaCaptureSqlPaths, verifySchemaReference } from "./schema.mjs";
 import { compareSchemaSnapshots } from "./schema-compare.mjs";
+import { continuationCandidate, continuationEvidence, continuationEnvelope } from "./maintenance.test-support.mjs";
 
 const definition = "a".repeat(64);
 const configuration = JSON.parse(readFileSync(new URL("../../config/release/environments.json", import.meta.url), "utf8"));
@@ -276,4 +277,43 @@ test("held catalog projection rejects stale or changed identities and never hide
   previouslyInactive.maintenanceHold.priorStateSha256 = digest(previouslyInactive.maintenanceHold.jobs);
   // Source expects active, so a previously inactive job is not silently waived.
   assert.throws(() => verifySchemaReference(previouslyInactive), (error) => error.code === "SCHEMA_DRIFT");
+});
+
+function adoptedFixture() {
+  const input = heldFixture();
+  const oldManifest = continuationCandidate("a");
+  input.manifest = continuationCandidate("b");
+  input.reference.source.sourceCommit = input.manifest.source.commit;
+  const original = { ...input.maintenanceHold, releaseId: oldManifest.id, sourceCommit: oldManifest.source.commit };
+  const selected = continuationEvidence({ manifest: oldManifest, hold: original });
+  const envelope = continuationEnvelope({ manifest: input.manifest, selected });
+  input.maintenanceHold = { ...input.maintenanceHold, kind: "release-worker-maintenance-adopted",
+    releaseId: input.manifest.id, sourceCommit: input.manifest.source.commit,
+    originalHold: original, originalHoldSha256: digest(original), sourceHoldSha256: digest(original),
+    adoptedAt: new Date(input.now - 500).toISOString(), continuation: envelope.proof };
+  return input;
+}
+
+test("schema projection accepts an explicit forward adoption while preserving the original cron-state authority", () => {
+  const input = adoptedFixture();
+  const result = verifySchemaReference(input);
+  assert.equal(result.status, "verified");
+  assert.equal(result.maintenanceNormalization.originalHoldSha256, digest(input.maintenanceHold.originalHold));
+  assert.equal(result.maintenanceNormalization.continuationSha256, input.maintenanceHold.continuation.continuationSha256);
+  assert.notEqual(input.maintenanceHold.sourceCommit, input.maintenanceHold.originalHold.sourceCommit);
+});
+
+test("schema projection rejects relabeled, altered or unsealed inherited holds", () => {
+  for (const change of [
+    input => { input.maintenanceHold.kind = "release-worker-maintenance"; },
+    input => { input.maintenanceHold.originalHold.sourceCommit = "f".repeat(40); },
+    input => { input.maintenanceHold.sourceHoldSha256 = "f".repeat(64); },
+    input => { input.maintenanceHold.continuation.failed.runAttempt = 2; },
+    input => { input.maintenanceHold.continuation.holdAnchor.artifactId++; },
+    input => { input.maintenanceHold.jobs[0] = { ...input.maintenanceHold.jobs[0], active: false };
+      input.maintenanceHold.priorStateSha256 = digest(input.maintenanceHold.jobs); },
+  ]) {
+    const input = adoptedFixture(); change(input);
+    assert.throws(() => verifySchemaReference(input), { code: "SCHEMA_MAINTENANCE" });
+  }
 });

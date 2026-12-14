@@ -240,6 +240,113 @@ function assertPlanHash(plan) {
   assert.equal(objectHash(contents), planSha256, "Migration plan changed after planning");
 }
 
+/** Validate a saved plan without assuming that the current checkout is its
+ * original source. A forward correction may append migrations, but it must
+ * first reconcile the failed attempt against that attempt's complete plan.
+ * The seal detects accidental changes; authenticated artifact custody is a
+ * separate requirement of the continuation caller. */
+function assertSavedPlan(plan) {
+  assertPlanHash(plan);
+  const { environment, projectRef } = plan.target ?? {};
+  assert(environment === "staging" || environment === "production", "Unsupported saved migration environment");
+  assert.equal(projectRef, TARGETS[environment], "Saved migration plan targets another project");
+  assert(Array.isArray(plan.manifest) && plan.manifest.length > 0, "Saved migration manifest is missing");
+  const sources = plan.manifest.map((row) => {
+    assert(row && versionPattern.test(row.version ?? "") && /^[A-Za-z0-9_]+$/u.test(row.name ?? "") &&
+      shaPattern.test(row.sha256 ?? ""), "Saved migration source identity is invalid");
+    const source = { version: row.version, name: row.name,
+      path: `${migrationDirectory}/${row.version}_${row.name}.sql`, sha256: row.sha256 };
+    assert.deepEqual(row, source, `Saved migration source path or fields differ for ${row.version}`);
+    return source;
+  });
+  assert.equal(new Set(sources.map((row) => row.version)).size, sources.length, "Duplicate saved migration source version");
+  assert.deepEqual(sources, [...sources].sort(byVersion), "Saved migration manifest is not in canonical order");
+  assert.equal(objectHash(sources), plan.manifestSha256, "Saved migration manifest hash differs");
+  assert(shaPattern.test(plan.policySha256 ?? ""), "Saved migration policy hash is invalid");
+  assert.equal(plan.historicalPolicySha256, objectHash(legacy), "Saved historical migration policy differs");
+
+  const beforeLedger = { projectRef, migrations: checkedLedger(plan.beforeLedger, projectRef) };
+  const afterLedger = { projectRef, migrations: checkedLedger(plan.afterLedger, projectRef) };
+  assert.deepEqual(plan.beforeLedger, beforeLedger, "Saved migration before-state is not canonical");
+  assert.deepEqual(plan.afterLedger, afterLedger, "Saved migration after-state is not canonical");
+  assert.equal(objectHash(beforeLedger), plan.beforeLedgerSha256, "Saved migration before-state hash differs");
+  assert.equal(objectHash(afterLedger), plan.afterLedgerSha256, "Saved migration after-state hash differs");
+  assert.equal(identityHash(beforeLedger.migrations), plan.beforeIdentitySha256, "Saved migration before identities differ");
+  assert.equal(identityHash(afterLedger.migrations), plan.afterIdentitySha256, "Saved migration after identities differ");
+
+  const { applied: projected, baseline } = frozenProjection(environment, sources, beforeLedger.migrations);
+  assert.deepEqual(plan.baseline, baseline, "Saved migration baseline evidence differs");
+  const sourceByVersion = new Map(sources.map((row) => [row.version, row]));
+  const futureLedger = beforeLedger.migrations.filter((row) => row.version > baselineHead);
+  assert(baseline.state === "after" || futureLedger.length === 0, "Saved future history precedes the complete baseline");
+  for (const row of futureLedger) {
+    const source = sourceByVersion.get(row.version);
+    assert(source, `Saved plan has an unrecognized applied migration ${row.version}`);
+    assertStoredStatement(new Map([[row.version, row]]), source, source.sha256);
+    projected.push(identity(row));
+  }
+  const appliedVersions = new Set(projected.map((row) => row.version));
+  const applied = sources.filter((row) => appliedVersions.has(row.version));
+  const pending = sources.filter((row) => !appliedVersions.has(row.version));
+  const firstPendingFuture = pending.find((row) => row.version > baselineHead);
+  assert(!firstPendingFuture || !futureLedger.some((row) => row.version > firstPendingFuture.version),
+    "Saved future migration history contains a gap");
+  assert.deepEqual(plan.applied, applied, "Saved applied migration projection differs");
+  assert.deepEqual(plan.canonicalLedger, projected.sort(byVersion), "Saved canonical ledger projection differs");
+  assert(Array.isArray(plan.pending), "Saved pending migration set is missing");
+  assert.deepEqual(plan.pending.map(({ risk: _risk, ...source }) => source), pending, "Saved pending migration set differs");
+  for (const row of plan.pending) {
+    const risk = row.risk;
+    const classes = ["A", "B", "C"];
+    assert(risk && risk.version === row.version && classes.includes(risk.declaredClass) &&
+      classes.includes(risk.inferredClass) && classes.includes(risk.riskClass) &&
+      classes.indexOf(risk.riskClass) === Math.max(classes.indexOf(risk.declaredClass), classes.indexOf(risk.inferredClass)) &&
+      typeof risk.requiresMaintenance === "boolean" && (risk.riskClass !== "C" || risk.requiresMaintenance) &&
+      typeof risk.reason === "string" && risk.reason.trim().length >= 12,
+    `Saved migration risk is invalid for ${row.version}`);
+    for (const field of ["requiredWorkers", "affectedCallers"]) {
+      assert(Array.isArray(risk[field]) && risk[field].every((value) => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_./:-]*$/u.test(value)),
+        `Saved migration risk ${field} is invalid for ${row.version}`);
+      assert.deepEqual(risk[field], [...new Set(risk[field])].sort(), `Saved migration risk ${field} is not canonical`);
+    }
+    assert(risk.riskClass !== "C" || risk.requiredWorkers.length + risk.affectedCallers.length > 0,
+      `Saved critical migration affected callers are missing for ${row.version}`);
+    assert(Array.isArray(risk.escalationReasons) && risk.escalationReasons.every((value) => typeof value === "string"),
+      `Saved migration escalation evidence is invalid for ${row.version}`);
+  }
+  const expectedAfter = { projectRef, migrations: [...beforeLedger.migrations, ...pending.map((row) => ({
+    ...identity(row), statementCount: 1, statementSha256: row.sha256,
+  }))].sort(byVersion) };
+  assert.deepEqual(afterLedger, expectedAfter, "Saved after-state does not atomically append exactly the planned raw source bytes");
+  frozenProjection(environment, sources, afterLedger.migrations);
+  const risk = summarizeMigrationRisk(plan.pending.map((row) => row.risk));
+  for (const [field, value] of Object.entries(risk)) assert.deepEqual(plan[field], value, `Saved aggregate migration ${field} differs`);
+}
+
+/** Accept only either complete atomic outcome of the authenticated failed
+ * attempt. This deliberately does not accept arbitrary canonical prefixes: a
+ * partial commit, out-of-band repair, changed legacy statement, or later SQL
+ * must be reconciled before any release continuation can mutate the target. */
+export function classifyLedgerAgainstPlan({ plan, ledger }) {
+  assertSavedPlan(plan);
+  const actual = { projectRef: plan.target.projectRef, migrations: checkedLedger(ledger, plan.target.projectRef) };
+  const ledgerSha256 = objectHash(actual);
+  const before = ledgerSha256 === plan.beforeLedgerSha256;
+  const after = ledgerSha256 === plan.afterLedgerSha256;
+  if (!before && !after) {
+    const error = new Error("Live migration ledger is neither the complete saved before-state nor the complete saved after-state");
+    error.code = "MIGRATION_LEDGER_OUTSIDE_PLAN";
+    throw error;
+  }
+  return {
+    status: "PASS", scope: "migration-ledger-atomic-outcome", state: before && after ? "unchanged" : before ? "before" : "after",
+    environment: plan.target.environment, projectRef: plan.target.projectRef,
+    planSha256: plan.planSha256, manifestSha256: plan.manifestSha256, ledgerSha256,
+    beforeLedgerSha256: plan.beforeLedgerSha256, afterLedgerSha256: plan.afterLedgerSha256,
+    migrationCount: actual.migrations.length, effectiveSchemaVerified: false,
+  };
+}
+
 export function renderMigrationTransaction({ plan, root = defaultRoot, guardSql = "" }) {
   assertPlanHash(plan);
   // Replanning binds all sources, policy, target, risk, aliases, and expected

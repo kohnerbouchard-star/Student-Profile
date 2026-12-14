@@ -10,6 +10,20 @@ test('CLI rejects unknown commands, duplicate options, missing durable output, a
     ['production', '--skip-acceptance', 'true', '--output', '/tmp/x']]) assert.throws(() => parseArguments(args));
   assert.equal(parseArguments(['staging', '--candidate', 'manifest.json', '--output', '/tmp/x']).command, 'staging');
 });
+test('only normal environment operations accept a paired exact continuation run and attempt', () => {
+  for (const command of ['staging', 'production']) {
+    const base = [command, '--candidate', 'manifest.json', '--output', '/tmp/continuation-fixture'];
+    const parsed = parseArguments([...base, '--continue-from-run', '123', '--continue-from-attempt', '2']);
+    assert.equal(parsed.options['continue-from-run'], '123');
+    assert.equal(parsed.options['continue-from-attempt'], '2');
+    for (const args of [ ['--continue-from-run', '123'], ['--continue-from-attempt', '2'],
+      ['--continue-from-run', '123', '--continue-from-attempt', '0'],
+      ['--continue-from-run', '1; false', '--continue-from-attempt', '2'],
+      ['--continue-from-run', '9007199254740992', '--continue-from-attempt', '2'] ])
+      assert.throws(() => parseArguments([...base, ...args]), error => error.code === 'CONTINUATION_SELECTION');
+  }
+  assert.throws(() => parseArguments(['recover', '--output', '/tmp/x', '--continue-from-run', '123', '--continue-from-attempt', '2']));
+});
 test('one target configuration rejects environment swaps, the retired staging target, or Git deployment mode', () => {
   for (const mutate of [config => { config.environments.staging = config.environments.production; },
     config => { config.environments.staging.supabase.projectRef = 'eecvbssdvarfcykcfrny'; },

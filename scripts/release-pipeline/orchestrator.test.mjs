@@ -40,7 +40,7 @@ async function fixture(t, riskClass = 'A') {
   const args = { root: '.', output, configuration, environment: 'staging', manifest, previousManifest: manifest,
     qualification: { artifact: { sourceCommit: manifest.source.commit, id: 9 }, run: { id: 7, run_attempt: 1, conclusion: 'success' } },
     referenceRunId: '7', reference: {}, adapters, services, acceptance, refreshControls: async () => ({}), runId: '123', runAttempt: 1 };
-  return { args, calls, hold, identity, receipt: async () => JSON.parse(await readFile(path.join(output, 'receipt.json'), 'utf8')) };
+  return { args, calls, hold, identity, plan, receipt: async () => JSON.parse(await readFile(path.join(output, 'receipt.json'), 'utf8')) };
 }
 
 test('publication follows schema, deployed identity, and both authenticated journeys', async t => {
@@ -126,4 +126,160 @@ test('published runtime followed by failed resume is a failed release, not quali
 test('provider result from another project is rejected even when it says verified', async t => {
   const f = await fixture(t); f.args.adapters.deployWeb = async () => ({ ...f.identity, projectRef: configuration.environments.production.supabase.projectRef });
   await assert.rejects(executeRelease(f.args), /exact environment/); assert(!f.calls.includes('publish'));
+});
+
+// Pure evidence and provider controllers have their own tamper/SQL suites. These
+// fixtures exercise the state machine boundary: ordering, interrupted phases,
+// and which immutable checkpoint is kept when an injected provider fails.
+async function continuationFixture(t, state = 'after') {
+  const f = await fixture(t, 'C');
+  f.plan.pending = state === 'before' ? [{ version: '20261215090000' }] : [];
+  f.plan.riskClass = state === 'before' ? 'C' : 'A';
+  f.plan.requiresMaintenance = state === 'before';
+  const riskFloor = { class: 'C', requiresMaintenance: true, requiredWorkers: ['worker'], affectedCallers: ['player'] };
+  const proof = { mode: 'same-candidate', riskFloor, originalHold: { sha256: digest(f.hold) },
+    migrationPrefix: { appendedVersions: [], requiresRehearsal: false }, continuationSha256: 'c'.repeat(64) };
+  const failed = { manifest: f.args.manifest, receipt: { status: 'failed' }, plan: { planSha256: 'b'.repeat(64) },
+    hold: structuredClone(f.hold), origin: { run: { id: 100, run_attempt: 2 } } };
+  const lineage = { schemaVersion: 1, kind: 'econovaria-release-continuation', root: { runId: 100, runAttempt: 2 },
+    selected: { runId: 100, runAttempt: 2 }, resolvedAttempts: [{ runId: 100, runAttempt: 2 }], baseline: null };
+  f.args.continuation = { selected: failed, root: failed, proof, lineage };
+  Object.assign(f.args.services, {
+    validateContinuationEvidence: () => proof,
+    classifyLedgerAgainstPlan: () => ({ status: 'PASS', state, ledgerSha256: f.plan.beforeLedgerSha256 }),
+    continuationRisk: ({ risk }) => ({ ...risk, ...riskFloor }),
+    validateContinuationPublication: ({ publication }) => {
+      assert.equal(publication.deploymentId, 'dpl_failed');
+      return { status: 'verified', deploymentId: publication.deploymentId, matched: 'failed-candidate' };
+    },
+    validateContinuationRehearsal: () => { f.calls.push('continuation-rehearsal'); return { status: 'not_required' }; },
+    validateWorkerHold: held => assert.equal(held.kind, 'release-worker-maintenance-adopted'),
+  });
+  f.args.adapters.preflight = async () => { f.calls.push('preflight'); return { ...f.identity, previousDeploymentId: 'dpl_failed' }; };
+  f.args.adapters.readPublication = async () => { f.calls.push('publication-observation'); return { ...f.identity, deploymentId: 'dpl_failed' }; };
+  f.args.adapters.continueWorkerHold = async (_environment, options) => {
+    f.calls.push('continue-hold');
+    assert.deepEqual(options.originalHold, failed.hold);
+    const saved = await f.receipt();
+    assert.deepEqual(saved.continuation, lineage);
+    assert.deepEqual(saved.inheritedMaintenanceHold, failed.hold);
+    return { ...f.hold, kind: 'release-worker-maintenance-adopted', originalHold: failed.hold };
+  };
+  return f;
+}
+
+test('continuation after committed SQL keeps its risk floor, skips SQL replay, and converges every Edge function', async t => {
+  const f = await continuationFixture(t);
+  const result = await executeRelease(f.args);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.risk.class, 'C'); assert.equal(result.risk.requiresMaintenance, true);
+  assert.equal(result.steps.preflight.continuationLedger.state, 'after');
+  assert.equal(result.steps.preflight.provider.previousDeploymentId, 'dpl_failed');
+  assert.equal(result.databaseWriteAttempted, false); assert.equal(result.databaseApplied, false);
+  assert.equal(result.steps.database.appliedCount, 0);
+  assert(!f.calls.includes('apply')); assert(!f.calls.includes('verify-edge')); assert(!f.calls.includes('previous'));
+  assert(f.calls.indexOf('backup') < f.calls.indexOf('continue-hold'));
+  assert(f.calls.indexOf('continue-hold') < f.calls.indexOf('edge'));
+  assert(f.calls.indexOf('acceptance') < f.calls.indexOf('publish'));
+  assert(f.calls.indexOf('publish') < f.calls.indexOf('resume'));
+  assert.deepEqual(result.inheritedMaintenanceHold, f.args.continuation.selected.hold);
+  assert.equal(result.maintenanceHold.kind, 'release-worker-maintenance-adopted');
+});
+
+test('continuation before the saved transaction applies its freshly planned pending set exactly once', async t => {
+  const f = await continuationFixture(t, 'before');
+  const result = await executeRelease(f.args);
+  assert.equal(result.steps.preflight.continuationLedger.state, 'before');
+  assert.equal(result.databaseApplied, true);
+  assert.equal(f.calls.filter(call => call === 'apply').length, 1);
+});
+
+test('an intermediate or changed ledger cannot start a continuation chain or mutate runtime', async t => {
+  const f = await continuationFixture(t);
+  f.args.services.classifyLedgerAgainstPlan = () => { throw new Error('partial ledger rejected'); };
+  await assert.rejects(executeRelease(f.args), /partial ledger/);
+  const saved = await f.receipt();
+  assert.equal(saved.phase, 'preflight'); assert.equal(saved.continuation, undefined);
+  assert.equal(saved.maintenanceHold, undefined); assert.equal(saved.inheritedMaintenanceHold, undefined);
+  assert.equal(saved.databaseWriteAttempted, false);
+  assert(!f.calls.includes('backup')); assert(!f.calls.includes('continue-hold')); assert(!f.calls.includes('edge'));
+});
+
+test('continuation cannot omit a worker still required by the failed release', async t => {
+  const f = await continuationFixture(t);
+  f.args.continuation.proof.riskFloor.requiredWorkers.push('omitted-required-worker');
+  await assert.rejects(executeRelease(f.args), { code: 'EDGE_REQUIRED_WORKER_MISSING' });
+  const saved = await f.receipt();
+  assert.equal(saved.phase, 'preflight'); assert.equal(saved.continuation, undefined);
+  assert.equal(saved.databaseWriteAttempted, false);
+  assert(!f.calls.includes('backup')); assert(!f.calls.includes('continue-hold')); assert(!f.calls.includes('apply'));
+});
+
+test('failed recovery validation preserves a harmless attempt and leaves the original failure unresolved', async t => {
+  const f = await continuationFixture(t);
+  f.args.adapters.captureRecovery = async () => ({ ...f.identity, status: 'blocked' });
+  await assert.rejects(executeRelease(f.args), /exact environment and source/);
+  const saved = await f.receipt();
+  assert.equal(saved.phase, 'recovery'); assert.equal(saved.continuation, undefined);
+  assert.equal(saved.steps.preflight.status, 'verified'); assert.equal(saved.steps.maintenance.status, 'pending');
+  assert.equal(saved.recoveryRequired, false); assert.equal(saved.inheritedMaintenanceHold, undefined);
+  assert.deepEqual(saved.requestedContinuation, { runId: 100, runAttempt: 2 });
+  assert(!f.calls.includes('continue-hold')); assert(!f.calls.includes('apply'));
+});
+
+test('forward continuation refuses missing exact observed-state rehearsal before any new worker or SQL mutation', async t => {
+  const f = await continuationFixture(t);
+  f.args.continuation.proof.mode = 'forward';
+  f.args.services.validateContinuationRehearsal = () => { throw new Error('exact continuation rehearsal required'); };
+  await assert.rejects(executeRelease(f.args), /exact continuation rehearsal/);
+  assert.equal((await f.receipt()).continuation, undefined);
+  assert(!f.calls.includes('continue-hold')); assert(!f.calls.includes('apply')); assert(!f.calls.includes('web'));
+});
+
+test('publication changing during continuation preflight blocks all mutations', async t => {
+  const f = await continuationFixture(t);
+  f.args.adapters.preflight = async () => ({ ...f.identity, previousDeploymentId: 'dpl_unrelated' });
+  await assert.rejects(executeRelease(f.args), /published deployment changed/);
+  assert(!f.calls.includes('continue-hold')); assert(!f.calls.includes('apply')); assert(!f.calls.includes('edge'));
+  assert.equal((await f.receipt()).continuation, undefined);
+});
+
+test('pre-adoption failure preserves authenticated inherited state without claiming a new hold', async t => {
+  const f = await continuationFixture(t);
+  f.args.adapters.continueWorkerHold = async () => { throw new Error('read unavailable before adoption'); };
+  await assert.rejects(executeRelease(f.args), /before adoption/);
+  const saved = await f.receipt();
+  assert.deepEqual(saved.continuation, f.args.continuation.lineage);
+  assert.deepEqual(saved.continuationProof, f.args.continuation.proof);
+  assert.deepEqual(saved.inheritedMaintenanceHold, f.args.continuation.selected.hold);
+  assert.equal(saved.maintenanceHold, undefined); assert.equal(saved.recoveryRequired, true);
+  assert(!f.calls.includes('apply')); assert(!f.calls.includes('edge'));
+});
+
+test('uncertain adopted pause preserves its candidate checkpoint and unchanged original active states', async t => {
+  const f = await continuationFixture(t);
+  const adopted = { ...f.hold, kind: 'release-worker-maintenance-adopted', status: 'hold_failed', originalHold: f.hold };
+  f.args.adapters.continueWorkerHold = async () => {
+    const error = new Error('pause response lost'); error.receipt = adopted; throw error;
+  };
+  await assert.rejects(executeRelease(f.args), /response lost/);
+  assert.deepEqual((await f.receipt()).maintenanceHold, adopted);
+  assert.deepEqual((await f.receipt()).inheritedMaintenanceHold, f.args.continuation.selected.hold);
+  assert(!f.calls.includes('apply')); assert(!f.calls.includes('resume'));
+});
+
+test('continuation authenticates selected origin checkpoint and retains the qualified predecessor for admission', async t => {
+  const f = await continuationFixture(t);
+  const qualified = { status: 'completed', releaseId: 'qualified' };
+  const originCheckpoint = { status: 'write_uncertain', valueSha256: 'a'.repeat(64) };
+  f.args.previousReceipt = qualified;
+  f.args.continuation.selected.originAdmission = originCheckpoint;
+  for (const name of ['preflightOriginAdmission', 'admitWebOrigin']) f.args.adapters[name] = async (_environment, _manifest, options) => {
+    assert.equal(options.previousReceipt, f.args.continuation.selected.receipt);
+    assert.equal(options.qualifiedReceipt, qualified);
+    assert.equal(options.originCheckpoint, originCheckpoint);
+    assert.equal(options.continuation.proof, f.args.continuation.proof);
+    return f.identity;
+  };
+  assert.equal((await executeRelease(f.args)).status, 'completed');
 });
