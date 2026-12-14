@@ -15,8 +15,8 @@ const actions = { draft: ["start", "revoke_sessions"], active: ["pause", "end", 
 const nextState = { start: "active", pause: "paused", resume: "active", end: "ended", archive: "archived" };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function runtime({ initial = "active", mode = "ready", permissions, mobile = false } = {}) {
-  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 }, reducedMotion: "reduce", colorScheme: "dark" });
+async function runtime({ initial = "active", mode = "ready", permissions, operationalStatus, joinCodeStatus, viewport = { width: 1280, height: 720 } } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }, { name: "admin-v2-run", value: randomUUID(), url: fixture.origin }]);
@@ -24,9 +24,18 @@ async function runtime({ initial = "active", mode = "ready", permissions, mobile
     sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
     localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
   }, { session });
-  const page = await context.newPage(); const errors = []; const writes = []; const reads = []; let state = initial; let version = 1; let activeSessions = 2; let rejected = false;
+  const page = await context.newPage(); const errors = []; const writes = []; const reads = []; let state = initial; let version = 1; let activeSessions = mode === "already-current" ? 0 : 2; let rejected = false;
   let release; const gate = new Promise((r) => { release = r; }); const applied = new Map();
-  const model = () => ({ state, operationalStatus: state === "active" ? "active" : ["ended", "archived"].includes(state) ? "archived" : "disabled", version, joinCodeStatus: state === "draft" ? "pending" : ["ended", "archived"].includes(state) ? "revoked" : "active", allowedActions: actions[state], activePlayerSessions: activeSessions, privateOwnerId: GAME, serverCredential: "private-lifecycle-canary" });
+  const model = () => ({
+    state,
+    operationalStatus: operationalStatus ?? (state === "active" ? "active" : ["ended", "archived"].includes(state) ? "archived" : "disabled"),
+    version,
+    joinCodeStatus: joinCodeStatus ?? (state === "draft" ? "pending" : ["ended", "archived"].includes(state) ? "revoked" : "active"),
+    allowedActions: actions[state],
+    activePlayerSessions: activeSessions,
+    privateOwnerId: GAME,
+    serverCredential: "private-lifecycle-canary",
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   if (permissions) await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", (route) => json(route, 200, { data: { admin: session.user, activeGame: session.activeGameSessions[0], games: session.activeGameSessions, permissions: session.permissions, roles: session.roles, adminRole: session.adminRole } }));
   await page.route("**/functions/v1/web-session-api/proxy/games/*/**", async (route) => {
@@ -49,6 +58,9 @@ async function runtime({ initial = "active", mode = "ready", permissions, mobile
     }
     if (applied.has(body.idempotencyKey)) return json(route, 200, { data: { ...applied.get(body.idempotencyKey), outcome: "replayed" } });
     assert.equal(body.expectedVersion, version); assert(actions[state].includes(action));
+    if (mode === "already-current") {
+      return json(route, 200, { data: { action, outcome: "already_current", lifecycle: model() } });
+    }
     state = nextState[action] || state; version += 1;
     if (["end", "revoke_sessions"].includes(action)) activeSessions = 0;
     const data = { action, outcome: "applied", lifecycle: model() }; applied.set(body.idempotencyKey, data);
@@ -58,9 +70,9 @@ async function runtime({ initial = "active", mode = "ready", permissions, mobile
   await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#overview`, { waitUntil: "domcontentloaded" });
   if (!permissions || permissions.includes("game.read")) await page.getByRole("heading", { name: "Overview", exact: true, level: 1 }).waitFor();
   else await page.getByText("Overview access restricted", { exact: true }).waitFor();
-  const panel = page.getByRole("region", { name: "Game lifecycle", exact: true });
-  if (!permissions || permissions.includes("game.read")) await panel.locator('[aria-label="Lifecycle actions"]').waitFor({ state: "attached" });
-  const ready = () => page.waitForFunction(() => document.querySelector('[aria-label="Game lifecycle"]')?.dataset.lifecycleState === "ready");
+  const panel = page.getByRole("region", { name: "Game status", exact: true });
+  if (!permissions || permissions.includes("game.read")) await panel.locator('[aria-label="Game status actions"]').waitFor({ state: "attached" });
+  const ready = () => page.waitForFunction(() => document.querySelector('[aria-label="Game status"]')?.dataset.lifecycleState === "ready");
   if (mode !== "malformed" && (!permissions || permissions.includes("game.read"))) await ready();
   return { page, panel, writes, reads, errors, release, ready, async close() { release(); await context.close(); } };
 }
@@ -68,10 +80,11 @@ async function check(name, callback) {
   try { await callback(); results.push({ name, status: "pass" }); }
   catch (e) { results.push({ name, status: "fail", error: e.stack }); throw e; }
 }
-async function perform(r, label, phrase) {
-  await r.panel.getByRole("button", { name: label, exact: true }).click();
-  const dialog = r.page.getByRole("alertdialog", { name: label.replace(/^Retry: /, ""), exact: true });
-  const confirm = dialog.getByRole("button", { name: label.replace(/^Retry: /, ""), exact: true });
+async function perform(r, label, { phrase, trigger = label, description } = {}) {
+  await r.panel.getByRole("button", { name: trigger, exact: true }).click();
+  const dialog = r.page.getByRole("alertdialog", { name: label, exact: true });
+  const confirm = dialog.getByRole("button", { name: label, exact: true });
+  if (description) await dialog.getByText(description, { exact: true }).waitFor();
   if (phrase) {
     assert.equal(await confirm.isDisabled(), true);
     await dialog.getByLabel(`Type ${phrase} to confirm`, { exact: true }).fill("wrong"); assert.equal(await confirm.isDisabled(), true);
@@ -89,51 +102,77 @@ try {
       assert.equal(r.writes.length, 0);
       await r.panel.getByRole("button", { name: "Start game", exact: true }).click(); await r.page.keyboard.press("Escape");
       assert.equal(await r.page.getByRole("alertdialog").count(), 0); assert.equal(r.writes.length, 0);
-      await perform(r, "Start game"); await perform(r, "Pause mutations"); await perform(r, "Resume game");
+      await perform(r, "Start game");
+      await perform(r, "Pause game", { description: "Players can’t sign in or use this game while it’s paused. Their saved progress is kept." });
+      await r.panel.getByText("Paused · Play unavailable · Join code active", { exact: true }).waitFor();
+      await r.panel.getByText("Change confirmed.", { exact: true }).waitFor();
+      await perform(r, "Resume game", { description: "Reopen this game for play. Players who sign in will need an active join code." });
+      await r.panel.getByText("Open · Play available · Join code active", { exact: true }).waitFor();
       assert.deepEqual(r.writes.map((w) => w.action), ["start", "pause", "resume"]);
       assert.deepEqual(r.writes.map((w) => w.body.expectedVersion), [1, 2, 3]); assert.deepEqual(r.errors, []);
     } finally { await r.close(); }
   });
   await check("destructive controls require phrases and terminal state exposes no new transitions", async () => {
     const r = await runtime(); try {
-      await perform(r, "Revoke Player sessions", "REVOKE"); await perform(r, "End game", "END"); await perform(r, "Archive game", "ARCHIVE");
+      await perform(r, "Sign out Players", {
+        phrase: "REVOKE",
+        description: "Sign out all Players currently signed in to this game. They can sign in again with an active join code while the game is open.",
+      });
+      await r.panel.getByText("Open · Play available · Join code active", { exact: true }).waitFor();
+      await r.panel.getByText("0 active sign-in sessions", { exact: true }).waitFor();
+      await perform(r, "End game", {
+        phrase: "END",
+        description: "Play ends permanently. Players are signed out and the current join code stops working. Game records are kept.",
+      });
+      await r.panel.getByText("Ended · Play unavailable · Join code turned off", { exact: true }).waitFor();
+      await perform(r, "Archive game", { phrase: "ARCHIVE" });
       assert.deepEqual(r.writes.map((w) => w.action), ["revoke_sessions", "end", "archive"]);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert.match(await r.panel.innerText(), /Archived/);
       assert(!/private-lifecycle-canary|10000000-0000/.test(await r.panel.innerText()));
     } finally { await r.close(); }
   });
   await check("lost acknowledgment retries one exact idempotent transition after renewed review", async () => {
     const r = await runtime({ mode: "ambiguous" }); try {
-      await perform(r, "Revoke Player sessions", "REVOKE");
-      assert.match(await r.panel.innerText(), /result could not be confirmed/);
+      await perform(r, "Sign out Players", { phrase: "REVOKE" });
+      assert.match(await r.panel.innerText(), /We couldn’t confirm the change/);
       assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
-      await perform(r, "Retry: Revoke Player sessions", "REVOKE");
+      await perform(r, "Sign out Players", { trigger: "Retry same request", phrase: "REVOKE" });
       assert.deepEqual(r.writes[0].body, r.writes[1].body);
       assert.match(await r.panel.innerText(), /previously requested change is confirmed/);
       assert(!/private SQL/.test(await r.page.locator("body").innerText()));
     } finally { await r.close(); }
   });
+  await check("an already-current result confirms the request without claiming a change", async () => {
+    const r = await runtime({ mode: "already-current" });
+    try {
+      await perform(r, "Sign out Players", { phrase: "REVOKE" });
+      await r.panel.getByText("This game already matched your request.", { exact: true }).waitFor();
+      assert.equal(await r.panel.getByText("Change confirmed.", { exact: true }).count(), 0);
+      await r.panel.getByText("0 active sign-in sessions", { exact: true }).waitFor();
+      assert.equal(r.writes.length, 1);
+    } finally { await r.close(); }
+  });
   await check("version conflict blocks stale actions until refresh and new review", async () => {
     const r = await runtime({ mode: "conflict" }); try {
-      await perform(r, "Pause mutations"); assert.match(await r.panel.innerText(), /game changed/);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
-      await r.panel.getByRole("button", { name: "Refresh lifecycle", exact: true }).click(); await r.ready();
-      await perform(r, "Pause mutations");
+      await perform(r, "Pause game"); assert.match(await r.panel.innerText(), /game changed/);
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
+      await r.panel.getByRole("button", { name: "Refresh status", exact: true }).click(); await r.ready();
+      await perform(r, "Pause game");
       assert.equal(r.writes[1].body.expectedVersion, 2);
       assert.notEqual(r.writes[0].body.idempotencyKey, r.writes[1].body.idempotencyKey);
     } finally { await r.close(); }
   });
   await check("pending write serializes clicks and survives route departure without leaving an orphan dialog", async () => {
     const r = await runtime({ mode: "hold" }); try {
-      await r.panel.getByRole("button", { name: "Pause mutations", exact: true }).click();
-      await r.page.getByRole("alertdialog").getByRole("button", { name: "Pause mutations", exact: true }).evaluate((b) => { b.click(); b.click(); });
-      await r.page.waitForFunction(() => document.querySelector('[aria-label="Game lifecycle"]')?.dataset.lifecycleState === "saving");
+      await r.panel.getByRole("button", { name: "Pause game", exact: true }).click();
+      await r.page.getByRole("alertdialog").getByRole("button", { name: "Pause game", exact: true }).evaluate((b) => { b.click(); b.click(); });
+      await r.page.waitForFunction(() => document.querySelector('[aria-label="Game status"]')?.dataset.lifecycleState === "saving");
       assert.equal(r.writes.length, 1);
       await r.page.evaluate(() => { location.hash = "players"; });
       await r.page.getByRole("alertdialog").waitFor({ state: "detached" });
       await r.page.goBack(); await r.panel.waitFor();
-      assert.equal(await r.panel.getByRole("button", { name: "Refresh lifecycle", exact: true }).isDisabled(), true);
+      assert.equal(await r.panel.getByRole("button", { name: "Refresh status", exact: true }).isDisabled(), true);
       r.release(); await r.ready(); assert.match(await r.panel.innerText(), /Paused/); assert.equal(r.writes.length, 1);
       await r.page.goForward(); await r.page.getByRole("heading", { level: 1, name: "Players", exact: true }).waitFor();
       assert.equal(await r.page.getByRole("alertdialog").count(), 0);
@@ -149,7 +188,7 @@ try {
   });
   await check("read-only permission displays state without write controls", async () => {
     const r = await runtime({ permissions: ["account.read", "game.read"] }); try {
-      assert.match(await r.panel.innerText(), /cannot change/); assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0); assert.equal(r.writes.length, 0);
+      assert.match(await r.panel.innerText(), /don’t have permission to change/); assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0); assert.equal(r.writes.length, 0);
     } finally { await r.close(); }
   });
   await check("missing read authority never requests lifecycle state", async () => {
@@ -159,28 +198,59 @@ try {
   });
   await check("server write denial clears available actions and shows only safe diagnostics", async () => {
     const r = await runtime({ mode: "denied" }); try {
-      await perform(r, "Pause mutations");
+      await perform(r, "Pause game");
       assert.match(await r.panel.innerText(), /do not have permission/);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert(!/private SQL/.test(await r.panel.innerText())); assert.equal(r.writes.length, 1);
     } finally { await r.close(); }
   });
   await check("invalid lifecycle response fails closed without revealing payload fields", async () => {
     const r = await runtime({ mode: "malformed" }); try {
-      await r.panel.getByRole("alert").waitFor(); assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      await r.panel.getByRole("alert").waitFor(); assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert(!/private-lifecycle-canary|10000000-0000/.test(await r.panel.innerText()));
     } finally { await r.close(); }
   });
-  await check("mobile layout and keyboard confirmation preserve the accepted Admin shell", async () => {
-    const r = await runtime({ mobile: true }); try {
-      await r.panel.screenshot({ path: path.join(OUT, "lifecycle-mobile.png") });
-      assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-      await r.panel.getByRole("button", { name: "End game", exact: true }).click();
-      await r.page.getByRole("alertdialog").screenshot({ path: path.join(OUT, "lifecycle-confirm-mobile.png") });
-      for (let i = 0; i < 10; i += 1) { await r.page.keyboard.press("Tab"); assert.equal(await r.page.evaluate(() => Boolean(document.activeElement.closest('[role="alertdialog"]'))), true); }
-      await r.page.keyboard.press("Escape"); assert.equal(r.writes.length, 0); assert.deepEqual(r.errors, []);
+  await check("an active lifecycle with unavailable access does not say the game is open", async () => {
+    const r = await runtime({ operationalStatus: "disabled" });
+    try {
+      await r.panel.getByText("Active · Play unavailable · Join code active", { exact: true }).waitFor();
+      assert.equal(await r.panel.getByText(/^Open ·/u).count(), 0);
+      assert.equal(r.writes.length, 0);
     } finally { await r.close(); }
   });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 820, height: 1180 }]) {
+    const dimensions = `${viewport.width}x${viewport.height}`;
+    await check(`status and keyboard review stay usable at ${dimensions}`, async () => {
+      const r = await runtime({ viewport, joinCodeStatus: "pending" });
+      try {
+        assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        await r.panel.getByText("Open · Play available · Join code pending", { exact: true }).waitFor();
+        assert.doesNotMatch(await r.panel.innerText(), /mutations|administrator service|lifecycle version/iu);
+        const support = r.panel.getByText("Support details", { exact: true });
+        const revision = r.panel.getByText("Class revision 1", { exact: true });
+        assert.equal(await revision.isVisible(), false);
+        await support.press("Enter");
+        await revision.waitFor();
+        await support.press("Enter");
+        assert.equal(await revision.isVisible(), false);
+        await r.panel.screenshot({ path: path.join(OUT, `game-status-${dimensions}.png`) });
+        for (const action of ["Pause game", "End game", "Sign out Players"]) {
+          await r.panel.getByRole("button", { name: action, exact: true }).press("Enter");
+          const dialog = r.page.getByRole("alertdialog", { name: action, exact: true });
+          assert.equal(await dialog.getByRole("button", { name: "Cancel", exact: true })
+            .evaluate((button) => button === document.activeElement), true);
+          if (action === "End game") {
+            await dialog.screenshot({ path: path.join(OUT, `confirm-end-${dimensions}.png`) });
+            for (let i = 0; i < 10; i += 1) { await r.page.keyboard.press("Tab"); assert.equal(await r.page.evaluate(() => Boolean(document.activeElement.closest('[role="alertdialog"]'))), true); }
+          }
+          await r.page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "detached" });
+        }
+        assert.equal(r.writes.length, 0);
+        assert.deepEqual(r.errors, []);
+      } finally { await r.close(); }
+    });
+  }
 } finally {
   writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
   await browser.close(); await fixture.close();
