@@ -26,7 +26,7 @@ function recordMarketSettlement(payload) {
 function marketReadinessSnapshot() {
   const dialog = document.querySelector("[data-player-market-order-dialog]");
   const label = dialog?.querySelector(".player-terminal-status-pill")?.textContent?.trim();
-  const receipt = ["FILLED", "FILLED · REFRESH PENDING", "REPLAYED RECEIPT"].includes(label) ? label : dialog ? "OTHER" : "ABSENT";
+  const receipt = ["Trade complete", "Order already completed"].includes(label) ? label : dialog ? "OTHER" : "ABSENT";
   const state = globalThis.Econovaria?.playerTerminal?.getState?.();
   return { dialogPresent: Boolean(dialog), receipt, loading: state?.routeLoading?.market === true,
     resources: Object.fromEntries(["dashboard", "market", "portfolio", "banking", "bankingFx"].map((key) => {
@@ -505,7 +505,7 @@ async function openSellReviewAfterAuthoritativeReview(page, form, reviewButton, 
     }
     const dialog = page.locator("[data-player-market-order-dialog]");
     await dialog.waitFor({ state: "visible", timeout: 30_000 });
-    await dialog.getByText("IMMEDIATE SELL REVIEW", { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
+    await dialog.getByRole("region", { name: "Sale review details", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     return dialog;
   }
   throw new Error("The Stock price changed during three consecutive sell reviews; no stale mutation was submitted.");
@@ -532,7 +532,7 @@ async function executeBuy(page, ticker) {
   if (optionalFunding.some((value) => String(value || "").trim())) {
     throw new Error(`Buy quote unexpectedly prefilled optional funding lines: ${redact(JSON.stringify(optionalFunding))}`);
   }
-  const quoteButton = form.getByRole("button", { name: /Create exact quote/i });
+  const quoteButton = form.getByRole("button", { name: "Get a buy quote", exact: true });
   await quoteButton.waitFor({ state: "visible", timeout: 30_000 });
   if (await quoteButton.isDisabled()) throw new Error("Buy quote action is disabled by the current Player market capability or market state.");
   const stateBefore = await readReplayState(page, ticker, fundingAccountKey);
@@ -556,7 +556,7 @@ async function executeBuy(page, ticker) {
   }
   const dialog = page.locator("[data-player-market-order-dialog]");
   await dialog.waitFor({ state: "visible", timeout: 30_000 });
-  await dialog.getByText("IMMUTABLE BUY QUOTE", { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
+  await dialog.getByRole("region", { name: "Buy quote details", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const settlementResponsePromise = page.waitForResponse(
     (response) => new URL(response.url()).pathname.endsWith("/players/me/stocks/orders") && response.request().method() === "POST" && response.request().postData()?.includes("settle_buy_quote"),
     { timeout: 60_000 },
@@ -568,7 +568,7 @@ async function executeBuy(page, ticker) {
     throw new Error(`Buy settlement returned ${settlementResponse.status()}: ${redact(JSON.stringify(payload))}`);
   }
   recordMarketSettlement(payload);
-  await page.locator("[data-player-market-order-dialog]").getByText("FILLED", { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator("[data-player-market-order-dialog]").getByRole("region", { name: "Receipt details", exact: true }).getByText("Trade complete", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const original = await capture(settlementResponse);
   const body = JSON.parse(original.body);
   assertRequestBoundary(body, "buy");
@@ -622,7 +622,7 @@ async function executeSell(page, ticker, destinationAccountKey) {
     throw new Error(`Sell settlement returned ${response.status()}: ${redact(JSON.stringify(payload))}`);
   }
   recordMarketSettlement(payload);
-  await page.locator("[data-player-market-order-dialog]").getByText("FILLED", { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator("[data-player-market-order-dialog]").getByRole("region", { name: "Receipt details", exact: true }).getByText("Trade complete", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const original = await capture(response);
   const body = JSON.parse(original.body);
   assertRequestBoundary(body, "sell");

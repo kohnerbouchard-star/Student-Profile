@@ -142,9 +142,11 @@ function responseEnvelope(data, requestId) {
   };
 }
 
+export const ADMIN_V2_FIXTURE_GAME_UPDATED_AT = "2026-08-07T00:15:30.123456+09:00";
+
 function dashboardData({ empty = false, gameId = ADMIN_V2_FIXTURE_GAME_ID } = {}) {
   return {
-    game: fixtureGame(gameId),
+    game: { ...fixtureGame(gameId), updatedAt: ADMIN_V2_FIXTURE_GAME_UPDATED_AT },
     totalPlayers: empty ? 0 : 32,
     attendanceDate: "2026-08-06",
     attendanceLocked: false,

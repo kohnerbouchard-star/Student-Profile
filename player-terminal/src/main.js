@@ -10,6 +10,7 @@ import { installStoryDecisionFlow } from "./features/contracts/story-decision-fl
 import { installInventoryActionFlow } from "./features/inventory/inventory-action-flow.js";
 import { installLocalControlsFlow } from "./features/local-controls/local-controls-flow.js";
 import { installMarketDirectoryFlow } from "./features/market/market-directory-flow.js";
+import { installMarketHistoryFlow } from "./features/market/market-history-flow.js";
 import { installMarketOrderFlow } from "./features/market/market-order-flow.js";
 import { installMarketplaceFundingFlow } from "./features/marketplace/marketplace-funding-flow.js";
 import { installMessageIntentAdapter } from "./features/messages/message-intent-adapter.js";
@@ -45,6 +46,7 @@ const localControls = installLocalControlsFlow({ mount, terminal });
 const inventoryActions = installInventoryActionFlow({ mount, terminal, config });
 const storePurchases = installStorePurchaseFlow({ mount, terminal, config });
 const marketDirectory = installMarketDirectoryFlow({ mount, terminal, config });
+const marketHistory = installMarketHistoryFlow({ mount, terminal, config });
 const marketOrders = installMarketOrderFlow({ mount, terminal, config });
 const marketplaceFunding = installMarketplaceFundingFlow({ mount, terminal, config });
 const bankingReads = installBankingReadFlow({ mount, terminal, config });
@@ -53,7 +55,7 @@ const businessTreasury = installBusinessTreasuryFlow({ mount, terminal, config }
 const notifications = installNotificationInboxFlow({ mount, terminal, config });
 const storyDeliveries = installStoryDeliveryFlow({ mount, terminal, config });
 const worldRuntime = installWorldRuntimeFlow({ mount, terminal, config });
-const invalidations = installPlayerInvalidationController({ terminal, config, mount });
+const invalidations = installPlayerInvalidationController({ terminal, config, mount, marketHistory });
 const liveStatus = installLiveStatusPresenter({ mount, terminal, config });
 const destroyTerminal = terminal.destroy.bind(terminal);
 let coreTerminalDestroyed = false;
@@ -76,6 +78,7 @@ terminal.destroy = () => {
   bankingReads.destroy();
   marketplaceFunding.destroy();
   marketOrders.destroy();
+  marketHistory.destroy();
   marketDirectory.destroy();
   storePurchases.destroy();
   inventoryActions.destroy();
