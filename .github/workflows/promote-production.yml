@@ -132,6 +132,10 @@ jobs:
         RELEASE_CONTINUE_FROM_RUN: ${{ inputs.continue_from_run }}
         RELEASE_CONTINUE_FROM_ATTEMPT: ${{ inputs.continue_from_attempt }}
         GH_TOKEN: ${{ github.token }}
+        RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
+        RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+        RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
         SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
         SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
         ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}

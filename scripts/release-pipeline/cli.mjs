@@ -8,7 +8,10 @@ import { assertMutationContext, loadConfiguration } from './configuration.mjs';
 import { buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { createGitHub } from './github.mjs';
-import { createAdapters } from './adapters.mjs';
+import { createAdapters, databaseEnvironment } from './adapters.mjs';
+import { restoreOffline, rehearseSynthetic } from './restore.mjs';
+import { captureDatabase } from './custody.mjs';
+import { deploymentPlan } from '../edge-function-inventory/deployment-plan.mjs';
 import { validateControlArtifact } from './recovery.mjs';
 import { preflightAcceptance, verifyAcceptance } from './acceptance.mjs';
 import { executeRelease } from './orchestrator.mjs';
@@ -19,7 +22,8 @@ import { auditWorkflowInventory } from './workflow-inventory.mjs';
 import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
-  validate: ['output'], candidate: ['source', 'output'],
+  'restore-offline': ['receipt', 'archive', 'output'], 'rehearse-synthetic': ['output'],
+  custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
   staging: ['candidate', 'output', 'continue-from-run', 'continue-from-attempt'],
   production: ['candidate-run', 'candidate', 'staging-receipt', 'output', 'continue-from-run', 'continue-from-attempt'],
   'verify-run': ['run-id', 'kind', 'allow-incomplete', 'output'],
@@ -49,6 +53,12 @@ const required = (options, key) => { demand(options[key], 'ARGUMENT', `--${key} 
 export async function validateSource(root) {
   const { configuration } = await loadConfiguration(root);
   const inventory = auditWorkflowInventory({ root });
+  const catalog = await loadJson(path.join(root, 'backend/supabase/edge-function-manifest.json'));
+  const expected = ['web-player-writes', 'web-staff-writes', 'business-worker', 'standard-fx-worker',
+    ...deploymentPlan(catalog).map(item => 'edge-' + item.slug)].sort();
+  for (const target of Object.values(configuration.environments))
+    demand(digest([...target.maintenance.externalCallers].sort()) === digest(expected),
+      'CALLER_INVENTORY', 'Reconcile external ingress inventory with the deployed Edge catalog.');
   const migrations = discoverMigrations(root);
   const vercel = await loadJson(path.join(root, 'vercel.json'));
   demand(vercel.git?.deploymentEnabled === false && !vercel.alias, 'PUBLICATION_BYPASS',
@@ -375,6 +385,19 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const { command, options } = parseArguments(argv);
   const root = process.cwd(); const output = path.resolve(options.output);
   const { configuration } = await loadConfiguration(root);
+  if (command === 'rehearse-synthetic') {
+    const result = await rehearseSynthetic(env);
+    await writeJson(path.join(output, 'synthetic-restore.json'), result);
+    return result;
+  }
+  if (command === 'restore-offline') {
+    const receipt = await loadJson(required(options, 'receipt'));
+    const manifest = await buildManifest({ root, source: receipt.sourceCommit });
+    const result = await restoreOffline({ receipt, manifest, target: configuration.environments[receipt.environment],
+      file: required(options, 'archive'), env });
+    await writeJson(path.join(output, 'database-restore.json'), result);
+    return result;
+  }
   if (command === 'validate') {
     const result = await validateSource(root); await writeJson(path.join(output, 'validation.json'), result); return result;
   }
@@ -389,6 +412,23 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // Upstream archives are working inputs, never nested into the next release
   // artifact. This prevents recursive receipt growth and accidental republishing.
   const inputs = await mkdtemp(path.join(env.RUNNER_TEMP || os.tmpdir(), 'econovaria-release-inputs-'));
+  if (command === 'custody') {
+    const environment = required(options, 'environment');
+    demand(['staging', 'production'].includes(environment) && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      env.GITHUB_WORKFLOW_REF === configuration.repository.fullName + '/.github/workflows/release-recovery.yml@refs/heads/main',
+    'CUSTODY_CONTEXT', 'Only protected recovery dispatch can capture a database.');
+    assertMutationContext(environment, command, env, configuration);
+    await validateSource(root);
+    const manifest = await buildManifest({ root, source: env.GITHUB_SHA });
+    await github.assertMerged(manifest.source.commit);
+    await nativeReference(github, manifest, path.join(inputs, 'database-reference'));
+    const target = configuration.environments[environment];
+    const pgEnv = databaseEnvironment({ databaseUrl: env.RELEASE_BACKUP_DB_URL,
+      projectRef: target.supabase.projectRef, root, env, readOnly: true, statementTimeoutMs: 600000 });
+    const result = await captureDatabase({ environment, target, manifest, env, pgEnv });
+    await writeJson(path.join(output, 'database-custody.json'), result);
+    return result;
+  }
   if (command === 'verify-run') {
     const kind = required(options, 'kind'); const allowIncomplete = options['allow-incomplete'] === 'true';
     demand(options['allow-incomplete'] === undefined || allowIncomplete, 'ARGUMENT', '--allow-incomplete only accepts true.');

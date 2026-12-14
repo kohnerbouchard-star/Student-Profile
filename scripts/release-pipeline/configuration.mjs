@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { bucketFor } from './custody.mjs';
 import { demand, digest, loadJson } from './common.mjs';
 
 const IDENTITY = Object.freeze({
@@ -16,6 +17,11 @@ export function validateConfiguration(configuration) {
     demand(target?.supabase?.projectRef === projectRef && target.supabase.url === `https://${projectRef}.supabase.co` &&
       target.vercel?.projectId === projectId && target.githubEnvironment === name,
     'CONFIG_TARGET', `The ${name} release target is not the reviewed environment.`);
+    bucketFor(name, target);
+    const policy = target.maintenance;
+    demand(policy?.durableCheckpointRequired === true && policy.externalInventoryRequired === true &&
+      policy.cronJobs?.length > 0 && policy.cronJobs.every(job => job.required === true && job.schedule &&
+        /^[a-f0-9]{64}$/u.test(job.commandSha256)), 'CONFIG_MAINTENANCE', 'Pinned schedules and independent checkpoints required.');
     demand(target.vercel.teamId === 'team_PRsNkw4DHrGsUHl6ikKw2XyJ' && target.vercel.target === 'production',
       'CONFIG_VERCEL', 'Vercel account and deployment target must match the reviewed configuration.');
   }

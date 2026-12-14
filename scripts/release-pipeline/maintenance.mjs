@@ -110,7 +110,9 @@ export function validateCronSnapshot(jobs, policy) {
       typeof job.schedule === 'string' && job.schedule.length <= 160 &&
       HASH.test(job.commandSha256 ?? '') && HASH.test(job.identitySha256 ?? ''),
     'CRON_SNAPSHOT', 'Cron identity is absent, duplicated, or outside the allowlist.');
-    const expectedDigest = allowed.get(job.jobName).commandSha256;
+    const { commandSha256: expectedDigest, schedule } = allowed.get(job.jobName);
+    requireThat(schedule === undefined || schedule === job.schedule,
+      'CRON_IDENTITY_CHANGED', 'Cron schedule differs from its configured identity.');
     requireThat(!expectedDigest || expectedDigest === job.commandSha256,
       'CRON_IDENTITY_CHANGED', 'Cron command differs from its configured identity.');
     seen.add(job.jobName);
@@ -425,7 +427,7 @@ export function validateCallerEvidence(evidence, { policy, environment, projectR
 }
 
 export function createMaintenanceController({ environment, projectRef, policy, executeRead, executeWrite,
-  evidenceDirectory, now = () => Date.now(), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+  evidenceDirectory, checkpoint, now = () => Date.now(), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const normalized = validateMaintenancePolicy(policy);
   requireThat(['staging', 'production'].includes(environment) && REF.test(projectRef ?? ''),
     'MAINTENANCE_TARGET', 'Maintenance environment must be explicitly bound.');
@@ -441,6 +443,13 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     else {
       await writeFile(`${receiptPath}.tmp`, output, { mode: 0o600 });
       await rename(`${receiptPath}.tmp`, receiptPath);
+    }
+    if (first && normalized.durableCheckpointRequired) {
+      requireThat(typeof checkpoint === 'function', 'MAINTENANCE_RECEIPT_REQUIRED', 'Independent checkpoint required.');
+      const stored = await checkpoint(receipt);
+      requireThat(HASH.test(stored?.sha256 ?? '') && stored.readbackSha256 === stored.sha256 &&
+        Date.parse(stored.retentionUntil) > now(), 'MAINTENANCE_RECEIPT_REQUIRED', 'Checkpoint readback failed.');
+      return persist({ ...receipt, durableCheckpoint: stored });
     }
     return { ...receipt, receiptPath };
   };
@@ -482,6 +491,7 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     let receipt = initial;
     const { jobs, releaseId } = receipt;
     try {
+      validateCallerEvidence(callerEvidence, { policy: normalized, environment, projectRef, releaseId, state: 'paused', now: now() });
       await executeWrite(cronTransitionSql(jobs, 'hold'));
       receipt = await persist({ ...receipt, status: 'paused', pausedAt: new Date(now()).toISOString() });
       const deadline = now() + normalized.drainTimeoutMs;

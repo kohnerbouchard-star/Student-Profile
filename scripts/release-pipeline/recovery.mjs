@@ -111,7 +111,7 @@ export function assessRecovery({ environment, projectRef, manifest, providerBack
   requireThat(backup?.schemaVersion === 1 && backup.status === 'complete' &&
     backup.sourceProjectRef === projectRef && backup.containsSecretValues === false,
   'current_target_backup_required');
-  requireThat(COMMIT.test(backup?.sourceCommit ?? '') && recent(backup?.completedAt, now, maxAgeMs),
+  requireThat(backup?.sourceCommit === sourceCommit(manifest) && recent(backup?.completedAt, now, maxAgeMs),
     'backup_freshness_or_source_invalid');
   const archive = backup?.archive;
   requireThat(archive?.format === 'encrypted-archive' && archive.storageClass === 'approved-immutable-off-platform' &&
@@ -119,6 +119,12 @@ export function assessRecovery({ environment, projectRef, manifest, providerBack
     locationReference(archive.locationReference) &&
     /^[a-zA-Z0-9:/_.-]{1,200}$/u.test(archive.encryptionKeyReference ?? ''),
   'encrypted_immutable_backup_custody_required');
+  const bucket = environment === 'production' ? 'econovaria-prod-db-backups' : 'econovaria-staging-db-backups';
+  requireThat(archive?.locationReference?.startsWith?.('s3://' + bucket + '/database/' + projectRef + '/') &&
+    archive.locationReference.endsWith('-' + archive.sha256 + '.age') && !archive.locationReference.includes('..') &&
+    /^age-sha256:[a-f0-9]{64}$/u.test(archive.encryptionKeyReference ?? '') &&
+    Date.parse(archive.retentionUntil) - Date.parse(backup.completedAt) >= 29 * 86400000,
+  'dedicated_locked_database_bucket_required');
   requireThat(archive?.readbackSha256 === archive?.sha256 && HASH.test(archive?.readbackSha256 ?? '') &&
     typeof archive?.objectVersion === 'string' && archive.objectVersion.length > 0 &&
     Number.isFinite(Date.parse(archive?.retentionUntil)) && Date.parse(archive.retentionUntil) > now,
@@ -127,6 +133,9 @@ export function assessRecovery({ environment, projectRef, manifest, providerBack
   requireThat(restore?.schemaVersion === 1 && restore.status === 'complete' &&
     restore.sourceProjectRef === projectRef && REF.test(restore.targetProjectRef ?? '') &&
     restore.targetProjectRef !== projectRef && restore.targetProjectRef !== restore.productionProjectRef &&
+    !['cgiukdjwicykrmtkhudh', 'hyagywlfurjjscsfxhkr', 'eecvbssdvarfcykcfrny'].includes(restore.targetProjectRef) &&
+    HASH.test(backup?.dumpSha256 ?? '') && restore.dumpSha256 === backup.dumpSha256 &&
+    Date.parse(restore.completedAt) >= Date.parse(backup.completedAt) &&
     restore.releaseCommit === sourceCommit(manifest) && restore.backupSha256 === archive?.sha256 &&
     restore.containsSecretValues === false && restore.productionModified === false,
   'exact_candidate_isolated_restore_required');

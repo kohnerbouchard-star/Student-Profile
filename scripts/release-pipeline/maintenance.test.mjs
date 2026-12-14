@@ -383,3 +383,29 @@ test('a failure before adoption retains its explicit inherited source and can be
   assert.equal(adopted.sourceCommit, manifest.source.commit);
   assert.equal(recovery.writes.length, 0);
 });
+
+test('off-runner checkpoint must be locked and read back before any cron write', async t => {
+  const protectedPolicy = { ...policy, durableCheckpointRequired: true };
+  const ok = { sha256: '1'.repeat(64), readbackSha256: '1'.repeat(64), retentionUntil: new Date(Date.now() + 60000).toISOString() };
+  for (const checkpoint of [undefined, async () => { throw new Error('offline'); },
+    async () => ({ ...ok, readbackSha256: '2'.repeat(64) }), async () => ({ ...ok, retentionUntil: 'expired' })]) {
+    const f = await fixture(t, { policy: protectedPolicy, checkpoint });
+    await assert.rejects(f.controller.hold({ releaseId, sourceCommit }), { code: 'MAINTENANCE_RECEIPT_REQUIRED' });
+    assert.equal(f.writes.length, 0);
+  }
+  const f = await fixture(t, { policy: protectedPolicy, checkpoint: async receipt => {
+    assert.equal(f.writes.length, 0);
+    assert.deepEqual(receipt.jobs.map(row => row.active), [true, false]);
+    return ok;
+  } });
+  const held = await f.controller.hold({ releaseId, sourceCommit });
+  assert.deepEqual(held.durableCheckpoint, ok);
+  assert.equal(f.writes.length, 1);
+});
+
+test('a known name cannot conceal a changed schedule or command', () => {
+  const pinned = { cronJobs: [{ jobName: job.jobName, commandSha256: job.commandSha256, schedule: job.schedule }] };
+  assert.doesNotThrow(() => validateCronInventory([job], pinned));
+  for (const change of [{ schedule: '10 seconds' }, { commandSha256: '1'.repeat(64) }])
+    assert.throws(() => validateCronInventory([{ ...job, ...change }], pinned), { code: 'CRON_IDENTITY_CHANGED' });
+});

@@ -222,9 +222,9 @@ test("disposable replay comparison rejects drift and incomplete schema without h
 function heldFixture() {
   const input = fixture();
   input.manifest.id = "native-release-fixture";
-  const jobs = configuration.maintenance.cronJobs.map((item, index) => ({ jobId: index + 1,
-    jobName: typeof item === "string" ? item : item.jobName, active: true, schedule: "* * * * *",
-    commandSha256: definition, identitySha256: String(index + 1).repeat(64) }));
+  const jobs = configuration.environments[input.environment].maintenance.cronJobs.map((item, index) => ({ jobId: index + 1,
+    jobName: typeof item === "string" ? item : item.jobName, active: true, schedule: item.schedule,
+    commandSha256: item.commandSha256, identitySha256: digest(index) }));
   for (const job of jobs) {
     const row = { name: job.jobName, schedule: job.schedule, commandSha256: job.commandSha256,
       active: true, database: "postgres", username: "postgres" };

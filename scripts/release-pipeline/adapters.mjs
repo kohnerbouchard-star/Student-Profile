@@ -9,6 +9,7 @@ import { captureMigrationLedgerSql, verifyAppliedPlan } from './migrations.mjs';
 import { assertRequiredWorkers } from './manifest.mjs';
 import { createMaintenanceController, maintenanceGuardSql, validateContinuationEnvelope, validateWorkerHold } from './maintenance.mjs';
 import { assessRecovery, backupMetadata, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
+import { checkpointWorkers } from './custody.mjs';
 import { digest, writeJson } from './common.mjs';
 
 const COMMIT = /^[a-f0-9]{40}$/u;
@@ -795,6 +796,7 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   function maintenance(environment) {
     return createMaintenanceController({ environment, projectRef: target(environment).supabase.projectRef,
       policy: target(environment).maintenance ?? configuration.maintenance, evidenceDirectory, now, wait,
+      checkpoint: receipt => checkpointWorkers({ env, environment, target: target(environment), receipt }),
       executeRead: (query) => sql(environment, query), executeWrite: (query) => sql(environment, query, { readOnly: false }) });
   }
   const holdWorkers = (environment, { manifest, callerEvidence } = {}) => maintenance(environment).hold({

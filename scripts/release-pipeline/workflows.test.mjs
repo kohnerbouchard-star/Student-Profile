@@ -41,6 +41,14 @@ function assertCommonSafety(source) {
       }
       if (/secrets\./.test(step)) {
         assert.match(job, /^    environment: (?:staging|production|\$\{\{ inputs\.environment \}\})$/m, 'Hosted credentials require a protected environment job.');
+        if (name === 'custody') {
+          assert.match(step, /RELEASE_OPERATION: custody/);
+          assert.match(step, /node scripts\/release-pipeline\/cli\.mjs custody --environment/);
+          assert.match(step, /secrets\.RELEASE_BACKUP_DB_URL/);
+          assert.match(step, /vars\.RELEASE_BACKUP_AGE_RECIPIENT/);
+          assert.doesNotMatch(job, /secrets\.(?:RELEASE_SUPABASE|RELEASE_VERCEL|RELEASE_PLAYER|RELEASE_STAFF)|AGE_IDENTITY|PRIVATE_KEY/);
+          continue;
+        }
         assert.match(step, /RELEASE_OPERATION: (?:staging|production|verify|recover)/, 'Hosted credentials must be scoped to the requested CLI operation.');
         assert.match(step, /node scripts\/release-pipeline\/cli\.mjs (?:staging|production|verify|recover) /);
       }
