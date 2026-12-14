@@ -1,0 +1,175 @@
+# Release pipeline v1. Source validation is not a hosted release certificate.
+name: Deploy Staging
+'on':
+  push:
+    branches:
+    - main
+  workflow_dispatch: null
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+run-name: Staging candidate ${{ github.sha }}
+jobs:
+  candidate:
+    name: Build immutable merged source candidate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      artifact_id: ${{ steps.candidate-upload.outputs.artifact-id }}
+      source_commit: ${{ github.sha }}
+    steps:
+    - name: Require the protected main entry point
+      run: |
+        test "$GITHUB_REF" = 'refs/heads/main'
+        [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Validate source and centralized environment policy
+      run: node scripts/release-pipeline/cli.mjs validate --output "$RUNNER_TEMP/validation"
+    - name: Build manifest for the exact merged commit
+      id: candidate
+      env:
+        RELEASE_SOURCE: ${{ github.sha }}
+      run: node scripts/release-pipeline/cli.mjs candidate --source "$RELEASE_SOURCE" --output "$RUNNER_TEMP/release"
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-source-candidate-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      id: candidate-upload
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ github.sha }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.candidate.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Immutable release candidate'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+  staging:
+    name: Apply, deploy, and verify staging
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: staging
+    concurrency:
+      group: econovaria-release-staging
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ needs.candidate.outputs.source_commit }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Install live inspection tools
+      run: |
+        sudo apt-get update
+        if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-client-17
+        printf '%s\n' '/usr/lib/postgresql/17/bin' "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+        /usr/lib/postgresql/17/bin/psql --version
+        npx --no-install playwright install --with-deps chromium
+    - name: Download verified immutable artifact ID
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ needs.candidate.outputs.artifact_id }}
+        path: ${{ runner.temp }}/release/
+        merge-multiple: true
+    - name: Require same-source CI, apply forward migrations, deploy runtime, and accept staging
+      id: staging
+      env:
+        RELEASE_OPERATION: staging
+        RELEASE_ENVIRONMENT: staging
+        GH_TOKEN: ${{ github.token }}
+        SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
+        SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
+        ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}
+        VERCEL_TOKEN: ${{ secrets.RELEASE_VERCEL_TOKEN }}
+        VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+        RELEASE_PLAYER_GAME_CODE: ${{ secrets.RELEASE_PLAYER_GAME_CODE }}
+        RELEASE_PLAYER_ID: ${{ secrets.RELEASE_PLAYER_ID }}
+        RELEASE_PLAYER_ACCESS_CODE: ${{ secrets.RELEASE_PLAYER_ACCESS_CODE }}
+        RELEASE_STAFF_EMAIL: ${{ secrets.RELEASE_STAFF_EMAIL }}
+        RELEASE_STAFF_PASSWORD: ${{ secrets.RELEASE_STAFF_PASSWORD }}
+        RELEASE_STAFF_TOTP_SECRET: ${{ secrets.RELEASE_STAFF_TOTP_SECRET }}
+        RELEASE_STAFF_GAME_ID: ${{ secrets.RELEASE_STAFF_GAME_ID }}
+        VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      run: node scripts/release-pipeline/cli.mjs staging --candidate "$RUNNER_TEMP/release/manifest.json" --output
+        "$RUNNER_TEMP/release"
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ needs.candidate.outputs.source_commit }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.staging.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Staging release'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-staging-release-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      if: always()

@@ -1,5 +1,10 @@
 # Econovaria Complete Development Roadmap
 
+## Release pipeline overhaul intake — 2026-12-14
+
+**RELEASE-PIPELINE-OVERHAUL-20261214 — IN_PROGRESS.** The owner approved implementation of RP-00–RP-10 and explicitly requires a complete rebuild with one release authority: delete historical release workflows and executable bypasses. The canonical detailed scope, task ledger, and resume checkpoint are in [econovaria-release-pipeline-overhaul-v1.md](econovaria-release-pipeline-overhaul-v1.md). Keep this beta roadmap as repository-wide completion authority. Preserve canonical migration SQL and reviewed ledger provenance; source validation is not hosted release completion. Working owner: `chore/release-pipeline-overhaul-v1`. No hosted changes have been made by this tranche.
+
+
 **Document ID:** `ECON-BETA-ROADMAP-V1`  
 **Roadmap authority:** Chat 1  
 **Audited main:** `580203930b6dca0453cc90bef41c8b18a33f5f44`

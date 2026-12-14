@@ -1,0 +1,254 @@
+import path from 'node:path';
+import { COMMIT, demand, run, sleep } from './common.mjs';
+
+const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', controls: 'release-recovery.yml' });
+const ARTIFACTS = Object.freeze({ staging: 'econovaria-staging-release', production: 'econovaria-production-release', ci: 'econovaria-release-database-reference', controls: 'econovaria-release-controls' });
+const RELEASE_JOBS = Object.freeze({
+  staging: { job: 'Apply, deploy, and verify staging', source: 'Build immutable merged source candidate',
+    step: 'Require same-source CI, apply forward migrations, deploy runtime, and accept staging' },
+  production: { job: 'Approve and promote the staging-qualified source', source: 'Verify staging run provenance before accepting artifacts',
+    step: 'Apply the accepted manifest and publish only after production verification' },
+});
+
+function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}) {
+  const repo = configuration.repository;
+  demand(WORKFLOWS[kind], 'RUN_KIND', 'Unknown release workflow kind.');
+  demand(runInfo?.repository?.id === repo.id && runInfo.repository.full_name === repo.fullName &&
+    runInfo.head_repository?.id === repo.id && runInfo.head_repository.full_name === repo.fullName,
+  'RUN_REPOSITORY', 'Evidence must originate from this repository, not a fork.');
+  const allowedPaths = [`.github/workflows/${WORKFLOWS[kind]}`,
+    ...(['staging', 'production'].includes(kind) ? ['.github/workflows/release-recovery.yml'] : [])];
+  demand(allowedPaths.includes(runInfo.path) && runInfo.head_branch === repo.defaultBranch &&
+    ['push', 'workflow_dispatch'].includes(runInfo.event) && COMMIT.test(runInfo.head_sha ?? ''),
+  'RUN_ORIGIN', 'Evidence must come from the reviewed main-branch workflow.');
+  if (expectedCommit) demand(runInfo.head_sha === expectedCommit, 'RUN_SOURCE', 'Workflow source differs from the requested commit.');
+  demand(Number.isSafeInteger(runInfo.id) && runInfo.id > 0 && Number.isSafeInteger(runInfo.run_attempt) && runInfo.run_attempt > 0,
+    'RUN_IDENTITY', 'Workflow run identity is incomplete.');
+  return runInfo;
+}
+
+export function validateTrustedRun(runInfo, { configuration, kind, allowFailure = false, expectedCommit } = {}) {
+  validateRunOrigin(runInfo, { configuration, kind, expectedCommit });
+  demand(runInfo.status === 'completed' && (runInfo.conclusion === 'success' ||
+    (allowFailure && ['failure', 'cancelled', 'timed_out'].includes(runInfo.conclusion))),
+  'RUN_CONCLUSION', 'Evidence workflow did not finish in the required state.');
+  return runInfo;
+}
+
+/** Only GitHub's attempt-specific job/step state may establish that the release
+ * command never ran. A missing artifact by itself never establishes that fact. */
+export function releaseAttemptActivity(runInfo, jobs, kind) {
+  demand(RELEASE_JOBS[kind] && Array.isArray(jobs), 'HISTORY_JOBS', 'Release attempt jobs are unavailable.');
+  for (const job of jobs) demand(job.run_id === runInfo.id && job.head_sha === runInfo.head_sha &&
+    (job.run_attempt === undefined || job.run_attempt === runInfo.run_attempt),
+  'HISTORY_JOB_IDENTITY', 'Release job belongs to another workflow run attempt.');
+  const recovery = runInfo.path === '.github/workflows/release-recovery.yml';
+  const jobName = recovery ? `Approve compatible ${kind} runtime recovery` : RELEASE_JOBS[kind].job;
+  const stepName = recovery ? 'Require compatible predecessor and preserve the live schema' : RELEASE_JOBS[kind].step;
+  const matching = jobs.filter(job => job.name === jobName);
+  demand(matching.length <= 1, 'HISTORY_JOBS', 'Release attempt has ambiguous mutation jobs.');
+  const job = matching[0];
+  if (!job) {
+    const sourceName = recovery ? 'Verify predecessor and current release provenance' : RELEASE_JOBS[kind].source;
+    const source = jobs.find(item => item.name === sourceName);
+    // No mutation job exists yet, or its prerequisite failed before it could
+    // start. Unknown completed job layouts remain uncertain and fail closed.
+    if (source && (source.status !== 'completed' || ['failure', 'cancelled', 'timed_out', 'skipped'].includes(source.conclusion)))
+      return { state: 'not_started' };
+    if (['queued', 'pending', 'requested', 'waiting'].includes(runInfo.status) && jobs.length === 0) return { state: 'not_started' };
+    return { state: 'unknown' };
+  }
+  if (job.status === 'completed' && job.conclusion === 'skipped') return { state: 'not_started' };
+  const steps = Array.isArray(job.steps) ? job.steps.filter(step => step.name === stepName) : [];
+  demand(steps.length <= 1, 'HISTORY_JOBS', 'Release attempt has ambiguous mutation steps.');
+  const step = steps[0];
+  if (step?.status === 'completed' && step.conclusion === 'skipped') return { state: 'not_started' };
+  if (step && ['queued', 'pending'].includes(step.status) && !step.started_at) return { state: 'not_started' };
+  if (!step && ['queued', 'pending', 'waiting'].includes(job.status) && !job.started_at) return { state: 'not_started' };
+  const started = Date.parse(step?.started_at);
+  const completed = Date.parse(step?.completed_at);
+  if (!Number.isFinite(started)) return { state: 'unknown' };
+  return { state: 'started', startedAt: started,
+    completedAt: Number.isFinite(completed) && completed >= started ? completed : null };
+}
+
+export function selectTrustedArtifact(artifacts, { runInfo, kind, now = Date.now() }) {
+  const expectedName = `${ARTIFACTS[kind]}-${runInfo.run_attempt}`;
+  const matches = artifacts.filter(artifact => artifact.name === expectedName);
+  demand(matches.length === 1, 'ARTIFACT_AMBIGUOUS', 'Exactly one immutable release artifact is required.');
+  const artifact = matches[0];
+  demand(Number.isSafeInteger(artifact.id) && artifact.id > 0 && artifact.expired === false &&
+    Date.parse(artifact.expires_at) > now && artifact.size_in_bytes > 0 &&
+    /^sha256:[a-f0-9]{64}$/u.test(artifact.digest ?? ''),
+  'ARTIFACT_INVALID', 'Release artifact is absent, expired, empty, or lacks a SHA-256 digest.');
+  const origin = artifact.workflow_run;
+  demand(origin?.id === runInfo.id && origin.head_sha === runInfo.head_sha &&
+    origin.repository_id === runInfo.repository.id && origin.head_repository_id === runInfo.repository.id,
+  'ARTIFACT_ORIGIN', 'Artifact belongs to another source or workflow run.');
+  return { id: artifact.id, name: artifact.name, digest: artifact.digest, sizeBytes: artifact.size_in_bytes,
+    runId: runInfo.id, runAttempt: runInfo.run_attempt, workflow: runInfo.path,
+    sourceCommit: runInfo.head_sha, conclusion: runInfo.conclusion, createdAt: artifact.created_at };
+}
+
+export function createGitHub({ configuration, token, fetchImpl = globalThis.fetch, execute = run,
+  now = Date.now, wait = sleep, onProgress = () => {} }) {
+  const repo = configuration.repository.fullName;
+  const prefix = `/repos/${repo}`;
+  async function api(suffix) {
+    demand(typeof token === 'string' && token.length > 0, 'GITHUB_TOKEN', 'GH_TOKEN is required to verify release evidence.');
+    demand(suffix.startsWith('/') && !suffix.split(/[/?]/u).includes('..') && !suffix.includes('\\'), 'GITHUB_PATH', 'Invalid GitHub resource.');
+    const response = await fetchImpl(`https://api.github.com${prefix}${suffix}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+    });
+    demand(response.ok, 'GITHUB_READ', `GitHub evidence request failed (${response.status}).`);
+    const text = await response.text();
+    demand(Buffer.byteLength(text) <= 16 * 1024 * 1024, 'GITHUB_SIZE', 'GitHub evidence exceeded the size limit.');
+    return JSON.parse(text);
+  }
+  async function pages(suffix, field) {
+    const items = [];
+    for (let page = 1; page <= 20; page++) {
+      const result = await api(`${suffix}${suffix.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+      demand(Array.isArray(result[field]), 'GITHUB_SHAPE', 'GitHub returned an unexpected collection.');
+      items.push(...result[field]);
+      if (result[field].length < 100) {
+        demand(!Number.isSafeInteger(result.total_count) || items.length >= result.total_count,
+          'GITHUB_PAGINATION', 'GitHub evidence collection was truncated; incomplete release history cannot authorize mutation.');
+        return items;
+      }
+    }
+    throw new Error('GitHub collection exceeded the bounded pagination limit.');
+  }
+  async function assertMerged(commit) {
+    demand(COMMIT.test(commit ?? ''), 'SOURCE_SHA', 'Merged source must be an immutable commit.');
+    const comparison = await api(`/compare/${commit}...${configuration.repository.defaultBranch}`);
+    demand(['ahead', 'identical'].includes(comparison.status) && comparison.merge_base_commit?.sha === commit,
+      'SOURCE_NOT_MERGED', 'Candidate is not an ancestor of the current main branch.');
+  }
+  async function verifyRun({ runId, runAttempt, kind, allowFailure = false, expectedCommit }) {
+    demand(/^\d+$/u.test(String(runId)) && Number.isSafeInteger(Number(runId)) && Number(runId) > 0,
+      'RUN_ID', 'A numeric workflow run ID is required.');
+    if (runAttempt !== undefined) demand(/^\d+$/u.test(String(runAttempt)) && Number.isSafeInteger(Number(runAttempt)) && Number(runAttempt) > 0,
+      'RUN_ATTEMPT', 'A positive workflow run attempt is required.');
+    const suffix = runAttempt === undefined ? '' : `/attempts/${runAttempt}`;
+    const runInfo = validateTrustedRun(await api(`/actions/runs/${runId}${suffix}`), { configuration, kind, allowFailure, expectedCommit });
+    demand(runInfo.id === Number(runId) && (runAttempt === undefined || runInfo.run_attempt === Number(runAttempt)),
+      'RUN_IDENTITY', 'GitHub returned a different workflow run attempt.');
+    await assertMerged(runInfo.head_sha);
+    const artifacts = await pages(`/actions/runs/${runId}/artifacts`, 'artifacts');
+    return { run: runInfo, artifact: selectTrustedArtifact(artifacts, { runInfo, kind, now: now() }) };
+  }
+  async function download(evidence, directory) {
+    // gh's maintained ZIP extractor handles the download. Caller authenticates
+    // origin and exact artifact name/ID before any bytes can become source input.
+    const rechecked = await verifyRun({ runId: evidence.artifact.runId,
+      runAttempt: evidence.artifact.runAttempt,
+      kind: Object.keys(ARTIFACTS).find(kind => `${ARTIFACTS[kind]}-${evidence.artifact.runAttempt}` === evidence.artifact.name),
+      allowFailure: evidence.run.conclusion !== 'success' });
+    demand(rechecked.artifact.id === evidence.artifact.id && rechecked.artifact.digest === evidence.artifact.digest,
+      'ARTIFACT_CHANGED', 'The selected immutable evidence artifact changed.');
+    await execute('gh', ['run', 'download', String(evidence.artifact.runId), '--repo', repo,
+      '--name', evidence.artifact.name, '--dir', path.resolve(directory)],
+    { env: { ...process.env, GH_TOKEN: token }, timeoutMs: 120000 });
+  }
+  /** Enumerate every attempt that can affect the target, including prior
+   * attempts of the current run. Run IDs are not chronological after reruns.
+   * Active runs are inspected first; completed runs are ordered by their last
+   * update so the caller may stop at a fully authenticated qualified boundary. */
+  async function* releaseAttempts(kind, { currentRunId, currentRunAttempt }) {
+    demand(RELEASE_JOBS[kind], 'RUN_KIND', 'Unknown deployed environment.');
+    demand(/^\d+$/u.test(String(currentRunId)) && Number.isSafeInteger(Number(currentRunId)) && Number(currentRunId) > 0 &&
+      /^\d+$/u.test(String(currentRunAttempt)) && Number.isSafeInteger(Number(currentRunAttempt)) && Number(currentRunAttempt) > 0,
+    'HISTORY_CURRENT_RUN', 'The protected workflow run and attempt are required to inspect release history.');
+    const current = validateRunOrigin(await api(`/actions/runs/${currentRunId}`), { configuration, kind });
+    demand(current.id === Number(currentRunId) && current.run_attempt === Number(currentRunAttempt) &&
+      current.path === `.github/workflows/${WORKFLOWS[kind]}` && current.status !== 'completed',
+    'HISTORY_CURRENT_RUN', 'The active workflow attempt does not match this normal release.');
+    // Filter locally: GitHub caps filtered workflow-run searches at 1,000
+    // results, which could hide a recent rerun of a much older run ID.
+    const normal = await pages(`/actions/workflows/${WORKFLOWS[kind]}/runs`, 'workflow_runs');
+    const recoveries = await pages('/actions/workflows/release-recovery.yml/runs', 'workflow_runs');
+    const runs = new Map([...normal, ...recoveries, current]
+      .filter(item => item.head_branch === configuration.repository.defaultBranch).map(item => [item.id, item]));
+    const ordered = [...runs.values()].map(item => {
+      validateRunOrigin(item, { configuration, kind });
+      const updatedAt = Date.parse(item.updated_at);
+      demand(Number.isFinite(updatedAt) && updatedAt <= now() + 1000, 'HISTORY_TIME', 'Release history has an invalid update time.');
+      return { item, updatedAt };
+    }).sort((left, right) => Number(left.item.status === 'completed') - Number(right.item.status === 'completed') ||
+      right.updatedAt - left.updatedAt || right.item.id - left.item.id);
+    for (const { item: latestAttempt, updatedAt: historyUpperBound } of ordered) {
+      demand(latestAttempt.run_attempt <= 100, 'HISTORY_LIMIT', 'Release run exceeds the bounded attempt history; inspect it before another release.');
+      let artifacts;
+      for (let attempt = latestAttempt.run_attempt; attempt >= 1; attempt--) {
+        if (latestAttempt.id === current.id && attempt === current.run_attempt) continue;
+        // Yield the timestamp boundary before fetching old jobs or expired
+        // artifacts. A successful, authenticated newer release resolves older
+        // completed history, while active runs must always be inspected.
+        const record = { historyUpperBound, mayStillRun: latestAttempt.status !== 'completed',
+          runId: latestAttempt.id, runAttempt: attempt };
+        record.inspect = async () => {
+          const runInfo = validateRunOrigin(await api(`/actions/runs/${latestAttempt.id}/attempts/${attempt}`), { configuration, kind });
+          demand(runInfo.id === latestAttempt.id && runInfo.run_attempt === attempt,
+            'RUN_IDENTITY', 'GitHub returned another release history attempt.');
+          const updatedAt = Date.parse(runInfo.updated_at);
+          demand(Number.isFinite(updatedAt) && updatedAt <= historyUpperBound + 1000,
+            'HISTORY_CHANGED', 'Release history changed while being inspected; retry after the active operation finishes.');
+          const jobs = await pages(`/actions/runs/${runInfo.id}/attempts/${attempt}/jobs`, 'jobs');
+          const activity = releaseAttemptActivity(runInfo, jobs, kind);
+          const result = { run: runInfo, activity, endedAt: runInfo.status === 'completed' ? activity.completedAt ?? updatedAt : null };
+          if (activity.state === 'not_started' || runInfo.status !== 'completed') return result;
+          artifacts ??= await pages(`/actions/runs/${runInfo.id}/artifacts`, 'artifacts');
+          try { result.artifact = selectTrustedArtifact(artifacts, { runInfo, kind, now: now() }); }
+          catch (error) { result.artifactError = error.code ?? 'ARTIFACT_INVALID'; }
+          return result;
+        };
+        yield record;
+      }
+    }
+  }
+  async function qualification(commit) {
+    await assertMerged(commit);
+    const { timeoutMs, pollIntervalMs } = configuration.qualification;
+    const deadline = now() + timeoutMs;
+    const maximumAttempts = Math.ceil(timeoutMs / pollIntervalMs) + 1;
+    for (let attempt = 0; attempt < maximumAttempts; attempt++) {
+      const runs = await pages(`/actions/workflows/${WORKFLOWS.ci}/runs?head_sha=${commit}&branch=main`, 'workflow_runs');
+      const candidates = runs.filter(item => ['push', 'workflow_dispatch'].includes(item.event) && item.head_sha === commit)
+        .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt);
+      const latest = candidates[0];
+      if (latest?.status === 'completed') {
+        demand(latest.conclusion === 'success', 'QUALIFICATION_FAILED', 'Exact-source release CI failed or was cancelled; rerun that source before releasing.');
+        return await verifyRun({ runId: latest.id, kind: 'ci', expectedCommit: commit });
+      }
+      if (now() >= deadline || attempt === maximumAttempts - 1) break;
+      onProgress({ state: 'awaiting_qualification', sourceCommit: commit, attempt: attempt + 1 });
+      await wait(pollIntervalMs);
+    }
+    throw new Error('Exact-source native release qualification did not complete before the deadline.');
+  }
+  async function latest(kind) {
+    demand(['staging', 'production'].includes(kind), 'RUN_KIND', 'Unknown deployed environment.');
+    const runs = await pages(`/actions/workflows/${WORKFLOWS[kind]}/runs?branch=main&status=success`, 'workflow_runs');
+    const recoveries = await pages('/actions/workflows/release-recovery.yml/runs?branch=main&status=success', 'workflow_runs');
+    const eligible = [...runs, ...recoveries].filter(item => ['push', 'workflow_dispatch'].includes(item.event)).sort((a, b) => b.id - a.id);
+    for (const candidate of eligible) {
+      const artifacts = await pages(`/actions/runs/${candidate.id}/artifacts`, 'artifacts');
+      if (artifacts.some(item => item.name === `${ARTIFACTS[kind]}-${candidate.run_attempt}`))
+        return await verifyRun({ runId: candidate.id, kind });
+    }
+    return null;
+  }
+  async function controls(commit) {
+    const runs = await pages(`/actions/workflows/${WORKFLOWS.controls}/runs?head_sha=${commit}&branch=main&status=success`, 'workflow_runs');
+    for (const candidate of runs.filter(item => item.head_sha === commit && item.event === 'workflow_dispatch').sort((a, b) => b.id - a.id)) {
+      const runInfo = validateTrustedRun(candidate, { configuration, kind: 'controls', expectedCommit: commit });
+      const artifacts = await pages(`/actions/runs/${candidate.id}/artifacts`, 'artifacts');
+      if (artifacts.some(item => item.name === `${ARTIFACTS.controls}-${runInfo.run_attempt}`))
+        return { run: runInfo, artifact: selectTrustedArtifact(artifacts, { runInfo, kind: 'controls', now: now() }) };
+    }
+    return null;
+  }
+  return { api, assertMerged, verifyRun, download, qualification, latest, controls, releaseAttempts };
+}

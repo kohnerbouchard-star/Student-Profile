@@ -11,7 +11,7 @@ on:
       - 'scripts/loan-review-transition-*.mjs'
       - 'scripts/banking-fx-database-acceptance.*'
       - 'scripts/business-banking-runtime-contract.mjs'
-      - 'scripts/operations/live-migration-reconciliation/**'
+      - 'scripts/release-pipeline/**'
       - 'package.json'
       - 'package-lock.json'
 
@@ -53,7 +53,7 @@ jobs:
           test "$(npx supabase --version)" = '2.109.1'
           node --test scripts/loan-review-transition-qualification.test.mjs
           node scripts/business-banking-runtime-contract.mjs
-          node --test scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs
+          node --test scripts/release-pipeline/migrations.test.mjs
       - name: Start disposable full-schema PostgreSQL
         run: |
           set -euo pipefail

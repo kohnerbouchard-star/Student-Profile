@@ -16,7 +16,6 @@ const MANIFEST_PATH = path.join(
   ROOT,
   "docs/operations/evidence/staging-admin-permission-grants-repair-v1.json",
 );
-const workflow = fs.readFileSync(WORKFLOW_PATH, "utf8");
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
 const migration = manifest.canonicalMigration;
 const migrationPath = path.join(ROOT, migration.path);
@@ -91,45 +90,13 @@ test("canonical migration identity and scope are immutable", () => {
   }
 });
 
-test("workflow is staging-only, exact-head, and single-migration", () => {
-  for (const required of [
-    "EXPECTED_STAGING_PROJECT_REF: eecvbssdvarfcykcfrny",
-    "DENIED_PRODUCTION_PROJECT_REF: cgiukdjwicykrmtkhudh",
-    "MIGRATION_VERSION: \"20260726095000\"",
-    "EXPECTED_MIGRATION_BLOB: cac86d86cc9b8b0862ed471ca1f1c0d8de7a8bd0",
-    "REPAIR STAGING ADMIN PERMISSION GRANTS",
-    "git rev-parse origin/main",
-    "reconcile-staff-security-metadata.mjs",
-    "--apply",
-    "notify pgrst, 'reload schema'",
-    "Production touched: `false`",
-  ]) {
-    assert.ok(workflow.includes(required), `Missing workflow guard: ${required}`);
-  }
-  assert.match(
-    workflow,
-    /environment:\s*staging/u,
-  );
-  assert.doesNotMatch(
-    workflow,
-    /environment:\s*production/u,
-  );
-  assert.doesNotMatch(
-    workflow,
-    /\bsupabase\s+(?:db\s+push|migration\s+(?:up|repair))\b/iu,
-  );
-  assert.doesNotMatch(
-    workflow,
-    /apply-pending-via-psql|staging-migration-replay/iu,
-  );
-  assert.doesNotMatch(
-    workflow,
-    /\bsupabase\s+functions\s+deploy\b/iu,
-  );
-  assert.doesNotMatch(
-    workflow,
-    /\bvercel\b.*\bdeploy\b/iu,
-  );
+test("canonical staging owner replaces historical staging-admin-permission-grants-repair control 1", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/staging-admin-permission-grants-repair.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/deploy-staging.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("staging"));
 });
 
 function escapeRegex(value) {

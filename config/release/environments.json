@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "repository": {
+    "fullName": "kohnerbouchard-star/Student-Profile",
+    "id": 1264495890,
+    "defaultBranch": "main"
+  },
+  "toolchain": {
+    "node": "22.23.1",
+    "npm": "10.9.8",
+    "supabase": "2.109.1"
+  },
+  "qualification": {
+    "workflow": "release-pipeline-ci.yml",
+    "referenceArtifact": "econovaria-release-database-reference",
+    "timeoutMs": 3600000,
+    "pollIntervalMs": 15000,
+    "receiptMaxAgeMs": 86400000
+  },
+  "maintenance": {
+    "cronJobs": [
+      {
+        "jobName": "econovaria-autonomous-timed-services-v1",
+        "required": true
+      },
+      {
+        "jobName": "econovaria-game-data-purge-scheduler-v1",
+        "required": true
+      }
+    ],
+    "leaseChecks": [
+      "manufacturing",
+      "business",
+      "standardFx",
+      "purger"
+    ],
+    "externalCallers": [
+      "web-player-writes",
+      "web-staff-writes",
+      "business-worker",
+      "standard-fx-worker"
+    ],
+    "externalInventoryRequired": true,
+    "drainTimeoutMs": 600000,
+    "pollIntervalMs": 5000
+  },
+  "environments": {
+    "staging": {
+      "githubEnvironment": "staging",
+      "supabase": {
+        "projectRef": "hyagywlfurjjscsfxhkr",
+        "url": "https://hyagywlfurjjscsfxhkr.supabase.co"
+      },
+      "vercel": {
+        "projectId": "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
+        "teamId": "team_PRsNkw4DHrGsUHl6ikKw2XyJ",
+        "mode": "api",
+        "target": "production"
+      }
+    },
+    "production": {
+      "githubEnvironment": "production",
+      "supabase": {
+        "projectRef": "cgiukdjwicykrmtkhudh",
+        "url": "https://cgiukdjwicykrmtkhudh.supabase.co"
+      },
+      "vercel": {
+        "projectId": "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",
+        "teamId": "team_PRsNkw4DHrGsUHl6ikKw2XyJ",
+        "mode": "api",
+        "target": "production",
+        "canonicalOrigin": "https://www.econovaria.com"
+      }
+    }
+  }
+}
