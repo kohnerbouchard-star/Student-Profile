@@ -257,18 +257,18 @@ function attendancePanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Attendance", title: "Status overview", content: [stats, details] });
 }
 
-function leaderboardPanel(model, dashboardResult, onRefresh, filter) {
+function leaderboardPanel(model, dashboardResult, onRefresh, options) {
   if (dashboardResult?.status === "rejected" || !Array.isArray(model.leaderboard)) {
     return panel({
       eyebrow: "Leaderboard",
       title: "Player standing",
-      content: panelError(dashboardResult, "Leaderboard is unavailable", onRefresh),
+      content: panelError(dashboardResult, "We couldn’t load the leaderboard", onRefresh),
     });
   }
 
   const players = model.leaderboard;
   const visibleRows = () => {
-    const query = filter.query.trim().normalize("NFC").toLowerCase();
+    const query = options.query.trim().normalize("NFC").toLowerCase();
     const matches = query ? players.filter((row) => String(row.displayName || row.name || "")
       .normalize("NFC").toLowerCase().includes(query)) : players;
     return matches.slice(0, 10);
@@ -277,7 +277,7 @@ function leaderboardPanel(model, dashboardResult, onRefresh, filter) {
     name: "search",
     label: "Filter leaderboard",
     type: "search",
-    value: filter.query,
+    value: options.query,
     placeholder: "Player name",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
@@ -291,14 +291,19 @@ function leaderboardPanel(model, dashboardResult, onRefresh, filter) {
       { key: "netWorth", label: "Net worth", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
     ],
     rows: visibleRows(),
+    sort: options.sort,
+    onSort: (nextSort) => {
+      options.sort = nextSort;
+      table.setSort(nextSort);
+    },
     emptyState: AdminEmptyState({
-      title: players.length ? "No matching leaderboard entries" : "No leaderboard entries",
-      message: players.length ? "Try another player name." : "No ranked players are available for the current game.",
+      title: players.length ? "No players match this search" : "No ranked players yet",
+      message: players.length ? "Try another player name." : "",
       compact: true,
     }),
   });
   search.control.addEventListener("input", () => {
-    filter.query = search.getValue();
+    options.query = search.getValue();
     table.setRows(visibleRows());
   });
 
@@ -343,7 +348,7 @@ function contractsPanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function overviewContent({ data, notificationState, leaderboardFilter, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
+function overviewContent({ data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
   const alerts = metric("Alerts", null, "Notifications unavailable");
@@ -382,7 +387,7 @@ function overviewContent({ data, notificationState, leaderboardFilter, hasPermis
   }
 
   const layout = createElement("div", { className: "admin-overview-route__layout" });
-  const leaderboard = leaderboardPanel(model, panels.dashboard, onRefresh, leaderboardFilter);
+  const leaderboard = leaderboardPanel(model, panels.dashboard, onRefresh, leaderboardOptions);
   const primary = createElement("div", {
     className: "admin-u-stack",
     children: [
@@ -423,7 +428,7 @@ function refreshButton(state, onRefresh) {
 export function OverviewRoute({
   state,
   notificationState,
-  leaderboardFilter = { query: "" },
+  leaderboardOptions = { query: "", sort: null },
   lifecyclePanel = null,
   hasPermission = () => false,
   onOpenLegacy = () => {},
@@ -439,7 +444,7 @@ export function OverviewRoute({
 
   let content;
   if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
-  if (lifecyclePanel) route.append(lifecyclePanel);
+  if (lifecyclePanel && state.status !== ADMIN_DATA_STATES.FAILED) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(OverviewSkeleton());
@@ -453,9 +458,10 @@ export function OverviewRoute({
         ? { label: "Retry Overview", onClick: onRefresh }
         : null,
     }));
+    if (lifecyclePanel) route.append(lifecyclePanel);
   } else if (state.data) {
     content = overviewContent({
-      data: state.data, notificationState, leaderboardFilter, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+      data: state.data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
@@ -468,7 +474,7 @@ export function OverviewRoute({
         route.append(createElement("div", {
           className: "admin-overview-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Overview data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing Overview…"],
         }));
       }
       route.append(content.element);

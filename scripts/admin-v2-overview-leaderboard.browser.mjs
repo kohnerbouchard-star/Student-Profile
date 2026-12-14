@@ -82,6 +82,12 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       const refreshOverview = () => activate(refresh);
       await match.waitFor();
       await other.waitFor();
+      await region.getByRole("heading", { name: "Net worth standing", exact: true }).waitFor();
+      await activate(region.getByRole("button", { name: "Sort by Rank, ascending", exact: true }));
+      await activate(region.getByRole("button", { name: "Sort by Rank, descending", exact: true }));
+      const rankSort = () => region.getByRole("columnheader", { name: /Sort by Rank/u }).getAttribute("aria-sort");
+      assert.equal(await rankSort(), "descending");
+      assert.deepEqual(await region.getByRole("rowheader").allTextContents(), ["Jordan Kim", ADMIN_V2_FIXTURE_KOREAN_PLAYER_NAME]);
       await search.fill(FILTER.normalize("NFD"));
       assert.equal(await other.count(), 0, "The filter did not match an equivalent decomposed Hangul query");
       await search.fill(FILTER);
@@ -90,12 +96,14 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       await holdRefresh(page, refreshOverview, search, "ready");
       await region.getByText("2,345 ECO", { exact: true }).waitFor();
       assert.equal(await other.count(), 0);
+      const sortAfterRefresh = await rankSort();
 
       await holdRefresh(page, refreshOverview, search, "stale");
       await match.waitFor();
       assert.equal(await search.inputValue(), FILTER);
       assert.equal(await other.count(), 0);
-      assert.equal(await region.getByText("No leaderboard entries", { exact: true }).count(), 0);
+      const sortWhileStale = await rankSort();
+      assert.equal(await region.getByText("No ranked players yet", { exact: true }).count(), 0);
       if (evidenceDirectory) await page.screenshot({ path: path.join(evidenceDirectory, `stale-${viewport.width}x${viewport.height}.png`) });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       const tableScroll = region.getByRole("region", { name: "Current player leaderboard, horizontally scrollable", exact: true });
@@ -110,16 +118,41 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       await holdRefresh(page, () => activate(retry), search, "ready");
       await region.getByText("3,456 ECO", { exact: true }).waitFor();
       await search.fill("No matching fixture player");
-      await region.getByText("No matching leaderboard entries", { exact: true }).waitFor();
-      assert.equal(await region.getByText("No leaderboard entries", { exact: true }).count(), 0);
+      await region.getByText("No players match this search", { exact: true }).waitFor();
+      assert.equal(await region.getByText("No ranked players yet", { exact: true }).count(), 0);
       await search.fill(FILTER);
 
       await holdRefresh(page, refreshOverview, search, "ready", { checkFocus: false });
-      await region.getByText("Leaderboard is unavailable", { exact: true }).waitFor();
+      await region.getByText("We couldn’t load the leaderboard", { exact: true }).waitFor();
       assert.equal(await search.count(), 0);
       await refreshOverview();
-      await region.getByText("No leaderboard entries", { exact: true }).waitFor();
+      await region.getByText("No ranked players yet", { exact: true }).waitFor();
       assert.equal(await search.inputValue(), FILTER, "A partial read discarded the active class filter");
+
+      await holdRefresh(page, refreshOverview, search, "ready");
+      await match.waitFor();
+      await refreshOverview();
+      const settled = page.locator('.admin-overview-route:is([data-admin-v2-state="failed"], [data-admin-v2-state="stale"])');
+      await settled.waitFor();
+      assert.deepEqual({
+        sortAfterRefresh,
+        sortWhileStale,
+        statusAfterDenial: await settled.getAttribute("data-admin-v2-state"),
+        visiblePriorClassRows: await match.count(),
+      }, {
+        sortAfterRefresh: "descending",
+        sortWhileStale: "descending",
+        statusAfterDenial: "failed",
+        visiblePriorClassRows: 0,
+      });
+      const deniedMessage = page.getByText(/You do not have permission/u);
+      await deniedMessage.waitFor();
+      assert.equal(await deniedMessage.evaluate((message) => {
+        const bounds = message.getBoundingClientRect();
+        return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+      }), true, "The access denial should be visible without scrolling past other controls");
+      assert.equal(await search.count(), 0);
+      if (evidenceDirectory) await page.screenshot({ path: path.join(evidenceDirectory, `denied-${viewport.width}x${viewport.height}.png`) });
 
       const openNavigation = page.getByRole("button", { name: "Open navigation", exact: true });
       if (await openNavigation.isVisible()) await activate(openNavigation);
@@ -128,12 +161,13 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       await page.getByRole("heading", { name: ADMIN_V2_FIXTURE_SECOND_GAME_NAME, exact: true }).waitFor();
       await region.getByRole("rowheader", { name: "Second class Player", exact: true }).waitFor();
       assert.equal(await search.inputValue(), "", "The previous class's filter carried over after class selection");
+      assert.equal(await rankSort(), "none", "The previous class's ordering carried over after class selection");
       assert.equal(await match.count(), 0, "The previous class's row carried over after class selection");
       assert.deepEqual(errors, []);
-      assert.deepEqual(failedReads, [[503, `/functions/v1/web-session-api/proxy${DASHBOARD_PATH}`]]);
+      assert.deepEqual(failedReads, [503, 403].map((status) => [status, `/functions/v1/web-session-api/proxy${DASHBOARD_PATH}`]));
       const reads = fixture.requestsFor(runId).filter((request) => request.pathname.endsWith("/dashboard"));
       assert.deepEqual(reads.map(({ gameId, method }) => [gameId, method]), [
-        ...Array.from({ length: 6 }, () => [ADMIN_V2_FIXTURE_GAME_ID, "GET"]),
+        ...Array.from({ length: 8 }, () => [ADMIN_V2_FIXTURE_GAME_ID, "GET"]),
         [ADMIN_V2_FIXTURE_SECOND_GAME_ID, "GET"],
       ]);
       checks.push({ viewport, hasTouch, status: "passed", scopedDashboardReads: reads.length });

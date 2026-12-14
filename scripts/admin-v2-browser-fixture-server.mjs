@@ -1114,12 +1114,19 @@ export async function startAdminV2FixtureServer({
     if (upstreamPath === overviewPath) {
       const dashboard = dashboardData({ empty, gameId });
       if (scenario === "overview-leaderboard") {
+        dashboard.leaderboardBasis = "net_worth";
         if (gameId === ADMIN_V2_FIXTURE_SECOND_GAME_ID) {
           dashboard.leaderboard = [{ rank: 1, displayName: "Second class Player", netWorth: 25, currencyCode: "ECO" }];
         } else {
           if (requestCount === 3) {
             sendFailure(response, 503, "UPSTREAM_UNAVAILABLE", {
               requestId: "admin-v2-leaderboard-refresh", retryable: true,
+            });
+            return;
+          }
+          if (requestCount === 8) {
+            sendFailure(response, 403, "PERMISSION_DENIED", {
+              requestId: "admin-v2-leaderboard-denied",
             });
             return;
           }
