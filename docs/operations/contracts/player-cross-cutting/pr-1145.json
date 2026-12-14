@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.admin-overview-leaderboard-refresh-pr-1145.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1145,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/admin-browser-e2e.yml",
+    "admin/v2/src/routes/overview/OverviewController.js",
+    "admin/v2/src/routes/overview/OverviewRoute.js",
+    "docs/operations/contracts/player-cross-cutting/pr-1145.json",
+    "scripts/admin-v2-browser-fixture-server.mjs",
+    "scripts/admin-v2-overview-leaderboard.browser.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/admin-browser-e2e.yml",
+    "admin/v2/src/routes/overview/OverviewController.js",
+    "admin/v2/src/routes/overview/OverviewRoute.js",
+    "docs/operations/contracts/player-cross-cutting/pr-1145.json",
+    "scripts/admin-v2-browser-fixture-server.mjs",
+    "scripts/admin-v2-overview-leaderboard.browser.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Repository Quality",
+    "Vercel Deployment Contract",
+    "Admin Browser E2E",
+    "Admin Business Supervision",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ]
+}
