@@ -257,8 +257,8 @@ function attendancePanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Attendance", title: "Status overview", content: [stats, details] });
 }
 
-function leaderboardPanel(model, dashboardResult, onRefresh) {
-  if (dashboardResult?.status === "rejected") {
+function leaderboardPanel(model, dashboardResult, onRefresh, filter) {
+  if (dashboardResult?.status === "rejected" || !Array.isArray(model.leaderboard)) {
     return panel({
       eyebrow: "Leaderboard",
       title: "Player standing",
@@ -266,11 +266,18 @@ function leaderboardPanel(model, dashboardResult, onRefresh) {
     });
   }
 
-  const players = Array.isArray(model.leaderboard) ? model.leaderboard : [];
+  const players = model.leaderboard;
+  const visibleRows = () => {
+    const query = filter.query.trim().normalize("NFC").toLowerCase();
+    const matches = query ? players.filter((row) => String(row.displayName || row.name || "")
+      .normalize("NFC").toLowerCase().includes(query)) : players;
+    return matches.slice(0, 10);
+  };
   const search = AdminField({
     name: "search",
     label: "Filter leaderboard",
     type: "search",
+    value: filter.query,
     placeholder: "Player name",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
@@ -283,17 +290,16 @@ function leaderboardPanel(model, dashboardResult, onRefresh) {
       { key: "status", label: "Status", render: (value, row) => titleCase(value || row.sessionStatus || (row.online === true ? "online" : "")) },
       { key: "netWorth", label: "Net worth", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
     ],
-    rows: players.slice(0, 10),
+    rows: visibleRows(),
     emptyState: AdminEmptyState({
-      title: "No leaderboard entries",
-      message: "No ranked players are available for the current game.",
+      title: players.length ? "No matching leaderboard entries" : "No leaderboard entries",
+      message: players.length ? "Try another player name." : "No ranked players are available for the current game.",
       compact: true,
     }),
   });
   search.control.addEventListener("input", () => {
-    const query = search.getValue().trim().toLowerCase();
-    const matches = players.filter((row) => String(row.displayName || row.name || "").toLowerCase().includes(query));
-    table.setRows((query ? matches : players).slice(0, 10));
+    filter.query = search.getValue();
+    table.setRows(visibleRows());
   });
 
   return panel({
@@ -337,7 +343,7 @@ function contractsPanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function overviewContent({ data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
+function overviewContent({ data, notificationState, leaderboardFilter, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
   const alerts = metric("Alerts", null, "Notifications unavailable");
@@ -376,11 +382,12 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   }
 
   const layout = createElement("div", { className: "admin-overview-route__layout" });
+  const leaderboard = leaderboardPanel(model, panels.dashboard, onRefresh, leaderboardFilter);
   const primary = createElement("div", {
     className: "admin-u-stack",
     children: [
       attendancePanel(model, panels.dashboard, onRefresh),
-      leaderboardPanel(model, panels.dashboard, onRefresh),
+      leaderboard,
     ],
   });
   const secondary = createElement("div", {
@@ -392,7 +399,7 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   });
   layout.append(primary, secondary);
   root.append(layout);
-  return { element: root, updateNotifications };
+  return { element: root, updateNotifications, leaderboardSearch: leaderboard.querySelector('input[type="search"]') };
 }
 
 function refreshButton(state, onRefresh) {
@@ -416,6 +423,7 @@ function refreshButton(state, onRefresh) {
 export function OverviewRoute({
   state,
   notificationState,
+  leaderboardFilter = { query: "" },
   lifecyclePanel = null,
   hasPermission = () => false,
   onOpenLegacy = () => {},
@@ -447,7 +455,7 @@ export function OverviewRoute({
     }));
   } else if (state.data) {
     content = overviewContent({
-      data: state.data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+      data: state.data, notificationState, leaderboardFilter, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
@@ -474,5 +482,5 @@ export function OverviewRoute({
     actions: refreshButton(state, onRefresh),
     content: route,
   });
-  return { ...frame, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
+  return { ...frame, leaderboardSearch: content?.leaderboardSearch, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
 }

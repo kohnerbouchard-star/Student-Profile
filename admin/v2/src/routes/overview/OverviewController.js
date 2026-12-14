@@ -29,6 +29,7 @@ export function createOverviewController({
   let notificationRequest = null;
   let notificationDrawerView = null;
   let overviewView = null;
+  const leaderboardFilter = { query: "" };
   let destroyed = false;
   let lifecycleView = null;
   const lifecycle = createGameLifecycleController({
@@ -148,11 +149,16 @@ export function createOverviewController({
     load,
     refreshNotifications,
     render({ onOpenLegacy, onReviewLoan } = {}) {
+      const previousSearch = overviewView?.leaderboardSearch;
+      const selection = previousSearch && previousSearch.ownerDocument.activeElement === previousSearch
+        ? [previousSearch.selectionStart, previousSearch.selectionEnd, previousSearch.selectionDirection]
+        : null;
       if (!lifecycleView) lifecycleView = GameLifecyclePanel({ controller: lifecycle, hasPermission });
       lifecycleView.setGameName(state.data?.model?.game?.name);
-      overviewView = OverviewRoute({
+      const view = OverviewRoute({
         lifecyclePanel: lifecycleView.element,
         state,
+        leaderboardFilter,
         notificationState,
         onRefreshNotifications: refreshNotifications,
         hasPermission,
@@ -160,7 +166,16 @@ export function createOverviewController({
         onRefresh: load,
         onReviewLoan,
       });
-      return overviewView;
+      overviewView = view;
+      const nextSearch = view.leaderboardSearch;
+      if (selection && nextSearch) queueMicrotask(() => {
+        if (overviewView !== view || !nextSearch.isConnected) return;
+        const { activeElement, body, documentElement } = nextSearch.ownerDocument;
+        if (activeElement && activeElement !== body && activeElement !== documentElement) return;
+        nextSearch.focus({ preventScroll: true });
+        nextSearch.setSelectionRange(...selection);
+      });
+      return view;
     },
     deactivate() {
       overviewView = null;
