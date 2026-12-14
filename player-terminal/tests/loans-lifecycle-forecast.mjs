@@ -14,7 +14,7 @@ test("optional read models preserve exact values, windows and safe public identi
 });
 test("history exposes application statuses, default debt and payment allocations separately by currency", () => {
   const html = render();
-  for (const text of ["pending review", "approved", "declined", "cancelled", "defaulted", "paid", "posted", "reversed", "LUM 99.99", "Principal NRC 0.80", "Interest NRC 0.20", "Default does not erase this debt", "Application currency not recorded", "metadata only", "Interest last recorded"]) assert.ok(html.includes(text), text);
+  for (const text of ["pending review", "approved", "declined", "cancelled", "defaulted", "paid", "posted", "reversed", "LUM 99.99", "Principal NRC 0.80", "Interest NRC 0.20", "This loan is in default. You still owe the balance, but you can’t make a payment here right now.", "Application currency not recorded", "The current offer uses NRC.", "Interest last recorded"]) assert.ok(html.includes(text), text);
   assert.equal((html.match(/data-endpoint="loanRepay"/g) || []).length, 1);
 });
 test("forecast replaces legacy full-term schedule and prefills current installment remainder", () => {
@@ -100,7 +100,7 @@ test("older responses retain exact reported schedule amounts without calling the
 test("repayment discloses the facility account and currency without assuming home Checking", () => {
   for (const [type, label] of [["checking", "Checking account"], ["savings", "Savings account"], ["business", "Business operating account"]]) {
     const f = loansFixture(); f.activeLoans[0].repaymentAccountType = type;
-    assert.ok(render(f).includes(`facility-bound ${label} in NRC`));
+    assert.ok(render(f).includes(`Payments come from your ${label} in NRC`));
   }
   for (const type of [undefined, null, "__proto__", "constructor", "private-account-id", "<img src=x>"]) {
     const f = loansFixture(); f.activeLoans[0].repaymentAccountType = type;
@@ -192,4 +192,27 @@ test('forecast local navigation opens and focuses only exact current available d
   state.data.loans.repaymentForecast.facilities = facilities;
   state.data.loans.repaymentForecast.facilities[0].state = 'unavailable'; await click();
   assert.equal(focused, 1); assert.equal(scrolled, 1);
+});
+
+test("payment summaries distinguish missing data, no posted payments and one payment", () => {
+  const f = loansFixture();
+  for (const [paymentsMade, summary] of [[0, "0 recent payments posted"], [1, "1 recent payment posted"],
+    [2, "2 recent payments posted"], [null, "Payment count unavailable"], [-1, "Payment count unavailable"]]) {
+    const html = render({ ...f, paymentsMade });
+    assert.ok(html.includes(summary));
+    assert.equal(html.includes("95%"), paymentsMade > 0);
+    assert.doesNotMatch(html, /null%|1 payments|facility-bound/);
+  }
+  const unavailable = renderLoansPage({ loans: { configured: false, offers: [], activeLoans: [] } }, {});
+  assert.match(unavailable, /Loans unavailable/);
+  assert.doesNotMatch(unavailable, /No active loans|No eligible offers|0 recent payments/);
+});
+
+test("an offer retains the supplied hundredth of a percent and approval condition", () => {
+  const html = render({ ...loansFixture(), offers: [{ name: "Workshop", borrowerType: "player",
+    id: "test", currencyCode: "NRC", apr: 3.5, risk: "Low", termCycles: 6, minimumAmount: 1,
+    limit: 1000, fee: 1.25, purpose: "Credit", description: "Workshop loan" }] });
+  assert.match(html, /ORIGINATION FEE<\/dt><dd>1\.25%/);
+  assert.match(html, /1 option</);
+  assert.match(html, /application needs approval before you receive the funds/);
 });

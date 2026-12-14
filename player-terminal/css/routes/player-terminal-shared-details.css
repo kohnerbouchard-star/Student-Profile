@@ -22,6 +22,17 @@
   box-shadow: var(--player-shadow-low);
 }
 
+.player-terminal-loans-page :is([data-player-loan-payment-history], [data-player-loan-support]) :is(strong, dd, p, small) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-loans-page [data-player-loan-payment-history] > :is(p, article),
+.player-terminal-loans-page [data-player-loan-repayment-account] {
+  margin-inline: var(--player-space-3);
+  line-height: var(--player-leading-copy);
+}
+
 .player-terminal-app-root .player-terminal-bank-card {
   min-height: 9rem;
   padding: var(--player-space-5);

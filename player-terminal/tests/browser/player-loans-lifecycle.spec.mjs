@@ -31,7 +31,7 @@ async function mount(page) {
 test.beforeEach(async ({ page }) => { page.loanErrors = []; page.on("pageerror", (error) => page.loanErrors.push(error.message)); await mount(page); });
 test.afterEach(async ({ page }) => { expect(page.loanErrors).toEqual([]); });
 test("default history and exact partial-installment forecast are usable and fit the viewport", async ({ page }) => {
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toBeVisible();
+  await expect(page.getByText("This loan is in default. You still owe the balance, but you can’t make a payment here right now.", { exact: false })).toBeVisible();
   const disclosure = page.locator(".player-terminal-loan-schedule details");
   await disclosure.locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(disclosure).toHaveAttribute("open", ""); await expect(disclosure.getByText("NRC 2.01", { exact: true })).toBeVisible();
@@ -47,10 +47,10 @@ test("route departure, return, refresh and optional history failure do not keep 
   await page.evaluate(() => loansTest.terminal.navigate("loans")); await expect(page.locator(".player-terminal-loans-page")).toBeVisible();
   await page.evaluate(async () => { loansTest.models.loans.lifecycle = { version: 1, state: "unavailable" }; loansTest.models.loans.repaymentForecast = null; await loansTest.terminal.refreshResources(["loans"]); });
   await expect(page.getByText("Loan history unavailable", { exact: true })).toBeVisible();
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("This loan is in default. You still owe the balance, but you can’t make a payment here right now.", { exact: false })).toHaveCount(0);
   await expect(page.locator('[data-endpoint="loanRepay"]')).toHaveCount(1);
   await page.evaluate(async (loans) => { loansTest.models.loans = loans; await loansTest.terminal.refreshResources(["loans"]); }, loansFixture());
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toBeVisible();
+  await expect(page.getByText("This loan is in default. You still owe the balance, but you can’t make a payment here right now.", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => loansTest.calls.filter((key) => key === "loanRepay"))).toEqual([]);
 });
 
@@ -86,7 +86,7 @@ test("facility-bound repayment account updates on refresh without sending a paym
   await expect(disclosure).toContainText("Repayment account unavailable");
   for (const [account, label] of [["savings", "Savings account"], ["business", "Business operating account"], ["checking", "Checking account"]]) {
     await page.evaluate(async (value) => { loansTest.models.loans.activeLoans[0].repaymentAccountType = value; await loansTest.terminal.refreshResources(["loans"]); }, account);
-    await expect(disclosure).toContainText(`facility-bound ${label} in NRC`);
+    await expect(disclosure).toContainText(`Payments come from your ${label} in NRC`);
   }
   await page.evaluate(async () => { delete loansTest.models.loans.activeLoans[0].repaymentAccountType; await loansTest.terminal.refreshResources(["loans"]); });
   await expect(disclosure).toContainText("Repayment account unavailable");
@@ -259,5 +259,33 @@ test('compact repayment review wraps long facility details and exposes the recor
     return title.scrollWidth <= title.clientWidth + 1 && panel.scrollWidth <= panel.clientWidth + 1 &&
       activeDetails.scrollWidth <= activeDetails.clientWidth + 1;
   })).toBe(true);
+  expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
+});
+
+test("the repayment summary keeps a long loan name and exact payment count readable", async ({ page }, testInfo) => {
+  const title = "Workshop Credit 국제 교실 프로젝트 NorthreachInternationalEquipmentInvestment";
+  await page.evaluate(async (name) => {
+    const loans = loansTest.models.loans;
+    loans.lifecycle.facilities.items[0].currentProduct.name = name;
+    loans.paymentsMade = 1;
+    await loansTest.terminal.refreshResources(["loans"]);
+  }, title);
+  await expect(page.getByText("1 recent payment posted", { exact: true })).toBeVisible();
+  const summary = page.locator("[data-player-loan-payment-history] > summary");
+  await expect(summary.locator("strong")).toHaveText("Payments for " + title);
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await summary.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("payment-summary.png") });
+  expect(await summary.evaluate(node => {
+    const label = node.querySelector("strong"), arrow = node.querySelector(":scope > svg");
+    return label.scrollWidth <= label.clientWidth + 1 &&
+      label.getBoundingClientRect().right <= arrow.getBoundingClientRect().left + 1 &&
+      node.scrollWidth <= node.clientWidth + 1;
+  })).toBe(true);
+  const reference = page.locator("[data-player-loan-support]").filter({ hasText: "Application reference" }).first();
+  await expect(reference.locator("dd")).toBeHidden();
+  await reference.locator("summary").click();
+  await expect(reference.locator("dd")).toHaveText(loansFixture().lifecycle.applications.items[0].id);
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
 });
