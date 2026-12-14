@@ -8,6 +8,7 @@ import test from "node:test";
 import { stable } from "../release-integrity-v2/live-parity-lib.mjs";
 import { TARGETS, digest } from "./contract.mjs";
 import { verifyLedgerProvenance } from "./ledger-provenance.mjs";
+import { renderTransaction } from "./december-migration-apply.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const policy = JSON.parse(readFileSync(new URL("./ledger-provenance.json", import.meta.url), "utf8"));
@@ -176,4 +177,19 @@ test("rejects the wrong state, partial application and a nonexact post-apply sou
   const forward = postCutoff.forwardMigrations[0];
   changed.production.migrations.find((row) => row.version === forward.version).statementSha256 = forward.stagingStatementSha256;
   assert.throws(() => verifyLedgerProvenance(changed), /December production migration statement digest/u);
+});
+
+test("December writer renders exactly eight pinned migrations in one guarded transaction", () => {
+  const before = fixture();
+  const sql = renderTransaction(before);
+  assert.match(sql, /^BEGIN READ WRITE;\nSET LOCAL lock_timeout=/u);
+  assert.equal((sql.match(/^COMMIT;$/gmu) ?? []).length, 1);
+  assert.equal((sql.match(/^INSERT INTO supabase_migrations\.schema_migrations/gmu) ?? []).length, 8);
+  assert.ok(sql.indexOf("December before ledger mismatch") < sql.indexOf("Production purge hold no longer intact"));
+  assert.ok(sql.lastIndexOf("Production purge hold no longer intact") < sql.indexOf("December after ledger mismatch"));
+  assert.ok(sql.lastIndexOf("December after ledger mismatch") < sql.lastIndexOf("COMMIT;"));
+  assert.throws(() => renderTransaction(fixture("after")));
+  const partial = fixture();
+  partial.production.migrations.push(pinned(postCutoff.forwardMigrations[0], postCutoff.forwardMigrations[0].rawSourceSha256));
+  assert.throws(() => renderTransaction(partial));
 });
