@@ -268,6 +268,28 @@ try {
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30_000 });
   await page.waitForSelector("#playerForm", { timeout: 15_000 });
 
+  const initialViewport = page.viewportSize();
+  for (const [width, height] of [[320, 568], [768, 1024], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    const field = page.getByRole("textbox", { name: "Player ID or card", exact: true });
+    const fits = await field.evaluate(async input => {
+      await document.fonts.ready;
+      const box = getComputedStyle(input);
+      const hint = getComputedStyle(input, "::placeholder");
+      const ruler = document.createElement("span");
+      Object.assign(ruler.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre",
+        font: hint.font, letterSpacing: hint.letterSpacing, textTransform: hint.textTransform });
+      ruler.textContent = input.placeholder;
+      document.body.append(ruler);
+      const length = ruler.getBoundingClientRect().width;
+      ruler.remove();
+      const available = input.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+      return length > 0 && length <= available && /scan card/i.test(input.placeholder) && /ID/.test(input.placeholder);
+    });
+    if (!fits) throw new Error(`The Player ID or card hint does not fit at ${width}px.`);
+  }
+  await page.setViewportSize(initialViewport);
+
   const formState = await page.evaluate(() => {
     const playerId = document.getElementById("playerId");
     const accessCode = document.getElementById("playerAccessCode");
