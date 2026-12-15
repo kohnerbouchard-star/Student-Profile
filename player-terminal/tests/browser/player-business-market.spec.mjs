@@ -238,7 +238,7 @@ test("a late lost trade receipt follows navigation only in the submitting sessio
     }
   }
 });
-async function minimizeConfirmation(page, { buy = false, retry = false } = {}) {
+async function minimizeConfirmation(page, { buy = false, retry = false, overlap = false } = {}) {
   await mount(page, { confirmationDenied: true, confirmationCode: buy ? "stale_stock_price" : "stale_stock_tick",
     holdConfirmation: true, recovery: true, uncertain: retry });
   await page.evaluate(() => {
@@ -257,6 +257,7 @@ async function minimizeConfirmation(page, { buy = false, retry = false } = {}) {
     });
     observer.observe(document.querySelector("#market-mount"), { childList: true, subtree: true });
   });
+  if (overlap) await installOverlappingReads(page);
   await page.getByRole("button", { name: buy ? "Get a buy quote" : "Review sale", exact: true }).press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: buy ? "Confirm purchase" : "Confirm sale", exact: true }).press("Enter");
@@ -315,6 +316,84 @@ for (const buy of [false, true]) {
       .toEqual(buy ? ["create_buy_quote", "settle_buy_quote"] : ["settle_sell"]);
   });
 }
+
+async function installOverlappingReads(page) {
+  await page.evaluate(async () => {
+    // Exercise the actual manual and scheduled readers against a single delayed adapter.
+    const [{ PlayerApi }, { createStore }, { createPlayerTerminalLifecycle }, { installPlayerInvalidationController },
+      { publishMarketWorkspace }, { subscribeTerminalRender }] = await Promise.all([
+      import("/src/api/player-api.js"), import("/src/core/store.js"), import("/src/core/player-terminal-lifecycle.js"),
+      import("/src/realtime/player-invalidation-controller.js"), import("/src/features/market/market-quote-publication.js"),
+      import("/src/core/terminal-render-subscription.js")
+    ]);
+    const { state, terminal } = marketTest;
+    const mount = document.querySelector("#market-mount");
+    const store = createStore({ ...state, status: "ready", ui: {} });
+    terminal.getState = store.getState;
+    terminal.subscribe = store.subscribe;
+    marketTest.transport = [];
+    const config = { ...marketTest.config, apiCall: async ({ endpointKey, method }) => {
+      marketTest.transport.push([endpointKey, method]);
+      if (marketTest.transport.length === 1) await new Promise(resolve => { marketTest.releaseRead = resolve; });
+      const market = structuredClone(state.data.market);
+      market.tickIndex = 1 + marketTest.transport.length;
+      market.assets[0].price = 2.5 + marketTest.transport.length / 2;
+      return market;
+    }};
+    const { freshness } = terminal;
+    const api = new PlayerApi(config, { freshness, deferFreshnessSettlement: true });
+    const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount });
+    terminal.refreshResources = keys => {
+      marketTest.reads.push(keys);
+      return lifecycle.refreshResources(keys);
+    };
+    subscribeTerminalRender(store, (previous, next) => {
+      if (!publishMarketWorkspace(mount, previous, next, config)) throw new Error("Market draft remounted");
+    });
+    installPlayerInvalidationController({ terminal, config, mount, checkIntervalMs: 500 });
+  });
+}
+
+test("overlapping Market refresh and poll preserve a new review and draft on the same ticker", async ({ page }) => {
+  const { status, dialog, notice } = await minimizeConfirmation(page, { overlap: true });
+  await status.getByRole("button", { name: "Review outcome" }).press("Enter");
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await notice.getByRole("button", { name: "Refresh Market", exact: true }).press("Enter");
+  await expect(notice.getByRole("button", { name: "Refreshing Market…" })).toBeDisabled();
+  await page.waitForFunction(() => marketTest.releaseRead && marketTest.terminal.getState().live?.status === "updating");
+  const sale = page.locator('[data-player-market-order-form="sell-review"]');
+  const quantity = sale.locator('[name="quantity"]');
+  const destination = sale.locator('[name="destinationAccountKey"]');
+  const checking = await destination.inputValue();
+  const opener = sale.getByRole("button", { name: "Review sale", exact: true });
+  await quantity.fill("3");
+  await opener.press("Enter");
+  const confirm = dialog.getByRole("button", { name: "Confirm sale", exact: true });
+  await confirm.focus();
+  await expect(dialog).toContainText("NRC 7.5");
+  const original = await dialog.elementHandle();
+  const review = await dialog.ariaSnapshot();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.transport)).toEqual([["market", "GET"]]);
+  await page.evaluate(() => marketTest.releaseRead());
+  await expect(page.locator(".player-terminal-selected-price > strong")).toHaveText("NRC 3");
+  await expect(confirm).toBeFocused();
+  expect(await original.evaluate(node => node.isConnected)).toBe(true);
+  expect(await dialog.ariaSnapshot()).toBe(review);
+  await expect(notice).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  // The poll deferred behind the open review can publish its next tick on dismissal.
+  await expect(page.locator(".player-terminal-selected-price > strong")).toHaveText("NRC 3.5");
+  await expect(opener).toBeFocused();
+  await expect(quantity).toHaveValue("3");
+  await expect(destination).toHaveValue(checking);
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.transport)).toEqual([["market", "GET"], ["market", "GET"]]);
+  expect(await page.evaluate(() => marketTest.reads)).toEqual([["market"]]);
+  expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+});
 
 test("a minimized uncertain trade stays unconfirmed after a refused retry", async ({ page }) => {
   const { status, dialog, notice } = await minimizeConfirmation(page, { retry: true });
