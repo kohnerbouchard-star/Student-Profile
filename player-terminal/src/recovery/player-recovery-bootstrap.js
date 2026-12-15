@@ -14,12 +14,20 @@ function installRecoveryRuntime(runtime = globalThis) {
   const destroyTerminal = terminal.destroy.bind(terminal);
   let destroyed = false;
 
-  terminal.destroy = () => {
+  function stopRecovery() {
     if (!destroyed) {
       destroyed = true;
       controller.destroy();
       instrumentation.destroy();
     }
+  }
+  const prepareForExit = terminal.prepareForSessionExit;
+  terminal.prepareForSessionExit = () => {
+    stopRecovery();
+    prepareForExit?.call(terminal);
+  };
+  terminal.destroy = () => {
+    stopRecovery();
     destroyTerminal();
   };
   return true;

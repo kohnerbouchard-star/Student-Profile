@@ -156,8 +156,8 @@ export function buildPlayerRecoveryPresentation(error = {}, {
     },
     session_invalid: {
       eyebrow: "SESSION ENDED",
-      title: "Return to the Econovaria sign-in screen",
-      detail: "The Player session is no longer valid. No local retry will bypass the secure sign-in handoff.",
+      title: "Sign in again to continue",
+      detail: "Check any recent actions before repeating them.",
       tone: "amber",
       action: "session_handoff",
       actionLabel: "Return to sign in",

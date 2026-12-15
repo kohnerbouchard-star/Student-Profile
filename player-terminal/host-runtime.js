@@ -63,6 +63,15 @@
     try {
       runtime.sessionStorage.removeItem(STORAGE_KEY);
     } catch (_) {}
+    try {
+      runtime.ECONOVARIA_PLAYER_SESSION = null;
+      const host = runtime.ECONOVARIA_PLAYER_TERMINAL_CONFIG;
+      host.authenticated = false;
+      host.csrfToken = "";
+      host.sessionExpiresAt = "";
+    } catch (_) {
+      // A read-only host must not interrupt the return to sign in.
+    }
   }
 
   function loginUrl(reason) {

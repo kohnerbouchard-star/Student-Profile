@@ -1,3 +1,25 @@
+.player-terminal-session-exit {
+  width: min(100%, 34rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 6vw, 2rem);
+  padding-top: min(18vh, 8rem);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.player-terminal-session-exit strong {
+  color: var(--terminal-amber, #ffba45);
+  font-size: .875rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.player-terminal-session-exit h1 {
+  margin: .5rem 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.2;
+}
+
 .player-terminal-recovery-notice {
   position: fixed;
   z-index: 1400;

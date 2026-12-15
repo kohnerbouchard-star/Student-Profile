@@ -44,7 +44,6 @@ const countryMap = installCountryMapViewport({ mount, terminal });
 const storyDecisions = installStoryDecisionFlow({ mount, terminal, config });
 const chroniclePagination = installChroniclePagination({ mount, terminal, config });
 const messageReads = installMessageReadFlow({ mount, terminal, config });
-const sessionSafeExit = installPlayerSessionSafeExit({ terminal, config, mount });
 const logout = installPlayerLogoutController({ terminal, config, mount });
 const localControls = installLocalControlsFlow({ mount, terminal });
 const inventoryActions = installInventoryActionFlow({ mount, terminal, config });
@@ -67,11 +66,6 @@ const stopCoreTerminal = () => {
   if (coreTerminalDestroyed) return;
   coreTerminalDestroyed = true;
   destroyTerminal();
-};
-terminal.prepareForSessionExit = stopCoreTerminal;
-terminal.destroy = () => {
-  logout.destroy();
-  sessionSafeExit.destroy();
   liveStatus.destroy();
   invalidations.destroy();
   worldRuntime.destroy();
@@ -96,6 +90,14 @@ terminal.destroy = () => {
   countryFocus.destroy();
   countryMap.destroy();
   skipLink.destroy();
+};
+// Retire views, subscriptions and queued receipts without cancelling the
+// controller that still owns the redirect or the sign-out request.
+terminal.prepareForSessionExit = stopCoreTerminal;
+const sessionSafeExit = installPlayerSessionSafeExit({ terminal, config, mount });
+terminal.destroy = () => {
+  logout.destroy();
+  sessionSafeExit.destroy();
   stopCoreTerminal();
 };
 

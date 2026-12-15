@@ -1,4 +1,5 @@
 import { abortPlayerApiSessionRequests } from "../api/player-api.js";
+import { prepareTerminalForSessionExit } from "./player-session-exit.js";
 import { createRequestId } from "../api/request-context.js";
 
 const DEFAULT_LOGOUT_EVENT = "econovaria:player-logout-requested";
@@ -85,34 +86,6 @@ function logoutAdvertised(terminal, config) {
   if (config?.usePreviewData === true) return false;
   const state = terminal?.getState?.();
   return state?.data?.capabilities?.actions?.logout === true;
-}
-
-function prepareTerminalForSessionExit(terminal, config) {
-  terminal?.prepareForSessionExit?.();
-  abortPlayerApiSessionRequests(config);
-}
-
-function lockTerminal(mount, runtime) {
-  if (!mount) return;
-  try {
-    mount.inert = true;
-    mount.setAttribute?.("aria-busy", "true");
-    mount.setAttribute?.("data-player-session-exiting", "true");
-    mount.innerHTML = `
-      <main class="player-terminal-overview player-terminal-loading-shell player-terminal-session-exit" role="status" aria-live="polite">
-        <div class="player-terminal-loading-brand">
-          <span>E</span>
-          <div>
-            <strong>ECONOVARIA</strong>
-            <small>SIGNING OUT · REVOKING PLAYER SESSION</small>
-          </div>
-        </div>
-        <p>Your terminal is being secured before returning to sign in.</p>
-      </main>`;
-    if (runtime.document) runtime.document.title = "Signing out · Econovaria";
-  } catch {
-    // The revocation request and navigation still proceed if the shell cannot be replaced.
-  }
 }
 
 function dispatchCompletion(runtime, detail) {
@@ -253,8 +226,7 @@ export function installPlayerLogoutController({
   async function logout(detail = {}) {
     if (pending) return pending;
     pending = (async () => {
-      prepareTerminalForSessionExit(terminal, config);
-      lockTerminal(mount, runtime);
+      prepareTerminalForSessionExit(terminal, config, mount, runtime, true);
       const result = await revoke();
       abortPlayerApiSessionRequests(config);
       clearSessionState(config, runtime);

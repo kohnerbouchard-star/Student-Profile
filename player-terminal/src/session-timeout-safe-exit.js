@@ -1,3 +1,5 @@
+import { prepareTerminalForSessionExit } from "./integrations/player-session-exit.js";
+
 const MAX_BROWSER_TIMEOUT_MS = 2_147_483_647;
 
 function positiveInteger(value, fallback, minimum = 0, maximum = 60000) {
@@ -66,6 +68,9 @@ export function installPlayerSessionSafeExit({
   }
 
   function clearSessionState() {
+    config.authenticated = false;
+    config.csrfToken = "";
+    config.sessionExpiresAt = "";
     config.playerSessionToken = "";
     config.playerSessionId = "";
     config.gameSessionId = "";
@@ -76,32 +81,6 @@ export function installPlayerSessionSafeExit({
     } catch {
       // Host-owned session stores may be read-only. The redirect remains authoritative.
     }
-  }
-
-  function lockTerminal(detail) {
-    if (!mount) return;
-    try {
-      mount.inert = true;
-      mount.setAttribute?.("aria-busy", "true");
-      mount.setAttribute?.("data-player-session-exiting", "true");
-      mount.innerHTML = `
-        <main class="player-terminal-overview player-terminal-loading-shell player-terminal-session-exit" role="alert" aria-live="assertive">
-          <div class="player-terminal-loading-brand">
-            <span>E</span>
-            <div>
-              <strong>ECONOVARIA</strong>
-              <small>SESSION EXPIRED · RETURNING TO SIGN IN</small>
-            </div>
-          </div>
-          <p>Your player session is no longer active. Unsaved submissions were not sent.</p>
-        </main>`;
-      if (runtime.document) runtime.document.title = "Session expired · Econovaria";
-    } catch {
-      // Navigation still proceeds if the shell cannot be replaced.
-    }
-    runtime.dispatchEvent?.(new runtime.CustomEvent("econovaria:player-session-exit-started", {
-      detail
-    }));
   }
 
   function exit(detail = {}) {
@@ -118,7 +97,10 @@ export function installPlayerSessionSafeExit({
       code: String(detail.code || "SESSION_INVALID"),
       requestId: String(detail.requestId || "")
     };
-    lockTerminal(safeDetail);
+    prepareTerminalForSessionExit(terminal, config, mount, runtime);
+    if (typeof runtime.CustomEvent === "function") {
+      runtime.dispatchEvent?.(new runtime.CustomEvent("econovaria:player-session-exit-started", { detail: safeDetail }));
+    }
 
     const target = resolvePlayerLoginUrl(config, runtime.location);
     redirectTimer = runtime.setTimeout?.(() => {
@@ -175,7 +157,10 @@ export function installPlayerSessionSafeExit({
 
     clearTimer("expiry");
     scheduledExpiry = expiresAt;
-    expiryTimer = runtime.setTimeout?.(notifyExpiry, delay) || 0;
+    expiryTimer = runtime.setTimeout?.(() => {
+      expiryTimer = 0;
+      scheduleFromState();
+    }, delay) || 0;
   }
 
   function handleSessionInvalid(event) {
@@ -184,6 +169,7 @@ export function installPlayerSessionSafeExit({
 
   function handleSessionReady() {
     if (exiting) return;
+    clearTimer("expiry");
     scheduledExpiry = 0;
     runtime.setTimeout?.(scheduleFromState, 0);
   }

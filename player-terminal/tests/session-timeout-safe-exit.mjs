@@ -25,6 +25,9 @@ function createHarness(sessionExpiresAt) {
     inert: false,
     attributes: new Map(),
     innerHTML: "PLAYER DATA",
+    ownerDocument: { createElement: () => ({ setAttribute(name, value) { this[name] = value; } }) },
+    after(notice) { this.notice = notice; },
+    replaceChildren() { this.innerHTML = ""; },
     setAttribute(name, value) {
       this.attributes.set(name, value);
     }
@@ -41,6 +44,8 @@ function createHarness(sessionExpiresAt) {
     sessionExpiryWatchIntervalMs: 1000
   };
   const terminal = {
+    retired: 0,
+    prepareForSessionExit() { this.retired++; },
     getState() {
       return { data: { session: { sessionExpiresAt } } };
     }
@@ -131,7 +136,15 @@ function createHarness(sessionExpiresAt) {
 
   assert.equal(harness.mount.inert, true);
   assert.equal(harness.mount.attributes.get("data-player-session-exiting"), "true");
-  assert.match(harness.mount.innerHTML, /SESSION EXPIRED · RETURNING TO SIGN IN/);
+  assert.equal(harness.mount.hidden, true);
+  assert.equal(harness.mount.innerHTML, "");
+  assert.equal(harness.mount.notice.role, "alert");
+  assert.match(harness.mount.notice.innerHTML, /Returning to sign in/);
+  assert.match(harness.mount.notice.innerHTML, /check any recent actions before repeating them/);
+  assert.doesNotMatch(harness.mount.notice.innerHTML, /were not sent/);
+  assert.equal(harness.config.authenticated, false);
+  assert.equal(harness.config.csrfToken, "");
+  assert.equal(harness.config.sessionExpiresAt, "");
   assert.equal(harness.config.playerSessionToken, "");
   assert.equal(harness.config.playerSessionId, "");
   assert.equal(harness.config.gameSessionId, "");
@@ -140,6 +153,7 @@ function createHarness(sessionExpiresAt) {
   assert.equal(harness.runtime.Econovaria.playerSession, null);
   assert.deepEqual(harness.replaced, ["https://example.test/?mode=player&reason=session-expired"]);
   assert.equal(controller.exit({}), false, "safe exit must be idempotent");
+  assert.equal(harness.terminal.retired, 1);
 
   controller.destroy();
   assert.equal(harness.listeners.has("econovaria:player-session-invalid"), false);
@@ -160,6 +174,21 @@ function createHarness(sessionExpiresAt) {
     "a resumed terminal must exit even when the original timer ID is still pending"
   );
   assert.deepEqual(harness.replaced, ["https://example.test/?mode=player&reason=session-expired"]);
+  controller.destroy();
+}
+
+{
+  const harness = createHarness(new Date(Date.now() + 60_000).toISOString());
+  const controller = installPlayerSessionSafeExit(harness);
+  harness.terminal.getState = () => ({ status: "loading", data: null });
+  harness.runtime.dispatchEvent(new FakeCustomEvent(harness.config.sessionReadyEvent));
+  harness.runRedirectTimers();
+  assert.deepEqual(harness.pendingTimeoutDelays(), [], "a retired deadline cannot expire a replacement session");
+  assert.equal(harness.terminal.retired, 0);
+  const next = new Date(Date.now() + 120_000).toISOString();
+  harness.terminal.getState = () => ({ data: { session: { expiresAt: next } } });
+  controller.check();
+  assert.ok(harness.pendingTimeoutDelays().some(delay => delay > 100_000));
   controller.destroy();
 }
 

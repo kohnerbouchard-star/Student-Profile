@@ -35,9 +35,9 @@ async function expectSessionCookie(page, headers, url) {
 }
 
 async function mountMarket(page, baseURL, testInfo, {
-  initialStocks = [], directory = { assets, tickIndex: 42 }, trade,
+  initialStocks = [], directory = { assets, tickIndex: 42 }, trade, session = { expiresAt },
 } = {}) {
-  await page.setViewportSize(testInfo.project.name.includes("mobile")
+  if (!session.keepViewport) await page.setViewportSize(testInfo.project.name.includes("mobile")
     ? { width: 320, height: 568 } : { width: 1024, height: 540 });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
@@ -46,7 +46,7 @@ async function mountMarket(page, baseURL, testInfo, {
   }]);
   await page.addInitScript((session) => {
     sessionStorage.setItem("econovaria.player.auth.v1", JSON.stringify(session));
-  }, { authenticated: true, sessionExpiresAt: expiresAt, absoluteExpiresAt: expiresAt,
+  }, { authenticated: true, sessionExpiresAt: session.expiresAt, absoluteExpiresAt: session.expiresAt,
     csrfToken: csrf, gameSession, player, storedAt: new Date().toISOString() });
   const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
   await page.route("**/frontend/src/core/runtime-config.js", (route) => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
@@ -64,7 +64,7 @@ async function mountMarket(page, baseURL, testInfo, {
     const path = new URL(request.url()).pathname.split("/proxy")[1];
     requests.push({ path, method: request.method() });
     if (path === "/players/me") return route.fulfill({ json: {
-      ok: true, player, gameSession, session: { status: "active", expiresAt }, balances: [],
+      ok: true, player, gameSession, session: { status: "active", expiresAt: session.expiresAt }, balances: [],
     } });
     if (path === "/players/me/capabilities") return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: "market-value-fixture", service: "classroom-api", servingService: "player-api",
@@ -803,7 +803,7 @@ for (const exact of [false, true]) {
     async ({ page, baseURL }, testInfo) => checkSubCentTrade(page, baseURL, testInfo, exact));
 }
 
-async function checkSubCentTrade(page, baseURL, testInfo, exact) {
+async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   const price = 0.0049;
   const quantity = 100;
   const gross = 0.49;
@@ -867,6 +867,8 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact) {
         } });
       }
       if (!["settle_buy_quote", "settle_sell"].includes(action)) return route.fulfill({ status: 400, json: {} });
+      if (session?.revoke) return route.fulfill({ status: 401, json: { code: "SESSION_REVOKED" } });
+      if (session?.hold) await session.hold.promise;
       const isSell = action === "settle_sell";
       held = isSell ? 0 : quantity;
       return route.fulfill({ json: { ok: true, action, settlement: {
@@ -878,7 +880,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact) {
       } } });
     },
   };
-  const requests = await mountMarket(page, baseURL, testInfo, { directory: { assets: [shares], tickIndex: 42 }, trade });
+  const requests = await mountMarket(page, baseURL, testInfo, { directory: { assets: [shares], tickIndex: 42 }, trade, session });
   await page.goto("/?api=1#market");
   expect(await page.evaluate(() => document.cookie)).not.toContain(sessionCookie);
   const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
@@ -912,6 +914,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact) {
   await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · Same currency/)).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(1);
+  if (session) return { dialog, posts, requests, accountKey };
   await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-quote.png") });
 
   await activate(dialog.getByRole("button", { name: "Confirm purchase" }));
@@ -965,6 +968,79 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact) {
     expect(headers["x-player-session-token"]).toBeUndefined();
     await expectSessionCookie(page, headers, url);
   }
+}
+
+for (const scenario of ["late settlement", "revoked settlement", "replacement session"]) {
+  test(`installed Market retires the old review during a ${scenario}`, async ({ page, baseURL }, testInfo) => {
+    const deadline = Date.now() + 60_000;
+    await page.clock.install();
+    const hold = Promise.withResolvers();
+    const session = { expiresAt: new Date(deadline).toISOString(), keepViewport: true, hold, revoke: scenario === "revoked settlement" };
+    const { dialog, posts, requests, accountKey } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
+    await page.clock.pauseAt(new Date(deadline - 1000));
+    await dialog.locator("summary").press("Enter");
+    await expect(dialog.getByText(accountKey, { exact: true })).toBeVisible();
+    const mount = page.locator("#playerTerminal");
+    const ended = page.locator("[data-player-session-exiting]");
+    if (scenario === "replacement session") {
+      session.expiresAt = expiresAt;
+      const loading = Promise.withResolvers();
+      await page.route("**/proxy/players/me", async route => {
+        loading.resolve();
+        await hold.promise;
+        await route.fallback();
+      });
+      await page.evaluate(absoluteExpiresAt => {
+        const key = "econovaria.player.auth.v1";
+        const detail = { ...JSON.parse(sessionStorage.getItem(key)), csrfToken: "B".repeat(43),
+          sessionExpiresAt: absoluteExpiresAt, absoluteExpiresAt };
+        sessionStorage.setItem(key, JSON.stringify(detail));
+        dispatchEvent(new CustomEvent("econovaria:player-session-ready", { detail }));
+      }, expiresAt);
+      await loading.promise;
+      await expect(dialog).toHaveCount(0);
+      await page.clock.fastForward(1050);
+      await expect(ended).toHaveCount(0);
+      hold.resolve();
+      await page.clock.resume();
+      await expect.poll(() => page.evaluate(() => {
+        const state = window.Econovaria.playerTerminal.getState();
+        return state.error ?? state.status;
+      })).toBe("ready");
+      await expect(page.getByRole("button", { name: "Get a buy quote" })).toBeVisible();
+      await expect(ended).toHaveCount(0);
+      expect(posts).toHaveLength(1);
+      return;
+    }
+    await dialog.getByRole("button", { name: "Confirm purchase" }).press("Enter");
+    await expect.poll(() => posts.map(({ body }) => body.action)).toEqual(["create_buy_quote", "settle_buy_quote"]);
+    if (!session.revoke) await page.clock.fastForward(760);
+    await expect(ended).toHaveJSProperty("inert", true);
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Sign in again and check any recent actions before repeating them.");
+    await expect(alert).toBeInViewport({ ratio: 0.99 });
+    expect(await alert.evaluate(node => {
+      const { left, top, right, bottom } = node.querySelector("p").getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+    })).toBe(true);
+    expect(await alert.evaluate(node => node.closest("[hidden],[inert],[aria-busy=true]") === null)).toBe(true);
+    await expect(dialog).toHaveCount(0);
+    const before = requests.length;
+    hold.resolve();
+    await page.evaluate(() => { location.hash = "#dashboard"; });
+    await page.clock.runFor(65);
+    await expect(mount).toBeEmpty();
+    await expect(page.locator("body")).not.toContainText(accountKey);
+    await expect(page.locator("body")).not.toContainText(/Trade receipt|were not sent/);
+    expect(await page.evaluate(() => {
+      const host = window.ECONOVARIA_PLAYER_TERMINAL_CONFIG;
+      return !sessionStorage.getItem("econovaria.player.auth.v1") && !window.ECONOVARIA_PLAYER_SESSION
+        && !host.authenticated && !host.csrfToken && !host.sessionExpiresAt;
+    })).toBe(true);
+    expect(requests.length).toBe(before);
+    expect(posts).toHaveLength(2);
+    await page.screenshot({ path: testInfo.outputPath("session-ended.png"), scale: "css" });
+  });
 }
 
 test("installed Dashboard and Market display full-range decimal readings from the existing read contracts", async ({ page, baseURL }, testInfo) => {

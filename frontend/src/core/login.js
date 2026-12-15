@@ -414,7 +414,7 @@ window.Econovaria.login = window.Econovaria.login || {};
     } else if (reason === "session-expired" || reason === "session-invalid") {
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
-      showMessage(messageNode("player"), "Your session ended. Sign in again.", "bad");
+      showMessage(messageNode("player"), "Your session ended. Sign in again. Check any recent actions before repeating them.", "bad");
       if (loginMode === "player") {
         const gameCode = runtime.document.getElementById("gameCode");
         gameCode?.focus({ preventScroll: true });

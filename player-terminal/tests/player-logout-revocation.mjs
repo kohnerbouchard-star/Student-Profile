@@ -35,6 +35,9 @@ function createHarness({ fetchImpl, logoutAdvertised = true } = {}) {
     inert: false,
     attributes: new Map(),
     innerHTML: "PLAYER TERMINAL",
+    ownerDocument: { createElement: () => ({ setAttribute(name, value) { this[name] = value; } }) },
+    after(notice) { this.notice = notice; },
+    replaceChildren() { this.innerHTML = ""; },
     setAttribute(name, value) {
       this.attributes.set(name, value);
     }
@@ -118,7 +121,10 @@ function assertLocalStateCleared(harness) {
   assert.equal(harness.runtime.Econovaria.playerSession, null);
   assert.equal(harness.mount.inert, true);
   assert.equal(harness.mount.attributes.get("data-player-session-exiting"), "true");
-  assert.match(harness.mount.innerHTML, /SIGNING OUT · REVOKING PLAYER SESSION/);
+  assert.equal(harness.mount.innerHTML, "");
+  assert.equal(harness.mount.hidden, true);
+  assert.equal(harness.mount.notice.role, "status");
+  assert.match(harness.mount.notice.innerHTML, /Signing out/);
   assert.deepEqual(harness.replaced, ["https://example.test/?mode=player&reason=logged-out"]);
 }
 

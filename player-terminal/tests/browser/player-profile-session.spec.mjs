@@ -159,6 +159,8 @@ test("installed compact Profile refreshes read-only details and signs out", asyn
   if (mobile) await signOut.tap();
   else await signOut.press("Enter");
   await expect(page.locator("#playerTerminal")).toHaveAttribute("data-player-session-exiting", "true");
+  await expect(page.getByRole("status")).toContainText("Please wait while we sign you out.");
+  await expect(page.locator("#playerTerminal")).toBeEmpty();
   await expect.poll(() => fixture.requests.filter(({ path }) => path === "/logout").length).toBe(1);
   await expect(profile).toHaveCount(0);
   fixture.logout.resolve();
