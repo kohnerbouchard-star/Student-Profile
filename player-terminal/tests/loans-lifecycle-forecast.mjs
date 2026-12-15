@@ -142,6 +142,7 @@ test("payment receipts are grouped by facility without combining debts or hiding
   const html = render(f);
   const groups = [...html.matchAll(/<details[^>]+data-player-loan-payment-history="([^"]+)"[\s\S]*?(?=<details[^>]+data-player-loan-payment-history=|<\/section>)/g)];
   assert.equal(groups.length, 2);
+  assert.equal(html.split("PAYMENT HISTORY")[1].match(/All recorded entries shown\./g)?.length, 1);
   assert.equal(groups[0][1], f.lifecycle.facilities.items[0].id);
   assert.match(groups[0][0], /Payments for Working capital/);
   assert.match(groups[0][0], /2 recorded receipts/);
@@ -159,6 +160,7 @@ test("orphan receipts and incomplete windows never fabricate a facility or compl
   assert.match(html, /Payments for credit facility/);
   assert.match(html, /Facility details are outside the available history/);
   assert.match(html, /More entries exist; this is not a complete history/);
+  assert.doesNotMatch(html.split("PAYMENT HISTORY")[1], /All recorded entries shown/);
   assert.match(html, /not a payoff quote or a total of all payments/);
   assert.match(html, /Principal NRC 0.80/);
 });

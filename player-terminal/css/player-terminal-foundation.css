@@ -608,8 +608,13 @@
 }
 
 @media (max-width: 860px) {
-  .player-terminal-app-root {
+  /* The accessible toast host lives outside the shell. */
+  .player-terminal-app-root,
+  .player-terminal-toast {
     --player-mobile-nav-size: max(72px, 4.5rem);
+  }
+
+  .player-terminal-app-root {
     max-width: none;
   }
 

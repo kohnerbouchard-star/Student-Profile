@@ -66,6 +66,16 @@ test("repayment reaches the command despite zero unrelated Checking and retains 
   const repayment = await page.evaluate(() => loansTest.repayments[0]);
   expect(repayment.params.loanId).toBe(loansFixture().activeLoans[0].id);
   expect(repayment.payload.amount).toBe(2);
+  const toast = page.locator(".player-terminal-toast.is-visible");
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveAttribute("role", "status");
+  const bounds = await toast.evaluate((message) => {
+    const nav = document.querySelector(".player-terminal-mobile-nav").getBoundingClientRect();
+    const rect = message.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, limit: nav.height ? nav.top : innerHeight };
+  });
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeLessThanOrEqual(bounds.limit);
 });
 
 test("bound-account rejection remains an error and does not fabricate repaid debt", async ({ page }) => {
