@@ -187,8 +187,10 @@
           </div>
 
           <footer class="panel-footer">
-            <span>ECONOVARIA &middot; PLAYER TERMINAL CUTOVER</span>
-            <span><span class="status-dot green"></span> SUPABASE CONNECTED</span>
+            <span role="status" aria-atomic="true" data-runtime-health="unchecked">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span data-connection-label>Connection not checked</span>
+            </span>
           </footer>
           <div class="panel-accent panel-accent-bottom"></div>
         </section>

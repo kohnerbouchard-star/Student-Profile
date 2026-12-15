@@ -42,25 +42,23 @@ function installPublishableBearerGuard() {
 installPublishableBearerGuard();
 
 function installRuntimeHealthIndicator() {
-  const indicator = Array.from(
-    window.document.querySelectorAll(".panel-footer > span"),
-  ).find((element) => /SUPABASE CONNECTED/iu.test(element.textContent || ""));
-  if (!(indicator instanceof HTMLElement)) return;
+  const indicator = window.document.querySelector(".panel-footer [data-runtime-health]");
+  const message = indicator?.querySelector("[data-connection-label]");
+  if (!message) return;
 
   const dot = indicator.querySelector(".status-dot");
   const setState = (state, label) => {
     indicator.dataset.runtimeHealth = state;
-    indicator.setAttribute("aria-live", "polite");
-    if (indicator.lastChild) indicator.lastChild.textContent = ` ${label}`;
+    message.textContent = label;
     dot?.classList.toggle("green", state === "ready");
   };
 
   if (runtimeConfig.apiProxyUrl) {
-    setState("gateway", "GATEWAY MODE");
+    setState("gateway", "Connection not checked");
     return;
   }
 
-  setState("checking", "CHECKING CONNECTION");
+  setState("checking", "Checking connection…");
   const controller = new AbortController();
   const timeout = window.setTimeout(
     () => controller.abort(),
@@ -74,12 +72,12 @@ function installRuntimeHealthIndicator() {
   }).then(async (response) => {
     const payload = await response.json().catch(() => null);
     if (response.ok && payload?.ok === true && payload?.status === "ready") {
-      setState("ready", "RUNTIME READY");
+      setState("ready", "Connected");
       return;
     }
-    setState("degraded", "RUNTIME DEGRADED");
+    setState("degraded", "Service may be limited");
   }).catch(() => {
-    setState("unavailable", "RUNTIME UNAVAILABLE");
+    setState("unavailable", "Connection check failed");
   }).finally(() => {
     window.clearTimeout(timeout);
   });

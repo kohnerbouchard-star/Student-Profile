@@ -345,6 +345,28 @@ function assertLocalStateCleared(harness, reason = "logged-out") {
   controller.destroy();
 }
 
+{
+  const original = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  let calls = 0;
+  const harness = createHarness({ fetchImpl: async () => { calls += 1; } });
+  const controller = installPlayerLogoutController(harness);
+  try {
+    Object.defineProperty(globalThis, "crypto", { configurable: true, value: {} });
+    const [first, second] = await Promise.all([controller.logout(), controller.logout()]);
+    assert.equal(calls, 0, "never send a logout request without a secure request ID");
+    assert.equal(first, second);
+    assert.equal(first.revoked, false);
+    assert.equal(first.localOnly, true);
+    assert.equal(first.requestId, "");
+    assert.equal(harness.dispatched.filter(event => event.type === PLAYER_LOGOUT_COMPLETED_EVENT).length, 1);
+    assertLocalStateCleared(harness, "sign-out-unconfirmed");
+  } finally {
+    if (original) Object.defineProperty(globalThis, "crypto", original);
+    else delete globalThis.crypto;
+    controller.destroy();
+  }
+}
+
 for (const fault of ["no session", "missing confirmation", "revocation failed", "timeout"]) {
   let calls = 0;
   const harness = createHarness({

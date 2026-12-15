@@ -412,17 +412,22 @@
 .login-root .panel-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
   margin: 18px 28px 17px;
   padding-top: 12px;
   border-top: 1px solid color-mix(in srgb, var(--login-frame) 22%, rgba(255, 255, 255, 0.08));
-  color: rgba(255, 255, 255, 0.22);
+  color: #b5d0e2;
   font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 8px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: center;
 }
 
-.login-root .panel-footer span { display: flex; align-items: center; gap: 5px; }
+.login-root .panel-footer [data-runtime-health] { display: flex; align-items: center; gap: 8px; }
+.login-root .panel-footer [data-connection-label] { overflow-wrap: anywhere; }
+.login-root .panel-footer .status-dot:not(.green) { background: currentColor; box-shadow: none; }
+.login-root .panel-footer :is([data-runtime-health="degraded"], [data-runtime-health="unavailable"]) { color: #ffca7a; }
 
 .login-root .audio-control {
   position: fixed;
