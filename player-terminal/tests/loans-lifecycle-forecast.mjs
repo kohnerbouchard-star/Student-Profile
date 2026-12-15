@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loansFixture } from "./loans-lifecycle-fixture.mjs";
 import { normalizeApiResponse } from "../src/api/response-normalizer.js";
+import { formatPlayerUtcDateTime } from "../src/core/date-time.js";
 import { renderLoansPage } from "../src/pages/loans-page.js";
 const normalize = (loans = loansFixture()) => normalizeApiResponse("loans", { ok: true, data: loans });
 const render = (loans = loansFixture()) => renderLoansPage({ loans: normalize(loans), business: {} }, {});
@@ -16,6 +17,29 @@ test("history exposes application statuses, default debt and payment allocations
   const html = render();
   for (const text of ["pending review", "approved", "declined", "cancelled", "defaulted", "paid", "posted", "reversed", "LUM 99.99", "Principal NRC 0.80", "Interest NRC 0.20", "This loan is in default. You still owe the balance, but you can’t make a payment here right now.", "Application currency not recorded", "The current offer uses NRC.", "Interest last recorded"]) assert.ok(html.includes(text), text);
   assert.equal((html.match(/data-endpoint="loanRepay"/g) || []).length, 1);
+});
+test("application and facility history display UTC and preserve the precise recorded instants", () => {
+  const f = loansFixture();
+  const application = f.lifecycle.applications.items[1];
+  const facility = f.lifecycle.facilities.items[2];
+  const fields = [
+    [application, "createdAt", "Submitted"], [application, "reviewedAt", "Reviewed"],
+    [application, "updatedAt", "Updated"], [facility, "createdAt", "Opened"],
+    [facility, "lastAccruedAt", "Interest last recorded"], [facility, "closedAt", "Closed"],
+    [facility, "updatedAt", "Updated"],
+  ];
+  fields.forEach(([row, key], index) => { row[key] = `2026-11-10T00:05:0${index}.123456+09:00`; });
+  f.lifecycle.applications.items[0].updatedAt = "2026-11-10T00:05:00";
+  f.repaymentForecast.facilities[0].installments[0].due = "2026-11-10";
+  const html = render(f);
+  fields.forEach(([row, key, label], index) => {
+    const utc = formatPlayerUtcDateTime(`2026-11-09T15:05:0${index}Z`, { seconds: true });
+    assert.ok(html.includes(`${label} <time datetime="${row[key]}" title="${row[key]}">${utc}</time>`), label);
+  });
+  assert.match(html, /Updated Not recorded · Reviewed Not recorded/);
+  assert.match(html, /Closed Not recorded/);
+  assert.ok(html.includes(">2026-11-10<"));
+  assert.doesNotMatch(html, /datetime="2026-11-10"|>2026-11-10T00:05:/);
 });
 test("forecast replaces legacy full-term schedule and prefills current installment remainder", () => {
   const html = render(); assert.doesNotMatch(html, /Wrong full term|NRC 999/);

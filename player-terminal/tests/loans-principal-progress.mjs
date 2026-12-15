@@ -76,7 +76,7 @@ test("paid milestone requires exact server paid status and consistent recorded z
 test("incomplete histories cannot become lifetime totals or inferred payoff", () => {
   const f = loansFixture(); f.lifecycle.facilities.complete = false; f.lifecycle.facilities.hasMore = true;
   f.lifecycle.payments.complete = false; f.lifecycle.payments.hasMore = true; f.lifecycle.payments.items = [];
-  assert.match(render(f), /Facility history is incomplete; these are only the returned records/);
+  assert.match(render(f), /Some loans may be missing from this list/);
   assert.match(progress(f), /NRC 95\.99 of NRC 100\.00/);
   f.lifecycle.facilities.items = [row(f)];
   f.lifecycle.payments.items = [{ ...loansFixture().lifecycle.payments.items[0], amount: "100.00", principalAmount: "100.00" }];

@@ -34,7 +34,18 @@ test("principal progress is accessible, fits both viewports and leaves payment c
   await expect(progress).toHaveAttribute("aria-valuenow", "95.9");
   await expect(progress).toHaveAttribute("aria-valuetext", /NRC 95.99 of NRC 100.00 original principal repaid; interest excluded/);
   await expect(page.locator("[data-loan-principal-progress]")).toContainText("Remaining principal NRC 4.01");
-  await expect(page.locator("[data-loan-paid-milestones]")).toContainText("Loan paid");
+  const milestone = page.locator("[data-loan-paid-milestones]");
+  await expect(milestone).toContainText("Loan paid");
+  await expect(milestone).toContainText("Outstanding balance NRC 0.00");
+  for (const section of [milestone, page.locator("[data-loan-principal-progress]")]) {
+    await expect(section.locator("time")).toHaveAttribute("datetime", "2026-11-10T00:00:00.000Z");
+    await expect(section.locator("time")).toContainText("UTC");
+    expect(await section.innerText()).not.toMatch(/2026-11-10T|lon_|Server status/);
+  }
+  const reference = milestone.locator("[data-player-loan-support]");
+  await reference.locator("summary").press("Enter");
+  await expect(reference.locator("dd")).toHaveText(/^lon_[a-f0-9]{32}$/);
+  await reference.locator("summary").press("Enter");
   const disclosure = page.locator('[data-endpoint="loanRepay"]').locator("..");
   await disclosure.locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(disclosure).toHaveAttribute("open", "");
