@@ -44,7 +44,7 @@ async function mountStory(page, baseURL, routeName, { authoritative = false } = 
   await page.route("**/frontend/src/core/runtime-config.js", (route) => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
   await page.route("**/runtime-config.env.js", (route) => route.fulfill({ contentType: "application/javascript", body:
     `window.__ECONOVARIA_RUNTIME_CONFIG__=${JSON.stringify({ environment: "development", projectRef: "localdevelopment0000", supabaseUrl: baseURL, supabasePublishableKey: "sb_publishable_story_fixture" })};` }));
-  await page.route((url) => url.searchParams.get("reason") === "logged-out", (route) => route.fulfill({
+  await page.route((url) => ["logged-out", "sign-out-unconfirmed"].includes(url.searchParams.get("reason")), (route) => route.fulfill({
     contentType: "text/html", body: "<!doctype html><h1>Player sign in</h1>",
   }));
 
@@ -293,7 +293,12 @@ test("a full authorized batch refills promptly and reopens an owed next-login br
   expect(state.reads).toBe(4);
 });
 
-test("background and duplicate signals share one Story read, and signout retires its held result", async ({ page, baseURL }) => {
+for (const reason of ["logged-out", "sign-out-unconfirmed"]) {
+  test(`duplicate signals share one Story read and sign-out retires its held result for ${reason}`,
+    async ({ page, baseURL }) => signOutWithHeldStory(page, baseURL, reason));
+}
+
+async function signOutWithHeldStory(page, baseURL, reason) {
   const state = await mountStory(page, baseURL, "profile");
   await page.evaluate(() => {
     let visibility = "hidden";
@@ -328,7 +333,14 @@ test("background and duplicate signals share one Story read, and signout retires
     await expect.poll(() => state.writes.map(({ path }) => path)).toEqual(["/logout"]);
     held.resolve([late]);
     await expect.poll(() => state.readsFinished).toBe(2);
-    await page.clock.fastForward(20_000);
+    // Cross the 15-second request timeout only in the unconfirmed case.
+    if (reason === "sign-out-unconfirmed") {
+      await page.clock.fastForward(20_000);
+      await page.waitForURL(url => url.searchParams.get("reason") === reason);
+    } else {
+      await page.clock.fastForward(10_000);
+      await expect(page.getByRole("status")).toContainText("Signing out");
+    }
     expect(state.reads).toBe(2);
     await expect(dialog(page)).toHaveCount(0);
   } finally {
@@ -336,5 +348,6 @@ test("background and duplicate signals share one Story read, and signout retires
     state.logout?.resolve();
   }
   await expect(page.getByRole("heading", { name: "Player sign in" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("reason")).toBe(reason);
   expect(state.writes.map(({ path }) => path)).toEqual(["/logout"]);
-});
+}
