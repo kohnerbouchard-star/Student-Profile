@@ -1,7 +1,9 @@
-import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
+import { formatBankingCurrency, formatFxCurrency } from "../features/banking/fx-decimal-display.js";
+import { exactBuyTerms } from "../features/market/market-buy-review.js";
+import { exactSellTerms, numericSellGross } from "../features/market/market-sell-review.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
-import { marketInstrumentCountLabel, marketValueLabel } from "../features/market/market-values.js";
+import { marketInstrumentCountLabel, marketShareQuantityLabel, marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument, selectedMarketListing } from "../features/market/selected-market-history.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
@@ -146,7 +148,7 @@ export function renderMarketPage(data, ui, config) {
     : market.assets.filter((row) => row.owned > 0).length;
   const lastLoaded = portfolioUnavailable && !unsupported && Array.isArray(holdings) && positionCount > 0;
   const lastPosition = lastLoaded && position.owned > 0;
-  const shares = portfolioUnavailable && !lastPosition ? "Unavailable" : `${formatNumber(position.owned, 4)} ${position.owned === 1 ? "share" : "shares"}`;
+  const shares = portfolioUnavailable && !lastPosition ? "Unavailable" : marketShareQuantityLabel(position.owned);
   const portfolioIssue = unsupported ? "Holdings aren’t available for this class. Selling is unavailable."
     : data.resourceStatus?.portfolio?.code === "TRADE_REFRESH_PENDING" ? "Updating your holdings after this trade."
     : portfolioUnavailable ? "We couldn’t load your current holdings. Refresh Market data before selling." : "";
@@ -181,12 +183,23 @@ export function renderMarketPage(data, ui, config) {
   const sellDestinationKey = listingCurrencyCheckingAccounts[0]?.accountKey || "";
   const sellAccountOptions = checkingAccountOptions(listingCurrencyCheckingAccounts, sellDestinationKey);
   const defaultTargetAmount = Math.round(Number(selected.price || 0) * 10_000) / 10_000;
+  const exactBuy = exactBuyTerms(data, selected);
+  const buyAmount = exactBuy ? exactBuy.grossDecimal || "" : defaultTargetAmount;
+  const buyAmountLabel = (exact, numeric) => exactBuy
+    ? formatFxCurrency(exact, exactBuy.currencyCode, exactBuy.minorUnit)
+    : formatBankingCurrency(numeric, listingCurrencyCode);
+  const buyAmountStep = exactBuy ? "any" : "0.0001";
   const accountSummary = checkingAccounts.length
     ? checkingAccounts.map((account) => formatBankingCurrency(account.availableAmount, account.currencyCode)).join(" · ")
     : "Unavailable";
-  const buyDisabled = !checkingAccounts.length || sessionStatus !== "OPEN";
-  const sellQuantity = position.owned > 0 ? 1 : 0;
-  const sellDisabled = portfolioUnavailable || !listingCurrencyCheckingAccounts.length || sessionStatus !== "OPEN" || position.owned <= 0;
+  const buyDisabled = !checkingAccounts.length || sessionStatus !== "OPEN" || Boolean(exactBuy?.issue);
+  const sellQuantity = selected.commonEquity && position.owned > 0 ? 1 : Math.min(position.owned, 1);
+  const exactSell = exactSellTerms(data, selected, sellQuantity);
+  const sellAmountLabel = exactSell
+    ? formatFxCurrency(exactSell.grossDecimal, exactSell.currencyCode, exactSell.minorUnit)
+    : formatBankingCurrency(numericSellGross(data, listingCurrencyCode, sellQuantity, Number(selected.price || 0)), listingCurrencyCode);
+  const sellIssue = portfolioIssue || (position.owned > 0 ? exactSell?.issue : "");
+  const sellDisabled = portfolioUnavailable || !listingCurrencyCheckingAccounts.length || sessionStatus !== "OPEN" || position.owned <= 0 || Boolean(sellIssue);
 
   return `<section class="player-terminal-page player-terminal-market-page" data-page="market">
     <header class="player-terminal-page-heading">
@@ -260,23 +273,24 @@ export function renderMarketPage(data, ui, config) {
         <form data-player-form="market-buy" data-player-market-order-form="buy-quote" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
           <input type="hidden" name="action" value="create_buy_quote" />
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
-          <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />
+          ${exactBuy ? "" : `<input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />`}
           <input type="hidden" name="expectedTickIndex" value="${escapeHtml(String(market.tickIndex || 0))}" />
           <label>BUY QUANTITY<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" value="1" required /></label>
           <fieldset>
             <legend>FUNDING SPLIT · TARGET ${escapeHtml(listingCurrencyCode)}</legend>
             <label>CHECKING ACCOUNT 1<select class="player-terminal-control-field" name="sourceAccountKey1" required><option value="">Select Checking account</option>${buyAccountOptions}</select></label>
-            <label>TARGET AMOUNT 1<input class="player-terminal-control-field" name="targetAmount1" type="number" inputmode="decimal" min="0.0001" step="0.0001" value="${escapeHtml(String(defaultTargetAmount))}" required /></label>
+            <label>TARGET AMOUNT 1<input class="player-terminal-control-field" name="targetAmount1" type="number" inputmode="decimal" min="0.0001" step="${buyAmountStep}" value="${escapeHtml(String(buyAmount))}" required /></label>
             <label>CHECKING ACCOUNT 2<select class="player-terminal-control-field" name="sourceAccountKey2"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
-            <label>TARGET AMOUNT 2<input class="player-terminal-control-field" name="targetAmount2" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
+            <label>TARGET AMOUNT 2<input class="player-terminal-control-field" name="targetAmount2" type="number" inputmode="decimal" min="0.0001" step="${buyAmountStep}" placeholder="Optional" /></label>
             <label>CHECKING ACCOUNT 3<select class="player-terminal-control-field" name="sourceAccountKey3"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
-            <label>TARGET AMOUNT 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
+            <label>TARGET AMOUNT 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="${buyAmountStep}" placeholder="Optional" /></label>
           </fieldset>
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED GROSS</small><strong data-player-market-estimated-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(formatBankingCurrency(0, listingCurrencyCode))}</strong></span>
+            <span><small>ESTIMATED GROSS</small><strong data-player-market-estimated-total>${escapeHtml(buyAmountLabel(buyAmount, defaultTargetAmount))}</strong></span>
+            <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(buyAmountLabel(buyAmount, defaultTargetAmount))}</strong></span>
+            <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(buyAmountLabel(buyAmount ? "0" : null, 0))}</strong></span>
           </div>
+          <p class="player-terminal-inline-empty" data-player-market-buy-issue role="status"${exactBuy?.issue ? "" : " hidden"}>${escapeHtml(exactBuy?.issue || "")}</p>
           <div class="player-terminal-order-estimate"><span>Review a buy quote first</span><small>The quote shows the price, what each account will pay, and when the quote expires.</small></div>
           ${renderPlayerButton({ label: "Get a buy quote", variant: "primary", iconName: "send", submit: true, disabled: buyDisabled })}
         </form>
@@ -284,16 +298,16 @@ export function renderMarketPage(data, ui, config) {
         <form data-player-form="market-sell" data-player-market-order-form="sell-review" data-endpoint="marketOrder" data-ticker="${escapeHtml(selected.symbol)}">
           <input type="hidden" name="action" value="settle_sell" />
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
-          <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />
+          ${exactSell ? "" : `<input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />`}
           <input type="hidden" name="expectedTickIndex" value="${escapeHtml(String(market.tickIndex || 0))}" />
           <label>SELL QUANTITY<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" ${portfolioUnavailable ? "" : `max="${escapeHtml(String(position.owned || 0))}" value="${escapeHtml(String(sellQuantity))}"`} required /></label>
           <label>PROCEEDS DESTINATION · ${escapeHtml(listingCurrencyCode)}<select class="player-terminal-control-field" name="destinationAccountKey" required><option value="">Select ${escapeHtml(listingCurrencyCode)} Checking account</option>${sellAccountOptions}</select></label>
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${portfolioUnavailable ? "—" : escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${portfolioUnavailable ? "—" : escapeHtml(sellAmountLabel)}</strong></span>
             <span><small>${lastPosition ? "OWNED · LAST LOADED" : "OWNED"}</small><strong>${escapeHtml(shares)}</strong></span>
             <span><small>PROCEEDS CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)}</strong></span>
           </div>
-          ${portfolioIssue ? `<p class="player-terminal-inline-empty" data-player-market-sell-issue role="status">${escapeHtml(portfolioIssue)}</p>` : ""}
+          <p class="player-terminal-inline-empty" data-player-market-sell-issue role="status"${sellIssue ? "" : " hidden"}>${escapeHtml(sellIssue || "")}</p>
           <div class="player-terminal-order-estimate"><span>Where the money goes</span><small>Sale proceeds go to a checking account in ${escapeHtml(listingCurrencyCode)}. This sale does not convert currencies.</small></div>
           ${!bankingFxUnavailable && checkingAccounts.length && !listingCurrencyCheckingAccounts.length ? `<p class="player-terminal-inline-empty" role="status">To sell these shares, you need a checking account in ${escapeHtml(listingCurrencyCode)}.</p>` : ""}
           ${renderPlayerButton({ label: "Review sale", iconName: "send", submit: true, disabled: sellDisabled })}

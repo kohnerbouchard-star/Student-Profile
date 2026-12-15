@@ -1,10 +1,97 @@
 import { bankingBalanceDecimal, bankingBalanceUnits } from "../../api/banking-balance-values.js";
+import { isEndpointEnabled } from "../../api/capabilities.js";
 import { ApiRequestError } from "../../api/errors.js";
+import { normalizeWritePayload } from "../../api/payload-normalizer.js";
+import { formatBankingCurrency, formatFxCurrency } from "../banking/fx-decimal-display.js";
+import { canonicalMarketFundingAmount } from "./market-values.js";
+import { decimalText, decimalUnits, exactTradeTerms, matchesExactTradeSettlement } from "./market-trade-terms.js";
+import { reportedMarketStatus } from "./reported-market-status.js";
 
+const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/u;
 const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/u;
+export function exactBuyTerms(data, asset, quantity = "1") {
+  return exactTradeTerms(data, asset, quantity, "buy");
+}
+
+function buyRows(read) {
+  return [1, 2, 3].map((index) => ({
+    sourceAccountKey: String(read(`sourceAccountKey${index}`) || "").trim().toLowerCase(),
+    amount: read(`targetAmount${index}`),
+  })).filter((row) => row.sourceAccountKey || String(row.amount ?? "").trim());
+}
+
+function exactFunding(terms, rows) {
+  if (terms.issue || !rows.length) return null;
+  const allocations = [];
+  const seen = new Set();
+  let funded = 0n;
+  for (const row of rows) {
+    const targetAmountDecimal = canonicalMarketFundingAmount(row.amount);
+    if (!ACCOUNT_KEY.test(row.sourceAccountKey) || seen.has(row.sourceAccountKey)
+      || targetAmountDecimal === null || decimalUnits(targetAmountDecimal, terms.minorUnit) === null) return null;
+    seen.add(row.sourceAccountKey);
+    funded += decimalUnits(targetAmountDecimal);
+    allocations.push({ sourceAccountKey: row.sourceAccountKey, targetAmountDecimal });
+  }
+  return { allocations, funded };
+}
+
+export function exactBuyDraft(terms, raw) {
+  if (terms.issue) throw new Error(terms.issue);
+  const funding = exactFunding(terms, buyRows((key) => raw[key]));
+  if (funding?.funded !== terms.grossUnits) {
+    throw new Error("Enter payments in the listing currency that add up to the trade total.");
+  }
+  return normalizeWritePayload("marketOrder", {
+    action: raw.action, ticker: raw.ticker, quantity: raw.quantity,
+    expectedPriceDecimal: terms.priceDecimal, expectedTickIndex: raw.expectedTickIndex,
+    allocations: funding.allocations,
+  });
+}
 
 export function roundStock(value) {
   return Math.round((Number(value) + Number.EPSILON) * 10_000) / 10_000;
+}
+
+export function numericBuyIsFunded(payload) {
+  const gross = roundStock(payload.quantity * payload.expectedPrice);
+  const funded = roundStock(payload.allocations.reduce((sum, row) => sum + row.targetAmount, 0));
+  return Math.abs(funded - gross) < 0.00001;
+}
+
+export function updateBuySummary(state, form, config, asset, currencyCode) {
+  const read = (key) => form.elements.namedItem(key)?.value;
+  const terms = exactBuyTerms(state, asset, read("quantity"));
+  const rows = buyRows(read);
+  let values;
+  let valid;
+  if (terms) {
+    const funding = exactFunding(terms, rows);
+    const remaining = funding && terms.grossUnits > funding.funded ? terms.grossUnits - funding.funded : 0n;
+    values = [terms.grossDecimal, funding && decimalText(funding.funded), funding && decimalText(remaining)]
+      .map((value) => formatFxCurrency(value, terms.currencyCode, terms.minorUnit));
+    valid = funding?.funded === terms.grossUnits && funding !== null;
+    let guidance = terms.issue || "";
+    if (!guidance && !funding && rows.length) guidance = "Check the account and amount for each payment.";
+    if (!guidance && funding?.funded > terms.grossUnits) guidance = "Your payments add up to more than the trade total.";
+    const issue = form.querySelector("[data-player-market-buy-issue]");
+    if (issue) { issue.hidden = !guidance; issue.textContent = guidance; }
+  } else {
+    const estimate = roundStock(Math.max(0, Number(read("quantity")) || 0) * Number(asset.price || 0));
+    const amounts = rows.map((row) => Number(row.amount));
+    const funded = roundStock(amounts.reduce((sum, amount) => sum + (Number.isFinite(amount) ? amount : 0), 0));
+    values = [estimate, funded, roundStock(Math.max(estimate - funded, 0))]
+      .map((value) => formatBankingCurrency(value, currencyCode));
+    valid = rows.length > 0 && rows.every((row, index) => ACCOUNT_KEY.test(row.sourceAccountKey)
+      && Number.isFinite(amounts[index]) && amounts[index] > 0) && estimate > 0 && Math.abs(funded - estimate) < 0.00001;
+  }
+  ["estimated-total", "funded-total", "remaining-total"].forEach((id, index) => {
+    form.querySelector(`[data-player-market-${id}]`)?.replaceChildren(document.createTextNode(values[index]));
+  });
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit && submit.getAttribute("aria-busy") !== "true") {
+    submit.disabled = !(valid && isEndpointEnabled(state?.capabilities, "marketOrder") && reportedMarketStatus(state, config) === "OPEN");
+  }
 }
 
 export function buyReviewIntent(payload, accounts, currencyCode, terms) {
@@ -79,6 +166,31 @@ export function requireNumericBuyResult(result, intent, quote) {
     && (funding.target_currency_code === undefined || funding.target_currency_code === currencyCode)
     && (funding.target_amount === undefined || bankingBalanceUnits(funding.target_amount) === bankingBalanceUnits(value.grossValue))
     && paymentsMatch(funding.lines, allocations, currencyCode, funding.target_minor_unit, quote?.funding.lines, false)) return;
+  throw new ApiRequestError(quote ? "We couldn’t verify the receipt for this trade." : "We couldn’t verify this buy quote. Review the same terms again.", {
+    status: 502, code: "STOCK_TRADE_EVIDENCE_UNCONFIRMED", endpointKey: "marketOrder",
+  });
+}
+
+function fundingMatches(funding, quoteKey, terms, allocations, original) {
+  return funding?.funding_context_kind === "stocks.immediate-buy" && funding.funding_context_key === quoteKey
+    && funding.target_currency_code === terms.currencyCode && funding.target_minor_unit === terms.minorUnit
+    && (!original || funding.quote_key === original.quote_key) && decimalUnits(funding.target_amount) === terms.grossUnits
+    && paymentsMatch(funding.lines, allocations, terms.currencyCode, terms.minorUnit, original?.lines, true);
+}
+
+export function requireExactBuyResult(result, intent, quote) {
+  const action = quote ? "settle_buy_quote" : "create_buy_quote";
+  const value = quote ? result?.settlement : result?.quote;
+  const { payload, terms, allocations } = intent;
+  if (result?.ok === true && result.action === action && typeof value?.quoteKey === "string" && QUOTE_KEY.test(value.quoteKey)
+    && (quote
+      ? quote.quoteKey === value.quoteKey && Array.isArray(quote.funding?.lines) && matchesExactTradeSettlement(value, payload, terms)
+      : value.ticker === payload.ticker && value.listingCurrencyCode === terms.currencyCode
+        && value.priceTickIndex === payload.expectedTickIndex && decimalUnits(value.quantityDecimal) === terms.quantityUnits
+        && decimalUnits(value.grossValueDecimal) === terms.grossUnits
+        && decimalUnits(value.quotedPriceDecimal) === decimalUnits(terms.priceDecimal)
+        && Number.isFinite(Date.parse(value.expiresAt)))
+    && fundingMatches(value.funding, value.quoteKey, terms, allocations, quote?.funding)) return;
   throw new ApiRequestError(quote ? "We couldn’t verify the receipt for this trade." : "We couldn’t verify this buy quote. Review the same terms again.", {
     status: 502, code: "STOCK_TRADE_EVIDENCE_UNCONFIRMED", endpointKey: "marketOrder",
   });

@@ -1,5 +1,6 @@
 import { ApiRequestError } from "./errors.js";
 import { readStoryContractRef } from "../features/contracts/story-presentation.js";
+import { canonicalMarketFundingAmount, canonicalMarketTradePrice } from "../features/market/market-values.js";
 
 const NUMBER_RULES = Object.freeze({
   amount: Object.freeze({ min: 0.01, max: 1_000_000_000_000 }),
@@ -103,8 +104,60 @@ function bankAccountKey(value, endpointKey, field) {
   return requirePattern(value, PUBLIC_BANK_ACCOUNT_KEY, endpointKey, field);
 }
 
+export function hasMarketOrderDecimalTerms(raw) {
+  return Object.hasOwn(raw, "expectedPriceDecimal") ||
+    Object.keys(raw).some((key) => /^targetAmountDecimal[1-3]?$/u.test(key)) ||
+    (Array.isArray(raw.allocations) && raw.allocations.some((row) => row && Object.hasOwn(row, "targetAmountDecimal")));
+}
+
+function normalizeExactMarketOrder(raw, action, endpointKey) {
+  if (action !== "create_buy_quote" && action !== "settle_sell") throw invalidPayload(endpointKey, "action");
+  if (Object.hasOwn(raw, "expectedPrice") || Object.keys(raw).some((key) => /^targetAmount(?:Decimal)?[1-3]?$/u.test(key))) {
+    throw invalidPayload(endpointKey, "trade terms");
+  }
+
+  const expectedPriceDecimal = canonicalMarketTradePrice(raw.expectedPriceDecimal);
+  if (expectedPriceDecimal === null) throw invalidPayload(endpointKey, "expected price");
+  if (typeof raw.quantity !== "number" && typeof raw.quantity !== "string") throw invalidPayload(endpointKey, "quantity");
+  const quantity = positiveNumber(raw.quantity, endpointKey, "quantity");
+  if (quantity >= 1_000_000 || Number(quantity.toFixed(4)) !== quantity) throw invalidPayload(endpointKey, "quantity");
+  if (typeof raw.expectedTickIndex !== "number" &&
+    (typeof raw.expectedTickIndex !== "string" || !/^[0-9]+$/u.test(raw.expectedTickIndex))) {
+    throw invalidPayload(endpointKey, "expectedTickIndex");
+  }
+  const terms = {
+    action,
+    ticker: marketTicker(raw.ticker, endpointKey),
+    quantity,
+    expectedPriceDecimal,
+    expectedTickIndex: nonNegativeInteger(raw.expectedTickIndex, endpointKey, "expectedTickIndex")
+  };
+  if (action === "settle_sell") {
+    if (Object.hasOwn(raw, "allocations")) throw invalidPayload(endpointKey, "funding allocation");
+    return { ...terms, destinationAccountKey: bankAccountKey(raw.destinationAccountKey, endpointKey, "destinationAccountKey") };
+  }
+
+  if (!Array.isArray(raw.allocations) || !raw.allocations.length || raw.allocations.length > 3) {
+    throw invalidPayload(endpointKey, "funding allocation");
+  }
+  const seen = new Set();
+  const allocations = Array.from(raw.allocations, (row, offset) => {
+    const field = `funding allocation ${offset + 1}`;
+    if (!row || typeof row !== "object" || Array.isArray(row) || Object.hasOwn(row, "targetAmount")) {
+      throw invalidPayload(endpointKey, field);
+    }
+    const sourceAccountKey = bankAccountKey(row.sourceAccountKey, endpointKey, field);
+    const targetAmountDecimal = canonicalMarketFundingAmount(row.targetAmountDecimal);
+    if (seen.has(sourceAccountKey) || targetAmountDecimal === null) throw invalidPayload(endpointKey, field);
+    seen.add(sourceAccountKey);
+    return { sourceAccountKey, targetAmountDecimal };
+  });
+  return { ...terms, allocations };
+}
+
 function normalizeMarketOrder(raw, endpointKey) {
   const action = normalizeString("action", raw.action, endpointKey).toLowerCase();
+  if (hasMarketOrderDecimalTerms(raw)) return normalizeExactMarketOrder(raw, action, endpointKey);
   if (action === "settle_buy_quote") {
     return {
       action,

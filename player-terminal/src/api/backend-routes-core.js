@@ -1,3 +1,4 @@
+import { hasMarketOrderDecimalTerms, normalizeWritePayload } from "./payload-normalizer.js";
 import { resolveBusinessBankingBackendRequest } from "./business-banking-backend-routes.js";
 import { ApiRequestError, requireRouteText as requiredText } from "./errors.js";
 import { publicNewsQuery } from "./public-news-contract.js";
@@ -225,6 +226,13 @@ const ROUTE_BUILDERS = Object.freeze({
     const endpointKey = "marketOrder";
     const action = requiredText(payload.action, "action", endpointKey).toLowerCase();
     const requestIdempotencyKey = idempotencyKey(payload, endpointKey);
+    if (hasMarketOrderDecimalTerms(payload)) {
+      return {
+        method: "POST",
+        path: "/players/me/stocks/orders",
+        payload: { ...normalizeWritePayload(endpointKey, payload), idempotencyKey: requestIdempotencyKey },
+      };
+    }
     if (action === "settle_buy_quote") {
       return {
         method: "POST",

@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { installMarketOrderFlow, renderMarketOrderDialog } from "../src/features/market/market-order-flow.js";
+import { createIdempotencyKey, createRequestId } from "../src/api/request-context.js";
+import { exactSellDraft, exactSellTerms, requireExactSellResult } from "../src/features/market/market-sell-review.js";
+import { marketShareQuantityLabel } from "../src/features/market/market-values.js";
 
 import { renderMarketPage } from "../src/pages/market-page.js";
 import { reportedMarketStatus } from "../src/features/market/reported-market-status.js";
@@ -13,6 +16,23 @@ const QUOTE = "sbq_11111111111111111111111111111111";
 const SOURCE = "bac_22222222222222222222222222222222";
 const DESTINATION = "bac_33333333333333333333333333333333";
 const SETTLEMENT = "btx_44444444444444444444444444444444";
+
+const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+try {
+  let calls = 0;
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: { getRandomValues: (bytes) => bytes.fill(++calls) },
+  });
+  assert.equal(createRequestId(), `ptr_${"01".repeat(16)}`);
+  assert.equal(createIdempotencyKey("marketTrade"), `ptr_marketTrade_${"02".repeat(16)}`);
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: {} });
+  assert.throws(() => createIdempotencyKey("marketTrade"), /Secure randomness is unavailable/);
+} finally {
+  if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
+  else delete globalThis.crypto;
+}
+
 const asset = {
   id: ASSET_UUID,
   symbol: "NOV",
@@ -198,11 +218,56 @@ assert.ok(sellReceipt.includes(`<dt>Account reference</dt><dd>${DESTINATION}</dd
 assert.ok(sellReceipt.includes(`<dt>Settlement reference</dt><dd>${SETTLEMENT}</dd>`));
 assert.ok(!sellReceipt.includes(ASSET_UUID));
 
+const preciseAsset = { ...asset, currentPriceDecimal: "999999999999.9997" };
+const exactSellTermsForAsset = exactSellTerms({ bankingFx: { currencies: [{ currencyCode: "XAL", minorUnit: 2 }] } }, preciseAsset, "0.0001");
+assert.equal(exactSellTermsForAsset.grossDecimal, "100000000");
+const exactSalePayload = exactSellDraft(exactSellTermsForAsset, {
+  ticker: "NOV", quantity: "0.0001", expectedTickIndex: "42", destinationAccountKey: DESTINATION,
+});
+assert.equal(exactSalePayload.expectedPriceDecimal, "999999999999.9997");
+assert.ok(!Object.hasOwn(exactSalePayload, "expectedPrice"));
+const exactSell = { terms: exactSellTermsForAsset, payload: exactSalePayload };
+const exactSaleReview = renderMarketOrderDialog({
+  stage: "sell-review", side: "sell", asset: preciseAsset, quantity: exactSalePayload.quantity,
+  currencyCode: "XAL", destinationAccount: { accountKey: DESTINATION, currencyCode: "XAL" }, exactSell,
+});
+assert.ok(exactSaleReview.includes("Sell 0.0001 NOV"));
+assert.ok(exactSaleReview.includes("XAL 999,999,999,999.9997"));
+assert.ok(exactSaleReview.includes("XAL 100,000,000.00"));
+const exactSaleReceipt = {
+  ticker: "NOV", listingCurrencyCode: "XAL", quantityDecimal: "0.0001", executionPriceDecimal: "999999999999.9997",
+  priceTickIndex: 42, grossValueDecimal: "100000000.0000", holdingQuantityAfterDecimal: "0.0000",
+  averageCostAfterDecimal: "999999999999.9997", filledAt: "2026-08-30T12:01:00.000Z",
+  destinationAccountKey: DESTINATION, settlementTransactionKey: SETTLEMENT, alreadyCompleted: true,
+};
+const exactSaleResult = { ok: true, action: "settle_sell", settlement: exactSaleReceipt };
+assert.doesNotThrow(() => requireExactSellResult(exactSaleResult, exactSell));
+for (const side of ["buy", "sell"]) {
+  for (const [holding, expected] of [["0.0000", "0 shares"], ["1.0000", "1 share"], ["1.0001", "1.0001 shares"], ["2.0000", "2 shares"]]) {
+    const receipt = renderMarketOrderDialog({
+      stage: "receipt", side, asset: preciseAsset, currencyCode: "XAL",
+      [side === "buy" ? "exactBuy" : "exactSell"]: exactSell,
+      settlement: { ...exactSaleReceipt, holdingQuantityAfterDecimal: holding },
+    });
+    assert.ok(receipt.includes(`<dt>RESULTING HOLDING</dt><dd>${expected}</dd>`));
+    assert.ok(receipt.includes("XAL 999,999,999,999.9997"));
+  }
+}
+assert.equal(marketShareQuantityLabel(1), "1 share");
+assert.equal(marketShareQuantityLabel(0.9999), "0.9999 shares");
+for (const mismatch of [
+  { executionPriceDecimal: "999999999999.9998" }, { destinationAccountKey: SOURCE }, { priceTickIndex: 43 },
+  { grossValueDecimal: "99999999.9999" }, { settlementTransactionKey: "" }, { quantityDecimal: undefined },
+]) {
+  assert.throws(() => requireExactSellResult({ ...exactSaleResult, settlement: { ...exactSaleReceipt, ...mismatch } }, exactSell),
+    { code: "STOCK_TRADE_EVIDENCE_UNCONFIRMED" });
+}
+
 const source = await readFile(new URL("../src/features/market/market-order-flow.js", import.meta.url), "utf8");
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "4f8f43047676bc8825d5e87f50213664c576582c1047741715a71844da510768");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "e0e4cb87b4d12974e9a7629f4252943eac6c72393abbed807db0a80a1a7385f7");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
@@ -212,10 +277,10 @@ assert.ok(source.includes('[data-player-market-order-form]'));
 assert.ok(source.includes('addEventListener("submit", handleSubmit, true)'));
 assert.ok(source.includes('action: "settle_buy_quote"'));
 assert.equal(source.match(/api\.execute\("marketOrder", payload, \{\}, \{/gu)?.length, 2);
-assert.ok(source.includes("validateResult: (result) => requireNumericBuyResult(result, buyReview)"));
+assert.ok(source.includes("validateResult: (result) => validateBuy(result, buyReview)"));
 assert.ok(source.includes("requireNumericBuyResult(result, buyReview, quote)"));
 assert.ok(source.includes('api.request("marketAsset", {'));
-assert.ok(source.includes('params: { assetId: ticker }'));
+assert.ok(source.includes('params: { assetId: ticker, ...(exact ? { projection: "trade-review" } : {}) }'));
 assert.ok(source.includes('force: true'));
 const invalidateIndex = source.indexOf('api.invalidateResources(["marketAsset"]);');
 const authoritativeRequestIndex = source.indexOf('const detail = await api.request("marketAsset", {');
@@ -226,13 +291,13 @@ assert.ok(source.includes('setReviewValue(form, "expectedPrice", expectedPrice)'
 assert.ok(source.includes('setReviewValue(form, "expectedTickIndex", expectedTickIndex)'));
 assert.ok(source.includes("expectedTickIndex < 0"));
 assert.ok(!source.includes("expectedTickIndex <= 0"));
-assert.ok(source.includes("function refreshSingleLineBuyFunding(payload, reviewedPrice)"));
+assert.ok(source.includes("function refreshSingleLineBuyFunding(payload, reviewedPrice, fresh)"));
 assert.ok(source.includes("payload.allocations.length !== 1"));
 assert.ok(source.includes('mount.querySelectorAll(\'form[data-player-market-order-form="buy-quote"]\')'));
 assert.ok(!source.includes(':visible'));
 assert.ok(source.includes('setReviewValue(refreshedForm, "targetAmount1", roundStock(payload.quantity * reviewedPrice))'));
 assert.ok(source.includes('refreshedForm.dispatchEvent(new Event("input", { bubbles: true }))'));
-assert.ok(source.includes("The Stock price changed. Review the refreshed price and funding amount before submitting again."));
+assert.ok(source.includes("The share price changed. Check the latest price and your payments before requesting another quote."));
 assert.ok(source.includes('"stale_stock_tick", "stale_stock_price"'));
 assert.ok(source.includes('else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form)'));
 assert.ok(source.includes("asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode"));
@@ -246,6 +311,8 @@ assert.ok(dialogView.includes("This sale does not convert currencies."));
 assert.ok(!(source + dialogView).includes("any required Banking FX conversion"));
 assert.ok(marketPage.includes("listingCurrencyCheckingAccounts"));
 assert.ok(marketPage.includes("sellAccountOptions"));
+assert.ok(marketPage.includes("This sale does not convert currencies."));
+assert.ok(marketPage.includes("To sell these shares, you need a checking account in ${escapeHtml(listingCurrencyCode)}."));
 assert.ok(!source.includes('orderType: "market"'));
 assert.ok(!(source + dialogView).includes("BACKEND INTEGRATION PENDING"));
 assert.ok(!(source + dialogView).includes("playerUuid") && !(source + dialogView).includes("recipientPlayerUuid"));

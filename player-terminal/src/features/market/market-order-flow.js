@@ -2,7 +2,10 @@ import { clearFormError, firstInvalidPlayerField, showFormError } from "../../co
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
-import { buyReviewIntent, requireNumericBuyResult, roundStock } from "./market-buy-review.js";
+import { selectedMarketListing } from "./selected-market-history.js";
+import { marketShareQuantityLabel } from "./market-values.js";
+import { buyReviewIntent, exactBuyDraft, exactBuyTerms, numericBuyIsFunded, requireExactBuyResult, requireNumericBuyResult, roundStock, updateBuySummary } from "./market-buy-review.js";
+import { exactSellDraft, exactSellTerms, numericSellGross, requireExactSellResult, requireNumericSellResult, updateSellSummary } from "./market-sell-review.js";
 import { assertBusinessShareQuantity, businessShareListing } from "./business-share-view.js";
 import { PlayerApi } from "../../api/player-api.js";
 import { ApiConnectionPendingError } from "../../api/errors.js";
@@ -10,7 +13,6 @@ import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { isResourceUnavailable } from "../../api/resource-status.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
-import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
@@ -64,7 +66,7 @@ function listingCurrency(transaction) {
 }
 
 function orderLabel(transaction) {
-  return `${transaction.side === "sell" ? "Sell" : "Buy"} ${formatNumber(transaction.quantity)} ${transaction.asset?.symbol || transaction.ticker || "Stock"}`;
+  return `${transaction.side === "sell" ? "Sell" : "Buy"} ${formatNumber(transaction.quantity, 4)} ${transaction.asset?.symbol || transaction.ticker || "Stock"}`;
 }
 
 export function renderMarketOrderDialog(transaction) {
@@ -85,7 +87,9 @@ function listingCurrencyForAsset(state, asset) {
 
 function assetForForm(state, form) {
   const ticker = String(form.elements.namedItem("ticker")?.value || "").trim().toUpperCase();
-  return state?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
+  const asset = state?.market?.assets?.find((row) => String(row.symbol || "").toUpperCase() === ticker);
+  const listing = selectedMarketListing(state, asset);
+  return listing ? { ...asset, ...listing } : asset;
 }
 
 function rawFormPayload(form) {
@@ -97,74 +101,44 @@ function setReviewValue(form, name, value) {
   if (input && "value" in input) input.value = String(value);
 }
 
-async function readAuthoritativeTradeReview(api, config, asset, form) {
+async function readAuthoritativeTradeReview(api, config, asset, form, exact = false) {
   const ticker = String(asset?.symbol || "").trim().toUpperCase();
   if (!ticker) throw new Error("The selected Stock is unavailable.");
   api.setSession(config);
   api.invalidateResources(["marketAsset"]);
   const detail = await api.request("marketAsset", {
-    params: { assetId: ticker },
+    params: { assetId: ticker, ...(exact ? { projection: "trade-review" } : {}) },
     force: true,
   });
   const reviewed = detail?.asset || (Array.isArray(detail?.assets)
     ? detail.assets.find((candidate) => String(candidate?.symbol || candidate?.ticker || "").trim().toUpperCase() === ticker)
     : null);
-  const expectedPrice = Number(reviewed?.currentPrice ?? reviewed?.price);
-  const expectedTickIndex = Number(detail?.tickIndex);
+  const expectedPrice = exact ? undefined : Number(reviewed?.currentPrice ?? reviewed?.price);
+  const expectedTickIndex = exact ? detail?.tickIndex : Number(detail?.tickIndex);
   if (
     String(reviewed?.ticker || reviewed?.symbol || reviewed?.assetId || "").trim().toUpperCase() !== ticker ||
-    !Number.isFinite(expectedPrice) || expectedPrice <= 0 ||
+    (exact && reviewed?.assetId !== asset.id) ||
+    (!exact && (!Number.isFinite(expectedPrice) || expectedPrice <= 0)) ||
     !Number.isSafeInteger(expectedTickIndex) || expectedTickIndex < 0
   ) throw new Error("We couldn’t read the current share price. Refresh Market data before reviewing this order.");
-  setReviewValue(form, "expectedPrice", expectedPrice);
+  if (!exact) setReviewValue(form, "expectedPrice", expectedPrice);
   setReviewValue(form, "expectedTickIndex", expectedTickIndex);
   return {
-    asset: { ...asset, price: expectedPrice, commonEquity: businessShareListing(reviewed.commonEquity), listingCurrencyCode: reviewed.listingCurrencyCode || asset.listingCurrencyCode },
+    asset: {
+      ...asset, commonEquity: businessShareListing(reviewed.commonEquity),
+      listingCurrencyCode: exact ? reviewed.listingCurrencyCode : reviewed.listingCurrencyCode || asset.listingCurrencyCode,
+      ...(exact ? { currentPriceDecimal: reviewed.currentPriceDecimal } : { price: expectedPrice }),
+    },
     expectedPrice,
     expectedTickIndex,
   };
 }
 
-function readBuyAllocations(form) {
-  const allocations = [];
-  for (let index = 1; index <= 3; index += 1) {
-    const sourceAccountKey = String(form.elements.namedItem(`sourceAccountKey${index}`)?.value || "").trim().toLowerCase();
-    const targetAmountValue = form.elements.namedItem(`targetAmount${index}`)?.value;
-    if (!sourceAccountKey && !String(targetAmountValue || "").trim()) continue;
-    allocations.push({ sourceAccountKey, targetAmount: Number(targetAmountValue) });
-  }
-  return allocations;
-}
-
-function updateBuySummary(state, form, config) {
-  const asset = assetForForm(state, form);
+function updateOrderSummary(state, form, config, asset = assetForForm(state, form)) {
   if (!asset) return;
   const code = listingCurrencyForAsset(state, asset);
-  const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  const estimate = roundStock(quantity * Number(asset.price || 0));
-  const allocations = readBuyAllocations(form);
-  const funded = roundStock(allocations.reduce((sum, row) => sum + (Number.isFinite(row.targetAmount) ? row.targetAmount : 0), 0));
-  const remaining = roundStock(Math.max(estimate - funded, 0));
-  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
-  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(funded, code)));
-  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(remaining, code)));
-  const submit = form.querySelector('button[type="submit"]');
-  const fundingValid = allocations.length >= 1 && allocations.length <= 3
-    && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
-  if (submit && submit.getAttribute("aria-busy") !== "true") {
-    submit.disabled = !(isEndpointEnabled(state?.capabilities, "marketOrder") && reportedMarketStatus(state, config) === "OPEN"
-      && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
-  }
-}
-
-function updateSellSummary(state, form) {
-  if (isResourceUnavailable(state, "portfolio")) return;
-  const asset = assetForForm(state, form);
-  if (!asset) return;
-  const code = listingCurrencyForAsset(state, asset);
-  const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  const estimate = roundStock(quantity * Number(asset.price || 0));
-  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
+  if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config, asset, code);
+  else updateSellSummary(state, form, asset, code, config);
 }
 
 export function updateMarketOrderEstimates(page, state, config) {
@@ -174,8 +148,7 @@ export function updateMarketOrderEstimates(page, state, config) {
     if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
     setReviewValue(form, "expectedPrice", asset.price);
     setReviewValue(form, "expectedTickIndex", state.market.tickIndex || 0);
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
-    else updateSellSummary(state, form);
+    updateOrderSummary(state, form, config, asset);
   }
 }
 
@@ -237,14 +210,18 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     return true;
   }
 
-  function refreshSingleLineBuyFunding(payload, reviewedPrice) {
-    const previousGross = roundStock(payload.quantity * payload.expectedPrice);
-    const previousFunded = roundStock(payload.allocations.reduce((sum, row) => sum + row.targetAmount, 0));
-    if (payload.allocations.length !== 1 || Math.abs(previousFunded - previousGross) >= 0.00001) return false;
+  function refreshSingleLineBuyFunding(payload, reviewedPrice, fresh) {
+    if (payload.allocations.length !== 1 || (!fresh && !numericBuyIsFunded(payload))) return false;
     const forms = [...mount.querySelectorAll('form[data-player-market-order-form="buy-quote"]')];
     const refreshedForm = forms.find((candidate) => candidate.offsetParent !== null) || forms[0] || null;
     if (refreshedForm?.elements.namedItem("ticker")?.value !== payload.ticker) return false;
-    setReviewValue(refreshedForm, "targetAmount1", roundStock(payload.quantity * reviewedPrice));
+    const draft = rawFormPayload(refreshedForm);
+    if (Number(draft.quantity) !== payload.quantity || draft.sourceAccountKey1 !== payload.allocations[0].sourceAccountKey
+      || draft.targetAmount2 || draft.targetAmount3 || draft.sourceAccountKey2 || draft.sourceAccountKey3) return false;
+    if (fresh ? draft.targetAmount1 !== payload.allocations[0].targetAmountDecimal
+      : Number(draft.targetAmount1) !== payload.allocations[0].targetAmount) return false;
+    if (fresh) setReviewValue(refreshedForm, "targetAmount1", fresh.grossDecimal);
+    else setReviewValue(refreshedForm, "targetAmount1", roundStock(payload.quantity * reviewedPrice));
     refreshedForm.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   }
@@ -279,8 +256,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!validateControls(form)) return;
     const asset = assetForForm(state.data, form);
     if (!asset) return;
+    const raw = rawFormPayload(form);
+    const terms = exactBuyTerms(state.data, asset, raw.quantity);
     let payload;
-    try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
+    try { payload = terms ? exactBuyDraft(terms, raw) : normalizeWritePayload("marketOrder", raw); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the funding split."), "red"); return; }
     const canonicalAccounts = new Map(stateCheckingAccounts(terminal).map((row) => [String(row.accountKey).toLowerCase(), row]));
     if (payload.allocations.some((row) => !canonicalAccounts.has(row.sourceAccountKey))) {
@@ -292,41 +271,43 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     pending = true;
     const active = receipts.begin();
     try {
-      const review = await readAuthoritativeTradeReview(api, config, asset, form);
+      const review = await readAuthoritativeTradeReview(api, config, asset, form, Boolean(terms));
       if (!active() || !form.isConnected) return;
       assertBusinessShareQuantity(review.asset, payload.quantity);
-      if (roundStock(review.expectedPrice) !== roundStock(payload.expectedPrice)) {
+      const fresh = terms && exactBuyTerms(state.data, review.asset, payload.quantity);
+      if (terms && (fresh?.issue || fresh?.currencyCode !== terms.currencyCode)) throw new Error(fresh?.issue || "The listing currency changed. Refresh Market data before reviewing your purchase.");
+      if (terms ? fresh.priceDecimal !== terms.priceDecimal : roundStock(review.expectedPrice) !== roundStock(payload.expectedPrice)) {
         try {
-          await refreshTradeResources();
-          if (active()) refreshSingleLineBuyFunding(payload, review.expectedPrice);
+          const refreshed = await refreshTradeResources();
+          if (refreshed && active()) refreshSingleLineBuyFunding(payload, review.expectedPrice, fresh);
         } catch {}
-        if (active()) terminal.showToast?.("The Stock price changed. Review the refreshed price and funding amount before submitting again.", "amber");
+        if (active()) terminal.showToast?.("The share price changed. Check the latest price and your payments before requesting another quote.", "amber");
         return;
       }
       payload = {
         ...payload,
-        expectedPrice: review.expectedPrice,
+        ...(terms ? {} : { expectedPrice: review.expectedPrice }),
         expectedTickIndex: review.expectedTickIndex,
       };
-      const expectedGross = roundStock(payload.quantity * payload.expectedPrice);
-      const funded = roundStock(payload.allocations.reduce((sum, row) => sum + row.targetAmount, 0));
-      if (Math.abs(funded - expectedGross) >= 0.00001) {
-        terminal.showToast?.("Funding allocations must exactly equal the listing-currency gross value.", "red");
+      if (!terms && !numericBuyIsFunded(payload)) {
+        terminal.showToast?.("Your payments must add up to the trade total.", "red");
         return;
       }
-      const buyReview = buyReviewIntent(payload, canonicalAccounts, listingCurrencyForAsset(state.data, review.asset));
+      const buyReview = buyReviewIntent(payload, canonicalAccounts, listingCurrencyForAsset(state.data, review.asset), terms);
+      const validateBuy = terms ? requireExactBuyResult : requireNumericBuyResult;
       const operation = await api.execute("marketOrder", payload, {}, {
-        validateResult: (result) => requireNumericBuyResult(result, buyReview),
+        validateResult: (result) => validateBuy(result, buyReview),
       });
       if (!active() || !form.isConnected) return;
       const quote = structuredClone(operation.result.quote);
-      transaction = { stage: "buy-quote", side: "buy", asset: review.asset, quantity: payload.quantity, expectedTickIndex: review.expectedTickIndex, currencyCode: quote.listingCurrencyCode, quote, buyReview, allocations: payload.allocations, error: "" };
+      transaction = { stage: "buy-quote", side: "buy", asset: review.asset, quantity: payload.quantity, expectedTickIndex: review.expectedTickIndex, currencyCode: quote.listingCurrencyCode, quote, buyReview, exactBuy: terms && buyReview, allocations: payload.allocations, error: "" };
       renderTransaction();
     } catch (error) {
-      if (!active() || dispatchInvalidSession(error, config)) return;
+      if (!active()) return;
+      if (dispatchInvalidSession(error, config)) return;
       if (["stale_stock_tick", "stale_stock_price"].includes(String(error?.code || ""))) {
         try { await refreshTradeResources(); } catch {}
-        if (active()) terminal.showToast?.("The Stock market changed during review. Review the refreshed ticket and submit again.", "amber");
+        if (active()) terminal.showToast?.("The market changed during review. Check the price and your payments before trying again.", "amber");
       } else terminal.showToast?.(safeMessage(error, "The exact Stock quote could not be created."), "red");
     } finally { restore(); pending = false; }
   }
@@ -340,8 +321,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!validateControls(form)) return;
     const asset = assetForForm(state.data, form);
     if (!asset) return;
+    const raw = rawFormPayload(form);
+    const terms = exactSellTerms(state.data, asset, raw.quantity);
     let payload;
-    try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
+    try { payload = terms ? exactSellDraft(terms, raw) : normalizeWritePayload("marketOrder", raw); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the sale details."), "red"); return; }
     const destinationAccount = stateCheckingAccounts(terminal).find((row) => String(row.accountKey).toLowerCase() === payload.destinationAccountKey);
     if (!destinationAccount) { terminal.showToast?.("Choose an eligible checking account to receive the proceeds.", "red"); return; }
@@ -351,21 +334,33 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       return;
     }
     const owned = marketPositionForAsset(state.data?.portfolio, asset).owned;
-    if (payload.quantity > owned) { terminal.showToast?.(`You currently own ${formatNumber(owned)} shares.`, "red"); return; }
+    if (payload.quantity > owned) { terminal.showToast?.(`You currently own ${marketShareQuantityLabel(owned)}.`, "red"); return; }
     opener = form.querySelector('button[type="submit"]');
     const restore = setButtonProcessing(opener, "Reviewing price");
     pending = true;
     const active = receipts.begin();
     try {
-      const review = await readAuthoritativeTradeReview(api, config, asset, form);
+      const review = await readAuthoritativeTradeReview(api, config, asset, form, Boolean(terms));
       if (!active() || !form.isConnected) return;
       assertBusinessShareQuantity(review.asset, payload.quantity);
-      payload = {
-        ...payload,
-        expectedPrice: review.expectedPrice,
-        expectedTickIndex: review.expectedTickIndex,
-      };
-      transaction = { stage: "sell-review", side: "sell", asset: review.asset, ticker: payload.ticker, quantity: payload.quantity, expectedPrice: review.expectedPrice, expectedTickIndex: review.expectedTickIndex, estimatedGross: roundStock(payload.quantity * review.expectedPrice), currencyCode: listingCurrencyCode, destinationAccount, payload, error: "" };
+      if (review.asset.listingCurrencyCode !== listingCurrencyCode) {
+        throw new Error("The listing currency changed. Refresh Market data before reviewing a sale.");
+      }
+      if (terms) {
+        const fresh = exactSellTerms(state.data, review.asset, raw.quantity);
+        if (fresh.issue) throw new Error(fresh.issue);
+        if (fresh.priceDecimal !== terms.priceDecimal) {
+          try { await refreshTradeResources(); } catch {}
+          if (active()) terminal.showToast?.("The share price changed. Check the latest price before reviewing your sale again.", "amber");
+          return;
+        }
+      }
+      payload = Object.freeze({ ...payload, ...(terms ? {} : { expectedPrice: review.expectedPrice }), expectedTickIndex: review.expectedTickIndex });
+      const exactSell = terms && Object.freeze({ terms: Object.freeze(terms), payload });
+      transaction = { stage: "sell-review", side: "sell", asset: review.asset, ticker: payload.ticker, quantity: payload.quantity,
+        expectedPrice: review.expectedPrice, expectedTickIndex: review.expectedTickIndex,
+        estimatedGross: exactSell ? undefined : numericSellGross(state.data, listingCurrencyCode, payload.quantity, review.expectedPrice),
+        currencyCode: listingCurrencyCode, destinationAccount, payload, exactSell, error: "" };
       renderTransaction();
     } catch (error) {
       if (active() && !dispatchInvalidSession(error, config)) terminal.showToast?.(safeMessage(error, "The Stock sale review could not be refreshed."), "red");
@@ -390,10 +385,13 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
-      const { buyReview, quote } = transaction;
+      const { buyReview, exactBuy, exactSell, quote, currencyCode, estimatedGross } = transaction;
       const operation = await api.execute("marketOrder", payload, {}, {
         marketPriceReview: transaction.confirmation ? undefined : () => active() && Boolean(orderModalElement(mount)),
-        validateResult: buyReview ? (result) => requireNumericBuyResult(result, buyReview, quote) : undefined,
+        validateResult: exactBuy ? (result) => requireExactBuyResult(result, exactBuy, quote)
+          : buyReview ? (result) => requireNumericBuyResult(result, buyReview, quote)
+          : exactSell ? (result) => requireExactSellResult(result, exactSell)
+          : (result) => requireNumericSellResult(result, { payload, currencyCode, estimatedGross }),
       });
       if (!active()) return;
       const settlement = operation.result?.settlement;
@@ -430,8 +428,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!form) return;
     clearFormError(form);
     const state = terminal.getState()?.data;
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
-    else updateSellSummary(state, form);
+    updateOrderSummary(state, form, config);
   }
 
   function handleClick(event) {

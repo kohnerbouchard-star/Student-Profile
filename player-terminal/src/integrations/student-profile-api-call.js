@@ -188,7 +188,7 @@ export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", f
       response = await pending;
     } catch (error) {
       // These writes can be committed even when the browser never receives a reply.
-      if (!["marketplaceSettlement", "arrivalClass"].includes(endpointKey) || method !== "POST" || signal?.aborted || !(error instanceof TypeError)) {
+      if (!["marketplaceSettlement", "arrivalClass", "marketOrder"].includes(endpointKey) || method !== "POST" || signal?.aborted || !(error instanceof TypeError)) {
         throw error;
       }
       throw normalizeApiError(error, {
@@ -329,6 +329,18 @@ export function createStudentProfileApiCall({ request } = {}) {
       return normalizeBankingFxOrders(raw);
     }
     if (context.endpointKey === "marketAsset" && context.params?.projection === "news-reference") return raw;
+    if (context.endpointKey === "marketAsset" && context.params?.projection === "trade-review") {
+      return {
+        asset: {
+          assetId: raw?.asset?.assetId,
+          ticker: raw?.asset?.ticker,
+          listingCurrencyCode: raw?.asset?.listingCurrencyCode,
+          currentPriceDecimal: raw?.asset?.currentPriceDecimal,
+          commonEquity: raw?.asset?.commonEquity,
+        },
+        tickIndex: raw?.tickIndex,
+      };
+    }
     if (context.endpointKey === "marketAsset" && context.params?.projection === "history") {
       return {
         asset: {

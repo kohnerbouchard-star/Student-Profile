@@ -2,14 +2,15 @@ import { bankingBalanceDecimal } from "../../api/banking-balance-values.js";
 import { icon } from "../../components/icons.js";
 import { renderStatusPill } from "../../components/ui.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
-import { formatBankingCurrency, formatFxDecimal } from "../banking/fx-decimal-display.js";
+import { formatBankingCurrency, formatFxCurrency, formatFxDecimal } from "../banking/fx-decimal-display.js";
+import { marketShareQuantityLabel } from "./market-values.js";
 
 function fundingLines(transaction) {
   if (Array.isArray(transaction.settlement?.funding?.lines)) return transaction.settlement.funding.lines;
   return Array.isArray(transaction.quote?.funding?.lines) ? transaction.quote.funding.lines : [];
 }
 
-function fundingPayments(lines, listingCode) {
+function fundingPayments(lines, listingCode, exact) {
   const currencies = lines.map((line) => String(line.source_currency_code || "").toUpperCase());
   return lines.map((line, index) => {
     const sourceCurrency = currencies[index];
@@ -28,8 +29,8 @@ function fundingPayments(lines, listingCode) {
     }
     return {
       label, accountReference,
-      sourceDebit: formatBankingCurrency(line.source_debit, sourceCurrency),
-      targetContribution: formatBankingCurrency(line.target_contribution, targetCurrency),
+      sourceDebit: exact ? formatFxCurrency(line.source_debit, sourceCurrency, line.source_minor_unit) : formatBankingCurrency(line.source_debit, sourceCurrency),
+      targetContribution: exact ? formatFxCurrency(line.target_contribution, targetCurrency, line.target_minor_unit) : formatBankingCurrency(line.target_contribution, targetCurrency),
       exchange: line.requires_fx ? `Exchange rate ${formatFxDecimal(bankingBalanceDecimal(line.customer_rate) ?? "")}` : "Same currency",
     };
   });
@@ -74,8 +75,12 @@ export function renderMarketOrderDialogView(transaction, {
   listingCurrency, roundStock, orderLabel, isoLabel,
 }) {
   const code = listingCurrency(transaction);
+  const exact = transaction.exactBuy?.terms || transaction.exactSell?.terms;
+  const money = (value, numeric) => exact ? formatFxCurrency(value, code, exact.minorUnit) : formatBankingCurrency(numeric, code);
+  const unitPrice = (value, numeric) => exact ? formatFxCurrency(value, code, 0) : formatBankingCurrency(numeric, code);
+  const shares = (value, numeric) => exact ? formatFxDecimal(value) : formatNumber(numeric, 4);
   const lines = fundingLines(transaction);
-  const payments = fundingPayments(lines, code);
+  const payments = fundingPayments(lines, code, exact);
   const unconfirmed = transaction.confirmation === "unconfirmed";
   const confirmationStatus = unconfirmed ? "Trade unconfirmed"
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
@@ -87,9 +92,9 @@ export function renderMarketOrderDialogView(transaction, {
 
   if (transaction.stage === "buy-quote") {
     const quote = transaction.quote || {};
-    const total = lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
-    const funded = total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
-    const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
+    const total = exact ? null : lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
+    const funded = exact ? null : total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
+    const remaining = exact ? null : roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
     const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
     const guidance = expired ? "This buy quote expired. Close it to get a new quote."
       : "Check the price, payment from each account, and expiration before you buy.";
@@ -99,11 +104,11 @@ export function renderMarketOrderDialogView(transaction, {
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
           <dl class="player-terminal-connector-meta">
-            <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
-            <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(quote.quotedPrice, code))}</dd></div>
-            <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(formatBankingCurrency(quote.grossValue, code))}</dd></div>
-            <div><dt>FUNDED</dt><dd>${escapeHtml(formatBankingCurrency(funded, code))}</dd></div>
-            <div><dt>REMAINING</dt><dd>${escapeHtml(formatBankingCurrency(remaining, code))}</dd></div>
+            <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(money(quote.grossValueDecimal, quote.grossValue))}</dd></div>
+            <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(quote.quotedPriceDecimal, quote.quotedPrice))}</dd></div>
+            <div><dt>QUANTITY</dt><dd>${escapeHtml(shares(quote.quantityDecimal, quote.quantity ?? transaction.quantity))}</dd></div>
+            <div><dt>FUNDED</dt><dd>${escapeHtml(money(quote.funding?.target_amount, funded))}</dd></div>
+            <div><dt>REMAINING</dt><dd>${escapeHtml(money("0", remaining))}</dd></div>
             <div><dt>EXPIRES</dt><dd>${marketTime(quote.expiresAt, isoLabel)}</dd></div>
           </dl>
           ${renderFundingPayments(payments)}${marketSupportDetails({
@@ -124,11 +129,10 @@ export function renderMarketOrderDialogView(transaction, {
         <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>Sale proceeds go to your ${escapeHtml(destinationCurrency)} checking account. This sale does not convert currencies. If the price changes, you’ll need to review the sale again.</p>`)}</div>
           <dl class="player-terminal-connector-meta">
-            <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(transaction.quantity))}</dd></div>
-            <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(transaction.expectedPrice, code))}</dd></div>
-            <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(formatBankingCurrency(transaction.estimatedGross, code))}</dd></div>
+            <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(money(exact?.grossDecimal, transaction.estimatedGross))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
-            <div><dt>DESTINATION CURRENCY</dt><dd>${escapeHtml(destinationCurrency)}</dd></div>
+            <div><dt>QUANTITY</dt><dd>${escapeHtml(shares(String(transaction.quantity), transaction.quantity))}</dd></div>
+            <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(exact?.priceDecimal, transaction.expectedPrice))}</dd></div>
           </dl>${marketSupportDetails({
             accountKey: destination.accountKey || transaction.payload?.destinationAccountKey,
             priceTickIndex: transaction.expectedTickIndex,
@@ -144,6 +148,8 @@ export function renderMarketOrderDialogView(transaction, {
   const isSell = transaction.side === "sell";
   const replayed = settlement.alreadyCompleted === true;
   const status = replayed ? "Order already completed" : "Trade complete";
+  const holding = marketShareQuantityLabel(settlement.holdingQuantityAfterDecimal ?? settlement.holdingQuantityAfter,
+    shares(settlement.holdingQuantityAfterDecimal, settlement.holdingQuantityAfter));
   return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
     <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
       <header class="player-terminal-modal-head"><div><small>Trade receipt</small><h3 id="marketOrderModalTitle">${escapeHtml(settlement.ticker || transaction.asset?.symbol || "Stock trade")}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
@@ -151,11 +157,11 @@ export function renderMarketOrderDialogView(transaction, {
         <div class="player-terminal-connector-status">${renderStatusPill(status, transaction.refreshWarning ? "amber" : "green")}<p>${escapeHtml(transaction.refreshWarning || (replayed ? "This is the receipt for your original order. No second trade was placed." : ""))}</p></div>
         <dl class="player-terminal-connector-meta">
           <div><dt>SIDE</dt><dd>${escapeHtml(transaction.side.toUpperCase())}</dd></div>
-          <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(settlement.quantity ?? transaction.quantity))}</dd></div>
-          <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(settlement.executionPrice, code))}</dd></div>
-          <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(formatBankingCurrency(settlement.grossValue, code))}</dd></div>
-          <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(formatNumber(settlement.holdingQuantityAfter))} shares</dd></div>
-          <div><dt>AVERAGE COST</dt><dd>${escapeHtml(formatBankingCurrency(settlement.averageCostAfter, code))}</dd></div>
+          <div><dt>QUANTITY</dt><dd>${escapeHtml(shares(settlement.quantityDecimal, settlement.quantity ?? transaction.quantity))}</dd></div>
+          <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(settlement.executionPriceDecimal, settlement.executionPrice))}</dd></div>
+          <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(money(settlement.grossValueDecimal, settlement.grossValue))}</dd></div>
+          <div><dt>RESULTING HOLDING</dt><dd>${escapeHtml(holding)}</dd></div>
+          <div><dt>AVERAGE COST</dt><dd>${escapeHtml(unitPrice(settlement.averageCostAfterDecimal, settlement.averageCostAfter))}</dd></div>
           <div><dt>FILLED AT</dt><dd>${marketTime(settlement.filledAt, isoLabel)}</dd></div>
           ${isSell ? `<div><dt>DESTINATION</dt><dd>${escapeHtml(code)} Checking</dd></div>` : ""}
         </dl>${isSell ? marketSupportDetails({

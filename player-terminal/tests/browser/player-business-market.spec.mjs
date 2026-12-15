@@ -181,7 +181,7 @@ test("short Market reviews keep scrolling and footer actions in the keyboard seq
   await mount(page);
   for (const review of [
     {opener: "Get a buy quote", details: "Buy quote details", confirmation: "Confirm purchase", tail: "Payment breakdown"},
-    {opener: "Review sale", details: "Sale review details", confirmation: "Confirm sale", tail: "DESTINATION CURRENCY"},
+    {opener: "Review sale", details: "Sale review details", confirmation: "Confirm sale", tail: "EXPECTED PRICE PER SHARE"},
   ]) {
     const opener = page.getByRole("button", {name: review.opener, exact: true});
     await opener.focus();

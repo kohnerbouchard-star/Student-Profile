@@ -280,7 +280,10 @@ async function checkOptionalCheckingControls(page, buy, accountKey, testInfo) {
   await funding.screenshot({ path: testInfo.outputPath("market-optional-checking.png"), scale: "css" });
 }
 
-async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst = false } = {}) {
+async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst = false, minorUnit = 4 } = {}) {
+  const first = minorUnit === 2 ? "0.03" : "0.0343";
+  const second = minorUnit === 2 ? "0.04" : "0.0357";
+  const remaining = minorUnit === 2 ? "0.01" : "0.0014";
   const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
   const directory = { assets: [assets[1], shares], tickIndex: 42 };
   const accountKey = `bac_${"a".repeat(32)}`;
@@ -294,7 +297,7 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
       ],
       respond(route, path) {
         if (path !== fxPath) return route.fulfill({ status: 404, json: {} });
-        return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{
+        return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit }], balances: [{
           accountKey, accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00",
           heldAmount: "0.00", availableAmount: "100.00",
         }] } });
@@ -317,7 +320,7 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
     await expect(buy).toHaveAttribute("data-ticker", "ARC");
     await expect(quantity).toHaveValue("7");
     await expect(checking).toHaveValue(accountKey);
-    await expect(allocation).toHaveValue("0.0343");
+    await expect(allocation).toHaveValue(first);
   };
   await expect(quote).toHaveText("ELD 1.2345");
   if (testInfo.project.use.hasTouch) await arc.tap();
@@ -331,8 +334,8 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
   await expect(checking.locator(`option[value="${accountKey}"]`)).toHaveCount(1);
   await checking.selectOption(accountKey);
   await quantity.fill("7");
-  await allocation.fill("0.0343");
-  await expect(estimate).toHaveText("ECO 0.0343");
+  await allocation.fill(first);
+  await expect(estimate).toHaveText(`ECO ${first}`);
   await expect(submit).toBeEnabled();
   await quantity.scrollIntoViewIfNeeded();
   await quantity.focus();
@@ -384,7 +387,7 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
     await expect(warning).toContainText("Showing the last loaded quotes.");
     await expect(quote).toHaveText("ECO 0.0049");
     await expect(arc.locator(".player-terminal-asset-quote > strong")).toHaveText("ECO 0.0049");
-    await expect(estimate).toHaveText("ECO 0.0343");
+    await expect(estimate).toHaveText(`ECO ${first}`);
     await assertDraft();
     failed = { ...await capture("failed"), requests: failureRequests };
     expect(failed.nodesPreserved).toEqual(mountedNodes);
@@ -414,11 +417,11 @@ async function checkMarketQuotePublication({ page, baseURL }, testInfo, { failFi
     expect(bounds.height).toBeGreaterThanOrEqual(44);
   }
   await assertDraft();
-  await expect(estimate).toHaveText("ECO 0.0357");
-  await expect(buy.locator("[data-player-market-funded-total]")).toHaveText("ECO 0.0343");
-  await expect(buy.locator("[data-player-market-remaining-total]")).toHaveText("ECO 0.0014");
+  await expect(estimate).toHaveText(`ECO ${second}`);
+  await expect(buy.locator("[data-player-market-funded-total]")).toHaveText(`ECO ${first}`);
+  await expect(buy.locator("[data-player-market-remaining-total]")).toHaveText(`ECO ${remaining}`);
   await expect(submit).toBeDisabled();
-  await allocation.fill("0.0357");
+  await allocation.fill(second);
   await expect(submit).toBeEnabled();
   if (!failFirst) {
     await checkOptionalCheckingControls(page, buy, accountKey, testInfo);
@@ -435,8 +438,13 @@ test("installed Market retains its quote and active order draft across a failed 
   await checkMarketQuotePublication({ page, baseURL }, testInfo, { failFirst: true });
 });
 
+test("quotes keep their price precision when payments round to cents", async ({ page, baseURL }, testInfo) => {
+  await checkMarketQuotePublication({ page, baseURL }, testInfo, { minorUnit: 2 });
+});
+
 test("installed Market publishes recorded history without replacing the compact chart or open review", async ({ page, baseURL }, testInfo) => {
-  const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
+  // Legacy numeric review also populates the adapter’s cached history. Exact reviews have an isolated read.
+  const shares = { ...assets[0] };
   const detailPath = "/players/me/stocks/assets/ARC";
   const directoryPath = "/players/me/stocks/assets";
   const fxPath = "/players/me/banking/fx";
@@ -463,13 +471,13 @@ test("installed Market publishes recorded history without replacing the compact 
           expect(new URL(route.request().url()).searchParams.get("historyLimit")).toBe("200");
           await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
           return route.fulfill({ json: { ok: true, tickIndex: history.at(-1).tickIndex,
-            asset: { ...shares, currentPrice: Number(detailPrice), currentPriceDecimal: detailPrice }, history } });
+            asset: { ...shares, currentPrice: Number(detailPrice) }, history } });
         }
         if (path === portfolioPath) return route.fulfill({ json: { ok: true, holdings: [{
           stockAssetId: shares.assetId, ticker: shares.ticker, currencyCode: "ECO", quantity: 10,
           averageCost: 0.0042, currentPrice: 0.0049, marketValue: 0.049,
         }] } });
-        if (path === fxPath) return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{
+        if (path === fxPath) return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 4 }], balances: [{
           accountKey, accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00",
           heldAmount: "0.00", availableAmount: "100.00",
         }] } });
@@ -562,7 +570,7 @@ test("installed Market publishes recorded history without replacing the compact 
     };
   }, { selectors, before });
   const before = await capture(true);
-  directory.assets[1] = { ...shares, currentPrice: 0.0057, currentPriceDecimal: "0.0057" };
+  directory.assets[1] = { ...shares, currentPrice: 0.0057 };
   directory.tickIndex = 127;
   const beforeDirectory = requests.length;
   await refreshMarket();
@@ -785,12 +793,17 @@ test("installed Market retires a late selected-asset history and refreshes only 
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
 
-test("installed Market reviews and receipts retain a sub-cent price through numeric trade commands", async ({ page, baseURL }, testInfo) => {
+for (const exact of [false, true]) {
+  test(`installed Market reviews and receipts retain a sub-cent price through ${exact ? "decimal" : "numeric"} trade commands`,
+    async ({ page, baseURL }, testInfo) => checkSubCentTrade(page, baseURL, testInfo, exact));
+}
+
+async function checkSubCentTrade(page, baseURL, testInfo, exact) {
   const price = 0.0049;
   const quantity = 100;
   const gross = 0.49;
   const code = "NRC";
-  const shares = { ...assets[0], listingCurrencyCode: code, currentPrice: price, currentPriceDecimal: "0.0049" };
+  const shares = { ...assets[0], listingCurrencyCode: code, currentPrice: price, ...(exact && { currentPriceDecimal: "0.0049" }) };
   const accountKey = "bac_" + "a".repeat(32);
   const quoteKey = "sbq_" + "b".repeat(32);
   const detailPath = "/players/me/stocks/assets/ARC";
@@ -805,11 +818,16 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
     { key: "bankingFx", method: "GET", pathTemplate: fxPath },
   ];
   const balance = { accountKey, accountKind: "checking", currencyCode: code };
-  const funding = { lines: [{
+  const funding = { ...(exact && {
+    funding_context_kind: "stocks.immediate-buy", funding_context_key: quoteKey,
+    target_currency_code: code, target_minor_unit: 2, target_amount: "0.49", quote_key: "pfq_" + "f".repeat(32),
+  }), lines: [{
+    ...(exact && { source_minor_unit: 2, target_minor_unit: 2 }),
     source_account_key: accountKey, source_currency_code: code, target_currency_code: code,
     source_debit: "0.49", target_contribution: "0.49", requires_fx: false,
   }] };
-  const common = { ticker: shares.ticker, listingCurrencyCode: code, quantity, priceTickIndex: 43, grossValue: gross };
+  const common = { ticker: shares.ticker, listingCurrencyCode: code, quantity, priceTickIndex: 43, grossValue: gross,
+    ...(exact && { quantityDecimal: "100.0000", grossValueDecimal: "0.4900" }) };
   const posts = [];
   let held = 0;
   const trade = {
@@ -840,7 +858,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
       const { action } = body;
       if (action === "create_buy_quote") {
         return route.fulfill({ status: 201, json: {
-          ok: true, action, quote: { ...common, quoteKey, quotedPrice: price, expiresAt, funding },
+          ok: true, action, quote: { ...common, quoteKey, quotedPrice: price, ...(exact && { quotedPriceDecimal: "0.0049" }), expiresAt, funding },
         } });
       }
       if (!["settle_buy_quote", "settle_sell"].includes(action)) return route.fulfill({ status: 400, json: {} });
@@ -848,6 +866,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
       held = isSell ? 0 : quantity;
       return route.fulfill({ json: { ok: true, action, settlement: {
         ...common, executionPrice: price, averageCostAfter: price, holdingQuantityAfter: held,
+        ...(exact && { executionPriceDecimal: "0.0049", averageCostAfterDecimal: "0.0049", holdingQuantityAfterDecimal: String(held) }),
         filledAt: "2026-07-18T04:04:04.000Z", alreadyCompleted: false,
         ...(isSell ? { destinationAccountKey: accountKey, settlementTransactionKey: "btx_" + "c".repeat(32) }
           : { quoteKey, funding }),
@@ -884,7 +903,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await expect.soft(detail("PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("TRADE TOTAL")).toHaveText("NRC 0.49");
   await expect(detail("FUNDED")).toHaveText("NRC 0.49");
-  await expect(detail("REMAINING")).toHaveText("NRC 0");
+  await expect(detail("REMAINING")).toHaveText(exact ? "NRC 0.00" : "NRC 0");
   await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · Same currency/)).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(1);
@@ -927,9 +946,9 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
     { method: "GET", path: detailPath }, { method: "POST", path: ordersPath },
     { method: "POST", path: ordersPath }, { method: "GET", path: detailPath }, { method: "POST", path: ordersPath },
   ]);
-  const reviewed = { ticker: shares.ticker, quantity, expectedPrice: price, expectedTickIndex: common.priceTickIndex };
+  const reviewed = { ticker: shares.ticker, quantity, ...(exact ? { expectedPriceDecimal: "0.0049" } : { expectedPrice: price }), expectedTickIndex: common.priceTickIndex };
   expect(posts.map(({ body }) => body)).toEqual([
-    { action: "create_buy_quote", ...reviewed, allocations: [{ sourceAccountKey: accountKey, targetAmount: gross }], idempotencyKey: expect.any(String) },
+    { action: "create_buy_quote", ...reviewed, allocations: [{ sourceAccountKey: accountKey, ...(exact ? { targetAmountDecimal: "0.49" } : { targetAmount: gross }) }], idempotencyKey: expect.any(String) },
     { action: "settle_buy_quote", quoteKey, idempotencyKey: expect.any(String) },
     { action: "settle_sell", ...reviewed, destinationAccountKey: accountKey, idempotencyKey: expect.any(String) },
   ]);
@@ -941,7 +960,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
     expect(headers["x-player-session-token"]).toBeUndefined();
     await expectSessionCookie(page, headers, url);
   }
-});
+}
 
 test("installed Dashboard and Market display full-range decimal readings from the existing read contracts", async ({ page, baseURL }, testInfo) => {
   const rounded = 100_000_000_000_000;
@@ -993,7 +1012,10 @@ test("installed Dashboard and Market display full-range decimal readings from th
   await expect(fact("MARKET CAP")).toHaveText("ELD 0");
   await expect(fact("LISTING OPEN")).toHaveText("Unavailable");
   await expect(market.getByText("REFERENCE PRICE", { exact: true })).toHaveCount(0);
-  await expect(market.locator('[data-player-form="market-buy"] input[name="expectedPrice"]')).toHaveValue(String(rounded));
+  const buy = market.locator('[data-player-form="market-buy"]');
+  await expect(buy.locator('input[name="expectedPrice"]')).toHaveCount(0);
+  await expect(buy.getByRole("button", { name: "Get a buy quote" })).toBeDisabled();
+  await expect(buy.getByRole("status")).toContainText("outside the supported buy range");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   expect(requests.some(({ path }) => path === "/players/me/game/dashboard")).toBe(true);
   expect(requests.some(({ path }) => path === "/players/me/stocks/assets")).toBe(true);
@@ -1132,7 +1154,10 @@ test("selected Market history updates while reviewed trade terms stay in place",
   await expect(market.locator("[data-player-market-chart-coverage]")).toHaveText(/24 recorded observations/);
   await expect(buyQuantity).toHaveValue("7");
 
+  // A new review must receive the same exact price the directory is showing.
+  detailPrice = "0.0049";
   await sale.getByRole("button", { name: "Review sale" }).click();
+  await expect(dialog).toContainText("ECO 0.0049");
   await confirm.focus();
   const reviewedTerms = await dialog.innerText();
   const retained = await page.evaluateHandle(() => ({
