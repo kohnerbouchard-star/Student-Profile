@@ -75,14 +75,9 @@ async function handleAuthTokenVerify(request, response) {
       ));
     }
 
+    const confirmation = { ok: true, verified: true, projectRef: verified.projectRef, type: body.type };
     if (!clean && body.type === "recovery") {
-      return sendJson(response, 200, {
-        ok: true,
-        verified: true,
-        projectRef: verified.projectRef,
-        type: body.type,
-        accessToken: verified.accessToken
-      });
+      return sendJson(response, 200, { ...confirmation, accessToken: verified.accessToken });
     }
 
     const logout = await fetch(`${verified.config.supabaseUrl}/auth/v1/logout?scope=local`, {
@@ -108,12 +103,7 @@ async function handleAuthTokenVerify(request, response) {
       });
     }
 
-    return sendJson(response, 200, {
-      ok: true,
-      verified: true,
-      projectRef: verified.projectRef,
-      type: body.type
-    });
+    return sendJson(response, 200, confirmation);
   } catch (_) {
     return sendJson(response, 503, {
       ok: false,
