@@ -225,7 +225,8 @@ async function webkitPickerFrame(page, name) {
   } finally { clearTimeout(timeout); await page.screencast.stop(); }
 }
 
-async function interruptedClassSelection(viewport, engine, control, { many = false } = {}) {
+async function interruptedClassSelection(viewport, engine, control, { many = false, normalSize } = {}) {
+  const enlarged = normalSize !== undefined;
   const other = "10000000-0000-4000-8000-000000000002";
   const name = "Harbor Economics · 오후 수업";
   const longName = "IntercontinentalCooperativeClassroomEconomicsExchange · 국제 경제 공동 연구반";
@@ -239,7 +240,11 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
   const writes = [];
   let trace;
   const r = await runtime({ engine, viewport, mode: "hold-dashboard", async configure(page, session) {
-    trace = await observePicker(page, many ? "32 classes" : "2 classes");
+    trace = await observePicker(page, enlarged ? "32 classes at 200%" : many ? "32 classes" : "2 classes");
+    // A class switch navigates to a new document. Keep the text preference in both from first render.
+    if (enlarged) await page.addInitScript(() => {
+      document.addEventListener("readystatechange", () => { document.documentElement.style.fontSize = "200%"; }, { once: true });
+    });
     const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
       gameCode: "PORT2", joinCode: "PORT2" };
     const classes = middleNames.map((title, index) => {
@@ -289,9 +294,24 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
   const { page, panel } = r;
   const selector = page.getByRole("button", { name: /^Select game,/ });
   const drawer = page.getByRole("dialog", { name: "Select game", exact: true });
-  const capture = (step) => {
-    if (many && step !== "resolved") return;
-    const filename = `class-${many ? "many-" : ""}${step}-${viewport.width}`;
+  const capture = async (step) => {
+    if (many && step !== "resolved" && !enlarged) return;
+    if (enlarged) {
+      const focus = await page.evaluate(() => {
+        const node = document.activeElement;
+        const { top, bottom } = node.getBoundingClientRect();
+        const body = node.closest(".admin-dialog__body");
+        const bounds = body?.getBoundingClientRect();
+        return { top, bottom, role: node.getAttribute("role") || node.tagName, text: node.getAttribute("aria-label") || node.innerText,
+          listTop: bounds?.top, listBottom: bounds?.bottom, scrollTop: body?.scrollTop };
+      });
+      (trace.focus ??= {})[step] = focus;
+      if (["choosing", "resolved", "unavailable"].includes(step)) {
+        assert.ok(focus.top >= focus.listTop && focus.bottom <= focus.listBottom, `Clipped picker focus at ${step}`);
+        assert.equal(await list.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true);
+      }
+    }
+    const filename = `class-${many ? "many-" : ""}${enlarged ? "200-" : ""}${step}-${viewport.width}`;
     if (trace.engine === "webkit") return webkitPickerFrame(page, filename);
     return page.screenshot({ path: path.join(OUT, `${filename}.png`) });
   };
@@ -308,7 +328,18 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     await selector.press("Enter");
     await drawer.waitFor();
     await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await assertFocusedAndVisible(close);
+    assert.equal(await close.evaluate((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return Math.min(width, height) >= 44;
+    }), true, "The picker close button needs a full touch target");
+    assert.equal(await drawer.getByRole("heading", { name: "Select game", exact: true }).count(), 1);
+    assert.equal(await drawer.locator(".admin-dialog__description").innerText(), "Choose a game to manage.");
+    assert.equal(await list.getByRole("button").count(), many ? 32 : 2);
     const current = drawer.locator('button[aria-current="true"]');
+    const fontSize = await current.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    (trace.textSizes ??= []).push(fontSize);
+    if (enlarged) assert.ok(Math.abs(fontSize - 2 * normalSize) < 0.1, "Class names must render at twice their normal text size");
     assert.equal(await current.isDisabled(), true);
     assert.equal(await current.getAttribute("aria-label"), choice === name ? `${GAME_NAME} · active` : `${name} · paused`);
     assert.match(await current.innerText(), /Current game/);
@@ -329,10 +360,15 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     await assertFocusedAndVisible(option);
     return option;
   }
-  async function closeChooser() {
+  async function closeChooser({ afterDenial = false } = {}) {
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden" });
     await assertFocusedAndVisible(selector);
+    if (afterDenial) {
+      assert.ok((await selector.getAttribute("aria-label")).includes(name));
+      assert.equal(new URL(page.url()).searchParams.get("game"), other);
+      if (enlarged) await capture("returned");
+    }
     const menu = page.locator('[data-admin-navigation-toggle][aria-label="Close navigation"]');
     if (await menu.isVisible()) await page.keyboard.press("Escape");
   }
@@ -395,6 +431,11 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     retired.resolve();
     await delivered.promise;
     const resume = panel.getByRole("button", { name: "Resume game", exact: true });
+    if (enlarged) {
+      await resume.scrollIntoViewIfNeeded();
+      await resume.focus();
+      await assertFocusedAndVisible(resume);
+    }
     await resume.press("Enter");
     const dialog = page.getByRole("alertdialog", { name: "Resume game", exact: true });
     await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
@@ -435,13 +476,14 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     const alert = drawer.getByRole("alert");
     await alert.waitFor();
     await assertFocusedAndVisible(alert);
+    assert.equal(await alert.getByRole("heading", { name: "Game list is unavailable", exact: true }).count(), 1);
     assert.match(await alert.innerText(), /You don’t have permission to view the game list\./);
     assert.equal(await drawer.getByRole("button", { name: / · active$| · paused$/ }).count(), 0);
     assert.doesNotMatch(await drawer.innerText(), /private list canary/);
     await capture("unavailable");
     await page.keyboard.press("Tab");
     await assertFocusedAndVisible(close);
-    await closeChooser();
+    await closeChooser({ afterDenial: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(reads, [GAME, other]);
     assert.ok(storeReplies.length > 0 && storeReplies.every((status) => status === 200),
@@ -455,6 +497,7 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     assert.deepEqual(trace.messages.slice(trace.messagesBeforeDenial), [
       { type: "error", url: games, text: "Failed to load resource: the server responded with a status of 403 (Forbidden)" },
     ]);
+    return trace.textSizes[0];
   } finally { retired.resolve(); unavailable.resolve(); await r.close(); }
 }
 
@@ -638,8 +681,13 @@ async function checkPicker(engine, viewport) {
   });
   await check(`${prefix}class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
     () => interruptedClassSelection(viewport, engine, control));
-  await check(`${prefix}long class list preserves a distant choice during refresh and denial at ${viewport.width}px`,
-    () => interruptedClassSelection(viewport, engine, control, { many: true }));
+  let normalSize;
+  await check(`${prefix}long class list preserves a distant choice during refresh and denial at ${viewport.width}px`, async () => {
+    normalSize = await interruptedClassSelection(viewport, engine, control, { many: true });
+    assert.ok(normalSize > 0);
+  });
+  await check(`${prefix}200% text keeps the long picker, denial and return to the current class visible at ${viewport.width}px`,
+    () => interruptedClassSelection(viewport, engine, control, { many: true, normalSize }));
 }
 
 try {
