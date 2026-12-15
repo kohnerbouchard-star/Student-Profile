@@ -126,9 +126,13 @@ async function assertNotificationBadge(page) {
   }), true, "The notification count must fit inside its button without covering the bell or label");
 }
 
-async function interruptedClassSelection(viewport) {
+async function interruptedClassSelection(viewport, { many = false } = {}) {
   const other = "10000000-0000-4000-8000-000000000002";
   const name = "Harbor Economics · 오후 수업";
+  const longName = "IntercontinentalCooperativeClassroomEconomicsExchange · 국제 경제 공동 연구반";
+  const middleNames = many ? [...Array.from({ length: 29 }, (_, i) => `Economics · 교실 ${i + 1}`), longName] : [];
+  const storePath = `/functions/v1/web-session-api/proxy/games/${other}/store/items`;
+  const storeReplies = [];
   const retired = Promise.withResolvers();
   const delivered = Promise.withResolvers();
   const unavailable = Promise.withResolvers();
@@ -137,10 +141,18 @@ async function interruptedClassSelection(viewport) {
   const r = await runtime({ viewport, mode: "hold-dashboard", async configure(page, session) {
     const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
       gameCode: "PORT2", joinCode: "PORT2" };
+    const classes = middleNames.map((title, index) => {
+      const id = `10000000-0000-4000-8000-${String(index + 3).padStart(12, "0")}`;
+      const code = `CLASS${index + 1}`;
+      return { ...session.activeGameSessions[0], id, gameSessionId: id, name: title, title, gameCode: code, joinCode: code };
+    });
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === storePath) storeReplies.push(response.status());
+    });
     await page.route("**/functions/v1/web-session-api/status", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
-      return route.fulfill({ response, json: { ...body, activeGameSessions: [...body.activeGameSessions, second] } });
+      return route.fulfill({ response, json: { ...body, activeGameSessions: [...body.activeGameSessions, ...classes, second] } });
     });
     await page.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
       const request = route.request();
@@ -152,10 +164,14 @@ async function interruptedClassSelection(viewport) {
       }
       if (pathname.endsWith("/session/bootstrap")) reads.push(selected);
       if (pathname.endsWith("/proxy/games")) {
-        return json(route, 200, { data: { games: [...session.activeGameSessions, second] } });
+        return json(route, 200, { data: { games: [...session.activeGameSessions, ...classes, second] } });
       }
       if (!pathname.includes(`/games/${other}/`)) return route.fallback();
       assert.equal(selected, other);
+      if (pathname === storePath) {
+        assert.equal(new URL(request.url()).search, "?include=stock,prices,purchaseStats");
+        return json(route, 200, { data: { storeItems: [], items: [] } });
+      }
       if (pathname.endsWith("/dashboard")) return json(route, 200, { data: {
         game: second, totalPlayers: 3, attendance: [], leaderboard: [],
       } });
@@ -172,8 +188,15 @@ async function interruptedClassSelection(viewport) {
   const { page, panel } = r;
   const selector = page.getByRole("button", { name: /^Select game,/ });
   const drawer = page.getByRole("dialog", { name: "Select game", exact: true });
-  const capture = (step) => page.screenshot({ path: path.join(OUT, `class-${step}-${viewport.width}.png`) });
-  async function openChooser(choice) {
+  const capture = (step) => {
+    if (many && step !== "resolved") return;
+    return page.screenshot({ path: path.join(OUT, `class-${many ? "many-" : ""}${step}-${viewport.width}.png`) });
+  };
+  const gameButton = (title) => drawer.getByRole("button", { name: `${title} · ${title === name ? "paused" : "active"}`, exact: true });
+  const longOption = gameButton(longName);
+  const list = drawer.locator(".admin-dialog__body");
+  const close = drawer.getByRole("button", { name: "Close dialog" });
+  async function openChooser(choice, { walk = false } = {}) {
     const menu = page.getByRole("button", { name: "Open navigation", exact: true });
     if (await menu.isVisible()) {
       await menu.press("Enter");
@@ -182,8 +205,24 @@ async function interruptedClassSelection(viewport) {
     await selector.press("Enter");
     await drawer.waitFor();
     await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
-    const option = drawer.getByRole("button", { name: `${choice} · ${choice === name ? "paused" : "active"}`, exact: true });
-    await page.keyboard.press("Tab");
+    const current = drawer.locator('button[aria-current="true"]');
+    assert.equal(await current.isDisabled(), true);
+    assert.equal(await current.getAttribute("aria-label"), choice === name ? `${GAME_NAME} · active` : `${name} · paused`);
+    assert.match(await current.innerText(), /Current game/);
+    if (walk) {
+      for (const title of middleNames) {
+        await page.keyboard.press("Tab");
+        const button = gameButton(title);
+        await assertFocusedAndVisible(button);
+        assert.equal(await button.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          const bounds = node.closest(".admin-dialog__body").getBoundingClientRect();
+          return box.top >= bounds.top && box.bottom <= bounds.bottom;
+        }), true, "The drawer must scroll the whole focused choice into view");
+      }
+    }
+    const option = gameButton(choice);
+    await page.keyboard.press(many && choice === name && !walk ? "Shift+Tab" : "Tab");
     await assertFocusedAndVisible(option);
     return option;
   }
@@ -198,20 +237,33 @@ async function interruptedClassSelection(viewport) {
     const controls = panel.locator('[aria-label="Game status actions"] button:enabled');
     assert.equal(await controls.count(), 0, "The first class name is still loading");
     const option = await openChooser(name);
+    if (many) {
+      await page.keyboard.press("Shift+Tab");
+      await assertFocusedAndVisible(longOption);
+    }
+    const position = await list.evaluate((body) => body.scrollTop);
     await capture("choosing");
     r.release();
     await page.locator('.admin-freshness[data-state="ready"]').waitFor();
     await capture("resolved");
+    if (many) {
+      await assertFocusedAndVisible(longOption);
+      assert.ok(position > 0, "The focused game is beyond the first page");
+      assert.equal(await list.evaluate((body) => body.scrollTop), position);
+      assert.equal(await list.evaluate((body) => body.scrollWidth <= body.clientWidth &&
+        [...body.querySelectorAll("button")].every((button) => button.scrollWidth <= button.clientWidth
+          && button.getBoundingClientRect().height >= 44)), true, "All class labels must fit in comfortable touch targets");
+      await page.keyboard.press("Tab");
+    }
     await assertFocusedAndVisible(option);
-    const close = drawer.getByRole("button", { name: "Close dialog" });
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(many ? "Tab" : "Shift+Tab");
     await assertFocusedAndVisible(close);
     await page.keyboard.press("Shift+Tab");
     await assertFocusedAndVisible(option);
     await page.keyboard.press("Tab");
     await assertFocusedAndVisible(close);
     await page.keyboard.press("Tab");
-    await assertFocusedAndVisible(option);
+    await assertFocusedAndVisible(many ? gameButton(middleNames[0]) : option);
     await closeChooser();
     const oldPath = `/games/${GAME}/dashboard`;
     await page.route((url) => url.pathname.endsWith(oldPath), async (route) => {
@@ -224,7 +276,7 @@ async function interruptedClassSelection(viewport) {
       page.waitForRequest((request) => new URL(request.url()).pathname.endsWith(oldPath)),
       page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
     ]);
-    await openChooser(name);
+    await openChooser(name, { walk: many });
     const [cancelled] = await Promise.all([
       page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname.endsWith(oldPath) }),
       page.waitForURL((url) => url.searchParams.get("game") === other && url.hash === "#overview"),
@@ -259,6 +311,12 @@ async function interruptedClassSelection(viewport) {
       page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
     ]);
     await openChooser(GAME_NAME);
+    if (many) {
+      await page.keyboard.press("Shift+Tab");
+      await assertFocusedAndVisible(close);
+      await page.keyboard.press("Shift+Tab");
+      await assertFocusedAndVisible(longOption);
+    }
     unavailable.resolve();
     const alert = drawer.getByRole("alert");
     await alert.waitFor();
@@ -272,6 +330,8 @@ async function interruptedClassSelection(viewport) {
     await closeChooser();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(reads, [GAME, other]);
+    assert.ok(storeReplies.length > 0 && storeReplies.every((status) => status === 200),
+      `Expected the selected game's Store reads to succeed, got ${JSON.stringify(storeReplies)}`);
     assert.deepEqual(writes, []);
     assert.deepEqual(r.writes, []);
     assert.deepEqual(r.errors, []);
@@ -454,6 +514,8 @@ try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
     await check(`class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
       () => interruptedClassSelection(viewport));
+    await check(`long class list preserves a distant choice during refresh and denial at ${viewport.width}px`,
+      () => interruptedClassSelection(viewport, { many: true }));
     await check(`notification counts, selected review and recovery stay clear at ${viewport.width}px`, () => notificationUpdates(viewport));
   }
   await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {

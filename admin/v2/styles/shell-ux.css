@@ -4,6 +4,38 @@ body.admin-v2-modal-open {
   overflow: hidden;
 }
 
+.admin-game-choice {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--admin-space-1);
+  min-block-size: max(44px, var(--admin-control-size));
+  padding-inline: var(--admin-space-3);
+  scroll-margin-block: var(--admin-space-2);
+  color: var(--admin-color-text);
+  font-size: var(--admin-text-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.admin-game-choice__status {
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-sm);
+  font-weight: var(--admin-weight-medium);
+}
+
+.admin-game-choice__status::first-letter {
+  text-transform: uppercase;
+}
+
+.admin-game-choice[aria-current="true"] {
+  opacity: 1;
+}
+
+.admin-game-choice[aria-current="true"] .admin-game-choice__status {
+  color: var(--admin-color-cyan);
+}
+
 .admin-topbar__notification {
   inline-size: auto;
   min-inline-size: var(--admin-control-size);

@@ -142,10 +142,15 @@ function gameDrawerContent({ session, selectedGameId, onSelect, error }) {
   games.forEach((game) => {
     const gameId = text(game?.id || game?.gameId);
     const selected = gameId === selectedGameId;
+    const name = text(game?.name, "Game session");
+    const status = text(game?.status, "Status unavailable");
     const button = createElement("button", {
-      className: `admin-button${selected ? "" : " admin-button--quiet"}`,
-      attrs: { type: "button", "aria-current": selected ? "true" : null, disabled: selected },
-      text: `${text(game?.name, "Game session")} · ${text(game?.status, "Status unavailable")}`,
+      className: `admin-button admin-game-choice${selected ? "" : " admin-button--quiet"}`,
+      attrs: { type: "button", "aria-label": `${name} · ${status}`, "aria-current": selected ? "true" : null, disabled: selected },
+      children: [
+        createElement("span", { text: name }),
+        createElement("span", { className: "admin-game-choice__status", text: selected ? `Current game · ${status}` : status }),
+      ],
     });
     button.addEventListener("click", () => onSelect(gameId));
     list.append(button);
