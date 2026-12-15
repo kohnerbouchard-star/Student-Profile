@@ -24,6 +24,7 @@ import { auditWorkflowInventory } from './workflow-inventory.mjs';
 import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
+  'rehearse-ingress': ['output'],
   'restore-offline': ['receipt', 'archive', 'output'], 'rehearse-synthetic': ['output'],
   controls: ['environment', 'output'], custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
   staging: ['candidate', 'output', 'continue-from-run', 'continue-from-attempt'],
@@ -387,6 +388,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const { command, options } = parseArguments(argv);
   const root = process.cwd(); const output = path.resolve(options.output);
   const { configuration } = await loadConfiguration(root);
+  if (command === 'rehearse-ingress') {
+    demand(!env.CI && !env.GITHUB_ACTIONS, 'INGRESS_LOCAL_ONLY', 'Local rehearsal only.');
+    const { rehearseIngress } = await import('./ingress-rehearsal.mjs');
+    const result = await rehearseIngress();
+    await writeJson(path.join(output, 'local-ingress.json'), result);
+    return result;
+  }
   if (command === 'rehearse-synthetic') {
     const result = await rehearseSynthetic(env);
     await writeJson(path.join(output, 'synthetic-restore.json'), result);
