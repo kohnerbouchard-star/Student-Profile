@@ -13,6 +13,24 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1149 permits verification of the staging history correction only", async () => {
+  const manifestPath = authorityPathForPullRequest(1149);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1149, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 8);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/github.test.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
 test("PR 1148 permits verification of the guarded staging scheduler change only", async () => {
   const manifestPath = authorityPathForPullRequest(1148);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
