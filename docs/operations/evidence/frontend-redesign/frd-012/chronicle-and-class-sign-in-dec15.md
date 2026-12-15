@@ -1,0 +1,87 @@
+# Work navigation, Market review and class sign-in
+
+15 December 2026 · FRD-012, FRD-013, FRD-016, FRD-020, FRD-303 and FRD-312. Local verification contributes to the first paired reference. FRD-104, FRD-201, FRD-202 and FRD-300 retain their dependencies and status.
+
+## Source and ownership
+
+The active branch is `feat/econovaria-frontend-redesign-freshness-20261210`. The starting checkpoint was `1c8b6435d2091cdca1d5d448b4849b85530c44ab`. Its [previous record](../frd-015/market-reconnect-and-admin-sign-in-dec15.md) remains valid for that source.
+
+| Application | Tree | Evidence boundary |
+| --- | --- | --- |
+| `fce21becb234ca7efc6a11ee471b952ea1407e63` | `d7413fcf48f47f681a14834af8232dd2564b1578` | Work handover, pointer delivery, sign-in changes, Overview, native Story and class access |
+| `db8abb7bde2086b4660a0b909ff5beb77f45bd4f` | `465b970b54c20fcdeb236c923ff802d899d605b0` | Removed an unused binding, condensed an existing ternary and regenerated the architecture inventory. Rechecked recovery, class access UI, charts, loans and three paired classroom journeys |
+| `02c50c85be487c25a36ae2120e86e6e3316285ed` | `5b0c0dac95dd3175b0ca3d27a5df278c47d89037` | Contracts keyboard retry, the specific failure heading and two browser specifications. No change to the Admin, backend or Market owner |
+
+[Registration #1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132) merged as `1eb26624f0ca4aec344905f3e6fbf2dff948c13c`. The [text audit](../../../../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) is blob `f7312441f3d95979e677751abe0afaf23b68e28d`. Its acceptance is retained in the [execution prompt](../../../../prompts/econovaria-frontend-redesign-execution-v1.md) at `bd8937e2ca7628888df12067293c213eb08afe44`. The [master](../../../../roadmaps/econovaria-frontend-redesign-master-v1.md) retains all 82 IDs, all start dependencies and six verified items.
+
+## Player
+
+At `4f4c7e8f8c07cf3a336a21106797f24e454a6a9c` the [Work render decision](../../../../../player-terminal/src/core/work-route-publication.js#L14) separates shell, page and unrelated background reads. The [mounted terminal](../../../../../player-terminal/src/app.js#L173) updates the page host for isolated changes. The [loader](../../../../../player-terminal/src/core/player-terminal-lifecycle.js#L151) still clears unfinished requests and no longer publishes a second completion after success or failure. Session, capability, overlay and unrelated state changes keep the normal render path. [Boundary tests](../../../../../player-terminal/tests/terminal-live-render.mjs) protect this distinction.
+
+The initial [Market to Chronicle test](../../../../../player-terminal/tests/browser/player-market-story-journey.spec.mjs) lost either the focused link or the expanded decision in six of six trials. Twelve cases now cover success and failure on both sides of a single keyboard activation at 320×568 Chromium, 768×1024 WebKit and 1366×768 Chromium. The tests wait for the transport’s second GET on a 500. They check the selected URL, focused node, expanded explanation, scroll position, recorded timestamp and absence of writes.
+
+The [recovery presenter](../../../../../player-terminal/src/recovery/player-recovery-contract.js#L268) and [mounted recovery controller](../../../../../player-terminal/src/recovery/player-recovery-controller.js#L258) now show “Contracts could not be loaded” and “Try again or open another section.” Route diagnostics follow the explicit development setting. The captured phone error displayed both Work choices, a visible focus ring and reachable retry. Chronicle retained the reviewed question, recorded decision and multilingual explanation.
+
+The [retry action](../../../../../player-terminal/src/core/player-terminal-actions.js#L405) keeps keyboard focus in main content while the button is absent. A second failure returns focus to Retry this section only if the same main region still has focus. Nine checks covered success, a second failure and opening Chronicle while waiting. The [held continuation case](../../../../../player-terminal/tests/browser/player-chronicle.spec.mjs#L232) now requires the specific Contracts heading and an enabled retry while still checking retirement of the older page.
+
+At `f61567e19f149790eae7cc6f108adae0e04f650e`, the [history](../../../../../player-terminal/tests/browser/player-market-history-retry-window.spec.mjs#L141) and [receipt](../../../../../player-terminal/tests/browser/market-receipt-lifecycle.spec.mjs) tests center the full button and check trusted pointer delivery, hit target, the actual 429 with a 40-second wait and zero settlements before confirmation. The earlier WebKit failure did not reproduce in 12 probes. Four of six WebKit refresh targets had a top edge at −0.484375px after automatic scrolling. No forced activation or production timing change was introduced.
+
+**Native local evidence.** Under `work/frd300-chronicle-route-dec15`, Chromium 320×568 run `run.Xa6buD` and WebKit 1024×540 run `run.S7rIUd` replayed 510 migration files each on PostgreSQL 17.6 and PostgREST 14.14. Five provider-specific statements used inert local substitutes. The real [Stock detail repository](../../../../../backend/src/domains/stocks/infrastructure/supabasePlayerStockAssetDetailRepository.ts) and [Contract submission handler](../../../../../backend/src/domains/contracts/api/playerContractPublicSubmitHttpHandler.ts) used synthetic accounts. History grew from 32 to 33 observations. The selected price reached ELD 8.2502 while the sale stayed at ELD 8.1251 with its original focus, terms and draft. No trade was submitted. The illustrated briefing led to one acknowledgement, one recorded choice and one trust adjustment. The same choice survived a reload, archive, author change and second session. A foreign session saw no record. Both disposable databases shut down.
+
+## Admin and cross-role
+
+The separate Overview review reused the scoped picker treatment. The original long bilingual name exceeded its button by 52px and its drawer by 35px at 320px in both engines. [Picker correction](https://github.com/kohnerbouchard-star/Student-Profile/commit/7706c9cf58f452312efcbfd5a5ee60267109b3d0) changed only the owning Admin app, shell stylesheet and lifecycle browser test. The header now says “Choose a game to manage.” All 12 picker trials at normal and doubled text passed in Chromium at 320, 768 and 1366 and WebKit at 320, 820 and 1366. The full 4px outline had at least 7.23px clearance on the narrow doubled-text case. All 204 browser inputs matched the final #1145 tree. The focused suites passed 22 lifecycle cases, 10 rail and shell groups and four leaderboard profiles with nine scoped reads each. This draft retains its existing option markup. The richer selector stays with the integrated branch.
+
+At `bd58b11e64dc8baf1c9abf2ba2567ce41749af25` the existing [ID-only write](../../../../../backend/src/domains/players/api/playerAccessCodeResetHttpHandler.ts#L185) also requires active status at save time. The [parity suite](../../../../../backend/tests/domains/players/ref004Parity.test.ts) checks all three filters. Code replacement continues through the existing credential RPC. No migration, public route or RPC was added.
+
+At `fce21becb` the [Players controller](../../../../../admin/v2/src/routes/players/PlayersController.js#L227) uses an in-memory, non-exportable HMAC key to match repeated sign-in and creation inputs without keeping the plain values in the retry map. It snapshots the reviewed values and checks authorization and activation after the asynchronous step. [Controller tests](../../../../../scripts/admin-v2-players-api.test.mjs) verify matching and changed inputs, buffer clearing and cancellation before dispatch. [Form messaging](../../../../../admin/v2/src/routes/players/PlayerForms.js#L247) and [rendered cases](../../../../../scripts/admin-v2-player-sign-in-browser-check.mjs) distinguish a refusal from an unknown result. The 768px retirement warning asks staff to check the class and refresh the roster. The 320px doubled-text lost reply directs a private sign-in check and shows only Close.
+
+**Native local evidence.** In `work/frd016-retirement-class-dec15/run.Wg6EfT`, Chromium 820×1180 used synthetic ingress and the installed teacher form, [existing operation](../../../../../backend/supabase/functions/admin-api/playerAccessCodeResetOperation.ts), staff authorization and native persistence. Four submissions exercised the following outcomes.
+
+- An ID-only change retained all seven active sessions and prior credentials.
+- Two code changes each ended only the selected player’s two sessions in that class. One response was dropped after SQL confirmation. Enter, dismissal and reload produced no automatic duplicate.
+- A separate archive committed after the active lookup. The guarded write changed zero rows, returned the existing 404 and left the original ID intact. The warning received focus. Refresh disabled further changes for that archived player.
+- Archived, foreign-class, foreign-player, missing-grant and insufficient-assurance controls returned 409, 404, 404, 403 and 403 respectively. The database checks found no unintended changes.
+
+No prior code was retrieved. A browser-side retry key does not provide server-side receipt recovery. DEP-27 stays open for a scoped, non-secret outcome lookup. Verify the next protected Player read and classmate continuity separately.
+
+**Paired classroom.** At `db8abb7bd` the installed teacher chose the class, opened the learner and approved ECO 200. The Player made a payment of ECO 20 and saw ECO 180 remaining. SQL agreed in each of three isolated runs under `work/frd303-chronicle-class-dec15`. Chromium 320×568 used `run.5Mc3yZ`. WebKit used `run.jnWD8N` at 820×1180 and `run.6aPeUh` at 1366×768. Each passed four denial controls, replayed 510 migration files and shut down cleanly.
+
+## Verification record
+
+All local paths below are relative to the task workspace. The focused logs, browser configurations and signed-in fixture results are under `work/frd012-chronicle-route-dec15`. No live credentials or student accounts were used.
+
+| Source | Checks that completed |
+| --- | --- |
+| `fce21becb` | Player verify, Admin unit tests, backend typecheck of 28 Edge roots, backend smoke, 81 Stock cases, 59 credential parity cases, Overview smoke with 54 checks and eight expected legacy exceptions, responsive navigation at six sizes, 18 Story cases and 279 Market, Banking and freshness cases. The two native Story runs and the staff credential run are described above. |
+| `db8abb7bd` | Architecture, repository tests, Player verify, 507 Admin tests, 26 mounted Players groups, 18 Story cases, 36 chart cases, 57 loan cases and nine sale review cases. The default repository run skipped the opt-in reservation database proof. Its separate isolated run passed all five checks, including PostgreSQL. |
+| `02c50c85b` | `npm run audit:architecture`, `npm test`, `npm --prefix player-terminal run verify`, `npm run test:admin-v2`. Serial Playwright passed 27 Market, Story and retry cases plus 33 focused Chronicle and Market cases across Chromium phone and laptop and WebKit tablet. |
+
+**Interruptions.** The first architecture and repository runs caught an out-of-date inventory and the shell line limit. Both passed after correction. The browser harness hit disk exhaustion when creating artifacts and starting workers. Duplicate test images share storage with their bytes and metadata checked. Incomplete runs were excluded. The first additional Chronicle sweep passed 30 of 33 because the held continuation test still expected the superseded heading. A separate check reproduced focus loss during a slow retry. Both are covered on the final application. A parallel pass lost a browser context and missed initial chart readiness, followed by a local server startup timeout. The subsequent serial runs used the same test assertions and zero test retries. The larger 279-case run predates the retry change.
+
+**Local evidence digests.** SHA-256 for the following files under `work/` binds results to their individual applications. The combined local receipt at `work/frd012-chronicle-route-dec15/receipt.json` has digest `c3c1fde294a362ad50a5ce6c01b53ba9a98340bb0991210e5c61c08cce14983f`.
+
+| File | SHA-256 |
+| --- | --- |
+| `frd016-retirement-class-dec15/receipt.json` | `a566e0b8a38e20c8668975fedfa68614c0632179e3710b4635798a9dbbdf3be5` |
+| `frd303-chronicle-class-dec15/receipt.json` | `93b3132fbe0af36bc42b9b9890175c3a2f8f3b72501fd4b62f9d7c79027fdf6e` |
+| `frd201-picker-wrap-dec15/receipt.json` | `0a6a5bdc0c65245233983ffd3a14c77fd98744c1a7406dbb899ea6436dc99716` |
+| `frd012-chronicle-gallery-dec15/gallery.sha256` | `9b642647eb72481165e58925455cc44cda05f67dd1dd8a02ec1d1be4e1872886` |
+
+The offline viewer `outputs/Econovaria-Market-and-Overview-fce21becb.html` has SHA-256 `3b3fb6638b7cef2c8462f2c42fa042cf87d72194cf55b3cf7df4da57bc17139b`. It contains 21 local browser captures. The sign-in captures use the identical Admin source at `db8abb7bd`. Switching, full-size viewing, focus return and absence of network requests passed at 320×568, 820×1180 and 1366×768. Browser emulation does not establish physical device, minimum browser version or assistive technology support.
+
+## GitHub and hosted qualification
+
+On 15 December at 17:33 KST, [main #1150](https://github.com/kohnerbouchard-star/Student-Profile/commit/6728998b9c7f68f5cbdf1cacc4af155401e236fd), tree `fa1fc35e7fa7f790075d4187937cf0a7a6513e33`, had 15 successful workflows and one pending staging workflow. Each existing branch integrated this base independently. Only `scripts/roster-connected/sources.json` overlapped the incoming main changes. Each merge used the main baseline before the final pin-only commit bound both roles to its immediate predecessor. No scope exception was added.
+
+| Review | Integrated predecessor → draft head | Paths changed / allowed | Successful workflows |
+| --- | --- | --- | --- |
+| [#1143 Player request identity](https://github.com/kohnerbouchard-star/Student-Profile/pull/1143) | `6a4e1c575e477ffd33cb75474a0f74a1374c77a5` → `38cd942189f9acbde9573e0a510c8b1494be08f2` | 5 / 7 | 22 including [Roster](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488654834) |
+| [#1144 Stock transport](https://github.com/kohnerbouchard-star/Student-Profile/pull/1144) | `721a78ec02b9ca334d1542554f537f7fa9fad345` → `7c7e6dd27398ad0591a43962abf2a2859a9e32e3` | 9 / 11 | 14 including [Roster](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488676597) |
+| [#1145 Overview](https://github.com/kohnerbouchard-star/Student-Profile/pull/1145) | `a49dda54d9df0e4335b6b2c593f680916956be54` → `69685b8d510afcc19779351e36a15d1f4274b8a7` | 15 / 17 | 24 including [Roster](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49489798209) |
+
+The three drafts were mergeable independently. Each skipped FX Temporal Cutover Qualification. [#1143 Messaging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488654648/job/152349555984) initially returned 500 after a disposable Edge worker retirement. Its [unchanged-source rerun](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488654648/job/152354313841) passed the two-browser and load journey. [#1144 database setup](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488676604/job/152349624039) failed before replay because the runner port was occupied. [Staff qualification](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488676604/job/152354937673) and the [dependent job](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49488676604/job/152358548577) passed on rerun. No application POST retries or check exclusions were introduced.
+
+**Protected staging.** The [immutable build](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920434/job/152304043406) succeeded. [Deployment and verification](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920434/job/152304292936) remained pending and the previous [#1149 job](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49462709349/job/152264020170) remained waiting. No matching Vercel deployment was found for main, the three draft heads or the three local application commits. [First qualification](https://github.com/kohnerbouchard-star/Student-Profile/blob/6728998b9c7f68f5cbdf1cacc4af155401e236fd/docs/operations/release-pipeline.md#first-main-qualification) still requires independent custody, a signed restore, staging controls and enrolled callers for the eligible merged artifact. The separate production ref remains `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. No production publication, protected approval, trigger or scheduler change was made.
+
+**Next review.** After each accepted merge, reconcile the remaining review pins and rerun their checks. Keep the [existing client](../frd-020/exact-settlement-and-class-access-dec15.md) at `1226d3a660ff9ee5344bca4ad7b59066a406e6b3` and rehearsal `b1d97d4746ba733cdcbfa600a57c8c357535b24e` separate. The 33 client paths pass the isolated scope check. The complete 35-path change also needs the generated architecture inventory and Roster pin under its own actual review identity. Do not omit either file or transplant the entire redesign. Continue the independent revoked-session browser check under FRD-016/312.
