@@ -160,3 +160,32 @@ test('a failed staging job requires a unique authenticated rejection on its only
     assert.equal(checked.result.artifactError, 'ARTIFACT_AMBIGUOUS');
   }
 });
+
+function terminalRunner(job) {
+  Object.assign(job, { runner_id: 0, runner_group_id: 0, runner_name: '', runner_group_name: '',
+    workflow_name: 'Staging candidate ' + job.head_sha, head_branch: 'main', created_at: job.started_at,
+    labels: ['ubuntu-24.04'] });
+}
+
+test('an automatically superseded staging candidate can finish with zero runner IDs and empty names', () => {
+  const { run, job, jobs, source } = gatedStaging('cancelled');
+  terminalRunner(job);
+  assert.equal(releaseAttemptActivity(run, jobs, 'staging').state, 'not_started');
+  for (const change of [{ runner_id: null }, { runner_id: '0' }, { runner_id: 18 }, { runner_group_id: undefined },
+    { runner_name: null }, { runner_group_name: 'hosted' }, { steps: null }, { steps: [{ name: 'Set up job' }] },
+    { labels: ['self-hosted'] }, { labels: [] }, { head_branch: 'feature' }, { workflow_name: 'another candidate' },
+    { created_at: undefined }, { created_at: '2026-12-14T01:00:00Z' }, { completed_at: null }]) {
+    assert.equal(releaseAttemptActivity(run, [source, { ...job, ...change }], 'staging').state, 'unknown');
+  }
+  const pending = gatedStaging('pending');
+  terminalRunner(pending.job);
+  assert.equal(releaseAttemptActivity(pending.run, pending.jobs, 'staging').state, 'unknown');
+});
+
+test('terminal zero runner metadata on a failed job still requires the authentic staging rejection', async () => {
+  const without = await inspectFailure({ reviews: [], change: terminalRunner });
+  assert.equal(without.result.activity.state, 'unknown');
+  const rejection = { state: 'rejected', user: { id: 99 }, environments: [{ id: 4, name: 'staging' }] };
+  const withProof = await inspectFailure({ reviews: [rejection], change: terminalRunner });
+  assert.equal(withProof.result.activity.state, 'not_started');
+});
