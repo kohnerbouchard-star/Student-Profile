@@ -48,8 +48,16 @@ function unassignedStagingJob(runInfo, jobs, kind) {
   const source = jobs.find(job => job.name === RELEASE_JOBS.staging.source);
   const target = jobs.find(job => job.name === RELEASE_JOBS.staging.job);
   if (source?.status !== 'completed' || source.conclusion !== 'success' || !target || target.id === source.id ||
-    !Array.isArray(target.steps) || target.steps.length !== 0 ||
-    !['runner_id', 'runner_name', 'runner_group_id', 'runner_group_name'].every(key => target[key] === null)) return null;
+    !Array.isArray(target.steps) || target.steps.length !== 0) return null;
+  // On supersession GitHub can serialize the four empty runner fields as
+  // 0/'', rather than the nulls returned while waiting. Never combine shapes.
+  const blank = ['runner_id', 'runner_name', 'runner_group_id', 'runner_group_name'].every(key => target[key] === null);
+  const terminalBlank = target.status === 'completed' && target.runner_id === 0 && target.runner_group_id === 0 &&
+    target.runner_name === '' && target.runner_group_name === '' && target.head_branch === 'main' &&
+    target.workflow_name === 'Staging candidate ' + runInfo.head_sha &&
+    Array.isArray(target.labels) && target.labels.length === 1 && target.labels[0] === 'ubuntu-24.04' &&
+    Date.parse(target.created_at) <= Date.parse(target.started_at);
+  if (!blank && !terminalBlank) return null;
   if (target.started_at !== null && !Number.isFinite(Date.parse(target.started_at))) return null;
   if (target.status === 'completed') {
     const end = Date.parse(target.completed_at);
