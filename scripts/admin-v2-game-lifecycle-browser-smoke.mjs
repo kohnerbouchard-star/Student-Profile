@@ -319,7 +319,17 @@ try {
       await dialog.waitFor({ state: "detached" });
       await r.page.route("**/games/*/dashboard*", (route) => json(route, 403, { error: { code: "PERMISSION_DENIED" } }));
       await r.page.getByRole("button", { name: "Refresh overview" }).press("Enter");
-      await r.page.locator('.admin-freshness[data-state="unavailable"]').waitFor();
+      const denied = r.page.locator('.admin-freshness[data-state="unavailable"]');
+      await denied.waitFor();
+      assert.equal(await denied.getByRole("status").innerText(), "Access denied");
+      assert.equal(await denied.getByRole("button").count(), 0);
+      assert.equal(await denied.locator("[title]").count(), 0);
+      for (const width of [320, 768, 1366]) {
+        await r.page.setViewportSize({ width, height: width === 320 ? 568 : width === 768 ? 1024 : 768 });
+        await denied.scrollIntoViewIfNeeded();
+        await r.page.screenshot({ path: path.join(OUT, `overview-denied-${width}.png`) });
+        assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      }
       await r.ready();
       assert.equal(await actions.count(), 0, "Dashboard denial must retire the previous identity");
       assert.equal(r.writes.length, 0);

@@ -84,7 +84,8 @@ export function MarketRoute({
     if (!body) return;
     body.scrollTop = scrollTop;
     if (!focus) return;
-    const target = body.querySelector(focus) || body.querySelector(HISTORY_REFRESH);
+    const target = body.querySelector(focus) || body.querySelector(HISTORY_REFRESH) || body.querySelector('[role="alert"]');
+    if (target?.matches('[role="alert"]')) target.tabIndex = -1;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
@@ -182,16 +183,15 @@ export function MarketRoute({
     },
   });
 
+  const denied = state.status === ADMIN_DATA_STATES.FAILED && state.error?.code === "PERMISSION_DENIED";
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(MarketSkeleton());
   } else if (state.status === ADMIN_DATA_STATES.FAILED) {
     route.append(AdminErrorState({
-      title: "Market Monitor could not be loaded",
-      message: safeText(
-        state.error?.userMessage,
-        "We couldn’t load market data for this class.",
-        360,
-      ),
+      title: denied ? "Market access restricted" : "Market Monitor could not be loaded",
+      message: denied
+        ? "You do not have permission to view Market data for this class."
+        : safeText(state.error?.userMessage, "We couldn’t load market data for this class.", 360),
       retryAfterSeconds: Number.isSafeInteger(state.error?.retryAfterSeconds)
         ? state.error.retryAfterSeconds
         : null,
@@ -229,13 +229,20 @@ export function MarketRoute({
   const pageFrame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Market Monitor",
-    description: "Read-only view of listed instruments, prices, recent trades, and events for this class.",
+    description: denied ? "" : "Read-only view of listed instruments, prices, recent trades, and events for this class.",
     actions: refreshButton,
     content: route,
   });
 
   return {
     ...pageFrame,
+    focusFailure() {
+      const alert = route.querySelector('[role="alert"]');
+      if (alert) {
+        alert.tabIndex = -1;
+        alert.focus();
+      }
+    },
     updateFilters(nextFilters) {
       directory?.updateFilters(nextFilters);
     },

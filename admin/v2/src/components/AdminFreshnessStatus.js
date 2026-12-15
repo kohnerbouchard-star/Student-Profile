@@ -9,6 +9,7 @@ export function AdminFreshnessStatus({ state, onRefresh = null } = {}) {
   const refreshing = status === "refreshing" || status === "initial-loading";
   const stale = status === "stale";
   const unavailable = status === "failed" || status === "unavailable" || status === "permission-denied";
+  const denied = status === "permission-denied" || (unavailable && state?.error?.code === "PERMISSION_DENIED");
   const updatedLabel = updatedAt ? formatAdminRelativeTime(updatedAt) : "";
   const current = { state: "ready", icon: "success", text: updatedLabel ? `Updated ${updatedLabel}` : "Current data" };
   if (refreshing) {
@@ -24,7 +25,7 @@ export function AdminFreshnessStatus({ state, onRefresh = null } = {}) {
       text: updatedLabel ? `Showing last confirmed data · ${updatedLabel}` : "Showing last confirmed data",
     });
   } else if (unavailable) {
-    Object.assign(current, { state: "unavailable", icon: "error", text: "Data unavailable" });
+    Object.assign(current, { state: "unavailable", icon: "error", text: denied ? "Access denied" : "Data unavailable" });
   } else if (status === "empty") {
     Object.assign(current, { state: "empty", icon: "empty", text: "No records" });
   }
@@ -40,13 +41,13 @@ export function AdminFreshnessStatus({ state, onRefresh = null } = {}) {
       AdminIcon({ name: current.icon, size: 15 }),
       createElement("span", {
         text: current.text,
-        attrs: updatedLabel ? { title: formatAdminDateTime(updatedAt) } : {},
+        attrs: updatedLabel && !denied ? { title: formatAdminDateTime(updatedAt) } : {},
       }),
     ],
   });
   root.append(message);
 
-  if (typeof onRefresh === "function" && !refreshing) {
+  if (typeof onRefresh === "function" && !refreshing && !denied) {
     const refresh = createElement("button", {
       className: "admin-freshness__refresh",
       attrs: { type: "button" },

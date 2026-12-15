@@ -595,6 +595,118 @@ test("Market controller retires detail when the directory changes the resource f
   controller.destroy();
 });
 
+test("Market access loss clears the directory and drawer, including when a sibling read succeeded", async () => {
+  for (const failure of [{ status: 401 }, { status: 403 }, { code: "MFA_REQUIRED" }, { code: "GAME_CONTEXT_REQUIRED" }]) {
+    let next = marketDetail();
+    const controller = createMarketController({
+      selectedGameId: GAME_ID, hasPermission: () => true,
+      api: { readMarket: async () => marketBatch(), readMarketDetail: async () => next },
+    });
+    await controller.load();
+    await controller.loadDetail("FGRM");
+    assert.equal(controller.getDetailState().data.chart.length, 1);
+    next = { panels: { ...marketDetail().panels, chart: rejected(failure) } };
+    await controller.loadDetail("FGRM");
+    assert.equal(controller.getState().status, "failed");
+    assert.equal(controller.getState().data, null);
+    assert.equal(controller.getDetailState().data, null);
+    assert.equal(controller.getSelectedRowKey(), "");
+    assert.equal(controller.getState().error.retryable, false);
+    await controller.load();
+    assert.equal(controller.getState().status, "ready");
+    assert.equal(controller.getDetailState().data, null);
+    controller.destroy();
+  }
+});
+
+test("Market access loss retires late detail and directory responses in both directions", async () => {
+  for (const denyDetail of [true, false]) {
+    const pending = Promise.withResolvers();
+    let initial = true;
+    const denial = () => { throw Object.assign(new Error("private"), { status: 403 }); };
+    const controller = createMarketController({
+      selectedGameId: GAME_ID, hasPermission: () => true,
+      api: {
+        readMarket: async () => initial ? marketBatch() : denyDetail ? pending.promise : denial(),
+        readMarketDetail: async () => initial ? marketDetail() : denyDetail ? denial() : pending.promise,
+      },
+    });
+    await controller.load();
+    await controller.loadDetail("FGRM");
+    initial = false;
+    const older = denyDetail ? controller.load() : controller.loadDetail("FGRM");
+    if (denyDetail) await controller.loadDetail("FGRM");
+    else await controller.load();
+    pending.resolve(denyDetail ? marketBatch() : marketDetail());
+    await older;
+    assert.equal(controller.getState().error.code, "PERMISSION_DENIED");
+    assert.equal(controller.getState().data, null);
+    assert.equal(controller.getDetailState().data, null);
+    assert.equal(controller.getSelectedRowKey(), "");
+    controller.destroy();
+  }
+});
+
+test("Market permission can be withdrawn while an instrument request is pending", async () => {
+  const pending = Promise.withResolvers();
+  let allowed = true;
+  const controller = createMarketController({
+    selectedGameId: GAME_ID, hasPermission: () => allowed,
+    api: { readMarket: async () => marketBatch(), readMarketDetail: async () => pending.promise },
+  });
+  await controller.load();
+  const beforeWithdrawal = controller.loadDetail("FGRM");
+  allowed = false;
+  pending.resolve(marketDetail());
+  await beforeWithdrawal;
+  assert.equal(controller.getState().error.code, "PERMISSION_DENIED");
+  assert.equal(controller.getState().data, null);
+  assert.equal(controller.getDetailState().data, null);
+  controller.destroy();
+});
+
+test("A missing Market asset retires its detail without treating the entire class as inaccessible", async () => {
+  let next = marketDetail();
+  const controller = createMarketController({
+    selectedGameId: GAME_ID, hasPermission: () => true,
+    api: { readMarket: async () => marketBatch(), readMarketDetail: async () => next },
+  });
+  await controller.load();
+  await controller.loadDetail("FGRM");
+  next = { panels: { ...marketDetail().panels, profile: rejected({ status: 404 }) } };
+  await controller.loadDetail("FGRM");
+  assert.equal(controller.getState().status, "ready");
+  assert.equal(controller.getDetailState().status, "failed");
+  assert.equal(controller.getDetailState().data, null);
+  assert.equal(controller.getDetailState().error.code, "NOT_FOUND");
+  next = { panels: { ...marketDetail().panels, chart: rejected({ status: 404 }) } };
+  await controller.loadDetail("FGRM");
+  assert.equal(controller.getDetailState().data.profile.rowKey, "FGRM");
+  assert.deepEqual(controller.getDetailState().data.chart, []);
+  controller.destroy();
+});
+
+test("A missing Market activity panel leaves listings accessible, a missing directory retires them", async () => {
+  let next = marketBatch();
+  const controller = createMarketController({
+    selectedGameId: GAME_ID, hasPermission: () => true,
+    api: { readMarket: async () => next, readMarketDetail: async () => marketDetail() },
+  });
+  await controller.load();
+  await controller.loadDetail("FGRM");
+  next = marketBatch({ eventFailure: { status: 404 } });
+  await controller.load();
+  assert.equal(controller.getState().status, "ready");
+  assert.equal(controller.getDetailState().data.chart.length, 1);
+  next = { panels: { ...marketBatch().panels, assets: rejected({ status: 404 }) } };
+  await controller.load();
+  assert.equal(controller.getState().error.code, "NOT_FOUND");
+  assert.equal(controller.getState().data, null);
+  assert.equal(controller.getDetailState().data, null);
+  assert.equal(controller.getSelectedRowKey(), "");
+  controller.destroy();
+});
+
 test("Market chart-only projection reuses the guarded URL and cancellable detail slot", async () => {
   const calls = [];
   const turn = Promise.withResolvers();

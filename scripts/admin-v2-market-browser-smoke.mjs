@@ -1450,6 +1450,112 @@ try {
     });
   }
 
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await runCheck(`market-history-access-${viewport.width}x${viewport.height}`, async () => {
+      const assetPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}`;
+      const historyPath = `${assetPath}/chart`;
+      const reads = [];
+      const modes = [200, 503, 200, 403, 200, 404, 200];
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.pages()[0].clock.install();
+          await context.route((url) => url.pathname.endsWith(historyPath), async (route) => {
+            const status = modes[reads.length] ?? 500;
+            const request = route.request();
+            reads.push([status, request.method(), request.headers()["x-econovaria-game-id"]]);
+            if (status === 200) {
+              const chart = [{ tickIndex: 12, timestamp: "2026-12-10T00:00:00Z", close: 81.125 },
+                { tickIndex: 13, timestamp: "2026-12-10T00:01:00Z", close: reads.length === 1 ? 82.25 : 83.125 }];
+              return route.fulfill({ json: { data: { candles: chart, chart } } });
+            }
+            const code = ({ 503: "UPSTREAM_UNAVAILABLE", 403: "PERMISSION_DENIED", 404: "NOT_FOUND" })[status];
+            await route.fulfill({ status, json: { error: { code, message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC } } });
+          });
+        },
+      });
+      const { page } = runtime;
+      try {
+        await waitForReady(page);
+        const { dialog } = await openInstrumentDetail(page, "NRCX");
+        const picker = dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        const selected = "recorded:12:2026-12-10T00:00:00Z";
+        await picker.selectOption(selected);
+        await picker.focus();
+        const stale = dialog.getByText("Couldn’t refresh price history. Showing the last loaded prices.");
+        await page.clock.fastForward(61_000);
+        await stale.waitFor({ timeout: 4_000 });
+        assert.equal(await picker.inputValue(), selected);
+        assert.ok(await picker.evaluate((node) => node === document.activeElement));
+        await stale.scrollIntoViewIfNeeded();
+        await capture(page, "history-access-transient", viewport);
+        await page.clock.fastForward(61_000);
+        await stale.waitFor({ state: "hidden", timeout: 4_000 });
+        assert.match(await dialog.innerText(), /83\.125/);
+        assert.equal(await picker.inputValue(), selected);
+        assert.ok(await picker.evaluate((node) => node === document.activeElement));
+        await page.clock.fastForward(61_000);
+        await waitForMarketState(page, "failed");
+        await capture(page, "history-access-denied", viewport);
+        assert.equal(await dialog.count(), 0, "A denied Market must retire the open instrument");
+        const failure = page.locator(".admin-market-route [role=alert]");
+        assert.match(await failure.innerText(), /You do not have permission to view Market data for this class\./);
+        assert.ok(await failure.evaluate((node) => node === document.activeElement));
+        assert.equal(await page.locator(".admin-freshness [role=status]").innerText(), "Access denied");
+        assert.equal(await page.locator(".admin-freshness__refresh").count(), 0);
+        const topbar = await page.locator(".admin-topbar").boundingBox();
+        const badge = await page.locator(".admin-freshness").boundingBox();
+        assert.ok(badge.y >= topbar.y + topbar.height, "The Access denied badge must clear the top bar");
+        assert.doesNotMatch(await page.locator("body").innerText(), /81\.125|83\.125|NRCX|last loaded prices/);
+        assert.equal(await page.locator("[data-market-history-panel], [data-market-observation-picker]").count(), 0);
+        await assertNoHorizontalOverflow(page, "Market denied renewal");
+        await assertNoPrivateIdsOrRawDetails(page, "Market denied renewal");
+        await page.clock.fastForward(181_000);
+        assert.equal(reads.length, 4, "Market revocation must stop automatic reads");
+        const routeRefresh = page.locator('[data-market-action="refresh"]');
+        assert.ok(await routeRefresh.isEnabled());
+        await routeRefresh.click();
+        await waitForReady(page);
+        assert.equal(await dialog.count(), 0, "Recovery may not reopen the earlier selection");
+        const reopened = await openInstrumentDetail(page, "NRCX");
+        const fresh = reopened.dialog.getByRole("combobox", { name: "Inspect a price observation" });
+        await fresh.focus();
+        assert.equal(await fresh.inputValue(), "");
+        await page.clock.fastForward(61_000);
+        await reopened.dialog.getByText("Price history could not be loaded", { exact: true }).waitFor({ timeout: 4_000 });
+        assert.equal(await fresh.count(), 0);
+        const refresh = reopened.dialog.getByRole("button", { name: "Refresh instrument detail" });
+        assert.ok(await refresh.evaluate((node) => node === document.activeElement));
+        assert.match(await reopened.dialog.innerText(), /Price history isn’t available for this instrument/);
+        assert.doesNotMatch(await reopened.dialog.innerText(), /81\.125|83\.125|last loaded prices/);
+        assert.equal(await reopened.dialog.locator(".admin-market-detail__metrics").count(), 1);
+        await assertNoPrivateIdsOrRawDetails(page, "Market missing chart");
+        await capture(page, "history-access-missing-chart", viewport);
+        await page.clock.fastForward(181_000);
+        assert.equal(reads.length, 6, "Missing price history must stop automatic reads");
+        await page.route((url) => url.pathname.endsWith(`${assetPath}/profile`), (route) => route.fulfill({
+          status: 404, json: { error: { code: "NOT_FOUND", message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC } },
+        }));
+        await refresh.focus();
+        await page.keyboard.press("Enter");
+        const missing = reopened.dialog.getByRole("alert");
+        await missing.getByText("Instrument unavailable").waitFor({ timeout: 4_000 });
+        assert.ok(await missing.evaluate((node) => node === document.activeElement));
+        assert.doesNotMatch(await reopened.dialog.innerText(), /81\.125|83\.125|Active listing|Current price/);
+        await assertNoPrivateIdsOrRawDetails(page, "Market missing listing");
+        await assertNoHorizontalOverflow(page, "Market missing listing");
+        await capture(page, "history-access-missing-asset", viewport);
+        await closeAndAssertFocus(page, reopened.opener, reopened.dialog, "Market missing listing");
+        await waitForReady(page);
+        await page.clock.fastForward(181_000);
+        assert.deepEqual(reads, modes.map((status) => [status, "GET", ADMIN_V2_FIXTURE_GAME_ID]));
+        await assertCleanRuntime(runtime, "Market access", { expectedHttpStatuses: [503, 403, 404] });
+        return { viewport, chartStatuses: modes, transientFocusRetained: true, deniedStateCleared: true, scoped404: true };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
+
   await runCheck("market-observation-class-scope", async () => {
     const otherGameId = "55000000-0000-4000-8000-000000000005";
     const otherGameName = "Harbor Market Class";
@@ -1467,6 +1573,7 @@ try {
     const point = (tickIndex, close) => ({ tickIndex, close, timestamp: "2026-12-10T00:00:00Z" });
     const requests = [];
     let initialReads = 0;
+    let secondChartReads = 0;
     const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 }, {
       async configureContext(context) {
         await context.pages()[0].clock.install();
@@ -1482,6 +1589,10 @@ try {
           const requestPath = new URL(request.url()).pathname;
           requests.push([request.method(), request.headers()["x-econovaria-game-id"]]);
           if (requestPath.endsWith(secondAsset + "/chart")) {
+            if (++secondChartReads === 2) {
+              return route.fulfill({ status: 401,
+                json: { error: { code: "SESSION_EXPIRED", message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC } } });
+            }
             return route.fulfill({ json: { data: data([point(1, 17.25)]) } });
           }
           if (requestPath.endsWith(secondAsset + "/profile")) {
@@ -1532,8 +1643,20 @@ try {
       release.resolve();
       assert.equal(await attempted.promise, true);
       assert.doesNotMatch(await next.dialog.innerText(), /61\.5|91\.25|Previously selected observation/);
+      const now = await runtime.page.evaluate(() => Date.now());
+      await runtime.page.clock.pauseAt(new Date(now + 61_000));
+      await waitForMarketState(runtime.page, "failed");
+      assert.equal(secondChartReads, 2);
+      assert.equal(await next.dialog.count(), 0);
+      assert.match(await runtime.page.locator(".admin-market-route [role=alert]").innerText(), /session has expired/);
+      assert.doesNotMatch(await runtime.page.locator("body").innerText(), /61\.5|91\.25|17\.25|NRCX/);
+      await assertNoPrivateIdsOrRawDetails(runtime.page, "Market class switch session expiry");
+      await capture(runtime.page, "history-access-session-expired", { width: 390, height: 844 });
+      await runtime.page.clock.fastForward(500);
+      await runtime.page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("mode") === "admin"
+        && url.searchParams.get("reason") === "session-expired", { timeout: 10_000 });
       assert.ok(requests.length >= 6 && requests.every(([method, game]) => method === "GET" && game === otherGameId));
-      return { selectedClasses: 2, sharedSymbol: true, retiredRefresh: true, readOnly: true };
+      return { selectedClasses: 2, sharedSymbol: true, retiredRefresh: true, readOnly: true, expiredSessionCleared: true };
     } finally {
       release.resolve();
       await runtime.close();

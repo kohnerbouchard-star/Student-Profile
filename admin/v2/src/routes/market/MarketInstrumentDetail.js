@@ -184,7 +184,11 @@ export function MarketHistoryPanel({ detailState, instrument, onRetry, observati
         attrs: { role: "status" },
         text: "Couldn’t refresh price history. Showing the last loaded prices.",
       }) : null,
-      panelFailure(panel, "Price history could not be loaded", onRetry)
+      (panel?.error?.code === "NOT_FOUND" ? AdminErrorState({
+        title: "Price history could not be loaded",
+        message: "Price history isn’t available for this instrument.",
+        compact: true,
+      }) : panelFailure(panel, "Price history could not be loaded", onRetry))
         || MarketChart({ history, instrument, currency: instrument.listingCurrencyCode, ...observation }),
       MarketPreviousListingPeriod({
         period: data?.previousListingPeriod,
@@ -266,6 +270,14 @@ export function MarketInstrumentDetail({
   }
 
   if (status === ADMIN_DATA_STATES.FAILED && !detailState.data) {
+    if (detailState.error?.code === "NOT_FOUND") {
+      root.append(AdminErrorState({
+        title: "Instrument unavailable",
+        message: "Close these details and refresh Market Monitor to see the latest listings for this class.",
+        compact: true,
+      }));
+      return root;
+    }
     root.append(
       instrumentIdentity(instrument),
       errorState(detailState.error, {

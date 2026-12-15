@@ -23,6 +23,13 @@ import {
 // Preserve the existing public controller module's read-model entry point.
 export { normalizeMarketReadModel } from "./MarketReadModel.js";
 
+// Every Admin Market read, including the selected chart, requires market.manage.
+const ACCESS_FAILURES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "GAME_CONTEXT_REQUIRED", "PERMISSION_DENIED"]);
+
+function rejectedPanel(panel) {
+  return panel?.status === "rejected" ? safeError(panel.reason) : null;
+}
+
 function historyRetryAfter(error) {
   if (error?.retryable === false) return null;
   const seconds = error?.retryAfterSeconds;
@@ -60,7 +67,7 @@ export function createMarketController({
   let fullDetailVersion = null;
 
   function canRefreshHistory() {
-    return !destroyed && fullDetailVersion === null && hasPermission("market.manage")
+    return !destroyed && fullDetailVersion === null
       && detailResourceId && resourceIds.get(selectedRowKey) === detailResourceId
       && detailState.data?.rowKey === selectedRowKey && currentView?.hasOpenDetail(selectedRowKey);
   }
@@ -72,6 +79,7 @@ export function createMarketController({
   });
 
   async function refreshHistory(signal) {
+    if (accessLost()) return null;
     const rowKey = selectedRowKey;
     const resourceId = detailResourceId;
     const version = detailRequestVersion;
@@ -83,10 +91,11 @@ export function createMarketController({
     }
     if (signal.aborted || !canRefreshHistory() || rowKey !== selectedRowKey ||
       resourceId !== detailResourceId || version !== detailRequestVersion || result?.current === false) return;
+    if (accessLost(result)) return null;
 
     const { status, observations, previousListingPeriod } = normalizeMarketHistory(result);
     const previous = detailState.data;
-    const history = observations ?? previous.chart;
+    const history = observations ?? (status.error?.code === "NOT_FOUND" ? Object.freeze([]) : previous.chart);
     const chart = status.status === "failed" && history.length
       ? Object.freeze({ ...status, status: "stale" }) : status;
     const priorChart = previous.panels.chart;
@@ -115,8 +124,42 @@ export function createMarketController({
     if (!destroyed) currentView?.updateDetail?.(detailState, selectedRowKey);
   }
 
+  function clearDetail() {
+    api.cancelMarketDetailRequest?.();
+    selectedRowKey = "";
+    detailResourceId = "";
+    detailRequestVersion += 1;
+    detailState = createAdminDataState({ requestVersion: detailRequestVersion });
+    fullDetailVersion = null;
+    historyRefresh.sync();
+  }
+
+  function clearMarket(error) {
+    // Fence both request slots before a late sibling can restore revoked data.
+    requestVersion += 1;
+    api.cancelMarketRequest?.();
+    resourceIds.clear();
+    clearDetail();
+    state = rejectAdminDataLoad(createAdminDataState(), error, { requestVersion });
+    publish();
+  }
+
+  function accessLost(result, failure) {
+    const denial = failure || Object.values(result?.panels || {}).map(rejectedPanel)
+      .find((error) => ACCESS_FAILURES.has(error?.code));
+    if (ACCESS_FAILURES.has(denial?.code)) {
+      clearMarket(denial);
+      return true;
+    }
+    if (hasPermission("market.manage")) return false;
+    if (requestVersion && state.status !== ADMIN_DATA_STATES.FAILED) {
+      clearMarket(createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }));
+    }
+    return true;
+  }
+
   async function load() {
-    if (destroyed || !hasPermission("market.manage")) return state;
+    if (destroyed || accessLost()) return state;
     api.cancelMarketRequest?.();
     requestVersion += 1;
     const version = requestVersion;
@@ -126,31 +169,30 @@ export function createMarketController({
     try {
       const result = await api.readMarket({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion || result?.current === false) return state;
+      if (accessLost(result)) return state;
       const normalized = normalizeMarketBatch(result);
       resourceIds = normalized.resourceIds;
       state = resolveAdminDataLoad(state, normalized.model, {
         empty: normalized.model.isEmpty,
         requestVersion: version,
       });
-      if (selectedRowKey && resourceIds.get(selectedRowKey) !== detailResourceId) {
-        api.cancelMarketDetailRequest?.();
-        selectedRowKey = "";
-        detailResourceId = "";
-        detailRequestVersion += 1;
-        detailState = createAdminDataState({ requestVersion: detailRequestVersion });
-        fullDetailVersion = null;
-        historyRefresh.sync();
-      }
+      if (selectedRowKey && resourceIds.get(selectedRowKey) !== detailResourceId) clearDetail();
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
-      state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
+      const failure = safeError(error);
+      if (accessLost(null, failure)) return state;
+      if (failure.code === "NOT_FOUND") {
+        clearMarket(failure);
+        return state;
+      }
+      state = rejectAdminDataLoad(state, failure, { requestVersion: version });
     }
     publish();
     return state;
   }
 
   async function loadDetail(value) {
-    if (destroyed || !hasPermission("market.manage")) return detailState;
+    if (destroyed || accessLost()) return detailState;
     const rowKey = safeTicker(isRecord(value) ? value.rowKey || value.symbol : value);
     const instrument = state.data?.instruments?.find((item) => item.rowKey === rowKey) || null;
     const resourceId = resourceIds.get(rowKey);
@@ -186,6 +228,9 @@ export function createMarketController({
       if (destroyed || version !== detailRequestVersion || result?.current === false) {
         return detailState;
       }
+      if (accessLost(result)) return detailState;
+      const missing = rejectedPanel(result?.panels?.profile);
+      if (missing?.code === "NOT_FOUND") throw missing;
       const detail = normalizeMarketDetail(result, rowKey, instrument);
       detailState = resolveAdminDataLoad(detailState, detail, {
         empty: false,
@@ -193,9 +238,10 @@ export function createMarketController({
       });
     } catch (error) {
       if (destroyed || version !== detailRequestVersion) return detailState;
-      detailState = rejectAdminDataLoad(detailState, safeError(error), {
-        requestVersion: version,
-      });
+      const failure = safeError(error);
+      if (accessLost(null, failure)) return detailState;
+      const previous = failure.code === "NOT_FOUND" ? createAdminDataState() : detailState;
+      detailState = rejectAdminDataLoad(previous, failure, { requestVersion: version });
     } finally {
       if (fullDetailVersion === version) {
         fullDetailVersion = null;
@@ -245,6 +291,11 @@ export function createMarketController({
       });
     } else {
       historyRefresh.sync();
+      if (openDetail && state.status === ADMIN_DATA_STATES.FAILED) {
+        queueMicrotask(() => {
+          if (!destroyed && currentView === nextView) nextView.focusFailure();
+        });
+      }
     }
     return nextView;
   }

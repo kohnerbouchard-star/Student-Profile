@@ -540,6 +540,9 @@ async function verifyAlertHandoff(browser, fixture, viewport) {
     await focusedRow();
     await capture("recovered");
     await expectAccessLost("You don’t have permission to view loans for this class.");
+    const freshness = page.locator(".admin-freshness");
+    assert.equal(await freshness.getByRole("status").innerText(), "Access denied");
+    assert.equal(await freshness.getByRole("button", { name: "Retry" }).count(), 0);
     await capture("denied");
     await openDrawerAlert();
     const missing = main.locator('[role="status"]:focus').filter({ hasText: "This application isn’t in the latest list for this class." });
@@ -552,6 +555,7 @@ async function verifyAlertHandoff(browser, fixture, viewport) {
     assert.equal(await main.locator(`tr[data-row-key="${APPLICATION}"]`).count(), 1);
     await capture("missing");
     await expectAccessLost("Loan records aren’t available here. Check the selected class.");
+    assert.equal(await freshness.getByRole("status").innerText(), "Data unavailable");
 
     // Retire a still-pending handoff, then open a different alert in this class.
     await Promise.all([page.waitForRequest(loanPath), openDrawerAlert()]);
