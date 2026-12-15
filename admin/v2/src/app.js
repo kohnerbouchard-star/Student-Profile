@@ -270,12 +270,14 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
         const entry = routeControllers[boundary.moduleKey];
         routeView = entry.render();
         controllerState = entry.controller.getState();
+        const overviewHasRefresh = boundary.route.id === "overview" && controllerState.status === "ready";
         routeContent = createElement("div", {
           className: "admin-route-stack",
           children: [
             AdminFreshnessStatus({
               state: controllerState,
-              onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
+              onRefresh: !overviewHasRefresh && typeof entry.controller.load === "function"
+                ? () => entry.controller.load() : null,
             }),
             routeView.element,
           ],

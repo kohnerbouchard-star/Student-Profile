@@ -1,3 +1,7 @@
+.admin-route-boundary[data-route="overview"] .admin-freshness[data-state="ready"] {
+  position: static;
+}
+
 .admin-overview {
   display: grid;
   min-inline-size: 0;

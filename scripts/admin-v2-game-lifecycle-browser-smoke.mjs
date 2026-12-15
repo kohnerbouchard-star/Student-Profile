@@ -93,6 +93,57 @@ async function perform(r, label, { phrase, trigger = label, description } = {}) 
   await confirm.click(); await dialog.waitFor({ state: "detached" });
 }
 try {
+  await check("Overview refresh stays in the page header and stale data keeps a working retry", async () => {
+    const r = await runtime({ viewport: { width: 820, height: 1180 } });
+    try {
+      const status = r.page.locator('.admin-route-boundary[data-route="overview"] .admin-freshness');
+      const refresh = r.page.getByRole("button", { name: "Refresh overview", exact: true });
+      await status.locator('[role="status"]').waitFor();
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      assert.equal(await status.getByRole("button").count(), 0);
+      assert.equal(await refresh.count(), 1);
+      const dashboard = "**/games/*/dashboard*";
+      const contract = r.page.locator("article.admin-overview-route__contract").first();
+      const deadline = contract.locator("time");
+      assert.equal(await deadline.getAttribute("datetime"), "2026-08-14T15:00:00.000Z");
+      assert.match(await deadline.innerText(), /UTC$/u);
+      assert.doesNotMatch(await contract.innerText(), /T15:00:00/u);
+      await r.page.route(dashboard, (route) => json(route, 503, {
+        error: { code: "UPSTREAM_UNAVAILABLE", message: "Temporarily unavailable", retryable: true },
+      }));
+      await refresh.press("Enter");
+      const retry = status.getByRole("button", { name: "Retry", exact: true });
+      await retry.waitFor({ timeout: 6000 });
+      assert.match(await status.innerText(), /Showing last confirmed data/);
+      await r.page.unroute(dashboard);
+      await retry.press("Enter");
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      assert.equal(await status.getByRole("button").count(), 0);
+      for (const viewport of [{ width: 320, height: 568 }, { width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+        await r.page.setViewportSize(viewport);
+        await status.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await r.page.screenshot({ path: path.join(OUT, `overview-ready-${viewport.width}.png`) });
+        const activity = r.page.locator(".admin-overview-route__panel").last();
+        await activity.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+        const indicatorBottom = await status.evaluate((el) => el.getBoundingClientRect().bottom);
+        const headingTop = await r.page.getByRole("heading", { level: 1, name: "Overview" })
+          .evaluate((el) => el.getBoundingClientRect().top);
+        assert.ok(indicatorBottom <= headingTop, "The ready indicator must stay above the Overview heading");
+        await r.page.screenshot({ path: path.join(OUT, `overview-scroll-${viewport.width}.png`) });
+      }
+      await r.page.route(dashboard, async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.data.contracts[0].deadlineAt = "2026-02-30T15:00:00Z";
+        await route.fulfill({ response, json: body });
+      });
+      await refresh.press("Enter");
+      await contract.getByText("Deadline unavailable", { exact: true }).waitFor({ timeout: 6000 });
+      assert.equal(await deadline.count(), 0);
+      assert.equal(r.writes.length, 0);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
   await check("start, pause and resume use reviewed server versions; Cancel and Escape send nothing", async () => {
     const r = await runtime({ initial: "draft" });
     try {

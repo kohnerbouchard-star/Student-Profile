@@ -76,15 +76,21 @@ function panel({ eyebrow, title, action, content, label = title }) {
   return root;
 }
 
+function overviewTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
+  const instant = new Date(value);
+  const day = new Date(value.slice(0, 10) + "T00:00:00Z");
+  if (!Number.isFinite(instant.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) return null;
+  return createElement("time", {
+    attrs: { datetime: value },
+    text: formatAdminDateTime(instant, { timeZone: "UTC", seconds: true }),
+  });
+}
+
 function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
-  const recordedAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(game.updatedAt)
-    ? new Date(game.updatedAt)
-    : null;
-  const updatedAt = recordedAt && Number.isFinite(recordedAt.getTime())
-    ? formatAdminDateTime(recordedAt, { timeZone: "UTC", seconds: true })
-    : "";
+  const updatedAt = overviewTime(game.updatedAt);
   return createElement("section", {
     className: "admin-overview__hero",
     attrs: { "aria-label": "Current game" },
@@ -103,10 +109,7 @@ function gameHero(model, { stale }) {
                 text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
               updatedAt ? createElement("span", {
-                children: [
-                  "Class record updated ",
-                  createElement("time", { attrs: { datetime: game.updatedAt }, text: updatedAt }),
-                ],
+                children: ["Class record updated ", updatedAt],
               }) : null,
             ],
           }),
@@ -330,7 +333,9 @@ function contractsPanel(model, dashboardResult, onRefresh) {
       children: [
         createElement("strong", { text: present(contract.title, "Untitled contract") }),
         createElement("span", { text: `${titleCase(contract.status)}${contract.category ? ` · ${contract.category}` : ""}` }),
-        contract.deadlineAt ? createElement("small", { text: `Deadline ${contract.deadlineAt}` }) : null,
+        contract.deadlineAt ? createElement("small", {
+          children: ["Deadline ", overviewTime(contract.deadlineAt) || "unavailable"],
+        }) : null,
       ],
     }));
   });
