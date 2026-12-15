@@ -51,7 +51,7 @@ test("missing, invalid or contradictory principal inputs never fabricate a perce
 
 test("unknown interest timestamp is explicit and contradictory recorded debt is not presented as a total", () => {
   const f = loansFixture(); row(f).lastAccruedAt = null; row(f).recordedOutstanding = "999.00";
-  assert.match(progress(f), /Interest last recorded Not recorded/);
+  assert.match(progress(f), /No interest date recorded/);
   assert.match(progress(f), /Recorded outstanding unavailable/); assert.doesNotMatch(progress(f), /999\.00/);
 });
 
@@ -89,7 +89,7 @@ test("milestone escapes product text and never creates a payment command or rewa
   const f = loansFixture(); f.lifecycle.facilities.items[2].currentProduct.name = '<img src=x onerror="bad()">';
   f.lifecycle.facilities.items[2].closedAt = null;
   const html = render(f); assert.doesNotMatch(html, /<img src=x/); assert.match(html, /&lt;img/);
-  assert.match(html, /Closed date not recorded/);
+  assert.match(html, /No closing date recorded/);
   assert.equal((html.match(/data-endpoint="loanRepay"/g) || []).length, 1);
   assert.doesNotMatch(html, new RegExp(`data-loan-id="${f.lifecycle.facilities.items[2].id}"`));
   assert.match(html, /This does not mean all your debt is paid/);

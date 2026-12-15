@@ -36,8 +36,8 @@ test("application and facility history display UTC and preserve the precise reco
     const utc = formatPlayerUtcDateTime(`2026-11-09T15:05:0${index}Z`, { seconds: true });
     assert.ok(html.includes(`${label} <time datetime="${row[key]}" title="${row[key]}">${utc}</time>`), label);
   });
-  assert.match(html, /Updated Not recorded · Reviewed Not recorded/);
-  assert.match(html, /Closed Not recorded/);
+  assert.match(html, /No update time recorded · No review date recorded/);
+  assert.match(html, /No closing date recorded/);
   assert.ok(html.includes(">2026-11-10<"));
   assert.doesNotMatch(html, /datetime="2026-11-10"|>2026-11-10T00:05:/);
 });

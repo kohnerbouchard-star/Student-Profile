@@ -142,7 +142,7 @@ test("repayment receipts label UTC instants and keep exact recorded and applied 
   await expect(posted).toContainText("NRC 999,999,999,999.99");
   await expect(posted).toContainText("Interest NRC 0.00");
   await expect(reversed).toContainText("Currency unavailable");
-  await expect(reversed).toContainText("Applied installment Not recorded");
+  await expect(reversed).toContainText("No installment date recorded");
   await expect(reversed.locator("time")).toHaveCount(1);
   await posted.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);

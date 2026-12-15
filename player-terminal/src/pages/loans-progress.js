@@ -27,7 +27,7 @@ export function renderLoanPrincipalProgress(loan, lifecycle) {
   }
   const interest = cents(row.accruedInterest), outstanding = cents(row.recordedOutstanding);
   const consistentDebt = remaining !== null && interest !== null && outstanding !== null && remaining + interest === outstanding;
-  return `<div data-loan-principal-progress>${progress}<p>Stored accrued interest ${money(row.accruedInterest, row.currencyCode)} · Interest last recorded ${loanHistoryTime(row.lastAccruedAt)}.</p><p>Recorded outstanding ${consistentDebt ? money(row.recordedOutstanding, row.currencyCode) : "unavailable: principal and interest could not be reconciled"}. Unrecorded and future interest are excluded.</p></div>`;
+  return `<div data-loan-principal-progress>${progress}<p>Stored accrued interest ${money(row.accruedInterest, row.currencyCode)} · ${loanHistoryTime(row.lastAccruedAt, "Interest last recorded", "No interest date recorded")}.</p><p>Recorded outstanding ${consistentDebt ? money(row.recordedOutstanding, row.currencyCode) : "unavailable: principal and interest could not be reconciled"}. Unrecorded and future interest are excluded.</p></div>`;
 }
 
 export function renderLoanPaidMilestones(lifecycle) {
@@ -42,7 +42,7 @@ export function renderLoanPaidMilestones(lifecycle) {
     ${paid.map((row) => `<article>
       <strong>Loan paid · ${escapeHtml(row.currentProduct?.name || "Credit facility")}</strong>
       <p>Outstanding balance ${money(row.recordedOutstanding, row.currencyCode)}</p>
-      <p>Closed ${loanHistoryTime(row.closedAt, "date not recorded")}.</p>
+      <p>${loanHistoryTime(row.closedAt, "Closed", "No closing date recorded")}.</p>
       ${loanSupportDetails("Loan reference", row.id)}
     </article>`).join("")}
     <p>Only loans marked paid with a recorded zero balance appear here.${lifecycle.facilities.complete ? "" : " Some loans may be missing from this list."} This does not mean all your debt is paid.</p>
