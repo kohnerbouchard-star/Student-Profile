@@ -257,7 +257,7 @@ async function minimizeConfirmation(page, { buy = false, retry = false, overlap 
     });
     observer.observe(document.querySelector("#market-mount"), { childList: true, subtree: true });
   });
-  if (overlap) await installOverlappingReads(page);
+  if (overlap) await installOverlappingReads(page, overlap === "reconnect");
   await page.getByRole("button", { name: buy ? "Get a buy quote" : "Review sale", exact: true }).press("Enter");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: buy ? "Confirm purchase" : "Confirm sale", exact: true }).press("Enter");
@@ -317,8 +317,8 @@ for (const buy of [false, true]) {
   });
 }
 
-async function installOverlappingReads(page) {
-  await page.evaluate(async () => {
+async function installOverlappingReads(page, reconnect) {
+  await page.evaluate(async reconnect => {
     // Exercise the actual manual and scheduled readers against a single delayed adapter.
     const [{ PlayerApi }, { createStore }, { createPlayerTerminalLifecycle }, { installPlayerInvalidationController },
       { publishMarketWorkspace }, { subscribeTerminalRender }] = await Promise.all([
@@ -332,11 +332,27 @@ async function installOverlappingReads(page) {
     terminal.getState = store.getState;
     terminal.subscribe = store.subscribe;
     marketTest.transport = [];
+    const { installMarketHistoryFlow } = await import("/src/features/market/market-history-flow.js");
+    const { listedBusiness } = await import("/tests/fixtures/business-market-fixture.mjs");
+    const { ApiRequestError } = await import("/src/api/errors.js");
+    let historyReads = 0;
     const config = { ...marketTest.config, apiCall: async ({ endpointKey, method }) => {
+      if (reconnect && endpointKey === "marketAsset") {
+        const prices = ++historyReads === 1 ? [2, 2.5] : [2, 2.5, 3.5];
+        const history = prices.map((price, tickIndex) => ({
+          price, priceDecimal: String(price), tickIndex, createdAt: new Date(tickIndex * 60000).toISOString()
+        }));
+        return { ok: true, tickIndex: history.length - 1, history, asset: { ...listedBusiness(),
+          currentPrice: prices.at(-1), currentPriceDecimal: String(prices.at(-1)) } };
+      }
       marketTest.transport.push([endpointKey, method]);
-      if (marketTest.transport.length === 1) await new Promise(resolve => { marketTest.releaseRead = resolve; });
+      if (marketTest.transport.length === 1 || (reconnect && marketTest.transport.length === 2)) {
+        await new Promise(resolve => { marketTest.releaseRead = resolve; });
+        marketTest.releaseRead = null;
+      }
+      if (reconnect && !navigator.onLine) throw new ApiRequestError("Private transport detail", { code: "NETWORK_ERROR" });
       const market = structuredClone(state.data.market);
-      market.tickIndex = 1 + marketTest.transport.length;
+      market.tickIndex = reconnect ? 2 : 1 + marketTest.transport.length;
       market.assets[0].price = 2.5 + marketTest.transport.length / 2;
       return market;
     }};
@@ -350,9 +366,121 @@ async function installOverlappingReads(page) {
     subscribeTerminalRender(store, (previous, next) => {
       if (!publishMarketWorkspace(mount, previous, next, config)) throw new Error("Market draft remounted");
     });
-    installPlayerInvalidationController({ terminal, config, mount, checkIntervalMs: 500 });
-  });
+    const marketHistory = reconnect ? installMarketHistoryFlow({ mount, terminal, config }) : null;
+    installPlayerInvalidationController({ terminal, config, mount, marketHistory, checkIntervalMs: 500 });
+  }, reconnect);
 }
+
+async function disconnectMarketRefresh(page, context) {
+  await page.clock.install();
+  const { status, dialog, notice } = await minimizeConfirmation(page, { overlap: "reconnect" });
+  const price = page.locator(".player-terminal-selected-price > strong");
+  const latest = page.locator("[data-player-market-chart-latest]");
+  const line = page.locator(".player-terminal-chart-line");
+  const stale = page.locator("[data-player-market-quote-status]");
+  const sale = page.locator('[data-player-market-order-form="sell-review"]');
+  const quantity = sale.locator('[name="quantity"]');
+  const destination = sale.locator('[name="destinationAccountKey"]');
+  const checking = await destination.inputValue();
+  const opener = sale.getByRole("button", { name: "Review sale", exact: true });
+  await status.getByRole("button", { name: "Review outcome" }).press("Enter");
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(latest).toHaveText("NRC 2.5");
+  const initialPath = await line.getAttribute("d");
+  await quantity.fill("3");
+  const refresh = notice.getByRole("button", { name: "Refresh Market", exact: true });
+  await refresh.press("Enter");
+  await expect(notice.getByRole("button", { name: "Refreshing Market…" })).toBeDisabled();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 150)));
+  await context.setOffline(true);
+  await expect(notice).toContainText("Connection lost");
+  await expect(opener).toBeDisabled();
+  await page.evaluate(() => marketTest.releaseRead());
+  await expect(stale).toContainText("Showing the last loaded quotes");
+  await expect(price).toHaveText("NRC 2.5");
+  await expect(line).toHaveAttribute("d", initialPath);
+  return { notice, refresh, dialog, quantity, destination, checking, opener, price, latest, stale, line, initialPath };
+}
+
+test("reconnecting during a Market price refresh keeps the next review and its draft intact", async ({ page, context }, testInfo) => {
+  const { notice, refresh, dialog, quantity, destination, checking, opener, price, latest, stale, line, initialPath } =
+    await disconnectMarketRefresh(page, context);
+  await context.setOffline(false);
+  await expect(notice).toContainText("We couldn’t refresh prices. Refresh Market before reviewing a new order.");
+  await expect(notice).not.toContainText(/unconfirmed|Private transport detail|NETWORK_ERROR|retry same order/i);
+  await expect(refresh).toBeFocused();
+  await expect(opener).toBeEnabled();
+  await expect(refresh).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("market-reconnected.png"), animations: "disabled", scale: "css" });
+  await refresh.press("Enter");
+  await expect(notice.getByRole("button", { name: "Refreshing Market…" })).toBeDisabled();
+  await opener.press("Enter");
+  const confirm = dialog.getByRole("button", { name: "Confirm sale", exact: true });
+  await confirm.focus();
+  await expect(dialog).toContainText("NRC 7.5");
+  const review = await dialog.ariaSnapshot();
+  await expect(notice).toHaveCount(0);
+  await page.evaluate(() => marketTest.releaseRead());
+  await expect(stale).toBeHidden();
+  await expect(price).toHaveText("NRC 3.5");
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("market-reconnected-review.png"), animations: "disabled", scale: "css" });
+  await expect(notice).toHaveCount(0);
+  await page.clock.fastForward(15100);
+  await expect(latest).toHaveText("NRC 3.5");
+  await expect(line).not.toHaveAttribute("d", initialPath);
+  expect(await dialog.ariaSnapshot()).toBe(review);
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await expect(quantity).toHaveValue("3");
+  await expect(destination).toHaveValue(checking);
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.transport)).toEqual([["market", "GET"], ["market", "GET"]]);
+  expect(await page.evaluate(() => marketTest.reads)).toEqual([["market"], ["market"]]);
+  expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+});
+
+test("reconnecting during a Market price refresh respects moved focus and a successful scheduled read", async ({ page, context }) => {
+  const { notice, quantity, opener, price, stale, latest } = await disconnectMarketRefresh(page, context);
+  await quantity.fill("4");
+  await context.setOffline(false);
+  await expect(notice).toContainText("We couldn’t refresh prices.");
+  await expect(quantity).toBeFocused();
+  await opener.focus();
+  await page.clock.runFor(2000);
+  await expect.poll(() => page.evaluate(() => Boolean(marketTest.releaseRead))).toBe(true);
+  await page.getByRole("button", { name: "Refresh price history" }).press("Enter");
+  await expect(latest).toHaveText("NRC 3.5");
+  await expect(stale).toBeVisible();
+  await expect(notice).toContainText("We couldn’t refresh prices.");
+  await opener.focus();
+  await page.evaluate(() => marketTest.releaseRead());
+  await expect(price).toHaveText("NRC 3.5");
+  await expect(stale).toBeHidden();
+  await expect(notice).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(quantity).toHaveValue("4");
+  expect(await page.evaluate(() => marketTest.reads)).toEqual([["market"]]);
+  expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+});
+
+test("reconnecting during a Market price refresh hands focus to the updated price after a scheduled recovery", async ({ page, context }) => {
+  const { notice, refresh, price, stale } = await disconnectMarketRefresh(page, context);
+  await context.setOffline(false);
+  await expect(refresh).toBeFocused();
+  await page.clock.runFor(2000);
+  await expect.poll(() => page.evaluate(() => Boolean(marketTest.releaseRead))).toBe(true);
+  await expect(refresh).toBeFocused();
+  await page.evaluate(() => marketTest.releaseRead());
+  await expect(price).toHaveText("NRC 3.5");
+  await expect(stale).toBeHidden();
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator("[data-player-market-selected-asset]")).toBeFocused();
+  expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+});
 
 test("overlapping Market refresh and poll preserve a new review and draft on the same ticker", async ({ page }) => {
   const { status, dialog, notice } = await minimizeConfirmation(page, { overlap: true });

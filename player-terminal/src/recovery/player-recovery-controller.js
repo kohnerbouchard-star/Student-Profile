@@ -43,8 +43,22 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
 
   function retireMarketRecovery() {
     if (tradeRecovery?.scope && !terminal.freshness.isCurrent(tradeRecovery.scope)) tradeRecovery = null;
-    if (priceRecovery && (safeState(terminal)?.route !== "market" ||
-      (priceRecovery.scope && !terminal.freshness.isCurrent(priceRecovery.scope)))) priceRecovery = null;
+    if (!priceRecovery) return;
+    const state = safeState(terminal);
+    if (state?.route !== "market" || (priceRecovery.scope && !terminal.freshness.isCurrent(priceRecovery.scope))) {
+      priceRecovery = null;
+      return;
+    }
+    // A scheduled directory read can recover a failed manual read. A chart read cannot.
+    const status = state.data?.resourceStatus?.market;
+    if (!priceRecovery.refreshing && priceRecovery.failedStatus && status !== priceRecovery.failedStatus
+      && status?.state === "ready" && state.data.market) {
+      priceRecovery = null;
+      const focused = runtime.document.activeElement;
+      if (focused?.dataset?.playerRecoveryAction === "refresh_market" && mount.contains(focused)) {
+        mount.querySelector("[data-player-market-selected-asset]")?.focus();
+      }
+    }
   }
 
   function offerPriceRefresh() {
@@ -210,6 +224,12 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       hide.textContent = "Hide notice";
       region.append(hide);
     }
+    if (current === priceRecovery && current.restoreRetryFocus) {
+      current.restoreRetryFocus = false;
+      if (runtime.document.activeElement === runtime.document.body) {
+        region.querySelector('[data-player-recovery-action="refresh_market"]')?.focus();
+      }
+    }
   }
 
   function enhanceErrorSurface() {
@@ -343,6 +363,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     if (refreshed) priceRecovery = null;
     else {
       pending.refreshing = false;
+      pending.failedStatus = safeState(terminal)?.data?.resourceStatus?.market;
+      pending.restoreRetryFocus = !online && restoreFocus && runtime.document.activeElement === runtime.document.body;
       pending.presentation = { ...MARKET_PRICE_CHANGED, detail: "We couldn’t refresh prices. Refresh Market before reviewing a new order." };
     }
     renderNotice();
@@ -407,8 +429,10 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
 
   function handleOnline() {
     online = true;
-    restoredUntil = Date.now() + 5000;
+    // The price notice owns the reconnect action, including when a review hides it.
+    restoredUntil = priceRecovery ? 0 : Date.now() + 5000;
     scheduleRender();
+    if (!restoredUntil) return;
     runtime.setTimeout?.(() => {
       if (restoredUntil <= Date.now()) {
         restoredUntil = 0;
