@@ -1,6 +1,7 @@
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { focusFirstInteractive } from "../../core/dom.js";
 import { MARKET_SETTLEMENT_EVENT } from "../../recovery/player-recovery-contract.js";
+import { expireBuyReview } from "./market-order-dialog-view.js";
 
 const REFUSALS = new Map([
   ["stale_stock_price", { message: "The price changed. Close this review and check the new price.",
@@ -33,6 +34,39 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
   let route = null;
   let generation = 0;
   let destroyed = false;
+  let checkExpiry = null;
+  let expiryTimer;
+
+  function stopExpiry() {
+    if (!checkExpiry) return;
+    clearTimeout(expiryTimer);
+    document.removeEventListener("visibilitychange", checkExpiry);
+    window.removeEventListener("pageshow", checkExpiry);
+    checkExpiry = null;
+  }
+
+  function watchExpiry(node, transaction) {
+    stopExpiry();
+    if (transaction.stage !== "buy-quote" || (transaction.confirmation && !transaction.retrySameOrder)) return;
+    const deadline = Date.parse(transaction.quote.expiresAt);
+    if (!Number.isFinite(deadline)) return;
+    function check() {
+      if (checkExpiry !== check) return;
+      if (receipt !== node || !currentScope?.()) return stopExpiry();
+      clearTimeout(expiryTimer);
+      const remaining = deadline - Date.now();
+      if (remaining > 0) {
+        expiryTimer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      stopExpiry();
+      expireBuyReview(node, transaction.confirmation === "unconfirmed");
+    }
+    checkExpiry = check;
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("pageshow", check);
+    check();
+  }
 
   function attachNotice() {
     if (!notice || notice.isConnected) return;
@@ -43,7 +77,7 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
       focused.focus({ preventScroll: true });
     }
   }
-  function release() { receipt = null; focused = null; }
+  function release() { stopExpiry(); receipt = null; focused = null; }
   function clear() {
     generation++;
     refreshing = false;
@@ -141,7 +175,9 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
       }
       showRefreshStatus(transaction.refreshWarning);
     },
+    checkExpiry() { checkExpiry?.(); },
     submitting(button) {
+      stopExpiry();
       receipt = button.closest(".player-terminal-modal-backdrop");
       focused = receipt.querySelector("[data-player-market-order-details]");
       if (button === document.activeElement) focused?.focus({ preventScroll: true });
@@ -200,9 +236,10 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
       notice.append(action);
       return true;
     },
-    retain(node) {
+    retain(node, transaction) {
       receipt = node;
       route = terminal.getState().route;
+      watchExpiry(node, transaction);
       if (refreshing) showRefreshStatus();
     },
     begin() {

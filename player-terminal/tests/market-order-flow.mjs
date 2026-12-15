@@ -131,6 +131,18 @@ const expired = renderMarketOrderDialog({
 });
 assert.ok(expired.includes("Quote expired"));
 assert.match(expired, /data-player-market-order-confirm disabled/);
+assert.match(expired, /This buy quote expired\. Close it to get a new quote\./);
+assert.ok(!expired.includes("Confirm purchase") && !expired.includes("Confirmation required"));
+const elapsed = { stage: "buy-quote", side: "buy", quantity: 4, asset, quote: { expiresAt: "2000-01-01T00:00:00Z", funding } };
+const expiredRetry = renderMarketOrderDialog({ ...elapsed, confirmation: "unconfirmed", retrySameOrder: true });
+assert.match(expiredRetry, /Trade unconfirmed/);
+assert.match(expiredRetry, /This quote expired\. Check your holdings and checking activity/);
+assert.match(expiredRetry, /data-player-market-order-confirm disabled>Retry unavailable/);
+assert.doesNotMatch(expiredRetry, /Confirm purchase|Retry same order|Order declined|get a new quote/);
+const declined = renderMarketOrderDialog({ ...elapsed, confirmation: "rejected", error: "The price changed." });
+assert.match(declined, /Order declined/);
+assert.match(declined, /The price changed\./);
+assert.doesNotMatch(declined, /Quote expired|Trade unconfirmed/);
 
 const sellReview = renderMarketOrderDialog({
   stage: "sell-review",
@@ -278,7 +290,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "87da10bb3bfa31b80e6adfc024900b4d26090e93ee74f0c9aa5209e42493f362");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "a2dbe88713c48fa5617ce1198b511b89e03dae44fb1a2f424a1152019a21f081");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");

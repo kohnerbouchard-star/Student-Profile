@@ -99,6 +99,7 @@ async function mountReviewFixture(page, exact = false, styled = false, delayed =
           }
           if (action === 'create_buy_quote') {
             Object.assign(value, { quotedPrice: Number(heldPrice), quotedPriceDecimal: heldPrice });
+            if (marketRefreshProbe.lifetime) value.expiresAt = new Date(Date.now() + marketRefreshProbe.lifetime).toISOString();
           } else {
             attempts += 1;
             Object.assign(value, { executionPrice: Number(heldPrice), executionPriceDecimal: attempts === 1 && (!delayed || delayed === "ambiguous") ? adjacent : heldPrice,
@@ -165,6 +166,71 @@ for (const side of ['buy-quote', 'sell-review']) {
       await page.evaluate(() => { marketRefreshProbe.controller.destroy(); marketRefreshProbe.flow.destroy(); });
     });
   }
+}
+
+for (const phase of ['open', 'retry', 'pending', 'resumed']) {
+  test(`Buy quote expiry preserves the ${phase} review and never sends another order`, async ({ page }) => {
+    await page.clock.install();
+    await mountReviewFixture(page, true, true, phase === 'pending' ? 'accepted' : null);
+    await page.evaluate(() => { marketRefreshProbe.lifetime = 10000; });
+    const buy = page.getByRole('button', { name: 'Get a buy quote' });
+    await buy.press('Enter');
+    const dialog = page.getByRole('dialog');
+    const action = dialog.locator('[data-player-market-order-confirm]');
+    await expect(action).toBeEnabled();
+    const deadline = await dialog.locator('time').evaluate(time => Date.parse(time.dateTime));
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 500)));
+    const submitted = phase === 'pending' || phase === 'retry';
+    if (submitted) await action.press('Enter');
+    if (phase === 'retry') await expect(action).toHaveText('Retry same order');
+    if (phase === 'pending') await expect(action).toHaveAttribute('aria-busy', 'true');
+    const summary = dialog.locator('summary');
+    await summary.press('Enter');
+    if (phase === 'open') await action.focus();
+    await dialog.evaluate((node, change) => {
+      marketRefreshProbe.review = node;
+      if (change) marketRefreshProbe.publishAdjacent();
+    }, phase !== 'resumed');
+    await page.evaluate(() => marketRefreshProbe.terminal.refreshResources(['market']));
+    await page.clock.fastForward(deadline - await page.evaluate(() => Date.now()) - 1);
+    if (phase !== 'pending') await expect(action).toBeEnabled();
+    if (phase === 'resumed') {
+      await page.clock.setSystemTime(deadline + 1000);
+      await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    } else await page.clock.fastForward(1);
+    expect(await dialog.evaluate(node => node === marketRefreshProbe.review)).toBe(true);
+    await expect(dialog.locator('details')).toHaveJSProperty('open', true);
+    await expect(phase === 'open' ? dialog.getByRole('region') : summary).toBeFocused();
+    await expect(dialog).toContainText('NRC 999,999,999,999.9997');
+    await expect(dialog).not.toContainText('999,999,999,999.9998');
+    await expect(action).toBeDisabled();
+    if (phase === 'pending') {
+      await expect(action).toHaveText('Confirming trade');
+      await expect(dialog).not.toContainText('expired');
+      await page.evaluate(() => marketRefreshProbe.reply());
+      await expect(dialog).toContainText('Trade complete');
+      await page.clock.resume();
+      await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    } else if (phase === 'retry') {
+      await expect(dialog).toContainText('Trade unconfirmed');
+      await expect(dialog.getByRole('alert')).toContainText('This quote expired. Check your holdings');
+      await expect(action).toHaveText('Retry unavailable');
+    } else {
+      await expect(dialog.getByRole('status')).toContainText('This buy quote expired.');
+      await expect(action).toHaveText('Expired');
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    if (!submitted) {
+      await expect(page.getByLabel('TARGET AMOUNT 1', { exact: true })).toHaveValue('999999999999.9997');
+      if (phase === 'open') {
+        await expect(buy).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Refresh market data', exact: true })).toBeFocused();
+      } else await expect(buy).toBeFocused();
+    }
+    expect(await page.evaluate(() => marketRefreshProbe.requests.map(item => item.payload.action)))
+      .toEqual(submitted ? ['create_buy_quote', 'settle_buy_quote'] : ['create_buy_quote']);
+  });
 }
 
 test('Market review preserves focus moved inside before its initial frame', async ({ page }) => {

@@ -71,6 +71,31 @@ function marketTime(value, isoLabel) {
   return label === "Unavailable" ? label : `<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>`;
 }
 
+const expiredReview = "This buy quote expired. Close it to get a new quote.";
+const expiredRetry = "This quote expired. Check your holdings and checking activity before placing another order.";
+
+function expiredBuyButton(unconfirmed) {
+  return `<button class="player-terminal-primary-button" type="button" data-player-market-order-confirm disabled>${unconfirmed ? "Retry unavailable" : "Expired"}</button>`;
+}
+
+export function expireBuyReview(modal, unconfirmed) {
+  const button = modal.querySelector("[data-player-market-order-confirm]");
+  const details = modal.querySelector("[data-player-market-order-details]");
+  const status = details.querySelector(".player-terminal-connector-status");
+  if (unconfirmed) {
+    status.querySelector("[data-player-market-order-outcome]").textContent = expiredRetry;
+  } else {
+    status.innerHTML = `${renderStatusPill("Quote expired", "amber")}<p>${expiredReview}</p>`;
+    modal.querySelector("footer [data-player-market-order-close]").textContent = "Close review";
+  }
+  if (button === document.activeElement) {
+    details.scrollTop = 0;
+    details.focus({ preventScroll: true });
+  }
+  // Replace only the retired action. Reconnecting must not restore a formerly enabled control.
+  button.outerHTML = expiredBuyButton(unconfirmed);
+}
+
 export function renderMarketOrderDialogView(transaction, {
   listingCurrency, roundStock, orderLabel, isoLabel,
 }) {
@@ -85,9 +110,11 @@ export function renderMarketOrderDialogView(transaction, {
   const confirmationStatus = unconfirmed ? "Trade unconfirmed"
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
   const canConfirm = !transaction.confirmation || transaction.retrySameOrder;
-  const closeLabel = transaction.confirmation ? "Close review" : "Cancel";
-  const error = transaction.error
-    ? `<p class="player-terminal-form-error" role="alert" tabindex="-1" data-player-market-order-outcome>${escapeHtml(transaction.error)}</p>`
+  const expired = transaction.stage === "buy-quote" && canConfirm && Date.parse(transaction.quote?.expiresAt) <= Date.now();
+  const closeLabel = transaction.confirmation || expired ? "Close review" : "Cancel";
+  const message = expired && unconfirmed ? expiredRetry : transaction.error;
+  const error = message
+    ? `<p class="player-terminal-form-error" role="alert" tabindex="-1" data-player-market-order-outcome>${escapeHtml(message)}</p>`
     : "";
 
   if (transaction.stage === "buy-quote") {
@@ -95,14 +122,15 @@ export function renderMarketOrderDialogView(transaction, {
     const total = exact ? null : lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
     const funded = exact ? null : total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
     const remaining = exact ? null : roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
-    const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
-    const guidance = expired ? "This buy quote expired. Close it to get a new quote."
+    const guidance = expired ? expiredReview
       : "Check the price, payment from each account, and expiration before you buy.";
+    const confirm = expired ? expiredBuyButton(unconfirmed)
+      : `<button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${canConfirm ? "" : " disabled"}>${icon("send")} ${unconfirmed && canConfirm ? "Retry same order" : "Confirm purchase"}</button>`;
     return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
         <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0" data-player-market-order-details>
-          <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
+          <div class="player-terminal-connector-status"${transaction.confirmation ? "" : ' role="status"'}>${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
           <dl class="player-terminal-connector-meta">
             <div><dt>TRADE TOTAL</dt><dd>${escapeHtml(money(quote.grossValueDecimal, quote.grossValue))}</dd></div>
             <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(quote.quotedPriceDecimal, quote.quotedPrice))}</dd></div>
@@ -115,7 +143,7 @@ export function renderMarketOrderDialogView(transaction, {
             quoteKey: quote.quoteKey, priceTickIndex: quote.priceTickIndex, payments, requestReference: transaction.requestReference,
           })}
         </div>
-        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button><button class="player-terminal-primary-button" type="button" data-player-market-order-confirm${expired || !canConfirm ? " disabled" : ""}>${icon("send")} ${unconfirmed && !expired && canConfirm ? "Retry same order" : "Confirm purchase"}</button></footer>
+        <footer class="player-terminal-modal-footer"><button class="player-terminal-secondary-button" type="button" data-player-market-order-close>${closeLabel}</button>${confirm}</footer>
       </section>
     </div>`;
   }
