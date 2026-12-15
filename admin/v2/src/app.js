@@ -365,12 +365,22 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       gameName: game.name,
     });
     accountDetails.replaceChildren(accountDrawerContent(session, game));
+    const error = data.panels.games?.status === "rejected" ? data.panels.games.reason : null;
+    const focusInPicker = gameDrawer.body?.contains(document.activeElement);
+    // Choices come from the mounted session. A successful Dashboard read
+    // must not replace the choice the teacher is about to select.
+    if (focusInPicker && !error && document.activeElement.matches("button")) return;
     gameDrawer.setContent(gameDrawerContent({
       session,
       selectedGameId,
       onSelect: selectGame,
-      error: data.panels.games?.status === "rejected" ? data.panels.games.reason : null,
+      error,
     }));
+    if (focusInPicker) {
+      const target = gameDrawer.body.querySelector('[role="alert"]') || gameDrawer.panel;
+      target.tabIndex = -1;
+      target.focus();
+    }
   }
 
   function updateNotificationCount(model) {

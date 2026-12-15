@@ -15,7 +15,7 @@ const actions = { draft: ["start", "revoke_sessions"], active: ["pause", "end", 
 const nextState = { start: "active", pause: "paused", resume: "active", end: "ended", archive: "archived" };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function runtime({ initial = "active", mode = "ready", onNotifications, permissions, operationalStatus, joinCodeStatus, viewport = { width: 1280, height: 720 } } = {}) {
+async function runtime({ initial = "active", mode = "ready", onNotifications, permissions, operationalStatus, joinCodeStatus, configure, viewport = { width: 1280, height: 720 } } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
@@ -75,6 +75,7 @@ async function runtime({ initial = "active", mode = "ready", onNotifications, pe
     if (mode === "ambiguous" && !rejected) { rejected = true; return json(route, 503, { error: { code: "UPSTREAM_UNAVAILABLE", message: "private SQL lifecycle diagnostic" } }); }
     return json(route, 200, { data });
   });
+  await configure?.(page, session);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#overview`, { waitUntil: "domcontentloaded" });
   if (!permissions || permissions.includes("game.read")) await page.getByRole("heading", { name: "Overview", exact: true, level: 1 }).waitFor();
   else await page.getByText("Overview access restricted", { exact: true }).waitFor();
@@ -123,6 +124,146 @@ async function assertNotificationBadge(page) {
         return !box.width || box.right <= badge.left || box.left >= badge.right;
       });
   }), true, "The notification count must fit inside its button without covering the bell or label");
+}
+
+async function interruptedClassSelection(viewport) {
+  const other = "10000000-0000-4000-8000-000000000002";
+  const name = "Harbor Economics · 오후 수업";
+  const retired = Promise.withResolvers();
+  const delivered = Promise.withResolvers();
+  const unavailable = Promise.withResolvers();
+  const reads = [];
+  const writes = [];
+  const r = await runtime({ viewport, mode: "hold-dashboard", async configure(page, session) {
+    const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
+      gameCode: "PORT2", joinCode: "PORT2" };
+    await page.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      return route.fulfill({ response, json: { ...body, activeGameSessions: [...body.activeGameSessions, second] } });
+    });
+    await page.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      const selected = request.headers()["x-econovaria-game-id"];
+      if (request.method() !== "GET") {
+        writes.push(request.method());
+        return route.abort();
+      }
+      if (pathname.endsWith("/session/bootstrap")) reads.push(selected);
+      if (pathname.endsWith("/proxy/games")) {
+        return json(route, 200, { data: { games: [...session.activeGameSessions, second] } });
+      }
+      if (!pathname.includes(`/games/${other}/`)) return route.fallback();
+      assert.equal(selected, other);
+      if (pathname.endsWith("/dashboard")) return json(route, 200, { data: {
+        game: second, totalPlayers: 3, attendance: [], leaderboard: [],
+      } });
+      if (pathname.endsWith("/lifecycle")) return json(route, 200, { data: { lifecycle: {
+        state: "paused", operationalStatus: "disabled", version: 5, joinCodeStatus: "active",
+        allowedActions: actions.paused, activePlayerSessions: 0,
+      } } });
+      if (pathname.endsWith("/notifications")) return json(route, 200, { data: {
+        implementationStatus: "available", notificationCount: 0, notifications: [],
+      } });
+      return route.fallback();
+    });
+  } });
+  const { page, panel } = r;
+  const selector = page.getByRole("button", { name: /^Select game,/ });
+  const drawer = page.getByRole("dialog", { name: "Select game", exact: true });
+  const capture = (step) => page.screenshot({ path: path.join(OUT, `class-${step}-${viewport.width}.png`) });
+  async function openChooser(choice) {
+    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
+    if (await menu.isVisible()) {
+      await menu.press("Enter");
+      await page.waitForFunction(() => document.activeElement.closest(".admin-navigation"));
+    }
+    await selector.press("Enter");
+    await drawer.waitFor();
+    await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    const option = drawer.getByRole("button", { name: `${choice} · ${choice === name ? "paused" : "active"}`, exact: true });
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(option);
+    return option;
+  }
+  async function closeChooser() {
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    await assertFocusedAndVisible(selector);
+    const menu = page.locator('[data-admin-navigation-toggle][aria-label="Close navigation"]');
+    if (await menu.isVisible()) await page.keyboard.press("Escape");
+  }
+  try {
+    const controls = panel.locator('[aria-label="Game status actions"] button:enabled');
+    assert.equal(await controls.count(), 0, "The first class name is still loading");
+    const option = await openChooser(name);
+    await capture("choosing");
+    r.release();
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    await capture("resolved");
+    await assertFocusedAndVisible(option);
+    await closeChooser();
+    const oldPath = `/games/${GAME}/dashboard`;
+    await page.route((url) => url.pathname.endsWith(oldPath), async (route) => {
+      await retired.promise;
+      try { await json(route, 200, { data: { game: { name: "Retired class" }, totalPlayers: 91 } }); }
+      catch (error) { if (!/abort|closed|interception|cancel/i.test(error.message)) throw error; }
+      finally { delivered.resolve(); }
+    });
+    await Promise.all([
+      page.waitForRequest((request) => new URL(request.url()).pathname.endsWith(oldPath)),
+      page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
+    ]);
+    await openChooser(name);
+    const [cancelled] = await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname.endsWith(oldPath) }),
+      page.waitForURL((url) => url.searchParams.get("game") === other && url.hash === "#overview"),
+      page.keyboard.press("Enter"),
+    ]);
+    assert.match(cancelled.failure()?.errorText, /abort|cancel/i);
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    await r.ready();
+    retired.resolve();
+    await delivered.promise;
+    const resume = panel.getByRole("button", { name: "Resume game", exact: true });
+    await resume.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Resume game", exact: true });
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await assertFocusedAndVisible(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    assert.ok((await dialog.innerText()).includes(name));
+    assert.ok(!(await dialog.innerText()).includes(GAME_NAME));
+    assert.doesNotMatch(await page.locator("main").innerText(), /Retired class/);
+    await capture("current-review");
+    await page.keyboard.press("Escape");
+    await assertFocusedAndVisible(resume);
+    await openChooser(GAME_NAME);
+    assert.equal(await drawer.getByRole("button", { name: `${name} · paused`, exact: true }).isDisabled(), true);
+    await closeChooser();
+    assert.ok((await selector.getAttribute("aria-label")).includes(name));
+    await page.route("**/proxy/games", async (route) => {
+      await unavailable.promise;
+      return json(route, 403, { error: { code: "PERMISSION_DENIED", message: "private list canary" } });
+    });
+    await Promise.all([
+      page.waitForRequest("**/proxy/games"),
+      page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
+    ]);
+    await openChooser(GAME_NAME);
+    unavailable.resolve();
+    const alert = drawer.getByRole("alert");
+    await alert.waitFor();
+    await assertFocusedAndVisible(alert);
+    assert.equal(await drawer.getByRole("button", { name: / · active$| · paused$/ }).count(), 0);
+    assert.doesNotMatch(await drawer.innerText(), /private list canary/);
+    await capture("unavailable");
+    await closeChooser();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    assert.deepEqual(reads, [GAME, other]);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(r.writes, []);
+    assert.deepEqual(r.errors, []);
+  } finally { retired.resolve(); unavailable.resolve(); await r.close(); }
 }
 
 async function enlargedOverview(r) {
@@ -299,6 +440,8 @@ async function notificationUpdates(viewport) {
 
 try {
   for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await check(`class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
+      () => interruptedClassSelection(viewport));
     await check(`notification counts, selected review and recovery stay clear at ${viewport.width}px`, () => notificationUpdates(viewport));
   }
   await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {
