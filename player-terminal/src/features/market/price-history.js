@@ -116,6 +116,10 @@ export function marketHistoryChart(observations, range = "all") {
       `${toPath(segment)} L${formatX(segment.at(-1))},242 L${formatX(segment[0])},242 Z`).join(" ") : "",
     isolatedDots,
     dot: count === 1 || (!timeSpan && !priceSpan) ? { x: firstX, y: firstY } : null,
+    // Reuse the plotted extrema so adjacent decimal prices stay distinct even
+    // when rounding to a JavaScript Number would make them equal.
+    upper: ordered[prices.indexOf(maxPrice)],
+    lower: ordered[prices.indexOf(minPrice)],
     latestPrice: last.price,
     ...(last.priceDecimal === undefined ? {} : { latestPriceDecimal: last.priceDecimal }),
   };

@@ -405,3 +405,64 @@ test("installed Market distinguishes missing, confirmed empty, one recorded zero
   await page.screenshot({ path: testInfo.outputPath("market-last-loaded-zero.png"), scale: "css" });
   expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
+
+test("Market scale tracks the selected range and a live tick without resizing the underlying data", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize(testInfo.project.use.viewport);
+  let history = records;
+  const observed = await openChronicleFixture(page, baseURL, {
+    routeName: "market", noChronicle: true,
+    market: { assets: [asset], respond: (selected) => ({ json: { ok: true, asset: selected, history } }) },
+  });
+  const frame = page.locator("[data-player-market-chart-history]");
+  const plot = frame.locator("[data-player-market-chart-plot]");
+  const scale = frame.locator("[data-player-market-chart-scale]");
+  const amounts = scale.locator("dd");
+  const labels = scale.locator("time");
+  await expect(amounts).toHaveText(["ECO 99,999,999,999,999.9999", "ECO 0"]);
+  await expect(labels).toHaveText(["04:00:00", "04:40:00"]);
+  await expect(labels.last()).toHaveAttribute("datetime", records.at(-1).createdAt);
+  await expect(scale.locator("dl")).toHaveAccessibleName("Prices plotted in this range");
+  const chart = await plot.elementHandle();
+  async function verifyLayout(name) {
+    await frame.evaluate(async node => {
+      node.scrollIntoView({ block: "center", behavior: "instant" });
+      await document.fonts.ready;
+      await new Promise(requestAnimationFrame);
+    });
+    const layout = await frame.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const figure = node.querySelector("svg").getBoundingClientRect();
+      const labels = [...node.querySelectorAll("[data-player-market-chart-scale] :is(dd, dt, time)")];
+      const prices = labels.filter(label => label.tagName === "DD").map(label => label.getBoundingClientRect());
+      const aligned = prices[0].x < figure.right - 1 || prices.length < 2
+        || (prices[0].bottom <= figure.y + figure.height * 0.4 && prices[1].top >= figure.y + figure.height * 0.6);
+      return { aligned, room: figure.width >= rect.width * 0.50, contained: labels.every(label => {
+        const box = label.getBoundingClientRect();
+        return box.x >= rect.x && box.right <= rect.right + 1 && box.bottom <= rect.bottom + 1
+          && (box.x >= figure.right - 1 || box.y >= figure.bottom - 1) && box.height > 0;
+      }), overflow: node.scrollWidth - node.clientWidth };
+    });
+    expect(layout).toEqual({ aligned: true, room: true, contained: true, overflow: 0 });
+    await frame.screenshot({ path: testInfo.outputPath(name + ".png"), scale: "css" });
+  }
+  await verifyLayout("chart-wide-prices");
+  await keyboardActivate(range(page, "recent"));
+  await expect(amounts).toHaveText(["ECO 8.1251"]);
+  await expect(labels.first()).toHaveText("04:17:00");
+  const next = point(29, 41, "8.3045");
+  history = [...history, next];
+  await keyboardActivate(refresh(page));
+  await expect(amounts).toHaveText(["ECO 8.3045", "ECO 8.1251"]);
+  await expect(labels).toHaveText(["04:18:00", "04:41:00"]);
+  await expect(refresh(page)).toBeFocused();
+  await verifyLayout("chart-updated");
+  const line = frame.locator(".player-terminal-chart-line");
+  const path = await line.getAttribute("d");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => document.documentElement.style.fontSize = "200%");
+  await verifyLayout("chart-enlarged");
+  await expect(line).toHaveAttribute("d", path);
+  await expect(range(page, "recent")).toHaveAttribute("aria-pressed", "true");
+  expect(await chart.evaluate(node => node.isConnected)).toBe(true);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});

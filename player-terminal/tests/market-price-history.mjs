@@ -284,3 +284,25 @@ test("a listing needs matching exact prices, a new tick, and the same live sessi
   const zero = { ...response.asset, currentPriceDecimal: "0.0000", currentPrice: 0, changePct: -100 };
   assert.equal(readSelectedListing({ ...response, asset: zero }, asset, { ...latest, price: 0, priceDecimal: "0" }).price, 0);
 });
+
+test("Market axes show the plotted extrema and elapsed UTC time, including midnight and exact adjacent prices", () => {
+  const low = "999999999999.9997";
+  const high = "999999999999.9998";
+  const records = [
+    { ...point(12, 86_340_000, Number(high)), priceDecimal: high },
+    { ...point(13, 86_400_000, Number(low)), priceDecimal: low },
+    { ...point(14, 86_460_000, Number(high)), priceDecimal: high },
+  ];
+  const scale = (rows, currency) => renderRecorded(rows, currency).match(/<div data-player-market-chart-scale>([\s\S]*?)<\/div>\s*<\/div>/u)?.[1] || "";
+  const plotted = scale(records, "ELD");
+  assert.ok(plotted.includes("ELD 999,999,999,999.9997"));
+  assert.ok(plotted.includes("ELD 999,999,999,999.9998"));
+  assert.match(plotted, /2026-07-18[\s\S]*23:59[\s\S]*2026-07-19[\s\S]*00:01/u);
+  assert.doesNotMatch(plotted, /1,000,000,000,000/u);
+  assert.equal(scale([]), "");
+  const flat = scale([point(1, 1, 0), point(2, 2, 0)]);
+  assert.match(flat, /00:00:00\.001[\s\S]*00:00:00\.002/u);
+  assert.equal((flat.match(/<dd>/gu) || []).length, 1);
+  assert.equal((scale([point(1, 0)]).match(/<time /gu) || []).length, 1);
+  assert.doesNotMatch(scale([point(1, 0)], ""), /ECO/u);
+});

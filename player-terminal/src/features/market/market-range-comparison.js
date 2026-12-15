@@ -27,6 +27,26 @@ function exactPriceChange(first, latest, currency) {
   return delta.startsWith("-") || delta === "0" ? display : display.replace(" ", " +");
 }
 
+export function renderMarketChartScale(chart, currency) {
+  const { upper, lower, records } = chart;
+  const first = records[0], last = records.at(-1);
+  const spansDays = first.createdAt.slice(0, 10) !== last.createdAt.slice(0, 10);
+  const subsecond = first.time !== last.time && first.createdAt.slice(0, 19) === last.createdAt.slice(0, 19);
+  const timeLabel = ({ createdAt }) => {
+    const day = spansDays ? `<span>${createdAt.slice(0, 10)}</span>` : "";
+    const clock = createdAt.slice(11, subsecond ? 23 : 19);
+    return `<time datetime="${createdAt}" aria-label="${marketObservationUtcLabel(createdAt)}">${day}${clock}</time>`;
+  };
+  const price = (record) => marketValueLabel(record.priceDecimal, record.price, currency);
+  const high = price(upper), low = price(lower);
+  const wide = Math.max(high.length, low.length) > 12;
+  const prices = upper === lower ? `<dt>Price</dt><dd>${escapeHtml(high)}</dd>`
+    : `<dt>High</dt><dd>${escapeHtml(high)}</dd><dt>Low</dt><dd>${escapeHtml(low)}</dd>`;
+  return `<dl class="player-terminal-chart-prices${wide ? " is-wide" : ""}" aria-label="Prices plotted in this range">${prices}</dl>
+    <div class="player-terminal-chart-times">${timeLabel(first)}${first.time === last.time ? "" : timeLabel(last)}</div>
+    <span class="player-terminal-chart-zone">UTC</span>`;
+}
+
 function comparisonContent(records, currency) {
   const first = records[0];
   if (!first) return "";

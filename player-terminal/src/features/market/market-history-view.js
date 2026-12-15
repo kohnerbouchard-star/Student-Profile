@@ -1,7 +1,7 @@
 import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
 import { updateMarketObservationView } from "./market-observation-view.js";
 import { rememberMarketChartProjection } from "./market-chart-inspection.js";
-import { updateMarketRangeComparison } from "./market-range-comparison.js";
+import { renderMarketChartScale, updateMarketRangeComparison } from "./market-range-comparison.js";
 
 export function updateMarketChartRange(mount, range) {
   const frame = mount.querySelector("[data-player-market-chart-history]");
@@ -37,6 +37,11 @@ export function updateMarketChartRange(mount, range) {
   }
   const coverage = mount.querySelector("[data-player-market-chart-coverage]");
   if (coverage && coverage.textContent !== chart.coverage) coverage.textContent = chart.coverage;
+  const scale = frame.querySelector("[data-player-market-chart-scale]");
+  if (scale) {
+    const labels = renderMarketChartScale(chart, frame.dataset.playerMarketChartCurrency);
+    if (scale.innerHTML !== labels) scale.innerHTML = labels;
+  }
   updateMarketRangeComparison(mount, chart.records, frame.dataset.playerMarketChartCurrency);
   updateMarketObservationView(mount, chart.records, frame.dataset.playerMarketChartCurrency);
   return true;

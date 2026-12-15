@@ -6,7 +6,7 @@ import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrum
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
 import { renderPreviousListingPeriod } from "../features/market/market-previous-listing-period.js";
-import { renderMarketRangeComparison } from "../features/market/market-range-comparison.js";
+import { renderMarketChartScale, renderMarketRangeComparison } from "../features/market/market-range-comparison.js";
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
@@ -42,7 +42,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
       </div>` : ""}
     </div>
     <div class="player-terminal-chart-frame" data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}" data-player-market-chart-range="${recent ? "recent" : "all"}">
-      ${chart ? `<svg data-player-market-chart-plot viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="Recorded price observations for ${escapeHtml(asset.name)}">
+      ${chart ? `<div class="player-terminal-chart-plot-area"><svg data-player-market-chart-plot viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="Recorded price observations for ${escapeHtml(asset.name)}">
         <defs><linearGradient id="marketArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
         <g class="player-terminal-chart-grid"><path d="M18 52H702M18 104H702M18 156H702M18 208H702"/><path d="M155 18V242M292 18V242M429 18V242M566 18V242"/></g>
         <path class="player-terminal-chart-area" d="${chart.area}"/>
@@ -50,7 +50,9 @@ function renderMarketHistory(asset, canRefresh, selection) {
         <path data-player-market-chart-isolated-dots d="${chart.isolatedDots}" fill="currentColor"/>
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
         ${renderMarketChartGuide()}
-      </svg>` : renderEmptyState({ ...empty, iconName: "chart" })}
+      </svg>
+        <div data-player-market-chart-scale>${renderMarketChartScale(chart, listingCurrency)}</div>
+      </div>` : renderEmptyState({ ...empty, iconName: "chart" })}
       ${renderMarketChartInspection(Boolean(chart))}
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
