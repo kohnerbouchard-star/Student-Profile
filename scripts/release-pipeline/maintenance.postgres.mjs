@@ -5,8 +5,75 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { splitSqlStatements } from './migration-risk.mjs';
-import { createMaintenanceController, cronSnapshotSql, cronTransitionSql, maintenanceGuardSql } from './maintenance.mjs';
+import configuration from '../../config/release/environments.json' with { type: 'json' };
+import { hash } from './common.mjs';
+import { createMaintenanceController, cronSnapshotSql, cronTransitionSql, maintenanceGuardSql, validateCronInventory } from './maintenance.mjs';
 import { continuationCandidate, continuationEvidence, continuationEnvelope } from './maintenance.test-support.mjs';
+import { registrationSql } from './staging-scheduler.mjs';
+
+async function checkStagingRegistration({ single, executeRead, checks }) {
+  const target = structuredClone(configuration.environments.staging);
+  const policy = target.maintenance;
+  const purge = 'econovaria-game-data-purge-scheduler-v1';
+  const six = policy.cronJobs.filter(job => job.jobName !== purge);
+  assert.equal(six.length, 6);
+  // Retain the reviewed dispatcher hash. Only the six pre-existing jobs are fixtures.
+  const rows = six.map((job, index) => {
+    const command = `select ${index + 1}`;
+    job.commandSha256 = hash(command);
+    return { id: index + 1, name: job.jobName, schedule: job.schedule, command };
+  });
+  const encoded = Buffer.from(JSON.stringify(rows)).toString('hex');
+  single(`TRUNCATE cron.job;
+CREATE ROLE postgres NOLOGIN;
+GRANT USAGE ON SCHEMA cron, net, private TO postgres;
+GRANT SELECT ON ALL TABLES IN SCHEMA cron, net, public, private TO postgres;
+GRANT INSERT ON cron.job TO postgres;
+INSERT INTO cron.job
+SELECT id, name, false, schedule, command, 'postgres', 'postgres', 'localhost', 5432
+FROM jsonb_to_recordset(convert_from(decode('${encoded}', 'hex'), 'UTF8')::jsonb)
+  AS t(id bigint, name text, schedule text, command text);
+CREATE FUNCTION cron.schedule_in_database(text, text, text, text, text, boolean)
+RETURNS bigint LANGUAGE plpgsql AS $fixture$
+BEGIN
+  IF $6 IS DISTINCT FROM false THEN RAISE EXCEPTION 'Fixture cannot activate a job'; END IF;
+  INSERT INTO cron.job VALUES (7, $1, $6, $2, $3, $4, coalesce($5, current_user), 'localhost', 5432);
+  IF current_setting('fixture.wrong_id', true) = 'on' THEN RETURN 8; END IF;
+  RETURN 7;
+END $fixture$;`);
+  const snapshot = () => executeRead(cronSnapshotSql(policy));
+  const initial = await snapshot();
+  const { jobs } = validateCronInventory(initial, { ...policy, cronJobs: six });
+  const sql = registrationSql({ target, jobs, expiresAt: Date.now() + 60_000 });
+  assert.match(sql, /^BEGIN ISOLATION LEVEL SERIALIZABLE;/u);
+  const register = sql.replace(/^BEGIN ISOLATION LEVEL SERIALIZABLE;/u, '$& SET LOCAL ROLE postgres;');
+  single(sql, /Unexpected staging scheduler baseline/u);
+  single('UPDATE cron.job SET nodeport = 5433 WHERE jobid = 4;');
+  single(register, /Staging scheduler identity changed/u);
+  single('UPDATE cron.job SET nodeport = 5432 WHERE jobid = 4;');
+  assert.deepEqual(await snapshot(), initial);
+  checks.push('registration refuses the wrong role and a changed staging job identity');
+
+  single("INSERT INTO private.game_data_purge_requests VALUES ('failed', 7);");
+  single(register, /Staging is not drained/u);
+  assert.deepEqual(await snapshot(), initial);
+  single('TRUNCATE private.game_data_purge_requests;');
+  checks.push('a nonzero purge cursor blocks registration inside the transaction');
+
+  single(register.replace('SET LOCAL ROLE postgres;', "SET LOCAL ROLE postgres; SET LOCAL fixture.wrong_id = 'on';"),
+    /Disabled staging scheduler registration did not converge/u);
+  assert.deepEqual(await snapshot(), initial);
+  checks.push('registration rolls back the inserted row on mismatched scheduler readback');
+
+  single(register);
+  const complete = await snapshot();
+  assert.deepEqual(complete.slice(0, 6), initial);
+  assert.equal(complete[6].jobName, purge);
+  assert.equal(validateCronInventory(complete, policy).jobs.length, 7);
+  single(register, /Unexpected staging scheduler baseline/u);
+  assert.deepEqual(await snapshot(), complete);
+  checks.push('registration preserves the six disabled jobs, adds only the disabled dispatcher and rejects replay');
+}
 
 /** Actual PostgreSQL semantics with a synthetic cron API, never a hosted or running scheduler. */
 export async function runNativeMaintenanceChecks({ binaryDirectory = process.env.RELEASE_PG_BIN,
@@ -33,8 +100,12 @@ export async function runNativeMaintenanceChecks({ binaryDirectory = process.env
       assert.equal(result.status, 0, 'Disposable PostgreSQL backend did not complete.');
       // Single-user mode can exit zero after an SQL error. State checks below
       // are independent of both that exit code and this diagnostic assertion.
-      assert.equal(/\b(?:ERROR|FATAL|PANIC):/u.test(result.stderr), expectedFailure,
+      assert.equal(/\b(?:ERROR|FATAL|PANIC):/u.test(result.stderr), Boolean(expectedFailure),
         expectedFailure ? 'Expected native SQL rejection was absent.' : 'Native SQL unexpectedly failed.');
+      if (expectedFailure instanceof RegExp) {
+        const diagnostic = result.stderr.split('\n').find(line => /\bERROR:/u.test(line));
+        assert.ok(diagnostic && expectedFailure.test(diagnostic), `Expected native SQL rejection ${expectedFailure}.`);
+      }
     };
     const query = (sql) => {
       assert(!exportFile.includes("'"), 'Unexpected temporary export path.');
@@ -194,6 +265,7 @@ INSERT INTO cron.job VALUES
       projectRef: 'hyagywlfurjjscsfxhkr', releaseId: nextCandidate.id, sourceCommit: nextCandidate.source.commit, schemaCompatible: true } });
     assert.deepEqual(states(), [true, false]);
     checks.push('an adopted checkpoint after committed resume is reheld under its full lineage without replacing the original snapshot');
+    await checkStagingRegistration({ single, executeRead, checks });
     return { schemaVersion: 1, kind: 'native-maintenance-engine-test', status: 'passed', engine,
       mode: 'disposable-single-user', cronApi: 'synthetic-schema-and-function', checks,
       schedulerExecutionTested: false, externalCallerControlTested: false,

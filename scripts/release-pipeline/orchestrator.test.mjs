@@ -29,6 +29,7 @@ async function fixture(t, riskClass = 'A') {
     planSha256: 'f'.repeat(64), beforeLedgerSha256: '1'.repeat(64), afterLedgerSha256: '2'.repeat(64) };
   const adapters = { preflight: method('preflight'), preflightOriginAdmission: method('origin-preflight'),
     admitWebOrigin: method('origins'), verifyWeb: method('previous'), readLedger: method('ledger'),
+    inspectScheduler: async () => ({ needsRegistration: false, priorStateSha256: digest('prior'), expectedSha256: digest('expected') }),
     inspectWorkers: method('inspect-workers'), captureRecovery: method('backup'), holdWorkers: method('hold', hold), applyMigrations: method('apply'),
     readSchema: method('capture-schema', { schema: {}, catalog: {} }), deployEdge: method('edge'), verifyEdge: method('verify-edge'), verifyWorkerHold: method('verify-hold'),
     deployWeb: method('web', { deploymentId: 'dpl_fixture', deploymentUrl: 'https://fixture.vercel.app' }),
@@ -306,4 +307,61 @@ test('lost caller pause response retains the prior external checkpoint and forbi
   assert.equal(receipt.recoveryRequired, true);
   assert.deepEqual(receipt.callerCheckpoint.prior, ['fixture']);
   assert(!f.calls.includes('hold') && !f.calls.includes('apply') && !f.calls.includes('publish'));
+});
+
+async function bootstrapFixture(t) {
+  const f = await fixture(t);
+  delete f.args.previousManifest;
+  f.args.adapters.inspectScheduler = async (_environment, { firstDeployment }) => {
+    f.calls.push('scheduler-preflight');
+    assert.equal(firstDeployment, true);
+    return { needsRegistration: true, priorStateSha256: digest('prior'), expectedSha256: digest('expected') };
+  };
+  f.args.adapters.registerScheduler = async (_environment, { onAttempt }) => {
+    await onAttempt({ status: 'commit-uncertain' });
+    assert.equal((await f.receipt()).schedulerRegistration.status, 'commit-uncertain');
+    f.calls.push('disabled-registration');
+    return { status: 'verified' };
+  };
+  return f;
+}
+
+test('first staging registration follows recovery, caller checkpoint and drain, then requires the ordinary seven-job hold', async t => {
+  const f = await bootstrapFixture(t);
+  const result = await executeRelease(f.args);
+  const ordered = ['scheduler-preflight', 'backup', 'pause-ingress', 'check-ingress', 'disabled-registration',
+    'inspect-workers', 'hold', 'schema', 'acceptance', 'publish', 'resume'];
+  for (const [index, name] of ordered.entries()) {
+    assert(f.calls.includes(name), name);
+    if (index) assert(f.calls.indexOf(ordered[index - 1]) < f.calls.indexOf(name), name);
+  }
+  assert.equal(result.schedulerRegistration.status, 'verified');
+  assert.equal(result.databaseWriteAttempted, false);
+});
+
+test('failed registration retains uncertain checkpoint without publication or worker resume', async t => {
+  const f = await bootstrapFixture(t);
+  f.args.adapters.registerScheduler = async (_environment, { onAttempt }) => {
+    await onAttempt({ status: 'commit-uncertain', priorStateSha256: digest('prior') });
+    throw new Error('lost response');
+  };
+  await assert.rejects(executeRelease(f.args), /lost response/);
+  const receipt = await f.receipt();
+  assert.equal(receipt.schedulerRegistration.status, 'commit-uncertain');
+  assert.equal(receipt.recoveryRequired, true);
+  assert(!f.calls.some(name => ['apply', 'hold', 'resume', 'publish', 'resume-ingress'].includes(name)));
+});
+
+test('scheduler registration never precedes recovery or runs on normal releases or pending migrations', async t => {
+  for (const event of ['failed recovery', 'previous release', 'migration', 'failed fence']) {
+    const f = await bootstrapFixture(t);
+    if (event === 'previous release') f.args.previousManifest = f.args.manifest;
+    if (event === 'migration') f.plan.pending.push({ version: '20261215090000' });
+    f.args.adapters.inspectScheduler = async () => ({ needsRegistration: true,
+      priorStateSha256: digest('prior'), expectedSha256: digest('expected') });
+    if (event === 'failed recovery') f.args.adapters.captureRecovery = async () => ({ status: 'unverified' });
+    if (event === 'failed fence') f.args.ingress.check = async () => { throw new Error('caller drift'); };
+    await assert.rejects(executeRelease(f.args), /first qualified|recovery did not verify|caller drift/);
+    assert(!f.calls.some(name => ['disabled-registration', 'hold', 'apply', 'publish'].includes(name)));
+  }
 });
