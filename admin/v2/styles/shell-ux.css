@@ -9,7 +9,12 @@ body.admin-v2-modal-open {
   min-inline-size: var(--admin-control-size);
   padding-inline: var(--admin-space-3);
   display: inline-flex;
+  justify-content: center;
   gap: var(--admin-space-2);
+}
+
+.admin-topbar__notification-count {
+  position: static;
 }
 
 .admin-topbar__action-label {
@@ -165,9 +170,8 @@ body.admin-v2-modal-open {
 
 @container admin-topbar (max-width: 46rem) {
   .admin-topbar__notification {
-    inline-size: var(--admin-control-size);
-    padding-inline: 0;
-    display: inline-grid;
+    gap: var(--admin-space-1);
+    padding-inline: var(--admin-space-1);
   }
 
   .admin-topbar__notification .admin-topbar__action-label,
@@ -206,19 +210,6 @@ body.admin-v2-modal-open {
     flex-basis: var(--admin-control-size);
     inline-size: var(--admin-control-size);
     block-size: var(--admin-control-size);
-  }
-
-  .admin-topbar__notification {
-    display: inline-flex;
-    justify-content: center;
-    gap: var(--admin-space-1);
-    inline-size: auto;
-    min-inline-size: var(--admin-control-size);
-    padding-inline: var(--admin-space-1);
-  }
-
-  .admin-topbar__notification-count {
-    position: static;
   }
 }
 

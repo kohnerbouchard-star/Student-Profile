@@ -112,6 +112,19 @@ async function assertFocusedAndVisible(control) {
   }), true, "Keyboard focus must remain visible and unobscured");
 }
 
+async function assertNotificationBadge(page) {
+  assert.equal(await page.locator("button.admin-topbar__notification").evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
+    const badge = button.querySelector(".admin-topbar__notification-count").getBoundingClientRect();
+    return badge.width > 0 && badge.height > 0 && badge.left >= bounds.left && badge.right <= bounds.right
+      && badge.top >= bounds.top && badge.bottom <= bounds.bottom
+      && [...button.querySelectorAll(".admin-icon, .admin-topbar__action-label")].every((item) => {
+        const box = item.getBoundingClientRect();
+        return !box.width || box.right <= badge.left || box.left >= badge.right;
+      });
+  }), true, "The notification count must fit inside its button without covering the bell or label");
+}
+
 async function enlargedOverview(r) {
   const { page, panel } = r;
   const signOut = panel.getByRole("button", { name: "Sign out Players", exact: true });
@@ -136,6 +149,7 @@ async function enlargedOverview(r) {
       ".admin-overview-route__panel, .admin-overview-route__panel-head, .admin-overview-route__metric, .admin-overview-route__action, .admin-field__control-frame"
     )].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
     assert.deepEqual(overflow, [], `Clipped Overview content at ${viewport.width}`);
+    await assertNotificationBadge(page);
     assert.equal(await search.inputValue(), "Avery");
     await page.getByRole("rowheader", { name: /^Avery/ }).waitFor();
     for (const [name, control] of [["filter", search], ["loan", notice], ["teacher", signOut]]) {
@@ -208,6 +222,7 @@ async function notificationUpdates(viewport) {
     assert.doesNotMatch(await panel.innerText(), /Normal Priority|lna_/);
     await panel.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
     await capture("panel");
+    await assertNotificationBadge(page);
     const filter = page.getByRole("searchbox", { name: "Filter leaderboard" });
     await filter.fill("Avery");
     response = release.promise;
