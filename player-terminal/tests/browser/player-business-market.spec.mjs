@@ -31,6 +31,11 @@ async function mount(page,options={}) {
     }};
     const terminal={getState:()=>state,requestRender:render,showToast:message=>toasts.push(message),navigate:route=>{state.route=route;render();},refreshResources:async()=>{
       if(options.refreshFailure)throw new Error('Fixture refresh failed');
+    if (options.portfolioFailure) {
+      state.data.resourceStatus.portfolio = {state: "unavailable", status: 503};
+      render();
+      return {errors: {portfolio: {status: 503}}};
+    }
       state.data.portfolio.holdings[0].quantity=21;state.data.portfolio.holdings[0].marketValue=52.5;render();return{errors:{}};
     }};
     if (options.recovery) {
@@ -308,4 +313,78 @@ test('fractional or unavailable common-share tickets cannot settle and Portfolio
   await expect(page.getByRole('button',{name:'Get a buy quote'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Review sale'})).toBeDisabled();
   await mount(page,{portfolio:true,stale:true});await expect(page.locator('[data-page="portfolio"]')).toContainText('last loaded amounts');
+});
+for (const [side, opener, action] of [
+  ["buy", "Get a buy quote", "Confirm purchase"],
+  ["sell", "Review sale", "Confirm sale"],
+]) {
+  test(`closing a submitted ${side} preserves its result without reopening the review`, async ({ page }, testInfo) => {
+    await mount(page, { holdConfirmation: true, refreshFailure: side === "sell" });
+    await page.getByRole("button", { name: opener, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: action }).press("Enter");
+    await expect(dialog.locator("[data-player-market-order-confirm]")).toHaveAttribute("aria-busy", "true");
+    if (side === "buy") await page.keyboard.press("Escape");
+    else await dialog.locator("footer [data-player-market-order-close]").click();
+    await expect(dialog).toHaveCount(0);
+    await page.evaluate(() => marketTest.releaseConfirmation());
+    const status = page.locator("[data-player-market-trade-status]");
+    await expect(status.getByRole("status")).toContainText("Trade complete");
+    await expect(dialog).toHaveCount(0);
+    if (side === "sell") await expect(status).toContainText("Refresh Market data");
+    else await expect(page.locator(".player-terminal-position-strip")).toContainText("21 shares");
+    await status.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`closed-${side}.png`), scale: "css" });
+    await status.getByRole("button", { name: "View receipt" }).press("Enter");
+    await expect(dialog.getByText("Trade complete", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(status).toHaveCount(0);
+    await expect(page.getByRole("button", {name: opener, exact: true})).toBeFocused();
+    expect(await page.evaluate(() => marketTest.calls.map(({request}) => request.payload.action)))
+      .toEqual(side === "sell" ? ["settle_sell"] : ["create_buy_quote", "settle_buy_quote"]);
+  });
+}
+
+test("closing a submitted sale preserves the original retry after an uncertain reply", async ({ page }) => {
+  await mount(page, { holdConfirmation: true, uncertain: true, recovery: true });
+  await page.getByRole("button", { name: "Review sale", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Confirm sale" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Closing this review won’t cancel your order.");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close review" }).click();
+  const status = page.locator("[data-player-market-trade-status]");
+  await expect(status).toBeFocused();
+  await expect(status.getByRole("status")).toContainText("Awaiting confirmation");
+  await page.evaluate(() => marketTest.releaseConfirmation());
+  await expect(status.getByRole("status")).toContainText("We couldn’t confirm this trade.");
+  await page.getByRole("button", { name: "Review sale", exact: true }).click();
+  await expect(status.getByRole("button", { name: "Review outcome" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await dialog.getByRole("button", { name: "Retry same order" }).click();
+  await expect(dialog.getByText("Trade complete", { exact: true })).toBeVisible();
+  const calls = await page.evaluate(() => marketTest.calls);
+  expect(calls).toHaveLength(2);
+  expect(calls[0].key).toBeTruthy();
+  expect(calls[1]).toEqual(calls[0]);
+});
+
+test("a partial Portfolio refresh keeps the receipt and prevents another sale from cached shares", async ({ page }) => {
+  await mount(page, { portfolioFailure: true });
+  const sell = page.getByRole("button", { name: "Review sale", exact: true });
+  await sell.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Confirm sale" }).click();
+  await expect(dialog.getByText("Trade complete", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("Refresh Market data to update your balances and holdings");
+  await dialog.getByRole("button", { name: "Close receipt" }).click();
+  await expect(sell).toBeDisabled();
+  await expect(page.locator(".player-terminal-order-ticket")).toContainText("Refresh Market data before selling");
+  const form = page.locator('[data-player-market-order-form="sell-review"]');
+  await form.locator('[name="quantity"]').dispatchEvent("input");
+  await expect(sell).toBeDisabled();
+  await form.dispatchEvent("submit");
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(1);
 });

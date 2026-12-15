@@ -261,6 +261,36 @@ const config = {
   usePreviewData: false, authenticated: true, csrfToken: "C".repeat(43), gameSessionId: "fixture-market",
   requestTimeoutMs: 1000, writeCooldownMs: 0,
 };
+{
+  const failed = businessMarketData();
+  failed.resourceStatus.portfolio = { state: "unavailable", code: "SERVICE_UNAVAILABLE" };
+  const stale = renderMarketPage(failed, {}, config);
+  assert.match(stale, /LAST LOADED POSITIONS<\/small><strong>1<\/strong>/);
+  assert.match(stale, /LAST LOADED POSITION<\/small><strong>20 shares/);
+  assert.match(stale, /OWNED · LAST LOADED<\/small><strong>20 shares/);
+  assert.match(stale, /POSITION VALUE<\/small><strong>—/);
+  assert.match(stale, /data-player-market-sell-proceeds>—/);
+  assert.match(stale, /We couldn’t load your current holdings. Refresh Market data before selling\./);
+  assert.match(stale, /type="submit" disabled[^>]*>[^\n]*Review sale/);
+  assert.doesNotMatch(stale, /type="submit" disabled[^>]*>[^\n]*Get a buy quote/);
+
+  failed.resourceStatus.portfolio.code = "CAPABILITY_UNAVAILABLE";
+  const unsupported = renderMarketPage(failed, {}, config);
+  assert.match(unsupported, /Holdings aren’t available for this class/);
+  assert.doesNotMatch(unsupported, /20 shares|LAST LOADED POSITIONS|Refresh Market data before selling/);
+
+  failed.resourceStatus.portfolio.code = "SERVICE_UNAVAILABLE";
+  failed.portfolio.holdings = [];
+  const unknown = renderMarketPage(failed, {}, config);
+  assert.match(unknown, /YOUR POSITIONS<\/small><strong>Unavailable/);
+  assert.match(unknown, /OWNED<\/small><strong>Unavailable/);
+  assert.doesNotMatch(unknown, /<strong>0 shares/);
+  failed.resourceStatus.portfolio = { state: "ready" };
+  const empty = renderMarketPage(failed, {}, config);
+  assert.match(empty, /OWNED<\/small><strong>0 shares/);
+  assert.doesNotMatch(empty, /Refresh Market data before selling/);
+}
+
 const marketState = businessMarketData();
 const handlers = new Map(), reviewReads = [], toasts = [];
 const names = ["HTMLElement", "HTMLButtonElement", "FormData"];
@@ -301,6 +331,11 @@ const submit = (name, values) => {
 try {
   const buy = submit("buy-quote", { action: "create_buy_quote", sourceAccountKey1: ACCOUNT, targetAmount1: "2.5" });
   const sell = submit("sell-review", { action: "settle_sell", destinationAccountKey: ACCOUNT });
+  marketState.resourceStatus.portfolio.state = "unavailable";
+  handlers.get("submit")(sell.event);
+  await new Promise(setImmediate);
+  assert.equal(reviewReads.length, 0, "Disabled sale reviews must also reject direct submission with stale holdings.");
+  marketState.resourceStatus.portfolio.state = "ready";
   marketState.market.status = "OPEN";
   for (const dashboard of ["CLOSED", null]) {
     marketState.dashboard.reportedMarketStatus = dashboard ?? "OPEN";

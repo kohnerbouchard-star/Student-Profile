@@ -6,6 +6,7 @@ import { assertBusinessShareQuantity, businessShareListing } from "./business-sh
 import { PlayerApi } from "../../api/player-api.js";
 import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
+import { isResourceUnavailable } from "../../api/resource-status.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
 import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
@@ -161,6 +162,7 @@ function updateBuySummary(state, form, config) {
 }
 
 function updateSellSummary(state, form) {
+  if (isResourceUnavailable(state, "portfolio")) return;
   const asset = assetForForm(state, form);
   if (!asset) return;
   const code = listingCurrencyForAsset(state, asset);
@@ -190,17 +192,18 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   let opener = null;
   let pending = false;
   let destroyed = false;
-  const receipts = createMarketReceiptLifecycle({ mount, terminal, onRetire: () => closeModal({ restoreFocus: false }) });
+  const receipts = createMarketReceiptLifecycle({ mount, terminal, onResume: renderTransaction, onRetire: () => closeModal({ restoreFocus: false }) });
 
   function restoreApplication() {
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = false; root.removeAttribute("aria-hidden"); }
   }
 
-  function closeModal({ restoreFocus = true } = {}) {
-    receipts.clear();
+  function closeModal({ restoreFocus = true, dismiss = false } = {}) {
     orderModalElement(mount)?.remove();
     restoreApplication();
+    if (dismiss && pending && transaction) return receipts.minimize(orderLabel(transaction));
+    receipts.clear();
     const fallback = transaction?.side === "sell" ? "sell-review" : "buy-quote";
     const focusTarget = opener?.isConnected ? opener
       : mount.querySelector(`form[data-player-market-order-form="${fallback}"] button[type="submit"]`);
@@ -210,7 +213,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   function renderTransaction() {
-    if (destroyed || !transaction) return;
+    if (destroyed || !transaction || receipts.presentIfMinimized(transaction)) return;
     orderModalElement(mount)?.remove();
     const template = document.createElement("template");
     template.innerHTML = renderMarketOrderDialog(transaction).trim();
@@ -227,10 +230,12 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
 
   async function refreshTradeResources() {
     if (typeof terminal.refreshResources === "function") {
-      await terminal.refreshResources(["dashboard", "market", "portfolio", "banking", "bankingFx"]);
-    } else if (typeof terminal.refresh === "function") {
-      await terminal.refresh();
+      const result = await terminal.refreshResources(["dashboard", "market", "portfolio", "banking", "bankingFx"]);
+      return Boolean(result) && !Object.values(result.errors || {}).some(Boolean);
     }
+    if (typeof terminal.refresh !== "function") return false;
+    await terminal.refresh();
+    return true;
   }
 
   function refreshSingleLineBuyFunding(payload, reviewedPrice) {
@@ -326,6 +331,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (pending || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
+    if (isResourceUnavailable(state.data, "portfolio")) return;
     if (!marketOpenForReview(state.data)) return;
     if (!validateControls(form)) return;
     const asset = assetForForm(state.data, form);
@@ -368,10 +374,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       renderTransaction();
       return;
     }
-    if (button === document.activeElement) {
-      button.closest("[data-player-market-order-dialog]")?.querySelector(".player-terminal-modal-body")
-        ?.focus({ preventScroll: true });
-    }
+    receipts.submitting(button);
     const restore = setButtonProcessing(button, "Confirming trade");
     pending = true;
     const active = receipts.begin();
@@ -382,16 +385,18 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
       const operation = await api.execute("marketOrder", payload, {}, {
-        marketPriceReview: transaction.confirmation ? undefined : active,
+        marketPriceReview: transaction.confirmation ? undefined : () => active() && Boolean(orderModalElement(mount)),
       });
       if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
       const completed = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
-      orderModalElement(mount)?.remove();
-      restoreApplication();
-      try { await refreshTradeResources(); }
-      catch { completed.refreshWarning = "Your trade went through. Refresh Market data to update your balances and holdings before trading again."; }
+      receipts.release();
+      const modal = orderModalElement(mount);
+      if (modal) { modal.remove(); restoreApplication(); }
+      if (!(await refreshTradeResources().catch(() => false))) {
+        completed.refreshWarning = "Your trade went through. Refresh Market data to update your balances and holdings before trading again.";
+      }
       if (!active()) return;
       transaction = completed;
       renderTransaction();
@@ -413,6 +418,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!form) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (receipts.focusNotice()) return;
     if (form.dataset.playerMarketOrderForm === "buy-quote") void createBuyQuote(form);
     else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form);
   }
@@ -436,7 +442,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const confirm = event.target.closest("[data-player-market-order-confirm]");
     if (!close && !route && !confirm) return;
     event.preventDefault();
-    if (close) closeModal();
+    if (close) closeModal({ dismiss: true });
     else if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); }
     else void confirmOrder(confirm);
   }
@@ -444,7 +450,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   function handleKeyDown(event) {
     const modal = orderModalElement(mount);
     if (!modal) return;
-    if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeModal(); return; }
+    if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeModal({ dismiss: true }); return; }
     if (event.key !== "Tab") {
       const details = mount.ownerDocument.activeElement;
       if (event.target !== details || !details?.matches("[data-player-market-order-details]")
