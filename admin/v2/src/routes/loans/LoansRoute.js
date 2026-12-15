@@ -304,7 +304,7 @@ function createProductDialog({ product, onUpsert, opener, onDestroy }) {
   dialog.open(opener); return dialog;
 }
 
-function applicationsTable(model, { onOpenReview, onCheckApplication, reviewsToCheck }) {
+function applicationsTable(model, { onOpenReview, onCheckApplication, reviewsToCheck, readStatus }) {
   return AdminDataTable({ caption: "Loan applications", rowKey: (application) => application.id, rows: model.applications, columns: [
     { key: "borrower", label: "Borrower", rowHeader: true, render: borrowerCopy }, { key: "product", label: "Product", render: (value) => value.name },
     { key: "amount", label: "Amount", align: "end", render: (value, row) => displayAmount(value, row.product.currencyCode) }, { key: "creditScore", label: "Credit", align: "end" },
@@ -314,7 +314,8 @@ function applicationsTable(model, { onOpenReview, onCheckApplication, reviewsToC
     { key: "createdAt", label: "Submitted", sortValue: (value) => Date.parse(value || "") || 0, render: displayDate },
     { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, application) => {
       if (application.status !== "pending_review") return createElement("span", { className: "admin-u-muted", text: titleCase(application.status) });
-      if (reviewsToCheck?.has(application.id)) return actionButton({
+      if (readStatus === ADMIN_DATA_STATES.REFRESHING) return "Checking application…";
+      if (readStatus === ADMIN_DATA_STATES.STALE || reviewsToCheck?.has(application.id)) return actionButton({
         label: "Check application", quiet: true, action: "check-application", onClick: () => onCheckApplication(application.id),
       });
       return createElement("div", { className: "admin-u-actions", children: [
@@ -324,22 +325,26 @@ function applicationsTable(model, { onOpenReview, onCheckApplication, reviewsToC
     } },
   ], emptyState: AdminEmptyState({ title: "No applications need review", message: "New loan applications for this class will appear here.", compact: true }) }).element;
 }
-function loansTable(model, onOpenRestructure) {
+function loansTable(model, onOpenRestructure, canChange) {
   return AdminDataTable({ caption: "Loan portfolio", rowKey: (loan) => loan.id, rows: model.loans, columns: [
     { key: "borrower", label: "Borrower", rowHeader: true, render: borrowerCopy }, { key: "product", label: "Product", render: (value) => value.name }, { key: "status", label: "Status", render: statusPill },
     { key: "outstanding", label: "Outstanding", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) }, { key: "annualRate", label: "APR", align: "end", render: displayPercent },
     { key: "scheduledPayment", label: "Payment", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) }, { key: "nextDueAt", label: "Next due", sortValue: (value) => Date.parse(value || "") || 0, render: displayDate },
     { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, loan) => ["active", "delinquent", "restructured"].includes(loan.status)
-      ? actionButton({ label: "Restructure", quiet: true, action: "restructure-loan", onClick: (event) => onOpenRestructure(loan, event.currentTarget) })
+      ? actionButton({ label: "Restructure", quiet: true, action: "restructure-loan", disabled: !canChange,
+        disabledReason: "Refresh Loans before changing terms.", onClick: (event) => onOpenRestructure(loan, event.currentTarget) })
       : createElement("span", { className: "admin-u-muted", text: "Closed" }) },
   ], emptyState: AdminEmptyState({ title: "No loans", message: "No approved loans exist for this game.", compact: true }) }).element;
 }
-function productsTable(model, onOpenProduct) {
+function productsTable(model, onOpenProduct, canChange) {
   return AdminDataTable({ caption: "Loan products", rowKey: (product) => product.id, rows: model.products, columns: [
     { key: "name", label: "Product", rowHeader: true }, { key: "borrowerType", label: "Borrower", render: titleCase }, { key: "currencyCode", label: "Currency" },
     { key: "minimumAmount", label: "Minimum", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) }, { key: "maximumAmount", label: "Maximum", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
     { key: "annualRate", label: "APR", align: "end", render: displayPercent }, { key: "status", label: "Status", render: statusPill },
-    { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, product) => actionButton({ label: "Edit", quiet: true, action: "edit-product", onClick: (event) => onOpenProduct(product, event.currentTarget) }) },
+    { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, product) => actionButton({
+      label: "Edit", quiet: true, action: "edit-product", disabled: !canChange, disabledReason: "Refresh Loans before editing products.",
+      onClick: (event) => onOpenProduct(product, event.currentTarget),
+    }) },
   ], emptyState: AdminEmptyState({ title: "No loan products", message: "Create a loan product to make lending available.", compact: true }) }).element;
 }
 function paymentsTable(model) {
@@ -358,8 +363,8 @@ function resolvedContent(model, handlers) {
     summary(model),
     section("Exposure by currency", "Currencies remain separate and are never cross-summed.", currencyTable(model)),
     applications,
-    section("Loan portfolio", "Current balances, due dates, delinquency, and default states.", loansTable(model, handlers.onOpenRestructure)),
-    section("Loan products", "Configure the lending catalog.", productsTable(model, handlers.onOpenProduct)),
+    section("Loan portfolio", "Current balances, due dates, delinquency, and default states.", loansTable(model, handlers.onOpenRestructure, handlers.canChange)),
+    section("Loan products", "Configure the lending catalog.", productsTable(model, handlers.onOpenProduct, handlers.canChange)),
     section("Repayment history", "Recorded repayment receipts and their applied installments.", paymentsTable(model)),
   ] });
 }
@@ -377,27 +382,47 @@ export function LoansRoute({ state, reviewsToCheck, onRefresh = async () => {}, 
   const refresh = actionButton({ label: state?.status === ADMIN_DATA_STATES.REFRESHING ? "Refreshing…" : "Refresh", icon: "refresh", quiet: true, disabled: state?.status === ADMIN_DATA_STATES.REFRESHING, action: "refresh", onClick: onRefresh });
   const service = actionButton({ label: "Service statuses", icon: "banking", quiet: true, action: "service-statuses", onClick: async (event) => { event.currentTarget.disabled = true; try { await onServiceLoans(); } finally { if (event.currentTarget.isConnected) event.currentTarget.disabled = false; } } });
   const createProduct = actionButton({ label: "New product", icon: "plus", action: "create-product", onClick: (event) => openProduct(null, event.currentTarget) });
-  const actions = createElement("div", { className: "admin-u-actions", children: [refresh, service, createProduct] });
+  const canChange = state?.status === ADMIN_DATA_STATES.READY || state?.status === ADMIN_DATA_STATES.EMPTY;
+  const actions = canChange ? [refresh, service, createProduct] : [refresh];
   let content;
   if (!state || state.status === ADMIN_DATA_STATES.INITIAL_LOADING) content = AdminSkeleton({ label: "Loading loan supervision", count: 7, shape: "row" });
-  else if (state.status === ADMIN_DATA_STATES.FAILED) content = AdminErrorState({ title: "We couldn’t load Loans", message: state.error?.userMessage, requestId: state.error?.requestId, retryAfterSeconds: state.error?.retryAfterSeconds, retry: state.error?.retryable === false ? null : { label: "Try again", onClick: onRefresh } });
+  else if (state.status === ADMIN_DATA_STATES.FAILED) content = AdminErrorState({
+    title: "We couldn’t load Loans",
+    message: state.error?.code === "PERMISSION_DENIED" ? "You don’t have permission to view loans for this class."
+      : state.error?.code === "NOT_FOUND" ? "Loan records aren’t available here. Check the selected class." : state.error?.userMessage,
+    requestId: state.error?.requestId, retryAfterSeconds: state.error?.retryAfterSeconds,
+    retry: state.error?.retryable === false ? null : { label: "Try again", onClick: onRefresh },
+  });
   else if (state.data) {
-    const resolved = resolvedContent(state.data, { onOpenReview: openReview, onOpenRestructure: openRestructure,
+    const resolved = resolvedContent(state.data, { canChange, readStatus: state.status, onOpenReview: openReview, onOpenRestructure: openRestructure,
       onOpenProduct: openProduct, onCheckApplication, reviewsToCheck });
     content = state.status === ADMIN_DATA_STATES.STALE ? AdminStaleState({ message: "Showing the last loaded loan portfolio. Refresh before applying a change.", retry: { label: "Refresh", onClick: onRefresh }, content: resolved }) : resolved;
   } else content = AdminEmptyState({ title: "No loan data", message: "Create a loan product or wait for player applications." });
   const frame = AdminPageFrame({ eyebrow: "Economy supervision", title: "Loans", description: "Review loan applications, balances, and repayments for this class.", actions, content });
   frame.element.classList.add("admin-loans-route");
+  frame.element.querySelector(".admin-page-frame__header").classList.add("admin-u-cluster");
   frame.element.dataset.implementationStatus = "configured";
   return Object.freeze({
     element: frame.element,
     focusApplication(applicationId) {
+      // A failed refresh cannot confirm a cached borrower or decision.
+      if (state.status === ADMIN_DATA_STATES.STALE || state.status === ADMIN_DATA_STATES.FAILED) {
+        const recovery = content.querySelector(state.status === ADMIN_DATA_STATES.STALE ? ".admin-stale-state__banner button" : "button") || content;
+        if (recovery === content) recovery.tabIndex = -1;
+        recovery.focus();
+        return;
+      }
       const applications = frame.element.querySelector("[data-loan-applications]");
       if (!applications) return;
       const row = applications.querySelector(`tr[data-row-key="${applicationId}"]`);
-      const target = row || applications;
+      const target = row || createElement("p", {
+        attrs: { role: "status" },
+        text: "This application isn’t in the latest list for this class. Check Notifications for updates.",
+      });
+      if (!row) applications.prepend(target);
       target.tabIndex = -1;
       target.focus();
+      if (!row) target.scrollIntoView({ block: "center", container: "nearest", behavior: "instant" });
     },
     destroy() {
       if (destroyed) return;

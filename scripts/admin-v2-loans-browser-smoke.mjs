@@ -438,12 +438,154 @@ async function verifyUnconfirmedReview(browser, fixture, { viewport, decision })
   }
 }
 
+async function verifyAlertHandoff(browser, fixture, viewport) {
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
+  const delayed = Promise.withResolvers();
+  const retired = Promise.withResolvers();
+  const errors = [];
+  let applicationId = OTHER_APPLICATION;
+  let reads = 0;
+  try {
+    await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, createAdminV2FixtureSession("ready"));
+    const page = await context.newPage();
+    page.setDefaultTimeout(8_000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    const game = ADMIN_V2_FIXTURE_GAME_ID;
+    const classPath = `${fixture.origin}/functions/v1/web-session-api/proxy/games/${game}`;
+    await page.route(`${classPath}/notifications`, (route) => {
+      assert.equal(route.request().headers()["x-econovaria-game-id"], game);
+      assert.equal(route.request().method(), "GET");
+      const notice = { title: "Loan application needs review", kind: "loan_application_review", applicationId, createdAt: NOW };
+      return route.fulfill({ json: { data: { notifications: [notice], notificationCount: 1, implementationStatus: "available" } } });
+    });
+    const loanPath = `${classPath}/economy/loans`;
+    await page.route(`${classPath}/economy/**`, async (route) => {
+      const request = route.request();
+      assert.equal(request.url(), loanPath);
+      assert.equal(request.method(), "GET");
+      assert.equal(request.headers()["x-econovaria-game-id"], game);
+      const read = ++reads;
+      if (read === 2) {
+        await delayed.promise;
+        return route.fulfill({ status: 503, json: { error: { code: "UPSTREAM_UNAVAILABLE" } } });
+      }
+      if (read === 7) await retired.promise;
+      if (read === 4 || read === 7) return route.fulfill({ status: 403, json: { error: { code: "PERMISSION_DENIED" } } });
+      if (read === 6) return route.fulfill({ status: 404, json: { error: { code: "GAME_NOT_FOUND" } } });
+      const data = portfolio();
+      data.loans = [{ ...portfolio("approve").loans[0], applicationId: null }];
+      data.summary.loanCount = data.summary.openLoanCount = 1;
+      data.products = [{
+        id: "lop_0123456789abcdef0123456789abcdef", name: "Class lending", status: "active", borrowerType: "player",
+        currencyCode: "CRD", minimumAmount: 10, maximumAmount: 100, annualRate: 0.05, originationFeeRate: 0,
+        termCycles: 10, paymentFrequencyCycles: 1, minimumCreditScore: 500, maximumPaymentToIncome: 0.25,
+        delinquencyGraceDays: 2, defaultAfterDays: 30,
+      }];
+      if (read === 5) {
+        data.applications = data.applications.filter((entry) => entry.id !== OTHER_APPLICATION);
+        data.summary.pendingApplicationCount = 1;
+      }
+      return route.fulfill({ json: { data } });
+    });
+    const main = page.locator("main");
+    const decisions = main.getByRole("button", { name: /^(Approve|Decline)$/u });
+    const edits = main.locator('[data-loans-action="restructure-loan"]:enabled, [data-loans-action="edit-product"]:enabled');
+    const capture = (step) => page.screenshot({ path: join(ARTIFACT_DIRECTORY, `alert-${step}-${viewport.width}.png`) });
+    const openDrawerAlert = async () => {
+      await page.locator("button.admin-topbar__notification").press("Enter");
+      const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+      await drawer.locator(`[data-loan-review="${applicationId}"]`).press("Enter");
+    };
+    const focusedRow = () => main.locator(`tr[data-row-key="${applicationId}"]:focus`).waitFor();
+    const expectAccessLost = async (message) => {
+      await openDrawerAlert();
+      const alert = main.getByRole("alert", { name: "We couldn’t load Loans" });
+      await alert.getByText(message, { exact: true }).waitFor();
+      assert.equal(await alert.evaluate((node) => node === document.activeElement), true);
+      assert.equal(await main.getByRole("table").count(), 0);
+      assert.equal(await main.getByRole("button", { name: /Approve|Decline|New product|Service statuses/ }).count(), 0);
+      assert.doesNotMatch(await main.innerText(), /Second borrower|김하늘/u);
+    };
+
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${game}#overview`, { waitUntil: "domcontentloaded" });
+    await main.locator(`[data-loan-review="${applicationId}"]`).press("Enter");
+    await focusedRow();
+    assert.equal(await decisions.count(), 4);
+    assert.equal(await edits.count(), 2);
+    assert.equal(await main.locator(".admin-page-frame__header").evaluate((root) => {
+      const text = root.querySelector(".admin-page-frame__copy").getBoundingClientRect();
+      const controls = root.querySelector(".admin-page-frame__actions").getBoundingClientRect();
+      return text.right <= controls.left || text.bottom <= controls.top;
+    }), true, "The class description and loan controls must not overlap");
+    await openDrawerAlert();
+    await page.locator('[data-admin-v2-root][data-admin-v2-state="refreshing"]').waitFor();
+    assert.equal(await decisions.count(), 0);
+    assert.equal(await edits.count(), 0);
+    delayed.resolve();
+    const refresh = main.locator(".admin-stale-state__banner button:focus");
+    await refresh.waitFor();
+    assert.equal(await refresh.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }), true);
+    assert.equal(await decisions.count(), 0);
+    assert.equal(await edits.count(), 0);
+    assert.equal(await main.getByRole("button", { name: /New product|Service statuses/ }).count(), 0);
+    await capture("stale");
+    await page.keyboard.press("Enter");
+    await focusedRow();
+    await capture("recovered");
+    await expectAccessLost("You don’t have permission to view loans for this class.");
+    await capture("denied");
+    await openDrawerAlert();
+    const missing = main.locator('[role="status"]:focus').filter({ hasText: "This application isn’t in the latest list for this class." });
+    await missing.waitFor();
+    assert.equal(await missing.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const bell = document.querySelector(".admin-topbar__notification").getBoundingClientRect();
+      return bell.top >= 0 && box.top >= bell.bottom && box.bottom <= innerHeight;
+    }), true, "The missing-application message and the referenced notification control must stay in view");
+    assert.equal(await main.locator(`tr[data-row-key="${APPLICATION}"]`).count(), 1);
+    await capture("missing");
+    await expectAccessLost("Loan records aren’t available here. Check the selected class.");
+
+    // Retire a still-pending handoff, then open a different alert in this class.
+    await Promise.all([page.waitForRequest(loanPath), openDrawerAlert()]);
+    applicationId = APPLICATION;
+    const aborted = page.waitForEvent("requestfailed", { predicate: (request) => request.url() === loanPath });
+    await page.goBack();
+    await main.getByRole("heading", { name: "Overview", exact: true, level: 1 }).waitFor();
+    await aborted;
+    await openDrawerAlert();
+    await focusedRow();
+    retired.resolve();
+    await capture("current");
+    await focusedRow();
+    assert.equal(reads, 8);
+    assert.deepEqual(errors, []);
+    return { viewport, reads, focusedApplication: true, staleRecovery: true, accessLostCleared: true, retiredReadCancelled: true };
+  } finally {
+    delayed.resolve();
+    retired.resolve();
+    await context.close();
+  }
+}
+
 const fixture = await startAdminV2FixtureServer();
 let browser;
 try {
   browser = await chromium.launch({ headless: true });
   const results = [];
   const unconfirmedReviews = [];
+  const handoffs = [];
+  for (const [width, height] of [[320, 568], [768, 1024], [1366, 768]]) {
+    handoffs.push(await verifyAlertHandoff(browser, fixture, { width, height }));
+  }
+  writeFileSync(join(ARTIFACT_DIRECTORY, "alert-handoffs.json"), JSON.stringify(handoffs, null, 2));
   for (const entry of CASES) {
     const result = await runCase(browser, fixture, entry);
     results.push(result);

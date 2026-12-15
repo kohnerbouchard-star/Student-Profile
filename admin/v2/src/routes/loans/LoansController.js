@@ -22,6 +22,7 @@ const LOAN_STATUSES = new Set(["active", "delinquent", "defaulted", "restructure
 const RESOLVED_APPLICATION_STATUSES = new Set(["approved", "declined", "cancelled"]);
 const APPLICATION_STATUSES = new Set(["pending_review", ...RESOLVED_APPLICATION_STATUSES]);
 const PRODUCT_STATUSES = new Set(["active", "paused", "retired"]);
+const ACCESS_LOST_CODES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "GAME_CONTEXT_REQUIRED", "NOT_FOUND"]);
 
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -281,9 +282,7 @@ export function createLoansController({
   const pendingKeys = new Map();
   const refreshTimers = new Set();
 
-  function publish() {
-    if (!destroyed) onChange(state);
-  }
+  function publish() { if (!destroyed) onChange(state); }
 
   async function load() {
     if (destroyed || !hasPermission("economy.adjust")) return state;
@@ -301,9 +300,11 @@ export function createLoansController({
         if (RESOLVED_APPLICATION_STATUSES.has(status) && unconfirmedAt !== undefined && version > unconfirmedAt) reviewsToCheck.delete(id);
       }
       state = resolveAdminDataLoad(state, model, { empty: model.isEmpty, requestVersion: version });
-    } catch (error) {
+    } catch (cause) {
       if (destroyed || version !== requestVersion) return state;
-      state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
+      const error = safeError(cause);
+      const accessLost = ACCESS_LOST_CODES.has(error.code) || [401, 403, 404].includes(cause?.status);
+      state = rejectAdminDataLoad(accessLost ? createAdminDataState() : state, error, { requestVersion: version });
     }
     publish();
     return state;
@@ -451,7 +452,7 @@ export function createLoansController({
       queueMicrotask(() => {
         if (view !== currentView || !view.element.isConnected || !applicationToFocus) return;
         view.focusApplication(applicationToFocus);
-        applicationToFocus = null;
+        if (state.status !== ADMIN_DATA_STATES.STALE && !state.error?.retryable) applicationToFocus = null;
       });
     }
     return view;
