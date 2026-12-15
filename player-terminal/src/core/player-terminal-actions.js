@@ -4,6 +4,7 @@ import { isResourceReady } from "../api/resource-status.js";
 import { dispatchHostEvent } from "../api/session-handoff.js";
 import { navigate } from "./router.js";
 import { readInventoryInspection } from "../features/inventory/inventory-inspection.js";
+import { openPaymentReceipt } from "../features/loans/payment-outcome.js";
 
 function storeBoolean(key, value) {
   try { globalThis.localStorage?.setItem(key, String(Boolean(value))); } catch { /* Storage can be unavailable in restricted previews. */ }
@@ -92,6 +93,12 @@ export function createPlayerTerminalActions({
         restoreFocus();
         store.setState({ modal: null });
       }
+      return;
+    }
+
+    if (event.target.closest("[data-view-loan-receipt]")) {
+      event.preventDefault();
+      openPaymentReceipt(mount, stateAtClick);
       return;
     }
 

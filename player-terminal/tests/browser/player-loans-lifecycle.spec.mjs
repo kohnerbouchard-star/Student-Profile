@@ -18,9 +18,18 @@ async function mount(page) {
       apiCall: async (context) => {
         calls.push(context.endpointKey);
         if (context.endpointKey === "loanRepay") {
-          repayments.push(structuredClone({ params: context.params, payload: context.payload }));
+          repayments.push(structuredClone({ params: context.params, payload: context.payload, key: context.idempotencyKey }));
           if (globalThis.loansTest.rejectRepayment) throw { status: 409, code: "INSUFFICIENT_FUNDS" };
+          if (loansTest.timeout) throw { status: 504, code: "REQUEST_TIMEOUT" };
+          const payment = models.loans.lifecycle.payments.items[0];
+          return { ok: true, result: { payment_key: payment.id, loan_key: context.params.loanId, status: "active",
+            replayed: false, ...loansTest.reply }, refreshRequired: true };
         }
+        if (context.endpointKey === "loans" && globalThis.loansTest?.holdRefresh) {
+          loansTest.holdRefresh = false;
+          await new Promise(resolve => { loansTest.release = resolve; });
+        }
+        if (context.endpointKey === "loans" && globalThis.loansTest?.failRefresh) throw { status: 503 };
         return context.method === "GET" ? structuredClone(models[context.endpointKey]) : { ok: true };
       } });
     const terminal = createPlayerTerminal({ mount: document.querySelector("#fixture"), config });
@@ -66,17 +75,111 @@ test("repayment reaches the command despite zero unrelated Checking and retains 
   const repayment = await page.evaluate(() => loansTest.repayments[0]);
   expect(repayment.params.loanId).toBe(loansFixture().activeLoans[0].id);
   expect(repayment.payload.amount).toBe(2);
-  const toast = page.locator(".player-terminal-toast.is-visible");
-  await expect(toast).toBeVisible();
-  await expect(toast).toHaveAttribute("role", "status");
-  const bounds = await toast.evaluate((message) => {
+  const outcome = page.locator("[data-player-loan-payment-outcome]");
+  await expect(outcome).toBeFocused();
+  await expect(outcome).toHaveAttribute("role", "status");
+  await expect(outcome).toContainText("Payment recorded");
+  // The server can cap a payment. Only the matched receipt supplies the amount.
+  await expect(outcome).toContainText("NRC 1.00");
+  await expect(outcome).not.toContainText(/NRC 2.00|pay_|lon_/);
+  await expect(page.locator(".player-terminal-toast")).toHaveCount(0);
+  const bounds = await outcome.evaluate((message) => {
     const nav = document.querySelector(".player-terminal-mobile-nav").getBoundingClientRect();
     const rect = message.getBoundingClientRect();
     return { top: rect.top, bottom: rect.bottom, limit: nav.height ? nav.top : innerHeight };
   });
   expect(bounds.top).toBeGreaterThanOrEqual(0);
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.limit);
+  await page.screenshot({ path: test.info().outputPath("payment-recorded.png"), scale: "css", animations: "disabled" });
+  await outcome.getByRole("button", { name: "View receipt" }).press("Enter");
+  const payment = page.locator("[data-player-loan-payment-history] article").first();
+  await expect(payment).toBeFocused();
+  await expect(payment).toContainText("NRC 1.00");
+  await expect(payment).toContainText(/posted/i);
+  expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
 });
+
+async function makePayment(page, amount) {
+  const form = page.locator('[data-endpoint="loanRepay"]');
+  await form.locator("..").locator("summary").press("Enter");
+  if (amount) await form.locator("input").fill(amount);
+  await form.getByRole("button", { name: "Make payment" }).press("Enter");
+  return page.locator("[data-player-loan-payment-outcome]");
+}
+
+test("a replay and a missing receipt never claim another payment or an estimated amount", async ({ page }) => {
+  await page.evaluate(() => { loansTest.reply = { replayed: true, payment_key: "pay_" + "c".repeat(32) }; });
+  const outcome = await makePayment(page);
+  await expect(outcome).toContainText("Payment already recorded");
+  await expect(outcome).toContainText("No second payment");
+  await expect(outcome).not.toContainText(/NRC|pay_|lon_/);
+  await expect(outcome.getByRole("button", { name: "View receipt" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("payment-replayed.png"), scale: "css", animations: "disabled" });
+});
+
+test("a recorded payment survives a failed Loans refresh without an invitation to pay twice", async ({ page }) => {
+  await page.evaluate(() => { loansTest.failRefresh = true; });
+  const outcome = await makePayment(page);
+  await expect(outcome).toContainText("Payment recorded");
+  await expect(outcome).toContainText("couldn’t refresh");
+  await expect(outcome).not.toContainText(/failed|try again|NRC/i);
+  await expect(outcome).toBeFocused();
+  await expect(page.locator(".player-terminal-toast")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("payment-stale.png"), scale: "css", animations: "disabled" });
+  expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
+});
+
+test("a committed payment stays locked until the loan read settles", async ({ page }) => {
+  await page.evaluate(() => { loansTest.holdRefresh = true; });
+  const outcome = await makePayment(page);
+  const form = page.locator('[data-endpoint="loanRepay"]');
+  await expect(form.locator("button")).toBeDisabled();
+  await expect(form.locator("button")).toContainText("Payment recorded. Updating");
+  await expect(outcome).toHaveCount(0);
+  await form.evaluate(el => el.requestSubmit());
+  expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
+  await page.evaluate(() => loansTest.release());
+  await expect(outcome).toContainText("Payment recorded");
+  await expect(outcome).toBeFocused();
+  expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
+});
+
+test("a reversal in history replaces the original result without a second payment", async ({ page }) => {
+  const outcome = await makePayment(page);
+  await expect(outcome).toContainText("Payment recorded");
+  await page.evaluate(async () => {
+    loansTest.models.loans.lifecycle.payments.items[0].status = "reversed";
+    await loansTest.terminal.refreshResources(["loans"]);
+  });
+  await expect(outcome).toContainText("Payment reversed");
+  await expect(outcome).not.toContainText("Payment recorded");
+  expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
+});
+
+for (const mode of ["wrong loan", "timeout"]) {
+  test(`${mode} keeps payment unconfirmed and preserves the request identity`, async ({ page }) => {
+    await page.evaluate((lost) => {
+      if (lost) loansTest.timeout = true;
+      else loansTest.reply = { loan_key: "lon_" + "b".repeat(32) };
+    }, mode === "timeout");
+    const outcome = await makePayment(page, "1.50");
+    await expect(outcome).toContainText("Payment unconfirmed");
+    await expect(page.locator('[data-endpoint="loanRepay"] input')).toHaveValue("1.50");
+    await expect(outcome).toContainText("Payment history");
+    await expect(outcome).not.toContainText(/recorded|completed|failed|try again|NRC|pay_|lon_/i);
+    await expect(outcome).toBeFocused();
+    await expect(page.locator(".player-terminal-toast")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("payment-uncertain.png"), scale: "css", animations: "disabled" });
+    expect(await page.evaluate(() => loansTest.repayments.length)).toBe(1);
+    await page.evaluate(() => { loansTest.timeout = false; loansTest.reply = { replayed: true }; });
+    await makePayment(page);
+    await expect(outcome).toContainText("Payment already recorded");
+    const keys = await page.evaluate(() => loansTest.repayments.map(r => r.key));
+    expect(keys.length).toBe(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+}
 
 test("bound-account rejection remains an error and does not fabricate repaid debt", async ({ page }) => {
   await page.evaluate(() => { loansTest.rejectRepayment = true; });
@@ -85,7 +188,14 @@ test("bound-account rejection remains an error and does not fabricate repaid deb
   await form.locator('input[name="amount"]').fill('2.00');
   await form.locator('button[type="submit"]').click();
   await expect.poll(() => page.evaluate(() => loansTest.repayments.length)).toBe(1);
-  await expect(page.getByText('This action conflicts with a newer update. Refresh this section and try again.', { exact: true }).first()).toBeVisible();
+  const result = page.locator('[data-player-loan-payment-outcome]');
+  await expect(result).toBeFocused();
+  await expect(result).toHaveAttribute("role", "alert");
+  await expect(result).toContainText("Payment declined");
+  await expect(result).toContainText("Your repayment account doesn’t have enough money");
+  await expect(result).not.toContainText(/recorded|unconfirmed|newer update|try again/i);
+  await expect(page.locator(".player-terminal-toast")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("payment-declined.png"), scale: "css", animations: "disabled" });
   expect(await page.evaluate(() => loansTest.terminal.getState().data.loans.activeLoans[0].balance)).toBe(4.01);
   await expect(form.locator('button[type="submit"]')).toBeEnabled();
 });
@@ -206,6 +316,13 @@ test("repayment receipts label UTC instants and keep exact recorded and applied 
 test('active facility opens its own recorded repayment plan by keyboard without submitting payment', async ({ page }) => {
   const id = await page.evaluate(() => loansTest.models.loans.activeLoans[0].id);
   const amount = page.locator(`[data-loan-id="${id}"] input[name="amount"]`);
+  const active = page.locator("article").filter({ has: amount });
+  const reference = active.locator("[data-player-loan-support]");
+  await expect(reference.locator("dd")).toBeHidden();
+  await expect(active.locator(".player-terminal-active-loan-head")).not.toContainText(id);
+  await expect(active.locator(".player-terminal-active-loan-head time")).toContainText("UTC");
+  await reference.locator("summary").press("Enter");
+  await expect(reference.locator("dd")).toHaveText(id);
   await page.locator('.player-terminal-active-loans details').filter({ has: amount }).locator('summary').click();
   await amount.fill('1.23');
   const shortcut = page.locator(`[data-loan-forecast-link="${id}"]`);

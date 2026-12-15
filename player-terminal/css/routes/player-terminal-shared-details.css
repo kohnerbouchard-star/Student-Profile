@@ -33,6 +33,44 @@
   line-height: var(--player-leading-copy);
 }
 
+.player-terminal-loans-page [data-player-loan-payment-outcome] {
+  --payment-accent: var(--player-color-cyan);
+  padding: var(--player-space-3);
+  margin-block-end: var(--player-space-3);
+  border-inline-start: .2rem solid var(--payment-accent);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-surface-1);
+  overflow-wrap: anywhere;
+  line-height: var(--player-leading-copy);
+}
+
+.player-terminal-loans-page [data-player-loan-payment-outcome="attention"] {
+  --payment-accent: var(--player-color-amber);
+}
+
+.player-terminal-loans-page [data-player-loan-payment-outcome] > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--player-space-2);
+  color: var(--payment-accent);
+}
+
+.player-terminal-loans-page [data-player-loan-payment-outcome] > div > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.player-terminal-loans-page [data-view-loan-receipt] {
+  margin-block-start: var(--player-space-2);
+  min-height: 2.75rem;
+}
+
+.player-terminal-loans-page :is([data-player-loan-payment-outcome], [data-loan-receipt]):focus {
+  outline: .125rem solid var(--player-color-cyan);
+  outline-offset: .125rem;
+}
+
 .player-terminal-app-root .player-terminal-bank-card {
   min-height: 9rem;
   padding: var(--player-space-5);

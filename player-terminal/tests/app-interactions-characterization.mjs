@@ -222,7 +222,9 @@ test("repayment amount validation and rejected bound-account commands do not mut
   assert.equal(f.requests.length, 1);
   assert.equal(f.calls.filter((call) => call.method === "GET").length, reads);
   assert.deepEqual(f.state().data.loans, before);
-  assert.equal(f.toast(), "This action conflicts with a newer update. Refresh this section and try again.");
+  assert.equal(f.state().ui.loanPayment.insufficientFunds, true);
+  assert.equal(f.state().ui.loanPayment.paymentId, undefined);
+  assert.equal(f.state().ui.loanPayment.draft, 10);
   assert.equal(form.querySelector('button[type="submit"]').childNodes[0].textContent, "Submit");
 });
 

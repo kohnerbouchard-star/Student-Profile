@@ -1,4 +1,6 @@
 import { craftingJobOutcome } from "../features/crafting/job-outcome.js";
+import { focusLoanResponse, loanPaymentState, requireLoanPayment } from "../features/loans/payment-outcome.js";
+import { shouldReuseIdempotencyKey } from "../api/request-context.js";
 import { resourcesForRoute, SHELL_OPTIONAL_RESOURCES } from "../api/resource-plan.js";
 import { PLAYER_ENDPOINTS, resolveEndpoint } from "../api/endpoints.js";
 import { ApiConnectionPendingError, normalizeApiError } from "../api/errors.js";
@@ -17,6 +19,8 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
   let destroyed = false, publishedSession = null;
   const deferredEffects = new Set(), pendingControls = new Set(), frames = new Set();
   const controlOwners = new WeakMap();
+  const pendingPayments = new Map();
+  let latestPayment = null;
   const capture = (keys = []) => freshness?.capture(keys);
   const current = (ticket) => !freshness || (!destroyed && freshness.isCurrent(ticket));
   const admitted = (value) => !freshness || current(freshness.ticketFor(value));
@@ -48,6 +52,8 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
   function retireEffects(reset = true) {
     if (!freshness) return;
     if (reset) freshness.reset();
+    pendingPayments.clear();
+    latestPayment = null;
     for (const id of deferredEffects) clearTimeout(id);
     deferredEffects.clear();
     for (const id of frames) cancelAnimationFrame(id);
@@ -59,7 +65,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
 
 
   function clearSessionWorkspace(state) {
-    return { ...state.ui, newsCategory: "All", newsId: "", marketChartRange: null };
+    return { ...state.ui, newsCategory: "All", newsId: "", marketChartRange: null, loanPayment: null };
   }
 
   function startNewSession() {
@@ -272,6 +278,8 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       return null;
     }
     const path = resolveEndpoint(endpoint, params);
+    const paying = endpointKey === "loanRepay";
+    if (paying && pendingPayments.has(params.loanId)) return null;
     if (freshness && button) controlOwners.get(button)?.();
     const resetButton = setButtonProcessing(button, "Processing");
     const restoreButton = (label) => {
@@ -284,6 +292,18 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     };
     if (freshness && button) controlOwners.set(button, restoreButton);
     const lifecycle = capture();
+    if (paying) {
+      pendingPayments.set(params.loanId, restoreButton);
+      latestPayment = restoreButton;
+    }
+    const ownsPayment = () => paying && latestPayment === restoreButton && current(lifecycle);
+    function publishPaymentIssue(insufficientFunds = false) {
+      if (!ownsPayment()) return;
+      store.setState(state => ({ ...state, ui: loanPaymentState(state, params.loanId, confirmedPayment, {
+        refreshFailed: Boolean(confirmedPayment), draft: confirmedPayment ? undefined : normalizedPayload.amount, insufficientFunds,
+      }) }));
+      focusLoanResponse(mount, store.getState(), button);
+    }
     let refreshTicket = lifecycle;
     if (freshness) pendingControls.add(restoreButton);
 
@@ -294,33 +314,44 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     });
     mount.dispatchEvent(event);
 
+    let confirmedPayment;
     try {
-      const operation = await api.execute(endpointKey, normalizedPayload, params);
+      const operation = await api.execute(endpointKey, normalizedPayload, params, paying
+        ? { validateResult: response => requireLoanPayment(response, params.loanId) } : undefined);
       if (!current(lifecycle)) return null;
+      if (paying) confirmedPayment = operation.result;
       const jobOutcome = craftingJobOutcome(endpointKey, { ...normalizedPayload, ...params }, operation.result);
       if (jobOutcome) store.setState(state => ({ ...state, ui: { ...state.ui, craftingJobOutcome: { session: state.data.session, outcome: jobOutcome } } }));
-      restoreButton("Completed");
+      if (!paying) restoreButton("Completed");
+      else if (button) button.textContent = confirmedPayment.replayed ? "Already recorded. Updating…" : "Payment recorded. Updating…";
       const pending = operation.invalidatedResources.length
         ? api.refreshResources(operation.invalidatedResources)
         : { data: {}, errors: {} };
       refreshTicket = capture(operation.invalidatedResources);
       const refresh = operation.invalidatedResources.length ? await pending : pending;
-      if (!current(refreshTicket) || (operation.invalidatedResources.length && !admitted(refresh))) return null;
+      if (!current(refreshTicket) || (operation.invalidatedResources.length && !admitted(refresh))) {
+        if (confirmedPayment) publishPaymentIssue();
+        return null;
+      }
       const invalidSession = Object.values(refresh.errors).find((error) => Number(error?.status) === 401);
       if (invalidSession) {
         handleInvalidSession(invalidSession);
         return null;
       }
+      const refreshIncomplete = Object.keys(refresh.errors).length > 0;
       store.setState((state) => {
         const data = { ...state.data, ...refresh.data, ...(freshness ? { resourceStatus: { ...state.data?.resourceStatus, ...refresh.data.resourceStatus } } : {}) };
         if (refresh.data.session || refresh.data.dashboard) {
           data.capabilities = resolveCapabilities({ config, session: data.session, dashboard: data.dashboard });
         }
-        return { ...state, data };
+        const ui = ownsPayment() ? loanPaymentState(state, params.loanId, confirmedPayment, { refreshFailed: refreshIncomplete }) : state.ui;
+        return { ...state, data, ui };
       });
       if (operation.invalidatedResources.length && !settlePublished(refresh)) return null;
-      const refreshIncomplete = Object.keys(refresh.errors).length > 0;
-      if (endpointKey === "contractAccept") {
+      if (paying) {
+        if (ownsPayment()) focusLoanResponse(mount, store.getState(), button);
+        return operation.result;
+      } else if (endpointKey === "contractAccept") {
         const acceptance = operation.result;
         const confirmed = acceptance?.ok === true && acceptance.contract?.contractKey === params.contractId
           && acceptance.contract?.status === "in_progress";
@@ -339,7 +370,11 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       deferEffect(() => restoreButton(), 1200);
       return operation.result;
     } catch (error) {
-      if (!current(refreshTicket) || obsolete(error)) { restoreButton(); return null; }
+      if (!current(refreshTicket) || obsolete(error)) {
+        if (confirmedPayment) publishPaymentIssue();
+        restoreButton();
+        return null;
+      }
       if (error instanceof ApiConnectionPendingError) {
         restoreButton("Awaiting backend");
         openConnectionModal(error, button);
@@ -352,6 +387,11 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
         return null;
       }
       restoreButton();
+      const insufficientFunds = !confirmedPayment && error?.status === 409 && error?.code === "INSUFFICIENT_FUNDS";
+      if (paying && (confirmedPayment || insufficientFunds || shouldReuseIdempotencyKey(error, endpointKey))) {
+        publishPaymentIssue(insufficientFunds);
+        return confirmedPayment ?? null;
+      }
       if (onRejected?.(error) === true) return null;
       const retryDetail = Number(error?.status) === 429 && Number(error?.retryAfterMs) > 0
         ? ` Try again in ${Math.max(1, Math.ceil(error.retryAfterMs / 1000))} seconds.`
@@ -359,7 +399,9 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       showToast(`${error?.message || "The request failed."}${retryDetail}`, "red");
       return null;
     } finally {
-      if (freshness && !current(refreshTicket)) restoreButton();
+      if (paying && pendingPayments.get(params.loanId) === restoreButton) pendingPayments.delete(params.loanId);
+      if (latestPayment === restoreButton) latestPayment = null;
+      if (paying || (freshness && !current(refreshTicket))) restoreButton();
     }
   }
 

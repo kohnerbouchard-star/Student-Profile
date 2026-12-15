@@ -9,7 +9,7 @@ import {
   clearResourceInvalidation,
   isResourceInvalidated
 } from "./invalidation-registry.js";
-import { createIdempotencyKey, createRequestId, stableOperationKey, stableRequestKey } from "./request-context.js";
+import { createIdempotencyKey, createRequestId, shouldReuseIdempotencyKey, stableOperationKey, stableRequestKey } from "./request-context.js";
 import { normalizeApiResponse } from "./response-normalizer.js";
 import { resolveCapabilities } from "./capabilities.js";
 import { createResourceSupport, isResourceSupported } from "./resource-support.js";
@@ -74,11 +74,6 @@ function mergeAbortSignals(...signals) {
     signal: controller.signal,
     cleanup: () => activeSignals.forEach((signal) => signal.removeEventListener("abort", abort))
   };
-}
-
-function shouldReuseIdempotencyKey(error) {
-  const status = Number(error?.status || 0);
-  return ["NETWORK_ERROR", "OFFLINE", "REQUEST_ABORTED", "REQUEST_TIMEOUT"].includes(error?.code) || status >= 500;
 }
 
 function readyResourceStatus() {
@@ -481,7 +476,7 @@ export class PlayerApi {
         this.freshness?.assertCurrent(ticket);
         const normalized = normalizeApiError(error, context);
         if (sessionVersion === this.sessionVersion && idempotencyKey) {
-          if (shouldReuseIdempotencyKey(normalized) || (endpointKey === "arrivalClass" && normalized.code === "INVALID_RESPONSE")) {
+          if (shouldReuseIdempotencyKey(normalized, endpointKey)) {
             this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
           } else this.retryIdempotencyKeys.delete(writeKey);
         }

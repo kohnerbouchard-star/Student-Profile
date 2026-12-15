@@ -36,6 +36,13 @@ export function createIdempotencyKey(endpointKey) {
   return `ptr_${safeEndpoint}_${randomToken().replaceAll("-", "")}`;
 }
 
+export function shouldReuseIdempotencyKey(error, endpointKey) {
+  const status = Number(error?.status || 0);
+  if (["NETWORK_ERROR", "OFFLINE", "REQUEST_ABORTED", "REQUEST_TIMEOUT"].includes(error?.code) || status >= 500) return true;
+  if (error?.code === "INVALID_RESPONSE") return endpointKey === "arrivalClass" || endpointKey === "loanRepay";
+  return endpointKey === "loanRepay" && (status === 408 || (!status && error?.code === "REQUEST_FAILED"));
+}
+
 export function parseRetryAfter(value, now = Date.now()) {
   if (value === null || value === undefined || value === "") return 0;
   const seconds = Number(value);
