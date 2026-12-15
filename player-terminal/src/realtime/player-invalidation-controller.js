@@ -16,9 +16,13 @@ const SPECIALIZED_RUNTIME_RESOURCES = new Set(["storyDeliveries"]);
 
 export function normalizePlayerInvalidationEvent(detail, currentGameSessionId = "") {
   const body = detail && typeof detail === "object" && !Array.isArray(detail) ? detail : {};
-  const targetGameSessionId = String(body.gameSessionId || "").trim();
-  const activeGameSessionId = String(currentGameSessionId || "").trim();
-  if (targetGameSessionId && targetGameSessionId !== activeGameSessionId) return [];
+  const target = body.gameSessionId;
+  // An explicit target must match a known class. Only legacy notifications
+  // with an omitted or empty target can renew the current session's own reads.
+  if (target !== undefined && target !== "") {
+    if (typeof target !== "string" || !target.trim() || typeof currentGameSessionId !== "string"
+      || target.trim() !== currentGameSessionId.trim()) return [];
+  }
   const requested = Array.isArray(body.resources) ? body.resources : body.resource ? [body.resource] : [];
   return validInvalidationResources(requested).slice(0, 20);
 }

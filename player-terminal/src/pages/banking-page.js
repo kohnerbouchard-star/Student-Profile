@@ -141,7 +141,12 @@ function renderAccountOptions(checkingBalances, currencies) {
 }
 
 function renderTargetOptions(currencies, sourceCurrencyCode) {
-  return currencies.map((entry) => `<option value="${escapeHtml(entry.currencyCode)}" ${entry.currencyCode === sourceCurrencyCode ? "disabled" : ""}>${escapeHtml(entry.currencyCode)} · ${escapeHtml(entry.minorUnit)} decimal${entry.minorUnit === 1 ? "" : "s"}</option>`).join("");
+  // WebKit can select the first option even when it is the disabled source.
+  const initialTarget = currencies.findIndex((entry) => entry.currencyCode !== sourceCurrencyCode);
+  return currencies.map((entry, index) => {
+    const state = entry.currencyCode === sourceCurrencyCode ? " disabled" : index === initialTarget ? " selected" : "";
+    return `<option value="${escapeHtml(entry.currencyCode)}"${state}>${escapeHtml(entry.currencyCode)} · ${escapeHtml(entry.minorUnit)} decimal${entry.minorUnit === 1 ? "" : "s"}</option>`;
+  }).join("");
 }
 
 function renderQuote(quote, capabilities) {

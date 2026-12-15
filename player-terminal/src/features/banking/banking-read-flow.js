@@ -325,6 +325,12 @@ export function installBankingReadFlow({ mount, terminal, config }) {
   }
 
   function handleInput(event) {
+    // The draft preserver emits input on the form after restoring all fields.
+    if (event.target.matches?.('[data-player-banking-fx-form="quote"]')) {
+      const source = event.target.elements.namedItem("sourceAccountKey");
+      if (source) syncFxSourceControls(source);
+      return;
+    }
     if (event.target.closest?.("#player-banking-fx-amount")) {
       invalidateDisplayedQuote(mount, owner);
     }

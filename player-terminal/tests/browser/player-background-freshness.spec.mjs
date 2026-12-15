@@ -101,8 +101,13 @@ async function mountPlayer(page, route, freshnessMs) {
 test("Banking publishes a background settlement on cadence and keeps the active draft", async ({ page }) => {
   await mountPlayer(page, "banking");
   const order = page.locator(`[data-player-banking-fx-order="${fxOrderKey}"]`);
+  const source = page.locator("#player-banking-fx-source");
+  const target = page.locator("#player-banking-fx-target");
   const amount = page.locator("#player-banking-fx-amount");
   await expect(order).toContainText("PENDING");
+  await target.selectOption("LUM");
+  const [eldAccount] = await source.selectOption({ index: 1 });
+  await expect(target).toHaveValue("LUM");
   await amount.fill("123.45");
   await page.evaluate(() => freshnessFixture.settleOrder());
 
@@ -116,6 +121,10 @@ test("Banking publishes a background settlement on cadence and keeps the active 
   await amount.blur();
   await page.clock.runFor(1_100);
   await expect(order).toContainText("SETTLED");
+  await expect(source).toHaveValue(eldAccount);
+  await expect(target).toHaveValue("LUM");
+  await expect(target.locator('option[value="ECO"]')).toHaveJSProperty("disabled", false);
+  await expect(target.locator('option[value="ELD"]')).toHaveJSProperty("disabled", true);
   await expect(amount).toHaveValue("123.45");
   expect(await page.evaluate(() => freshnessFixture.reads("bankingFx"))).toBeGreaterThan(1);
 });
@@ -154,13 +163,23 @@ test("an open Workforce disclosure refreshes after the tab becomes visible", asy
 test("a background settlement retains an unexpired Banking quote", async ({ page }) => {
   await mountPlayer(page, "banking", 60_000);
   const order = page.locator(`[data-player-banking-fx-order="${fxOrderKey}"]`);
+  const source = page.locator("#player-banking-fx-source option:checked");
+  const target = page.locator("#player-banking-fx-target");
+  await expect(source).toContainText("ECO 31,480 available");
+  await expect(target).toHaveValue("ELD");
+  await expect(target.locator('option[value="ECO"]')).toHaveJSProperty("disabled", true);
   await page.locator("#player-banking-fx-amount").fill("100");
   await page.getByRole("button", { name: "Review exact quote" }).click();
   const confirm = page.getByRole("button", { name: "Submit standard order" });
   await expect(confirm).toBeFocused();
+  const quote = page.locator("[data-player-banking-fx-quote]");
+  await expect(quote).toContainText("ECO 100.00");
+  await expect(quote).toContainText("ELD 149.00");
+  const terms = await quote.innerText();
 
   await page.evaluate(() => {
     freshnessFixture.settleOrder();
+    Object.assign(freshnessFixture.models.bankingFx.balances[0], { postedAmount: 32705, availableAmount: 31505 });
     freshnessFixture.signal("bankingFx");
   });
   await page.clock.runFor(250);
@@ -171,6 +190,11 @@ test("a background settlement retains an unexpired Banking quote", async ({ page
   await page.clock.runFor(1_100);
   await expect(order).toContainText("SETTLED");
   await expect(confirm).toBeEnabled();
+  await expect(source).toContainText("ECO 31,505 available");
+  await expect(target).toHaveValue("ELD");
+  expect(await quote.innerText()).toBe(terms);
+  expect(await page.evaluate(() => freshnessFixture.reads("bankingFxQuote"))).toBe(1);
+  expect(await page.evaluate(() => freshnessFixture.reads("bankingFxStandard"))).toBe(0);
   await expect(page.locator("#player-banking-fx-amount")).toHaveValue("100");
 });
 

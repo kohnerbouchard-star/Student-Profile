@@ -56,3 +56,30 @@ test("Market waits for the directory while dashboard and chart refresh independe
   await expect(page.locator(".player-terminal-topbar-status [data-player-live-status]")).toHaveAttribute("data-player-live-status", "connected");
   expect(observed.methods.every((method) => method === "GET")).toBe(true);
 });
+
+test("Only unscoped hints can renew prices before the active class is known", async ({ page, baseURL }) => {
+  await page.clock.install();
+  const asset = { assetId: "ARC", ticker: "ARC", companyName: "Arc Materials", sector: "Research",
+    listingCurrencyCode: "ECO", currentPrice: 9, currentPriceDecimal: "9.0000" };
+  const observed = await openChronicleFixture(page, baseURL, {
+    routeName: "market", noChronicle: true, market: { assets: [asset], history: [] },
+  });
+  const reads = () => observed.paths.filter(path => path === "/players/me/stocks/assets").length;
+  await expect(page.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 9");
+  const initial = reads();
+  const notify = targets => page.evaluate(ids => {
+    for (const gameSessionId of ids) {
+      dispatchEvent(new CustomEvent("econovaria:player-resources-invalidated", {
+        detail: { gameSessionId, resources: ["market"] },
+      }));
+    }
+    return globalThis.Econovaria.playerTerminal.freshness.isPending("market");
+  }, targets);
+  expect(await notify(["another-class", false, [], "   "])).toBe(false);
+  await page.clock.runFor(500);
+  expect(reads()).toBe(initial);
+  expect(await notify(["", ""])).toBe(true);
+  await page.clock.runFor(500);
+  await expect.poll(reads).toBe(initial + 1);
+  expect(observed.methods.every(method => method === "GET")).toBe(true);
+});
