@@ -13,6 +13,21 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("Release overhaul PR 1142 binds its exact source/deletion scope and retains deployment denial", async () => {
+  const manifestPath = authorityPathForPullRequest(1142);
+  const value = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 1142, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, value.allowedPaths.length);
+  assert.ok(value.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1141 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, "backend/supabase/migrations/20261215000000_unreviewed.sql"] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, [field]: true } }), /deny/u);
+  }
+  assert.ok(value.requiredChecks.includes("Release Pipeline CI"));
+  assert.ok(value.requiredChecks.includes("Roster Connected E2E"));
+});
+
 test("Phase 14B ordered integration is bound to PR 685 and main", async () => {
   const manifestPath = authorityPathForPullRequest(685);
   const value = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -295,7 +310,7 @@ test("Phase 15 controlled staging convergence binds PR 699 and keeps production 
   const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 699, baseRef: "main", manifestPath };
   assert.equal(verifyAuthority(input).changedPathCount, value.allowedPaths.length);
   assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 698 }), /not bound/u);
-  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, ".github/workflows/phase15-controlled-production.yml"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, ".github/workflows/promote-production.yml"] }), /does not allow/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionMutationAllowed: true } }), /deny production mutation/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionDeploymentAllowed: true } }), /deny production deployment/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, secretValuesAllowed: true } }), /deny secret-value handling/u);

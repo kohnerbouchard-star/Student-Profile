@@ -1,0 +1,723 @@
+{
+  "schemaVersion": 1,
+  "policyId": "econovaria-single-release-path-v1",
+  "canonicalRoot": "scripts/release-pipeline/",
+  "files": [
+    {
+      "path": "scripts/configure-supabase-auth-smtp.mjs",
+      "sha256": "c16ef0a84149052553ea93cb9c6290a8d5b17021dc234e443714127a83f67c38",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/configure-supabase-auth-smtp.test.mjs",
+      "sha256": "a7fbc30c26ac6d82fd7388389fbea4e6f5027794212b8bb7d8d13957972067e3",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/deployment-readiness-preflight.mjs",
+      "sha256": "711ff4c953d281f7d920e9514d28585fa66789b5c3e1c9c66cf003fb31de8e28",
+      "reason": "Old readiness and manifest authority replaced by the single canonical release pipeline."
+    },
+    {
+      "path": "scripts/deployment-readiness-preflight.test.mjs",
+      "sha256": "66d2ea5ac8952c9cd4f682f29fcd009f0cc6cee0393d4165a7e1dcf4810a54f9",
+      "reason": "Old readiness and manifest authority replaced by the single canonical release pipeline."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/apply-held.sql",
+      "sha256": "80ad78d01e40477a5a25f2e535c1ad15e2e8201fb9be8875da7e7e11e76cf0b8",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/hold.sql",
+      "sha256": "9a6b83dfb6b2a8f991c26d0a2c52ec21bcaa40494b7501b4f5b1228521b78e97",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/manifest.json",
+      "sha256": "fb54bd82244f15afc274664c74cabf818444a7c24f9b8fa760166f48d0002e09",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/materialize-worker.mjs",
+      "sha256": "96f28cbce40f976948fcb1ddc79eaedb5a11add29d7e91aacbbb84e5d7e7535f",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/preflight.sql",
+      "sha256": "a95027ab0b4a38cb5e1e5adf2dbfc15c554a285ae0474c37ea83c6ba6c5f0f6e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/quiet.sql",
+      "sha256": "dc463d294096d5db0f9b78e197bf44a3db3c874f9af0770616f91f4a35a7db5b",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/resume.sql",
+      "sha256": "90376ad03bd3cb20970162c838c1208237ddc477c3ecf26d6202ec618c439c21",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/run-cutover.sh",
+      "sha256": "432772c78027ff945c725c599cababd8092fe302444ff1efc0cd1d5871ec2961",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/verify-inventory.mjs",
+      "sha256": "208c5fff03f8d90e273d8eb541820a343567ab48b27b7196ca32f68b8bab0770",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/verify-qualification.mjs",
+      "sha256": "846cb6e4917dc133ae3846312fe564fba4a794676dd485c95f655c34a88831e3",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/campaign-cutover/verify-receipt.mjs",
+      "sha256": "7f1733b1124a75ea8c58ce44e607c89fbbb26f6094341d34aef6effbf59207e9",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/apply-pending-via-psql.sh",
+      "sha256": "9b5c2e34b58c3b4812d1d7181995085ca9bfcff5ea00abf458e34812ddf6f504",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/build-disposable-purge-control-fixture.mjs",
+      "sha256": "5bb1c2c00beba33fa0817f03213496b1ad8fe0013b075be31b091e5606794c09",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/build-phase15-forward-bundle.mjs",
+      "sha256": "dad4dcd6264572d7b05b004cb0ce1fd55e684ac05cd6a785cdd23d07a27f18c2",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/build-phase15-rehearsal-plan.mjs",
+      "sha256": "c9276f4cd311e0ee0c3a83590a20389eb52f9fbd89d4074d2fec75a5edddca86",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/capture-dump-progress.sh",
+      "sha256": "cc805515933db4863d2ee4a3d3666983fa66953bd0a6c62d030f5d825bab08a3",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/capture-lock-timeout.test.mjs",
+      "sha256": "352d2173a996dbab0a598540d73e5f5dbc43b8638117817fdd03c3c804a50757",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/capture-rehearsal-snapshot.sh",
+      "sha256": "94ade0e202dbbbbb51c72d6ae265a55c5bac73783228484bfb571b2ea45dfd14",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/capture-session-observer.sh",
+      "sha256": "526806e2e0e1908c723d6dfc64c40cc9affd46f361e6d1ee21ab15fb930a90ef",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/capture-session-observer.test.mjs",
+      "sha256": "a0d939579476eac422543e710d44cdffc86e12e61021361574685b2713d27dd1",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/captured-staging-purge-fixture.test.mjs",
+      "sha256": "8e2e9289fd076dec318457bd06a32b5856ca3c6ed83b96ce278d11db7950e490",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/catalog-diagnostic.mjs",
+      "sha256": "8c6ada832cc1ca3cac80ca7eea41433988a01fadbf3167ec24b71626d0c8c0ea",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/catalog-diagnostic.test.mjs",
+      "sha256": "5ef231cf346f0a272ca2deb82ffc404f9bacd95ae575d0dbe9d383e165b0eef5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/compare-schema-snapshots.mjs",
+      "sha256": "582baebcf993dea26d44d2bf0097aca06a2d8552adfe863441a14e1038b00a0c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/disposable-purge-control-fixture.test.mjs",
+      "sha256": "e593f4feffa4df6e079cae3cd9c02c551f6fe070566582ef11df2d15779e2527",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/disposable-runtime-catalog-fixture.mjs",
+      "sha256": "2ca733e2d252fb4fdd2023724bae1ffb7a7c805bfd6b67fb30d24195de794d5f",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/disposable-runtime-catalog-fixture.test.mjs",
+      "sha256": "08f065f0d18f52c723ea334d34c4be7a8308c861fc9149090e37a9a6164e2fcb",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/export-effective-schema-v2.sql",
+      "sha256": "8ae93b8a1cda56ff3df306725f5a78664e7d430af93d550b708c6f63880525e2",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/export-live-schema.sql",
+      "sha256": "e7061937912a2fca1942ae499781212b6001809afef8a3c38eac83c1d8561cd8",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/export-management-metadata.sh",
+      "sha256": "0a5ca2e7af8c30bee94716f1db50941a1e898c063090792bf9a7beb0e11f53e5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/export-runtime-catalog-v2.sql",
+      "sha256": "883dd715463aac2d30f63c1467a6a6253c80b2b29923a50603af5c804ed7439c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/normalize-outer-transactions.py",
+      "sha256": "8d7914f7340551e1c0363c058870d8c19de1d529274f26fd352312935fddbd46",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-audit.mjs",
+      "sha256": "7e05989e37e0e55d3ad6b4021616062ac2b9875bd351cda85dc6957bef962618",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-audit.test.mjs",
+      "sha256": "94f76182043fe65fbad231af665e7f65d3c6a7e43f17084d29522480f84a894f",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs",
+      "sha256": "3d5d0fe9ef6ec498a9d46330193ebca1f7bf517287d72551c216b99806a2bfae",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/phase15-production-workflow.test.mjs",
+      "sha256": "01c4a1f2d8ef145cc56061a249658ad6324e8c3a10a6ae825665a9e0345b3199",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/README.md",
+      "sha256": "69d6492f7e7c0833d7e4759189aab8d0aa145d3840a0e61c71dc4b638f3bd5a0",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/readonly-rehearsal.test.mjs",
+      "sha256": "0dc841333a0a34cf66ad91c74f1a615532866686c66db96093224c7cdb063418",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/reconcile-migrations.mjs",
+      "sha256": "7bf7128dc19bd6592dda627916f61128c834925bbfff83cac35f3cbf7e77e154",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/rehearsal-stage-diagnostic.mjs",
+      "sha256": "c1501af3e971b25e01808829af69c7889a7f4e01dd6fd7431679f0f088960a74",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/rehearsal-stage-diagnostic.test.mjs",
+      "sha256": "a0fd711fd127ca17deb4cd89ad64421b98a7f042840a89d3a34bcd9cdd501fa5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/rehearse-live-shaped-upgrade.sh",
+      "sha256": "05afe5e4d3bdbc6b3027f7b23e7c6470e1e7ec4da6f966f51ce833d21b735e8d",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/run-captured-staging-purge-fixture.mjs",
+      "sha256": "417eea4ab619f8515eb49883dff189f75b9e868810a04eb3b07ee85b5f649f62",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/run-captured-staging-runtime-fixture.mjs",
+      "sha256": "173a3c5d4cb60bf909789194570d5096670ecf3bb45f30bbef7d4882d45aeb66",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/run-phase15-live-convergence.sh",
+      "sha256": "61340c754191fba097c8920b9deb7a578eb56944b8dddd190b8c2e44e18ff3d1",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/runtime-identity-diagnostic.mjs",
+      "sha256": "3d7acce743ba15a9d26adbbc44d59140da1b422bb194821e38bcaa2e42464c93",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/runtime-identity-diagnostic.test.mjs",
+      "sha256": "d60e86e2286873d7e4d7aeb312fbe4712facd052add4178600afbb704904313e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/runtime-identity-profile.json",
+      "sha256": "f9e753f6d1430c70f6407c52270ad06947cc37b3e50e73147dc74e2f39c86970",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/sanitize-rehearsal-failure.mjs",
+      "sha256": "cafc64a5551e1ef17001a00e854cff04e5c95b8f28b4c3e190892a8249c4ca4c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/sanitize-rehearsal-failure.test.mjs",
+      "sha256": "549a79e9b99e02c89552c0feb6e4fe76da2aeda3297d10f108cbe0764242586e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/staging-schema-rehearsal-contract.test.mjs",
+      "sha256": "074a430d64adddd92086f0e5764bf245459b0c83f1ce5df310c3c12ece775b5c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/supabase-prod-ca-2021.crt",
+      "sha256": "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/synthetic-docker-smoke.mjs",
+      "sha256": "2aceabcffa6f8f62d98b9c98182f9d37e0fe05ea6fc0a6a3d77d2b3c39158324",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/synthetic-docker-smoke.test.mjs",
+      "sha256": "212b858ef5181bc89c591d06af097a3d9682206b282beffa2033ea769f553e80",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/verify-idempotent-staff-ledger-adjustment.sql",
+      "sha256": "d85745ef8e3c3c0ab71e0cfce22f90dd0130f9eb9f11cabb3e17654d7f640cc2",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/verify-immutable-manifest.mjs",
+      "sha256": "504d1381d73a2379c498e47f32634197dad5e3aeac5c1386c94cd5094541d9f4",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/live-migration-reconciliation/verify-phase15-ledger.mjs",
+      "sha256": "0a83e689b5039ac043207a6ddbcdcf43cf205bc36d7dc55ff3a46faa602bb904",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/baseline.sql",
+      "sha256": "0be835e82e4301b33d5639f905b4ec54179deb99fcbceb01b3b16e983d3ba298",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/guard-held.sql",
+      "sha256": "5ed1f7caaf86fbf87be0f1a5a2ff7a57597860b17f7d7462ce77399dd3f68c38",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/hold.sql",
+      "sha256": "20a5399c6295771eb5a9535f1dc3e69a8218c98dc2d1c2744529e4ccf3ba3042",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/manifest.json",
+      "sha256": "d3c3e884d6895ac98bd6cc8f14637be13324ad8c34fcd12de0489f9224223cf5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/post-20261004221307.sql",
+      "sha256": "58fe31cd8715c4519f07fb8cb52e2acb8b1cd85865c5ad01351e2f768ba383c3",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/post-20261004235046.sql",
+      "sha256": "b5fceff0e7382386dc8a0a743ffb8bb8bf2bd554e9e62e59acef2286251e9a9c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/post-20261005004013.sql",
+      "sha256": "db7c671eb4c803386a3000b4cc58e8ff9cd09539d4b582920f2fa26e30496768",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/post.sql",
+      "sha256": "f8abaf754f938fbbcb347f3482e7b81ca4cba1b072c96160f66ebdb0bb81adba",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/prepare.mjs",
+      "sha256": "9c8ffd3953d4986b87e583ada4383bbfd053cb9694346f83448f076732609533",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/quiet.sql",
+      "sha256": "19c961168c67838bff6557e63b02a7333cf8b59ab5d6755ac3e46269dca75380",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/resume.sql",
+      "sha256": "8a15b54c99adad15321928d7e3b1ee97576adb0af3a29698de4545419b9dcf5d",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/rollback-v30.json",
+      "sha256": "810436a83b3287129157809fa1152b1d50ab6a00ce95f265a0291825af877566",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/run-cutover.sh",
+      "sha256": "065f4f7b6517ee8923b3f172f62c9e86f969de6a86c30fe2d5dd8d50895396c5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/verify-qualification.mjs",
+      "sha256": "1613bf5b304ac375eaf651fa88c4f3ce3a8ffc5428ab60c38819fb57b6aa4fc3",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/loan-purge-cutover/verify-receipt.mjs",
+      "sha256": "a24e041da857391a2fdf6a0a6b5a9e235ad96c21f9700581525cc3a808d98c2b",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/recovery-sql-install/postconditions.sql",
+      "sha256": "24b736cbdf34908cb346fc070bbb1539c54705b8cad6316852213662539c7de9",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/recovery-sql-install/prerequisites.sql",
+      "sha256": "03593f342e086f3b7be25e6ff47ec1b3784de95301dc5a697eb101e0347d835b",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/recovery-sql-install/run.sh",
+      "sha256": "57612a1c9272bed82afb7a1d6f3f4e78c061ada0c6fb64cf56b5eddf1cd91d13",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-recovery-evidence/protected-transport.mjs",
+      "sha256": "5572d088f5b34b4ec3139aa48f148f6502189d026312709a977544302bc0cc61",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-recovery-evidence/verify.mjs",
+      "sha256": "c38048febd92632e443c4997f8d12cc06b369488f363dc60cc13e0898ecb3204",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-recovery-evidence/verify.test.mjs",
+      "sha256": "0d1a69c36eacbe119050ee716c91b7d3a354f9f161d2129617047a146ae36e0c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-apply/control.mjs",
+      "sha256": "2ac20b3a795cda3af47bd1e32d96283305caa041b3c82cabd73f84e62211a381",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/compiler.mjs",
+      "sha256": "8b3642b7757e1748cb6e7fe8166924c834d6193e324acb0c9518b582c454465b",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+      "sha256": "d835f01080939d4ac962335a1c86ee5b4f0982b6d2b88a188b081dcd24fc159e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/manufacturing-fixture.mjs",
+      "sha256": "4d4f9616f5304333de2aadcd391930aeb85d91a8f352ff0e789f4792fcb17100",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/native-test-support.mjs",
+      "sha256": "3088df576ac77bb412feb458c50ad729faf961f25f9191dec49a4dc510ed355e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/postconditions.mjs",
+      "sha256": "39eaa8cc29445e2068566377aba24b3243f80a0b8d406363b521eae63ef67854",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/projection.test.mjs",
+      "sha256": "f187cd60ff4e676d9af8c895f9fc61da78a8b7359d91fbf9b73b08f109075b78",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/operations/staging-suffix-qualification/run.mjs",
+      "sha256": "344aa50d76f678d9c6cf12ba6ed77743408f8d6e1d08831172679d08e933d498",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/production-admin-probe-guard.sh",
+      "sha256": "3dd51799c85e53845a5724d5bc0f4420a4c3f6ff067ec8264b493701ec56f68d",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-admin-probe-guard.test.mjs",
+      "sha256": "449395a5c3170db8a33730879e640f479a43ecc4a22f2a6f0e8997e6b3106065",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-canonical-source-bootstrap-contract.test.mjs",
+      "sha256": "289e91e28e8cb85e8216c4e824fc1c358f4c070056a969ad2f5226bf2d9457d7",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-canonical-source-bootstrap-retry-contract.test.mjs",
+      "sha256": "eefa06a7cccf67faafc3e042b5e1e9754d61ed86d49346b2efbffe2abf031c0a",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-canonical-source-bootstrap-runner.mjs",
+      "sha256": "61ec666c2279a36b40ecf35fd2240e8216453571314f1e1f73c0a94721cd2dda",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/production-canonical-source-bootstrap.mjs",
+      "sha256": "8e8bc7b98243a0d96f938106a8615a2e7c664dc820a4dd9da758161720b79c08",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/production-canonical-source-run-discovery-contract.test.mjs",
+      "sha256": "6efd56b05117558975decb6c7823a10f7b0930e9ebdb7cbbe49a6c8ab5ae7feb",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-runtime-promotion-contract.test.mjs",
+      "sha256": "9df733be78973276270164417f5d7cd686f3bbc1a5308278617bb794621b4fbc",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/production-web-session-release-orchestrator.test.mjs",
+      "sha256": "32938a1bc589e82b3ba768399f6028a892f931f850d52c56dc934e472ec563ba",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/release-build-determinism.test.mjs",
+      "sha256": "d97c2c891c5971c2fe43da8c6ce0646e813f8aee5142636a1327bc8a7e2aa703",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-environment-neutrality.mjs",
+      "sha256": "b644fb85df88e2b45d4cc9bc9356f91ae886b7f6a80d5ed6701bf4ad7894891a",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-environment-neutrality.test.mjs",
+      "sha256": "ec1bf3814b900bbbded6d2dcb4778fdda1b1faf5d573e41873f08cc05bbf9465",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/certs/supabase-ca-bundle.crt",
+      "sha256": "50a69ecbd3fe8efbb341d1148db9d672be0ce0397be679bf9c9b19de5fcdb139",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/compare-live-parity.mjs",
+      "sha256": "de301dd41a0cdd491bfe86504e2afecfdac9b7622e303d78647016f7c63a394e",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-approvals-drift-1-20260817.json",
+      "sha256": "fa61a708fd3fa4dd02f7f8a0f6a608564fd964bbd1fdebb6fa6eacbacdd23dea",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-approvals-drift-2-20260817.json",
+      "sha256": "061f92e38668aace6815e974cb0c198beb29e9f775cde3acce0c9a1ba68c3219",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-approvals-drift-3-20260817.json",
+      "sha256": "8e2c8594d3c00eecdee92f26afc080df2a913e54bdf3946b4d9c57b7be919100",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-approvals-drift-4-20260817.json",
+      "sha256": "3d418f0fec64826b1d3e1e6354792a98e0c9c17a98bebf84f4dfd4575e059438",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-approvals-env-20260817.json",
+      "sha256": "5ace9aa22b0eee5bf5f6011ef0d6802292bc59999581ae59947a4ad649e1d677",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-lib.mjs",
+      "sha256": "f4d6095a20a647826b3b26dd3832ba908b63bcaecb977138400d98f92197f643",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-normalize.mjs",
+      "sha256": "330c13d1af498619e7d347a491e6d3f35ebf36176193da4f3909c30630998fe7",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity-v2/live-parity-policy.json",
+      "sha256": "f5f207bfc6caad6b6d8076eb1d3dfdc153d7502168c87a4e6183b4adec849907",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/cli.mjs",
+      "sha256": "5bb66f2e35d1cd6806c01b82d2cf4ac70e26ccc3838d2b3737d78a4987cd88a9",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/database-binding.mjs",
+      "sha256": "d904750f99941a011005ab4b791fb004a6aa1fb07fda568ce76ce7dade1a4366",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/export-schema-fingerprint.sql",
+      "sha256": "fe270cb3cc85e9bb3966e02536b7b633f5ce40519d5d02de9915002a70f66266",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/index.mjs",
+      "sha256": "7ee032e0979ca4c911804954f2789c3fbd40d632686ba976ade5b4526bdaaf0a",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/index.test.mjs",
+      "sha256": "05d7c387eb40b6bf4e961b7a65892382e12ebdf82f2ca37dea2ad8cc38820dca",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-integrity/workflow-contract.test.mjs",
+      "sha256": "30dbc524c93e11cb809a543d1bbe9b745732b04d6fa9c60c4855b21bba8976e1",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-platform-index.mjs",
+      "sha256": "242b8a2ac48df4bb75ba461c86b552e312a21dceb1aa7b4ca79f95511eef5b08",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-platform-lib.mjs",
+      "sha256": "c399b58a9c9dea20f7cfd87f64e2268fbc55c2d91468ac658133b9a3f786778c",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-platform.mjs",
+      "sha256": "128d7a9ff14acdd09753989a431e3bb0fc5e77fa63476bf4935aa29629ec8211",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-platform.test.mjs",
+      "sha256": "abeab573501f400159c28f08b1a47a6c0e014c36435a2db5f0e7afdb20c83506",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/cli.mjs",
+      "sha256": "c5f544f55930d52d29167726441489047df53f18f702bc984315f05e9da2e084",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/contract.mjs",
+      "sha256": "dd06b50bb7159410a59f0611816f8a038587d3bad3f19e8a053184d56305f030",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/contract.test.mjs",
+      "sha256": "97dda03c3766942e8f5b03d2f5474826876c6cdd97880d1c8c0e0742160ca204",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/december-migration-apply.mjs",
+      "reason": "Merged historical December executor replaced by the single canonical release pipeline.",
+      "sha256": "cdee96c5eb7c1413334561268a7bde7d5f1356526442ff38dde32257be3d3aaf"
+    },
+    {
+      "path": "scripts/release-target/december-migration-apply.test.mjs",
+      "reason": "Merged historical December executor replaced by the single canonical release pipeline.",
+      "sha256": "130081bcda56a5ed681860453de1d4d0f20cfab01b33742624e0b6590288e687"
+    },
+    {
+      "path": "scripts/release-target/december-staging-ledger.sql",
+      "reason": "Merged historical December executor replaced by the single canonical release pipeline.",
+      "sha256": "349700af57abec534f04aae508dc238b88c04e006027bf6b346f1208a9ceaf3b"
+    },
+    {
+      "path": "scripts/release-target/ledger-provenance.json",
+      "sha256": "f6a5834f4d903d5dab352b1a1433bb6ec3cebd0edd3b726c9a24c9c18c742c56",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/ledger-provenance.mjs",
+      "sha256": "8742848ef942b496daefe12dd4521a9dc457aaa885da7bd52f19becc179f14a6",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/ledger-provenance.test.mjs",
+      "sha256": "726546045cf7e9244f1f41b3849bc19b8d390f38a3ff7f90f3e08f9c168c8c86",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/production-preflight.mjs",
+      "sha256": "8f8d349ef83de26923c7b10d8e96bf468cf342e38401802e787c9b178c167aa1",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/production-preflight.test.mjs",
+      "sha256": "2974290485b39e8d8c0de6f3a94d751fa3fb1368d806f3e42b694f9787c7b6bb",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/release-target/production-runtime-scope.sql",
+      "sha256": "d0c5d90e05abe5ac6852202a032a59293f481b4a483a14da66d571983e5528f5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/seed-beta-connected-staging.mjs",
+      "sha256": "2557ed71970759b400965a9aa3af1611694ae35b4c60e62a1e24d1fb9e0a135d",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/staging-auth-recovery-release.mjs",
+      "sha256": "6b72f532fd35af2672fe78d193ed22267f19f7f45f85a6485bec1c08767b3127",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/staging-auth-recovery-release.test.mjs",
+      "sha256": "aebfa79455e9fb53b5921e071e5c18172c531234ff62e8a2f14b3b2227fbb995",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/staging-canonical-source-bootstrap.mjs",
+      "sha256": "8158493b219437158bf609c3251a8686eccb870cd7cecbd9737ad1247ca0ac8b",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/staging-canonical-source-resume.mjs",
+      "sha256": "b58d3b6b1fe6c65fe1ae026ba10956ead12db4cd4b1da80a5f7e66215623df72",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/staging-provisioning-probe-finalizer.mjs",
+      "sha256": "35e2fad79cdaedff63bd3715d8ea3cd290d48ff88937cfe84ec5288103ef1dc5",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    },
+    {
+      "path": "scripts/vercel-git-release-contract.test.mjs",
+      "sha256": "11f67d5f8089bcde8ff1780177c8884ab1695c2895324db6f58e00390bd9c59f",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/web-session-release-contract.test.mjs",
+      "sha256": "e666ac28f2c0c04c950099db26cc809ad36be25b0e39d9ed1df257b11b288697",
+      "reason": "Dedicated legacy workflow and hosted probe contract removed with its retired publication path."
+    },
+    {
+      "path": "scripts/world-staging-provision.mjs",
+      "sha256": "5b018aafe72c1b548bff6117e3fdfe28ca9b2c3ad093974b1d3fc9f7f2bc3143",
+      "reason": "Replaced by the single canonical release pipeline; no executable legacy release path remains."
+    }
+  ],
+  "retiredSourceCommit": "1394ff410d912152dcf5cf3dbc50b865a51c5dcb"
+}

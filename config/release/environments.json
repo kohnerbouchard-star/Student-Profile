@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 1,
+  "repository": {
+    "fullName": "kohnerbouchard-star/Student-Profile",
+    "id": 1264495890,
+    "defaultBranch": "main"
+  },
+  "toolchain": {
+    "node": "22.23.1",
+    "npm": "10.9.8",
+    "supabase": "2.109.1"
+  },
+  "qualification": {
+    "workflow": "release-pipeline-ci.yml",
+    "referenceArtifact": "econovaria-release-database-reference",
+    "timeoutMs": 3600000,
+    "pollIntervalMs": 15000,
+    "receiptMaxAgeMs": 86400000
+  },
+  "environments": {
+    "staging": {
+      "githubEnvironment": "staging",
+      "supabase": {
+        "projectRef": "hyagywlfurjjscsfxhkr",
+        "url": "https://hyagywlfurjjscsfxhkr.supabase.co"
+      },
+      "vercel": {
+        "projectId": "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
+        "teamId": "team_PRsNkw4DHrGsUHl6ikKw2XyJ",
+        "mode": "api",
+        "target": "production"
+      },
+      "maintenance": {
+        "cronJobs": [
+          {
+            "jobName": "econovaria-expired-staff-signup-cleanup-v1",
+            "required": true,
+            "schedule": "*/15 * * * *",
+            "commandSha256": "ae3838e4c1f4aa57789f926c9fe38d3b64d8e15381a0ff253938a96d81e6fbde",
+            "migration": "20260731133000"
+          },
+          {
+            "jobName": "econovaria-daily-macro-progression-v1",
+            "required": true,
+            "schedule": "7 * * * *",
+            "commandSha256": "ffc6f7cbfb17b415e390aa43fb42270e443730dba5d692b720c454015f3d4f0e",
+            "migration": "20260810120000"
+          },
+          {
+            "jobName": "econovaria-autonomous-timed-services-v1",
+            "required": true,
+            "schedule": "* * * * *",
+            "commandSha256": "00fdbe366e71d0fa750a93e61a5f04576bce5b1d93ddd882c6c862c7813b4ec6",
+            "migration": "20260810123500"
+          },
+          {
+            "jobName": "econovaria-game-data-purge-scheduler-v1",
+            "required": true,
+            "schedule": "*/5 * * * *",
+            "commandSha256": "2b104f2d1bb8eda3fdf35f3a9cd41d71212d0d778e9943a21cbd69b8e4f698d9",
+            "migration": "20260920081400"
+          },
+          {
+            "jobName": "econovaria-story-character-replies-v1",
+            "required": true,
+            "schedule": "10 seconds",
+            "commandSha256": "b38e7780a7b0ce6dbd8955390f8ab5af05d3a49bc5fc4be461a8c94ad76a6fad",
+            "migration": "20260818142000"
+          },
+          {
+            "jobName": "econovaria-story-character-replies-log-prune-v1",
+            "required": true,
+            "schedule": "17 3 * * *",
+            "commandSha256": "f5313007e486085762a2e40e8165a7b5cad305771933eaacccc1d179b6542343",
+            "migration": "20260818142000"
+          },
+          {
+            "jobName": "econovaria-game-license-expiration-v1",
+            "required": true,
+            "schedule": "17 * * * *",
+            "commandSha256": "237a11152832985bf284de769e232f7ddadf33e49c25865a141eb9be26ebbb48",
+            "migration": "20260920081400"
+          }
+        ],
+        "leaseChecks": [
+          "manufacturing",
+          "business",
+          "standardFx",
+          "purger"
+        ],
+        "externalCallers": [
+          "web-player-writes",
+          "web-staff-writes",
+          "business-worker",
+          "standard-fx-worker",
+          "edge-admin-api",
+          "edge-admin-email-verification",
+          "edge-admin-password-recovery",
+          "edge-banking-fx-orchestrator",
+          "edge-bootstrap-api",
+          "edge-business-operations-worker",
+          "edge-campaign-orchestrator",
+          "edge-classroom-api",
+          "edge-fx-orchestrator",
+          "edge-game-data-purger",
+          "edge-password-reset-api",
+          "edge-player-api",
+          "edge-player-web-session-api",
+          "edge-staff-mfa-api",
+          "edge-stock-market-orchestrator",
+          "edge-stock-market-player-read",
+          "edge-stock-market-read",
+          "edge-stock-market-runner",
+          "edge-stock-market-seed-copy",
+          "edge-stock-market-trading",
+          "edge-stock-tick-archiver",
+          "edge-web-session-api"
+        ],
+        "externalInventoryRequired": true,
+        "drainTimeoutMs": 600000,
+        "pollIntervalMs": 5000,
+        "durableCheckpointRequired": true
+      },
+      "backupBucket": "econovaria-staging-db-backups"
+    },
+    "production": {
+      "githubEnvironment": "production",
+      "supabase": {
+        "projectRef": "cgiukdjwicykrmtkhudh",
+        "url": "https://cgiukdjwicykrmtkhudh.supabase.co"
+      },
+      "vercel": {
+        "projectId": "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",
+        "teamId": "team_PRsNkw4DHrGsUHl6ikKw2XyJ",
+        "mode": "api",
+        "target": "production",
+        "canonicalOrigin": "https://www.econovaria.com"
+      },
+      "maintenance": {
+        "cronJobs": [
+          {
+            "jobName": "econovaria-expired-staff-signup-cleanup-v1",
+            "required": true,
+            "schedule": "*/15 * * * *",
+            "commandSha256": "ae3838e4c1f4aa57789f926c9fe38d3b64d8e15381a0ff253938a96d81e6fbde",
+            "migration": "20260731133000"
+          },
+          {
+            "jobName": "econovaria-daily-macro-progression-v1",
+            "required": true,
+            "schedule": "7 * * * *",
+            "commandSha256": "ffc6f7cbfb17b415e390aa43fb42270e443730dba5d692b720c454015f3d4f0e",
+            "migration": "20260810120000"
+          },
+          {
+            "jobName": "econovaria-autonomous-timed-services-v1",
+            "required": true,
+            "schedule": "* * * * *",
+            "commandSha256": "00fdbe366e71d0fa750a93e61a5f04576bce5b1d93ddd882c6c862c7813b4ec6",
+            "migration": "20260810123500"
+          },
+          {
+            "jobName": "econovaria-stock-tick-archive-retention-v1",
+            "required": true,
+            "schedule": "*/15 * * * *",
+            "commandSha256": "341beb3880020daaa619009cb8934badf324300fb7dc519c61a1f44469aa096c",
+            "migration": "20260920081000"
+          },
+          {
+            "jobName": "econovaria-game-data-purge-scheduler-v1",
+            "required": true,
+            "schedule": "*/5 * * * *",
+            "commandSha256": "688d1730287eec32aa7d667bbfe396863cd3477ba60e22e8b54651936463cf9c",
+            "migration": "20260920081400"
+          },
+          {
+            "jobName": "econovaria-stock-candle-retention-v1",
+            "required": true,
+            "schedule": "23 * * * *",
+            "commandSha256": "e3c17d634b5d910b355bb11a890f0f0c7f696b5b29d3dfc5c0492a3c303e5e61",
+            "migration": "20260920081100"
+          },
+          {
+            "jobName": "econovaria-cron-history-retention-v1",
+            "required": true,
+            "schedule": "41 3 * * *",
+            "commandSha256": "f7b5b1621233671593249ea80d7e777eb9b91a5a9e7d8a9e71d708871bb65245",
+            "migration": "20260920081500"
+          },
+          {
+            "jobName": "econovaria-platform-storage-health-v1",
+            "required": true,
+            "schedule": "37 * * * *",
+            "commandSha256": "66d705e05c2a043a1bd6794226205c4fc215a6713042c109fb233acdc6f89c94",
+            "migration": "20260920081500"
+          },
+          {
+            "jobName": "econovaria-story-character-replies-v1",
+            "required": true,
+            "schedule": "10 seconds",
+            "commandSha256": "b38e7780a7b0ce6dbd8955390f8ab5af05d3a49bc5fc4be461a8c94ad76a6fad",
+            "migration": "20260818142000"
+          },
+          {
+            "jobName": "econovaria-story-character-replies-log-prune-v1",
+            "required": true,
+            "schedule": "17 3 * * *",
+            "commandSha256": "f5313007e486085762a2e40e8165a7b5cad305771933eaacccc1d179b6542343",
+            "migration": "20260818142000"
+          },
+          {
+            "jobName": "econovaria-campaign-runtime-scheduler-v1",
+            "required": true,
+            "schedule": "* * * * *",
+            "commandSha256": "92b9a2103c34aac694d5bd731c6bc59b41374319bc235b490ea3423fe6c826ec",
+            "migration": "20260920081800"
+          },
+          {
+            "jobName": "econovaria-game-license-expiration-v1",
+            "required": true,
+            "schedule": "17 * * * *",
+            "commandSha256": "237a11152832985bf284de769e232f7ddadf33e49c25865a141eb9be26ebbb48",
+            "migration": "20260920081400"
+          },
+          {
+            "jobName": "econovaria-stock-runtime-scheduler-v1",
+            "required": true,
+            "schedule": "* * * * *",
+            "commandSha256": "2c848fecd0093d88b2195288aed47482e79e4c0ed06e3965fc06777f47182e65",
+            "migration": "20260810083500"
+          }
+        ],
+        "leaseChecks": [
+          "manufacturing",
+          "business",
+          "standardFx",
+          "purger"
+        ],
+        "externalCallers": [
+          "web-player-writes",
+          "web-staff-writes",
+          "business-worker",
+          "standard-fx-worker",
+          "edge-admin-api",
+          "edge-admin-email-verification",
+          "edge-admin-password-recovery",
+          "edge-banking-fx-orchestrator",
+          "edge-bootstrap-api",
+          "edge-business-operations-worker",
+          "edge-campaign-orchestrator",
+          "edge-classroom-api",
+          "edge-fx-orchestrator",
+          "edge-game-data-purger",
+          "edge-password-reset-api",
+          "edge-player-api",
+          "edge-player-web-session-api",
+          "edge-staff-mfa-api",
+          "edge-stock-market-orchestrator",
+          "edge-stock-market-player-read",
+          "edge-stock-market-read",
+          "edge-stock-market-runner",
+          "edge-stock-market-seed-copy",
+          "edge-stock-market-trading",
+          "edge-stock-tick-archiver",
+          "edge-web-session-api"
+        ],
+        "externalInventoryRequired": true,
+        "drainTimeoutMs": 600000,
+        "pollIntervalMs": 5000,
+        "durableCheckpointRequired": true
+      },
+      "backupBucket": "econovaria-prod-db-backups"
+    }
+  }
+}

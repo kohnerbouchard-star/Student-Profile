@@ -30,7 +30,7 @@ const EDGE_MANIFEST = new URL(
   import.meta.url,
 );
 const STAGING_WORKFLOW = new URL(
-  "../.github/workflows/license-issuance-queue-staging.yml",
+  "../.github/workflows/deploy-staging.yml",
   import.meta.url,
 );
 const RUNBOOK = new URL(
@@ -146,16 +146,12 @@ test("Staging inventory and release workflow include Stripe functions without pr
   assert.equal(temporary.get("stripe-license-webhook"), false);
 
   const workflow = await readFile(STAGING_WORKFLOW, "utf8");
-  assert.match(workflow, /backend\/supabase\/functions\/stripe-\*\/\*\*/u);
-  assert.match(workflow, /scripts\/stripe-license-adapter-contract\.test\.mjs/u);
-  assert.match(workflow, /stripe-checkout-session/u);
-  assert.match(workflow, /stripe-license-webhook/u);
-  assert.match(workflow, /workflow_dispatch:/u);
-  assert.match(workflow, /DEPLOY LICENSE ISSUANCE TO STAGING/u);
-  assert.doesNotMatch(
-    workflow,
-    /environment:\s+production[\s\S]+supabase functions deploy/iu,
-  );
+  assert.match(workflow, /environment:\s+staging/u);
+  assert.match(workflow, /cli\.mjs staging --candidate/u);
+  assert.doesNotMatch(workflow, /environment:\s+production|supabase functions deploy/u);
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  assert.equal(auditWorkflowInventory().workflows.find(entry => entry.path.endsWith("/license-issuance-queue-staging.yml")).removed, true);
+
 });
 
 test("Runbook preserves sandbox/live separation and the production hold", async () => {
