@@ -13,8 +13,7 @@ const RETRYABLE_CODES = new Set([
   "OFFLINE",
   "REQUEST_TIMEOUT",
   "PLAYER_LOGOUT_CONFLICT",
-  "PLAYER_LOGOUT_SERVICE_UNAVAILABLE",
-  "PLAYER_SESSION_REVOCATION_FAILED"
+  "PLAYER_LOGOUT_SERVICE_UNAVAILABLE"
 ]);
 
 function boundedInteger(value, fallback, minimum, maximum) {
@@ -31,6 +30,9 @@ function safeCode(error, fallback = "PLAYER_LOGOUT_FAILED") {
 }
 
 function isRetryable(error) {
+  // The session gateway already cleared the cookie on this response.
+  // A new request without that cookie cannot confirm the original revocation.
+  if (safeCode(error) === "PLAYER_SESSION_REVOCATION_FAILED") return false;
   return RETRYABLE_STATUSES.has(Number(error?.status || 0)) || RETRYABLE_CODES.has(safeCode(error));
 }
 
@@ -135,8 +137,8 @@ export function installPlayerLogoutController({
     if (session?.authenticated !== true || !CSRF_PATTERN.test(csrfToken)) {
       return {
         revoked: false,
-        alreadyLoggedOut: true,
-        localOnly: false,
+        alreadyLoggedOut: false,
+        localOnly: true,
         status: 401,
         code: "LOCAL_SESSION_MISSING",
         requestId: ""
@@ -156,8 +158,9 @@ export function installPlayerLogoutController({
 
     let lastError = null;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      const requestId = createRequestId();
+      let timeout;
       try {
+        const requestId = createRequestId();
         const headers = {
           "content-type": "application/json",
           "x-econovaria-csrf-token": csrfToken,
@@ -168,8 +171,11 @@ export function installPlayerLogoutController({
         const currentDeviceId = deviceId(config, runtime);
         if (currentDeviceId) headers["x-econovaria-device-id"] = currentDeviceId;
 
+        const controller = new AbortController();
+        timeout = runtime.setTimeout(() => controller.abort(), boundedInteger(config.requestTimeoutMs, 15000, 1000, 60000));
         const response = await runtime.fetch(`${baseUrl}/logout`, {
           method: "POST",
+          signal: controller.signal,
           headers,
           body: "{}",
           credentials: "include",
@@ -177,7 +183,7 @@ export function installPlayerLogoutController({
           redirect: "manual"
         });
         const body = await response.json?.().catch?.(() => ({})) || {};
-        if (response.ok) {
+        if (response.ok && body?.ok === true) {
           return {
             revoked: true,
             alreadyLoggedOut: false,
@@ -210,6 +216,8 @@ export function installPlayerLogoutController({
         if (attempt >= attempts || !isRetryable(error)) break;
         const requestedDelay = boundedInteger(error?.retryAfterMs, retryDelay, 0, 2000);
         await wait(runtime, requestedDelay || retryDelay);
+      } finally {
+        runtime.clearTimeout?.(timeout);
       }
     }
 
@@ -225,6 +233,7 @@ export function installPlayerLogoutController({
 
   async function logout(detail = {}) {
     if (pending) return pending;
+    if (destroyed) return;
     pending = (async () => {
       prepareTerminalForSessionExit(terminal, config, mount, runtime, true);
       const result = await revoke();
@@ -244,8 +253,9 @@ export function installPlayerLogoutController({
       dispatchCompletion(runtime, completion);
 
       if (!destroyed) {
-        const target = resolvePlayerLogoutUrl(config, runtime.location);
-        redirectTimer = runtime.setTimeout?.(() => runtime.location?.replace?.(target), exitDelay) || 0;
+        const target = new URL(resolvePlayerLogoutUrl(config, runtime.location));
+        if (result.localOnly) target.searchParams.set("reason", "sign-out-unconfirmed");
+        redirectTimer = runtime.setTimeout?.(() => runtime.location?.replace?.(target.href), exitDelay) || 0;
       }
       return completion;
     })();

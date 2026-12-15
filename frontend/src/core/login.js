@@ -411,10 +411,13 @@ window.Econovaria.login = window.Econovaria.login || {};
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
       showMessage(messageNode("player"), "You have been signed out securely.");
-    } else if (reason === "session-expired" || reason === "session-invalid") {
+    } else if (reason === "session-expired" || reason === "session-invalid" || reason === "sign-out-unconfirmed") {
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
-      showMessage(messageNode("player"), "Your session ended. Sign in again. Check any recent actions before repeating them.", "bad");
+      const message = reason === "sign-out-unconfirmed"
+        ? "We couldn’t confirm sign-out. Close this browser and tell your teacher before sharing this device."
+        : "Your session ended. Sign in again. Check any recent actions before repeating them.";
+      showMessage(messageNode("player"), message, "bad");
       if (loginMode === "player") {
         const gameCode = runtime.document.getElementById("gameCode");
         gameCode?.focus({ preventScroll: true });

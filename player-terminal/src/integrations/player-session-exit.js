@@ -4,7 +4,7 @@ import { abortPlayerApiSessionRequests } from "../api/player-api.js";
 // cannot tell us whether the server has already committed it.
 export function prepareTerminalForSessionExit(terminal, config, mount, runtime, signingOut = false) {
   try {
-    terminal.prepareForSessionExit?.();
+    terminal.prepareForSessionExit?.(signingOut);
   } catch {
     // Host cleanup must never prevent locking or server-side sign-out.
   }

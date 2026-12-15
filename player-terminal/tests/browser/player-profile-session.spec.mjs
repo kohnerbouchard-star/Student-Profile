@@ -9,7 +9,7 @@ const GAME = { name: "Classroom trade and environmental economics · 교실 무�
 const CSRF = "P".repeat(43);
 const EXPIRES = "2099-08-28T03:00:00.000Z";
 
-async function mountProfile(page, baseURL) {
+async function mountProfile(page, baseURL, { expiresAt = EXPIRES, failedRevocation = false } = {}) {
   let name = PLAYER_NAME;
   let refresh;
   let sessionStatus = 200;
@@ -28,7 +28,7 @@ async function mountProfile(page, baseURL) {
         csrfToken, gameSession, player, storedAt: new Date().toISOString(),
       }));
     }
-  }, { gameSession: GAME, player, expiresAt: EXPIRES, csrfToken: CSRF });
+  }, { gameSession: GAME, player, expiresAt, csrfToken: CSRF });
   const runtimeConfig = await readFile(new URL("../../../frontend/src/core/runtime-config.js", import.meta.url), "utf8");
   await page.route("**/frontend/src/core/runtime-config.js", (route) => route.fulfill({ contentType: "application/javascript", body: runtimeConfig }));
   await page.route("**/runtime-config.env.js", (route) => route.fulfill({
@@ -38,7 +38,7 @@ async function mountProfile(page, baseURL) {
       supabasePublishableKey: "sb_publishable_player_profile_fixture",
     })};`,
   }));
-  await page.route((url) => url.searchParams.get("reason") === "logged-out", (route) => route.fulfill({
+  await page.route((url) => ["logged-out", "sign-out-unconfirmed"].includes(url.searchParams.get("reason")), (route) => route.fulfill({
     contentType: "text/html", body: "<!doctype html><h1>Player sign in</h1>",
   }));
   await page.route("**/functions/v1/player-web-session-api/**", async (route) => {
@@ -54,7 +54,7 @@ async function mountProfile(page, baseURL) {
       if (sessionStatus === 503) return route.fulfill({ status: 503, json: { error: { code: "SERVICE_UNAVAILABLE" } } });
       return route.fulfill({ json: {
         ok: true, player: { ...player, displayName: name }, gameSession: GAME,
-        session: { status: "active", expiresAt: EXPIRES },
+        session: { status: "active", expiresAt },
         balances: [{ accountType: "checking", currencyCode: "ECO", balance: 1 }],
       } });
     }
@@ -72,6 +72,10 @@ async function mountProfile(page, baseURL) {
     } });
     if (pathname === "/logout") {
       await logout.promise;
+      if (failedRevocation) return route.fulfill({
+        status: 502, json: { ok: false, error: { code: "player_session_revocation_failed" } },
+        headers: { "set-cookie": "econovaria_player_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" },
+      });
       return route.fulfill({
         json: { ok: true },
         headers: { "set-cookie": "econovaria_player_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" },
@@ -173,6 +177,35 @@ test("installed compact Profile refreshes read-only details and signs out", asyn
   expect(await page.evaluate(() => sessionStorage.getItem("econovaria.player.auth.v1"))).toBeNull();
   expect((await page.context().cookies(baseURL)).some(({ name }) => name === "econovaria_player_session")).toBe(false);
 });
+
+for (const failedRevocation of [true, false]) {
+  const reason = failedRevocation ? "sign-out-unconfirmed" : "logged-out";
+  test(`Player sign-out owns the redirect past expiry for ${reason}`, async ({ page, baseURL }) => {
+    const deadline = Date.now() + 60_000;
+    await page.clock.install();
+    const fixture = await mountProfile(page, baseURL, { expiresAt: new Date(deadline).toISOString(), failedRevocation });
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    await expect(signOut).toBeVisible();
+    await page.clock.pauseAt(new Date(deadline - 1000));
+    const navigations = [];
+    page.on("request", request => {
+      if (request.isNavigationRequest()) navigations.push(new URL(request.url()).searchParams.get("reason"));
+    });
+    await signOut.press("Enter");
+    const writes = () => fixture.requests.filter(request => request.method === "POST");
+    await expect.poll(() => writes().length).toBe(1);
+    await page.clock.runFor(1400);
+    await expect(page.getByRole("status")).toContainText("Signing out");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(navigations).toEqual([]);
+    fixture.logout.resolve();
+    await page.clock.resume();
+    await expect(page.getByRole("heading", { name: "Player sign in" })).toBeVisible();
+    expect(navigations).toEqual([reason]);
+    expect(writes().map(request => request.path)).toEqual(["/logout"]);
+    expect(await page.evaluate(() => sessionStorage.getItem("econovaria.player.auth.v1"))).toBeNull();
+  });
+}
 
 test("Profile returns keyboard focus to the existing retry control and back after recovery", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");

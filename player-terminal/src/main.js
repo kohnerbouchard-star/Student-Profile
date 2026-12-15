@@ -62,9 +62,11 @@ const invalidations = installPlayerInvalidationController({ terminal, config, mo
 const liveStatus = installLiveStatusPresenter({ mount, terminal, config });
 const destroyTerminal = terminal.destroy.bind(terminal);
 let coreTerminalDestroyed = false;
-const stopCoreTerminal = () => {
+const stopCoreTerminal = (signingOut = false) => {
   if (coreTerminalDestroyed) return;
   coreTerminalDestroyed = true;
+  if (signingOut) sessionSafeExit.destroy();
+  else logout.destroy();
   destroyTerminal();
   liveStatus.destroy();
   invalidations.destroy();

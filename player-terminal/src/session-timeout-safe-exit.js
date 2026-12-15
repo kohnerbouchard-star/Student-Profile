@@ -191,6 +191,7 @@ export function installPlayerSessionSafeExit({
     check: scheduleFromState,
     exit,
     destroy() {
+      exiting = true;
       clearTimer("expiry");
       clearTimer("watch");
       clearTimer("redirect");

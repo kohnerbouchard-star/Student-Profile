@@ -22,9 +22,9 @@ function installRecoveryRuntime(runtime = globalThis) {
     }
   }
   const prepareForExit = terminal.prepareForSessionExit;
-  terminal.prepareForSessionExit = () => {
+  terminal.prepareForSessionExit = signingOut => {
     stopRecovery();
-    prepareForExit?.call(terminal);
+    prepareForExit?.call(terminal, signingOut);
   };
   terminal.destroy = () => {
     stopRecovery();
