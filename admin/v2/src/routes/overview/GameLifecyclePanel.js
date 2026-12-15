@@ -1,5 +1,5 @@
 import { AdminDialog, AdminField } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
+import { createElement, createId } from "../../components/dom.js";
 import { GAME_LIFECYCLE_ACTIONS, GAME_LIFECYCLE_LABELS } from "../../api/game-lifecycle-model.js";
 
 const JOIN_CODE_TEXT = { pending: "Join code pending", active: "Join code active", revoked: "Join code turned off" };
@@ -30,6 +30,7 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
     const intent = controller.prepare(action);
     if (!intent) return;
     const { label, message, phrase: requiredPhrase } = GAME_LIFECYCLE_ACTIONS[action];
+    const descriptionId = createId("game-review-consequence");
     const phrase = requiredPhrase ? AdminField({ label: `Type ${requiredPhrase} to confirm`, autocomplete: "off" }) : null;
     const error = createElement("p", { attrs: { role: "alert" } });
     const confirm = button(label, async () => {
@@ -48,14 +49,18 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       confirm.disabled = phrase.control.value.trim().toUpperCase() !== requiredPhrase;
     });
     dialog = AdminDialog({
-      title: label, description: message, role: "alertdialog", size: "small",
+      title: label, role: "alertdialog", size: "small", className: "admin-overview-review",
       protectUnsavedChanges: false, closeOnBackdrop: false,
-      content: [createElement("p", { text: `Game: ${gameName}` }),
+      content: [createElement("p", { attrs: { id: descriptionId }, text: message }),
+        createElement("p", { text: `Game: ${gameName}` }),
         phrase?.element, error],
       footer: createElement("div", { className: "admin-confirm-dialog__actions", children: [cancel, confirm] }),
       initialFocus: cancel,
       onClose() { controller.cancelReview(); const closed = dialog; dialog = null; queueMicrotask(() => closed?.destroy()); },
     });
+    // Keep the consequence in the scrollable body so it cannot displace Cancel.
+    dialog.panel.setAttribute("aria-describedby", descriptionId);
+    dialog.body.tabIndex = 0;
     dialog.open(opener);
   }
   function update() {

@@ -37,6 +37,12 @@ async function runtime({ initial = "active", mode = "ready", permissions, operat
     serverCredential: "private-lifecycle-canary",
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  if (mode === "loan-notice") await page.route("**/notifications*", (route) => json(route, 200, {
+    data: { implementationStatus: "available", notificationCount: 1, notifications: [{
+      kind: "loan_application_review", applicationId: "lna_" + "c".repeat(32), title: "Loan application",
+      message: "Review Avery Jean-Baptiste-Wojciechowski 국제 교류반’s loan application.", createdAt: "2026-08-06T08:30:00Z",
+    }] },
+  }));
   if (permissions) await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", (route) => json(route, 200, { data: { admin: session.user, activeGame: session.activeGameSessions[0], games: session.activeGameSessions, permissions: session.permissions, roles: session.roles, adminRole: session.adminRole } }));
   await page.route("**/functions/v1/web-session-api/proxy/games/*/**", async (route) => {
     const req = route.request(); const suffix = new URL(req.url()).pathname.split(`/games/${GAME}/`)[1];
@@ -92,7 +98,76 @@ async function perform(r, label, { phrase, trigger = label, description } = {}) 
   }
   await confirm.click(); await dialog.waitFor({ state: "detached" });
 }
+
+async function assertFocusedAndVisible(control) {
+  assert.equal(await control.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return document.activeElement === node && node.contains(hit) &&
+      box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+  }), true, "Keyboard focus must remain visible and unobscured");
+}
+
+async function enlargedOverview(r) {
+  const { page, panel } = r;
+  const signOut = panel.getByRole("button", { name: "Sign out Players", exact: true });
+  const search = page.getByRole("searchbox", { name: "Filter leaderboard" });
+  const notice = page.getByRole("button", { name: "Review loan application", exact: true });
+  await notice.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await search.fill("Avery");
+  const original = await signOut.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.waitForFunction((size) => {
+    const button = document.querySelector('[aria-label="Game status actions"] button');
+    return Math.abs(parseFloat(getComputedStyle(button).fontSize) - 2 * size) < 0.1;
+  }, original);
+  const route = page.locator('.admin-route-boundary[data-route="overview"]');
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    const overflow = await route.evaluate((root) => [root, ...root.querySelectorAll(
+      ".admin-overview-route__panel, .admin-overview-route__panel-head, .admin-overview-route__metric, .admin-overview-route__action, .admin-field__control-frame"
+    )].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
+    assert.deepEqual(overflow, [], `Clipped Overview content at ${viewport.width}`);
+    assert.equal(await search.inputValue(), "Avery");
+    await page.getByRole("rowheader", { name: /^Avery/ }).waitFor();
+    for (const [name, control] of [["filter", search], ["loan", notice], ["teacher", signOut]]) {
+      await control.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await control.focus();
+      await assertFocusedAndVisible(control);
+      await page.screenshot({ path: path.join(OUT, `overview-${name}-200-${viewport.width}.png`) });
+    }
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Sign out Players", exact: true });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor();
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.equal(await dialog.evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true);
+    await assertFocusedAndVisible(cancel);
+    assert.match(await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby"))?.textContent), /Sign out all Players/);
+    await page.keyboard.press("Shift+Tab");
+    const phrase = dialog.getByLabel("Type REVOKE to confirm", { exact: true });
+    await assertFocusedAndVisible(phrase);
+    await page.screenshot({ path: path.join(OUT, `overview-phrase-200-${viewport.width}.png`) });
+    await phrase.fill("REVOKE");
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(cancel);
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(dialog.getByRole("button", { name: "Sign out Players", exact: true }));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await assertFocusedAndVisible(signOut);
+  }
+  assert.equal(r.writes.length, 0);
+  assert.deepEqual(r.errors, []);
+}
+
 try {
+  await check("200% text keeps class controls, leaderboard and loan review reachable after resize", async () => {
+    const r = await runtime({ mode: "loan-notice" });
+    try { await enlargedOverview(r); } finally { await r.close(); }
+  });
   await check("Overview refresh stays in the page header and stale data keeps a working retry", async () => {
     const r = await runtime({ viewport: { width: 820, height: 1180 } });
     try {

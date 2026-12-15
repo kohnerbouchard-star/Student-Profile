@@ -1,3 +1,7 @@
+.admin-route-boundary[data-route="overview"] {
+  container: admin-overview / inline-size;
+}
+
 .admin-route-boundary[data-route="overview"] .admin-freshness[data-state="ready"] {
   position: static;
 }
@@ -10,7 +14,9 @@
 
 .admin-overview-route {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
+  overflow-wrap: anywhere;
   gap: var(--admin-space-5);
 }
 
@@ -140,12 +146,21 @@
 
 .admin-overview-route__panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
   gap: var(--admin-space-4);
   padding: var(--admin-space-4) var(--admin-space-5);
   border-block-end: 1px solid var(--admin-color-line);
 }
+
+.admin-overview-route__panel-head .admin-field {
+  flex: 1 1 12rem;
+  max-inline-size: 100%;
+}
+
+/* Keep the offscreen leaderboard caption inside the local scroll region. */
+.admin-overview-route .admin-data-table__scroll { position: relative; }
 
 .admin-overview-route__panel-head :where(h2, h3) {
   color: var(--admin-color-text);
@@ -631,4 +646,58 @@
   .admin-overview-route__attendance-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The navigation rail and enlarged text change how many columns actually fit. */
+@container admin-overview (max-width: 48rem) {
+  .admin-overview-route__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-overview__quick-actions,
+  .admin-overview-route__action-grid,
+  .admin-overview-route__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container admin-overview (max-width: 25rem) {
+  .admin-page-frame__header {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .admin-overview__hero,
+  .admin-overview__quick-actions,
+  .admin-overview-route__action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-overview__game-code { justify-self: start; }
+}
+
+@container admin-overview (max-width: 20rem) {
+  .admin-overview-route__metrics,
+  .admin-overview-route__attendance-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container admin-overview (max-width: 12rem) {
+  .admin-overview-route__action { flex-direction: column; align-items: start; }
+  .admin-overview-route__panel-head { flex-direction: column; align-items: stretch; }
+  .admin-overview-route__panel-head .admin-field { flex-basis: auto; }
+  .admin-overview-route__panel-head .admin-field__prefix { padding-inline: var(--admin-space-2) 0; }
+}
+
+.admin-overview-review .admin-dialog__panel {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.admin-overview-review .admin-dialog__title { line-height: var(--admin-leading-tight); }
+.admin-overview-review .admin-confirm-dialog__actions { gap: var(--admin-space-2); }
+
+.admin-overview-review :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
+  padding: min(1.5vh, var(--admin-space-4)) min(4vw, var(--admin-space-5));
 }

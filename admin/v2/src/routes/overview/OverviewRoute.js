@@ -274,7 +274,7 @@ function leaderboardPanel(model, dashboardResult, onRefresh) {
     name: "search",
     label: "Filter leaderboard",
     type: "search",
-    placeholder: "Player name",
+    placeholder: "Name",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
   });
