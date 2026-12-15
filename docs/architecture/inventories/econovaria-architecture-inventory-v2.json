@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1850,
+    "sourceFiles": 1851,
     "edgeEntrypoints": 28,
     "handlerFiles": 64,
     "persistenceOutsideInfrastructure": 91,
@@ -17,7 +17,7 @@
     "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
-    "capabilityStrings": 150
+    "capabilityStrings": 151
   },
   "domains": [
     {
@@ -3790,6 +3790,12 @@
         "capability": "shock.magnitude",
         "locations": [
           "backend/src/domains/stocks/calculations/stockMarketEngineInput.ts"
+        ]
+      },
+      {
+        "capability": "stocks.immediate-buy",
+        "locations": [
+          "player-terminal/src/features/market/market-buy-review.js"
         ]
       },
       {
