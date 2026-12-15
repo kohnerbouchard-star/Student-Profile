@@ -26,6 +26,74 @@ const market = { assets: [asset], history: [
 test.describe.configure({ timeout: 60_000 });
 test.use({ locale: "en-US", timezoneId: "America/Los_Angeles" });
 
+const recordedChoice = {
+  decisionKey: originalStoryPresentation.decisionKey, contractKey: storyContractKey, optionKey: "multilateral", version: 1,
+  decidedAt, explanation, presentation: originalStoryPresentation, reviewState: "submitted", feedback: null,
+  rewardIssuedAt: null, trustAdjustmentRecorded: false,
+};
+
+for (const failed of [false, true]) for (const timing of ["before activation", "after opening details"]) {
+  test(`Work keeps keyboard navigation when Contracts ${failed ? "fails" : "loads"} ${timing}`, async ({ page, baseURL }, testInfo) => {
+    const held = Promise.withResolvers();
+    const observed = await openChronicleFixture(page, baseURL, {
+      routeName: "market", market, contracts: () => held.promise,
+      respond: () => ({ json: { ok: true, choices: [recordedChoice], nextCursor: null } }),
+    });
+    const release = async () => {
+      // The transport retries a 500 once. Wait for the last GET to settle.
+      const expectedReads = failed ? 2 : 1;
+      const finished = page.waitForEvent("requestfinished", request =>
+        request.url().endsWith("/players/me/contracts") && observed.contracts === expectedReads);
+      held.resolve(failed ? { status: 500, json: { error: { code: "fixture_unavailable", retryable: false } } }
+        : { json: { ok: true, contracts: [contract], progress: [saved] } });
+      await finished;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    };
+    await expect(page.locator("[data-player-market-chart-latest]")).toHaveText("ECO 8.1251");
+    const navigation = page.locator(".player-terminal-mobile-nav:visible, .player-terminal-left-menu:visible");
+    await navigation.getByRole("button", { name: "Work", exact: true }).press("Enter");
+    await expect.poll(() => observed.contracts).toBe(1);
+    const main = page.locator("#player-main-content");
+    await expect(main).toBeFocused();
+    const work = page.getByRole("navigation", { name: "Work sections" });
+    const link = work.getByRole("button", { name: "Chronicle", exact: true });
+    await link.focus();
+    const button = await link.elementHandle();
+    if (timing === "before activation") {
+      await release();
+      if (failed) {
+        const alert = page.locator(".player-terminal-route-error");
+        await expect(alert).toContainText("Contracts could not be loaded");
+        await expect(alert).toContainText("Try again or open another section.");
+        await expect(alert).not.toContainText(/Diagnostic:|FIXTURE_UNAVAILABLE|ptr_/);
+        await expect(alert.getByRole("button", { name: "Retry this section" })).toBeEnabled();
+        await page.screenshot({ path: testInfo.outputPath("work-unavailable.png"), animations: "disabled", scale: "css" });
+      } else await expect(page.locator('[data-page="contracts"]')).toBeVisible();
+      expect(await button.evaluate(node => node.isConnected && document.activeElement === node)).toBe(true);
+    }
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#chronicle$/);
+    const entry = page.locator('[data-page="chronicle"] article').filter({ hasText: originalStoryPresentation.sceneTitle });
+    const details = entry.getByText("Recorded details", { exact: true });
+    await details.press("Enter");
+    await expect(entry.getByText(explanation, { exact: true })).toBeVisible();
+    await expect(details).toBeFocused();
+    const control = await details.elementHandle();
+    await details.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const position = await page.evaluate(() => window.scrollY);
+    if (timing === "after opening details") await release();
+    expect(await page.evaluate(() => window.scrollY)).toBe(position);
+    expect(await control.evaluate(node => node.isConnected && document.activeElement === node)).toBe(true);
+    await expect(page).toHaveURL(/#chronicle$/);
+    await expect(entry.getByText(explanation, { exact: true })).toBeVisible();
+    await expect(entry.locator("time")).toHaveAttribute("datetime", decidedAt);
+    expect(observed.contracts).toBe(failed ? 2 : 1);
+    expect(observed.methods.every(method => method === "GET")).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("work-chronicle.png"), animations: "disabled", scale: "css" });
+  });
+}
+
 for (const lostReply of [false, true]) {
   const path = lostReply ? "delivery link reconciles a lost reply" : "pending link shows a confirmed choice";
   test(`installed Market to Story journey through ${path}`, async ({ page, baseURL }, testInfo) => {
@@ -52,11 +120,7 @@ for (const lostReply of [false, true]) {
           expect(query.delivery).toBe(deliveryId);
           return { json: { ok: true, linked: [linked], nextCursor: null } };
         }
-        return { json: { ok: true, choices: record === pending ? [] : [{
-          decisionKey: originalStoryPresentation.decisionKey, contractKey: storyContractKey, optionKey: "multilateral", version: 1,
-          decidedAt, explanation, presentation: originalStoryPresentation, reviewState: "submitted", feedback: null,
-          rewardIssuedAt: null, trustAdjustmentRecorded: false,
-        }], nextCursor: null } };
+        return { json: { ok: true, choices: record === pending ? [] : [recordedChoice], nextCursor: null } };
       },
     });
 

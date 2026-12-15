@@ -18,6 +18,7 @@ import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
 import { subscribeTerminalRender } from "./core/terminal-render-subscription.js";
+import { workRoutePublication } from "./core/work-route-publication.js";
 import { applyCapabilityControls } from "./core/capability-controls.js";
 import { ROUTE_TITLES, renderPlayerRoute } from "./core/route-renderer.js";
 import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
@@ -171,6 +172,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
 
   function render(previous, state = store.getState()) {
     if (publishMarketWorkspace(mount, previous, state, config)) return;
+    const work = workRoutePublication(previous, state);
+    if (work === "unchanged") return;
     const capabilities = state.data?.capabilities;
     const newsView = news.view(state);
     const manualContractView = manualSubmission.view(state);
@@ -204,7 +207,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (state.routeLoading[state.route]) {
       pageHtml = renderSkeletonPage();
     } else if (state.routeErrors[state.route] && !newsView?.target && !inventoryRoute) {
-      pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>This section encountered a data problem. The rest of the terminal remains available.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
+      pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>Try again or open another section.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
     } else {
       try {
         const target = state.ui.storyChoiceTarget;
@@ -224,7 +227,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     const restoreMessageView = state.route === "messages" ? captureMessageView(mount) : null;
-    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(modal, config)}`;
+    const host = work === "page" && !modal && mount.querySelector(".player-terminal-page-host");
+    if (host) host.innerHTML = pageHtml;
+    else mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(modal, config)}`;
     const countryDialog = modal?.worldMacro && mount.querySelector(".player-terminal-world-country-inspector");
     const countryBody = countryScroll && countryDialog?.querySelector(".player-terminal-modal-body");
     if (countryBody) countryBody.scrollTop = countryScroll;

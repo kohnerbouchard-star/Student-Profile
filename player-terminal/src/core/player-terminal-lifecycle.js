@@ -151,7 +151,8 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       }));
     } finally {
       if (forcedRouteReads.get(route)?.version === version) forcedRouteReads.delete(route);
-      if (freshness && current(lifecycle) && terminalLoadVersion === loadVersion && routeRequestVersions.get(route) === version) {
+      if (freshness && current(lifecycle) && terminalLoadVersion === loadVersion
+        && routeRequestVersions.get(route) === version && store.getState().routeLoading?.[route]) {
         store.setState((state) => ({ ...state, routeLoading: { ...state.routeLoading, [route]: false } }));
       }
     }

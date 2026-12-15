@@ -260,7 +260,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       const presentation = buildPlayerRecoveryPresentation(routeError, {
         online,
         scope: "read",
-        operationLabel: "this section"
+        diagnostics: config.developerDiagnostics === true,
+        operationLabel: state.route === "contracts" ? "Contracts" : "this section"
       });
       setText(routePage.querySelector("small"), presentation.eyebrow);
       setText(routePage.querySelector("h2"), presentation.title);

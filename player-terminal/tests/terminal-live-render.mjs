@@ -6,10 +6,30 @@ import { resolveCapabilities } from "../src/api/capabilities.js";
 import { buildPlayerTerminalConfig } from "../src/config/player-terminal.config.js";
 import { createStore, updateStoreFromSnapshot } from "../src/core/store.js";
 import { subscribeTerminalRender } from "../src/core/terminal-render-subscription.js";
+import { workRoutePublication } from "../src/core/work-route-publication.js";
 import { createResourceFreshnessCoordinator } from "../src/api/resource-freshness-coordinator.js";
 import { installPlayerInvalidationController } from "../src/realtime/player-invalidation-controller.js";
 import { previewData } from "../src/data/preview-data.js";
 import { installLiveStatusPresenter } from "../src/realtime/live-status-presenter.js";
+
+test("only isolated Work reads may bypass shell replacement", () => {
+  const before = {
+    status: "ready", route: "chronicle", ui: {}, routeLoading: { contracts: true }, routeErrors: {},
+    data: { session: {}, capabilities: {}, storyChronicleView: {}, resourceStatus: {} },
+  };
+  const late = { ...before, routeLoading: { contracts: false }, data: { ...before.data, contracts: {} } };
+  assert.equal(workRoutePublication(before, late), "unchanged");
+  assert.equal(workRoutePublication(before, { ...late, data: { ...late.data, storyChronicleView: {} } }), "page");
+  for (const change of [
+    { status: "waiting" }, { route: "contracts" }, { modal: {} }, { ui: { mobileMenuOpen: true } },
+    { newField: undefined }, { routeErrors: { market: {} } }, { routeLoading: { market: true } },
+    ...[{ session: {} }, { capabilities: {} }, { messages: {} }, { resourceStatus: { banking: {} } }]
+      .map(patch => ({ data: { ...late.data, ...patch } })),
+  ]) assert.equal(workRoutePublication(before, { ...late, ...change }), "shell");
+  for (const overlay of [{ modal: {} }, { ui: { notificationsOpen: true } }, { ui: { mobileMenuOpen: true } }]) {
+    assert.equal(workRoutePublication({ ...before, ...overlay }, { ...late, ...overlay }), "shell");
+  }
+});
 
 // Real terminal/store/renderers with an element boundary that counts shell
 // replacement. Native focus, keyboard operation and node identity are also

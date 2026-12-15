@@ -267,8 +267,8 @@ export function buildPlayerRecoveryPresentation(error = {}, {
     },
     read_failed: {
       eyebrow: "SECTION UNAVAILABLE",
-      title: "This section could not be loaded",
-      detail: "Other Player Terminal sections remain available. Retry only this section.",
+      title: label === "Contracts" ? "Contracts could not be loaded" : "This section could not be loaded",
+      detail: "Try again or open another section.",
       tone: "red",
       action: "retry",
       actionLabel: "Retry this section",
