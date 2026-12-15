@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { verifyCompactPlayerDetail } from "./admin-v2-player-detail-browser-check.mjs";
 import { mountNoticeWorkspaceFixture } from "./admin-v2-notice-workspace-browser-check.mjs";
 import {
   ADMIN_V2_FIXTURE_CSRF,
@@ -68,9 +69,9 @@ function assertMutation(request, gameId = GAME) {
 }
 
 async function runtime(browser, fixture, scenario = "ready", viewport = { width: 1280, height: 720 }, {
-  permission = true, noticeApplicationId, chronicle, contractsPermission = true, twoClasses = false, metadataReadback,
+  hasTouch = false, permission = true, noticeApplicationId, chronicle, contractsPermission = true, twoClasses = false, metadataReadback,
 } = {}) {
-  const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport, hasTouch, colorScheme: "dark", reducedMotion: "reduce" });
   const session = createAdminV2FixtureSession("ready");
   const permitted = (value) => (permission || value !== "players.manage") && (contractsPermission || value !== "contracts.manage");
   const storedSession = { ...session, permissions: session.permissions.filter(permitted) };
@@ -296,6 +297,8 @@ async function cardinality(browser, fixture) {
     const r = await runtime(browser, fixture, scenario);
     try {
       await state(r.page, expected ? "ready" : "empty");
+      const invitation = r.page.getByText("Add your first player to this class.", { exact: true });
+      assert.equal(await invitation.count(), expected ? 0 : 1);
       if (expected) assert.equal(await r.page.locator(".admin-data-table__row").count(), expected);
       else await r.page.getByRole("heading", { name: "No Players yet" }).waitFor();
       await safeDom(r.page);
@@ -397,10 +400,10 @@ async function mutations(browser, fixture) {
     const drawer = r.page.locator(".admin-players-drawer[data-open='true']");
     await drawer.waitFor();
     assert.match(await drawer.innerText(), /Player ID and Access Code are protected/);
-    await drawer.getByRole("button", { name: "Edit admin metadata" }).click();
+    await drawer.getByRole("button", { name: "Edit staff labels" }).click();
     const profile = r.page.locator(".admin-players-dialog[data-open='true']");
     await profile.getByLabel("Staff display label").fill("김하늘 — Reviewed");
-    await profile.getByRole("button", { name: "Save profile" }).click();
+    await profile.getByRole("button", { name: "Save staff labels" }).click();
     await profile.waitFor({ state: "hidden" });
     await state(r.page, "ready");
     assert.ok(r.calls.some((c) => c.upstream.endsWith("/settings")));
@@ -534,14 +537,14 @@ async function verifySelectedPlayerDuringMetadataRefresh(browser, fixture) {
       await view.press("Enter");
       const drawer = page.getByRole("dialog", { name: target.displayName, exact: true });
       const detailNode = await drawer.elementHandle();
-      const action = drawer.getByRole("button", { name: "Edit admin metadata", exact: true });
-      const editor = page.getByRole("dialog", { name: "Edit admin metadata", exact: true });
+      const action = drawer.getByRole("button", { name: "Edit staff labels", exact: true });
+      const editor = page.getByRole("dialog", { name: "Edit staff labels", exact: true });
       await action.press("Enter");
       await editor.getByLabel("Staff display label").fill(label);
-      await editor.getByRole("button", { name: "Save profile", exact: true }).press("Enter");
+      await editor.getByRole("button", { name: "Save staff labels", exact: true }).press("Enter");
       await entered.promise;
       await drawer.getByText("Refreshing Player details…", { exact: true }).waitFor();
-      await drawer.getByText("Administrative profile saved", { exact: true }).waitFor();
+      await drawer.getByText("Staff labels saved", { exact: true }).waitFor();
       assert.equal(await action.evaluate((button) => button === document.activeElement), true);
       assert.equal(await drawer.getByText(label, { exact: true }).count(), 0, "No unverified label during readback");
       held.resolve();
@@ -556,7 +559,7 @@ async function verifySelectedPlayerDuringMetadataRefresh(browser, fixture) {
 
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "hidden" });
-      await row.getByText(`Admin label: ${label}`, { exact: true }).waitFor();
+      await row.getByText(`Staff label: ${label}`, { exact: true }).waitFor();
       assert.equal(await page.getByLabel("Search Players").inputValue(), "Player");
       assert.equal(await page.getByLabel("Account status").inputValue(), "active");
       assert.equal(await rosterSection.getByRole("columnheader", { name: "Sort by Player, descending" }).getAttribute("aria-sort"), "ascending");
@@ -566,7 +569,7 @@ async function verifySelectedPlayerDuringMetadataRefresh(browser, fixture) {
       await action.press("Enter");
       assert.equal(await editor.getByLabel("Staff display label").inputValue(), label);
       await editor.getByLabel("Staff display label").fill("Saved while the roster is unavailable");
-      await editor.getByRole("button", { name: "Save profile", exact: true }).press("Enter");
+      await editor.getByRole("button", { name: "Save staff labels", exact: true }).press("Enter");
       await drawer.getByText(/Showing the last loaded Player details/).waitFor();
       await drawer.getByText(label, { exact: true }).waitFor();
       assert.equal(await drawer.getByText("Saved while the roster is unavailable", { exact: true }).count(), 0);
@@ -1941,13 +1944,15 @@ async function verifyStoryMarketBulletins(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, creationDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
+let layouts, noticeWorkspace, creationDetail, compactPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
   creationDetail = await verifyCompactCreationDetail(browser, fixture);
+  compactPlayerDetail = await verifyCompactPlayerDetail({ browser, fixture, runtime, state, shot, assertVisibleFocus, safeDom });
+  checks.push("compact-player-identity-touch-and-keyboard-return");
   metadataReadback = await verifySelectedPlayerDuringMetadataRefresh(browser, fixture);
   await lifecycle(browser, fixture);
   storyHistory = await verifyStoryHistory(browser, fixture);
@@ -1980,5 +1985,5 @@ try {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, creationDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, creationDetail, compactPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

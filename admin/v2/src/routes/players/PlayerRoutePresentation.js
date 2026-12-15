@@ -1,9 +1,5 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
-
-
-
-
+import { createElement, createId } from "../../components/dom.js";
 
 function titleCase(value, fallback = "Not available") {
   const text = String(value || "").trim();
@@ -48,10 +44,10 @@ function summary(model) {
     className: "admin-players-route__summary",
     attrs: { "aria-label": "Players summary" },
     children: [
-      metric("Players", model.summary.totalCount, "Current game roster"),
-      metric("Active", model.summary.activeCount, "Authoritative account status"),
-      metric("Online", model.summary.onlineCount, "Active Player sessions"),
-      metric("Flagged", model.summary.flaggedCount, "Open administrative flags"),
+      metric("Players", model.summary.totalCount, "Players in this class"),
+      metric("Active", model.summary.activeCount, "Players with active accounts"),
+      metric("Online", model.summary.onlineCount, "Players signed in now"),
+      metric("Flagged", model.summary.flaggedCount, "Players with open flags"),
     ],
   });
 }
@@ -87,7 +83,7 @@ function detailContent(player) {
   const profile = player.adminProfile || {};
   const administrativeName = profile.displayName && profile.displayName !== player.displayName
     ? profile.displayName
-    : "No override";
+    : "Same as player name";
   return createElement("div", {
     className: "admin-players-route__detail",
     children: [
@@ -97,17 +93,17 @@ function detailContent(player) {
           createElement("div", {
             className: "admin-players-route__detail-heading",
             children: [
-              createElement("h3", { text: "Roster identity" }),
+              createElement("h3", { text: "Player account" }),
               createElement("span", { className: "admin-field__state", text: "Read only here" }),
             ],
           }),
-          createElement("p", { className: "admin-u-muted", text: "These are the player-facing roster values. Admin metadata below does not overwrite them." }),
+          createElement("p", { className: "admin-u-muted", text: "Staff labels and notes don’t change this player’s name, account status or country." }),
           createElement("dl", {
             className: "admin-players-route__definitions",
             children: [
-              definition("Player name", player.displayName, "Authoritative roster and Player Terminal display name."),
+              definition("Player name", player.displayName, "The name the player sees in the game."),
               definition("Roster label", player.rosterLabel),
-              definition("Account status", titleCase(player.status), "Authoritative Player account status."),
+              definition("Account status", titleCase(player.status)),
               definition("Country", player.countryName),
               definition("Session", titleCase(player.sessionStatus)),
               definition("Last active", formatDateTime(player.lastActiveAt)),
@@ -119,14 +115,14 @@ function detailContent(player) {
       createElement("section", {
         className: "admin-players-route__detail-section",
         children: [
-          createElement("h3", { text: "Admin metadata" }),
+          createElement("h3", { text: "Staff labels and notes" }),
           createElement("dl", {
             className: "admin-players-route__definitions",
             children: [
-              definition("Admin display name", administrativeName, "Administrative metadata only; it does not rename the Player Terminal account."),
-              definition("Admin status label", profile.status || "No override"),
-              definition("Admin country assignment", profile.countryAssignment || "No override"),
-              definition("Admin note", profile.adminNote || "No note"),
+              definition("Staff display label", administrativeName),
+              definition("Staff status label", profile.status || "Not set"),
+              definition("Staff country note", profile.countryAssignment || "Not set"),
+              definition("Staff note", profile.adminNote || "No note"),
             ],
           }),
         ],
@@ -161,7 +157,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, 
     name: "search",
     label: "Search Players",
     type: "search",
-    placeholder: "Name, roster label, country, or Admin profile",
+    placeholder: "Name, country, label or staff note",
     autocomplete: "off",
     value: filters.query,
     prefix: AdminIcon({ name: "search", size: 16 }),
@@ -195,6 +191,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, 
   });
 
   const viewButtons = new Map();
+  const namePrefix = createId("roster-name");
   const table = AdminDataTable({
     caption: "Players in the current game",
     reflow: true,
@@ -217,9 +214,9 @@ function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, 
         render: (_value, player) => createElement("div", {
           className: "admin-players-route__player-copy",
           children: [
-            createElement("strong", { text: player.displayName }),
+            createElement("strong", { attrs: { id: `${namePrefix}-${player.rowKey}` }, text: player.displayName }),
             player.adminProfile.displayName && player.adminProfile.displayName !== player.displayName
-              ? createElement("small", { text: `Admin label: ${player.adminProfile.displayName}` })
+              ? createElement("small", { text: `Staff label: ${player.adminProfile.displayName}` })
               : null,
           ],
         }),
@@ -246,6 +243,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, 
             action: "view",
             onClick(event) { onView(player, event.currentTarget); },
           });
+          view.setAttribute("aria-describedby", `${namePrefix}-${player.rowKey}`);
           viewButtons.set(player.resourceId, view);
           return view;
         },
@@ -297,7 +295,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, sort, onSortChange, 
   if (model.isEmpty) {
     root.append(AdminEmptyState({
       title: "No Players yet",
-      message: "Create the first Player for this game using the authoritative roster contract.",
+      message: "Add your first player to this class.",
       action: { label: "Add Player", onClick: onAdd },
     }));
   } else {

@@ -52,7 +52,12 @@ export function createPlayersDialogs({
       footer: form.footer,
       size: "large",
       className: "admin-players-dialog",
-      initialFocus: () => form.fields[0]?.control,
+      initialFocus: () => {
+        // The dialog preserves scroll on focus. A wrapped label can put its input below the footer.
+        const control = form.fields[0]?.control;
+        control?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        return control;
+      },
       onClose() {
         queueMicrotask(() => {
           if (activeDialog?.dialog === dialog) destroyDialog();
@@ -66,7 +71,7 @@ export function createPlayersDialogs({
   function addPlayer(opener) {
     openFormDialog({
       title: "Add Player",
-      description: "Create a Player using the current roster identity contract. Player ID/RFID and Access Code are required at creation.",
+      description: "Enter a name, a Player ID or RFID card number, and an Access Code for the new player.",
       opener,
       createForm: (options) => CreatePlayerForm(options),
       submit: onCreate,
@@ -75,8 +80,8 @@ export function createPlayersDialogs({
 
   function editProfile(player, opener) {
     openFormDialog({
-      title: "Edit admin metadata",
-      description: "These staff-only labels and notes do not rename or reassign the player-facing roster identity shown above.",
+      title: "Edit staff labels",
+      description: `${player.displayName} · Only staff can see these labels and notes.`,
       opener,
       createForm: (options) => PlayerProfileForm({ ...options, player }),
       submit: (input) => onEditProfile(player, input),
@@ -130,7 +135,7 @@ export function createPlayersDialogs({
       className: "admin-players-route__detail-actions",
       children: [
         routeButton({
-          label: "Edit admin metadata", icon: "settings", quiet: true, action: "edit-profile",
+          label: "Edit staff labels", icon: "settings", quiet: true, action: "edit-profile",
           onClick(event) { editProfile(detail.player, event.currentTarget); },
         }),
         routeButton({
@@ -287,7 +292,7 @@ export function PlayersRoute({
     focusRoster = catalog.focusPlayer;
     if (state.status === ADMIN_DATA_STATES.STALE) {
       content = AdminStaleState({
-        message: "Showing the last valid Player roster. Refresh to reconcile with the current game.",
+        message: "This is the last roster we could load. Refresh to check for changes.",
         retry: { label: "Refresh", onClick: onRefresh },
         content: resolved,
       });
@@ -296,7 +301,7 @@ export function PlayersRoute({
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
         content.prepend(createElement("p", {
           className: "admin-players-route__refreshing",
-          text: "Refreshing the authoritative Player roster…",
+          text: "Refreshing the class roster…",
           attrs: { role: "status", "aria-live": "polite" },
         }));
       }
@@ -306,7 +311,7 @@ export function PlayersRoute({
   const frame = AdminPageFrame({
     eyebrow: "Operations",
     title: "Players",
-    description: "Manage the current game's roster, supported administrative profile settings, and protected Player credentials.",
+    description: "Manage this class’s roster, staff labels and player sign-in details.",
     actions,
     content: [creationConfirmed ? createElement("p", {
       text: "Player created.",

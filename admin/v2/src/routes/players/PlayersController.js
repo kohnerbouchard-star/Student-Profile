@@ -304,8 +304,8 @@ export function createPlayersController({
         settings: input,
         idempotencyKey,
       }),
-      successTitle: "Administrative profile saved",
-      successMessage: `${player.displayName}'s Admin profile settings were saved.`,
+      successTitle: "Staff labels saved",
+      successMessage: `Labels and notes saved for ${player.displayName}.`,
     });
   }
 

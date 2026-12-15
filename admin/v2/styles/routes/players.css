@@ -373,3 +373,66 @@
     grid-column: 1;
   }
 }
+
+@container admin-data-table-reflow (max-width: 36rem) {
+  .admin-players-route__roster .admin-data-table__cell[data-column="actions"] {
+    grid-row: 2;
+    padding-block: 8px;
+  }
+
+  .admin-players-route__roster .admin-data-table__row {
+    padding: 12px;
+  }
+
+  .admin-players-route__roster .admin-data-table__cell[data-column="displayName"] {
+    line-height: 1.15;
+    padding-block: 4px;
+  }
+
+  .admin-players-route__roster .admin-button[data-player-action="view"] {
+    scroll-margin-block-start: min(14rem, 76dvh);
+  }
+}
+
+@media (max-width: 640px), (max-height: 540px) {
+  :is(.admin-players-drawer, .admin-players-dialog) .admin-dialog__panel {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+
+  :is(.admin-players-drawer, .admin-players-dialog) :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  :is(.admin-players-drawer, .admin-players-dialog) .admin-dialog__close {
+    flex: none;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  /* Keep long names in the heading from displacing the scrollable body and footer. */
+  .admin-players-drawer .admin-dialog__title,
+  .admin-players-dialog .admin-dialog__heading-group {
+    line-height: 1.15;
+    max-block-size: 28dvh;
+    overflow: auto;
+  }
+
+  .admin-players-dialog .admin-players-form :is(input, textarea) {
+    scroll-margin-block: 6px;
+  }
+
+  .admin-players-drawer .admin-players-route__detail-actions,
+  .admin-players-dialog .admin-players-form__actions {
+    gap: 8px;
+  }
+
+  .admin-players-drawer .admin-players-route__detail-actions .admin-button,
+  .admin-players-dialog .admin-players-form__actions .admin-button {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 8px;
+    line-height: 1.15;
+  }
+}

@@ -112,20 +112,20 @@ export function CreatePlayerForm({
     label: "Player name",
     required: true,
     autocomplete: "off",
-    hint: "Shown in the game roster and Player Terminal.",
+    hint: "This name appears on the roster and in the game.",
   });
   const rosterLabel = AdminField({
     name: "rosterLabel",
     label: "Roster label",
     autocomplete: "off",
-    hint: "Optional classroom-facing label.",
+    hint: "Optional. Add a label to help identify this player on the roster.",
   });
   const playerIdentifier = AdminField({
     name: "playerIdentifier",
     label: "Player ID / RFID card",
     required: true,
     autocomplete: "off",
-    hint: "Letters, numbers, colons, underscores, and hyphens. Internal ownership UUIDs are never used here.",
+    hint: "Scan the card or enter up to 128 letters, numbers, colons, underscores or hyphens.",
   });
   const accessCode = AdminField({
     name: "accessCode",
@@ -133,7 +133,7 @@ export function CreatePlayerForm({
     type: "password",
     required: true,
     autocomplete: "new-password",
-    hint: "Letters, numbers, and hyphens. The code is stored as secure credential material and cannot be displayed later.",
+    hint: "Use up to 128 letters, numbers or hyphens. You can’t view the code after you save it.",
   });
 
   return createFormShell({
@@ -182,21 +182,21 @@ export function PlayerProfileForm({
     value: profile.displayName || player?.displayName || "",
     required: true,
     autocomplete: "off",
-    hint: "Staff-only label. This does not rename the Player Terminal account.",
+    hint: "This label won’t change the name the player sees.",
   });
   const status = AdminField({
     name: "status",
     label: "Staff status label",
     value: profile.status || player?.status || "",
     autocomplete: "off",
-    hint: "Administrative profile metadata; the authoritative Player account status is shown separately in the roster.",
+    hint: "This label won’t change the player’s account status.",
   });
   const countryAssignment = AdminField({
     name: "countryAssignment",
     label: "Staff country note",
     value: profile.countryAssignment || player?.countryName || "",
     autocomplete: "off",
-    hint: "Administrative profile metadata only. Country ownership remains controlled by the existing game assignment contract.",
+    hint: "This note won’t change the player’s country.",
   });
   const adminNote = AdminField({
     name: "adminNote",
@@ -204,12 +204,12 @@ export function PlayerProfileForm({
     type: "textarea",
     value: profile.adminNote || "",
     autocomplete: "off",
-    hint: "Visible only in the Admin profile settings contract.",
+    hint: "Only staff can see this note.",
   });
 
   return createFormShell({
     fields: [displayName, status, countryAssignment, adminNote],
-    submitLabel: "Save profile",
+    submitLabel: "Save staff labels",
     onCancel,
     onSubmit,
     validate() {
