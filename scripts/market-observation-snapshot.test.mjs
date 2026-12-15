@@ -1,8 +1,121 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMarketSnapshotReader } from "../frontend/src/core/market-observation-snapshot.js";
+import { createMarketObservationSession, createMarketSnapshotReader } from "../frontend/src/core/market-observation-snapshot.js";
 
 const checkpoint = (revision, scope = "a") => ({ version: 1, classRef: "smc_" + scope.repeat(64), revision });
+const classRef = checkpoint("0").classRef;
+const notice = (revision, tickers = ["PERX"]) => ({
+  private: true, event: "stock_tick_v2", channel: "game:stock:v2:" + classRef,
+  payload: { version: 2, revision, classRef, tickers },
+});
+
+test("a late closing reply overtaken by a private commit requires a new opening checkpoint", async () => {
+  const closing = Promise.withResolvers(), waiting = Promise.withResolvers();
+  const calls = [];
+  const results = [checkpoint("5"), closing.promise, checkpoint("7"), checkpoint("7")];
+  const session = createMarketObservationSession({ classRef, readCheckpoint() {
+    calls.push("checkpoint");
+    if (results.length === 3) waiting.resolve();
+    return results.shift();
+  } });
+  const charts = ["discard", "current"];
+  const result = session.readSnapshot({ read() { calls.push("chart"); return charts.shift(); } });
+  await waiting.promise;
+  assert.equal(session.receive(notice("7", ["BETA", "PERX"])), true);
+  for (let n = 0; n < 150; n++) assert.equal(session.receive(notice(n % 2 ? "6" : "7")), false);
+  assert.equal(calls.length, 3);
+  closing.resolve(checkpoint("5"));
+  assert.equal(await result, "current");
+  assert.deepEqual(calls, ["checkpoint", "chart", "checkpoint", "checkpoint", "chart", "checkpoint"]);
+  assert.equal(session.receive(notice("7")), false);
+});
+
+test("no private message is needed for cadence to repair a missed publication", async () => {
+  let checks = 0, revision = "5";
+  const session = createMarketObservationSession({ classRef, readCheckpoint() { checks++; return checkpoint(revision); } });
+  const read = () => revision;
+  assert.equal(await session.readSnapshot({ read }), "5");
+  revision = "9";
+  assert.equal(await session.readSnapshot({ read }), "9");
+  assert.equal(session.receive(notice("8")), false);
+  assert.equal(session.receive(notice("9")), false);
+  assert.equal(checks, 4);
+});
+
+test("private notices require the admitted channel, class, exact schema and bounded public tickers", async () => {
+  const other = checkpoint("1", "b");
+  const message = notice("6");
+  const session = createMarketObservationSession({ classRef, readCheckpoint: () => other });
+  assert.throws(() => createMarketObservationSession({ readCheckpoint: assert.fail }), /class/);
+  for (const invalid of [
+    null, [], {}, { ...message, private: false }, { ...message, event: "stock_tick" },
+    { ...message, channel: "game:stock:v2:" + other.classRef },
+    { ...message, payload: { ...message.payload, classRef: other.classRef } },
+    { ...message, payload: { ...message.payload, version: "2" } },
+    { ...message, payload: { ...message.payload, holdings: [] } }, { ...message, price: 8 },
+    ...[0, "0", "01", 6, "6e0", "9223372036854775808"].map(value => notice(value)),
+    ...[[], ["a"], ["A", "A"], ["PERX", 1], ["A".repeat(17)], Array.from({ length: 65 }, (_, n) => "A"+n)].map(t => notice("6", t)),
+  ]) assert.equal(session.receive(invalid), false);
+  assert.equal(session.receive(message), true);
+  await assert.rejects(session.readSnapshot({ read: assert.fail }), /checkpoint/);
+});
+
+test("a future hint cannot promote a revision or indefinitely stall authoritative reads", async () => {
+  let reads = 0;
+  const session = createMarketObservationSession({ classRef, readCheckpoint: () => checkpoint("6") });
+  const read = () => ++reads;
+  const future = notice("9223372036854775807");
+  assert.equal(session.receive(future), true);
+  await assert.rejects(session.readSnapshot({ read }), error => error.retryable === true);
+  assert.equal(reads, 2);
+  assert.equal(session.receive(future), false);
+  assert.equal(await session.readSnapshot({ read }), 3);
+  assert.equal(session.receive(notice("7")), true);
+});
+
+for (const phase of ["opening", "chart", "closing"]) {
+  test(`retiring the prior class during ${phase} cancels work and rejects later messages`, async () => {
+    const entered = Promise.withResolvers(), held = Promise.withResolvers();
+    let checks = 0;
+    function gate(part, signal) {
+      if (phase === part) { entered.resolve(signal); return held.promise; }
+      return checkpoint("4");
+    }
+    const session = createMarketObservationSession({ classRef, readCheckpoint: ({ signal }) =>
+      gate(++checks === 1 ? "opening" : "closing", signal) });
+    const parent = new AbortController();
+    const result = session.readSnapshot({ signal: parent.signal, read: signal => gate("chart", signal) });
+    const signal = await entered.promise;
+    session.retire();
+    session.retire();
+    assert.equal(signal.aborted, true);
+    assert.equal(parent.signal.aborted, false);
+    assert.equal(session.receive(notice("5")), false);
+    held.resolve(checkpoint("4"));
+    await assert.rejects(result, { name: "AbortError" });
+    await assert.rejects(session.readSnapshot({ read: assert.fail }), { name: "AbortError" });
+    assert.equal(checks, phase === "closing" ? 2 : 1);
+  });
+}
+
+test("a cancelled selection leaves the admitted class usable for its next symbol", async () => {
+  const started = Promise.withResolvers(), held = Promise.withResolvers();
+  const revisions = ["8", "9", "9"];
+  const session = createMarketObservationSession({ classRef, readCheckpoint: () => checkpoint(revisions.shift()) });
+  const selection = new AbortController();
+  const previous = session.readSnapshot({ signal: selection.signal, read(signal) {
+    started.resolve(signal);
+    return held.promise;
+  } });
+  const active = await started.promise;
+  selection.abort();
+  assert.equal(active.aborted, true);
+  assert.equal(session.receive(notice("9", ["OTHER"])), true);
+  assert.equal(await session.readSnapshot({ read: () => "new chart" }), "new chart");
+  held.resolve("old chart");
+  await assert.rejects(previous, { name: "AbortError" });
+  assert.equal(revisions.length, 0);
+});
 
 test("a commit inside the read window discards the old chart and costs one bounded retry", async () => {
   const revisions = ["9007199254740992", "9007199254740993", "9007199254740993"];

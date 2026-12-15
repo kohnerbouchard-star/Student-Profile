@@ -375,7 +375,7 @@ function asSafeRejection(error) {
 async function settlePanel(fetchImpl, pathFactory, options) {
   try {
     const path = pathFactory();
-    const read = () => requestAdminJson(fetchImpl, path, options);
+    const read = (signal = options.signal) => requestAdminJson(fetchImpl, path, { ...options, signal });
     const value = options.readSnapshot
       ? await options.readSnapshot({ read, signal: options.signal })
       : await read();
