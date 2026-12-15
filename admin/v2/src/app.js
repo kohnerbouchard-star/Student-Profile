@@ -266,12 +266,14 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       if (!entry) throw new Error("ADMIN_V2_ROUTE_CONTROLLER_UNAVAILABLE");
       routeView = entry.render();
       const controllerState = entry.controller.getState?.() || {};
+      const overviewHasRefresh = boundary.route.id === "overview" && controllerState.status === "ready";
       const routeContent = createElement("div", {
         className: "admin-route-stack",
         children: [
           AdminFreshnessStatus({
             state: controllerState,
-            onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
+            onRefresh: !overviewHasRefresh && typeof entry.controller.load === "function"
+              ? () => entry.controller.load() : null,
           }),
           routeView.element,
         ],

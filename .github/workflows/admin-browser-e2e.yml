@@ -58,6 +58,7 @@ on:
       - "backend/supabase/migrations/**"
       - "scripts/admin-v2-browser-smoke.mjs"
       - "scripts/admin-v2-overview-leaderboard.browser.mjs"
+      - "scripts/admin-v2-game-lifecycle-browser-smoke.mjs"
       - "scripts/admin-v2-responsive-navigation.browser.mjs"
       - "scripts/admin-session-redirect-diagnostics.mjs"
       - "scripts/admin-session-redirect-diagnostics.test.mjs"
@@ -192,6 +193,7 @@ jobs:
           npm run test:admin-v2:browser
           ADMIN_V2_RESPONSIVE_NAVIGATION_EVIDENCE_DIR=/tmp/econovaria-browser/admin-responsive-navigation node scripts/admin-v2-responsive-navigation.browser.mjs
           ADMIN_V2_EVIDENCE_DIR=/tmp/econovaria-browser/admin-overview-leaderboard node scripts/admin-v2-overview-leaderboard.browser.mjs
+          ADMIN_V2_LIFECYCLE_EVIDENCE_DIR=/tmp/econovaria-browser/admin-overview-lifecycle node scripts/admin-v2-game-lifecycle-browser-smoke.mjs
 
       - name: Build exact authorized Crafting pack
         shell: bash
