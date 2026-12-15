@@ -12,7 +12,13 @@ async function mount(page, deferPostRefresh = false) {
       const ticket=this.freshness.capture(keys);
       if(keys.includes('notifications')){events.push('late-read-start');await new Promise(r=>releaseLate=r);events.push('late-read-resolved');}
       else { events.push('post-settlement-refresh'); if(deferPostRefresh) await new Promise(r=>releasePost=r); }
-      return this.freshness.track({data:{},errors:{}},ticket);
+      const updated = {};
+      if (keys.includes("portfolio")) {
+        updated.portfolio = structuredClone(data.portfolio);
+        updated.portfolio.holdings = [{ ...fixture.businessMarketData().portfolio.holdings[0], quantity: 19 }];
+        updated.resourceStatus = { portfolio: { state: "ready" } };
+      }
+      return this.freshness.track({ data: updated, errors: {} }, ticket);
     };
     const mount=document.getElementById('playerTerminal');
     const terminal=createPlayerTerminal({mount,config:{usePreviewData:true,environment:'development',capabilities:data.capabilities}});
@@ -107,4 +113,25 @@ test('session exit retires a receipt',async({page})=>{
   });
   await expect(page.locator('[data-player-market-order-dialog]')).toHaveCount(0);
   expect(await page.evaluate(()=>probe.count())).toBe(1);
+});
+
+test('accepted sale shows its receipt while holdings refresh and keeps keyboard focus', async ({page}) => {
+  await mount(page, true);
+  await page.waitForFunction(() => probe.events.includes('post-settlement-refresh'));
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Trade complete', { exact: true })).toBeVisible();
+  await expect(dialog).toContainText('Updating your balances and holdings');
+  const close = dialog.getByRole('button', { name: 'Close receipt' });
+  await close.focus();
+  const sell = page.locator('form[data-player-market-order-form="sell-review"] button[type="submit"]');
+  await expect(sell).toBeDisabled();
+  await page.evaluate(() => probe.releasePost());
+  await expect(dialog).not.toContainText('Updating your balances and holdings');
+  await expect(page.locator('.player-terminal-position-strip')).toContainText('19 shares');
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(sell).toBeFocused();
+  await page.evaluate(async () => { probe.release(); await probe.pending; });
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => probe.count())).toBe(1);
 });

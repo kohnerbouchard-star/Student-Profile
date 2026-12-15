@@ -207,7 +207,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const fallback = transaction?.side === "sell" ? "sell-review" : "buy-quote";
     const focusTarget = opener?.isConnected ? opener
       : mount.querySelector(`form[data-player-market-order-form="${fallback}"] button[type="submit"]`);
-    if (restoreFocus) focusTarget?.focus?.({ preventScroll: true });
+    if (restoreFocus) {
+      if (focusTarget?.disabled) mount.querySelector('[data-page="market"] [data-player-action="refresh-data"]')?.focus();
+      else focusTarget?.focus?.({ preventScroll: true });
+    }
     opener = null;
     transaction = null;
   }
@@ -220,7 +223,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const modal = template.content.firstElementChild;
     if (!modal) return;
     mount.append(modal);
-    if (transaction.stage === "receipt") receipts.retain(modal);
+    receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }
     const outcome = modal.querySelector("[data-player-market-order-outcome]");
@@ -244,7 +247,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (payload.allocations.length !== 1 || Math.abs(previousFunded - previousGross) >= 0.00001) return false;
     const forms = [...mount.querySelectorAll('form[data-player-market-order-form="buy-quote"]')];
     const refreshedForm = forms.find((candidate) => candidate.offsetParent !== null) || forms[0] || null;
-    if (!refreshedForm) return false;
+    if (refreshedForm?.elements.namedItem("ticker")?.value !== payload.ticker) return false;
     setReviewValue(refreshedForm, "targetAmount1", roundStock(payload.quantity * reviewedPrice));
     refreshedForm.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
@@ -273,7 +276,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   async function createBuyQuote(form) {
-    if (pending || destroyed) return;
+    if (pending || transaction || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
@@ -291,15 +294,17 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     opener = form.querySelector('button[type="submit"]');
     const restore = setButtonProcessing(opener, "Reviewing price");
     pending = true;
+    const active = receipts.begin();
     try {
       const review = await readAuthoritativeTradeReview(api, config, asset, form);
+      if (!active() || !form.isConnected) return;
       assertBusinessShareQuantity(review.asset, payload.quantity);
       if (roundStock(review.expectedPrice) !== roundStock(payload.expectedPrice)) {
         try {
           await refreshTradeResources();
-          refreshSingleLineBuyFunding(payload, review.expectedPrice);
+          if (active()) refreshSingleLineBuyFunding(payload, review.expectedPrice);
         } catch {}
-        terminal.showToast?.("The Stock price changed. Review the refreshed price and funding amount before submitting again.", "amber");
+        if (active()) terminal.showToast?.("The Stock price changed. Review the refreshed price and funding amount before submitting again.", "amber");
         return;
       }
       payload = {
@@ -314,21 +319,22 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
         return;
       }
       const operation = await api.execute("marketOrder", payload);
+      if (!active() || !form.isConnected) return;
       const quote = operation.result?.quote;
       if (!quote || !QUOTE_KEY.test(String(quote.quoteKey || "")) || !Number.isFinite(Date.parse(quote.expiresAt))) throw new Error("The Stock quote response was invalid.");
       transaction = { stage: "buy-quote", side: "buy", asset: review.asset, quantity: payload.quantity, expectedTickIndex: review.expectedTickIndex, currencyCode: quote.listingCurrencyCode, quote, allocations: payload.allocations, error: "" };
       renderTransaction();
     } catch (error) {
-      if (dispatchInvalidSession(error, config)) return;
+      if (!active() || dispatchInvalidSession(error, config)) return;
       if (["stale_stock_tick", "stale_stock_price"].includes(String(error?.code || ""))) {
         try { await refreshTradeResources(); } catch {}
-        terminal.showToast?.("The Stock market changed during review. Review the refreshed ticket and submit again.", "amber");
+        if (active()) terminal.showToast?.("The Stock market changed during review. Review the refreshed ticket and submit again.", "amber");
       } else terminal.showToast?.(safeMessage(error, "The exact Stock quote could not be created."), "red");
     } finally { restore(); pending = false; }
   }
 
   async function prepareSell(form) {
-    if (pending || destroyed) return;
+    if (pending || transaction || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (isResourceUnavailable(state.data, "portfolio")) return;
@@ -351,8 +357,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     opener = form.querySelector('button[type="submit"]');
     const restore = setButtonProcessing(opener, "Reviewing price");
     pending = true;
+    const active = receipts.begin();
     try {
       const review = await readAuthoritativeTradeReview(api, config, asset, form);
+      if (!active() || !form.isConnected) return;
       assertBusinessShareQuantity(review.asset, payload.quantity);
       payload = {
         ...payload,
@@ -362,7 +370,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       transaction = { stage: "sell-review", side: "sell", asset: review.asset, ticker: payload.ticker, quantity: payload.quantity, expectedPrice: review.expectedPrice, expectedTickIndex: review.expectedTickIndex, estimatedGross: roundStock(payload.quantity * review.expectedPrice), currencyCode: listingCurrencyCode, destinationAccount, payload, error: "" };
       renderTransaction();
     } catch (error) {
-      if (!dispatchInvalidSession(error, config)) terminal.showToast?.(safeMessage(error, "The Stock sale review could not be refreshed."), "red");
+      if (active() && !dispatchInvalidSession(error, config)) terminal.showToast?.(safeMessage(error, "The Stock sale review could not be refreshed."), "red");
     } finally { restore(); pending = false; }
   }
 
@@ -390,16 +398,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
-      const completed = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
-      receipts.release();
-      const modal = orderModalElement(mount);
-      if (modal) { modal.remove(); restoreApplication(); }
-      if (!(await refreshTradeResources().catch(() => false))) {
-        completed.refreshWarning = "Your trade went through. Refresh Market data to update your balances and holdings before trading again.";
-      }
-      if (!active()) return;
-      transaction = completed;
-      renderTransaction();
+      transaction = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
     } catch (error) {
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
@@ -410,7 +409,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
         error: refusal || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
       renderTransaction();
+      return;
     } finally { restore(); pending = false; }
+    renderTransaction();
+    await receipts.refreshAfterSettlement(transaction, active, refreshTradeResources);
   }
 
   function handleSubmit(event) {

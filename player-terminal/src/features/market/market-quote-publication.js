@@ -1,7 +1,7 @@
 import { renderMarketPage, renderSelectedMarketHistory } from "../../pages/market-page.js";
 import { updateMarketOrderEstimates } from "./market-order-flow.js";
 import { prepareMarketHistoryPublication } from "./market-history-view.js";
-import { selectedMarketInstrument } from "./selected-market-history.js";
+import { selectedMarketInstrument, selectedMarketListing } from "./selected-market-history.js";
 
 const PUBLISHED_ASSET_FIELDS = new Set([
   "price", "previousClose", "open", "dayHigh", "dayLow", "change", "volume", "marketCap",
@@ -22,6 +22,7 @@ const QUOTE_REGIONS = [
   ".player-terminal-selected-price > .player-terminal-market-change",
   ".player-terminal-asset-facts-expanded",
   ".player-terminal-position-strip",
+  "[data-player-market-estimate-source]",
 ];
 
 function sameFields(before, after, ignored, equal = Object.is) {
@@ -63,16 +64,20 @@ export function publishMarketWorkspace(mount, previous, state, config) {
   const template = page.ownerDocument.createElement("template");
   const chartOnly = previous.data.market === state.data.market
     && previous.data.resourceStatus?.market === state.data.resourceStatus?.market;
+  const selected = selectedMarketInstrument(state.data, state.ui);
+  const historyOnly = chartOnly && sameModelValue(
+    selectedMarketListing(previous.data, selected), selectedMarketListing(state.data, selected),
+  );
   try {
-    template.innerHTML = chartOnly
-      ? renderSelectedMarketHistory(state.data, selectedMarketInstrument(state.data, state.ui), config, state.ui.marketChartRange)
+    template.innerHTML = historyOnly
+      ? renderSelectedMarketHistory(state.data, selected, config, state.ui.marketChartRange)
       : renderMarketPage(state.data, state.ui, config);
   } catch {
     return false;
   }
   const publishHistory = prepareMarketHistoryPublication(page, template.content);
   if (!publishHistory) return false;
-  if (chartOnly) {
+  if (historyOnly) {
     publishHistory();
     return true;
   }
@@ -93,9 +98,10 @@ export function publishMarketWorkspace(mount, previous, state, config) {
   for (const [node, replacement] of updates) {
     if (node.outerHTML === replacement.outerHTML) continue;
     node.className = replacement.className;
+    node.hidden = replacement.hidden;
     node.replaceChildren(...replacement.childNodes);
   }
   publishHistory();
-  updateMarketOrderEstimates(page, state.data, config);
+  if (!chartOnly) updateMarketOrderEstimates(page, state.data, config);
   return true;
 }

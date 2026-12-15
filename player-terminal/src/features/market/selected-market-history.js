@@ -1,3 +1,5 @@
+import { bankingBalanceUnits } from "../../api/banking-balance-values.js";
+import { reportedMarketDecimals } from "./market-values.js";
 import { isRouteEnabled } from "../../api/capabilities.js";
 import { normalizeMarketObservations } from "./price-history.js";
 
@@ -16,15 +18,37 @@ export function marketHistoryEnabled(data, config) {
 
 export function marketHistoryForInstrument(data, asset) {
   const entry = data.marketHistory;
-  if (entry?.assetId !== asset.id || entry.currency !== asset.listingCurrencyCode) return asset;
+  if (entry?.assetId !== asset.id || entry.currency !== asset.listingCurrencyCode || entry.session !== data.session) return asset;
   return { ...asset, history: entry.points, historyStatus: entry.historyStatus, historyRequest: entry.request,
-    previousListingPeriod: entry.session === data.session ? entry.previousListingPeriod : undefined };
+    previousListingPeriod: entry.previousListingPeriod };
 }
 
 export function marketDetailMatchesInstrument(response, asset) {
   const stock = response?.asset;
   return stock?.assetId === asset.id && stock?.ticker === asset.symbol
     && stock?.listingCurrencyCode === asset.listingCurrencyCode;
+}
+
+// The listing and history are read separately. Only publish a newer display price
+// when the exact listing and its latest individual observation agree.
+export function readSelectedListing(response, asset, latest) {
+  if (!marketDetailMatchesInstrument(response, asset) || !latest || latest.resolution === "5m"
+    || !Number.isSafeInteger(response.tickIndex) || response.tickIndex !== latest.tickIndex
+    || !Number.isFinite(response.asset.changePct) || !Number.isFinite(response.asset.currentPrice)
+    || response.asset.currentPrice !== latest.price || typeof latest.priceDecimal !== "string") return null;
+  const { currentPriceDecimal } = reportedMarketDecimals(response.asset, ["currentPriceDecimal"]);
+  if (!currentPriceDecimal || Number(currentPriceDecimal) !== latest.price
+    || bankingBalanceUnits(currentPriceDecimal) !== bankingBalanceUnits(latest.priceDecimal)) return null;
+  return { tickIndex: latest.tickIndex, price: latest.price, currentPriceDecimal, change: response.asset.changePct };
+}
+
+export function selectedMarketListing(data, asset) {
+  const entry = data.marketHistory;
+  const directoryTick = data.market?.tickIndex;
+  if (!entry?.listing || !asset || entry.assetId !== asset.id || entry.currency !== asset.listingCurrencyCode
+    || !data.session || entry.session !== data.session || !Number.isSafeInteger(directoryTick) || directoryTick < 0
+    || entry.listing.tickIndex <= directoryTick) return null;
+  return entry.listing;
 }
 
 export function mergeSelectedMarketHistory(response, asset, previous) {

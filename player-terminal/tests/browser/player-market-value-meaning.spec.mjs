@@ -1262,3 +1262,58 @@ test("installed Market shows only a scoped verified previous session close and r
   await expect(panel.getByText("ECO 99.9999", { exact: true })).toHaveCount(0);
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
+
+test("a newer selected listing updates the price and chart without replacing the draft", async ({ page, baseURL }, testInfo) => {
+  const shares = { ...assets[0], currentPrice: 8.1251, currentPriceDecimal: "8.1251", changePct: 1.5 };
+  const directory = { assets: [shares], tickIndex: 42 };
+  let detail = { ...shares };
+  const history = [{ tickIndex: 42, createdAt: "2026-12-10T00:42:00.000Z", price: 8.1251, priceDecimal: "8.1251" }];
+  const requests = await mountMarket(page, baseURL, testInfo, {
+    directory,
+    trade: {
+      endpoints: [
+        { key: "marketAsset", operations: [{ method: "GET", pathTemplate: "/players/me/stocks/assets/:assetId" }] },
+        { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
+      ],
+      respond(route, path) {
+        expect(path).toBe("/players/me/stocks/assets/ARC");
+        return route.fulfill({ json: { ok: true, asset: detail, tickIndex: history.at(-1).tickIndex, history } });
+      },
+    },
+  });
+  await page.setViewportSize(testInfo.project.use.viewport);
+  await page.goto("/?api=1#market");
+  const latest = page.locator("[data-player-market-chart-latest]");
+  const refresh = page.getByRole("button", { name: "Refresh price history" });
+  const price = page.locator(".player-terminal-selected-price > strong");
+  const row = page.locator('[data-player-market-select="ARC"] .player-terminal-asset-quote');
+  const quantity = page.locator('form[data-player-market-order-form="buy-quote"] [name=quantity]');
+  const note = page.locator("[data-player-market-estimate-source]");
+  await expect(latest).toHaveText("ECO 8.1251");
+  await expect(price).toHaveText("ECO 8.1251");
+  await quantity.fill("7");
+  const input = await quantity.elementHandle();
+  const header = await price.elementHandle();
+  detail = { ...shares, currentPriceDecimal: "8.2500", currentPrice: 8.25, changePct: 3.125 };
+  history.push({ tickIndex: 43, createdAt: "2026-12-10T00:43:00.000Z", price: 8.25, priceDecimal: "8.2500" });
+  await refresh.focus();
+  await refresh.press("Enter");
+  await expect(latest).toHaveText("ECO 8.25");
+  await expect(price).toHaveText("ECO 8.25");
+  await expect(row.locator("strong")).toHaveText("ECO 8.25");
+  await expect(row).toContainText("+3.13%");
+  await expect(note).toContainText("ECO 8.1251");
+  await expect(quantity).toHaveValue("7");
+  expect(await input.evaluate(node => node.isConnected)).toBe(true);
+  expect(await header.evaluate(node => node.isConnected)).toBe(true);
+  await expect(refresh).toBeFocused();
+  expect(await page.evaluate(() => window.Econovaria.playerTerminal.getState().data.market.tickIndex)).toBe(42);
+  await price.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("selected-listing.png"), scale: "css" });
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
+  directory.assets = [detail];
+  directory.tickIndex = 43;
+  await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["market"]));
+  await expect(note).toBeHidden();
+  await expect(quantity).toHaveValue("7");
+});

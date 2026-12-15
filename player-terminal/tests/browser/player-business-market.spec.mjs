@@ -17,7 +17,10 @@ async function mount(page,options={}) {
     const host=document.getElementById('market-mount');
     const render=()=>{host.innerHTML=state.route==='portfolio'?renderPortfolioPage(state.data):renderMarketPage(state.data,{});};
     const config={usePreviewData:false,authenticated:true,csrfToken:'a'.repeat(43),publishableKey:'sb_publishable_market_fixture',deviceId:'00000000-0000-4000-8000-000000000001',requestTimeoutMs: options.holdConfirmation ? 5000 : 1000,writeCooldownMs:0,apiCall:async context=>{
-      if(context.endpointKey==='marketAsset') return {ok:true,asset:fixture.listedBusiness(),tickIndex:1,history:[]};
+      if(context.endpointKey==='marketAsset') {
+        if (options.holdDetail) await new Promise(resolve => { globalThis.marketTest.releaseDetail = resolve; });
+        return {ok:true,asset:fixture.listedBusiness(),tickIndex:1,history:[]};
+      }
       calls.push({key:context.idempotencyKey,request:resolvePlayerBackendRequest({...context,payload:{...context.payload,idempotencyKey:context.idempotencyKey}})});
       const action=context.payload.action;
       if (heldConfirmation && action !== "create_buy_quote") await heldConfirmation;
@@ -388,3 +391,19 @@ test("a partial Portfolio refresh keeps the receipt and prevents another sale fr
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => marketTest.calls.length)).toBe(1);
 });
+
+for (const opener of ["Get a buy quote", "Review sale"]) {
+  test(`${opener} ignores a late price read after navigating away`, async ({ page }) => {
+    await mount(page, { holdDetail: true });
+    await page.getByRole("button", { name: opener, exact: true }).click();
+    await page.waitForFunction(() => Boolean(marketTest.releaseDetail));
+    await page.evaluate(async () => {
+      marketTest.terminal.navigate("portfolio");
+      marketTest.releaseDetail();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await expect(page.locator('[data-page="portfolio"]')).toBeVisible();
+    expect(await page.evaluate(() => marketTest.calls)).toEqual([]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}

@@ -1,9 +1,11 @@
+import { updateStoreFromSnapshot } from "../../core/store.js";
 import { focusFirstInteractive } from "../../core/dom.js";
 
 // The dialog and the submitted order have different lifetimes. Closing the dialog
 // must not retire a pending order or lose its original recovery key.
 export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResume }) {
   let receipt = null;
+  let refreshing = false;
   let notice = null;
   let currentScope = null;
   let focused = null;
@@ -23,6 +25,7 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
   function release() { receipt = null; focused = null; }
   function clear() {
     generation++;
+    refreshing = false;
     receipt?.remove();
     release();
     notice?.remove();
@@ -30,13 +33,32 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
     currentScope = null;
     route = null;
   }
+  function showRefreshStatus(warning = "") {
+    if (notice) {
+      const status = notice.querySelector('[role="status"]');
+      const detail = refreshing ? "Updating your balances and holdings." : warning;
+      status.textContent = detail ? `Trade complete. ${detail}` : "Trade complete.";
+      return;
+    }
+    const status = receipt?.querySelector(".player-terminal-connector-status");
+    if (!status) return;
+    let message = status.querySelector('[role="status"]');
+    if (!message) {
+      message = document.createElement("p");
+      message.setAttribute("role", "status");
+      status.append(message);
+    }
+    message.textContent = refreshing ? "Updating your balances and holdings." : warning;
+    if (!message.textContent) message.remove();
+    if (warning) status.querySelector(".player-terminal-status-pill")?.classList.replace("is-green", "is-amber");
+  }
   function rememberFocus(event) {
     if (receipt?.contains(event.target) || notice?.contains(event.target)) focused = event.target;
     else if (notice) focused = null;
   }
-  const unsubscribe = terminal.subscribe?.((state) => {
+  function reconcile(state) {
     if (destroyed || route === null) return;
-    if (state.status !== "ready" || state.route !== route || (currentScope && !currentScope())) {
+    if ((state.status && state.status !== "ready") || state.route !== route || (currentScope && !currentScope())) {
       clear();
       onRetire();
       return;
@@ -51,11 +73,39 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
     }
     if (focused?.isConnected) focused.focus({ preventScroll: true });
     else focusFirstInteractive(receipt);
-  });
+  }
+  const unsubscribe = terminal.subscribe?.(reconcile);
   mount.addEventListener("focusin", rememberFocus);
   return {
     clear,
-    release,
+    async refreshAfterSettlement(transaction, active, refresh) {
+      // A confirmed trade is final. The cached position is no longer actionable,
+      // even if a concurrent quote read supersedes the entire refresh batch.
+      const marker = { state: "unavailable", code: "TRADE_REFRESH_PENDING" };
+      const setPortfolioStatus = (snapshot, portfolio) => updateStoreFromSnapshot(snapshot, ({ data, ...state }) => ({
+        ...state, data: { ...data, resourceStatus: { ...data.resourceStatus, portfolio } },
+      }));
+      refreshing = true;
+      showRefreshStatus();
+      const session = terminal.freshness?.capture();
+      const snapshot = terminal.getState();
+      if (snapshot.data?.resourceStatus?.portfolio?.code !== "CAPABILITY_UNAVAILABLE") {
+        setPortfolioStatus(snapshot, marker);
+      }
+      const refreshed = await refresh().catch(() => false);
+      if (session && !terminal.freshness.isCurrent(session)) return;
+      const latest = terminal.getState();
+      const missing = latest.data?.resourceStatus?.portfolio === marker;
+      // Only retire our own marker. A newer Portfolio read or session wins.
+      if (missing) setPortfolioStatus(latest, { state: "unavailable", code: "TRADE_REFRESH_FAILED" });
+      if (!active()) return;
+      refreshing = false;
+      reconcile(terminal.getState());
+      if (!refreshed || missing) {
+        transaction.refreshWarning = "Refresh Market data to update your balances and holdings before trading again.";
+      }
+      showRefreshStatus(transaction.refreshWarning);
+    },
     submitting(button) {
       receipt = button.closest(".player-terminal-modal-backdrop");
       focused = receipt.querySelector("[data-player-market-order-details]");
@@ -116,6 +166,7 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
     retain(node) {
       receipt = node;
       route = terminal.getState().route;
+      if (refreshing) showRefreshStatus();
     },
     begin() {
       route = terminal.getState().route;

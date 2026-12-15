@@ -335,7 +335,11 @@ export function createStudentProfileApiCall({ request } = {}) {
           assetId: raw?.asset?.assetId,
           ticker: raw?.asset?.ticker,
           listingCurrencyCode: raw?.asset?.listingCurrencyCode,
+          currentPrice: raw?.asset?.currentPrice,
+          currentPriceDecimal: raw?.asset?.currentPriceDecimal,
+          changePct: raw?.asset?.changePct,
         },
+        tickIndex: raw?.tickIndex,
         history: raw?.history,
         previousListingPeriod: raw?.previousListingPeriod,
       };

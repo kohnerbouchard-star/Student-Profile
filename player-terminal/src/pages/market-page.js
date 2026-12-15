@@ -2,7 +2,7 @@ import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketInstrumentCountLabel, marketValueLabel } from "../features/market/market-values.js";
-import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
+import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument, selectedMarketListing } from "../features/market/selected-market-history.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
 import { renderPreviousListingPeriod } from "../features/market/market-previous-listing-period.js";
@@ -126,8 +126,14 @@ export function renderMarketPage(data, ui, config) {
   const lastPosition = lastLoaded && position.owned > 0;
   const shares = portfolioUnavailable && !lastPosition ? "Unavailable" : `${formatNumber(position.owned, 4)} ${position.owned === 1 ? "share" : "shares"}`;
   const portfolioIssue = unsupported ? "Holdings aren’t available for this class. Selling is unavailable."
+    : data.resourceStatus?.portfolio?.code === "TRADE_REFRESH_PENDING" ? "Updating your holdings after this trade."
     : portfolioUnavailable ? "We couldn’t load your current holdings. Refresh Market data before selling." : "";
-  const positionValue = position.owned * selected.price;
+  const listing = selectedMarketListing(data, selected);
+  const displayed = listing ? { ...selected, ...listing } : selected;
+  const displayedPrice = marketValueLabel(displayed.currentPriceDecimal, displayed.price, listingCurrencyCode, displayed.listingCurrencyCode || "");
+  const estimatePrice = selectedValue("currentPriceDecimal", "price");
+  const separateEstimate = listing && displayedPrice !== estimatePrice;
+  const positionValue = position.owned * displayed.price;
   const gain = position.owned ? positionValue - position.owned * position.averageCost : 0;
   const bankingFxUnavailable = isResourceUnavailable(data, "bankingFx");
   const newsUnavailable = isResourceUnavailable(data, "news");
@@ -189,7 +195,7 @@ export function renderMarketPage(data, ui, config) {
         <div class="player-terminal-filter-row player-terminal-control-group" role="group" aria-label="Filter by sector">
           ${market.sectors.map((item) => renderPlayerButton({ label: item, variant: "choice", pressed: item === sector, data: { "player-market-sector": item } })).join("")}
         </div>
-        <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No listed assets match this search.</p></div>
+        <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset === selected ? displayed : asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No listed assets match this search.</p></div>
         <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(marketInstrumentCountLabel(market.assets.length))} loaded${nextMarketPage(market) ? ". More instruments are available." : "."} Search and sector filters apply to loaded instruments.</p>
         ${nextMarketPage(market) ? renderPlayerButton({ label: "Load more instruments", controls: "playerMarketAssetList", data: { "player-market-load-more": null } }) : ""}
       </section>
@@ -198,7 +204,7 @@ export function renderMarketPage(data, ui, config) {
         <header class="player-terminal-selected-asset-head">
           <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3 id="playerMarketSelectedAsset" data-player-market-selected-asset="${escapeHtml(selected.id)}" tabindex="-1">${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
-          <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
+          <div class="player-terminal-selected-price"><strong>${escapeHtml(displayedPrice)}</strong>${renderChange(displayed.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
         <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
@@ -224,6 +230,7 @@ export function renderMarketPage(data, ui, config) {
 
       <section class="player-terminal-panel player-terminal-order-ticket">
         <header class="player-terminal-panel-header"><div><span>Trade shares</span><strong>${escapeHtml(selected.symbol)} · ${escapeHtml(listingCurrencyCode)}</strong></div>${renderStatusPill("REVIEW REQUIRED", "cyan")}</header>
+        <p class="player-terminal-inline-empty" data-player-market-estimate-source${separateEstimate ? "" : " hidden"}>${separateEstimate ? `Estimates use ${escapeHtml(estimatePrice)} per share. Refresh market data to update them.` : ""}</p>
         ${sessionStatus !== "OPEN" ? `<p class="player-terminal-inline-empty">${sessionStatus === "CLOSED" ? "The market is closed." : "We couldn’t check if the market is open. Refresh Market data before trading."}</p>` : ""}
         ${checkingStatus ? `<p class="player-terminal-inline-empty" role="status">${escapeHtml(checkingStatus)}</p>` : ""}
         <details class="player-terminal-disclosure player-terminal-market-funding-help"><summary><span>${icon("wallet")}</span><strong>How to pay for shares</strong>${icon("chevronRight")}</summary><p>Choose up to three checking accounts. Each shows the amount available to spend. Enter what each account should cover in the share’s listing currency. We’ll show any exchange rate in the quote.</p></details>

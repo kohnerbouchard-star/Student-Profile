@@ -3,7 +3,7 @@ import test from "node:test";
 import { previewData } from "../src/data/preview-data.js";
 import { installLocalControlsFlow } from "../src/features/local-controls/local-controls-flow.js";
 import { marketHistoryChart, normalizeMarketObservations } from "../src/features/market/price-history.js";
-import { mergeSelectedMarketHistory } from "../src/features/market/selected-market-history.js";
+import { marketHistoryForInstrument, mergeSelectedMarketHistory, readSelectedListing, selectedMarketListing } from "../src/features/market/selected-market-history.js";
 import { renderMarketPage } from "../src/pages/market-page.js";
 
 const start = Date.parse("2026-07-18T00:00:00.000Z");
@@ -254,4 +254,33 @@ test("archive to raw uses the bucket window without hiding a full missing raw mi
   assert.match(chart(archived, 360_000).coverage, /1 gap in loaded history$/);
   assert.match(chart({ ...archived, resolution: "unknown" }, 300_000).coverage, /1 gap/);
   assert.match(chart({ ...archived, createdAt: point(4, 60_000).createdAt }, 300_000).coverage, /1 gap/);
+});
+
+test("a listing needs matching exact prices, a new tick, and the same live session", () => {
+  const asset = { id: "ARC", symbol: "ARC", listingCurrencyCode: "ELD", price: 8.125, currentPriceDecimal: "8.1250" };
+  const value = "999999999999.9997";
+  const latest = { ...point(43, 1000, Number(value)), priceDecimal: value };
+  const response = { asset: { assetId: "ARC", ticker: "ARC", listingCurrencyCode: "ELD",
+    currentPrice: latest.price, currentPriceDecimal: value, changePct: 3.125 }, tickIndex: 43 };
+  const listing = readSelectedListing(response, asset, latest);
+  assert.deepEqual(listing, { price: latest.price, currentPriceDecimal: value, change: 3.125, tickIndex: 43 });
+  const session = {};
+  const marketHistory = { assetId: "ARC", currency: "ELD", session, listing, points: [latest] };
+  const data = { market: { tickIndex: 42 }, marketHistory, session };
+  assert.equal(selectedMarketListing(data, asset), listing);
+  assert.equal(selectedMarketListing({ ...data, session: {} }, asset), null);
+  assert.equal(marketHistoryForInstrument({ ...data, session: {} }, asset), asset);
+  for (const tickIndex of [43, 44, null, -1, 41.5]) {
+    assert.equal(selectedMarketListing({ ...data, market: { tickIndex } }, asset), null);
+  }
+  for (const patch of [{ ticker: "OTHER" }, { assetId: "OTHER" }, { listingCurrencyCode: "NRC" },
+    { currentPriceDecimal: "999999999999.9998" }, { currentPriceDecimal: undefined },
+    { currentPrice: 15 }, { changePct: Infinity }]) {
+    assert.equal(readSelectedListing({ ...response, asset: { ...response.asset, ...patch } }, asset, latest), null);
+  }
+  for (const event of [null, { ...latest, tickIndex: 44 }, { ...latest, resolution: "5m" }, { ...latest, price: 9 }]) {
+    assert.equal(readSelectedListing(response, asset, event), null);
+  }
+  const zero = { ...response.asset, currentPriceDecimal: "0.0000", currentPrice: 0, changePct: -100 };
+  assert.equal(readSelectedListing({ ...response, asset: zero }, asset, { ...latest, price: 0, priceDecimal: "0" }).price, 0);
 });
