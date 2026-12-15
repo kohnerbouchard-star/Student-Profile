@@ -6,6 +6,7 @@ import { stable } from "./common.mjs";
 import { validateConfiguration } from "./configuration.mjs";
 import { GROUPS, exactDifferenceCounts, normalizeSupabaseHostedPair } from "./schema-normalize.mjs";
 import { validateWorkerHold } from "./maintenance.mjs";
+import { stagingCronCatalog } from "./staging-scheduler.mjs";
 
 export const EFFECTIVE_SCHEMA_SQL_PATH = "scripts/release-pipeline/sql/export-effective-schema-v2.sql";
 export const RUNTIME_CATALOG_SQL_PATH = "scripts/release-pipeline/sql/export-runtime-catalog-v2.sql";
@@ -202,6 +203,18 @@ export function verifySchemaReference({ root = rootDirectory, environment, proje
   const canonicalSchema = checkedSnapshot(reference.schema, schemaVersion, "Canonical schema");
   const hostedSchema = checkedSnapshot(actualSchema, schemaVersion, "Live schema");
   const canonicalCatalog = checkedSnapshot(reference.catalog, catalogVersion, "Canonical catalog");
+  // The native replay contains the migration-installed jobs. Only staging
+  // has a reviewed schedule for the hosted dispatcher and disabled states.
+  // Derive expectations independently of the observed rows and saved hold.
+  let expectedCatalog = canonicalCatalog;
+  if (environment === "staging") {
+    try {
+      const cron = stagingCronCatalog(canonicalCatalog.cron, configuration.environments.staging);
+      expectedCatalog = { ...canonicalCatalog, cron };
+    } catch {
+      throw new SchemaVerificationError("SCHEMA_STAGING_REFERENCE", "The native scheduler catalog does not match the reviewed staging replay.");
+    }
+  }
   const hostedCatalog = checkedSnapshot(actualCatalog, catalogVersion, "Live catalog");
   const actualCatalogSha256 = digest(hostedCatalog);
   const maintenanceNormalization = normalizeHeldCron(hostedCatalog, maintenanceHold, { environment, projectRef, sourceCommit, manifest, now });
@@ -215,10 +228,10 @@ export function verifySchemaReference({ root = rootDirectory, environment, proje
     throw new SchemaVerificationError("SCHEMA_HOSTED_PROFILE", "Live role memberships do not match the reviewed Supabase hosted topology.");
   }
   const schemaCounts = exactDifferenceCounts(normalized.left, normalized.right);
-  const catalogCounts = exactDifferenceCounts(canonicalCatalog, hostedCatalog);
+  const catalogCounts = exactDifferenceCounts(expectedCatalog, hostedCatalog);
   requireThat(schemaCounts.status === "available" && catalogCounts.status === "available",
     "SCHEMA_SHAPE", "Effective schema or catalog comparison was incomplete.");
-  const differences = [...differenceKeys(normalized.left, normalized.right, "schema"), ...differenceKeys(canonicalCatalog, hostedCatalog, "catalog")];
+  const differences = [...differenceKeys(normalized.left, normalized.right, "schema"), ...differenceKeys(expectedCatalog, hostedCatalog, "catalog")];
   const counts = { ...schemaCounts.categories, ...catalogCounts.categories };
   requireThat(differences.length === 0 && Object.values(counts).every((count) => count === 0),
     "SCHEMA_DRIFT", `Unapproved release schema or catalog drift (${differences.length} metadata identities).`,
@@ -230,6 +243,7 @@ export function verifySchemaReference({ root = rootDirectory, environment, proje
     normalization: normalized.validation,
     maintenanceNormalization,
     schemaSha256: digest(normalized.right), catalogSha256: digest(hostedCatalog), actualCatalogSha256,
+    referenceCatalogSha256: digest(reference.catalog), projectedCatalogSha256: digest(expectedCatalog),
     referenceSchemaSha256: digest(canonicalSchema), actualSchemaSha256: digest(hostedSchema),
     exporters: { schemaSha256: hash(readFileSync(files.schema)), catalogSha256: hash(readFileSync(files.catalog)) },
     differenceCount: 0, differenceKeys: [], counts,

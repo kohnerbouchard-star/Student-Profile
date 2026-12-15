@@ -35,8 +35,35 @@ export function validateTrustedRun(runInfo, { configuration, kind, allowFailure 
   return runInfo;
 }
 
-/** Only GitHub's attempt-specific job/step state may establish that the release
- * command never ran. A missing artifact by itself never establishes that fact. */
+// A protected job can acquire started_at while it still waits for a runner.
+// Require GitHub's complete two-job staging layout and explicit non-assignment.
+// Missing fields, unexpected jobs and any step evidence are not equivalent.
+function unassignedStagingJob(runInfo, jobs, kind) {
+  if (kind !== 'staging' || runInfo.path !== '.github/workflows/deploy-staging.yml' ||
+    runInfo.head_branch !== 'main' || !['push', 'workflow_dispatch'].includes(runInfo.event) ||
+    !Number.isSafeInteger(runInfo.id) || runInfo.id < 1 || !COMMIT.test(runInfo.head_sha ?? '') ||
+    jobs.length !== 2 || !Number.isSafeInteger(runInfo.run_attempt) || runInfo.run_attempt < 1 ||
+    !jobs.every(job => Number.isSafeInteger(job.id) && job.id > 0 && job.run_attempt === runInfo.run_attempt &&
+      job.run_id === runInfo.id && job.head_sha === runInfo.head_sha)) return null;
+  const source = jobs.find(job => job.name === RELEASE_JOBS.staging.source);
+  const target = jobs.find(job => job.name === RELEASE_JOBS.staging.job);
+  if (source?.status !== 'completed' || source.conclusion !== 'success' || !target || target.id === source.id ||
+    !Array.isArray(target.steps) || target.steps.length !== 0 ||
+    !['runner_id', 'runner_name', 'runner_group_id', 'runner_group_name'].every(key => target[key] === null)) return null;
+  if (target.started_at !== null && !Number.isFinite(Date.parse(target.started_at))) return null;
+  if (target.status === 'completed') {
+    const end = Date.parse(target.completed_at);
+    if (!['cancelled', 'failure'].includes(target.conclusion) || target.conclusion !== runInfo.conclusion ||
+      runInfo.status !== 'completed' || !Number.isFinite(end) ||
+      (target.started_at !== null && end < Date.parse(target.started_at))) return null;
+  } else if (!['pending', 'queued', 'waiting'].includes(target.status) ||
+    !['pending', 'queued', 'waiting', 'in_progress'].includes(runInfo.status) ||
+    target.conclusion !== null || target.completed_at !== null || runInfo.conclusion !== null) return null;
+  return target;
+}
+
+/** Require authenticated evidence that the release command never ran.
+ * A missing artifact by itself never establishes that fact. */
 export function releaseAttemptActivity(runInfo, jobs, kind) {
   demand(RELEASE_JOBS[kind] && Array.isArray(jobs), 'HISTORY_JOBS', 'Release attempt jobs are unavailable.');
   for (const job of jobs) demand(job.run_id === runInfo.id && job.head_sha === runInfo.head_sha &&
@@ -64,7 +91,11 @@ export function releaseAttemptActivity(runInfo, jobs, kind) {
   const step = steps[0];
   if (step?.status === 'completed' && step.conclusion === 'skipped') return { state: 'not_started' };
   if (step && ['queued', 'pending'].includes(step.status) && !step.started_at) return { state: 'not_started' };
-  if (!step && ['queued', 'pending', 'waiting'].includes(job.status) && !job.started_at) return { state: 'not_started' };
+  if (!step && kind === 'staging' && !recovery) {
+    const unassigned = unassignedStagingJob(runInfo, jobs, kind);
+    if (unassigned && (unassigned.conclusion === null || unassigned.conclusion === 'cancelled'))
+      return { state: 'not_started' };
+  } else if (!step && ['queued', 'pending', 'waiting'].includes(job.status) && !job.started_at) return { state: 'not_started' };
   const started = Date.parse(step?.started_at);
   const completed = Date.parse(step?.completed_at);
   if (!Number.isFinite(started)) return { state: 'unknown' };
@@ -158,6 +189,27 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
       '--name', evidence.artifact.name, '--dir', path.resolve(directory)],
     { env: { ...process.env, GH_TOKEN: token }, timeoutMs: 120000 });
   }
+  // Review history belongs to the run, not a specific attempt. A rejection
+  // can identify the sole protected job only if there has never been a rerun.
+  // Re-read the run after the review to catch a concurrent rerun.
+  async function rejectedStagingJob(runInfo, jobs, kind, latestAttempt) {
+    if (runInfo.run_attempt !== 1 || latestAttempt.run_attempt !== 1 || runInfo.conclusion !== 'failure') return false;
+    const job = unassignedStagingJob(runInfo, jobs, kind);
+    if (!job) return false;
+    const reviews = await api(`/actions/runs/${runInfo.id}/approvals`);
+    if (!Array.isArray(reviews) || reviews.length !== 1) return false;
+    const [review] = reviews;
+    const environment = review?.environments?.[0];
+    if (review?.state !== 'rejected' || !Number.isSafeInteger(review.user?.id) || review.user.id < 1 ||
+      !Array.isArray(review.environments) || review.environments.length !== 1 || environment?.name !== 'staging' ||
+      !Number.isSafeInteger(environment.id) || environment.id < 1 ||
+      (review.run_id !== undefined && review.run_id !== runInfo.id) ||
+      (review.job_id !== undefined && review.job_id !== job.id) ||
+      (review.run_attempt !== undefined && review.run_attempt !== runInfo.run_attempt)) return false;
+    const latest = validateRunOrigin(await api(`/actions/runs/${runInfo.id}`), { configuration, kind });
+    return ['id', 'run_attempt', 'path', 'event', 'head_sha', 'status', 'conclusion']
+      .every(key => latest[key] === runInfo[key]);
+  }
   /** Enumerate every attempt that can affect the target, including prior
    * attempts of the current run. Run IDs are not chronological after reruns.
    * Active runs are inspected first; completed runs are ordered by their last
@@ -202,7 +254,9 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
           demand(Number.isFinite(updatedAt) && updatedAt <= historyUpperBound + 1000,
             'HISTORY_CHANGED', 'Release history changed while being inspected; retry after the active operation finishes.');
           const jobs = await pages(`/actions/runs/${runInfo.id}/attempts/${attempt}/jobs`, 'jobs');
-          const activity = releaseAttemptActivity(runInfo, jobs, kind);
+          let activity = releaseAttemptActivity(runInfo, jobs, kind);
+          if (activity.state === 'unknown' && await rejectedStagingJob(runInfo, jobs, kind, latestAttempt))
+            activity = { state: 'not_started' };
           const result = { run: runInfo, activity, endedAt: runInfo.status === 'completed' ? activity.completedAt ?? updatedAt : null };
           if (activity.state === 'not_started' || runInfo.status !== 'completed') return result;
           artifacts ??= await pages(`/actions/runs/${runInfo.id}/artifacts`, 'artifacts');

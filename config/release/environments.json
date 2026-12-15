@@ -31,6 +31,7 @@
         "target": "production"
       },
       "maintenance": {
+        "cronProfile": "staging-disabled-v1",
         "cronJobs": [
           {
             "jobName": "econovaria-expired-staff-signup-cleanup-v1",

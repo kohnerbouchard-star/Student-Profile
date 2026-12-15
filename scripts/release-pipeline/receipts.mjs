@@ -45,7 +45,11 @@ export function receiptSummary(receipt) {
     `Release: \`${receipt.releaseId}\``, '',
     '| Phase | Result |', '| --- | --- |',
     ...PHASES.map(phase => `| ${phase} | ${receipt.steps?.[phase]?.status ?? 'pending'} |`), '',
-    `Database application: **${receipt.databaseApplied ? 'committed and verified' : receipt.databaseCommitUncertain ? 'commit outcome uncertain; inspect live ledger' : 'not attempted by this run'}**  `,
+    ...(receipt.schedulerRegistration ? [
+      `Staging scheduler registration: **${receipt.schedulerRegistration.status === 'verified'
+        ? 'disabled and verified' : 'outcome uncertain, inspect before retry'}**  `,
+    ] : []),
+    `Migration application: **${receipt.databaseApplied ? 'committed and verified' : receipt.databaseCommitUncertain ? 'commit outcome uncertain; inspect live ledger' : 'not attempted by this run'}**  `,
     `Web publication: **${receipt.published ? 'verified' : 'not verified'}**  `,
     `Worker resume: **${receipt.workersResumed ? 'verified' : 'not performed'}**`,
   ];

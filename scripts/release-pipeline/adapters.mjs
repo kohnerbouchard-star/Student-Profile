@@ -9,6 +9,7 @@ import { captureMigrationLedgerSql, verifyAppliedPlan } from './migrations.mjs';
 import { assertRequiredWorkers } from './manifest.mjs';
 import { createMaintenanceController, maintenanceGuardSql, validateContinuationEnvelope, validateWorkerHold } from './maintenance.mjs';
 import { assessRecovery, backupMetadata, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
+import { inspectStagingScheduler, registerStagingScheduler } from './staging-scheduler.mjs';
 import { checkpointWorkers } from './custody.mjs';
 import { digest, writeJson } from './common.mjs';
 
@@ -793,6 +794,17 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
     return { ...assessRecovery({ environment, projectRef: target(environment).supabase.projectRef, manifest,
       providerBackup, backup, restore, now: now(), maxAgeMs: configuration.recovery?.maxAgeMs }), providerBackup };
   }
+  function inspectScheduler(environment, options) {
+    requireThat(environment === 'staging', 'STAGING_SCHEDULER_TARGET', 'Only staging has a disabled scheduler profile.');
+    return inspectStagingScheduler({ ...options, target: target(environment), read: query => sql(environment, query) });
+  }
+  function registerScheduler(environment, options) {
+    requireThat(environment === 'staging' && env.RELEASE_ENVIRONMENT === environment && env.RELEASE_OPERATION === 'staging',
+      'STAGING_SCHEDULER_TARGET', 'Only the protected staging release can register the disabled scheduler.');
+    return registerStagingScheduler({ ...options, target: target(environment), now,
+      read: query => sql(environment, query), write: query => sql(environment, query, { readOnly: false }),
+      checkpoint: receipt => checkpointWorkers({ env, environment, target: target(environment), receipt }) });
+  }
   function maintenance(environment) {
     return createMaintenanceController({ environment, projectRef: target(environment).supabase.projectRef,
       policy: target(environment).maintenance ?? configuration.maintenance, evidenceDirectory, now, wait,
@@ -867,5 +879,5 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   }
   return { preflight, readPublication, preflightOriginAdmission, admitWebOrigin, verifyOriginAdmission,
     readLedger, readSchema, applyMigrations, deployEdge, verifyEdge, deployWeb, publishWeb, verifyWeb, verifyArtifactWeb, verifyRuntime,
-    captureRecovery, inspectWorkers: environment => maintenance(environment).snapshot(), holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
+    captureRecovery, inspectScheduler, registerScheduler, inspectWorkers: environment => maintenance(environment).snapshot(), holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
 }
