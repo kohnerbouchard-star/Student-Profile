@@ -77,6 +77,14 @@ PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5d
 
 [PR #1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142) merged at `c27dd79a893afc4342c93ddbd6dfd7a3c285f19e` after 79 passing checks and two expected skips. [Main CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49437794747) passed. [Staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49437795114) built `release-c27dd79a893a-9fc5215ea5cab77c` and stopped at protected approval with zero deployment steps. MERGED describes source status only. RP-07 precedes RP-09. The owner authorized merging the offline controller rehearsal after green checks with staging approval withheld.
 
+### December 15 staging scheduler correction
+
+[#1147](https://github.com/kohnerbouchard-star/Student-Profile/pull/1147) merged at `7ff95917a78a4bfcdfc2e9f34769152349c997c5` after 34 passing checks. [Main CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49451024511) passed and [the candidate](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49451024547) built without a staging deployment. The local controller rehearsed 26 simulated callers.
+
+[PR #1148](https://github.com/kohnerbouchard-star/Student-Profile/pull/1148) implementation `7730f4478bd1f8e785dd2c777d7c8aec4de15e9f` reconciles the exact six-job native reference and the seven-job staging target. Read-only inspection on December 15 found six disabled staging jobs with matching hashes, schedules and owners. No hosted registration ran. See [the guarded procedure](../operations/release-pipeline.md#staging-scheduler-registration). Local release tests, migration audit, synthetic encryption and restore, seven native migration checks and sixteen maintenance checks passed. PostgreSQL 17.12 used a synthetic cron API. Check the PR for exact CI and merge evidence.
+
+**RP-07 remains IN_PROGRESS.** Provide independent ingress enforcement and scoped protected credentials, capture a fresh staging backup, complete the independently signed full restore, and qualify the guarded disabled registration. **RP-09 remains IN_PROGRESS.** Verify the exact merged staging deployment, both authenticated journeys and post-resume state. No production action is required.
+
 ## Historical resume checkpoint before merge
 
 Working branch: `chore/release-pipeline-overhaul-v1`, [draft PR #1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142). Initial published implementation: `a45d500b374c57684d3c2b2150862f0ea65acf12`. Read this checkpoint, the task ledger, the beta roadmap, `AGENTS.md`, and `CONTRIBUTING.md` before resuming. Inspect the working tree and active PR before changing branches. Continue this owner; do not regenerate the plan or introduce another release orchestrator.

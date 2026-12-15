@@ -68,6 +68,7 @@ export function cronSnapshotSql(policy) {
 SET LOCAL row_security = off;
 SELECT coalesce(jsonb_agg(jsonb_build_object(
   'jobId', jobid, 'jobName', jobname, 'active', active, 'schedule', schedule,
+  ${policy.cronProfile === 'staging-disabled-v1' ? "'ownerMatches', database = 'postgres' AND username = 'postgres'," : ''}
   'commandSha256', encode(sha256(convert_to(command, 'UTF8')), 'hex'),
   'identitySha256', encode(sha256(convert_to(jsonb_build_array(jobid, jobname,
     schedule, command, database, username, nodename, nodeport)::text, 'UTF8')), 'hex')
@@ -89,6 +90,10 @@ export function validateCronInventory(rows, policy) {
       HASH.test(job.commandSha256 ?? '') && HASH.test(job.identitySha256 ?? ''),
     'CRON_SNAPSHOT', 'Cron inventory contains an incomplete or duplicate identity.');
     ids.add(job.jobId);
+    if (normalized.cronProfile === 'staging-disabled-v1') {
+      requireThat(allowed.has(job.jobName) && job.ownerMatches === true && job.active === false,
+        'STAGING_CRON_DRIFT', 'Staging requires an exact, disabled scheduler inventory owned by postgres.');
+    }
     requireThat(allowed.has(job.jobName) || job.active === false, 'CRON_UNMANAGED_ACTIVE',
       'An active cron job is outside the release control allowlist. No unknown job will be disabled.');
     const { jobId, jobName, active, schedule, commandSha256, identitySha256 } = job;
@@ -110,6 +115,8 @@ export function validateCronSnapshot(jobs, policy) {
       typeof job.schedule === 'string' && job.schedule.length <= 160 &&
       HASH.test(job.commandSha256 ?? '') && HASH.test(job.identitySha256 ?? ''),
     'CRON_SNAPSHOT', 'Cron identity is absent, duplicated, or outside the allowlist.');
+    if (normalized.cronProfile === 'staging-disabled-v1')
+      requireThat(job.active === false, 'STAGING_CRON_DRIFT', 'A staging hold cannot restore active jobs.');
     const { commandSha256: expectedDigest, schedule } = allowed.get(job.jobName);
     requireThat(schedule === undefined || schedule === job.schedule,
       'CRON_IDENTITY_CHANGED', 'Cron schedule differs from its configured identity.');
@@ -386,6 +393,7 @@ export function maintenanceGuardSql({ hold, policy }) {
 DECLARE item jsonb; observed jsonb; actual cron.job%ROWTYPE;
 BEGIN
   PERFORM set_config('row_security', 'off', true);
+  ${normalized.cronProfile === 'staging-disabled-v1' ? `IF (SELECT count(*) FROM cron.job) <> ${jobs.length} THEN RAISE EXCEPTION 'Unexpected staging cron inventory'; END IF;` : ''}
   FOR item IN SELECT value FROM jsonb_array_elements(${sqlJson(jobs)}) LOOP
     SELECT * INTO STRICT actual FROM cron.job WHERE jobid = (item->>'jobId')::bigint;
     IF actual.active OR actual.jobname <> item->>'jobName' OR
@@ -434,6 +442,9 @@ export function createMaintenanceController({ environment, projectRef, policy, e
   requireThat(typeof executeRead === 'function' && typeof executeWrite === 'function' &&
     typeof evidenceDirectory === 'string' && evidenceDirectory.length > 0,
   'MAINTENANCE_ADAPTER_REQUIRED', 'Database and evidence adapters are required for maintenance.');
+  const disabledStaging = normalized.cronProfile === 'staging-disabled-v1';
+  requireThat(!disabledStaging || (environment === 'staging' && projectRef === 'hyagywlfurjjscsfxhkr'),
+    'MAINTENANCE_TARGET', 'Disabled staging policy cannot be used on another project.');
   const parse = (value) => typeof value === 'string' ? JSON.parse(value) : value;
   const persist = async (receipt, first = false) => {
     await mkdir(evidenceDirectory, { recursive: true, mode: 0o700 });
@@ -492,7 +503,11 @@ export function createMaintenanceController({ environment, projectRef, policy, e
     const { jobs, releaseId } = receipt;
     try {
       validateCallerEvidence(callerEvidence, { policy: normalized, environment, projectRef, releaseId, state: 'paused', now: now() });
-      await executeWrite(cronTransitionSql(jobs, 'hold'));
+      // The staging inventory is already disabled. Verify it again instead of
+      // acquiring write locks or modifying the flags of inactive jobs.
+      if (disabledStaging) requireThat(digest(await snapshot()) === receipt.priorStateSha256,
+        'STAGING_CRON_DRIFT', 'Staging scheduler changed after the checkpoint.');
+      else await executeWrite(cronTransitionSql(jobs, 'hold'));
       receipt = await persist({ ...receipt, status: 'paused', pausedAt: new Date(now()).toISOString() });
       const deadline = now() + normalized.drainTimeoutMs;
       // An attempt bound also prevents a nonadvancing injected clock from polling forever.
@@ -549,7 +564,7 @@ export function createMaintenanceController({ environment, projectRef, policy, e
       saved.originalHoldSha256 === receipt.originalHoldSha256 &&
       saved.continuation?.continuationSha256 === receipt.continuation?.continuationSha256 && saved.status !== 'resumed',
     'MAINTENANCE_RECEIPT_INVALID', 'Saved hold receipt does not match or was already resumed.');
-    await executeWrite(cronTransitionSql(jobs, 'resume'));
+    if (!disabledStaging) await executeWrite(cronTransitionSql(jobs, 'resume'));
     const actual = await snapshot();
     requireThat(actual.length === jobs.length && jobs.every((prior) => actual.some((item) =>
       item.jobId === prior.jobId && item.identitySha256 === prior.identitySha256 && item.active === prior.active)),
