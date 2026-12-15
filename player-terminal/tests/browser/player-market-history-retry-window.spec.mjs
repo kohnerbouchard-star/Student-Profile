@@ -34,6 +34,110 @@ async function mountMarketHistory(page, baseURL, testInfo, market) {
   return openChronicleFixture(page, baseURL, { routeName: "market", noChronicle: true, market });
 }
 
+test("Player distinguishes a stale price from revoked or missing history and can retry by keyboard", async ({ page, baseURL }, testInfo) => {
+  let status = 200;
+  let retry;
+  const asset = { ...arc, currentPrice: 9.4212, currentPriceDecimal: "9.4212", changePct: 1 };
+  const history = points.map((point) => ({ ...point, tickIndex: point.tickIndex + 17, price: 9.4212, priceDecimal: "9.4212" }));
+  await page.clock.install();
+  const observed = await openChronicleFixture(page, baseURL, { routeName: "market", noChronicle: true, market: {
+    assets: [arc],
+    async respond() {
+      if (retry) await retry.promise;
+      return status === 200 ? { json: { ok: true, asset, history, tickIndex: 43 } }
+        : { status, json: { code: "PRIVATE_DIAGNOSTIC" } };
+    },
+  } });
+  const reads = () => observed.paths.filter((path) => path === arcPath).length;
+  const price = page.locator(".player-terminal-selected-price > strong");
+  const refresh = page.getByRole("button", { name: "Refresh price history" });
+  const source = page.locator("[data-player-market-price-source]");
+  const frame = page.locator("[data-player-market-chart-history]");
+  const rows = page.locator("[data-player-market-observation]");
+  await expect(price).toHaveText("ECO 9.4212");
+  await expect(rows).toHaveCount(26);
+  await expect(source).toBeHidden();
+
+  status = 503;
+  await refresh.press("Enter");
+  await expect(source).toHaveText("The last loaded price may have changed.");
+  await expect(page.locator("[data-player-market-history-status]")).toHaveText("Last loaded history");
+  await expect(price).toHaveText("ECO 9.4212");
+  await expect(rows).toHaveCount(26);
+  await page.getByRole("button", { name: "Last 24 observations" }).focus();
+  status = 403;
+  await page.clock.fastForward(21_000);
+  await expect(frame).toContainText("You don’t have permission to view this asset’s price history.");
+  await expect(refresh).toBeFocused();
+  await expect(price).toHaveText("ECO 8.1251");
+  await expect(source).toHaveText("Showing the last price from the asset directory.");
+  await expect(rows).toHaveCount(0);
+  await expect(frame).toHaveAttribute("data-player-market-chart-history", "[]");
+  await expect(page.locator("[data-player-market-chart-latest]")).toHaveCount(0);
+  await expect(page.locator("[data-player-market-chart-coverage]")).toBeEmpty();
+  await expect(page.locator("[data-player-market-period-close]")).toBeHidden();
+  await expect(page.locator("body")).not.toContainText(/PRIVATE_DIAGNOSTIC|9\.4212/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await expect(refresh).toBeInViewport({ ratio: 0.95 });
+  expect(await refresh.evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("access-403.png"), scale: "css" });
+  const afterDenial = reads();
+  await page.clock.fastForward(45_000);
+  expect(reads()).toBe(afterDenial);
+
+  status = 503;
+  retry = Promise.withResolvers();
+  await refresh.press("Enter");
+  await expect(refresh).toHaveAttribute("aria-disabled", "true");
+  await expect(source).toHaveText("Showing the last price from the asset directory.");
+  await expect(price).toHaveText("ECO 8.1251");
+  await expect(rows).toHaveCount(0);
+  retry.resolve();
+  await expect(page.locator("[data-player-market-chart-feedback]")).toHaveText("We couldn’t load price history. Try again.");
+  await expect(source).toHaveText("Showing the last price from the asset directory.");
+  await expect(price).toHaveText("ECO 8.1251");
+  await expect(rows).toHaveCount(0);
+
+  // The existing transport can retry transient failures, but never a 404.
+  const afterTransientRetry = reads();
+  expect(afterTransientRetry).toBeGreaterThan(afterDenial);
+  status = 404;
+  await refresh.press("Enter");
+  await expect(frame).toContainText("Price history is no longer available for this asset.");
+  await expect(price).toHaveText("ECO 8.1251");
+  await expect(rows).toHaveCount(0);
+  status = 200;
+  await refresh.press("Enter");
+  await expect(price).toHaveText("ECO 9.4212");
+  await expect(source).toBeHidden();
+  await expect(rows).toHaveCount(26);
+  expect(reads()).toBe(afterTransientRetry + 2);
+  expect(observed.methods.every((method) => method === "GET")).toBe(true);
+});
+
+test("Player locks the terminal and clears the chart before redirecting on expired history access", async ({ page, baseURL }) => {
+  let expired = false;
+  await page.clock.install();
+  await openChronicleFixture(page, baseURL, { routeName: "market", noChronicle: true, market: {
+    assets: [arc],
+    respond() {
+      return expired ? { status: 401, json: { code: "SESSION_INVALID" } }
+        : { json: { ok: true, asset: arc, history: points } };
+    },
+  } });
+  const frame = page.locator("[data-player-market-chart-history]");
+  await expect(page.locator("[data-player-market-observation]")).toHaveCount(26);
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  expired = true;
+  await page.getByRole("button", { name: "Refresh price history" }).press("Enter");
+  await expect(page.locator('[data-player-session-exiting="true"]')).toHaveJSProperty("inert", true);
+  await expect(frame).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Your player session is no longer active.");
+});
+
 test("Player waits for the server while keeping selected history, then resumes exactly once", async ({ page, baseURL }, testInfo) => {
   let rateLimit = false;
   let history = points;

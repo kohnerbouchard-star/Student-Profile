@@ -46,15 +46,24 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   function publishHistory(state, asset, points, request, historyStatus, previousListingPeriod, price) {
     const entry = state.data.marketHistory;
     const session = state.data.session;
-    const listing = price ?? selectedMarketListing(state.data, asset);
-    if (entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode && entry.session === session
+    const restricted = request === "denied" || request === "missing";
+    const listing = restricted ? null : price ?? selectedMarketListing(state.data, asset);
+    // Switching symbols can fall back to an older detail embedded in the directory.
+    const directoryAsset = restricted ? selectedMarketInstrument(state.data, state.ui) : null;
+    let { market } = state.data;
+    if (directoryAsset?.history?.length || directoryAsset?.previousListingPeriod) {
+      const cleared = { ...directoryAsset, history: [], historyStatus: "unavailable" };
+      delete cleared.previousListingPeriod;
+      market = { ...market, assets: market.assets.map((item) => item === directoryAsset ? cleared : item) };
+    }
+    if (market === state.data.market && entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode && entry.session === session
       && entry.request === request && entry.historyStatus === historyStatus
       && JSON.stringify(entry.listing) === JSON.stringify(listing)
       && JSON.stringify(entry.points) === JSON.stringify(points)
       && JSON.stringify(entry.previousListingPeriod) === JSON.stringify(previousListingPeriod)) return true;
     return updateStoreFromSnapshot(state, (latest) => ({
       ...latest,
-      data: { ...latest.data, marketHistory: { assetId: asset.id, currency: asset.listingCurrencyCode,
+      data: { ...latest.data, market, marketHistory: { assetId: asset.id, currency: asset.listingCurrencyCode,
         session, points, request, historyStatus, previousListingPeriod, listing } },
     }));
   }
@@ -94,8 +103,8 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     }
     try {
       const { signal } = operation.controller;
-      const read = () => api.request("marketAsset", {
-        params: { assetId: asset.symbol, projection: "history" }, force: true, signal,
+      const read = (readSignal = signal) => api.request("marketAsset", {
+        params: { assetId: asset.symbol, projection: "history" }, force: true, signal: readSignal,
       });
       const isCurrent = () => isPresent() && ownsRead(operation, terminal.getState())
         && (!freshness || freshness.isCurrent(operation.assetTicket));
@@ -119,9 +128,18 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
     } catch (error) {
       if (isPresent() && ownsRead(operation, terminal.getState()) && !operation.controller.signal.aborted
         && !dispatchInvalidSession(error, config, runtime)) {
+        const status = Number(error?.status);
+        if (status === 403 || status === 404) {
+          // A denied detail or checkpoint cannot authorize the previous chart.
+          // Retire this reader's cache only. The directory and review own separate reads.
+          api.abortSessionRequests(false);
+          nextReadAt = Infinity;
+          publish(operation, [], status === 403 ? "denied" : "missing", "unavailable", { status: "unavailable" });
+          return;
+        }
         const retryAfter = Number(error?.retryAfterMs);
         const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter
-          : Number(error?.status) === 429 ? MINIMUM_HISTORY_REFRESH_MS : 0;
+          : status === 429 ? MINIMUM_HISTORY_REFRESH_MS : 0;
         if (delay) {
           serverWait = { until: Date.now() + delay, ticket: operation.ticket, session: target.session };
           nextReadAt = Math.max(nextReadAt, serverWait.until);

@@ -904,6 +904,7 @@ test("installed Market reviews and receipts retain a sub-cent price through nume
   await activate(sell.getByRole("button", { name: "Review sale" }));
   await expect.poll(() => requests.filter(({ path }) => path === detailPath).length).toBe(2);
   await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("Sale proceeds go to your NRC checking account. This sale does not convert currencies.");
   await expect.soft(detail("EXPECTED PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
   await expect(detail("DESTINATION")).toHaveText("NRC Checking");
@@ -1000,6 +1001,7 @@ test("installed Dashboard and Market display full-range decimal readings from th
 });
 
 test("selected Market history updates while reviewed trade terms stay in place", async ({ page, baseURL }, testInfo) => {
+  const viewport = page.viewportSize();
   await page.clock.install();
   const shares = { ...assets[0], currentPriceDecimal: "0.0049" };
   const detailPath = "/players/me/stocks/assets/ARC";
@@ -1012,6 +1014,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
   }));
   let history = observations;
   let detailPrice = "0.0049";
+  let denied = false;
   const periodBounds = {
     tradingDay: "2026-12-09", timezone: "Etc/UTC",
     opensAt: "2026-12-09T09:00:00Z", closesAt: "2026-12-09T16:00:00Z", finalizedAt: "2026-12-09T16:01:00Z",
@@ -1033,6 +1036,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
         if (path === detailPath) {
           await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
           expect(new URL(route.request().url()).searchParams.get("historyLimit")).toBe("200");
+          if (denied) return route.fulfill({ status: 403, json: { code: "PERMISSION_DENIED" } });
           return route.fulfill({ json: { ok: true, asset: { ...shares, currentPrice: Number(detailPrice), currentPriceDecimal: detailPrice },
             tickIndex: history.at(-1)?.tickIndex ?? 26, history, previousListingPeriod } });
         }
@@ -1047,6 +1051,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
       },
     },
   });
+  if (viewport) await page.setViewportSize(viewport);
   await page.goto("/?api=1#market");
   const market = page.locator('[data-page="market"]');
   const chart = market.locator("[data-player-market-chart-history]");
@@ -1065,6 +1070,8 @@ test("selected Market history updates while reviewed trade terms stay in place",
   await sale.getByRole("button", { name: "Review sale" }).click();
   await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCSS("background-color", "rgb(6, 16, 33)");
+  await expect(sale).toContainText("Sale proceeds go to a checking account in ECO. This sale does not convert currencies.");
+  await expect(dialog).toContainText("Sale proceeds go to your ECO checking account. This sale does not convert currencies.");
   await expect(dialog.getByText("ECO Checking", { exact: true })).toBeVisible();
   const support = dialog.locator("details");
   await expect(support).toHaveJSProperty("open", false);
@@ -1122,6 +1129,31 @@ test("selected Market history updates while reviewed trade terms stay in place",
   await expect(recent).toHaveAttribute("aria-pressed", "true");
   await expect(market.locator("[data-player-market-chart-coverage]")).toHaveText(/24 recorded observations/);
   await expect(buyQuantity).toHaveValue("7");
+
+  await sale.getByRole("button", { name: "Review sale" }).click();
+  await confirm.focus();
+  const reviewedTerms = await dialog.innerText();
+  const retained = await page.evaluateHandle(() => ({
+    shell: document.querySelector(".player-terminal-shell"),
+    dialog: document.querySelector("[data-player-market-order-dialog]"),
+    chart: document.querySelector("[data-player-market-chart-history]"),
+  }));
+  history = [...observations, newObservation];
+  detailPrice = "0.0051";
+  await page.clock.fastForward(21_000);
+  await expect(market.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 0.0051");
+  await expect(confirm).toBeFocused();
+  expect(await dialog.innerText()).toBe(reviewedTerms);
+  denied = true;
+  await page.clock.fastForward(21_000);
+  await expect(chart).toContainText("You don’t have permission");
+  await expect(latest).toHaveCount(0);
+  await expect(market.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 0.0049");
+  await expect(buyQuantity).toHaveValue("7");
+  await expect(confirm).toBeFocused();
+  expect(await dialog.innerText()).toBe(reviewedTerms);
+  expect(await retained.evaluate((nodes) => Object.values(nodes).every((node) => node.isConnected))).toBe(true);
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
 
 test("installed Market shows only a scoped verified previous session close and retains the recorded range", async ({ page, baseURL }, testInfo) => {

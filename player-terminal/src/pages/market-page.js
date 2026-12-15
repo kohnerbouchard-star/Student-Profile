@@ -17,7 +17,7 @@ import { renderChange, renderEmptyState, renderStatusPill } from "../components/
 import { isResourceUnavailable } from "../api/resource-status.js";
 import { marketPositionForAsset } from "../api/portfolio-market-holdings.js";
 
-function renderMarketHistory(asset, canRefresh, selection) {
+function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
   const observations = normalizeMarketObservations(asset.history);
   const canFilter = observations.length > RECENT_MARKET_OBSERVATIONS;
   const recent = canFilter && selection?.assetId === asset.id && selection?.currency === asset.listingCurrencyCode
@@ -27,14 +27,21 @@ function renderMarketHistory(asset, canRefresh, selection) {
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
   const confirmedEmpty = asset.historyRequest === "empty";
+  const accessMessage = asset.historyRequest === "denied" ? "You don’t have permission to view this asset’s price history."
+    : asset.historyRequest === "missing" ? "Price history is no longer available for this asset." : "";
+  const directoryPrice = !usesDetailPrice && asset.historyRequest && asset.historyStatus === "unavailable"
+    && marketValueLabel(asset.currentPriceDecimal, asset.price, listingCurrency) !== "Unavailable";
+  const priceSource = directoryPrice ? "Showing the last price from the asset directory."
+    : lastLoaded && usesDetailPrice ? "The last loaded price may have changed." : "";
   const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
     : asset.historyRequest === "rate-limited" ? "Price history is temporarily busy. Try again later."
       : loading ? "Loading price history…"
         : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
   const empty = confirmedEmpty
     ? { title: "No prices recorded", detail: "No price observations were returned for this asset." }
-    : { title: "History unavailable", detail: "No recorded price history is loaded for this asset.", unavailable: true };
-  return `<div class="player-terminal-chart-toolbar">
+    : { title: "History unavailable", detail: accessMessage || "No recorded price history is loaded for this asset.", unavailable: true };
+  return `<p data-player-market-price-source role="status"${priceSource ? "" : " hidden"}>${escapeHtml(priceSource)}</p>
+    <div class="player-terminal-chart-toolbar">
       <span>PRICE HISTORY</span>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
         ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: !recent, data: { "player-local-action": "chart-range", range: "all" } })}
@@ -57,7 +64,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
     ${renderMarketRangeComparison(chart?.records || [], listingCurrency)}
-    ${renderPreviousListingPeriod(asset.previousListingPeriod, canRefresh, loading)}
+    ${renderPreviousListingPeriod(asset.previousListingPeriod, canRefresh && !accessMessage, loading)}
     ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
     <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>
     ${renderMarketObservationView(asset.id, listingCurrency, chart?.records || [])}`;
@@ -65,7 +72,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
 
 export function renderSelectedMarketHistory(data, selected, config, selection) {
   return renderMarketHistory(marketHistoryForInstrument(data, selected),
-    marketHistoryEnabled(data, config) && Boolean(selected.listingCurrencyCode), selection);
+    marketHistoryEnabled(data, config) && Boolean(selected.listingCurrencyCode), selection, Boolean(selectedMarketListing(data, selected)));
 }
 
 function listingCurrencyForAsset(asset, countries, defaultCurrency) {
@@ -274,8 +281,8 @@ export function renderMarketPage(data, ui, config) {
             <span><small>PROCEEDS CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)}</strong></span>
           </div>
           ${portfolioIssue ? `<p class="player-terminal-inline-empty" data-player-market-sell-issue role="status">${escapeHtml(portfolioIssue)}</p>` : ""}
-          <div class="player-terminal-order-estimate"><span>Where the money goes</span><small>Your sale pays into a ${escapeHtml(listingCurrencyCode)} checking account. The proceeds stay in that currency.</small></div>
-          ${!bankingFxUnavailable && checkingAccounts.length && !listingCurrencyCheckingAccounts.length ? `<p class="player-terminal-inline-empty" role="status">You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares.</p>` : ""}
+          <div class="player-terminal-order-estimate"><span>Where the money goes</span><small>Sale proceeds go to a checking account in ${escapeHtml(listingCurrencyCode)}. This sale does not convert currencies.</small></div>
+          ${!bankingFxUnavailable && checkingAccounts.length && !listingCurrencyCheckingAccounts.length ? `<p class="player-terminal-inline-empty" role="status">To sell these shares, you need a checking account in ${escapeHtml(listingCurrencyCode)}.</p>` : ""}
           ${renderPlayerButton({ label: "Review sale", iconName: "send", submit: true, disabled: sellDisabled })}
         </form>
 

@@ -131,7 +131,7 @@ assert.ok(sellReview.includes("Confirmation required"));
 assert.ok(sellReview.includes("ESTIMATED PROCEEDS"));
 assert.ok(sellReview.includes("<dt>DESTINATION</dt><dd>XAL Checking</dd>"));
 assert.ok(sellReview.includes(`<dt>Account reference</dt><dd>${DESTINATION}</dd>`));
-assert.ok(sellReview.includes("The proceeds stay in that currency."));
+assert.ok(sellReview.includes("Sale proceeds go to your XAL checking account. This sale does not convert currencies."));
 assert.ok(!sellReview.includes("Banking FX"));
 assert.ok(!sellReview.includes(ASSET_UUID));
 
@@ -202,7 +202,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "6af85974722e24c6ceb2a6ca12cb63a0678d66bb7fe75465d97f6f07f4b1b2b5");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "4f8f43047676bc8825d5e87f50213664c576582c1047741715a71844da510768");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
@@ -242,12 +242,10 @@ assert.ok(source.includes("normalizeWritePayload"));
 assert.ok(source.includes("marketPositionForAsset"));
 assert.ok(source.includes('if (!marketOpenForReview(state.data)) return;'));
 assert.ok(source.includes('String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode'));
-assert.ok(dialogView.includes("The proceeds stay in that currency."));
+assert.ok(dialogView.includes("This sale does not convert currencies."));
 assert.ok(!(source + dialogView).includes("any required Banking FX conversion"));
 assert.ok(marketPage.includes("listingCurrencyCheckingAccounts"));
 assert.ok(marketPage.includes("sellAccountOptions"));
-assert.ok(marketPage.includes("The proceeds stay in that currency."));
-assert.ok(marketPage.includes("You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares."));
 assert.ok(!source.includes('orderType: "market"'));
 assert.ok(!(source + dialogView).includes("BACKEND INTEGRATION PENDING"));
 assert.ok(!(source + dialogView).includes("playerUuid") && !(source + dialogView).includes("recipientPlayerUuid"));
@@ -291,6 +289,16 @@ const config = {
   const empty = renderMarketPage(failed, {}, config);
   assert.match(empty, /OWNED<\/small><strong>0 shares/);
   assert.doesNotMatch(empty, /Refresh Market data before selling/);
+}
+
+{
+  const otherCurrency = businessMarketData();
+  otherCurrency.bankingFx.balances[0].currencyCode = "ECO";
+  const page = renderMarketPage(otherCurrency, {}, config);
+  assert.ok(page.includes("Sale proceeds go to a checking account in NRC. This sale does not convert currencies."));
+  assert.ok(page.includes("To sell these shares, you need a checking account in NRC."));
+  assert.match(page, /type="submit" disabled[^>]*>[^\n]*Review sale/);
+  assert.doesNotMatch(page, /type="submit" disabled[^>]*>[^\n]*Get a buy quote/);
 }
 
 const marketState = businessMarketData();

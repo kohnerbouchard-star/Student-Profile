@@ -54,6 +54,7 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     ranges: root.querySelector("[data-player-market-chart-ranges]"),
     context: root.querySelector("[data-player-market-chart-context]"),
     status: root.querySelector("[data-player-market-history-status]"),
+    priceSource: root.querySelector("[data-player-market-price-source]"),
     recorded: root.querySelector("[data-player-market-chart-recorded]"),
     previousPeriod: root.querySelector("[data-player-market-period-close]"),
     previousPeriodContent: root.querySelector("[data-player-market-period-content]"),
@@ -63,7 +64,7 @@ export function prepareMarketHistoryPublication(page, nextPage) {
   const current = chartElements(page);
   const next = chartElements(nextPage);
   if (!current.frame || !next.frame || !current.toolbar || !current.context || !next.context
-    || !current.status || !next.status || !current.recorded || !next.recorded
+    || !current.status || !next.status || !current.priceSource || !next.priceSource || !current.recorded || !next.recorded
     || !current.previousPeriodContent || !next.previousPeriodContent || !current.previousPeriod || !next.previousPeriod
     || !current.feedback || !next.feedback || Boolean(current.refresh) !== Boolean(next.refresh)) return null;
 
@@ -77,6 +78,8 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     }
     if (current.feedback.textContent !== next.feedback.textContent) current.feedback.textContent = next.feedback.textContent;
     current.feedback.hidden = next.feedback.hidden;
+    if (current.priceSource.textContent !== next.priceSource.textContent) current.priceSource.textContent = next.priceSource.textContent;
+    current.priceSource.hidden = next.priceSource.hidden;
     if (current.status.textContent !== next.status.textContent) current.status.textContent = next.status.textContent;
     if (current.previousPeriodContent.innerHTML !== next.previousPeriodContent.innerHTML) {
       current.previousPeriodContent.replaceChildren(...next.previousPeriodContent.childNodes);
@@ -88,6 +91,9 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     const range = next.ranges?.querySelector('[aria-pressed="true"]')?.dataset.range;
     if (current.frame.dataset.playerMarketChartHistory === next.frame.dataset.playerMarketChartHistory && pressed === range) return;
 
+    const focused = page.ownerDocument.activeElement;
+    const losingFocus = !hasChart && (current.ranges?.contains(focused)
+      || page.querySelector("[data-player-market-observations]")?.contains(focused));
     if (current.ranges && !next.ranges) current.ranges.remove();
     if (!current.ranges && next.ranges) current.toolbar.append(next.ranges);
 
@@ -96,9 +102,12 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     current.frame.dataset.playerMarketChartHistory = next.frame.dataset.playerMarketChartHistory;
     if (hasChart) updateMarketChartRange(page, range || "all");
     else {
+      const coverage = current.context.querySelector("[data-player-market-chart-coverage]");
+      if (coverage) coverage.textContent = "";
       rememberMarketChartProjection(current.frame, []);
       updateMarketRangeComparison(page, [], current.frame.dataset.playerMarketChartCurrency);
       updateMarketObservationView(page, [], current.frame.dataset.playerMarketChartCurrency);
+      if (losingFocus) current.refresh?.focus();
     }
   };
 }

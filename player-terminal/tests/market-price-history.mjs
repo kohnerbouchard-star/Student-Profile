@@ -34,6 +34,87 @@ test("the final Market publication guard rejects stale results even when a reade
   assert.equal(requests.length, 1);
 });
 
+test("a denied checkpoint removes the selected detail and stops automatic reads until the Player retries", async (t) => {
+  let status;
+  const { advance, history, html, requests, terminal } = marketHistoryFixture(t, async ({ read }) => {
+    const result = await read();
+    if (status) throw Object.assign(new Error("private diagnostic"), { status });
+    return result;
+  });
+  await flushHistory();
+  const loaded = history();
+  assert.equal(loaded.listing.currentPriceDecimal, "12.0000");
+  status = 503;
+  await advance(15_000);
+  assert.equal(history().historyStatus, "last-loaded");
+  assert.deepEqual(history().points, loaded.points);
+  assert.deepEqual(history().listing, loaded.listing);
+  assert.match(html(), /The last loaded price may have changed/);
+  status = 403;
+  await advance(15_000);
+  assert.equal(history().request, "denied");
+  assert.equal(history().historyStatus, "unavailable");
+  assert.equal(history().listing, null);
+  assert.deepEqual(history().points, []);
+  assert.deepEqual(history().previousListingPeriod, { status: "unavailable" });
+  const directoryEntry = terminal.getState().data.market.assets[0];
+  assert.deepEqual(directoryEntry.history, []);
+  assert.equal(directoryEntry.historyStatus, "unavailable");
+  assert.match(html(), /You don’t have permission/);
+  assert.doesNotMatch(html(), /Showing the last price from the asset directory/);
+  assert.doesNotMatch(html(), /private diagnostic|12\.0000|Last loaded history/);
+  await advance(60_000);
+  assert.equal(requests.length, 3);
+});
+
+test("a denied empty history also clears the previous close for that instrument alone", async (t) => {
+  const period = { status: "verified_close", priceDecimal: "4.1205", listingCurrencyCode: "ECO",
+    tradingDay: "2026-07-17", timezone: "Etc/UTC", opensAt: "2026-07-17T09:00:00Z",
+    closesAt: "2026-07-17T16:00:00Z", finalizedAt: "2026-07-17T16:01:00Z", observedAt: "2026-07-17T15:58:00Z" };
+  let denied = false;
+  const { advance, history, html, terminal } = marketHistoryFixture(t, async ({ read }) => {
+    if (denied) throw Object.assign(new Error("missing"), { status: 404 });
+    return { ...await read(), history: [], previousListingPeriod: period };
+  });
+  const data = terminal.getState().data;
+  const first = { ...data.market.assets[0], history: [], previousListingPeriod: period };
+  const other = { ...first, id: "BEL", symbol: "BEL" };
+  terminal.setState({ data: { ...data, market: { ...data.market, assets: [first, other] } } });
+  await flushHistory();
+  assert.equal(history().request, "empty");
+  assert.match(html(), /ECO 4\.1205/);
+  denied = true;
+  await advance(15_000);
+  assert.equal(history().request, "missing");
+  assert.deepEqual(history().previousListingPeriod, { status: "unavailable" });
+  assert.doesNotMatch(html(), /4\.1205/);
+  const { assets } = terminal.getState().data.market;
+  assert.equal(assets[0].previousListingPeriod, undefined);
+  assert.equal(assets[1], other);
+});
+
+test("a delayed denial from a retired class cannot remove the next session’s selected history", async (t) => {
+  const held = Promise.withResolvers();
+  let retired;
+  const { terminal, history } = marketHistoryFixture(t, async ({ read, signal }) => {
+    const result = await read();
+    if (retired) return result;
+    retired = signal;
+    await held.promise;
+    throw Object.assign(new Error("retired"), { status: 403 });
+  });
+  await flushHistory();
+  terminal.freshness.reset();
+  terminal.setState(({ data, ...rest }) => ({ ...rest, data: { ...data, session: {}, marketHistory: null } }));
+  await flushHistory();
+  const replacement = history();
+  assert.equal(retired.aborted, true);
+  assert.equal(replacement.listing.currentPriceDecimal, "13.0000");
+  held.resolve();
+  await flushHistory();
+  assert.equal(history(), replacement);
+});
+
 test("the ordinary Player history path still loads without a checkpoint reader", async (t) => {
   const { history, requests } = marketHistoryFixture(t);
   await flushHistory();

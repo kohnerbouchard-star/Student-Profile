@@ -95,7 +95,7 @@ test("Market distinguishes a changed price from a trade with no confirmed receip
   ]) {
     for (const review of [
       { opener: "Get a buy quote", confirm: "Confirm purchase", guidance: "Check the price, payment", actions: ["create_buy_quote", "settle_buy_quote"] },
-      { opener: "Review sale", confirm: "Confirm sale", guidance: "Your sale pays", actions: ["settle_sell"] },
+      { opener: "Review sale", confirm: "Confirm sale", guidance: "Sale proceeds go to your NRC checking account.", actions: ["settle_sell"] },
     ]) {
       await mount(page, { ...scenario.fixture, holdConfirmation: true, recovery: true });
       const opener = page.getByRole("button", { name: review.opener, exact: true });

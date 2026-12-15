@@ -6,7 +6,7 @@ import { selectedMarketInstrument, selectedMarketListing } from "./selected-mark
 const PUBLISHED_ASSET_FIELDS = new Set([
   "price", "previousClose", "open", "dayHigh", "dayLow", "change", "volume", "marketCap",
   "currentPriceDecimal", "previousCloseDecimal", "dayOpenDecimal", "dayHighDecimal", "dayLowDecimal", "marketCapDecimal",
-  "risk", "outlook", "history", "historyStatus",
+  "risk", "outlook", "history", "historyStatus", "previousListingPeriod",
 ]);
 const SNAPSHOT_KEYS = new Set(["data", "live", "ui"]);
 const MARKET_DATA_KEYS = new Set(["market", "marketHistory", "resourceStatus"]);
