@@ -85,7 +85,7 @@ export function renderMarketOrderDialogView(transaction, {
   const confirmationStatus = unconfirmed ? "Trade unconfirmed"
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
   const canConfirm = !transaction.confirmation || transaction.retrySameOrder;
-  const closeLabel = unconfirmed ? "Close review" : "Cancel";
+  const closeLabel = transaction.confirmation ? "Close review" : "Cancel";
   const error = transaction.error
     ? `<p class="player-terminal-form-error" role="alert" tabindex="-1" data-player-market-order-outcome>${escapeHtml(transaction.error)}</p>`
     : "";

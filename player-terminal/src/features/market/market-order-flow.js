@@ -1,7 +1,7 @@
 import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
-import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
+import { createMarketReceiptLifecycle, tradeRefusal } from "./market-receipt-lifecycle.js";
 import { selectedMarketListing } from "./selected-market-history.js";
 import { marketShareQuantityLabel } from "./market-values.js";
 import { buyReviewIntent, exactBuyDraft, exactBuyTerms, numericBuyIsFunded, requireExactBuyResult, requireNumericBuyResult, roundStock, updateBuySummary } from "./market-buy-review.js";
@@ -17,16 +17,6 @@ import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
-const TRADE_REFUSAL_MESSAGES = new Map([
-  ["stale_stock_price", "The price changed. Close this review and check the new price."],
-  ["stale_stock_tick", "The market updated. Close this review and check the current terms."],
-  ["stock_quote_expired", "This buy quote expired. Close it to get a new quote."],
-  ["stock_market_closed", "The market closed before your order was accepted."],
-  ["insufficient_cash", "There isn’t enough available in the selected accounts for this purchase."],
-  ["insufficient_shares", "You don’t have enough shares available for this sale."],
-  ["stock_destination_account_invalid", "This account can’t receive the sale proceeds. Choose another eligible checking account."],
-  ["stock_market_liquidity_insufficient", "The market can’t fill this order right now."],
-]);
 
 function safeMessage(error, fallback) {
   if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
@@ -169,6 +159,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     orderModalElement(mount)?.remove();
     restoreApplication();
     if (dismiss && pending && transaction) return receipts.minimize(orderLabel(transaction));
+    if (dismiss && transaction?.refusal?.refreshPrices) transaction.report("price_changed");
     receipts.clear();
     const fallback = transaction?.side === "sell" ? "sell-review" : "buy-quote";
     const focusTarget = opener?.isConnected ? opener
@@ -390,7 +381,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       const { buyReview, exactBuy, exactSell, quote, currencyCode, estimatedGross } = transaction;
       const operation = await api.execute("marketOrder", payload, {}, {
         inlineRecovery: true,
-        marketPriceReview: transaction.confirmation ? undefined : () => active() && Boolean(orderModalElement(mount)),
+        marketPriceReview: retry ? undefined : active,
         validateResult: exactBuy ? (result) => requireExactBuyResult(result, exactBuy, quote)
           : buyReview ? (result) => requireNumericBuyResult(result, buyReview, quote)
           : exactSell ? (result) => requireExactSellResult(result, exactSell)
@@ -402,15 +393,14 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       if (!active()) return;
       transaction = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
     } catch (error) {
-      const refusal = retry || Number(error?.status) !== 409
-        ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
+      const refusal = tradeRefusal(error, retry);
       if (!refusal && Number(error?.status) !== 401) report("unconfirmed");
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
       const requestReference = refusal && /^ptr_[a-z0-9_-]{1,96}$/iu.test(error?.requestId || "") ? error.requestId : "";
       const retrySameOrder = !refusal && payload && api.retainedWriteState("marketOrder", payload) === "retryable";
-      transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
-        error: refusal || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
+      transaction = { ...transaction, refusal, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
+        error: refusal?.message || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
       renderTransaction();
       return;
     } finally { restore(); pending = false; }

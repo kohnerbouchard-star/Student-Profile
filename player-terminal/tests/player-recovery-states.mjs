@@ -229,6 +229,11 @@ function createRuntime() {
     await assert.rejects(api.execute("marketOrder", confirmation, {}, { marketPriceReview: () => false }), { code });
     assert.equal(events.at(-1).marketPriceReview, true);
     assert.equal(events.at(-1).inlineRecovery, false);
+    await assert.rejects(api.execute("marketOrder", confirmation, {}, {
+      inlineRecovery: true, marketPriceReview: () => false
+    }), { code });
+    assert.equal(events.at(-1).marketPriceReview, true);
+    assert.equal(events.at(-1).inlineRecovery, true, "A retired settlement cannot warn another terminal via a global operation.");
 
     await assert.rejects(api.execute("marketOrder", confirmation), { code });
     assert.equal(events.at(-1).marketPriceReview, undefined);

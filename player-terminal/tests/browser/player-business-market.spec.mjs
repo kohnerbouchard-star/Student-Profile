@@ -238,19 +238,125 @@ test("a late lost trade receipt follows navigation only in the submitting sessio
     }
   }
 });
-test("closing a pending Market review leaves a plain refresh notice for the resolved price change", async ({ page }) => {
-  await mount(page, { confirmationDenied: true, confirmationCode: "stale_stock_tick", holdConfirmation: true, recovery: true });
-  await page.getByRole("button", { name: "Review sale", exact: true }).press("Enter");
+async function minimizeConfirmation(page, { buy = false, retry = false } = {}) {
+  await mount(page, { confirmationDenied: true, confirmationCode: buy ? "stale_stock_price" : "stale_stock_tick",
+    holdConfirmation: true, recovery: true, uncertain: retry });
+  await page.evaluate(() => {
+    marketTest.reads = [];
+    marketTest.terminal.refreshResources = async keys => {
+      marketTest.reads.push(keys);
+      if (marketTest.holdRead) await new Promise(resolve => { marketTest.releaseRead = resolve; });
+      if (marketTest.failedRead) return { errors: { market: { status: 503 } } };
+      return { errors: {}, data: { market: marketTest.state.data.market } };
+    };
+    marketTest.shellNotices = [];
+    const observer = new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.matches?.("[data-player-recovery-region]")) marketTest.shellNotices.push(node.textContent);
+      }
+    });
+    observer.observe(document.querySelector("#market-mount"), { childList: true, subtree: true });
+  });
+  await page.getByRole("button", { name: buy ? "Get a buy quote" : "Review sale", exact: true }).press("Enter");
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Confirm sale", exact: true }).press("Enter");
+  await dialog.getByRole("button", { name: buy ? "Confirm purchase" : "Confirm sale", exact: true }).press("Enter");
   await expect(dialog.locator("[data-player-market-order-confirm]")).toHaveAttribute("aria-busy", "true");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  const status = page.locator("[data-player-market-trade-status]");
+  await expect(status).toBeFocused();
   await page.evaluate(() => marketTest.releaseConfirmation());
+  await expect(status.getByRole("button", { name: "Review outcome" })).toBeVisible();
+  return { status, dialog, notice: page.locator("[data-player-recovery-region]") };
+}
+
+for (const buy of [false, true]) {
+  test(`minimized ${buy ? "buy" : "sale"} hands a first price refusal to Refresh Market only after dismissal`, async ({ page }, testInfo) => {
+    const { status, dialog, notice } = await minimizeConfirmation(page, { buy });
+    await expect(notice).toHaveCount(0);
+    await expect(status.getByRole("status")).toHaveText(buy
+      ? "Order declined. The price changed." : "Order declined. The market updated.");
+    await expect(status.getByRole("status")).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("minimized-decline.png"), scale: "css" });
+    await status.getByRole("button", { name: "Review outcome" }).press("Enter");
+    await expect(dialog.getByRole("alert")).toBeFocused();
+    await expect(dialog.getByText("Order declined", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /retry/i })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+    await expect(status).toHaveCount(0);
+    expect(await page.evaluate(() => marketTest.shellNotices)).toEqual([]);
+    await dialog.getByRole("button", { name: "Close review", exact: true }).press("Enter");
+    await expect(notice).toContainText("Check the latest prices before reviewing a new order.");
+    await expect(notice).not.toContainText(/Diagnostic:|STALE_STOCK|Status 409|unconfirmed/i);
+    const refresh = notice.getByRole("button", { name: "Refresh Market", exact: true });
+    await expect(refresh).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("dismissed-decline.png"), scale: "css" });
+    await page.evaluate(() => { marketTest.holdRead = true; });
+    await refresh.click();
+    await expect(notice.getByRole("button", { name: "Refreshing Market…" })).toBeDisabled();
+    await page.evaluate(() => marketTest.releaseRead());
+    await expect(notice).toHaveCount(0);
+    expect(await page.evaluate(() => marketTest.reads)).toEqual([["market"]]);
+    expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action)))
+      .toEqual(buy ? ["create_buy_quote", "settle_buy_quote"] : ["settle_sell"]);
+  });
+}
+
+test("a minimized uncertain trade stays unconfirmed after a refused retry", async ({ page }) => {
+  const { status, dialog, notice } = await minimizeConfirmation(page, { retry: true });
+  await expect(status.getByRole("status")).toContainText("We couldn’t confirm this trade.");
+  await status.getByRole("button", { name: "Review outcome" }).click();
+  await dialog.getByRole("button", { name: "Retry same order" }).click();
+  await expect(dialog.getByRole("button", { name: "Retry same order" })).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  expect(await page.evaluate(() => marketTest.shellNotices)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(notice).toContainText("Trade unconfirmed");
+  await expect(notice).not.toContainText(/Order declined|Refresh Market/);
+  const keys = await page.evaluate(() => marketTest.calls.map(call => call.key));
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+test("a Market refresh after a decline preserves failed reads and retires at navigation", async ({ page }) => {
+  const { status, dialog } = await minimizeConfirmation(page);
+  await status.getByRole("button", { name: "Review outcome" }).click();
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await page.keyboard.press("Escape");
   const notice = page.locator("[data-player-recovery-region]");
-  await expect(notice).toContainText("Check the latest prices before reviewing a new order.");
-  await expect(notice).not.toContainText(/Diagnostic:|STALE_STOCK_TICK|Status 409/u);
+  await page.evaluate(() => { marketTest.failedRead = true; });
+  const refresh = notice.getByRole("button", { name: "Refresh Market" });
+  await refresh.press("Enter");
+  await expect(notice).toContainText("We couldn’t refresh prices.");
+  await expect(refresh).toBeFocused();
+  await page.evaluate(() => { marketTest.holdRead = true; });
+  await refresh.press("Enter");
+  await page.waitForFunction(() => Boolean(marketTest.releaseRead));
+  await page.evaluate(() => marketTest.terminal.navigate("portfolio"));
+  await expect(notice).toHaveCount(0);
+  await page.evaluate(() => { marketTest.releaseRead(); marketTest.terminal.navigate("market"); });
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.reads)).toEqual([["market"], ["market"]]);
   expect(await page.evaluate(() => marketTest.calls.map(({ request }) => request.payload.action))).toEqual(["settle_sell"]);
+});
+test("a first price refusal cannot appear after the submitting session is retired", async ({ page }) => {
+  await mount(page, { confirmationDenied: true, holdConfirmation: true, recovery: true });
+  await page.getByRole("button", { name: "Review sale", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Confirm sale", exact: true }).press("Enter");
+  await expect.poll(() => page.evaluate(() => marketTest.calls.length)).toBe(1);
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    const { terminal, render, releaseConfirmation } = marketTest;
+    const completed = new Promise(resolve => window.addEventListener("econovaria:player-operation-state", resolve, { once: true }));
+    terminal.freshness.reset();
+    render();
+    releaseConfirmation();
+    await completed;
+    await new Promise(requestAnimationFrame);
+  });
+  await expect(page.locator("[data-player-recovery-region], [data-player-market-trade-status], [role=dialog]")).toHaveCount(0);
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(1);
 });
 test("short Market reviews keep scrolling and footer actions in the keyboard sequence", async ({page}) => {
   await page.setViewportSize({width: 320, height: 568});

@@ -4,6 +4,7 @@ export { PLAYER_OPERATION_EVENT, installPlayerRecoveryInstrumentation } from "./
 
 
 import {
+  MARKET_PRICE_CHANGED,
   MARKET_SETTLEMENT_EVENT,
   UNCONFIRMED_TRADE,
   buildPlayerRecoveryPresentation,
@@ -32,6 +33,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   let online = runtime.navigator?.onLine !== false;
   let operationRecovery = null;
   let tradeRecovery = null;
+  let priceRecovery = null;
   let committedRecovery = null;
   let restoredUntil = 0;
   let noticeSignature = "";
@@ -39,13 +41,23 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   let countdownTimer = 0;
   const toastHost = runtime.document?.querySelector?.("[data-player-terminal-toast-host]") || null;
 
-  function retireOldTrade() {
+  function retireMarketRecovery() {
     if (tradeRecovery?.scope && !terminal.freshness.isCurrent(tradeRecovery.scope)) tradeRecovery = null;
+    if (priceRecovery && (safeState(terminal)?.route !== "market" ||
+      (priceRecovery.scope && !terminal.freshness.isCurrent(priceRecovery.scope)))) priceRecovery = null;
+  }
+
+  function offerPriceRefresh() {
+    if (safeState(terminal)?.route !== "market") return;
+    priceRecovery = { scope: terminal.freshness?.capture(), presentation: MARKET_PRICE_CHANGED };
+    scheduleRender();
   }
 
   function handleSettlement({ detail }) {
     if (typeof detail?.review !== "symbol") return;
-    retireOldTrade();
+    retireMarketRecovery();
+    if (detail.outcome === "price_changed") return offerPriceRefresh();
+    if (detail.outcome === "unconfirmed" || detail.outcome === "confirmed") priceRecovery = null;
     if (detail.outcome === "unconfirmed") {
       // Only the open review can still resolve its own warning. If another
       // trade is outstanding, retain one session reminder for both.
@@ -59,7 +71,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   }
 
   function currentPresentation() {
-    retireOldTrade();
+    retireMarketRecovery();
     if (!online) {
       return {
         presentation: buildPlayerRecoveryPresentation({ code: "OFFLINE" }, { online: false }),
@@ -67,9 +79,9 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       };
     }
     if (operationRecovery) return operationRecovery;
-    if (tradeRecovery) {
+    if (tradeRecovery || priceRecovery) {
       if (mount.querySelector("[data-player-market-order-dialog], [data-player-market-trade-status]")) return null;
-      return { presentation: UNCONFIRMED_TRADE };
+      return tradeRecovery ? { presentation: UNCONFIRMED_TRADE } : priceRecovery;
     }
     if (committedRecovery) return committedRecovery;
     if (restoredUntil > Date.now()) {
@@ -146,7 +158,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     const remainingSeconds = retryAvailableAt > Date.now()
       ? Math.max(1, Math.ceil((retryAvailableAt - Date.now()) / 1000))
       : 0;
-    const actionDisabled = presentation.action === "wait_online" || remainingSeconds > 0;
+    const actionDisabled = presentation.action === "wait_online" || remainingSeconds > 0 || current.refreshing === true;
     const actionLabel = remainingSeconds > 0 ? `Check in ${remainingSeconds}s` : presentation.actionLabel;
     const signature = JSON.stringify([
       presentation.kind,
@@ -163,7 +175,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
 
     const region = ensureNoticeRegion();
     region.className = `player-terminal-recovery-notice is-${presentation.tone}`;
-    if (presentation === UNCONFIRMED_TRADE) region.className += " is-trade";
+    const marketNotice = presentation === UNCONFIRMED_TRADE || current === priceRecovery;
+    if (marketNotice) region.className += " is-trade";
     region.dataset.recoveryKind = presentation.kind;
     region.setAttribute("role", presentation.tone === "red" ? "alert" : "status");
     region.setAttribute("aria-live", presentation.tone === "red" ? "assertive" : "polite");
@@ -189,11 +202,11 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       button.setAttribute("aria-disabled", String(actionDisabled));
       region.append(button);
     }
-    if (presentation === UNCONFIRMED_TRADE) {
+    if (marketNotice) {
       const hide = runtime.document.createElement("button");
       hide.type = "button";
       hide.className = "player-terminal-secondary-button";
-      hide.dataset.playerRecoveryAction = "hide_trade";
+      hide.dataset.playerRecoveryAction = current === priceRecovery ? "hide_price" : "hide_trade";
       hide.textContent = "Hide notice";
       region.append(hide);
     }
@@ -288,8 +301,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       return;
     }
     if (detail.phase !== "failed" || detail.inlineRecovery) return;
-    const marketPriceReview = detail.marketPriceReview === true;
-    if (marketPriceReview && safeState(terminal)?.route !== "market") return;
+    if (detail.marketPriceReview === true) return offerPriceRefresh();
     const error = detail.error || {};
     const kind = classifyPlayerRecovery(error, {
       idempotentWrite: detail.idempotentWrite === true,
@@ -301,21 +313,43 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       idempotentWrite: detail.idempotentWrite === true,
       online,
       operationLabel: detail.operationLabel,
-      diagnostics: marketPriceReview ? false : undefined,
       scope: "write"
     });
     operationRecovery = {
       endpointKey: detail.endpointKey,
-      presentation: marketPriceReview ? {
-        ...presentation,
-        eyebrow: "MARKET UPDATED",
-        title: "Market prices updated",
-        detail: "Check the latest prices before reviewing a new order.",
-        actionLabel: "Refresh Market"
-      } : presentation,
+      presentation,
       retryAvailableAt: presentation.retryAfterMs > 0 ? Date.now() + presentation.retryAfterMs : 0
     };
     scheduleRender();
+  }
+
+  async function refreshMarket(button) {
+    const pending = priceRecovery;
+    if (!pending || currentPresentation() !== pending || pending.refreshing) return;
+    const restoreFocus = runtime.document.activeElement === button;
+    pending.refreshing = true;
+    pending.presentation = { ...MARKET_PRICE_CHANGED, actionLabel: "Refreshing Market…" };
+    scheduleRender();
+    let refreshed = false;
+    try {
+      // Refreshing this notice must never resubmit an order or remount the shell.
+      const result = await terminal.refreshResources(["market"]);
+      refreshed = Boolean(result?.data?.market) && !result.errors?.market;
+    } catch {
+      // Keep the read available unless navigation, session turnover or another review won.
+    }
+    retireMarketRecovery();
+    if (destroyed || priceRecovery !== pending) return;
+    if (refreshed) priceRecovery = null;
+    else {
+      pending.refreshing = false;
+      pending.presentation = { ...MARKET_PRICE_CHANGED, detail: "We couldn’t refresh prices. Refresh Market before reviewing a new order." };
+    }
+    renderNotice();
+    if (restoreFocus && runtime.document.activeElement === runtime.document.body) {
+      const target = refreshed ? "[data-player-market-selected-asset]" : '[data-player-recovery-action="refresh_market"]';
+      mount.querySelector(target)?.focus();
+    }
   }
 
   async function retryOrRefresh(action) {
@@ -352,14 +386,17 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     if (!button) return;
     event.preventDefault();
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return;
-    if (button.dataset.playerRecoveryAction === "hide_trade") {
-      if (currentPresentation()?.presentation !== UNCONFIRMED_TRADE) return;
-      tradeRecovery = null;
+    const action = button.dataset.playerRecoveryAction;
+    if (action === "refresh_market") return void refreshMarket(button);
+    if (action === "hide_trade" || action === "hide_price") {
+      if (action === "hide_trade" && currentPresentation()?.presentation === UNCONFIRMED_TRADE) tradeRecovery = null;
+      else if (action === "hide_price" && priceRecovery && currentPresentation() === priceRecovery) priceRecovery = null;
+      else return;
       mount.querySelector("#player-main-content, [data-player-market-order-form] button[type=submit]")?.focus();
       scheduleRender();
       return;
     }
-    void retryOrRefresh(button.dataset.playerRecoveryAction);
+    void retryOrRefresh(action);
   }
 
   function handleOffline() {
@@ -381,6 +418,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   }
 
   function handleSessionInvalid() {
+    priceRecovery = null;
     tradeRecovery = null;
     operationRecovery = null;
     committedRecovery = null;
@@ -414,6 +452,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       runtime.removeEventListener?.(config.sessionInvalidEvent || "econovaria:player-session-invalid", handleSessionInvalid);
       mount.removeEventListener("click", handleClick, true);
       mount.removeEventListener(MARKET_SETTLEMENT_EVENT, handleSettlement);
+      priceRecovery = null;
       tradeRecovery = null;
       restoreOfflineControls();
       mount.querySelector("[data-player-recovery-region]")?.remove();

@@ -2,6 +2,26 @@ import { updateStoreFromSnapshot } from "../../core/store.js";
 import { focusFirstInteractive } from "../../core/dom.js";
 import { MARKET_SETTLEMENT_EVENT } from "../../recovery/player-recovery-contract.js";
 
+const REFUSALS = new Map([
+  ["stale_stock_price", { message: "The price changed. Close this review and check the new price.",
+    minimized: "Order declined. The price changed.", refreshPrices: true }],
+  ["stale_stock_tick", { message: "The market updated. Close this review and check the current terms.",
+    minimized: "Order declined. The market updated.", refreshPrices: true }],
+  ["stock_quote_expired", { message: "This buy quote expired. Close it to get a new quote.",
+    minimized: "Order declined. This buy quote expired." }],
+  ["stock_market_closed", { message: "The market closed before your order was accepted." }],
+  ["insufficient_cash", { message: "There isn’t enough available in the selected accounts for this purchase." }],
+  ["insufficient_shares", { message: "You don’t have enough shares available for this sale." }],
+  ["stock_destination_account_invalid", { message: "This account can’t receive the sale proceeds. Choose another eligible checking account." }],
+  ["stock_market_liquidity_insufficient", { message: "The market can’t fill this order right now." }],
+]);
+
+export function tradeRefusal(error, retry) {
+  // A refused retry tells us nothing about the first submission's receipt.
+  if (retry || Number(error?.status) !== 409) return undefined;
+  return REFUSALS.get(String(error?.code || "").toLowerCase());
+}
+
 // The dialog and the submitted order have different lifetimes. Closing the dialog
 // must not retire a pending order or lose its original recovery key.
 export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResume }) {
@@ -159,7 +179,7 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
       const complete = transaction.refreshWarning
         ? "Trade complete. Refresh Market data to update your balances and holdings."
         : "Trade complete.";
-      const message = accepted ? complete : transaction.error;
+      const message = accepted ? complete : transaction.refusal?.minimized || transaction.error;
       notice.querySelector('[role="status"]').textContent = message;
       const action = document.createElement("button");
       action.type = "button";

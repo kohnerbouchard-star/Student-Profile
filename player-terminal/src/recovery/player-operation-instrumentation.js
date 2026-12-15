@@ -116,7 +116,7 @@ function instrumentPlayerApi() {
             idempotentWrite,
             operationLabel,
             error: safeError,
-            inlineRecovery: inlineRecovery || arrivalWaiting || (marketPriceReview ? options.marketPriceReview() : inlineSettlement),
+            inlineRecovery: inlineRecovery || arrivalWaiting || inlineSettlement || (marketPriceReview && options.marketPriceReview()),
             ...(marketPriceReview ? { marketPriceReview: true } : {}),
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });

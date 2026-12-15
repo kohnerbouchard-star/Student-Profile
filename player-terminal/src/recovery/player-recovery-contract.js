@@ -1,6 +1,17 @@
 import { collectSafeApiDiagnostic } from "../api/errors.js";
 
 export const MARKET_SETTLEMENT_EVENT = "econovaria:market-settlement-outcome";
+export const MARKET_PRICE_CHANGED = Object.freeze({
+  kind: "conflict",
+  eyebrow: "MARKET",
+  title: "Order declined",
+  detail: "Check the latest prices before reviewing a new order.",
+  action: "refresh_market",
+  actionLabel: "Refresh Market",
+  tone: "amber",
+  preserveData: true
+});
+
 export const UNCONFIRMED_TRADE = Object.freeze({
   kind: "ambiguous_write",
   eyebrow: "MARKET",
