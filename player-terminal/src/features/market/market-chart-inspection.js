@@ -27,16 +27,17 @@ export function rememberMarketChartProjection(frame, records) {
   projections.set(frame, records);
 }
 
+export function loadedMarketObservations(frame) {
+  try {
+    return normalizeMarketObservations(JSON.parse(frame.dataset.playerMarketChartHistory));
+  } catch {
+    return [];
+  }
+}
+
 function projectionFor(frame) {
   if (!projections.has(frame)) {
-    let observations;
-    try {
-      observations = JSON.parse(frame.dataset.playerMarketChartHistory);
-    } catch {
-      observations = [];
-    }
-    const range = frame.dataset.playerMarketChartRange;
-    const chart = marketHistoryChart(normalizeMarketObservations(observations), range);
+    const chart = marketHistoryChart(loadedMarketObservations(frame), frame.dataset.playerMarketChartRange);
     rememberMarketChartProjection(frame, chart?.records || []);
   }
   return projections.get(frame);

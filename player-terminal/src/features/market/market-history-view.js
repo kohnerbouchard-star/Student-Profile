@@ -1,6 +1,6 @@
-import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
+import { marketHistoryChart, MARKET_CHART_RANGES } from "./price-history.js";
 import { updateMarketObservationView } from "./market-observation-view.js";
-import { rememberMarketChartProjection } from "./market-chart-inspection.js";
+import { loadedMarketObservations, rememberMarketChartProjection } from "./market-chart-inspection.js";
 import { renderMarketChartScale, updateMarketRangeComparison } from "./market-range-comparison.js";
 
 export function updateMarketChartRange(mount, range) {
@@ -9,16 +9,11 @@ export function updateMarketChartRange(mount, range) {
   const area = frame?.querySelector(".player-terminal-chart-area");
   if (!frame || !line || !area) return false;
 
-  let history = [];
-  try {
-    history = JSON.parse(frame.dataset.playerMarketChartHistory || "[]");
-  } catch {
-    history = [];
-  }
-  if (range !== "all" && range !== "recent") return false;
-  const chart = marketHistoryChart(normalizeMarketObservations(history), range);
+  if (!MARKET_CHART_RANGES.includes(range)) return false;
+  const history = loadedMarketObservations(frame);
+  const chart = marketHistoryChart(history, range);
   if (!chart) return false;
-  frame.dataset.playerMarketChartRange = range;
+  frame.dataset.playerMarketChartRange = chart.range;
   rememberMarketChartProjection(frame, chart.records);
   line.setAttribute("d", chart.line);
   area.setAttribute("d", chart.area);
@@ -31,7 +26,7 @@ export function updateMarketChartRange(mount, range) {
   }
 
   for (const button of mount.querySelectorAll('[data-player-local-action="chart-range"]')) {
-    const active = button.dataset.range === range;
+    const active = button.dataset.range === chart.range;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
@@ -43,8 +38,23 @@ export function updateMarketChartRange(mount, range) {
     if (scale.innerHTML !== labels) scale.innerHTML = labels;
   }
   updateMarketRangeComparison(mount, chart.records, frame.dataset.playerMarketChartCurrency);
-  updateMarketObservationView(mount, chart.records, frame.dataset.playerMarketChartCurrency);
+  updateMarketObservationView(mount, chart.records, frame.dataset.playerMarketChartCurrency, history);
   return true;
+}
+
+function reconcileRanges(current, next) {
+  if (!next.ranges) return current.ranges?.remove();
+  if (!current.ranges) return current.toolbar.append(next.ranges);
+  // Both lists use the same order. Insert only new choices so a focused
+  // button survives a change in the other available ranges.
+  const choices = [...next.ranges.children];
+  for (const button of [...current.ranges.children]) {
+    if (!choices.some((choice) => choice.dataset.range === button.dataset.range)) button.remove();
+  }
+  for (const [index, choice] of choices.entries()) {
+    const button = current.ranges.children[index];
+    if (button?.dataset.range !== choice.dataset.range) current.ranges.insertBefore(choice, button || null);
+  }
 }
 
 export function prepareMarketHistoryPublication(page, nextPage) {
@@ -92,10 +102,9 @@ export function prepareMarketHistoryPublication(page, nextPage) {
     if (current.frame.dataset.playerMarketChartHistory === next.frame.dataset.playerMarketChartHistory && pressed === range) return;
 
     const focused = page.ownerDocument.activeElement;
-    const losingFocus = !hasChart && (current.ranges?.contains(focused)
-      || page.querySelector("[data-player-market-observations]")?.contains(focused));
-    if (current.ranges && !next.ranges) current.ranges.remove();
-    if (!current.ranges && next.ranges) current.toolbar.append(next.ranges);
+    const focusInRange = current.ranges?.contains(focused);
+    const focusInData = !hasChart && page.querySelector("[data-player-market-observations]")?.contains(focused);
+    reconcileRanges(current, next);
 
     if (hasChart && current.context.hidden) current.frame.replaceChildren(...next.frame.childNodes);
     current.context.hidden = next.context.hidden;
@@ -107,7 +116,9 @@ export function prepareMarketHistoryPublication(page, nextPage) {
       rememberMarketChartProjection(current.frame, []);
       updateMarketRangeComparison(page, [], current.frame.dataset.playerMarketChartCurrency);
       updateMarketObservationView(page, [], current.frame.dataset.playerMarketChartCurrency);
-      if (losingFocus) current.refresh?.focus();
+    }
+    if (focusInData || (focusInRange && !focused.isConnected)) {
+      (current.toolbar.querySelector('[aria-pressed="true"]') || current.refresh)?.focus();
     }
   };
 }

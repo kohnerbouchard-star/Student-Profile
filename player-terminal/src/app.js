@@ -24,6 +24,7 @@ import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
 import { createPlayerTerminalActions } from "./core/player-terminal-actions.js";
 import { createPlayerTerminalForms } from "./core/player-terminal-forms.js";
 import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
+import { MARKET_CHART_RANGES } from "./features/market/price-history.js";
 import { selectedMarketInstrument } from "./features/market/selected-market-history.js";
 import { canReadPendingStoryChoices } from "./features/chronicle/chronicle-read-model.js";
 import { isStoryDecisionContract, readStoryContractRef } from "./features/contracts/story-presentation.js";
@@ -449,7 +450,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     requestRender: () => render(),
     setMarketChartRange(range) {
       const state = store.getState();
-      if (state.status !== "ready" || state.route !== "market" || !["all", "recent"].includes(range)) return;
+      if (state.status !== "ready" || state.route !== "market" || !MARKET_CHART_RANGES.includes(range)) return;
       const asset = selectedMarketInstrument(state.data, state.ui);
       if (asset) updateUi({ marketChartRange: { assetId: asset.id, currency: asset.listingCurrencyCode, range } });
     },

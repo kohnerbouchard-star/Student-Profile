@@ -436,6 +436,14 @@ test("archive to raw uses the bucket window without hiding a full missing raw mi
   assert.match(chart(archived, 360_000).coverage, /1 gap in loaded history$/);
   assert.match(chart({ ...archived, resolution: "unknown" }, 300_000).coverage, /1 gap/);
   assert.match(chart({ ...archived, createdAt: point(4, 60_000).createdAt }, 300_000).coverage, /1 gap/);
+  const zoom = (...tail) => marketHistoryChart(normalizeMarketObservations([archived, ...tail]), "after-gap");
+  assert.equal(zoom(point(5, 300_000), point(6, 301_000)).range, "all");
+  assert.equal(zoom(point(5, 360_000)).range, "all");
+  assert.equal(zoom(point(5, 360_000), point(6, 360_000)).range, "all");
+  const last = zoom(point(5, 360_000), point(6, 361_000), point(7, 900_003), point(8, 900_000));
+  assert.deepEqual(last.ranges, ["all", "after-gap"]);
+  assert.deepEqual(last.records.map(({ tickIndex, x }) => [tickIndex, x]), [[8, 18], [7, 702]]);
+  assert.doesNotMatch(last.coverage, /gap/);
 });
 
 test("a listing needs matching exact prices, a new tick, and the same live session", () => {

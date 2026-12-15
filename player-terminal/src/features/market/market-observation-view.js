@@ -2,7 +2,7 @@ import { escapeHtml } from "../../core/format.js";
 import { marketValueLabel } from "./market-values.js";
 import { marketObservationArchiveEnd, marketObservationKey, marketObservationUtcLabel } from "./price-history.js";
 import {
-  marketChartPointerDeparture, marketChartPointerInspection, previewMarketChartObservation, showMarketChartSelection,
+  loadedMarketObservations, marketChartPointerDeparture, marketChartPointerInspection, previewMarketChartObservation, showMarketChartSelection,
 } from "./market-chart-inspection.js";
 
 const DISCLOSURE = "[data-player-market-observations]";
@@ -10,6 +10,7 @@ const PICKER = "#playerMarketObservationPicker";
 const ROWS = "#playerMarketObservationRows";
 const FOCUS_TARGETS = `${PICKER}, ${ROWS}, #playerMarketObservationSummary`;
 const SELECTION = "[data-player-market-observation-selection]";
+const filteredSelections = new WeakMap();
 const ARCHIVE_PRICES = [["Open", "openDecimal"], ["High", "highDecimal"], ["Low", "lowDecimal"], ["Close", "closeDecimal"]];
 
 function timeLabel(iso) {
@@ -75,7 +76,11 @@ export function renderMarketObservationView(assetId, listingCurrency, records) {
   </details>`;
 }
 
-function selectObservation(panel, key, { revealRow = false, outOfRange = false } = {}) {
+function selectedKey(panel) {
+  return panel.querySelector(PICKER).value || filteredSelections.get(panel);
+}
+
+function selectObservation(panel, key, { revealRow = false, outOfRange = false, history } = {}) {
   const picker = panel.querySelector(PICKER);
   const status = panel.querySelector(SELECTION);
   const previouslySelected = panel.querySelector("[data-inspected]");
@@ -83,6 +88,12 @@ function selectObservation(panel, key, { revealRow = false, outOfRange = false }
   if (previouslySelected !== row) previouslySelected?.removeAttribute("data-inspected");
   row?.setAttribute("data-inspected", "");
   const value = row ? key : "";
+  // Never restore a pin after the record leaves this listing's loaded history.
+  filteredSelections.delete(panel);
+  if (key && !row && !panel.hidden) {
+    const loaded = history || loadedMarketObservations(panel.parentElement.querySelector("[data-player-market-chart-history]"));
+    if (loaded.some((point) => marketObservationKey(point) === key)) filteredSelections.set(panel, key);
+  }
   if (picker.value !== value) picker.value = value;
   const times = row && [...row.querySelectorAll("time")].map((time) => time.textContent).join(" to ");
   const outside = !row && Boolean(key || outOfRange);
@@ -108,16 +119,16 @@ function reconcileRows(body, markup) {
   while (body.rows.length > nextRows.length) body.deleteRow(-1);
 }
 
-export function updateMarketObservationView(root, records, currency) {
+export function updateMarketObservationView(root, records, currency, history) {
   const panel = root.querySelector(DISCLOSURE);
   if (!panel) return;
   const picker = panel.querySelector(PICKER);
-  const key = picker.value;
+  const key = selectedKey(panel);
   const options = observationOptions(records);
   if (picker.innerHTML !== options) picker.innerHTML = options;
   reconcileRows(panel.querySelector("tbody"), observationRows(records, currency));
   panel.hidden = records.length === 0;
-  selectObservation(panel, key, { outOfRange: panel.querySelector(SELECTION).hasAttribute("data-observation-outside-range") });
+  selectObservation(panel, key, { history, outOfRange: panel.querySelector(SELECTION).hasAttribute("data-observation-outside-range") });
 }
 
 export function installMarketObservationView({ mount, terminal }) {
@@ -175,7 +186,7 @@ export function installMarketObservationView({ mount, terminal }) {
     rendered.storyOpener = state.modal?.type === "storyCutscene" && previous.panel.contains(focused)
       ? focused.id : previous.storyOpener;
     panel.open = previous.panel.open;
-    selectObservation(panel, previous.panel.querySelector(PICKER).value, {
+    selectObservation(panel, selectedKey(previous.panel), {
       outOfRange: previous.panel.querySelector(SELECTION).hasAttribute("data-observation-outside-range"),
     });
     panel.querySelector(ROWS).scrollTop = previous.scrollTop;

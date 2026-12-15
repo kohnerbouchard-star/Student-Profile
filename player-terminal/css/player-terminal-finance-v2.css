@@ -58,6 +58,16 @@
   font-size: var(--player-text-label);
 }
 
+.player-terminal-chart-panel .player-terminal-chart-toolbar > span {
+  font-size: var(--player-text-meta);
+  font-weight: var(--player-weight-semibold);
+}
+
+[data-player-market-chart-ranges] {
+  gap: var(--player-space-2);
+  scroll-margin-block: var(--player-space-3);
+}
+
 .player-terminal-chart-frame [data-player-market-chart-plot] {
   min-inline-size: 0;
   cursor: crosshair;
@@ -163,7 +173,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-height: 480px) {
+@media (max-height: 480px), (max-width: 40rem) and (max-height: 40rem) {
   [data-player-market-chart-history] { min-height: 0; }
   .player-terminal-chart-frame [data-player-market-chart-plot] { height: clamp(132px, 46vh, 224px); }
 }

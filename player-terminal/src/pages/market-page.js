@@ -27,12 +27,14 @@ function historyWaitMessage({ until, busy }) {
   return `${reason} You can refresh${day} at ${time} (local time).`;
 }
 
+const rangeLabels = {
+  all: "All observations", recent: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, "after-gap": "Since last gap",
+};
+
 function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
   const observations = normalizeMarketObservations(asset.history);
-  const canFilter = observations.length > RECENT_MARKET_OBSERVATIONS;
-  const recent = canFilter && selection?.assetId === asset.id && selection?.currency === asset.listingCurrencyCode
-    && selection?.range === "recent";
-  const chart = marketHistoryChart(observations, recent ? "recent" : "all");
+  const sameListing = selection?.assetId === asset.id && selection?.currency === asset.listingCurrencyCode;
+  const chart = marketHistoryChart(observations, sameListing ? selection?.range : "all");
   const listingCurrency = asset.listingCurrencyCode || "";
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
@@ -53,13 +55,13 @@ function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
     : { title: "History unavailable", detail: accessMessage || "No recorded price history is loaded for this asset.", unavailable: true };
   return `<p data-player-market-price-source role="status"${priceSource ? "" : " hidden"}>${escapeHtml(priceSource)}</p>
     <div class="player-terminal-chart-toolbar">
-      <span>PRICE HISTORY</span>
-      ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
-        ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: !recent, data: { "player-local-action": "chart-range", range: "all" } })}
-        ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: recent, data: { "player-local-action": "chart-range", range: "recent" } })}
+      <span>Price history</span>
+      ${chart?.ranges.length > 1 ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
+        ${chart.ranges.map((range) => renderPlayerButton({ label: rangeLabels[range], variant: "choice",
+          pressed: chart.range === range, data: { "player-local-action": "chart-range", range } })).join("")}
       </div>` : ""}
     </div>
-    <div class="player-terminal-chart-frame" data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}" data-player-market-chart-range="${recent ? "recent" : "all"}">
+    <div class="player-terminal-chart-frame" data-player-market-chart-history="${escapeHtml(JSON.stringify(observations))}" data-player-market-chart-currency="${escapeHtml(listingCurrency)}" data-player-market-chart-range="${chart?.range || "all"}">
       ${chart ? `<div class="player-terminal-chart-plot-area"><svg data-player-market-chart-plot viewBox="0 0 720 260" preserveAspectRatio="none" role="img" aria-label="Recorded price observations for ${escapeHtml(asset.name)}">
         <defs><linearGradient id="marketArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
         <g class="player-terminal-chart-grid"><path d="M18 52H702M18 104H702M18 156H702M18 208H702"/><path d="M155 18V242M292 18V242M429 18V242M566 18V242"/></g>

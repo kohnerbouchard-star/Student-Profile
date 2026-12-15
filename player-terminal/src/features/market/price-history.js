@@ -6,6 +6,7 @@ const HISTORY_DECIMALS = [
   "priceDecimal", "previousPriceDecimal", "openDecimal", "highDecimal", "lowDecimal", "closeDecimal",
 ];
 export const RECENT_MARKET_OBSERVATIONS = 24;
+export const MARKET_CHART_RANGES = Object.freeze(["all", "recent", "after-gap"]);
 // These are gaps between loaded observations, not evidence of an outage.
 // Two minutes avoids breaking on minor jitter in minute-by-minute recording.
 // Archived candles are UTC bucket starts and cover the next five minutes.
@@ -67,11 +68,23 @@ function projectedPrices(observations) {
   return observations.map(({ price }) => price);
 }
 
-export function marketHistoryChart(observations, range = "all") {
-  const selected = range === "recent" ? observations.slice(-RECENT_MARKET_OBSERVATIONS) : observations;
-  if (!selected.length) return null;
-  const ordered = selected.map((point) => ({ ...point, time: Date.parse(point.createdAt) }))
+export function marketHistoryChart(observations, requested = "all") {
+  if (!observations.length) return null;
+  const loaded = observations.map((point) => ({ ...point, time: Date.parse(point.createdAt) }))
     .sort((left, right) => left.time - right.time || left.tickIndex - right.tickIndex);
+  // Gaps follow elapsed time. Last 24 still follows the original tick order.
+  let start = loaded.length - 1;
+  while (start > 0 && !hasHistoryGap(loaded[start - 1], loaded[start])) start--;
+  const ranges = ["all"];
+  if (observations.length > RECENT_MARKET_OBSERVATIONS) ranges.push("recent");
+  if (start > 0 && loaded[start].time < loaded.at(-1).time) ranges.push("after-gap");
+  const range = ranges.includes(requested) ? requested : "all";
+  let ordered = loaded;
+  if (range === "after-gap") ordered = loaded.slice(start);
+  if (range === "recent") {
+    const ticks = new Set(observations.slice(-RECENT_MARKET_OBSERVATIONS).map(({ tickIndex }) => tickIndex));
+    ordered = loaded.filter(({ tickIndex }) => ticks.has(tickIndex));
+  }
   const first = ordered[0];
   const last = ordered.at(-1);
   const timeSpan = last.time - first.time;
@@ -105,8 +118,10 @@ export function marketHistoryChart(observations, range = "all") {
     `M${(x - 4).toFixed(2)},${y.toFixed(2)}a4,4 0 1,0 8,0a4,4 0 1,0 -8,0Z`).join(" ") : "";
   const rangeText = first.time === last.time ? marketObservationUtcLabel(first.createdAt)
     : `${marketObservationUtcLabel(first.createdAt)} to ${marketObservationUtcLabel(last.createdAt)}`;
-  const count = selected.length;
+  const count = ordered.length;
   return {
+    range,
+    ranges,
     count,
     records,
     coverage: `${count} recorded observation${count === 1 ? "" : "s"} · ${rangeText}`
