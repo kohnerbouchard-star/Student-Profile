@@ -74,6 +74,7 @@ export async function executeRelease({ root, output, configuration, environment,
     });
     let plan;
     let effective;
+    let scheduler;
     await phase('preflight', async () => {
       // Validate non-database setup before the first mutation. In particular a
       // missing browser fixture must never be discovered after SQL is committed.
@@ -104,6 +105,19 @@ export async function executeRelease({ root, output, configuration, environment,
       const risk = executionRisk(manifest, plan, previousManifest);
       effective = { ...manifest, risk: continued ? gates.continuationRisk({ risk, continuation: continued.proof }) : risk };
       assertRequiredWorkers(effective, manifest.artifacts.edge.functions.map(worker => worker.name));
+      if (environment === 'staging') {
+        const firstDeployment = !previousManifest && !continuedHold && effective.risk.requiresMaintenance === true &&
+          plan.pending.length === 0;
+        const previousRegistration = continued?.selected?.receipt?.schedulerRegistration;
+        scheduler = await adapters.inspectScheduler(environment, { manifest, reference, referenceRunId, firstDeployment,
+          previousRegistration });
+        if (previousRegistration) receipt.schedulerRegistration = previousRegistration;
+        demand(typeof scheduler?.needsRegistration === 'boolean' && (!scheduler.needsRegistration || firstDeployment) &&
+          /^[a-f0-9]{64}$/u.test(scheduler.priorStateSha256) && /^[a-f0-9]{64}$/u.test(scheduler.expectedSha256),
+          'STAGING_SCHEDULER_PLAN', 'Disabled registration is restricted to the first qualified staging deployment.');
+        receipt.schedulerPreflight = { needsRegistration: scheduler.needsRegistration,
+          priorStateSha256: scheduler.priorStateSha256, expectedSha256: scheduler.expectedSha256 };
+      }
       receipt.risk = effective.risk;
       await writeJson(path.join(output, 'migration-plan.json'), plan);
       return { status: 'verified', pendingVersions: plan.pending.map(row => row.version),
@@ -114,7 +128,7 @@ export async function executeRelease({ root, output, configuration, environment,
     });
     await phase('recovery', async () => {
       const recovery = await adapters.captureRecovery(environment, effective, controls);
-      if (effective.risk.requiresMaintenance && recovery.status === 'verified')
+      if (effective.risk.requiresMaintenance && recovery.status === 'verified' && !scheduler?.needsRegistration)
         await adapters.inspectWorkers(environment);
       if (!continued) return recovery;
       const rehearsal = gates.validateContinuationRehearsal({ manifest, continuation: continued.proof, plan,
@@ -132,11 +146,25 @@ export async function executeRelease({ root, output, configuration, environment,
       await save();
     }
     await phase('maintenance', async () => {
-      const callerEvidence = await ingress.pause({ prior: continued?.selected?.receipt?.callerCheckpoint,
+      let callerEvidence = await ingress.pause({ prior: continued?.selected?.receipt?.callerCheckpoint,
         onCheckpoint: async snapshot => {
           receipt.callerCheckpoint = snapshot;
           await save();
         } });
+      if (scheduler?.needsRegistration) {
+        const fresh = await ingress.check();
+        const registration = await adapters.registerScheduler(environment, { manifest: effective,
+          plan: scheduler, callerEvidence: fresh, onAttempt: async attempt => {
+            receipt.schedulerRegistration = attempt;
+            await save();
+          } });
+        demand(registration?.status === 'verified', 'STAGING_CRON_REGISTRATION',
+          'Staging scheduler registration has no verified readback.');
+        receipt.schedulerRegistration = registration;
+        await save();
+        await adapters.inspectWorkers(environment);
+        callerEvidence = await ingress.check();
+      }
       if (continuedHold) {
         demand(typeof adapters.continueWorkerHold === 'function', 'CONTINUATION_MAINTENANCE_REQUIRED',
           'Continuation must reconcile the authenticated original worker states.');
@@ -149,6 +177,11 @@ export async function executeRelease({ root, output, configuration, environment,
       demand(hold?.status === 'held' && hold.environment === environment && hold.projectRef === target.supabase.projectRef &&
         hold.sourceCommit === manifest.source.commit && hold.releaseId === manifest.id,
       'MAINTENANCE_UNVERIFIED', 'Maintenance did not become quiescent.');
+      if (scheduler) {
+        const expected = scheduler.needsRegistration ? receipt.schedulerRegistration.afterStateSha256 : scheduler.priorStateSha256;
+        demand(/^[a-f0-9]{64}$/u.test(expected) && hold.priorStateSha256 === expected,
+          'STAGING_CRON_DRIFT', 'A scheduler identity changed between inspection and the worker hold.');
+      }
       receipt.maintenanceHold = hold;
       await save();
       return { ...hold, status: 'verified', holdStatus: hold.status };

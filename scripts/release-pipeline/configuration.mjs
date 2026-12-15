@@ -22,6 +22,12 @@ export function validateConfiguration(configuration) {
     demand(policy?.durableCheckpointRequired === true && policy.externalInventoryRequired === true &&
       policy.cronJobs?.length > 0 && policy.cronJobs.every(job => job.required === true && job.schedule &&
         /^[a-f0-9]{64}$/u.test(job.commandSha256)), 'CONFIG_MAINTENANCE', 'Pinned schedules and independent checkpoints required.');
+    demand(name === 'staging'
+      ? policy.cronProfile === 'staging-disabled-v1' && policy.cronJobs.length === 7 &&
+        new Set(policy.cronJobs.map(job => job.jobName)).size === 7 &&
+        policy.cronJobs.some(job => job.jobName === 'econovaria-game-data-purge-scheduler-v1' && job.migration === '20260920081400') &&
+        policy.externalCallers.includes('edge-game-data-purger') && policy.leaseChecks.includes('purger')
+      : policy.cronProfile === undefined, 'CONFIG_CRON_PROFILE', 'Invalid staging-only scheduler policy.');
     demand(target.vercel.teamId === 'team_PRsNkw4DHrGsUHl6ikKw2XyJ' && target.vercel.target === 'production',
       'CONFIG_VERCEL', 'Vercel account and deployment target must match the reviewed configuration.');
   }
