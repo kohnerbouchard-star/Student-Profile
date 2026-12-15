@@ -51,6 +51,47 @@ test("default history and exact partial-installment forecast are usable and fit 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath("loans-lifecycle.png"), fullPage: true });
 });
+test("projected installments keep calendar days and display exact zoned due times in UTC", async ({ page }, testInfo) => {
+  const loans = loansFixture();
+  const title = "정밀재고운용자금분할상환시설 " + "CrossClassroomWorkingCapitalRepaymentFacility".repeat(3);
+  loans.lifecycle.facilities.items[0].currentProduct.name = title;
+  const raw = "2028-03-01T00:05:06.123456+09:00";
+  loans.repaymentForecast.facilities[0].installments = [
+    { due: "2028-02-29", amount: "1.00", status: "Projected" },
+    { due: raw, amount: "1.00", status: "Projected" },
+    { due: "2028-03-02T09:00:00", amount: "2.01", status: "Projected" },
+  ];
+  await page.evaluate(async value => {
+    loansTest.models.loans = value;
+    await loansTest.terminal.refreshResources(["loans"]);
+    await document.fonts.ready;
+  }, loans);
+  await page.locator("[data-loan-forecast-link]").press("Enter");
+  const plan = page.locator("[data-loan-forecast]");
+  await expect(plan.locator(":scope > summary")).toBeFocused();
+  await expect(plan.locator("summary strong").first()).toHaveText(title);
+  const rows = plan.locator("article");
+  await expect(rows).toHaveCount(3);
+  const day = rows.nth(0).locator("time");
+  await expect(day).toHaveText("2028-02-29");
+  expect(await day.getAttribute("datetime")).toBeNull();
+  const stamp = rows.nth(1).locator("time");
+  await expect(stamp).toHaveAttribute("datetime", raw);
+  await expect(stamp).toHaveAttribute("title", raw);
+  await expect(stamp).toHaveText(/Feb 29, 2028.*03:05:06.*PM UTC$/u);
+  await expect(rows.nth(2)).toContainText("Due date unavailable");
+  await expect(rows.nth(2).locator("time")).toHaveCount(0);
+  await expect(plan).not.toContainText("2028-03-");
+  await stamp.evaluate(node => node.scrollIntoView({block:"center", behavior:"instant"}));
+  expect(await rows.evaluateAll(items => items.every(row => {
+    const due = row.querySelector("small");
+    const amount = row.querySelector("div:last-child");
+    return row.scrollWidth <= row.clientWidth + 1 && due.scrollWidth <= due.clientWidth + 1 &&
+      due.getBoundingClientRect().right <= amount.getBoundingClientRect().left + 1;
+  }))).toBe(true);
+  expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("loan-forecast-dates.png") });
+});
 test("route departure, return, refresh and optional history failure do not keep stale records", async ({ page }) => {
   await page.evaluate(() => loansTest.terminal.navigate("news")); await expect(page.locator(".player-terminal-loans-page")).toHaveCount(0);
   await page.evaluate(() => loansTest.terminal.navigate("loans")); await expect(page.locator(".player-terminal-loans-page")).toBeVisible();

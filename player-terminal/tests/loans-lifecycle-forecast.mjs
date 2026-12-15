@@ -3,6 +3,7 @@ import test from "node:test";
 import { loansFixture } from "./loans-lifecycle-fixture.mjs";
 import { normalizeApiResponse } from "../src/api/response-normalizer.js";
 import { formatPlayerUtcDateTime } from "../src/core/date-time.js";
+import { renderLoanForecast } from "../src/pages/loans-history.js";
 import { renderLoansPage } from "../src/pages/loans-page.js";
 const normalize = (loans = loansFixture()) => normalizeApiResponse("loans", { ok: true, data: loans });
 const render = (loans = loansFixture()) => renderLoansPage({ loans: normalize(loans), business: {} }, {});
@@ -40,6 +41,35 @@ test("application and facility history display UTC and preserve the precise reco
   assert.match(html, /No closing date recorded/);
   assert.ok(html.includes(">2026-11-10<"));
   assert.doesNotMatch(html, /datetime="2026-11-10"|>2026-11-10T00:05:/);
+});
+test("forecast due times use UTC across the leap-day boundary and keep the source precision", () => {
+  const f = loansFixture();
+  const [first, second] = f.repaymentForecast.facilities[0].installments;
+  first.due = "2028-03-01T00:05:06.123456+09:00";
+  second.due = "2028-03-01";
+  const plan = render(f).split("REPAYMENT FORECAST")[1].split("</section>")[0];
+  const utc = formatPlayerUtcDateTime("2028-02-29T15:05:06Z", { seconds: true });
+  assert.ok(plan.includes('Due <time datetime="' + first.due + '" title="' + first.due + '">' + utc + "</time>"));
+  assert.ok(plan.includes("Due <time>2028-03-01</time>"));
+  assert.doesNotMatch(plan, />2028-03-01T|datetime="2028-03-01"/);
+});
+test("due days stay calendar-only and missing, impossible or unzoned times do not roll forward", () => {
+  const f = loansFixture();
+  const plan = f.repaymentForecast.facilities[0];
+  plan.installments.length = 1;
+  const show = due => {
+    plan.installments[0].due = due;
+    return renderLoanForecast(f.repaymentForecast);
+  };
+  for (const day of ["2000-02-29", "2028-02-29", "2100-02-28", "2026-01-01"]) {
+    assert.ok(show(day).includes("Due <time>" + day + "</time>"));
+    assert.doesNotMatch(show(day), /datetime=| UTC/);
+  }
+  for (const due of [null, undefined, "", "1900-02-29", "2100-02-29", "2028-02-30T01:00:00Z",
+    "2027-02-29T23:30:00-08:00", "2028-02-29T12:00:00", "2028-13-01", "<img src=x>"]) {
+    assert.match(show(due), /Due date unavailable/);
+    assert.doesNotMatch(show(due), /<time|<img/);
+  }
 });
 test("forecast replaces legacy full-term schedule and prefills current installment remainder", () => {
   const html = render(); assert.doesNotMatch(html, /Wrong full term|NRC 999/);
@@ -116,6 +146,8 @@ test("older responses retain exact reported schedule amounts without calling the
   const html = render(f);
   for (const text of ["Forecast unavailable", "Unverified service schedule", "LUM 0.01", "NRC 99,999,999,999,999.99", "do not account for payments already made", "not the remaining debt"]) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /<img src=x>/); assert.match(html, /&lt;img src=x&gt;/);
+  assert.ok(html.includes('Due <time datetime="' + f.schedule[0].due + '"'));
+  assert.ok(html.includes(formatPlayerUtcDateTime(f.schedule[0].due, { seconds: true })));
   assert.match(html, /value="3" required/);
   f.repaymentForecast = loansFixture().repaymentForecast;
   assert.doesNotMatch(render(f), /Unverified service schedule|LUM 0.01|99,999,999,999,999.99/);
