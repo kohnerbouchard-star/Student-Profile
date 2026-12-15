@@ -20,7 +20,7 @@ async function fixture(options: Options, run: (f: any) => Promise<void>) {
       maybeSingle() {
         if (table === "game_sessions") { equal(call.filters, { id: G, owner_staff_user_id: S });
           return Promise.resolve({ data: options.noGame ? null : { id: G, name: "Fixture", status: "active", owner_staff_user_id: S }, error: null }); }
-        equal(table, "players"); equal(call.filters, { game_session_id: G, id: options.playerId ?? P });
+        equal(table, "players"); equal(call.filters, { game_session_id: G, id: options.playerId ?? P, ...(call.update ? { status: "active" } : {}) });
         if (call.update) return Promise.resolve({ data: options.identifierWriteMissing ? null : { id: P },
           error: options.identifierWriteError ?? null });
         return Promise.resolve({ data: options.playerId === OTHER ? null : { id: P, display_name: "Fixture Player", roster_label: null,
@@ -93,7 +93,7 @@ Deno.test("REF004 credential material failure precedes RPC", () => fixture({ mat
 Deno.test("REF004 identifier-only update is scoped and does not revoke sessions", () => fixture({}, async (f) => {
   const before = Date.now(), response = await f.send({ playerIdentifier: " rfid-04 " });
   equal(response.status, 200); equal(await response.json(), expected(false)); equal(f.rpcs, []); equal(f.materials, []);
-  const writes = f.queries.filter((q: Call) => q.update); equal(writes.length, 1); equal(writes[0].filters, { game_session_id: G, id: P });
+  const writes = f.queries.filter((q: Call) => q.update); equal(writes.length, 1); equal(writes[0].filters, { game_session_id: G, id: P, status: "active" });
   equal(Object.keys(writes[0].update).sort(), ["player_identifier", "player_identifier_normalized", "updated_at"]);
   equal(writes[0].update.player_identifier, "rfid-04"); equal(writes[0].update.player_identifier_normalized, "RFID-04");
   const time = Date.parse(writes[0].update.updated_at); ok(time >= before && time <= Date.now());
@@ -119,7 +119,7 @@ for (const [name, body] of [
     equal(f.materials, []);
     const writes = f.queries.filter((q: Call) => q.update);
     equal(writes.length, 1);
-    equal(writes[0].filters, { game_session_id: G, id: P });
+    equal(writes[0].filters, { game_session_id: G, id: P, status: "active" });
     equal(writes[0].update.player_identifier, "RFID-OLD");
     equal(writes[0].update.player_identifier_normalized, "RFID-OLD");
     equal(Object.keys(writes[0].update).sort(), ["player_identifier", "player_identifier_normalized", "updated_at"]);
@@ -136,7 +136,7 @@ for (const [options, status, code] of [
     equal(f.materials, []);
     const writes = f.queries.filter((q: Call) => q.update);
     equal(writes.length, 1);
-    equal(writes[0].filters, { game_session_id: G, id: P });
+    equal(writes[0].filters, { game_session_id: G, id: P, status: "active" });
     equal(Object.keys(writes[0].update).sort(), ["player_identifier", "player_identifier_normalized", "updated_at"]);
   }));
 }

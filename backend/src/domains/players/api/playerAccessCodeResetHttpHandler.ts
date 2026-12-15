@@ -192,6 +192,7 @@ export async function handleResetPlayerAccessCodeRequest(
         })
         .eq("game_session_id", gameSessionId)
         .eq("id", playerId)
+        .eq("status", "active")
         .select("id")
         .maybeSingle();
 
