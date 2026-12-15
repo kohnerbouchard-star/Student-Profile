@@ -83,6 +83,9 @@ test("a denied read clears the filtered pin before the same records return", asy
   await all.click();
   await expect(picker).toHaveValue("");
   await expect(guide).toBeHidden();
+  const notice = page.locator("[data-player-market-observation-selection]");
+  await expect(notice).toBeHidden();
+  await expect(notice).toHaveText("");
 });
 
 test("a removed range hands off focus and an evicted observation stays cleared", async ({ page, baseURL }) => {

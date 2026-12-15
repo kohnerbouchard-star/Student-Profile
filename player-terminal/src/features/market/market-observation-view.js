@@ -96,7 +96,7 @@ function selectObservation(panel, key, { revealRow = false, outOfRange = false, 
   }
   if (picker.value !== value) picker.value = value;
   const times = row && [...row.querySelectorAll("time")].map((time) => time.textContent).join(" to ");
-  const outside = !row && Boolean(key || outOfRange);
+  const outside = !panel.hidden && !row && Boolean(key || outOfRange);
   const message = row ? `${row.cells[0].querySelector("small").textContent} · ${times} · ${row.querySelector("[data-player-market-observation-price]").textContent}`
     : outside ? "The selected observation is outside the loaded data for this range." : "";
   if (status.textContent !== message) status.textContent = message;
