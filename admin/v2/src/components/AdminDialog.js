@@ -54,7 +54,7 @@ export function AdminDialog({
   cycleButtons = false,
   protectUnsavedChanges = true,
   discardTitle = "Discard unsaved changes?",
-  discardMessage = "You have changes that have not been saved.",
+  discardMessage = "Discarding closes the editor without saving your changes.",
   className = "",
   panelClassName = "",
   container = document.body,
@@ -235,12 +235,9 @@ export function AdminDialog({
       children: [keepEditing, discard],
     });
     discardDialog = AdminDialog({
+      className: "admin-discard-dialog",
       title: discardTitle,
       description: discardMessage,
-      content: createElement("p", {
-        className: "admin-confirm-dialog__detail",
-        text: "Discarding closes this editor and returns to the last saved state.",
-      }),
       footer: actions,
       role: "alertdialog",
       size: "small",

@@ -391,6 +391,8 @@
 
   .admin-players-route__roster .admin-button[data-player-action="view"] {
     scroll-margin-block-start: min(14rem, 76dvh);
+    /* Leave the focus outline and its offset clear of the viewport edge. */
+    scroll-margin-block-end: 6px;
   }
 }
 
@@ -434,5 +436,17 @@
     min-block-size: 44px;
     padding: 8px;
     line-height: 1.15;
+  }
+
+  .admin-players-form .admin-validation-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px;
+    line-height: 1.2;
+    font-size: var(--admin-text-sm);
+  }
+
+  .admin-players-form .admin-validation-summary__icon {
+    display: none;
   }
 }

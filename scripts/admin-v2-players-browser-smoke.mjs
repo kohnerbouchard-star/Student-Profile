@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
-import { verifyCompactPlayerDetail } from "./admin-v2-player-detail-browser-check.mjs";
+import { chromium, webkit } from "playwright";
+import { verifyCompactPlayerDetail, verifyWebKitPlayerDetail } from "./admin-v2-player-detail-browser-check.mjs";
 import { mountNoticeWorkspaceFixture } from "./admin-v2-notice-workspace-browser-check.mjs";
+import { verifyPlayerSignInReview } from "./admin-v2-player-sign-in-browser-check.mjs";
 import {
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
@@ -399,7 +400,8 @@ async function mutations(browser, fixture) {
     await r.page.locator(".admin-data-table__row").first().getByRole("button", { name: "View" }).click();
     const drawer = r.page.locator(".admin-players-drawer[data-open='true']");
     await drawer.waitFor();
-    assert.match(await drawer.innerText(), /Player ID and Access Code are protected/);
+    assert.match(await drawer.innerText(), /You can change them only for active players/);
+    assert.ok(await drawer.getByRole("button", { name: "Update credentials" }).isDisabled());
     await drawer.getByRole("button", { name: "Edit staff labels" }).click();
     const profile = r.page.locator(".admin-players-dialog[data-open='true']");
     await profile.getByLabel("Staff display label").fill("김하늘 — Reviewed");
@@ -408,9 +410,14 @@ async function mutations(browser, fixture) {
     await state(r.page, "ready");
     assert.ok(r.calls.some((c) => c.upstream.endsWith("/settings")));
 
+    await r.page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    const target = player(1);
+    await r.page.getByRole("row").filter({ hasText: target.displayName }).getByRole("button", { name: "View" }).click();
+    await drawer.waitFor();
+    assert.match(await drawer.innerText(), /The roster hides the Player ID or RFID card number and the access code/);
     await drawer.getByRole("button", { name: "Update credentials", exact: true }).press("Enter");
-    const credentials = r.page.getByRole("dialog", { name: "Update Player credentials", exact: true });
-    const target = player(0);
+    const credentials = r.page.getByRole("dialog", { name: "Sign-in details", exact: true });
     const [selectedClass] = createAdminV2FixtureSession("ready").activeGameSessions;
     assert.equal(await credentials.evaluate((element) => (
       document.getElementById(element.getAttribute("aria-describedby"))?.textContent
@@ -421,7 +428,7 @@ async function mutations(browser, fixture) {
     assert.equal(await playerId.inputValue(), "");
     assert.equal(await accessCode.inputValue(), "");
     assert.equal(await accessCode.getAttribute("type"), "password");
-    assert.match(await credentials.innerText(), /Setting a new one signs this player out on all devices/);
+    assert.match(await credentials.innerText(), /Setting a new one signs this player out of this class on all devices/);
     assert.equal(r.calls.some((c) => c.upstream.endsWith("/access-code/reset")), false);
     await accessCode.fill("NEW-CODE-77");
     assert.doesNotMatch(await credentials.innerText(), /NEW-CODE-77/);
@@ -430,6 +437,8 @@ async function mutations(browser, fixture) {
     const update = r.calls.find((c) => c.upstream.endsWith("/access-code/reset"));
     assert.equal(update.upstream, `${PLAYERS}/${target.id}/access-code/reset`);
     assert.deepEqual(JSON.parse(update.body), { accessCode: "NEW-CODE-77" });
+    await drawer.getByText("Sign-in details updated", { exact: true }).waitFor();
+    assert.doesNotMatch(await drawer.innerText(), /NEW-CODE-77|PROTECTED/);
     await r.page.keyboard.press("Escape");
     await drawer.waitFor({ state: "hidden" });
 
@@ -1944,15 +1953,28 @@ async function verifyStoryMarketBulletins(browser, fixture) {
 
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
-let layouts, noticeWorkspace, creationDetail, compactPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
+let layouts, noticeWorkspace, creationDetail, compactPlayerDetail, webkitPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins;
 try {
   layouts = await responsive(browser, fixture);
   noticeWorkspace = await verifyFilteredSelectionDuringNotice(browser, fixture);
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
+  await verifyPlayerSignInReview({ browser, fixture, runtime, state, shot, assertVisibleFocus, safeDom });
+  checks.push("sign-in-scope-cancel-decline-and-lost-confirmation");
   creationDetail = await verifyCompactCreationDetail(browser, fixture);
   compactPlayerDetail = await verifyCompactPlayerDetail({ browser, fixture, runtime, state, shot, assertVisibleFocus, safeDom });
   checks.push("compact-player-identity-touch-and-keyboard-return");
+  if (process.argv.includes("--with-webkit-player-detail")) {
+    webkitPlayerDetail = await verifyWebKitPlayerDetail({
+      webkit, fixture, runtime, state, assertVisibleFocus, safeDom,
+      saveFrame(name, data) {
+        const file = path.join(EVIDENCE, `players-webkit-${name}.jpg`);
+        writeFileSync(file, data);
+        screenshots.push(path.relative(ROOT, file));
+      },
+    });
+    checks.push("webkit-compact-player-identity-and-keyboard-return");
+  }
   metadataReadback = await verifySelectedPlayerDuringMetadataRefresh(browser, fixture);
   await lifecycle(browser, fixture);
   storyHistory = await verifyStoryHistory(browser, fixture);
@@ -1985,5 +2007,5 @@ try {
   await browser.close();
   await fixture.close();
 }
-writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, creationDetail, compactPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
+writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, layouts, noticeWorkspace, creationDetail, compactPlayerDetail, webkitPlayerDetail, metadataReadback, storyHistory, storyDeliveries, postedStoryCash, storyRouteEffects, pendingStoryChoices, linkedStoryChoices, storyFxEffects, storyLocationEffects, storyMarketBulletins, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

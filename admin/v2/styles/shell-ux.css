@@ -4,6 +4,11 @@ body.admin-v2-modal-open {
   overflow: hidden;
 }
 
+/* Keep the ready indicator above the roster as the teacher scrolls. */
+.admin-route-boundary[data-route="players"] .admin-freshness[data-state="ready"] {
+  position: static;
+}
+
 .admin-game-picker .admin-drawer__panel {
   container: admin-game-picker / inline-size;
 }
@@ -290,5 +295,46 @@ body.admin-v2-modal-open {
 @media (max-width: 420px) {
   .admin-topbar__actions {
     gap: var(--admin-space-1);
+  }
+}
+
+/* Discard confirmation has just a prompt and actions. Preserve both actions
+   when the prompt wraps at enlarged text sizes. */
+.admin-discard-dialog .admin-dialog__panel {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+.admin-discard-dialog .admin-dialog__body:empty {
+  display: none;
+}
+
+.admin-discard-dialog .admin-dialog__header {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px), (max-height: 540px) {
+  .admin-discard-dialog :is(.admin-dialog__header, .admin-dialog__footer) {
+    padding: 12px;
+    gap: 8px;
+    line-height: 1.2;
+  }
+
+  .admin-discard-dialog .admin-dialog__close {
+    flex: none;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .admin-discard-dialog .admin-confirm-dialog__actions {
+    gap: 8px;
+  }
+
+  .admin-discard-dialog .admin-button {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 8px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
 }

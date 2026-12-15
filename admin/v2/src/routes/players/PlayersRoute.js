@@ -34,15 +34,16 @@ export function createPlayersDialogs({
     let form;
     form = createForm({
       onCancel() { dialog.close("cancelled"); },
+      onReviewEnd() { dialog.markPristine(); },
       async onSubmit(input) {
         dialog.setBusy(true);
-        const result = await submit(input);
-        if (result?.ok === true) {
-          dialog.close("saved");
-        } else {
+        try {
+          const result = await submit(input);
+          if (result?.ok === true) dialog.close("saved");
+          return result;
+        } finally {
           dialog.setBusy(false);
         }
-        return result;
       },
     });
     dialog = AdminDialog({
@@ -53,6 +54,9 @@ export function createPlayersDialogs({
       size: "large",
       className: "admin-players-dialog",
       initialFocus: () => {
+        // With enlarged text the class and roster label may be below a long name.
+        const heading = dialog.panel.querySelector(".admin-dialog__heading-group");
+        if (heading.scrollHeight > heading.clientHeight) heading.tabIndex = 0;
         // The dialog preserves scroll on focus. A wrapped label can put its input below the footer.
         const control = form.fields[0]?.control;
         control?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
@@ -89,14 +93,18 @@ export function createPlayersDialogs({
   }
 
   function editCredentials(player, opener) {
+    detail.confirmation.hidden = true;
+    detail.confirmation.textContent = "";
     const student = `${player.displayName} in ${selectedClassName || "the selected class"}.`;
     const roster = player.rosterLabel ? ` Roster label ${player.rosterLabel}.` : "";
     openFormDialog({
-      title: "Update Player credentials",
+      title: "Sign-in details",
       description: student + roster,
       opener,
       createForm: (options) => PlayerCredentialForm(options),
-      submit: (input) => onUpdateCredentials(player, input),
+      submit: (input) => detail?.player.resourceId === player.resourceId && detail.player.status === "active"
+        ? onUpdateCredentials(detail.player, input)
+        : { ok: false, error: { code: "INACTIVE_PLAYER" } },
     });
   }
 
@@ -131,6 +139,11 @@ export function createPlayersDialogs({
 
   function viewPlayer(player, opener) {
     detail?.drawer.destroy();
+    const credentials = routeButton({
+      label: "Update credentials", icon: "lock", action: "credentials",
+      disabled: player.status !== "active",
+      onClick(event) { editCredentials(detail.player, event.currentTarget); },
+    });
     const actions = createElement("div", {
       className: "admin-players-route__detail-actions",
       children: [
@@ -138,10 +151,7 @@ export function createPlayersDialogs({
           label: "Edit staff labels", icon: "settings", quiet: true, action: "edit-profile",
           onClick(event) { editProfile(detail.player, event.currentTarget); },
         }),
-        routeButton({
-          label: "Update credentials", icon: "lock", action: "credentials",
-          onClick(event) { editCredentials(detail.player, event.currentTarget); },
-        }),
+        credentials,
       ],
     });
     const status = createElement("p", {
@@ -166,7 +176,7 @@ export function createPlayersDialogs({
       returnFocus: false,
       onClose: closeDetail,
     });
-    detail = { player, opener, confirmation, status, profile, history, chronicle, drawer };
+    detail = { player, opener, confirmation, status, profile, credentials, history, chronicle, drawer };
     updateDetailStatus();
     drawer.open(opener);
   }
@@ -190,6 +200,7 @@ export function createPlayersDialogs({
       detail.chronicle = chronicle;
     }
     detail.player = player;
+    detail.credentials.disabled = player.status !== "active";
     detail.drawer.setTitle(player.displayName);
     detail.profile.replaceChildren(...detailContent(player).childNodes);
   }

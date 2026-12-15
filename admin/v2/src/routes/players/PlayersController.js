@@ -262,7 +262,8 @@ export function createPlayersController({
     } catch (error) {
       const envelope = safeError(error);
       if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
-      if (!destroyed) {
+      // The sign-in form reports the result in the dialog, including a lost response.
+      if (!destroyed && action !== "credentials") {
         notify({
           tone: "error",
           title: "Player change was not saved",
@@ -326,8 +327,8 @@ export function createPlayersController({
         credentials: input,
         idempotencyKey,
       }),
-      successTitle: "Player credentials updated",
-      successMessage: "The requested Player ID or Access Code change was applied. Existing Access Codes remain protected.",
+      successTitle: "Sign-in details updated",
+      successMessage: "Share the new sign-in details privately with this player.",
     });
   }
 

@@ -7,20 +7,29 @@ async function bounds(locator) {
     const box = node.getBoundingClientRect();
     const x = box.left + box.width / 2, y = box.top + box.height / 2;
     const start = node.closest('[role="dialog"]') ? 0 : document.querySelector(".admin-topbar").getBoundingClientRect().bottom;
+    const style = getComputedStyle(node);
+    const outline = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
     return {
       x, y, top: box.top, bottom: box.bottom, start, height: innerHeight,
       visible: box.left >= 0 && box.right <= innerWidth && box.top >= start && box.bottom <= innerHeight,
       hit: node.contains(document.elementFromPoint(x, y)),
       focused: node === document.activeElement,
-      font: parseFloat(getComputedStyle(node).fontSize),
+      font: parseFloat(style.fontSize),
+      outline, clearance: Math.min(box.left, innerWidth - box.right, box.top - start, innerHeight - box.bottom) - outline,
     };
   });
+}
+
+async function tab(page, reverse = false) {
+  // On macOS, Option+Tab includes buttons in WebKit's keyboard traversal.
+  const option = process.platform === "darwin" && page.context().browser().browserType().name() === "webkit";
+  await page.keyboard.press((option ? "Alt+" : "") + (reverse ? "Shift+" : "") + "Tab");
 }
 
 async function tabTo(page, control) {
   for (let step = 0; step < 35; step += 1) {
     if ((await bounds(control)).focused) return;
-    await page.keyboard.press("Tab");
+    await tab(page);
   }
   assert.fail("Keyboard traversal did not reach " + control);
 }
@@ -59,6 +68,7 @@ async function checkView(view, name, target, keyboard, assertVisibleFocus) {
   assert.ok(action.visible && action.hit, "The View button must be reachable");
   if (keyboard) {
     await assertVisibleFocus(view);
+    assert.ok(action.outline > 0 && action.clearance >= 0, "View focus outline is clipped: " + JSON.stringify(action));
     assert.ok(identity.visible, "Tab must leave the selected name above View");
   }
   assert.ok(identity.bottom > identity.start && identity.top < action.top);
@@ -66,7 +76,7 @@ async function checkView(view, name, target, keyboard, assertVisibleFocus) {
     const description = document.getElementById(button.getAttribute("aria-describedby"));
     return button.closest("tr").contains(description) ? description.textContent : null;
   }), target.displayName, "View must describe its own Player");
-  return identity.font;
+  return { size: identity.font, outlineClearance: keyboard ? action.clearance : null };
 }
 
 async function checkStaffLabels({ page, drawer, keyboard, target, assertVisibleFocus, capture }) {
@@ -96,7 +106,7 @@ async function checkStaffLabels({ page, drawer, keyboard, target, assertVisibleF
   assert.ok((await bounds(field)).focused, "The first editable field receives focus");
   assert.ok(await editor.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), "Staff editor fits its panel");
   if (keyboard) {
-    await page.keyboard.press("Shift+Tab");
+    await tab(page, true);
     await assertVisibleFocus(close);
     await page.keyboard.press("Escape");
   } else await tap(page, close);
@@ -107,7 +117,8 @@ async function checkStaffLabels({ page, drawer, keyboard, target, assertVisibleF
 
 export async function verifyCompactPlayerDetail({ browser, fixture, runtime, state, shot, assertVisibleFocus, safeDom }) {
   const results = [];
-  for (const keyboard of [true, false]) {
+  // Swipe injection requires Chromium's CDP session.
+  for (const keyboard of browser.browserType().name() === "webkit" ? [true] : [true, false]) {
     let normalSize;
     for (const scale of [100, 200]) {
       const viewport = { width: 320, height: 568 };
@@ -128,9 +139,14 @@ export async function verifyCompactPlayerDetail({ browser, fixture, runtime, sta
         const row = page.getByRole("row").filter({ has: page.getByText(target.displayName, { exact: true }) });
         const name = row.getByText(target.displayName, { exact: true });
         const view = row.getByRole("button", { name: "View", exact: true });
+        // WebKit can apply inherited font changes over several frames. Traverse
+        // the resized row only once its name is actually at 200%.
+        if (scale === 200) await page.waitForFunction(({ label, size }) =>
+          Math.abs(parseFloat(getComputedStyle(label).fontSize) - size) < 0.1,
+        { label: await name.elementHandle(), size: normalSize * 2 });
         if (keyboard) await tabTo(page, view);
         else await swipeTo(session, view);
-        const size = await checkView(view, name, target, keyboard, assertVisibleFocus);
+        const { size, outlineClearance } = await checkView(view, name, target, keyboard, assertVisibleFocus);
         if (scale === 100) normalSize = size;
         else assert.ok(Math.abs(size - 2 * normalSize) < 0.1, "The selected name must render at double size");
         if (keyboard) await page.keyboard.press("Enter");
@@ -158,7 +174,7 @@ export async function verifyCompactPlayerDetail({ browser, fixture, runtime, sta
         if (keyboard) {
           await assertVisibleFocus(close);
           for (const label of ["Update credentials", "Edit staff labels"]) {
-            await page.keyboard.press("Shift+Tab");
+            await tab(page, true);
             await assertVisibleFocus(drawer.getByRole("button", { name: label, exact: true }));
           }
         }
@@ -167,8 +183,8 @@ export async function verifyCompactPlayerDetail({ browser, fixture, runtime, sta
           capture: () => shot(page, `staff-labels-320-${mode}-${scale}`),
         });
         if (keyboard) {
-          await page.keyboard.press("Tab");
-          await page.keyboard.press("Tab");
+          await tab(page);
+          await tab(page);
           await assertVisibleFocus(close);
           await page.keyboard.press("Escape");
         } else {
@@ -184,15 +200,35 @@ export async function verifyCompactPlayerDetail({ browser, fixture, runtime, sta
         await drawer.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Alexandria");
         assert.ok((await bounds(view)).focused, "Return to the original View button");
-        await checkView(view, name, target, keyboard, assertVisibleFocus);
+        const restored = await checkView(view, name, target, keyboard, assertVisibleFocus);
         await safeDom(page);
         await shot(page, `detail-return-320-${mode}-${scale}`);
         assert.deepEqual(calls.map((request) => request.method), ["GET"]);
-        results.push({ viewport, mode, scale, size, bodyHeight, identityAndFocusRestored: true, writes: 0 });
+        results.push({ viewport, mode, scale, size, bodyHeight, identityAndFocusRestored: true, writes: 0,
+          outlineClearance, restoredOutlineClearance: restored.outlineClearance });
       } finally {
         await context.close();
       }
     }
   }
   return results;
+}
+
+export async function verifyWebKitPlayerDetail({ webkit, saveFrame, ...options }) {
+  const browser = await webkit.launch({ headless: true });
+  // Capture the page without injecting screenshot styles into the fixture.
+  async function shot(page, name) {
+    const frame = Promise.withResolvers();
+    await page.screencast.start({ size: page.viewportSize(), quality: 92, onFrame: ({ data }) => frame.resolve(data) });
+    const timer = setTimeout(() => frame.reject(new Error("No WebKit roster frame")), 5000);
+    try { saveFrame(name, await frame.promise); }
+    finally { clearTimeout(timer); await page.screencast.stop(); }
+  }
+  try {
+    const results = await verifyCompactPlayerDetail({ ...options, browser, shot });
+    assert.equal(results.length, 2);
+    return { version: browser.version(), results };
+  } finally {
+    await browser.close();
+  }
 }

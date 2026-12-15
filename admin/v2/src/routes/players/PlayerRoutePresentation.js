@@ -133,9 +133,11 @@ function detailContent(player) {
           AdminIcon({ name: "lock", size: 19 }),
           createElement("div", {
             children: [
-              createElement("strong", { text: "Player ID and Access Code are protected" }),
+              createElement("strong", { text: "Private sign-in details" }),
               createElement("p", {
-                text: "The roster does not expose the internal Player UUID, the current Player ID/RFID value, or the current Access Code. You can submit a replacement credential without revealing the existing one.",
+                text: player.status === "active"
+                  ? "The roster hides the Player ID or RFID card number and the access code. Use Update credentials to replace either one."
+                  : "The roster hides sign-in details. You can change them only for active players.",
               }),
             ],
           }),

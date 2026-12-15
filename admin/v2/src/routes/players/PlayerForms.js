@@ -20,7 +20,7 @@ function actionButton(label, { quiet = false, action = "submit" } = {}) {
   });
 }
 
-function createFormShell({ fields, submitLabel, onCancel, onSubmit, validate }) {
+function createFormShell({ fields, submitLabel, onCancel, onSubmit, validate, describeFailure, onReviewEnd }) {
   const summary = AdminValidationSummary();
   const form = createElement("form", {
     className: "admin-players-form",
@@ -42,6 +42,7 @@ function createFormShell({ fields, submitLabel, onCancel, onSubmit, validate }) 
 
   let destroyed = false;
   let busy = false;
+  let notice;
 
   function setBusy(nextBusy) {
     busy = Boolean(nextBusy);
@@ -53,13 +54,14 @@ function createFormShell({ fields, submitLabel, onCancel, onSubmit, validate }) 
   }
 
   function clearErrors() {
+    notice?.element.remove();
     fields.forEach((field) => field.setError(""));
     summary.setErrors([]);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (busy || destroyed) return;
+    if (busy || destroyed || submit.disabled) return;
     clearErrors();
     const result = validate();
     if (result.errors.length) {
@@ -73,14 +75,26 @@ function createFormShell({ fields, submitLabel, onCancel, onSubmit, validate }) 
     }
 
     setBusy(true);
-    try {
-      const response = await onSubmit(result.value);
-      if (response?.ok !== true) {
-        setBusy(false);
-      }
-    } catch (_error) {
-      setBusy(false);
+    let response;
+    try { response = await onSubmit(result.value); }
+    catch (error) { response = { ok: false, error }; }
+    if (destroyed || response?.ok === true) return;
+    setBusy(false);
+    if (!describeFailure) return;
+    const { title, message, stop } = describeFailure(response?.error);
+    notice = AdminValidationSummary({ title });
+    form.prepend(notice.element);
+    if (stop) {
+      // The reset endpoint cannot replay a previous receipt. Do not offer another
+      // submission after a lost response, even by pressing Enter in a field.
+      submit.disabled = true;
+      submit.hidden = true;
+      cancel.textContent = "Close";
+      fields.forEach((field) => { field.control.value = ""; });
+      grid.remove();
+      onReviewEnd?.();
     }
+    notice.setErrors([{ message }], { focus: true });
   }
 
   function handleCancel() {
@@ -230,29 +244,55 @@ export function PlayerProfileForm({
   });
 }
 
+function signInFailure(error) {
+  switch (error?.code) {
+    case "INACTIVE_PLAYER":
+      return { title: "Sign-in details unchanged", message: "Only active players can receive new sign-in details.", stop: true };
+    case "PERMISSION_DENIED":
+    case "MFA_REQUIRED":
+    case "SESSION_REQUIRED":
+    case "GAME_CONTEXT_REQUIRED":
+    case "NOT_FOUND":
+      return { title: "Sign-in details unchanged", message: error.userMessage, stop: true };
+    case "CONFLICT":
+    case "VALIDATION_FAILED":
+    case "INVALID_REQUEST":
+      return { title: "Sign-in details unchanged", message: "Check the player’s account status and the new sign-in details." };
+    case "RATE_LIMITED":
+      return { title: "Too many requests", message: "Please wait before changing sign-in details." };
+    default:
+      return {
+        title: "Change unconfirmed",
+        message: "Ask the player to try signing in privately before another change.",
+        stop: true,
+      };
+  }
+}
+
 export function PlayerCredentialForm({
   onCancel = () => {},
+  onReviewEnd,
   onSubmit = async () => ({ ok: false }),
 } = {}) {
   const playerIdentifier = AdminField({
     name: "playerIdentifier",
     label: "New Player ID / RFID card",
     autocomplete: "off",
-    placeholder: "Leave blank to keep ID",
-    hint: "Enter a new ID only if you want to change it.",
+    hint: "Changing only the ID keeps the current code and leaves the player signed in. Leave blank to keep the ID.",
   });
   const accessCode = AdminField({
     name: "accessCode",
     label: "New Access Code",
     type: "password",
     autocomplete: "new-password",
-    placeholder: "Leave blank to keep code",
-    hint: "You can’t view the current access code. Setting a new one signs this player out on all devices.",
+    hint: "You can’t view the current access code. Setting a new one signs this player out of this class on all devices. Leave blank to keep the code.",
   });
 
   return createFormShell({
     fields: [playerIdentifier, accessCode],
     submitLabel: "Update credentials",
+    describeFailure: signInFailure,
+    onReviewEnd,
     onCancel,
     onSubmit,
     validate() {

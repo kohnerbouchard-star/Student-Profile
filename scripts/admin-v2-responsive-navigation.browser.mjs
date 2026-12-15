@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import {
   ADMIN_V2_FIXTURE_GAME_ID,
   createAdminV2FixtureSession,
@@ -15,17 +15,72 @@ const navigation = ".admin-shell__navigation";
 const main = ".admin-shell__main";
 const toggle = "[data-admin-navigation-toggle]";
 
-async function mount(viewport, route = "players") {
-  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+async function mount(viewport, route = "players", engine = browser, roster) {
+  const page = await engine.newPage({ viewport, reducedMotion: "reduce" });
   page.setDefaultTimeout(8000);
   await page.context().addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }]);
   await page.addInitScript((session) => {
     sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
     localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
   }, createAdminV2FixtureSession("ready"));
+  if (roster) await page.route(`**/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/players`, (handler) => {
+    assert.equal(handler.request().method(), "GET");
+    return handler.fulfill({ json: { data: { players: roster } } });
+  });
   await page.goto(`${fixture.origin}/admin/v2.html?fixture=ready&game=${ADMIN_V2_FIXTURE_GAME_ID}#${route}`);
   await page.locator(main).getByRole("heading", { name: route === "overview" ? "Overview" : "Players", exact: true }).waitFor();
   return page;
+}
+
+async function checkTabletFreshness(engine, route) {
+  const players = route === "players";
+  const roster = players ? Array.from({ length: 32 }, (_, i) => ({
+    id: `40000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    displayName: i ? `Player ${i}` : "Workshop Alpha", status: "active", countryName: "Northreach",
+  })) : undefined;
+  const page = await mount({ width: 820, height: 1180 }, route, engine, roster);
+  try {
+    const badge = page.locator('.admin-freshness[data-state="ready"]');
+    const summary = page.getByRole("region", { name: players ? "Players summary" : "Overview metrics" });
+    const metric = summary.getByRole("article").filter({
+      has: page.getByText(players ? "Active" : "Present", { exact: true }),
+    });
+    await badge.waitFor();
+    const refresh = players ? badge.getByRole("button", { name: "Refresh", exact: true })
+      : page.getByRole("button", { name: "Refresh overview" });
+    assert.equal(await refresh.isEnabled(), true);
+    const reachable = () => refresh.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.equal(await reachable(), true);
+    if (players) {
+      assert.equal(await metric.locator("output").innerText(), "32");
+      await page.getByLabel("Search Players").fill(roster[0].displayName);
+      const view = page.getByRole("button", { name: "View", exact: true });
+      await view.focus();
+      await view.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.keyboard.press("Enter");
+      const drawer = page.getByRole("dialog", { name: roster[0].displayName, exact: true });
+      await drawer.waitFor();
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      assert.equal(await view.evaluate((el) => document.activeElement === el), true);
+    } else {
+      await metric.evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+    }
+    const status = await badge.boundingBox();
+    const card = await metric.boundingBox();
+    const scrolled = await page.locator(main).evaluate((node) => node.scrollTop);
+    const name = `${engine.browserType().name()}-${route}-820`;
+    if (output && engine === browser) await page.screenshot({ path: path.join(output, `${name}.png`) });
+    assert.ok(scrolled > 0 && card.y >= 0 && card.y + card.height <= 1180, `Expected a visible metric after scrolling ${name}`);
+    assert.ok(status.y + status.height <= card.y, `Freshness covers ${name}: ${JSON.stringify({ status, card })}`);
+    await page.locator(main).evaluate((node) => node.scrollTo({ top: 0, behavior: "instant" }));
+    assert.equal(await reachable(), true, "Refresh must remain available at the page header");
+    await requireNoOverflow(page);
+    process.stdout.write(`${name} after scrolling ${scrolled}px: ${JSON.stringify({ status, card })}\n`);
+  } finally { await page.close(); }
 }
 
 async function requireRail(page, { open, mobile = true }) {
@@ -111,6 +166,12 @@ async function checkEnlargedOverview(viewport) {
 try {
   browser = await chromium.launch();
   if (output) await mkdir(output, { recursive: true });
+  if (process.argv.includes("--with-webkit-freshness")) {
+    const extra = await webkit.launch();
+    try { for (const route of ["overview", "players"]) await checkTabletFreshness(extra, route); }
+    finally { await extra.close(); }
+  }
+  for (const route of ["overview", "players"]) await checkTabletFreshness(browser, route);
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 683, height: 384 }]) {
     const page = await mount(viewport);
     const skip = page.getByRole("link", { name: "Skip to main content" });
