@@ -73,6 +73,14 @@ On an isolated custodian machine, authenticate the protected attempt and receipt
 
 For local synthetic testing with PostgreSQL and age tools on PATH, run `node scripts/release-pipeline/cli.mjs rehearse-synthetic --output <directory>`. This generates and removes an ephemeral identity and socket-only cluster. [Synthetic evidence](evidence/release-pipeline/synthetic-restore-2026-12-15.json) covers the full fixture dump and independent copy. Cloud storage, hosted roles, extensions and hosted data remain untested.
 
+### Local staging traffic rehearsal
+
+Run `node scripts/release-pipeline/cli.mjs rehearse-ingress --output <directory>` from this local checkout with Node 22.23.1. The command accepts no target, URL or identity inputs. It generates a temporary signing key, simulated bindings for all 26 staging callers, two synthetic principals and a disposable SQLite database. It opens no network listener, uses no cloud credentials and writes only `local-ingress.json` to the output directory. Its temporary file checkpoint tests ordering and readback only. It cannot establish immutable R2 storage or authorize deployment.
+
+[The local controller](../../scripts/release-pipeline/staging-controller.mjs) serializes admission and pause using SQLite transactions. Each handler must finish its work before returning. The hold remains closed across timeout or restart. A matching receipt permits the same attempt to continue. Missing state, a different attempt or an orphaned request blocks automatic recovery. Never discard a lease merely because its process died. Independently reconcile any external effects before further action.
+
+[The tests](../../scripts/release-pipeline/staging-controller.test.mjs) exercise the existing signed release client and reject replay, wrong scope, changed requests, early resume, mismatched inventory and incomplete drains. The fixture handlers do not intercept Vercel traffic, direct Supabase calls or scheduled workers. Real ingress coverage, independent authentication of enrolled principals, protected cross-attempt recovery, hosted durability and denial of routes around the controller still need qualification. No live workflow invokes this rehearsal.
+
 ### First main qualification
 
 The owner authorized merging after green source checks and holding the first protected staging deployment for qualification. Main push builds the candidate and runs Release Pipeline CI. Keep the mutation job unapproved. If it occupies the staging lock, reject the pending deployment before execution and verify its mutation step never started. Never cancel a running release to free the lock. A source change requires fresh qualification. No production operation is part of this exercise.

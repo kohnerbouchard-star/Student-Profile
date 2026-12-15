@@ -34,17 +34,17 @@ Source validation, committed database application, deployed runtime, served publ
 
 | ID | Scope | Required evidence | Current status |
 | --- | --- | --- | --- |
-| RP-00 | Inventory workflows, dependencies, target bindings, and release authority | Classified inventory and source authority checks pass; 97 old workflow files and 143 dedicated release code files removed | IMPLEMENTED_NOT_MERGED |
-| RP-01 | Centralize environment configuration and credentials interface | Distinct staging/production identities; wrong-target and retired-target rejection; duplicate Edge target configuration removed | IMPLEMENTED_NOT_MERGED |
-| RP-02 | Build the dynamic migration engine and history reconciliation | Reviewed stage/prod captures project to canonical history; exact pending set; native atomicity, rollback, stale-history and schema-drift fixtures pass | IMPLEMENTED_NOT_MERGED |
-| RP-03 | Consolidate release CI and runner usage | Canonical qualification workflow, native replay reference, conditional PR replay, separate live concurrency, and workflow contract checks implemented; initial hosted source/native CI passed | IMPLEMENTED_NOT_MERGED |
-| RP-04 | Implement canonical staging deployment | Source provenance, atomic application, schema comparison, deployment, acceptance and durable receipt orchestration implemented; first hosted run awaits RP-07 | IMPLEMENTED_NOT_MERGED |
-| RP-05 | Implement production promotion | Trusted staging receipt/attempt, protected target, ledger projection, exact source publication and after-state checks implemented; hosted qualification remains due | IMPLEMENTED_NOT_MERGED |
-| RP-06 | Integrate Supabase Edge and Vercel | Canonical Edge catalog/source checks and one Vercel API publisher implemented; Git auto-deployment disabled in source; hosted controls still require verification | IMPLEMENTED_NOT_MERGED |
+| RP-00 | Inventory workflows, dependencies, target bindings, and release authority | Classified inventory and source authority checks pass; 97 old workflow files and 143 dedicated release code files removed | MERGED |
+| RP-01 | Centralize environment configuration and credentials interface | Distinct staging/production identities; wrong-target and retired-target rejection; duplicate Edge target configuration removed | MERGED |
+| RP-02 | Build the dynamic migration engine and history reconciliation | Reviewed stage/prod captures project to canonical history; exact pending set; native atomicity, rollback, stale-history and schema-drift fixtures pass | MERGED |
+| RP-03 | Consolidate release CI and runner usage | Canonical qualification workflow, native replay reference, conditional PR replay, separate live concurrency, and workflow contract checks implemented; initial hosted source/native CI passed | MERGED |
+| RP-04 | Implement canonical staging deployment | Source provenance, atomic application, schema comparison, deployment, acceptance and durable receipt orchestration implemented; first hosted run awaits RP-07 | MERGED |
+| RP-05 | Implement production promotion | Trusted staging receipt/attempt, protected target, ledger projection, exact source publication and after-state checks implemented; hosted qualification remains due | MERGED |
+| RP-06 | Integrate Supabase Edge and Vercel | Canonical Edge catalog/source checks and one Vercel API publisher implemented; Git auto-deployment disabled in source; hosted controls still require verification | MERGED |
 | RP-07 | Recovery, maintenance, worker pause/drain/resume | Verified recovery custody/rehearsal, complete caller inventory, crash-safe prior cron state, transactional quiescence guards, compatible recovery | IN_PROGRESS |
-| RP-08 | Release receipts and operational status | Durable phase evidence, commit uncertainty, failure/recovery receipts, attempt-specific artifacts and recovered-source provenance tested | IMPLEMENTED_NOT_MERGED |
+| RP-08 | Release receipts and operational status | Durable phase evidence, commit uncertainty, failure/recovery receipts, attempt-specific artifacts and recovered-source provenance tested | MERGED |
 | RP-09 | Disposable and hosted qualification | Native database transaction/replay tests; blocked-path tests; exact protected staging exercise with Player and Staff acceptance. Production activation is separate | IN_PROGRESS |
-| RP-10 | Delete superseded release authority and update handoff | Historical executors deleted, tombstone/inventory checks added, retained domain checks updated, one runbook and this plan registered | IMPLEMENTED_NOT_MERGED |
+| RP-10 | Delete superseded release authority and update handoff | Historical executors deleted, tombstone/inventory checks added, retained domain checks updated, one runbook and this plan registered | MERGED |
 
 ## Release sequence
 
@@ -73,7 +73,11 @@ The eight pending versions are `20261208003418`, `20261208004252`, `202612080057
 
 PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5dcb`. Its source and documentation were reconciled into this branch before publication. The owner's later one-path instruction supersedes coexistence: the new engine incorporates the guarded December batch, and the separate executor and historical workflow are deleted. The merge itself does not prove that the production batch was applied; the next protected run must read actual history.
 
-## Resume checkpoint
+## Current checkpoint after merge
+
+[PR #1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142) merged at `c27dd79a893afc4342c93ddbd6dfd7a3c285f19e` after 79 passing checks and two expected skips. [Main CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49437794747) passed. [Staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49437795114) built `release-c27dd79a893a-9fc5215ea5cab77c` and stopped at protected approval with zero deployment steps. MERGED describes source status only. RP-07 precedes RP-09. The owner requested a local-only controller follow-up with the approval held.
+
+## Historical resume checkpoint before merge
 
 Working branch: `chore/release-pipeline-overhaul-v1`, [draft PR #1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142). Initial published implementation: `a45d500b374c57684d3c2b2150862f0ea65acf12`. Read this checkpoint, the task ledger, the beta roadmap, `AGENTS.md`, and `CONTRIBUTING.md` before resuming. Inspect the working tree and active PR before changing branches. Continue this owner; do not regenerate the plan or introduce another release orchestrator.
 
@@ -118,3 +122,9 @@ Next, qualify dedicated private custody and real ingress controls. Staging needs
 The owner authorized merging [#1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142) after green CI with the first staging approval withheld. The existing Recover Release workflow authenticates a separate custodian signature against the exact database-custody attempt. The canonical CLI checks the full scheduler inventory before any external pause, checkpoints caller state, and requests fresh authenticated provider observations under the deployment lock. See the [first-main procedure](../operations/release-pipeline.md#first-main-qualification). The staging-only private R2 bucket was created with an all-object 30-day lock. The 22 deployed staging Edge functions match the named inventory. No dedicated external controller was visible in the staging functions, Vercel projects or repository history inspected.
 
 RP-07 and RP-09 remain IN_PROGRESS. Next verify actual controller enforcement, scoped protected credentials, isolated full recovery, the missing staging purge job and test identities. Only then qualify the exact main candidate through protected staging with both personas. No other release executor, production change, application route, RPC or migration was introduced.
+
+### Local RP-07 controller rehearsal after #1142
+
+Local implementation `73daf922cd82e509a826d16d179811dd63f95fb6` adds `staging-controller.mjs`, `ingress-rehearsal.mjs`, `staging-controller.test.mjs` and the CLI's [local-only exercise](../operations/release-pipeline.md#local-staging-traffic-rehearsal). No PR or workflow was created. The root tests, backend typecheck and smoke passed. All 296 release tests passed, including eight controller cases. Rehearsal covered 26 simulated callers, actual request draining, a persisted hold, same-attempt checkpoint recovery, denial without a checkpoint, two synthetic fixture probes, replay prevention and exact restoration of prior flags. Killing a separate handler process preserved the outstanding request and blocked resume. No migrations, application routes, RPCs, cloud credentials or hosted runtime changed.
+
+RP-07 is IN_PROGRESS. The local controller does not intercept direct hosted traffic or authorize cross-attempt adoption. Next qualify independent enforcement on the actual staging surfaces, scoped credentials, scheduler reconciliation, backup custody and full disposable recovery before RP-09 protected deployment and authenticated acceptance. The deployment approval remains closed.
