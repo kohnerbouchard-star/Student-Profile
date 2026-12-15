@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { ADMIN_V2_FIXTURE_GAME_ID as GAME, ADMIN_V2_FIXTURE_CSRF as CSRF,
   ADMIN_V2_FIXTURE_LONG_GAME_NAME as GAME_NAME, createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
 
@@ -11,12 +11,13 @@ mkdirSync(OUT, { recursive: true });
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: process.env.ADMIN_V2_STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
 const results = [];
+const pickerDiagnostics = [];
 const actions = { draft: ["start", "revoke_sessions"], active: ["pause", "end", "revoke_sessions"], paused: ["resume", "end", "revoke_sessions"], ended: ["archive", "revoke_sessions"], archived: [] };
 const nextState = { start: "active", pause: "paused", resume: "active", end: "ended", archive: "archived" };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function runtime({ initial = "active", mode = "ready", onNotifications, permissions, operationalStatus, joinCodeStatus, configure, viewport = { width: 1280, height: 720 } } = {}) {
-  const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
+async function runtime({ initial = "active", mode = "ready", onNotifications, permissions, operationalStatus, joinCodeStatus, configure, viewport = { width: 1280, height: 720 }, engine = browser } = {}) {
+  const context = await engine.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }, { name: "admin-v2-run", value: randomUUID(), url: fixture.origin }]);
@@ -126,7 +127,105 @@ async function assertNotificationBadge(page) {
   }), true, "The notification count must fit inside its button without covering the bell or label");
 }
 
-async function interruptedClassSelection(viewport, { many = false } = {}) {
+async function observePicker(page, scenario) {
+  const engine = page.context().browser();
+  const trace = { scenario, engine: engine.browserType().name(), version: engine.version(), viewport: page.viewportSize(),
+    messages: [], pageErrors: [], httpErrors: [], documents: [], styles: [], violations: [] };
+  pickerDiagnostics.push(trace);
+  page.on("console", (message) => trace.messages.push({ type: message.type(), text: message.text(), url: message.location().url }));
+  page.on("pageerror", (error) => trace.pageErrors.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400) trace.httpErrors.push([response.url(), response.status()]);
+    if (response.request().resourceType() === "document") {
+      trace.documents.push({ url: response.url(), reportOnly: response.headers()["content-security-policy-report-only"] });
+    }
+  });
+  await page.exposeFunction("recordPickerPolicy", (entry) => {
+    if (typeof entry === "string") trace.styles.push(entry);
+    else trace.violations.push(entry);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      const { disposition, effectiveDirective, blockedURI, documentURI, sourceFile, lineNumber } = event;
+      window.recordPickerPolicy({ disposition, effectiveDirective, blockedURI, documentURI, sourceFile, lineNumber });
+    });
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.localName === "style") window.recordPickerPolicy(node.textContent);
+      }
+    }).observe(document, { subtree: true, childList: true });
+  });
+  return trace;
+}
+
+function assertNoPickerViolations(trace) {
+  assert.deepEqual(trace.pageErrors, []);
+  assert.deepEqual(trace.violations, []);
+  assert.deepEqual(trace.styles, []);
+}
+
+const enforcedPolicy = (page) => page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+
+async function pickerPolicyControl(engine, viewport) {
+  const page = await engine.newPage({ viewport });
+  try {
+    const trace = await observePicker(page, "policy control");
+    const url = `${fixture.origin}/admin/v2.html?picker-policy-control`;
+    // Use the fixture's actual document headers and enforcing meta tag without loading any app code.
+    await page.route(url, async (route) => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      const [meta] = (await response.text()).match(/<meta http-equiv="Content-Security-Policy"[^>]*>/i);
+      await route.fulfill({ response, body: `<!doctype html>${meta}<title>Policy control</title>` });
+    });
+    await page.goto(url);
+    assert.equal(await page.locator("script").count(), 0);
+    trace.enforced = await enforcedPolicy(page);
+    assert.match(trace.enforced, /style-src 'self';/);
+    assert.equal(trace.documents.length, 1);
+    const [{ reportOnly }] = trace.documents;
+    assert.match(reportOnly, /frame-ancestors 'none'/);
+    const startup = trace.messages.slice();
+    if (startup.length) {
+      assert.equal(trace.engine, "webkit");
+      assert.equal(startup.length, 2);
+      assert.match(startup[0].text, /'frame-ancestors' is ignored when delivered in a report-only policy/);
+      assert.ok(startup[1].text.includes(`'${reportOnly}' was delivered in report-only mode, but does not specify a 'report-to'`));
+    }
+    assertNoPickerViolations(trace);
+    trace.messagesBeforeScreenshot = startup.length;
+    // Playwright's WebKit screenshot helper may briefly insert a style even on this script-free document.
+    await page.screenshot();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    const captureMessages = trace.messages.slice(startup.length);
+    if (trace.violations.length) {
+      assert.equal(trace.engine, "webkit");
+      assert.deepEqual(trace.styles, ["body {}"]);
+      assert.equal(trace.violations[0].documentURI, url);
+      assert.deepEqual(trace.violations.map((event) => [event.disposition, event.effectiveDirective, event.blockedURI]),
+        [["enforce", "style-src-elem", "inline"]]);
+      assert.equal(captureMessages.length, 1);
+      assert.match(captureMessages[0].text, /^Refused to apply a stylesheet/);
+    } else {
+      assert.deepEqual(captureMessages, []);
+      assertNoPickerViolations(trace);
+    }
+    assert.deepEqual(trace.pageErrors, []);
+    assert.deepEqual(trace.httpErrors, []);
+    return { startup, reportOnly, enforced: trace.enforced };
+  } finally { await page.close(); }
+}
+
+async function webkitPickerFrame(page, name) {
+  const frame = Promise.withResolvers();
+  await page.screencast.start({ size: page.viewportSize(), quality: 92, onFrame: ({ data }) => frame.resolve(data) });
+  const timeout = setTimeout(() => frame.reject(new Error("No WebKit picker frame")), 5000);
+  try {
+    writeFileSync(path.join(OUT, `webkit-${name}.jpg`), await frame.promise);
+  } finally { clearTimeout(timeout); await page.screencast.stop(); }
+}
+
+async function interruptedClassSelection(viewport, engine, control, { many = false } = {}) {
   const other = "10000000-0000-4000-8000-000000000002";
   const name = "Harbor Economics · 오후 수업";
   const longName = "IntercontinentalCooperativeClassroomEconomicsExchange · 국제 경제 공동 연구반";
@@ -138,7 +237,9 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
   const unavailable = Promise.withResolvers();
   const reads = [];
   const writes = [];
-  const r = await runtime({ viewport, mode: "hold-dashboard", async configure(page, session) {
+  let trace;
+  const r = await runtime({ engine, viewport, mode: "hold-dashboard", async configure(page, session) {
+    trace = await observePicker(page, many ? "32 classes" : "2 classes");
     const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
       gameCode: "PORT2", joinCode: "PORT2" };
     const classes = middleNames.map((title, index) => {
@@ -190,7 +291,9 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
   const drawer = page.getByRole("dialog", { name: "Select game", exact: true });
   const capture = (step) => {
     if (many && step !== "resolved") return;
-    return page.screenshot({ path: path.join(OUT, `class-${many ? "many-" : ""}${step}-${viewport.width}.png`) });
+    const filename = `class-${many ? "many-" : ""}${step}-${viewport.width}`;
+    if (trace.engine === "webkit") return webkitPickerFrame(page, filename);
+    return page.screenshot({ path: path.join(OUT, `${filename}.png`) });
   };
   const gameButton = (title) => drawer.getByRole("button", { name: `${title} · ${title === name ? "paused" : "active"}`, exact: true });
   const longOption = gameButton(longName);
@@ -235,6 +338,8 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
   }
   try {
     const controls = panel.locator('[aria-label="Game status actions"] button:enabled');
+    trace.enforced = await enforcedPolicy(page);
+    assert.equal(trace.enforced, control.enforced);
     assert.equal(await controls.count(), 0, "The first class name is still loading");
     const option = await openChooser(name);
     if (many) {
@@ -277,6 +382,8 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
       page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
     ]);
     await openChooser(name, { walk: many });
+    assertNoPickerViolations(trace);
+    assert.deepEqual(trace.messages, control.startup);
     const [cancelled] = await Promise.all([
       page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname.endsWith(oldPath) }),
       page.waitForURL((url) => url.searchParams.get("game") === other && url.hash === "#overview"),
@@ -317,6 +424,12 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
       await page.keyboard.press("Shift+Tab");
       await assertFocusedAndVisible(longOption);
     }
+    // Both real app documents must match the script-free control before the deliberate denial.
+    assert.equal(await enforcedPolicy(page), control.enforced);
+    assert.deepEqual(trace.documents.map((document) => document.reportOnly), [control.reportOnly, control.reportOnly]);
+    assert.deepEqual(trace.messages, [...control.startup, ...control.startup]);
+    assertNoPickerViolations(trace);
+    trace.messagesBeforeDenial = trace.messages.length;
     unavailable.resolve();
     const alert = drawer.getByRole("alert");
     await alert.waitFor();
@@ -335,6 +448,12 @@ async function interruptedClassSelection(viewport, { many = false } = {}) {
     assert.deepEqual(writes, []);
     assert.deepEqual(r.writes, []);
     assert.deepEqual(r.errors, []);
+    assertNoPickerViolations(trace);
+    const games = `${fixture.origin}/functions/v1/web-session-api/proxy/games`;
+    assert.deepEqual(trace.httpErrors, [[games, 403]]);
+    assert.deepEqual(trace.messages.slice(trace.messagesBeforeDenial), [
+      { type: "error", url: games, text: "Failed to load resource: the server responded with a status of 403 (Forbidden)" },
+    ]);
   } finally { retired.resolve(); unavailable.resolve(); await r.close(); }
 }
 
@@ -510,12 +629,27 @@ async function notificationUpdates(viewport) {
   } finally { release.resolve(available([], 0)); await r.close(); }
 }
 
+async function checkPicker(engine, viewport) {
+  const prefix = engine === browser ? "" : "WebKit ";
+  let control;
+  await check(`${prefix}picker policy without app scripts at ${viewport.width}px`, async () => {
+    control = await pickerPolicyControl(engine, viewport);
+  });
+  await check(`${prefix}class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
+    () => interruptedClassSelection(viewport, engine, control));
+  await check(`${prefix}long class list preserves a distant choice during refresh and denial at ${viewport.width}px`,
+    () => interruptedClassSelection(viewport, engine, control, { many: true }));
+}
+
 try {
-  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
-    await check(`class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
-      () => interruptedClassSelection(viewport));
-    await check(`long class list preserves a distant choice during refresh and denial at ${viewport.width}px`,
-      () => interruptedClassSelection(viewport, { many: true }));
+  const viewports = [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }];
+  if (process.argv.includes("--with-webkit-picker")) {
+    const additional = await webkit.launch({ headless: true });
+    try { for (const viewport of viewports) await checkPicker(additional, viewport); }
+    finally { await additional.close(); }
+  }
+  for (const viewport of viewports) {
+    await checkPicker(browser, viewport);
     await check(`notification counts, selected review and recovery stay clear at ${viewport.width}px`, () => notificationUpdates(viewport));
   }
   await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {
@@ -796,6 +930,7 @@ try {
   }
 } finally {
   writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
+  writeFileSync(path.join(OUT, "picker-diagnostics.json"), JSON.stringify(pickerDiagnostics, null, 2));
   await browser.close(); await fixture.close();
 }
 console.log(JSON.stringify({ status: "pass", checks: results.length, evidence: OUT }));
