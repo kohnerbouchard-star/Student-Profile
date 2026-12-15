@@ -88,11 +88,12 @@ test("qualification workflow is PR-only, secret-free and runs focused/full-schem
   assert(workflow.includes("['supabase', 'db', 'lint', '--workdir', 'backend', '--local', '--level', 'warning']"));
   assert.equal(workflow.split("runInLoanDatabasePhase(expected,").length-1, 2);
   assert(workflow.includes("execFileSync(process.execPath, ['scripts/banking-fx-database-acceptance.mjs'], { stdio: 'inherit' })"));
-  const replay = readFileSync(".github/workflows/database-replay.yml", "utf8");
+  const replay = readFileSync(".github/workflows/release-pipeline-ci.yml", "utf8");
   assert.match(replay, /for PASS in 1 2/);
   assert.match(replay, /schema-determinism/);
   assert.match(replay, /catalog-determinism/);
-  assert.match(replay, /false &&/);
+  assert.doesNotMatch(replay, /false &&/);
+  assert.match(replay, /Release pipeline source gate/);
 });
 
 const resetStart = Date.now() + 3000;

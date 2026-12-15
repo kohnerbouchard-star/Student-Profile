@@ -1,0 +1,436 @@
+# Release pipeline v1. Source validation is not a hosted release certificate.
+name: Recover Release
+'on':
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        required: true
+        default: recover
+        options:
+        - recover
+        - custody
+        - controls
+      restore_report:
+        description: Signed public restore report for controls only. Never include credentials, keys or database contents.
+        required: false
+        type: string
+      environment:
+        description: Protected recovery or read-only database backup target
+        required: true
+        type: choice
+        options:
+        - staging
+        - production
+      candidate_run_id:
+        description: Successful predecessor release run in this environment
+        required: false
+        type: string
+      current_run_id:
+        description: Current release run, successful or failed; its authenticated receipt and maintenance state
+          are required
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+run-name: ${{ inputs.operation }} for ${{ inputs.environment }}
+jobs:
+  resolve:
+    name: Verify predecessor and current release provenance
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'recover'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      source_commit: ${{ steps.predecessor.outputs.source_commit }}
+      predecessor_artifact_id: ${{ steps.predecessor.outputs.artifact_id }}
+      current_artifact_id: ${{ steps.current.outputs.artifact_id }}
+    steps:
+    - name: Require the protected main entry point
+      env:
+        PREVIOUS: ${{ inputs.candidate_run_id }}
+        CURRENT: ${{ inputs.current_run_id }}
+      run: |
+        [[ "$PREVIOUS" =~ ^[1-9][0-9]*$ && "$CURRENT" =~ ^[1-9][0-9]*$ ]]
+        test "$GITHUB_REF" = 'refs/heads/main'
+        [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Verify qualified predecessor run
+      id: predecessor
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+      run: node scripts/release-pipeline/cli.mjs verify-run --run-id "$CANDIDATE_RUN_ID" --kind "$RELEASE_ENVIRONMENT"
+        --output "$RUNNER_TEMP/predecessor-origin"
+    - name: Verify current successful or incomplete release run
+      id: current
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CURRENT_RUN_ID: ${{ inputs.current_run_id }}
+        RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+      run: node scripts/release-pipeline/cli.mjs verify-run --run-id "$CURRENT_RUN_ID" --allow-incomplete true --kind
+        "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/current-origin"
+  recover-staging:
+    name: Approve compatible staging runtime recovery
+    needs: resolve
+    if: inputs.environment == 'staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: staging
+    concurrency:
+      group: econovaria-release-staging
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Install live inspection tools
+      run: |
+        sudo apt-get update
+        if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-client-17
+        printf '%s\n' '/usr/lib/postgresql/17/bin' "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+        /usr/lib/postgresql/17/bin/psql --version
+        npx --no-install playwright install --with-deps chromium
+    - name: Download verified immutable artifact ID
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ needs.resolve.outputs.predecessor_artifact_id }}
+        path: ${{ runner.temp }}/predecessor/
+        merge-multiple: true
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.candidate_run_id }}
+        repository: ${{ github.repository }}
+    - name: Download verified immutable artifact ID
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ needs.resolve.outputs.current_artifact_id }}
+        path: ${{ runner.temp }}/current/
+        merge-multiple: true
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.current_run_id }}
+        repository: ${{ github.repository }}
+    - name: Require compatible predecessor and preserve the live schema
+      id: recover
+      env:
+        RELEASE_OPERATION: recover
+        RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}
+        RELEASE_INGRESS_HMAC: ${{ secrets.RELEASE_INGRESS_HMAC }}
+        RELEASE_ENVIRONMENT: staging
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
+        RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+        RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
+        SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
+        SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
+        ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}
+        VERCEL_TOKEN: ${{ secrets.RELEASE_VERCEL_TOKEN }}
+        VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+        CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        CURRENT_RUN_ID: ${{ inputs.current_run_id }}
+        RELEASE_PLAYER_GAME_CODE: ${{ secrets.RELEASE_PLAYER_GAME_CODE }}
+        RELEASE_PLAYER_ID: ${{ secrets.RELEASE_PLAYER_ID }}
+        RELEASE_PLAYER_ACCESS_CODE: ${{ secrets.RELEASE_PLAYER_ACCESS_CODE }}
+        RELEASE_STAFF_EMAIL: ${{ secrets.RELEASE_STAFF_EMAIL }}
+        RELEASE_STAFF_PASSWORD: ${{ secrets.RELEASE_STAFF_PASSWORD }}
+        RELEASE_STAFF_TOTP_SECRET: ${{ secrets.RELEASE_STAFF_TOTP_SECRET }}
+        RELEASE_STAFF_GAME_ID: ${{ secrets.RELEASE_STAFF_GAME_ID }}
+        VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      run: node scripts/release-pipeline/cli.mjs recover --environment "$RELEASE_ENVIRONMENT" --candidate-run "$CANDIDATE_RUN_ID"
+        --candidate "$RUNNER_TEMP/predecessor/manifest.json" --current-receipt "$RUNNER_TEMP/current/receipt.json"
+        --output "$RUNNER_TEMP/release"
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ needs.resolve.outputs.source_commit }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.recover.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Compatible runtime recovery'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-staging-release-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      if: always()
+  recover-production:
+    name: Approve compatible production runtime recovery
+    needs: resolve
+    if: inputs.environment == 'production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    environment: production
+    concurrency:
+      group: econovaria-release-production
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Install live inspection tools
+      run: |
+        sudo apt-get update
+        if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-client-17
+        printf '%s\n' '/usr/lib/postgresql/17/bin' "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+        /usr/lib/postgresql/17/bin/psql --version
+        npx --no-install playwright install --with-deps chromium
+    - name: Download verified immutable artifact ID
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ needs.resolve.outputs.predecessor_artifact_id }}
+        path: ${{ runner.temp }}/predecessor/
+        merge-multiple: true
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.candidate_run_id }}
+        repository: ${{ github.repository }}
+    - name: Download verified immutable artifact ID
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        artifact-ids: ${{ needs.resolve.outputs.current_artifact_id }}
+        path: ${{ runner.temp }}/current/
+        merge-multiple: true
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.current_run_id }}
+        repository: ${{ github.repository }}
+    - name: Require compatible predecessor and preserve the live schema
+      id: recover
+      env:
+        RELEASE_OPERATION: recover
+        RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}
+        RELEASE_INGRESS_HMAC: ${{ secrets.RELEASE_INGRESS_HMAC }}
+        RELEASE_ENVIRONMENT: production
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
+        RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+        RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
+        SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
+        SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
+        ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}
+        VERCEL_TOKEN: ${{ secrets.RELEASE_VERCEL_TOKEN }}
+        VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+        CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+        CURRENT_RUN_ID: ${{ inputs.current_run_id }}
+        RELEASE_PLAYER_GAME_CODE: ${{ secrets.RELEASE_PLAYER_GAME_CODE }}
+        RELEASE_PLAYER_ID: ${{ secrets.RELEASE_PLAYER_ID }}
+        RELEASE_PLAYER_ACCESS_CODE: ${{ secrets.RELEASE_PLAYER_ACCESS_CODE }}
+        RELEASE_STAFF_EMAIL: ${{ secrets.RELEASE_STAFF_EMAIL }}
+        RELEASE_STAFF_PASSWORD: ${{ secrets.RELEASE_STAFF_PASSWORD }}
+        RELEASE_STAFF_TOTP_SECRET: ${{ secrets.RELEASE_STAFF_TOTP_SECRET }}
+        RELEASE_STAFF_GAME_ID: ${{ secrets.RELEASE_STAFF_GAME_ID }}
+        VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      run: node scripts/release-pipeline/cli.mjs recover --environment "$RELEASE_ENVIRONMENT" --candidate-run "$CANDIDATE_RUN_ID"
+        --candidate "$RUNNER_TEMP/predecessor/manifest.json" --current-receipt "$RUNNER_TEMP/current/receipt.json"
+        --output "$RUNNER_TEMP/release"
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ needs.resolve.outputs.source_commit }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.recover.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Compatible runtime recovery'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-production-release-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      if: always()
+
+  custody:
+    name: Capture encrypted database backup and verify readback
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'custody' && !inputs.candidate_run_id && !inputs.current_run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: econovaria-release-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Install live inspection tools
+      run: |
+        sudo apt-get update
+        if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-client-17
+        printf '%s\n' '/usr/lib/postgresql/17/bin' "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+        /usr/lib/postgresql/17/bin/psql --version
+        sudo apt-get install --yes --no-install-recommends age
+        aws --version
+    - name: Capture only from the protected read-only connection
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_OPERATION: custody
+        RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+        RELEASE_BACKUP_DB_URL: ${{ secrets.RELEASE_BACKUP_DB_URL }}
+        RELEASE_BACKUP_AGE_RECIPIENT: ${{ vars.RELEASE_BACKUP_AGE_RECIPIENT }}
+        RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
+        RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+        RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
+      run: node scripts/release-pipeline/cli.mjs custody --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/custody"
+    - name: Preserve only the sanitized custody receipt
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-database-custody-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/custody/database-custody.json
+        if-no-files-found: error
+        retention-days: 30
+
+  controls:
+    name: Authenticate independent restore against protected custody
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'controls' && inputs.restore_report && !inputs.candidate_run_id && !inputs.current_run_id
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: econovaria-release-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Verify the independent signature and exact protected archive
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_OPERATION: controls
+        RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+        RELEASE_RESTORE_PUBLIC_KEY: ${{ vars.RELEASE_RESTORE_PUBLIC_KEY }}
+        RELEASE_RESTORE_REPORT: ${{ inputs.restore_report }}
+      run: node scripts/release-pipeline/cli.mjs controls --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/controls"
+    - name: Preserve only the authenticated restore evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-release-controls-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/controls/${{ inputs.environment }}.json
+        if-no-files-found: error
+        retention-days: 30

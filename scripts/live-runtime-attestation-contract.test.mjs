@@ -6,13 +6,14 @@ const repositoryRoot = new URL("../", import.meta.url);
 const [vercelConfigText, workflow, healthRoute, buildSource] = await Promise.all([
   readFile(new URL("vercel.json", repositoryRoot), "utf8"),
   readFile(
-    new URL(".github/workflows/vercel-attested-production-promote.yml", repositoryRoot),
+    new URL(".github/workflows/promote-production.yml", repositoryRoot),
     "utf8",
   ),
   readFile(new URL("api/_runtime-health.js", repositoryRoot), "utf8"),
   readFile(new URL("scripts/build-vercel-runtime-config.mjs", repositoryRoot), "utf8"),
 ]);
 const vercelConfig = JSON.parse(vercelConfigText);
+const adapters = await readFile(new URL("scripts/release-pipeline/adapters.mjs", repositoryRoot), "utf8");
 
 test("Hobby deployment stays within the 12 Serverless Function budget", async () => {
   const entries = await readdir(new URL("api/", repositoryRoot), {
@@ -31,47 +32,21 @@ test("Hobby deployment stays within the 12 Serverless Function budget", async ()
   assert.equal(deployable.some((entry) => entry.name === "health.js"), false);
 });
 
-test("automatic main deployment is either disabled or bounded to the canonical Admin V2 cutover", () => {
-  const deploymentEnabled = vercelConfig.git?.deploymentEnabled;
-  const automaticMain = deploymentEnabled && typeof deploymentEnabled === "object"
-    ? deploymentEnabled.main
-    : deploymentEnabled;
-  assert.ok(
-    automaticMain === undefined || automaticMain === false || automaticMain === true,
-    "main deployment policy must be default-enabled, explicitly enabled, or explicitly disabled",
-  );
-  if (automaticMain !== false) {
-    assert.match(buildSource, /canonicalizeAdminV2\(outputRoot\)/u);
-    assert.match(buildSource, /path\.join\(outputRoot, "admin", "v2\.html"\)/u);
-    assert.match(buildSource, /path\.join\(outputRoot, "admin", "index\.html"\)/u);
-    assert.deepEqual(
-      vercelConfig.rewrites.filter((entry) =>
-        entry.source === "/admin" || entry.source === "/admin/"
-      ),
-      [
-        { source: "/admin", destination: "/admin/v2.html" },
-        { source: "/admin/", destination: "/admin/v2.html" },
-      ],
-    );
-  }
-  assert.match(workflow, /release_integrity_run_id/u);
-  assert.match(workflow, /edge_inventory_run_id/u);
-  assert.match(workflow, /release-integrity-live-\$\{\{ inputs\.source_commit \}\}/u);
-  assert.match(workflow, /edge-function-inventory-\$\{\{ inputs\.source_commit \}\}/u);
-  assert.match(workflow, /enforce-attestation/u);
-  assert.match(workflow, /edge\.sourceCommit !== process\.env\.SOURCE_COMMIT/u);
-  assert.match(workflow, /edge\.ok !== true/u);
+test("Git integration cannot bypass the canonical protected deployment pipeline", () => {
+  assert.equal(vercelConfig.git?.deploymentEnabled, false);
+  assert.match(workflow, /environment: production/u);
+  assert.match(workflow, /verify-run.*--kind staging/u);
+  assert.match(workflow, /--staging-receipt/u);
+  assert.doesNotMatch(workflow, /contents: write|git push/u);
+  assert.match(buildSource, /canonicalizeAdminV2\(outputRoot\)/u);
 });
 
-test("Vercel promotion uses an unaliased staged production deployment", () => {
-  assert.match(workflow, /vercel@\$VERCEL_CLI_VERSION/u);
-  assert.match(workflow, /deploy[\s\S]*--prebuilt[\s\S]*--prod[\s\S]*--skip-domain/u);
-  assert.match(workflow, /--env "ECONOVARIA_SOURCE_SHA=\$SOURCE_COMMIT"/u);
-  assert.match(workflow, /curl[\s\S]*\/api\/health[\s\S]*--deployment/u);
-  assert.match(workflow, /promote[\s\S]*--yes/u);
-  assert.match(workflow, /environment: production/u);
-  assert.doesNotMatch(workflow, /\bhttpstat\b/u);
-  assert.doesNotMatch(workflow, /vercel\s+--prod(?![\s\S]*--skip-domain)/u);
+test("Vercel prepares an unaliased immutable deployment before explicit provider promotion", () => {
+  assert.match(adapters, /autoAssignCustomDomains: false/u);
+  assert.match(adapters, /gitSource: \{ type: 'github'.*sha: sourceCommit\(manifest\)/u);
+  assert.match(adapters, /\/v10\/projects\/\$\{value.projectId\}\/promote\/\$\{staged.deploymentId\}/u);
+  assert.match(adapters, /VERCEL_PREDECESSOR_CHANGED/u);
+  assert.doesNotMatch(workflow, /git push|vercel\s+--prod/u);
 });
 
 const boundSupabaseOrigins = ["cgiukdjwicykrmtkhudh", "hyagywlfurjjscsfxhkr"]
@@ -123,11 +98,9 @@ test("same-origin runtime health is bounded and secret-free", () => {
   assert.doesNotMatch(healthRoute, /SUPABASE_SECRET_KEY|service_role|authorization/iu);
 });
 
-test("promotion requires exact source identity before and after alias movement", () => {
-  const healthChecks = workflow.match(/\/api\/health/gu) || [];
-  const sourceChecks = workflow.match(/sourceCommit !== process\.env\.SOURCE_COMMIT/gu) || [];
-  assert.ok(healthChecks.length >= 2);
-  assert.ok(sourceChecks.length >= 2);
-  assert.match(workflow, /Promoted production health is not ready/u);
-  assert.match(workflow, /--environment production[\s\S]*--since 5m/u);
+test("promotion verifies exact deployment identity before and after alias movement", () => {
+  assert.match(adapters, /verifyWeb\(environment, manifest, \{ deploymentId, published: false \}\)/u);
+  assert.match(adapters, /awaitWeb\(environment, manifest, \{ deploymentId: staged.deploymentId, published: true \}\)/u);
+  assert.match(adapters, /canonicalDeploymentId\(environment\) === predecessor/u);
+  assert.match(adapters, /sourceCommit\(manifest\)/u);
 });
