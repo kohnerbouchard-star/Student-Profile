@@ -12,7 +12,7 @@ const asset = `${market}/assets/${resourceId}`;
 const chart = `${asset}/chart`;
 const privateDetail = "internal checkpoint diagnostic";
 
-function fixture(checkpoint, respond = (attempt) => Response.json({ data: { candles: [{ close: attempt }] } })) {
+function fixture(checkpoint, respond = (attempt) => Response.json({ data: { candles: [{ close: attempt }] } }), otherCharts = []) {
   const requests = [];
   const signals = [];
   let attempts = 0;
@@ -24,7 +24,7 @@ function fixture(checkpoint, respond = (attempt) => Response.json({ data: { cand
     }),
     fetchImpl: async (url, init) => {
       requests.push({ url, init });
-      if (url === chart) return respond(++attempts);
+      if (url === chart || otherCharts.includes(url)) return respond(++attempts);
       const data = url.endsWith("/profile") ? { profile: { ticker: "NRX" } }
         : url.endsWith("/financials") ? { financials: { annualRevenue: 25 } }
         : url.includes("/events?") ? { events: [] }
@@ -109,8 +109,9 @@ for (const phase of ["opening", "closing"]) {
   });
 }
 
-test("Admin Market preserves a checkpoint rate limit and makes no chart request while limited", async () => {
-  const { client, requests } = fixture(() => {
+test("Admin Market preserves a checkpoint rate limit and makes no chart request while limited", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const { client, requests, signals } = fixture(() => {
     throw normalizeAdminError({ status: 429, retryAfterSeconds: 14, message: privateDetail });
   });
   const result = await client.readMarketDetail(selection);
@@ -120,6 +121,67 @@ test("Admin Market preserves a checkpoint rate limit and makes no chart request 
   assert.deepEqual(requests.map(({ url }) => url), [`${asset}/profile`, `${asset}/financials`]);
   assert.equal(result.panels.profile.status, "fulfilled");
   assert.equal(result.panels.financials.status, "fulfilled");
+  const reopened = await client.readMarketDetail(selection);
+  assert.equal(checkChartFailure(reopened, "RATE_LIMITED").retryAfterSeconds, 14);
+  assert.equal(requests.length, 4, "Only the two independent panels can repeat");
+  assert.equal(signals.length, 1, "A second checkpoint must respect the first wait");
+});
+
+for (const [status, code] of [[429, "RATE_LIMITED"], [503, "SERVICE_UNAVAILABLE"]]) {
+  test(`Admin chart ${status} wait starts at headers and survives a lost response body or a changed ticker`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const otherGameId = "30000000-0000-4000-8000-000000000003";
+    const { client, requests, signals } = fixture(() => 3, (attempt) => attempt === 1 ? {
+      status, ok: false, headers: new Headers({ "retry-after": "90" }),
+      text() { entered.resolve(); return release.promise; },
+    } : Response.json({ data: { candles: [] } }), [chart.replace(gameId, otherGameId)]);
+    const interrupted = client.readMarketDetail({ ...selection, chartOnly: true });
+    await entered.promise;
+    client.cancelMarketDetailRequest();
+    t.mock.timers.tick(20_000);
+    const other = await client.readMarketDetail({ ...selection, resourceId: "40000000-0000-4000-8000-000000000004" });
+    release.reject(new Error(privateDetail));
+    assert.equal((await interrupted).current, false);
+    assert.equal(checkChartFailure(other, code).retryAfterSeconds, 70);
+    assert.equal(other.panels.profile.status, "fulfilled");
+    assert.equal(other.panels.financials.status, "fulfilled");
+    assert.equal(requests.length, 3, "A second ticker must not bypass the chart wait");
+    assert.equal(signals.length, 1, "A second ticker must not retry the checkpoint");
+    const isolated = await client.readMarketDetail({ ...selection, gameId: otherGameId, chartOnly: true });
+    assert.equal(isolated.panels.chart.status, "fulfilled");
+    t.mock.timers.tick(69_999);
+    const waiting = await client.readMarketDetail({ ...selection, chartOnly: true });
+    assert.equal(checkChartFailure(waiting, code).retryAfterSeconds, 1);
+    t.mock.timers.tick(1);
+    const recovered = await client.readMarketDetail({ ...selection, chartOnly: true });
+    assert.equal(recovered.panels.chart.status, "fulfilled");
+    assert.equal(requests.filter(({ url }) => url === chart).length, 2);
+  });
+
+  test(`A broken ${status} body keeps the chart wait, including the remaining duration`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    const { client, requests } = fixture(() => 3, () => ({
+      status, ok: false, headers: new Headers({ "retry-after": "90" }),
+      async text() { t.mock.timers.tick(10_000); throw new Error(privateDetail); },
+    }));
+    const failed = await client.readMarketDetail({ ...selection, chartOnly: true });
+    assert.equal(checkChartFailure(failed, code).retryAfterSeconds, 80);
+    t.mock.timers.tick(20_000);
+    const waiting = await client.readMarketDetail({ ...selection, chartOnly: true });
+    assert.equal(checkChartFailure(waiting, code).retryAfterSeconds, 60);
+    assert.equal(requests.length, 1);
+  });
+}
+
+test("Admin chart waits cannot replace a confirmed access denial with a temporary outage", async () => {
+  const { client } = fixture(() => 3, () => Response.json(
+    { error: { code: "PERMISSION_DENIED", message: privateDetail } },
+    { status: 503, headers: { "retry-after": "9" } },
+  ));
+  const denied = await client.readMarketDetail({ ...selection, chartOnly: true });
+  assert.equal(checkChartFailure(denied, "PERMISSION_DENIED").retryable, false);
 });
 
 test("Admin Market removes unverified checkpoint messages while retaining the retry interval", async () => {

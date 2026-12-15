@@ -99,7 +99,7 @@ export function createMarketController({
     const chart = status.status === "failed" && history.length
       ? Object.freeze({ ...status, status: "stale" }) : status;
     const priorChart = previous.panels.chart;
-    if (chart.status !== priorChart.status || chart.error?.code !== priorChart.error?.code
+    if (chart.status !== priorChart.status || chart.retryAt !== priorChart.retryAt || chart.error?.code !== priorChart.error?.code
       || chart.error?.userMessage !== priorChart.error?.userMessage
       || chart.error?.retryAfterSeconds !== priorChart.error?.retryAfterSeconds
       || chart.error?.retryable !== priorChart.error?.retryable
@@ -231,7 +231,7 @@ export function createMarketController({
       if (accessLost(result)) return detailState;
       const missing = rejectedPanel(result?.panels?.profile);
       if (missing?.code === "NOT_FOUND") throw missing;
-      const detail = normalizeMarketDetail(result, rowKey, instrument);
+      const detail = normalizeMarketDetail(result, rowKey, instrument, detailState.data);
       detailState = resolveAdminDataLoad(detailState, detail, {
         empty: false,
         requestVersion: version,

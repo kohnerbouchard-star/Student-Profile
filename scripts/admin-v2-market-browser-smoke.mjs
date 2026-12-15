@@ -1556,6 +1556,101 @@ try {
     });
   }
 
+  for (const [width, height, status] of [[320, 568, 429], [768, 1024, 503], [1366, 768, 429]]) {
+    await runCheck(`market-history-wait-${status}-${width}x${height}`, async () => {
+      const viewport = { width, height };
+      const first = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
+      const second = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_NO_HISTORY_ASSET_ID}/chart`;
+      const charts = [];
+      const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+        async configureContext(context) {
+          await context.pages()[0].clock.install();
+          await context.route((url) => url.pathname.endsWith(first) || url.pathname.endsWith(second), async (route) => {
+            const request = route.request();
+            const original = new URL(request.url()).pathname.endsWith(first);
+            charts.push([original ? "NRCX" : "HANUL", request.method(), request.headers()["x-econovaria-game-id"]]);
+            if (charts.length === 2) return route.fulfill({
+              status, headers: { "retry-after": "120" },
+              json: { error: { code: status === 429 ? "RATE_LIMITED" : "UPSTREAM_UNAVAILABLE",
+                message: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC } },
+            });
+            const chart = [{ tickIndex: 8, timestamp: "2026-12-10T00:01:00Z", close: original ? 81.125 : 74.875 },
+              { tickIndex: 9, timestamp: "2026-12-10T00:02:00Z", close: original ? 82.25 : 75.25 }];
+            return route.fulfill({ json: { data: { candles: chart, chart } } });
+          });
+        },
+      });
+      const { page } = runtime;
+      const reads = (suffix) => marketRequests(fixture, runtime.runId).filter(({ pathname }) => pathname.endsWith(suffix)).length;
+      const inspect = (dialog) => dialog.getByRole("combobox", { name: "Inspect a price observation" });
+      const refresh = (dialog) => dialog.getByRole("button", { name: "Refresh instrument detail" });
+      const wait = (dialog) => dialog.getByText(/Price history can refresh after/);
+      const ready = (dialog) => dialog.locator('[data-market-detail-state="ready"]').waitFor({ timeout: 5_000 });
+      try {
+        await waitForReady(page);
+        const original = await openInstrumentDetail(page, "NRCX");
+        const selection = "recorded:8:2026-12-10T00:01:00Z";
+        await inspect(original.dialog).selectOption(selection);
+        await inspect(original.dialog).focus();
+        await page.clock.fastForward(61_000);
+        await original.dialog.getByText(/Showing the last loaded prices/).waitFor({ timeout: 5_000 });
+        assert.equal(await inspect(original.dialog).inputValue(), selection);
+        assert.ok(await inspect(original.dialog).evaluate((node) => node === document.activeElement));
+        await closeAndAssertFocus(page, original.opener, original.dialog, "Market wait");
+        const same = await openInstrumentDetail(page, "NRCX");
+        await ready(same.dialog);
+        await refresh(same.dialog).scrollIntoViewIfNeeded();
+        await capture(page, "history-wait-reopened", viewport);
+        assert.equal(charts.length, 2, "Reopening the drawer must honor Retry-After");
+        assert.equal(await inspect(same.dialog).inputValue(), selection);
+        assert.ok(await wait(same.dialog).isVisible());
+        assert.ok((await wait(same.dialog).boundingBox()).width >= 200, "The wait explanation must remain readable");
+        assert.match(await same.dialog.innerText(), /Showing the last loaded prices/);
+        await page.clock.fastForward(20_000);
+        await refresh(same.dialog).focus();
+        await page.keyboard.press("Enter");
+        await waitUntil(() => reads("/financials") === 3, "independent financial refresh");
+        await ready(same.dialog);
+        assert.equal(charts.length, 2, "Manual detail refresh may only read the available panels");
+        assert.equal(await inspect(same.dialog).inputValue(), selection);
+        assert.ok(await refresh(same.dialog).evaluate((node) => node === document.activeElement));
+        await closeAndAssertFocus(page, same.opener, same.dialog, "Market wait after refresh");
+        const next = await openInstrumentDetail(page, "HANUL");
+        await ready(next.dialog);
+        assert.equal(charts.length, 2, "Changing tickers must honor the same chart wait");
+        assert.equal(reads("/profile"), 4);
+        assert.equal(reads("/financials"), 4);
+        assert.equal(await inspect(next.dialog).count(), 0);
+        assert.equal(await next.dialog.locator("[data-market-history-panel]").evaluate((node) =>
+          [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim())), false,
+        "Unavailable chart data must not leave a bare value in its place");
+        assert.doesNotMatch(await next.dialog.innerText(), /81\.125|82\.25|Showing the last loaded prices/);
+        await wait(next.dialog).scrollIntoViewIfNeeded();
+        await capture(page, "history-wait-changed", viewport);
+        await assertNoHorizontalOverflow(page, "Market waiting for price history");
+        await assertNoPrivateIdsOrRawDetails(page, "Market waiting for price history");
+        await refresh(next.dialog).focus();
+        await page.clock.fastForward(90_000);
+        assert.equal(charts.length, 2);
+        await page.clock.fastForward(12_000);
+        await inspect(next.dialog).waitFor({ timeout: 5_000 });
+        assert.equal(await inspect(next.dialog).inputValue(), "");
+        assert.match(await next.dialog.innerText(), /74\.875/);
+        assert.equal(await wait(next.dialog).count(), 0);
+        assert.ok(await refresh(next.dialog).evaluate((node) => node === document.activeElement));
+        assert.deepEqual(charts, ["NRCX", "NRCX", "HANUL"].map((ticker) => [ticker, "GET", ADMIN_V2_FIXTURE_GAME_ID]));
+        assert.equal(reads("/profile"), 4);
+        assert.equal(reads("/financials"), 4);
+        await capture(page, "history-wait-recovered", viewport);
+        await closeAndAssertFocus(page, next.opener, next.dialog, "Market wait after switching instruments");
+        await assertCleanRuntime(runtime, "Market waiting for history", { expectedHttpStatuses: [status] });
+        return { viewport, status, chartReads: charts.length, explicitDetailReads: reads("/profile"), selectedInspection: true };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
+
   await runCheck("market-observation-class-scope", async () => {
     const otherGameId = "55000000-0000-4000-8000-000000000005";
     const otherGameName = "Harbor Market Class";

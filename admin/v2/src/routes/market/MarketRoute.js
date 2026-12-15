@@ -147,10 +147,12 @@ export function MarketRoute({
   function openDetail(instrument, opener) {
     if (destroyed) return;
     const rowKey = publicRowKey(instrument, 0);
+    if (rowKey !== currentRowKey || !(currentDetailState?.data?.panels?.chart?.retryAt > Date.now())) {
+      observationSelection = "";
+      historyRange = "all";
+    }
     currentInstrument = instrument;
     currentRowKey = rowKey;
-    observationSelection = "";
-    historyRange = "all";
     activeSelectedRowKey = rowKey;
     currentDetailState = { status: ADMIN_DATA_STATES.INITIAL_LOADING, data: null, error: null };
     const activeDrawer = ensureDrawer();

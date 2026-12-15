@@ -316,8 +316,9 @@ function normalizeChart(result) {
 
 function normalizeMarketHistory(result) {
   const status = panelStatus(result, "chart");
+  const wait = status.error?.retryable && status.error.retryAfterSeconds;
   return {
-    status,
+    status: wait ? Object.freeze({ ...status, retryAt: Date.now() + wait * 1000 }) : status,
     observations: status.status === "ready" ? normalizeChart(result) : null,
     previousListingPeriod: normalizePreviousListingPeriod(panelData(result, "chart")?.previousListingPeriod),
   };
@@ -357,7 +358,7 @@ function normalizePreviousListingPeriod(value) {
   });
 }
 
-function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
+function normalizeMarketDetail(result, rowKey, fallbackInstrument, previous = null) {
   const fulfilled = ["profile", "chart", "financials"]
     .filter((key) => panel(result, key)?.status === "fulfilled");
   if (fulfilled.length === 0) {
@@ -380,7 +381,7 @@ function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
   return deepFreeze({
     rowKey,
     profile,
-    chart: history.observations ?? [],
+    chart: history.observations ?? (history.status.retryAt && previous?.rowKey === rowKey ? previous.chart : []),
     previousListingPeriod: history.previousListingPeriod,
     fundamentals: normalizeFundamentals(financials || profile?.fundamentals),
     panels: {

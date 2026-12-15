@@ -6,6 +6,7 @@ import {
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
 import { MarketChart } from "./MarketChart.js";
 import { MarketPreviousListingPeriod } from "./MarketPreviousListingPeriod.js";
 import {
@@ -163,11 +164,44 @@ function fundamentalsPanel(values = {}, panel, onRetry) {
   });
 }
 
+function historyNotice(panel, hasPrices) {
+  const stale = panel?.status === "stale";
+  if (!stale && !panel?.retryAt) return null;
+  return createElement("div", {
+    className: "admin-market-detail__contract-note",
+    attrs: { role: "status" },
+    children: createElement("div", {
+      children: [
+        stale ? createElement("p", { text: "Couldn’t refresh price history. Showing the last loaded prices." })
+          : createElement("p", { children: createElement("strong", { text: "Price history could not be loaded" }) }),
+        !stale && hasPrices ? "Showing the last loaded prices." : null,
+        panel.retryAt ? createElement("p", {
+          text: `Price history can refresh after ${formatAdminDateTime(new Date(panel.retryAt), { seconds: true })}. You can still refresh the other details.`,
+        }) : null,
+      ],
+    }),
+  });
+}
+
 export function MarketHistoryPanel({ detailState, instrument, onRetry, observation }) {
   const data = detailState.data;
   const history = Array.isArray(data?.chart) ? data.chart : instrument.history;
   const panel = data?.panels?.chart;
   const refreshing = detailState.status === ADMIN_DATA_STATES.REFRESHING;
+  const hasPrices = history?.length > 0;
+  function historyContent() {
+    if (panel?.error?.code === "NOT_FOUND") return AdminErrorState({
+      title: "Price history could not be loaded",
+      message: "Price history isn’t available for this instrument.",
+      compact: true,
+    });
+    if (panel?.retryAt && !hasPrices) return null;
+    if (!panel?.retryAt && panel?.status === "failed") {
+      return panelFailure(panel, "Price history could not be loaded", onRetry);
+    }
+    return MarketChart({ history, instrument, currency: instrument.listingCurrencyCode, ...observation });
+  }
+
   const refresh = typeof onRetry === "function" ? createElement("button", {
     className: "admin-button admin-button--quiet admin-market-detail__history-refresh",
     attrs: { type: "button", "data-market-detail-refresh": "", "aria-disabled": refreshing ? "true" : null },
@@ -179,17 +213,8 @@ export function MarketHistoryPanel({ detailState, instrument, onRetry, observati
     attrs: { "aria-label": "Instrument price history", "data-market-history-panel": "" },
     children: [
       refresh,
-      panel?.status === "stale" ? createElement("p", {
-        className: "admin-market-detail__contract-note",
-        attrs: { role: "status" },
-        text: "Couldn’t refresh price history. Showing the last loaded prices.",
-      }) : null,
-      (panel?.error?.code === "NOT_FOUND" ? AdminErrorState({
-        title: "Price history could not be loaded",
-        message: "Price history isn’t available for this instrument.",
-        compact: true,
-      }) : panelFailure(panel, "Price history could not be loaded", onRetry))
-        || MarketChart({ history, instrument, currency: instrument.listingCurrencyCode, ...observation }),
+      historyNotice(panel, hasPrices),
+      historyContent(),
       MarketPreviousListingPeriod({
         period: data?.previousListingPeriod,
         history: panel?.status === "ready" ? history : [],
