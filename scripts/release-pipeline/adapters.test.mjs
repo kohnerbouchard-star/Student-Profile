@@ -248,7 +248,8 @@ test('Edge deploy uses pinned CLI/canonical inventory then verifies deployed byt
   assert.deepEqual(deploy.args, ['functions', 'deploy', 'worker', '--workdir', 'backend', '--project-ref', staging, '--use-api', '--no-verify-jwt']);
   assert.equal(deploy.options.env.SUPABASE_ACCESS_TOKEN, 'private-supabase-token');
   assert.equal(deploy.options.env.PGPASSWORD, undefined);
-  assert.ok(requests.filter((item) => item.url.includes('api.supabase.com')).every((item) => item.url.includes(staging)));
+  const endpoint = `https://api.supabase.com/v1/projects/${staging}/functions`;
+  assert.deepEqual(requests.map(request => request.url), [endpoint, endpoint + '/worker/body']);
   assert.ok(!JSON.stringify(result).includes('private-'));
 });
 
@@ -678,10 +679,9 @@ test('authenticated origin state preserves approved baseline and removes only ob
   assert.equal(preflight.provenance, 'authenticated-release-receipt');
   const result = await fixture.adapters.admitWebOrigin('production', manifest, { deploymentId: 'dpl_Example', previousReceipt });
   assert.deepEqual(result.removedManagedOrigins, ['https://obsolete.vercel.app']);
-  assert.ok(result.allowedOrigins.includes('https://approved.school.example'));
-  assert.ok(result.allowedOrigins.includes('https://previous.vercel.app'));
-  assert.ok(result.allowedOrigins.includes('https://exact.vercel.app'));
-  assert.ok(!result.baselineOrigins.includes('https://previous.vercel.app'));
+  assert.deepEqual(result.allowedOrigins, ['https://approved.school.example', 'https://exact.vercel.app',
+    'https://previous.vercel.app', 'https://www.example.com']);
+  assert.deepEqual(result.baselineOrigins, ['https://approved.school.example']);
   const currentReceipt = originReceipt({ state: result, source: commit, releaseId: manifest.id });
   const proof = await fixture.adapters.verifyOriginAdmission('production', { ...manifest, source: { commit: previousCommit } },
     { receipt: currentReceipt, deploymentId: 'dpl_Previous' });
