@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { PlayerApi } from "../src/api/player-api.js";
+import { ApiRequestError } from "../src/api/errors.js";
 import { resourceFreshnessMs, validInvalidationResources } from "../src/api/freshness.js";
 import {
   clearAllResourceInvalidations,
@@ -426,5 +427,61 @@ for (const releaseBeforePoll of [true, false]) {
   f.close();
 }
 console.log("Optional realtime generations, coalescing, publication and lifecycle boundaries passed.");
+
+for (const scenario of ["mixed", "single", "session", "published"]) {
+  const f = sharedFixture();
+  const originalNow = Date.now;
+  let now = originalNow();
+  Date.now = () => now;
+  const calls = (key) => f.requests.filter(({ endpointKey }) => endpointKey === key).length;
+  try {
+    f.store.setState({ route: "market" });
+    const quotes = f.store.getState().data.market;
+    const first = f.hold("market", new ApiRequestError("Busy", {
+      status: scenario === "single" ? 503 : 429, retryAfterMs: 12_000,
+    }));
+    f.controller.refreshNow(scenario === "single" ? ["market"] : ["market", "news"]);
+    await until(() => first.started);
+    first.resolve();
+    await until(() => f.terminal.getState().live.status === "reconnecting");
+    assert.equal(f.terminal.getState().data.resourceStatus.market.retryAfterMs, 12_000);
+    assert.equal(f.terminal.getState().data.market, quotes);
+    const news = calls("news");
+    f.signal(["news", "market"]);
+    await until(() => calls("news") === news + 1 && !f.freshness.isPending("news"));
+    assert.equal(calls("market"), 1, "The server wait applies only to the failed resource");
+    assert.equal(f.terminal.getState().live.status, "reconnecting", "Unrelated success cannot mark stale quotes current");
+    assert.equal(f.freshness.isPending("market"), true);
+    if (scenario === "published") {
+      const result = await f.api.refreshResources(["market"]);
+      f.store.setState((state) => ({ ...state, data: { ...state.data, ...result.data } }));
+      f.freshness.settle(f.freshness.ticketFor(result), "market");
+      f.signal(["news"]);
+      await until(() => calls("news") === news + 2 && !f.freshness.isPending("news"));
+      assert.equal(f.terminal.getState().live.status, "connected", "The route owner's fresh result ends the stale indicator");
+      assert.equal(calls("market"), 2);
+      continue;
+    }
+    if (scenario === "session") {
+      f.api.setSession({ authenticated: true, csrfToken: ROTATED_CSRF_TOKEN, gameSessionId: "game-2" });
+    } else {
+      now += 11_999;
+      f.controller.refreshNow(["market"]);
+      await delay(25);
+      assert.equal(calls("market"), 1, "A forced invalidation does not shorten Retry-After");
+      now++;
+    }
+    f.signal(["market"]);
+    f.signal(["market"]);
+    await until(() => calls("market") === 2 && !f.freshness.isPending("market"));
+    assert.equal(f.terminal.getState().data.resourceStatus.market.state, "ready");
+    assert.equal(f.terminal.getState().live.status, "connected");
+    assert.equal(f.requests.every(({ method }) => method === "GET"), true);
+  } finally {
+    Date.now = originalNow;
+    f.close();
+  }
+}
+console.log("Market waits survive partial failures and invalidations, release on expiry or session change, and leave other reads independent.");
 
 await import("./realtime-market-dialog.mjs");
