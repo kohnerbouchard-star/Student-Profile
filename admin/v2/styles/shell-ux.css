@@ -4,6 +4,40 @@ body.admin-v2-modal-open {
   overflow: hidden;
 }
 
+.admin-game-picker .admin-drawer__panel {
+  container: admin-game-picker / inline-size;
+}
+
+.admin-game-picker .admin-dialog__close {
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.admin-game-picker .admin-u-stack > .admin-button {
+  min-block-size: max(44px, var(--admin-control-size));
+  justify-content: flex-start;
+  scroll-margin-block: var(--admin-space-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Leave room for a focused class below the header at enlarged text sizes. */
+@container admin-game-picker (width < 19rem) {
+  .admin-dialog__header,
+  .admin-dialog__body {
+    padding: 12px;
+    gap: 8px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-game-picker .admin-u-stack > .admin-button {
+    padding: 8px;
+    line-height: 1.25;
+  }
+}
+
 .admin-topbar__notification {
   inline-size: auto;
   min-inline-size: var(--admin-control-size);

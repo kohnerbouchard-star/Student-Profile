@@ -115,6 +115,7 @@ async function assertFocusedAndVisible(control) {
 async function interruptedClassSelection(viewport) {
   const other = "10000000-0000-4000-8000-000000000002";
   const name = "Harbor Economics · 오후 수업";
+  const longName = "IntercontinentalCooperativeClassroomEconomicsExchange · 국제 경제 공동 연구반";
   const retired = Promise.withResolvers();
   const delivered = Promise.withResolvers();
   const unavailable = Promise.withResolvers();
@@ -123,10 +124,14 @@ async function interruptedClassSelection(viewport) {
   const r = await runtime({ viewport, mode: "hold-dashboard", async configure(page, session) {
     const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
       gameCode: "PORT2", joinCode: "PORT2" };
+    const third = "10000000-0000-4000-8000-000000000003";
+    const games = [...session.activeGameSessions, second, {
+      ...second, id: third, gameSessionId: third, name: longName, title: longName, gameCode: "PORT3", joinCode: "PORT3",
+    }];
     await page.route("**/functions/v1/web-session-api/status", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
-      return route.fulfill({ response, json: { ...body, activeGameSessions: [...body.activeGameSessions, second] } });
+      return route.fulfill({ response, json: { ...body, activeGameSessions: games } });
     });
     await page.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
       const request = route.request();
@@ -138,7 +143,7 @@ async function interruptedClassSelection(viewport) {
       }
       if (pathname.endsWith("/session/bootstrap")) reads.push(selected);
       if (pathname.endsWith("/proxy/games")) {
-        return json(route, 200, { data: { games: [...session.activeGameSessions, second] } });
+        return json(route, 200, { data: { games } });
       }
       if (!pathname.includes(`/games/${other}/`)) return route.fallback();
       assert.equal(selected, other);
@@ -185,6 +190,35 @@ async function interruptedClassSelection(viewport) {
     assert.equal(await controls.count(), 0, "The first class name is still loading");
     const option = await openChooser(name);
     await capture("choosing");
+    const longChoice = drawer.getByRole("button", { name: `${longName} · paused`, exact: true });
+    const original = await longChoice.evaluate((button) => parseFloat(getComputedStyle(button).fontSize));
+    async function setTextSize(scale) {
+      await page.evaluate((factor) => { document.documentElement.style.fontSize = factor === 2 ? "200%" : ""; }, scale);
+      // Wait for the entire drawer to reflow before native Tab scrolls the next choice.
+      await page.waitForFunction(({ button, size }) =>
+        Math.abs(parseFloat(getComputedStyle(button).fontSize) - size) < 0.1
+          && !button.closest(".admin-dialog").getAnimations({ subtree: true }).length,
+      { button: await longChoice.elementHandle(), size: scale * original });
+    }
+    for (const scale of [1, 2]) {
+      if (scale === 2) await setTextSize(scale);
+      await page.keyboard.press("Tab");
+      await assertFocusedAndVisible(longChoice);
+      assert.ok(await longChoice.evaluate((button) => {
+        const body = button.closest(".admin-dialog__body");
+        const frame = body.getBoundingClientRect(), box = button.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight
+          && body.scrollWidth <= body.clientWidth && frame.left >= 0 && frame.right <= innerWidth && box.height >= 44
+          && box.left - ring >= frame.left && box.right + ring <= frame.right
+          && box.top - ring >= frame.top && box.bottom + ring <= frame.bottom;
+      }), "The focused class name and status must fit inside the drawer without clipping");
+      await capture(`long-name-${scale * 100}`);
+      await page.keyboard.press("Shift+Tab");
+      await assertFocusedAndVisible(option);
+    }
+    await setTextSize(1);
     r.release();
     await page.locator('.admin-freshness[data-state="ready"]').waitFor();
     await capture("resolved");

@@ -207,8 +207,9 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     content: accountDetails,
   });
   gameDrawer = AdminDrawer({
+    className: "admin-game-picker",
     title: "Select game",
-    description: "Choose from the game sessions available to this administrator.",
+    description: "Choose a game to manage.",
     content: gameDrawerContent({ session, selectedGameId, onSelect: selectGame }),
   });
 
