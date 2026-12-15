@@ -203,6 +203,15 @@ async function interruptedClassSelection(viewport) {
     await page.locator('.admin-freshness[data-state="ready"]').waitFor();
     await capture("resolved");
     await assertFocusedAndVisible(option);
+    const close = drawer.getByRole("button", { name: "Close dialog" });
+    await page.keyboard.press("Shift+Tab");
+    await assertFocusedAndVisible(close);
+    await page.keyboard.press("Shift+Tab");
+    await assertFocusedAndVisible(option);
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(close);
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(option);
     await closeChooser();
     const oldPath = `/games/${GAME}/dashboard`;
     await page.route((url) => url.pathname.endsWith(oldPath), async (route) => {
@@ -258,6 +267,8 @@ async function interruptedClassSelection(viewport) {
     assert.equal(await drawer.getByRole("button", { name: / · active$| · paused$/ }).count(), 0);
     assert.doesNotMatch(await drawer.innerText(), /private list canary/);
     await capture("unavailable");
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(close);
     await closeChooser();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     assert.deepEqual(reads, [GAME, other]);

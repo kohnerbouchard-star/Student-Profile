@@ -51,6 +51,7 @@ export function AdminDialog({
   closeOnBackdrop = true,
   initialFocus,
   returnFocus = true,
+  cycleButtons = false,
   protectUnsavedChanges = true,
   discardTitle = "Discard unsaved changes?",
   discardMessage = "You have changes that have not been saved.",
@@ -167,6 +168,7 @@ export function AdminDialog({
     }
 
     if (event.key !== "Tab") return;
+    if (cycleButtons && (event.defaultPrevented || event.ctrlKey || event.metaKey)) return;
     const focusable = getFocusableElements(panel);
     if (focusable.length === 0) {
       event.preventDefault();
@@ -177,6 +179,15 @@ export function AdminDialog({
     const first = focusable[0];
     const last = focusable.at(-1);
     const active = panel.ownerDocument.activeElement;
+    // Some keyboards skip buttons during native tab traversal. Keep the
+    // opt-in chooser navigable without overriding native form navigation.
+    if (cycleButtons && !event.altKey && focusable.every((entry) => entry.matches("button"))) {
+      event.preventDefault();
+      const index = focusable.indexOf(active);
+      const next = index < 0 ? null : focusable[index + (event.shiftKey ? -1 : 1)];
+      (next ?? (event.shiftKey ? last : first)).focus();
+      return;
+    }
     if (event.shiftKey && (active === first || !panel.contains(active))) {
       event.preventDefault();
       last.focus({ preventScroll: true });
