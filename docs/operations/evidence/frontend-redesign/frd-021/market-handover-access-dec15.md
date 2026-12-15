@@ -1,0 +1,73 @@
+# Market handover and classroom access
+
+15 December 2026 · FRD-013/014/015/020/021/303 · local application and isolated fixtures
+
+The [master](../../../../roadmaps/econovaria-frontend-redesign-master-v1.md) retains all 82 IDs, statuses and dependencies. This extends the [selected chart and loan checkpoint](market-refresh-loan-review-dec15.md). The original Market and Overview merges are on main. The changes below are local.
+
+## Exact sources
+
+Branch `feat/econovaria-frontend-redesign-freshness-20261210` continued from `30bb4a6dd4cbb7f9d5a1db8627031db72d46be21`. The final tested application is `bf57efaca128d7009e75bcb7ea94b10738c0f56f`, tree `39094007746b9e326e6ac6369f4ab45212939f29`. Evidence and connected Roster metadata follow the application commit. No backend, migration, production, workflow or release-trigger change.
+
+| Local commit | Owner and change |
+| --- | --- |
+| `00a90c962519abcf958c1bfa023ca7fa586759be` | FRD-021, [selected read owner](../../../../../frontend/src/core/market-observation-snapshot.js), Admin API signal forwarding and [handover tests](../../../../../scripts/market-observation-snapshot.test.mjs). |
+| `f8ef88efca3e4c6cdd595d2ea3df153d77895aea` | FRD-013/015, [class Market controller](../../../../../admin/v2/src/routes/market/MarketController.js), instrument drawer, route, [freshness status](../../../../../admin/v2/src/components/AdminFreshnessStatus.js) and the Overview, Market and Loans checks. Updated only the changed Market route presentation fingerprint. |
+| `e7601a85874ceac99d06efe78dfb86609db7d504` | FRD-014/020, [selected history](../../../../../player-terminal/src/features/market/market-history-flow.js), mounted chart, quote publication, Market page and sale dialog. The sale rendering test isolates the sentence change. |
+| `bf57efaca128d7009e75bcb7ea94b10738c0f56f` | FRD-015/303, shared Player navigation height and toast position, [Loan history](../../../../../player-terminal/src/pages/loans-history.js) and measured receipt checks. |
+
+## Player and Staff Market
+
+**Scope.** An opt-in adapter supplies a known admitted class to one reader per role session. The [existing publisher](../../../../../backend/src/domains/game-realtime/gamePrivateStockTick.ts) supplies the private v2 format. Messages can invalidate an interval but cannot establish identity, set prices, elevate the HTTP revision floor or trigger commands. The reader validates the private channel, event, opaque class, positive decimal revision and 1–64 distinct public ticker symbols. It remembers the highest notice. A hint still ahead after two attempts is quarantined so its replay cannot indefinitely block an authoritative read. A normal stable interval uses two checkpoints and one chart. A crossed commit can reuse its closing checkpoint. If a notice has already overtaken the closing reply, a fresh interval brings the bound to four checkpoints and two charts. Further churn waits for the owner’s cadence. The regular application entry points retain their original HTTP reads. No private preview was enabled.
+
+**Local qualification.** Chromium 147.0.7727.15 at 320 × 568 and 1366 × 768 and WebKit 26.4 at 768 × 1024 ran the installed Player screen and the Admin Market controller, API and drawer. PostgreSQL 17.6, PostgREST 14.14 and Deno 2.9.3 served a scoped native projection. The harness controlled notice delivery, clocks, visibility, the quote response and supporting panels. The selected prices, revisions and wire messages came from the committed fixture. This is separate from the full classroom databases and from actual provider delivery.
+
+1. At revision 5, open a quote for 100 PERX at NRC 4.0001, total NRC 400.01. Hold both already-issued closing responses. Commit ticks 15 and 16 at NRC 8.2501 and 6.1257. Deliver revision 7 first, then 100 duplicate or older messages per role and three higher invalid ones. Both readers reject all replays and invalid messages. Release the old revision 5 response. Each role opens one new interval and publishes tick 16.
+2. Hide both documents and drop revision 8 completely. During the simulated 42 seconds Player makes no additional read and the Staff timer is absent. On return, both reach NRC 9.0103 at tick 17. The other class stays at revision 2. The Player chart path changes. Only ticks 12, 16 and 17 reach ready state. Quote nodes, text, confirmation focus and the Staff drawer survive. Closing returns focus to the original quote control. One quote request, zero settlements. Staff replaces the chart twice without refetching surrounding panels.
+3. Retire the reader and deactivate its owner during a final held chart. The next notice is rejected and no closing read occurs. Each role observed `5,5,5,5,7,7,8,8,8` and five chart requests including the abandoned one. Player had a separate quote detail read. Fixture control probes are excluded. Unit checks also cancel during opening, chart and closing reads, and cover changing selections, invalid scopes, a future hint, gaps and exact bigint ordering.
+
+**Consecutive server waits.** Two Player owner tests and six mounted Staff cases used controlled replies and scheduled clocks. Alternate 429 and 503 at the closing checkpoint and the next opening checkpoint, then repeat in reverse order. Neither repeated valid notices nor Player asset invalidation shortened the 91 s and 122 s waits. Both roles retained the last good chart. Each recovered with seven checkpoints and three chart attempts in total, including the initial window. Staff returned to one 60 s timer. See `wait-player.test.mjs`, `wait-staff.mjs` and their logs in the local Market folder.
+
+**Access.** A 403 or missing selected history previously retained 26 Player observations. It now removes the selected series, embedded older series, previous close and inspector values. Separately obtained directory data remains labeled, including through a failed explicit retry. A 503 preserves a last-loaded chart with a warning. A denied chart does not erase an open review. Expiry locks the Player view. Staff loss of the shared Market permission retires both request slots, clears instruments and closes the drawer. A missing instrument clears its detail and a missing chart clears only that chart. Denial focuses the visible alert. Staff can still perform an explicit route refresh. A denied Overview retires old class actions.
+
+## Teacher action and corresponding Player result
+
+Each of three fresh isolated classrooms ran the installed Overview alert → Loans review → Player Loans path on the final source. Chromium used 320 × 568, WebKit used 820 × 1180 and 1366 × 768. All 3,124 archived runtime files matched Git. Migration tree `0fa8ac6b5feb9afef49107ccaf896c5e326c4b1c` supplied 510 inputs. The native fixture omits five pg_cron or pg_net extension creation statements, uses an inert scheduler, synthetic sessions, a fixture Player capability shell and the real loan handlers through the local bridge. This provides no hosted authentication, scheduler, Docker replay or production proof.
+
+- Each class had 32 students and two pending applications. During the held second successful Loans read, decision controls were absent and there were no teacher writes. Focus returned to the original application. The teacher approved ECO 200 once. The badge fell from two to one. The intended Player saw the loan after reloading and repaid ECO 20 once.
+- SQL matched one approval audit row, one disbursement and one repayment to the application and payment keys. ECO 180 principal remained and Checking ended at ECO 10,180. The other request and the other class stayed pending. The non-reviewer had no review item. Cross-class lookup returned 404. Six rendered UTC times matched recorded instants.
+- The initial run at `e7601a858` exposed a success message overlapping the bottom navigation. Mounted regressions failed on phone and tablet. A two-facility render repeated the completion message three times. The final run measured 12 px phone and 16 px tablet clearance with the message visible. Laptop navigation uses the rail. Payment History reports completeness once and retains the warning about individual receipts. The narrow centered receipt can still put part of Support details behind the temporary message. Keyboard disclosure worked. Keep this and local scrolling of long teacher queue rows open for FRD-015/310.
+
+## Acceptance and limits
+
+The [text audit](../../../../roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md) matches merged [#1132](https://github.com/kohnerbouchard-star/Student-Profile/pull/1132) head `da9220efaf7221ca34db11ad8a77ba7491a56339`, audit blob `f7312441f3d95979e677751abe0afaf23b68e28d`. The [execution prompt](../../../../prompts/econovaria-frontend-redesign-execution-v1.md) retains the added acceptance instructions at blob `bd8937e2ca7628888df12067293c213eb08afe44`. P0 money and access wording and P1 class review and history were checked against rendered states. The Player sees “Showing the last price from the asset directory.” or “The last loaded price may have changed.” as appropriate. The sale review identifies the destination checking currency and explains that the sale does not convert currency. The teacher status announces “Access denied” without an outdated timestamp or generic retry. The temporary interruption path retains retry. Remaining copy work includes the generic success message and the rest of the audit’s route and state coverage.
+
+| Verification | Result |
+| --- | --- |
+| Local gates | Node 22.23.1, Deno 2.9.3, GNU tar 1.35. `npm test` passed with one opt-in PostgreSQL skip. The separate disposable database run passed 5/5. Backend `typecheck:all` covered all 28 Edge roots. Backend smoke, Player verify and Admin 502/502 passed. Architecture passed after naming the directory selection explicitly. There is no inventory change or relaxed ratchet. |
+| Focused local checks | 29 shared and role snapshot cases, 123 mounted Player regressions, 20 loan history cases and 30 Loans browser cases passed. Additional controlled Player access tests exercised an open sale and previously embedded chart data. |
+| Mounted Admin | Chromium Market passed 47 checks with 49 screenshots. Overview shell passed 54 checks with eight expected legacy-contract exceptions. The lifecycle suite passed 22 checks and Loans browser smoke passed. |
+| Supplemental WebKit Admin | Session exit passed. Three Market access scenarios passed interaction and layout assertions and **failed** clean console checks. Under the same Admin source at `e7601a858`, the 320/1366 trace showed two report-only header diagnostics on load. All six enforced stylesheet violations followed Playwright 1.61.1 screenshot injection of `body {}`. No violations occurred during opening, scrolling or closing the drawer. Keep console acceptance open. No CSP exceptions were added. |
+
+These are browser profiles. Physical devices, minimum versions and assistive technology remain unqualified. A long archive gap compresses recent Market points at the right edge. Retain the exact ticks and timestamps for visual review under FRD-024. Reader retirement stops future work but does not independently erase a mounted role view. A real receiver must also lock or replace that view.
+
+## Hosted check and next action
+
+Main `c27dd79a893afc4342c93ddbd6dfd7a3c285f19e` showed 23 successful workflows and a [waiting protected staging job](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49437795114/job/152179540483). The [first-main qualification](https://github.com/kohnerbouchard-star/Student-Profile/blob/c27dd79a893afc4342c93ddbd6dfd7a3c285f19e/docs/operations/release-pipeline.md#first-main-qualification) requires release-owner RP-07/09 controls including verified caller and ingress control, purge scheduler reconciliation, protected credentials, enrolled identities and independent recovery. The production reference remains `196b88e6dec9fc951ae0e690fe96057d67bf7bf5`. No staging approval, promotion, push or scheduler change.
+
+| Separate draft | Head | Successful workflows |
+| --- | --- | ---: |
+| [#1143 Player security](https://github.com/kohnerbouchard-star/Student-Profile/pull/1143) | `c16b3d4f3b718146aa296a403fe8c31427bba861` | 22 |
+| [#1144 Stock API](https://github.com/kohnerbouchard-star/Student-Profile/pull/1144) | `f95ec508bf002eaf2f0c79ca6e6c83a2ea160abf` | 14 |
+| [#1145 Admin Overview](https://github.com/kohnerbouchard-star/Student-Profile/pull/1145) | `73caa4466533e658213780bd5dfe10cc1734cefc` | 24 |
+
+Each draft skipped the #1005-only FX workflow. Vercel returned no matching deployment for main or these three heads. None of these drafts contains this checkpoint. Keep the separate exact Market follow-up and its inventory and connected Roster scope under the existing ownership rules. #1118 and #1122 remain merged. #1114 retains the paid Crafting correction.
+
+**FRD-021/DEP-11 next.** The 510-input offline receiver check verified 17 hashes and three committed notices on each capture. The Docker Desktop socket is absent. Repeat actual authenticated disconnect, expiry, revocation and rejoin on the current isolated provider before qualifying the managed receiving role, trusted issuer and hosted request budget. The [earlier socket run](local-market-socket.md) uses different inputs. Meanwhile verify that closing and reopening the instrument cannot bypass a server wait or revive a retired read. FRD-022/023 and the route and release parents retain their existing start gates.
+
+## Local evidence index
+
+Paths relative to the shared `work/` folder. The repository contains the focused regressions and this record. Browser captures and the native harness stay local.
+
+- `frd021-market-handover-dec15/` contains the interactive `market-and-overview.html`, `hosted.json`, `source.txt`, `checks.log`, final gate logs, gallery QA and the Market driver. The final native runs are `run.DoqNAz`, `run.wXsFd8` and `run.ZmXhh7` under `native/` for phone, tablet and laptop. Inspect each `joint.json`, `handover.json`, wire messages, audit pairs, browser captures and source manifests.
+- `frd303-loan-navigation-dec15/` holds phone `run.pyqc3H`, tablet `run.FPWJXs` and laptop `run.t8nINa`. The receipt SHA-256 is `8189d4e9a4b0704c13d4905711269e712a626f55d4d0854a375098dd96b09555`. Its 78-entry `journeys.sha256` hashes to `a2f7c3c0b8b9c65d152825bafc2ceaf238fce6313e826ffd4f44388eb63ad5e6`. The pre-fix comparison is `frd303-market-handover-dec15/`.
+- `frd021-admin-access-dec15/csp-e7601a858/trace.json`, `frd021-player-access-dec15/candidate-fallback/` and `frd021-receiver-dec15/README.md` distinguish console diagnostics, controlled access checks and the offline receiver procedure.
