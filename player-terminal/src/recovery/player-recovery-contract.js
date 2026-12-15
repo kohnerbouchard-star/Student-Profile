@@ -1,5 +1,17 @@
 import { collectSafeApiDiagnostic } from "../api/errors.js";
 
+export const MARKET_SETTLEMENT_EVENT = "econovaria:market-settlement-outcome";
+export const UNCONFIRMED_TRADE = Object.freeze({
+  kind: "ambiguous_write",
+  eyebrow: "MARKET",
+  title: "Trade unconfirmed",
+  detail: "Check your holdings and checking activity before placing another order. Refreshing won’t resend the trade.",
+  action: "check_result",
+  actionLabel: "Refresh and check result",
+  tone: "amber",
+  preserveData: true
+});
+
 const SESSION_CODES = new Set([
   "INVALID_PLAYER_SESSION",
   "PLAYER_SESSION_EXPIRED",

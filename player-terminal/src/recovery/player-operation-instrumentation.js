@@ -72,6 +72,8 @@ function instrumentPlayerApi() {
     const method = String(endpoint?.method || "POST").toUpperCase();
     const idempotentWrite = IDEMPOTENT_WRITE_ENDPOINTS.has(endpointKey);
     const operationLabel = OPERATION_LABELS[endpointKey] || "the requested action";
+    const inlineSettlement = endpointKey === "marketOrder" && options?.inlineRecovery === true
+      && ["settle_buy_quote", "settle_sell"].includes(payload?.action);
     const inlineRecovery = endpointKey === "travelExecute" || endpointKey === "travelQuoteClose" || endpointKey === "storyDeliveryState"
       || (endpointKey === "arrivalClass" && options?.inlineRecovery === true)
       || (endpointKey === "contractSubmit" && (options?.inlineRecovery === true || Boolean(payload?.evidencePayload?.storyDecision)));
@@ -114,7 +116,7 @@ function instrumentPlayerApi() {
             idempotentWrite,
             operationLabel,
             error: safeError,
-            inlineRecovery: inlineRecovery || arrivalWaiting || (marketPriceReview && options.marketPriceReview()),
+            inlineRecovery: inlineRecovery || arrivalWaiting || (marketPriceReview ? options.marketPriceReview() : inlineSettlement),
             ...(marketPriceReview ? { marketPriceReview: true } : {}),
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });

@@ -1,5 +1,6 @@
 import { updateStoreFromSnapshot } from "../../core/store.js";
 import { focusFirstInteractive } from "../../core/dom.js";
+import { MARKET_SETTLEMENT_EVENT } from "../../recovery/player-recovery-contract.js";
 
 // The dialog and the submitted order have different lifetimes. Closing the dialog
 // must not retire a pending order or lose its original recovery key.
@@ -78,6 +79,20 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
   mount.addEventListener("focusin", rememberFocus);
   return {
     clear,
+    trackSettlement() {
+      // Navigation can retire the dialog before the reply. Only the original
+      // session may publish the outcome, with no request or account data.
+      const scope = terminal.freshness?.capture();
+      const review = Symbol();
+      return (outcome) => {
+        if (destroyed || (scope && !terminal.freshness.isCurrent(scope))) return;
+        const status = terminal.getState().status;
+        if (status && status !== "ready") return;
+        mount.dispatchEvent?.(new CustomEvent(MARKET_SETTLEMENT_EVENT, {
+          detail: Object.freeze({ review, outcome })
+        }));
+      };
+    },
     async refreshAfterSettlement(transaction, active, refresh) {
       // A confirmed trade is final. The cached position is no longer actionable,
       // even if a concurrent quote read supersedes the entire refresh batch.

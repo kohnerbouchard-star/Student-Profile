@@ -4,6 +4,8 @@ export { PLAYER_OPERATION_EVENT, installPlayerRecoveryInstrumentation } from "./
 
 
 import {
+  MARKET_SETTLEMENT_EVENT,
+  UNCONFIRMED_TRADE,
   buildPlayerRecoveryPresentation,
   classifyPlayerRecovery
 } from "./player-recovery-contract.js";
@@ -29,6 +31,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   let destroyed = false;
   let online = runtime.navigator?.onLine !== false;
   let operationRecovery = null;
+  let tradeRecovery = null;
   let committedRecovery = null;
   let restoredUntil = 0;
   let noticeSignature = "";
@@ -36,7 +39,27 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   let countdownTimer = 0;
   const toastHost = runtime.document?.querySelector?.("[data-player-terminal-toast-host]") || null;
 
+  function retireOldTrade() {
+    if (tradeRecovery?.scope && !terminal.freshness.isCurrent(tradeRecovery.scope)) tradeRecovery = null;
+  }
+
+  function handleSettlement({ detail }) {
+    if (typeof detail?.review !== "symbol") return;
+    retireOldTrade();
+    if (detail.outcome === "unconfirmed") {
+      // Only the open review can still resolve its own warning. If another
+      // trade is outstanding, retain one session reminder for both.
+      const other = tradeRecovery && tradeRecovery.review !== detail.review;
+      tradeRecovery = { scope: terminal.freshness?.capture(), review: other ? null : detail.review };
+      if (operationRecovery?.endpointKey === "marketOrder") operationRecovery = null;
+    } else if (detail.outcome === "confirmed" && tradeRecovery?.review === detail.review) {
+      tradeRecovery = null;
+    }
+    scheduleRender();
+  }
+
   function currentPresentation() {
+    retireOldTrade();
     if (!online) {
       return {
         presentation: buildPlayerRecoveryPresentation({ code: "OFFLINE" }, { online: false }),
@@ -44,6 +67,10 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       };
     }
     if (operationRecovery) return operationRecovery;
+    if (tradeRecovery) {
+      if (mount.querySelector("[data-player-market-order-dialog], [data-player-market-trade-status]")) return null;
+      return { presentation: UNCONFIRMED_TRADE };
+    }
     if (committedRecovery) return committedRecovery;
     if (restoredUntil > Date.now()) {
       return {
@@ -136,6 +163,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
 
     const region = ensureNoticeRegion();
     region.className = `player-terminal-recovery-notice is-${presentation.tone}`;
+    if (presentation === UNCONFIRMED_TRADE) region.className += " is-trade";
     region.dataset.recoveryKind = presentation.kind;
     region.setAttribute("role", presentation.tone === "red" ? "alert" : "status");
     region.setAttribute("aria-live", presentation.tone === "red" ? "assertive" : "polite");
@@ -160,6 +188,14 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       button.disabled = actionDisabled;
       button.setAttribute("aria-disabled", String(actionDisabled));
       region.append(button);
+    }
+    if (presentation === UNCONFIRMED_TRADE) {
+      const hide = runtime.document.createElement("button");
+      hide.type = "button";
+      hide.className = "player-terminal-secondary-button";
+      hide.dataset.playerRecoveryAction = "hide_trade";
+      hide.textContent = "Hide notice";
+      region.append(hide);
     }
   }
 
@@ -240,7 +276,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   function scheduleRender() {
     if (destroyed || renderScheduled) return;
     renderScheduled = true;
-    runtime.queueMicrotask?.(refreshDom) || Promise.resolve().then(refreshDom);
+    if (runtime.queueMicrotask) runtime.queueMicrotask(refreshDom);
+    else Promise.resolve().then(refreshDom);
   }
 
   function handleOperation(event) {
@@ -315,6 +352,13 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
     if (!button) return;
     event.preventDefault();
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return;
+    if (button.dataset.playerRecoveryAction === "hide_trade") {
+      if (currentPresentation()?.presentation !== UNCONFIRMED_TRADE) return;
+      tradeRecovery = null;
+      mount.querySelector("#player-main-content, [data-player-market-order-form] button[type=submit]")?.focus();
+      scheduleRender();
+      return;
+    }
     void retryOrRefresh(button.dataset.playerRecoveryAction);
   }
 
@@ -337,6 +381,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   }
 
   function handleSessionInvalid() {
+    tradeRecovery = null;
     operationRecovery = null;
     committedRecovery = null;
     restoredUntil = 0;
@@ -353,6 +398,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   runtime.addEventListener?.("online", handleOnline);
   runtime.addEventListener?.(config.sessionInvalidEvent || "econovaria:player-session-invalid", handleSessionInvalid);
   mount.addEventListener("click", handleClick, true);
+  mount.addEventListener(MARKET_SETTLEMENT_EVENT, handleSettlement);
   countdownTimer = runtime.setInterval?.(scheduleRender, 1000) || 0;
   scheduleRender();
 
@@ -367,6 +413,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       runtime.removeEventListener?.("online", handleOnline);
       runtime.removeEventListener?.(config.sessionInvalidEvent || "econovaria:player-session-invalid", handleSessionInvalid);
       mount.removeEventListener("click", handleClick, true);
+      mount.removeEventListener(MARKET_SETTLEMENT_EVENT, handleSettlement);
+      tradeRecovery = null;
       restoreOfflineControls();
       mount.querySelector("[data-player-recovery-region]")?.remove();
     }

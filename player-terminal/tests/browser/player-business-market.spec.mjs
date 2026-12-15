@@ -15,7 +15,10 @@ async function mount(page,options={}) {
     if(options.emptyAccounts)state.data.bankingFx={...state.data.bankingFx,balances:[]};
     if(options.stale)state.data.resourceStatus.portfolio={state:'unavailable'};
     const host=document.getElementById('market-mount');
-    const render=()=>{host.innerHTML=state.route==='portfolio'?renderPortfolioPage(state.data):renderMarketPage(state.data,{});};
+    const render = () => {
+      const content = state.route === "portfolio" ? renderPortfolioPage(state.data) : renderMarketPage(state.data, {});
+      host.innerHTML = options.recovery ? `<div class="player-terminal-app-root">${content}</div>` : content;
+    };
     const config={usePreviewData:false,authenticated:true,csrfToken:'a'.repeat(43),publishableKey:'sb_publishable_market_fixture',deviceId:'00000000-0000-4000-8000-000000000001',requestTimeoutMs: options.holdConfirmation ? 5000 : 1000,writeCooldownMs:0,apiCall:async context=>{
       if(context.endpointKey==='marketAsset') {
         if (options.holdDetail) await new Promise(resolve => { globalThis.marketTest.releaseDetail = resolve; });
@@ -42,13 +45,15 @@ async function mount(page,options={}) {
       state.data.portfolio.holdings[0].quantity=21;state.data.portfolio.holdings[0].marketValue=52.5;render();return{errors:{}};
     }};
     if (options.recovery) {
+      const { createResourceFreshnessCoordinator } = await import('/src/api/resource-freshness-coordinator.js');
+      terminal.freshness = createResourceFreshnessCoordinator();
       const { installPlayerRecoveryController, installPlayerRecoveryInstrumentation } =
         await import('/src/recovery/player-recovery-controller.js');
       terminal.refresh = terminal.refreshResources;
       installPlayerRecoveryInstrumentation();
       installPlayerRecoveryController({ mount: host, terminal, config });
     }
-    render();const flow=installMarketOrderFlow({mount:host,terminal,config});globalThis.marketTest={state,calls,toasts,flow,render,terminal,releaseConfirmation};
+    render();const flow=installMarketOrderFlow({mount:host,terminal,config});globalThis.marketTest={state,calls,toasts,flow,render,terminal,config,releaseConfirmation};
   },options);
 }
 test('listed common shares show exact closed financials, authoritative positions and whole-share tickets',async({page})=>{
@@ -152,15 +157,76 @@ test("a rejected Market retry leaves the original trade unconfirmed", async ({ p
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Confirm sale", exact: true }).click();
   const notice = page.locator("[data-player-recovery-region]");
-  await expect(notice).toHaveAttribute("data-recovery-kind", "ambiguous_write");
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await expect(notice).toHaveCount(0);
   await dialog.getByRole("button", { name: "Retry same order", exact: true }).click();
-  await expect(notice).toHaveAttribute("data-recovery-kind", "conflict");
+  await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
   await expect(dialog.getByText("Trade unconfirmed", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("alert")).toContainText("Check your holdings and checking activity");
-  await expect(dialog.getByRole("button", { name: "Retry same order", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(notice).toHaveAttribute("data-recovery-kind", "ambiguous_write");
+  await expect(notice).toContainText("Trade unconfirmed");
+  await expect(notice).toContainText("Check your holdings and checking activity");
+  await expect(notice).not.toContainText(/conflict|ptr_|stale_stock|try again/i);
+  expect(await notice.evaluate(element => [element, ...element.querySelectorAll("button")].every(item => {
+    const box = item.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+      box.height >= 44 && item.scrollWidth <= item.clientWidth + 1;
+  }))).toBe(true);
+  await notice.getByRole("button", { name: "Refresh and check result" }).click();
+  await expect(page.locator(".player-terminal-position-strip")).toContainText("21 shares");
+  await expect(notice).toContainText("Trade unconfirmed");
   const calls = await page.evaluate(() => marketTest.calls);
   expect(calls.map(({ request }) => request.payload.action)).toEqual(["settle_sell", "settle_sell"]);
   expect(calls[0].key).toBe(calls[1].key);
+  await page.getByRole("button", { name: "Get a buy quote", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Confirm purchase" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(notice).toContainText("Trade unconfirmed");
+  await notice.getByRole("button", { name: "Hide notice" }).press("Enter");
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Get a buy quote", exact: true })).toBeFocused();
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(3);
+});
+test("a Market retry cannot become a fresh order after losing its original key", async ({ page }) => {
+  await mount(page, { uncertain: true, recovery: true });
+  await page.getByRole("button", { name: "Review sale", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Confirm sale", exact: true }).click();
+  const retry = dialog.getByRole("button", { name: "Retry same order" });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => { marketTest.config.csrfToken = "b".repeat(43); });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toContainText("We couldn’t confirm this trade.");
+  expect(await page.evaluate(() => marketTest.calls.length)).toBe(1);
+});
+test("a late lost trade receipt follows navigation only in the submitting session", async ({ page }) => {
+  for (const changedSession of [false, true]) {
+    await mount(page, { uncertain: true, holdConfirmation: true, recovery: true });
+    await page.getByRole("button", { name: "Review sale", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm sale", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => marketTest.calls.length)).toBe(1);
+    await page.evaluate(async changed => {
+      const { terminal, releaseConfirmation } = marketTest;
+      terminal.navigate("portfolio");
+      if (changed) terminal.freshness.reset();
+      const finished = new Promise(resolve => window.addEventListener("econovaria:player-operation-state", resolve, { once: true }));
+      releaseConfirmation();
+      await finished;
+      await new Promise(requestAnimationFrame);
+    }, changedSession);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const notice = page.locator("[data-player-recovery-region]");
+    if (changedSession) await expect(notice).toHaveCount(0);
+    else {
+      await expect(notice).toContainText("Trade unconfirmed");
+      await page.evaluate(() => window.dispatchEvent(new Event("econovaria:player-session-invalid")));
+      await expect(notice).toHaveCount(0);
+    }
+  }
 });
 test("closing a pending Market review leaves a plain refresh notice for the resolved price change", async ({ page }) => {
   await mount(page, { confirmationDenied: true, confirmationCode: "stale_stock_tick", holdConfirmation: true, recovery: true });
@@ -361,6 +427,7 @@ test("closing a submitted sale preserves the original retry after an uncertain r
   await expect(status.getByRole("status")).toContainText("Awaiting confirmation");
   await page.evaluate(() => marketTest.releaseConfirmation());
   await expect(status.getByRole("status")).toContainText("We couldn’t confirm this trade.");
+  await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
   await page.getByRole("button", { name: "Review sale", exact: true }).click();
   await expect(status.getByRole("button", { name: "Review outcome" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -371,6 +438,9 @@ test("closing a submitted sale preserves the original retry after an uncertain r
   expect(calls).toHaveLength(2);
   expect(calls[0].key).toBeTruthy();
   expect(calls[1]).toEqual(calls[0]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
 });
 
 test("a partial Portfolio refresh keeps the receipt and prevents another sale from cached shares", async ({ page }) => {

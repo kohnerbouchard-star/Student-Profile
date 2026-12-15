@@ -72,6 +72,17 @@
   opacity: 0.68;
 }
 
+.player-terminal-recovery-notice.is-trade {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  gap: 12px;
+}
+
+.player-terminal-recovery-notice.is-trade button {
+  min-height: 44px;
+  min-width: 0;
+}
+
 @media (max-width: 640px) {
   .player-terminal-recovery-notice {
     inset-block-start: max(8px, env(safe-area-inset-top));

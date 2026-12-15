@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { PlayerApi } from "../src/api/player-api.js";
+import { createResourceFreshnessCoordinator } from "../src/api/resource-freshness-coordinator.js";
 import { ApiRequestError, collectSafeApiDiagnostic } from "../src/api/errors.js";
 import {
+  MARKET_SETTLEMENT_EVENT,
   buildPlayerRecoveryPresentation,
   classifyPlayerRecovery,
   isAmbiguousWriteOutcome,
@@ -231,6 +233,10 @@ function createRuntime() {
     await assert.rejects(api.execute("marketOrder", confirmation), { code });
     assert.equal(events.at(-1).marketPriceReview, undefined);
     assert.equal(events.at(-1).inlineRecovery, false);
+    await assert.rejects(api.execute("marketOrder", confirmation, {}, { inlineRecovery: true }), { code });
+    assert.equal(events.at(-1).inlineRecovery, true, "A refused retry cannot resolve the first attempt.");
+    await assert.rejects(api.execute("marketOrder", { action: "create_buy_quote" }, {}, { inlineRecovery: true }), { code });
+    assert.equal(events.at(-1).inlineRecovery, false, "A new quote is not a settlement.");
   }
   for (const issue of [{ code: "STALE_STOCK_PRICE", status: 503 }, { code: "STOCK_MARKET_IDEMPOTENCY_CONFLICT", status: 409 }]) {
     marketIssue = issue;
@@ -272,14 +278,19 @@ function createRuntime() {
     if (query === selector) return changedPurchase;
     return null;
   };
-  mount.addEventListener = (type, fn) => { if (type === "click") onClick = fn; };
-  mount.removeEventListener = () => {};
+  const local = createRuntime();
+  mount.addEventListener = (type, fn) => {
+    if (type === "click") onClick = fn;
+    local.addEventListener(type, fn);
+  };
+  mount.removeEventListener = local.removeEventListener;
+  const freshness = createResourceFreshnessCoordinator();
   runtime.HTMLElement = Element;
   runtime.document = { createElement: () => new Element() };
   const controller = installPlayerRecoveryController({
     mount,
     runtime,
-    terminal: { getState: () => ({}), refresh: async () => { reads += 1; } }
+    terminal: { freshness, getState: () => ({}), refresh: async () => { reads += 1; } }
   });
   try {
     runtime.dispatchEvent(new FakeCustomEvent(PLAYER_OPERATION_EVENT, {
@@ -299,6 +310,37 @@ function createRuntime() {
     assert.equal(writes, 0);
     assert.equal(notice, rendered, "Reading current data must not imply the original write succeeded or failed.");
     assert.equal(notice.dataset.recoveryKind, "ambiguous_write");
+    const trade = async (review, outcome) => {
+      local.dispatchEvent(new FakeCustomEvent(MARKET_SETTLEMENT_EVENT, { detail: { review, outcome } }));
+      await Promise.resolve();
+    };
+    const store = async (phase) => {
+      runtime.dispatchEvent(new FakeCustomEvent(PLAYER_OPERATION_EVENT, {
+        detail: { phase, endpointKey: "storePurchase", error: { status: 409 } }
+      }));
+      await Promise.resolve();
+    };
+    const first = Symbol();
+    await trade(first, "unconfirmed");
+    assert.equal(notice, rendered, "A trade must not erase a pending Store warning.");
+    await store("succeeded");
+    const title = () => notice.children[0].children[1].textContent;
+    assert.equal(title(), "Trade unconfirmed");
+    await store("failed");
+    assert.equal(notice.dataset.recoveryKind, "conflict");
+    await store("succeeded");
+    await trade(Symbol(), "confirmed");
+    assert.equal(title(), "Trade unconfirmed");
+    await trade(first, "confirmed");
+    assert.equal(notice, null);
+    const second = Symbol();
+    await trade(first, "unconfirmed");
+    await trade(second, "unconfirmed");
+    await trade(second, "confirmed");
+    assert.equal(title(), "Trade unconfirmed");
+    freshness.reset();
+    await store("succeeded");
+    assert.equal(notice, null, "A new session must not inherit the previous trade.");
   } finally {
     controller.destroy();
   }

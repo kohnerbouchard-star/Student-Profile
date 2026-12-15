@@ -379,29 +379,37 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const restore = setButtonProcessing(button, "Confirming trade");
     pending = true;
     const active = receipts.begin();
+    const retry = transaction.confirmation === "unconfirmed";
+    const report = transaction.report ??= receipts.trackSettlement();
     let payload;
     try {
       api.setSession(config);
       payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
+      if (retry && api.retainedWriteState("marketOrder", payload) !== "retryable") {
+        throw new Error("The original trade can no longer be retried.");
+      }
       const { buyReview, exactBuy, exactSell, quote, currencyCode, estimatedGross } = transaction;
       const operation = await api.execute("marketOrder", payload, {}, {
+        inlineRecovery: true,
         marketPriceReview: transaction.confirmation ? undefined : () => active() && Boolean(orderModalElement(mount)),
         validateResult: exactBuy ? (result) => requireExactBuyResult(result, exactBuy, quote)
           : buyReview ? (result) => requireNumericBuyResult(result, buyReview, quote)
           : exactSell ? (result) => requireExactSellResult(result, exactSell)
           : (result) => requireNumericSellResult(result, { payload, currencyCode, estimatedGross }),
       });
-      if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
+      report("confirmed");
+      if (!active()) return;
       transaction = { ...transaction, stage: "receipt", settlement, error: "", refreshWarning: "" };
     } catch (error) {
+      const refusal = retry || Number(error?.status) !== 409
+        ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
+      if (!refusal && Number(error?.status) !== 401) report("unconfirmed");
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
-      const refusal = transaction.confirmation === "unconfirmed" || Number(error?.status) !== 409
-        ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
       const requestReference = refusal && /^ptr_[a-z0-9_-]{1,96}$/iu.test(error?.requestId || "") ? error.requestId : "";
       const retrySameOrder = !refusal && payload && api.retainedWriteState("marketOrder", payload) === "retryable";
       transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
