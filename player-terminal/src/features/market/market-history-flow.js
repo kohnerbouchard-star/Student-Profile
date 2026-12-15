@@ -46,6 +46,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   function publishHistory(state, asset, points, request, historyStatus, previousListingPeriod, price) {
     const entry = state.data.marketHistory;
     const session = state.data.session;
+    const wait = request === "rate-limited" ? serverWait?.notice : undefined;
     const restricted = request === "denied" || request === "missing";
     const listing = restricted ? null : price ?? selectedMarketListing(state.data, asset);
     // Switching symbols can fall back to an older detail embedded in the directory.
@@ -57,14 +58,14 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       market = { ...market, assets: market.assets.map((item) => item === directoryAsset ? cleared : item) };
     }
     if (market === state.data.market && entry?.assetId === asset.id && entry.currency === asset.listingCurrencyCode && entry.session === session
-      && entry.request === request && entry.historyStatus === historyStatus
+      && entry.request === request && entry.wait === wait && entry.historyStatus === historyStatus
       && JSON.stringify(entry.listing) === JSON.stringify(listing)
       && JSON.stringify(entry.points) === JSON.stringify(points)
       && JSON.stringify(entry.previousListingPeriod) === JSON.stringify(previousListingPeriod)) return true;
     return updateStoreFromSnapshot(state, (latest) => ({
       ...latest,
       data: { ...latest.data, market, marketHistory: { assetId: asset.id, currency: asset.listingCurrencyCode,
-        session, points, request, historyStatus, previousListingPeriod, listing } },
+        session, points, request, wait, historyStatus, previousListingPeriod, listing } },
     }));
   }
 
@@ -75,7 +76,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   }
 
   function waitingForServer(target) {
-    if (!serverWait || Date.now() >= serverWait.until) return false;
+    if (!serverWait || Date.now() >= serverWait.notice.until) return false;
     return freshness ? freshness.isCurrent(serverWait.ticket) : serverWait.session === target.session;
   }
 
@@ -141,8 +142,9 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
         const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter
           : status === 429 ? MINIMUM_HISTORY_REFRESH_MS : 0;
         if (delay) {
-          serverWait = { until: Date.now() + delay, ticket: operation.ticket, session: target.session };
-          nextReadAt = Math.max(nextReadAt, serverWait.until);
+          const notice = { until: Date.now() + delay, busy: status === 429 };
+          serverWait = { notice, ticket: operation.ticket, session: target.session };
+          nextReadAt = Math.max(nextReadAt, notice.until);
         }
         publish(operation, previous, delay ? "rate-limited" : "failed",
           previous.length ? "last-loaded" : "unavailable", { status: "unavailable" });
@@ -159,7 +161,16 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
   }
 
   function refreshWhenDue() {
-    if (selection && Date.now() >= nextReadAt && !waitingForServer(selection)) void load(selection);
+    if (!selection || active || !isPresent() || waitingForServer(selection)) return;
+    const state = terminal.getState();
+    const entry = state.data.marketHistory;
+    const resuming = entry?.request === "rate-limited" && entry.session === selection.session
+      && entry.assetId === selection.asset.id && entry.currency === selection.asset.listingCurrencyCode;
+    if (Date.now() >= nextReadAt) void load(selection, resuming);
+    else if (resuming) {
+      // A short server wait can end before the next poll, even with automatic reads off.
+      publishHistory(state, selection.asset, entry.points, "retry-ready", entry.historyStatus, entry.previousListingPeriod);
+    }
   }
 
   function syncPresence() {

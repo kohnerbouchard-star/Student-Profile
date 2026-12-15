@@ -17,6 +17,16 @@ import { renderChange, renderEmptyState, renderStatusPill } from "../components/
 import { isResourceUnavailable } from "../api/resource-status.js";
 import { marketPositionForAsset } from "../api/portfolio-market-holdings.js";
 
+function historyWaitMessage({ until, busy }) {
+  const reason = busy ? "Price history is temporarily busy." : "Price history is temporarily unavailable.";
+  const retry = new Date(Math.ceil(until / 1000) * 1000);
+  if (!Number.isFinite(retry.getTime())) return reason;
+  const time = retry.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const day = retry.toDateString() === new Date(Date.now()).toDateString() ? ""
+    : ` on ${retry.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  return `${reason} You can refresh${day} at ${time} (local time).`;
+}
+
 function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
   const observations = normalizeMarketObservations(asset.history);
   const canFilter = observations.length > RECENT_MARKET_OBSERVATIONS;
@@ -34,9 +44,10 @@ function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
   const priceSource = directoryPrice ? "Showing the last price from the asset directory."
     : lastLoaded && usesDetailPrice ? "The last loaded price may have changed." : "";
   const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
-    : asset.historyRequest === "rate-limited" ? "Price history is temporarily busy. Try again later."
-      : loading ? "Loading price history…"
-        : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
+    : asset.historyWait ? historyWaitMessage(asset.historyWait)
+      : asset.historyRequest === "retry-ready" ? "You can refresh price history now."
+        : loading ? "Loading price history…"
+          : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
   const empty = confirmedEmpty
     ? { title: "No prices recorded", detail: "No price observations were returned for this asset." }
     : { title: "History unavailable", detail: accessMessage || "No recorded price history is loaded for this asset.", unavailable: true };
@@ -65,7 +76,7 @@ function renderMarketHistory(asset, canRefresh, selection, usesDetailPrice) {
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
     ${renderMarketRangeComparison(chart?.records || [], listingCurrency)}
     ${renderPreviousListingPeriod(asset.previousListingPeriod, canRefresh && !accessMessage, loading)}
-    ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading })}</div>` : ""}
+    ${canRefresh ? `<div>${renderPlayerButton({ label: "Refresh price history", iconName: "refresh", data: { "player-market-history-refresh": "" }, ariaDisabled: loading || Boolean(asset.historyWait) })}</div>` : ""}
     <p data-player-market-chart-feedback role="status"${feedback ? "" : " hidden"}>${escapeHtml(feedback)}</p>
     ${renderMarketObservationView(asset.id, listingCurrency, chart?.records || [])}`;
 }

@@ -20,7 +20,7 @@ export function marketHistoryForInstrument(data, asset) {
   const entry = data.marketHistory;
   if (entry?.assetId !== asset.id || entry.currency !== asset.listingCurrencyCode || entry.session !== data.session) return asset;
   return { ...asset, history: entry.points, historyStatus: entry.historyStatus, historyRequest: entry.request,
-    previousListingPeriod: entry.previousListingPeriod };
+    historyWait: entry.wait, previousListingPeriod: entry.previousListingPeriod };
 }
 
 export function marketDetailMatchesInstrument(response, asset) {

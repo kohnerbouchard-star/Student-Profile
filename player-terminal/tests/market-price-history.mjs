@@ -34,6 +34,77 @@ test("the final Market publication guard rejects stale results even when a reade
   assert.equal(requests.length, 1);
 });
 
+test("a short selected-history wait restores manual refresh before the next poll", async (t) => {
+  let busy = true;
+  const { history, html, advance, requests } = marketHistoryFixture(t, async ({ read }) => {
+    const result = await read();
+    if (busy) throw Object.assign(new Error(), { status: 503, retryAfterMs: 5_000 });
+    return result;
+  });
+  await flushHistory();
+  assert.equal(history().wait.until, Date.now() + 5_000);
+  assert.match(html(), /Price history is temporarily unavailable\. You can refresh at .+ \(local time\)/);
+  const disabledRefresh = /<button(?=[^>]*data-player-market-history-refresh)[^>]*aria-disabled="true"/;
+  assert.match(html(), disabledRefresh);
+  busy = false;
+  await advance(4_999);
+  assert.equal(history().request, "rate-limited");
+  await advance(1);
+  assert.equal(history().request, "retry-ready");
+  assert.equal(history().wait, undefined);
+  assert.match(html(), /You can refresh price history now\./);
+  assert.doesNotMatch(html(), disabledRefresh);
+  assert.equal(requests.length, 1);
+  await advance(10_000);
+  assert.equal(history().request, "ready");
+  assert.equal(requests.length, 2);
+});
+
+test("a previous class’s wait never delays a new Market session", async (t) => {
+  let limited = true;
+  const { history, terminal, requests } = marketHistoryFixture(t, async ({ read }) => {
+    const result = await read();
+    if (limited) throw Object.assign(new Error(), { status: 429, retryAfterMs: 90_000 });
+    return result;
+  });
+  await flushHistory();
+  assert.equal(history().request, "rate-limited");
+  limited = false;
+  const session = {};
+  terminal.freshness.reset();
+  terminal.setState(({ data, ...rest }) => ({ ...rest, data: { ...data, session, marketHistory: null } }));
+  await flushHistory();
+  assert.equal(history().session, session);
+  assert.equal(history().request, "ready");
+  assert.equal(history().wait, undefined);
+  assert.equal(requests.length, 2);
+});
+
+test("a late wait cannot pause the same symbol after leaving and reopening the route", async (t) => {
+  const held = Promise.withResolvers();
+  let retiredSignal;
+  const { history, terminal, requests, advance } = marketHistoryFixture(t, async ({ read, signal }) => {
+    const result = await read();
+    if (retiredSignal) return result;
+    retiredSignal = signal;
+    await held.promise;
+    throw Object.assign(new Error(), { status: 429, retryAfterMs: 90_000 });
+  });
+  await flushHistory();
+  terminal.setState({ route: "dashboard" });
+  assert.equal(retiredSignal.aborted, true);
+  terminal.setState({ route: "market" });
+  await flushHistory();
+  const reopened = history();
+  assert.equal(reopened.listing.currentPriceDecimal, "13.0000");
+  held.resolve();
+  await flushHistory();
+  assert.equal(history(), reopened);
+  await advance(15_000);
+  assert.equal(history().listing.currentPriceDecimal, "14.0000");
+  assert.equal(requests.length, 3);
+});
+
 test("a denied checkpoint removes the selected detail and stops automatic reads until the Player retries", async (t) => {
   let status;
   const { advance, history, html, requests, terminal } = marketHistoryFixture(t, async ({ read }) => {

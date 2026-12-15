@@ -151,7 +151,7 @@ test("Player waits for the server while keeping selected history, then resumes e
   });
   const selectedPrice = page.locator("[data-player-market-chart-latest]");
   const historyStatus = page.locator("[data-player-market-history-status]");
-  const wait = page.getByText("Price history is temporarily busy. Try again later.", { exact: true });
+  const wait = page.getByText(/^Price history is temporarily busy\. You can refresh.* at .*\(local time\)\.$/);
   const recent = page.getByRole("button", { name: "Last 24 observations" });
   const refresh = page.getByRole("button", { name: "Refresh price history" });
   const readCount = () => observed.paths.filter((path) => path === arcPath).length;
@@ -164,6 +164,7 @@ test("Player waits for the server while keeping selected history, then resumes e
   rateLimit = true;
   await refresh.click();
   await expect(wait).toBeVisible();
+  await expect(refresh).toBeDisabled();
   await expect(historyStatus).toHaveText("Last loaded history");
   await expect(selectedPrice).toHaveText("ECO 8.1251");
   expect(readCount()).toBe(before + 1);
@@ -191,6 +192,8 @@ test("Player waits for the server while keeping selected history, then resumes e
   await expect(historyStatus).toHaveText("Loaded history only");
   await expect(recent).toHaveAttribute("aria-pressed", "true");
   await expect(refresh).toBeFocused();
+  await expect(refresh).toBeEnabled();
+  await expect(wait).toBeHidden();
   expect(await panel.evaluate((element) => element.isConnected)).toBe(true);
   expect(readCount()).toBe(before + 2);
   expect(observed.methods.every((method) => method === "GET")).toBe(true);
@@ -207,7 +210,7 @@ test("a different ticker cannot bypass a selected-history retry window", async (
   });
   const selectedPrice = page.locator("[data-player-market-chart-latest]");
   const refresh = page.getByRole("button", { name: "Refresh price history" });
-  const wait = page.getByText("Price history is temporarily busy. Try again later.", { exact: true });
+  const wait = page.getByText(/^Price history is temporarily unavailable\. You can refresh.* at .*\(local time\)\.$/);
   const detailPaths = () => observed.paths.filter((path) => path === arcPath || path === belPath);
   await expect(selectedPrice).toHaveText("ECO 8.1251");
   const before = detailPaths().length;
@@ -220,6 +223,7 @@ test("a different ticker cannot bypass a selected-history retry window", async (
   await page.locator('[data-player-market-select="BEL"]').click();
   await expect(page.locator('[data-player-market-select="BEL"]')).toHaveAttribute("aria-pressed", "true");
   await expect(wait).toBeVisible();
+  await expect(refresh).toBeDisabled();
   await refresh.press("Enter");
   await page.clock.fastForward(20_000);
   expect(detailPaths().slice(before)).toEqual([arcPath]);
@@ -228,3 +232,96 @@ test("a different ticker cannot bypass a selected-history retry window", async (
   await expect(wait).toBeHidden();
   expect(detailPaths().slice(before)).toEqual([arcPath, belPath]);
 });
+
+test("the Player can retry immediately after a short wait without losing focus", async ({ page, baseURL }) => {
+  let blocked = false;
+  await page.clock.install();
+  const observed = await openChronicleFixture(page, baseURL, { routeName: "market", noChronicle: true, market: {
+    assets: [arc],
+    respond(asset) {
+      return blocked ? { status: 429, headers: { "retry-after": "5" }, json: { code: "RATE_LIMITED" } }
+        : { json: { ok: true, asset, history: points } };
+    },
+  } });
+  const reads = () => observed.paths.filter((path) => path === arcPath).length;
+  const refresh = page.getByRole("button", { name: "Refresh price history" });
+  const feedback = page.locator("[data-player-market-chart-feedback]");
+  await expect(page.locator("[data-player-market-chart-latest]")).toHaveText("ECO 8.1251");
+  const before = reads();
+  blocked = true;
+  await refresh.press("Enter");
+  await expect(feedback).toContainText(/You can refresh.* at/);
+  await expect(refresh).toBeDisabled();
+  blocked = false;
+  await refresh.press("Enter");
+  await page.clock.fastForward(6_000);
+  await expect(feedback).toHaveText("You can refresh price history now.");
+  await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
+  expect(reads()).toBe(before + 1);
+  await refresh.press("Enter");
+  await expect(feedback).toBeHidden();
+  await expect(refresh).toBeFocused();
+  expect(reads()).toBe(before + 2);
+});
+
+for (const status of [429, 503]) {
+  test(`Player keeps a ${status} wait across reopening Market and ignores the retired chart`, async ({ page, baseURL }, testInfo) => {
+    let blocked = false;
+    const held = Promise.withResolvers();
+    const observedAt = new Date("2026-12-15T06:00:00Z");
+    await page.clock.install({ time: observedAt });
+    const observed = await openChronicleFixture(page, baseURL, { routeName: "market", noChronicle: true, market: {
+      assets: [arc, bel],
+      async respond(asset) {
+        if (blocked) return { status, headers: { "retry-after": "60" },
+          json: { code: status === 429 ? "RATE_LIMITED" : "SERVICE_UNAVAILABLE" } };
+        if (asset === bel) await held.promise;
+        return { json: { ok: true, asset, history: asset === arc ? points : [nextPoint] } };
+      },
+    } });
+    const detail = () => observed.paths.filter((path) => path === arcPath || path === belPath);
+    const refresh = page.getByRole("button", { name: "Refresh price history" });
+    const feedback = page.locator("[data-player-market-chart-feedback]");
+    const price = page.locator("[data-player-market-chart-latest]");
+    await expect(price).toHaveText("ECO 8.1251");
+    const before = detail().length;
+    blocked = true;
+    await refresh.press("Enter");
+    await expect(feedback).toContainText(/You can refresh.* at .*\(local time\)/);
+    const message = await feedback.textContent();
+    blocked = false;
+    await refresh.press("Enter");
+    await page.locator('[data-player-market-select="BEL"]').click();
+    await expect(feedback).toHaveText(message);
+    await page.evaluate(() => window.Econovaria.playerTerminal.navigate("dashboard"));
+    await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
+    await page.clock.fastForward(10_000);
+    await page.evaluate(() => window.Econovaria.playerTerminal.navigate("market"));
+    await expect(feedback).toHaveText(message);
+    await page.clock.runFor(1500);
+    await expect(refresh).toBeDisabled();
+    await refresh.press("Enter");
+    await expect(refresh).toBeFocused();
+    await feedback.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(feedback).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath(`wait-reopened-${status}.png`), scale: "css" });
+    await page.clock.fastForward(30_000);
+    await expect(feedback).toHaveText(message);
+    expect(detail().slice(before)).toEqual([arcPath]);
+    await page.clock.fastForward(23_000);
+    await expect.poll(() => detail().slice(before)).toEqual([arcPath, belPath]);
+    await expect(feedback).toHaveText("Loading price history…");
+    await expect(refresh).toBeDisabled();
+    await page.locator('[data-player-market-select="ARC"]').click();
+    await expect(price).toHaveText("ECO 8.1251");
+    held.resolve();
+    await page.clock.runFor(500);
+    await expect(feedback).toBeHidden();
+    await expect(refresh).toBeEnabled();
+    await expect(price).toHaveText("ECO 8.1251");
+    expect(detail().slice(before)).toEqual([arcPath, belPath, arcPath]);
+    expect(observed.methods.every((method) => method === "GET")).toBe(true);
+  });
+}

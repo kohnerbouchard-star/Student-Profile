@@ -1015,6 +1015,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
   let history = observations;
   let detailPrice = "0.0049";
   let denied = false;
+  let paused = false;
   const periodBounds = {
     tradingDay: "2026-12-09", timezone: "Etc/UTC",
     opensAt: "2026-12-09T09:00:00Z", closesAt: "2026-12-09T16:00:00Z", finalizedAt: "2026-12-09T16:01:00Z",
@@ -1037,6 +1038,7 @@ test("selected Market history updates while reviewed trade terms stay in place",
           await expectSessionCookie(page, await route.request().allHeaders(), route.request().url());
           expect(new URL(route.request().url()).searchParams.get("historyLimit")).toBe("200");
           if (denied) return route.fulfill({ status: 403, json: { code: "PERMISSION_DENIED" } });
+          if (paused) return route.fulfill({ status: 429, headers: { "retry-after": "20" }, json: { code: "RATE_LIMITED" } });
           return route.fulfill({ json: { ok: true, asset: { ...shares, currentPrice: Number(detailPrice), currentPriceDecimal: detailPrice },
             tickIndex: history.at(-1)?.tickIndex ?? 26, history, previousListingPeriod } });
         }
@@ -1138,10 +1140,18 @@ test("selected Market history updates while reviewed trade terms stay in place",
     dialog: document.querySelector("[data-player-market-order-dialog]"),
     chart: document.querySelector("[data-player-market-chart-history]"),
   }));
+  paused = true;
+  await page.clock.fastForward(21_000);
+  const feedback = market.locator("[data-player-market-chart-feedback]");
+  await expect(feedback).toContainText(/You can refresh.* at .*\(local time\)/);
+  await expect(confirm).toBeFocused();
+  expect(await dialog.innerText()).toBe(reviewedTerms);
+  paused = false;
   history = [...observations, newObservation];
   detailPrice = "0.0051";
   await page.clock.fastForward(21_000);
   await expect(market.locator(".player-terminal-selected-price > strong")).toHaveText("ECO 0.0051");
+  await expect(feedback).toBeHidden();
   await expect(confirm).toBeFocused();
   expect(await dialog.innerText()).toBe(reviewedTerms);
   denied = true;
