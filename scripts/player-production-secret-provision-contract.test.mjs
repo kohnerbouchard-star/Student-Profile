@@ -2,36 +2,17 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const workflowPath = ".github/workflows/production-web-session-secrets.yml";
-const evidencePath = "docs/operations/evidence/player-login-production-secret-trigger-v1.json";
+test("canonical releases cannot restore the retired cryptographic-key writer", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-web-session-secrets.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
+});
 
-test("production secret workflow provisions the Player credential pepper missing-only", async () => {
-  const workflow = await readFile(workflowPath, "utf8");
-  const evidence = JSON.parse(await readFile(evidencePath, "utf8"));
-
-  assert.match(workflow, /workflow_dispatch:/u);
-  assert.match(workflow, /environment: production/u);
-  assert.match(workflow, /confirm_source_sha:/u);
-  assert.match(workflow, /test "\$\{\{ inputs\.confirm_source_sha \}\}" = "\$GITHUB_SHA"/u);
-  assert.match(workflow, /test "\$GITHUB_REF" = "refs\/heads\/main"/u);
-  assert.match(workflow, /ECONOVARIA_PLAYER_CREDENTIAL_PEPPER/u);
-  assert.match(workflow, /if ! grep -q 'ECONOVARIA_PLAYER_CREDENTIAL_PEPPER'/u);
-  assert.match(workflow, /randomBytes\(64\)\.toString\("base64url"\)/u);
-  assert.match(workflow, /exactSourceShaConfirmationRequired !== true/u);
-  assert.match(workflow, /overwriteExistingCryptographicKeys !== false/u);
-  assert.match(workflow, /recordSecretValues !== false/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_PLAYER_CREDENTIAL_PEPPER=[A-Za-z0-9_-]{32,}/u);
-
-  assert.equal(evidence.targetProjectRef, "cgiukdjwicykrmtkhudh");
-  assert.ok(evidence.deniedProjectRefs.includes("eecvbssdvarfcykcfrny"));
-  assert.equal(evidence.requiredSecret, "ECONOVARIA_PLAYER_CREDENTIAL_PEPPER");
-  assert.equal(evidence.sourceBranch, "main");
-  assert.equal(evidence.manualDispatchOnly, true);
-  assert.equal(evidence.protectedEnvironmentRequired, true);
-  assert.equal(evidence.exactSourceShaConfirmationRequired, true);
-  assert.equal(evidence.createOnlyWhenMissing, true);
-  assert.equal(evidence.overwriteExistingCryptographicKeys, false);
-  assert.equal(evidence.recordSecretValues, false);
-  assert.equal(evidence.databaseChangesAllowed, false);
-  assert.equal(evidence.edgeFunctionDeploymentsAllowed, false);
+test("release operations preserve the existing ECONOVARIA_PLAYER_CREDENTIAL_PEPPER instead of generating or rotating it", async () => {
+  const adapters = await readFile(new URL("release-pipeline/adapters.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(adapters, /supabase\s+secrets\s+(?:set|unset)|functions\/secrets/);
+  assert.doesNotMatch(adapters, /ECONOVARIA_PLAYER_CREDENTIAL_PEPPER\s*[:=]\s*(?:randomBytes|crypto)/);
 });

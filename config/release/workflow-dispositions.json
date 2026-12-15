@@ -1,0 +1,3315 @@
+{
+  "schemaVersion": 1,
+  "auditedSourceCommit": "087b292820ec04a557ecaec53f92c9987871f76b",
+  "originalWorkflowCount": 203,
+  "authority": "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+  "qualificationStatus": "IMPLEMENTED_NOT_MERGED",
+  "canonicalWorkflowOwner": "release-pipeline-v1",
+  "workflows": [
+    {
+      "path": ".github/workflows/admin-api-check.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-api-check",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-auth-boundary.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-auth-boundary",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-auth-email-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-auth-email-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-auth-email-production-promote.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-auth-email-production-promote",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Auth Email Production Promote",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "a3019f8c6ec9a04cfc2a491f550fe0a6101ffb6d042a9d1b0d5580fa588f3db3"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-auth-email-staging.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-auth-email-staging",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Auth Email Staging Candidate",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "86c2e1b5db632478f865243b8324797c4932f2418808e85db27e3b0a1acf8b93"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-auth-review-url-provision.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-auth-review-url-provision",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Auth Review URL Provision",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "${{ inputs.target_environment }}"
+        ],
+        "sha256": "3fd58fd1587af49aa9077ee3e8a492c871caa974786f3c6083b13ffef0d6f6bc"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-auth-surface-production-promote.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-auth-surface-production-promote",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Auth Surface Production Promote",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "376fddfc155a6e148ac14a6a5a2bdced823208707341692be4e1c6d7526b3180"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-auth-surface-staging-candidate.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-auth-surface-staging-candidate",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Auth Surface Staging Candidate",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "c39f4e5da1774f452ad166b0929e69a4ba9af6a12e13fb8e7e3a252c06b39a7f"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-browser-e2e.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-browser-e2e",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-bundle-audit.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-bundle-audit",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-business-supervision.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-business-supervision",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-game-lifecycle-controls-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-game-session-controls.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-game-session-controls",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-mfa-browser.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-mfa-browser",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-password-recovery-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-password-recovery-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin Password Recovery Release",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "c18d7a48b13de591d2261b9821bcdc16ab34c83bbf3db0c1c137e141eada601d"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-scroll-integrity.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-scroll-integrity",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-shell-smoke.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-shell-smoke",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-attendance.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-attendance",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-banking.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-banking",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-contracts.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-contracts",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-crafting.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-crafting",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-loans.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-loans",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-local-launcher-browser.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-local-launcher-browser",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-market.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-market",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-messages.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-messages",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-news-events.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-news-events",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-players.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-players",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/admin-v2-production-cutover.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:admin-v2-production-cutover",
+      "removed": true,
+      "lastObserved": {
+        "name": "Admin V2 Production Cutover",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "7b60701788080d0768b77a55d0a85ecd9dcda75def41b2a8bfb78dc6878c31e1"
+      }
+    },
+    {
+      "path": ".github/workflows/admin-v2-settings-check.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:admin-v2-settings-check",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/auth-browser-review-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:auth-browser-review-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/backend-typecheck.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:backend-typecheck",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/backup-restore-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:backup-restore-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/banking-fx-clearing-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:banking-fx-clearing-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/beta-e2e-pilot.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:beta-e2e-pilot",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/beta-security-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:beta-security-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/branch-hygiene.yml",
+      "baseline": true,
+      "disposition": "operational",
+      "owner": "existing-operation:branch-hygiene",
+      "replacement": [],
+      "reason": "Retain branch cleanup on closed pull requests. It does not deploy schema, Edge functions, or web assets.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-banking-runtime.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-banking-runtime",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-common-equity.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-common-equity",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-economy-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-economy-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-equipment-capacity-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-equipment-capacity-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-financial-market.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-financial-market",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-financial-reporting.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-financial-reporting",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-manufacturing-classroom-load-isolation-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-manufacturing-classroom-load-isolation-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-manufacturing-completion-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-manufacturing-completion-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-manufacturing-recovery-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-manufacturing-recovery-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-manufacturing-resource-hold-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-manufacturing-resource-hold-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-multicurrency-treasury-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-multicurrency-treasury-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-player-store-cutover-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-player-store-cutover-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-player-store-fx-final-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-player-store-fx-final-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-primary-ipo.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-primary-ipo",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-atomic-settlement-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-atomic-settlement-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-listing-inventory-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-listing-inventory-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-offer-aware-quotes-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-offer-aware-quotes-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-purchase-settlement-foundation-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-purchase-settlement-foundation-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-sales-convergence-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-sales-convergence-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-seller-offers-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-seller-offers-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-store-withdrawal-safety-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-store-withdrawal-safety-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-timed-manufacturing-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-timed-manufacturing-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-workforce-hiring-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-workforce-hiring-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-workforce-payroll-v2.yml",
+      "baseline": true,
+      "disposition": "operational",
+      "owner": "existing-operation:business-workforce-payroll-v2",
+      "replacement": [],
+      "reason": "Retain feature source contracts and bounded architecture-inventory maintenance on its specific feature branch. It has no hosted environment or provider credentials.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/business-workforce-production-payroll-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:business-workforce-production-payroll-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/button-action-coverage.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:button-action-coverage",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/campaign-production-cutover.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:campaign-production-cutover",
+      "removed": true,
+      "lastObserved": {
+        "name": "Campaign Production Cutover",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "c5a964ab3443c5bf408836b2ff39e9c38302e905c69be16064b16fcf433eebbb"
+      }
+    },
+    {
+      "path": ".github/workflows/campaign-production-preflight.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:campaign-production-preflight",
+      "removed": true,
+      "lastObserved": {
+        "name": "Campaign Production Preflight",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "0c6890f9ba0f2dca4e125d68d91e69c43a0ef71f07211048a48cdc8e2774a466"
+      }
+    },
+    {
+      "path": ".github/workflows/campaign-served-worker.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:campaign-served-worker",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/canonical-fx-authority-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:canonical-fx-authority-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/configurable-stock-market-timezone-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:configurable-stock-market-timezone-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/crafting-activation-calibration-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:crafting-activation-calibration-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/crafting-activation-connected-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:crafting-activation-connected-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/crafting-item-runtime.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:crafting-item-runtime",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/database-replay.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Native replay and exact-source schema/catalog evidence are consolidated in Release Pipeline CI. Removed the historical mixed workflow and its held hosted jobs.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:database-replay",
+      "removed": true,
+      "lastObserved": {
+        "name": "Database Replay",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "${{ matrix.environment }}"
+        ],
+        "sha256": "f28e32cf5d9cfa4ccaeb6600f1d59cf598ca74a8389de33976c0c20714e70455"
+      }
+    },
+    {
+      "path": ".github/workflows/deploy-staging.yml",
+      "baseline": false,
+      "disposition": "operational",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Canonical merged-main staging application, runtime deployment, and acceptance receipt.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/econ003-production-macro-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:econ003-production-macro-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "ECON-003 Production Macro Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "a26245684d03e890fdd4bc27118660d806835f6ac6778f7389f2a26013d1ec5b"
+      }
+    },
+    {
+      "path": ".github/workflows/economic-asset-core-staging-reconcile.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:economic-asset-core-staging-reconcile",
+      "removed": true,
+      "lastObserved": {
+        "name": "Economic Asset Core Staging Reconcile",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "b0238c7ed893b5f1e861edf61cb5a14446016b252f00ccd09fd2dbd13dcce41c"
+      }
+    },
+    {
+      "path": ".github/workflows/economic-asset-core-staging-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:economic-asset-core-staging-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Economic Asset Core Staging Release",
+        "triggers": [
+          "push",
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "1c55b35257a7101b3b8b134d2f6daaec69318fc0289db4f7cf474cdcdc1bed71"
+      }
+    },
+    {
+      "path": ".github/workflows/economic-asset-core-v2.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:economic-asset-core-v2",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/economic-balance-exploit-lab.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:economic-balance-exploit-lab",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/economic-core-request-claims.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:economic-core-request-claims",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/econovaria-custom-domain-activation.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:econovaria-custom-domain-activation",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Custom Domain Release Contract",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "065b6d6d73b112e56b15cee31ad160c22673b6f3ce0eae75c417e33c0eba6fe3"
+      }
+    },
+    {
+      "path": ".github/workflows/econovaria-domain-cutover.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:econovaria-domain-cutover",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Production Domain Cutover",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "9abaec8cd0a1598d3dda02b1227d96e2d5e243eeb3477bba7e9406c1b8c715bf"
+      }
+    },
+    {
+      "path": ".github/workflows/econovaria-production-release-preflight.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:econovaria-production-release-preflight",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Production Release Preflight",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "bbee7813993ba89f21a33d6c59572b37e705814405e89fe657daae2c4c2a34f6"
+      }
+    },
+    {
+      "path": ".github/workflows/econovaria-staging-recovery-evidence.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:econovaria-staging-recovery-evidence",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Staging Recovery Evidence",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "1886647f3a025f532ba81eca01cef1cefd0b862e811fe5a5f5589dbf3c8171eb"
+      }
+    },
+    {
+      "path": ".github/workflows/econovaria-staging-schema-rehearsal.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:econovaria-staging-schema-rehearsal",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Staging Schema Rehearsal",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "89e47eff25616f1d235b35cd22704c3e3c65188d38862695561c038996af9172"
+      }
+    },
+    {
+      "path": ".github/workflows/econovaria-staging-suffix-apply.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:econovaria-staging-suffix-apply",
+      "removed": true,
+      "lastObserved": {
+        "name": "Econovaria Staging Suffix Apply Preflight",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "ba8d16d87145fd99e84955e865c11e29567edfabacaf976334b6c59a4752d0f0"
+      }
+    },
+    {
+      "path": ".github/workflows/edge-function-inventory-converge.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:edge-function-inventory-converge",
+      "removed": true,
+      "lastObserved": {
+        "name": "Edge Function Inventory Convergence",
+        "triggers": [
+          "workflow_dispatch",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "a4ea9881a447987a0e28282d0762150ceb5b96680e0b31cdfbaa83151e110928"
+      }
+    },
+    {
+      "path": ".github/workflows/edge-function-inventory.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:edge-function-inventory",
+      "removed": true,
+      "lastObserved": {
+        "name": "Edge Function Inventory",
+        "triggers": [
+          "pull_request",
+          "merge_group",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "57fb3d6a2620cced0e089149100282473250e9ce56a919b4c67049fd27e098b0"
+      }
+    },
+    {
+      "path": ".github/workflows/environment-neutral-browser.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:environment-neutral-browser",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/exchange-calendar-runtime-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:exchange-calendar-runtime-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/full-financial-markets-expansion.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:full-financial-markets-expansion",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/fx-temporal-cutover-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:fx-temporal-cutover-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/game-creation-provisioning.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:game-creation-provisioning",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/incident-readiness.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:incident-readiness",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/legacy-runtime-retirement-audit.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:legacy-runtime-retirement-audit",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/license-issuance-queue-staging.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:license-issuance-queue-staging",
+      "removed": true,
+      "lastObserved": {
+        "name": "License Issuance Queue Staging Release",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "bb8ad79e5604d5e47c6142acc77b5689dacfd2f056aa16010bdc7aa5dad1ae5d"
+      }
+    },
+    {
+      "path": ".github/workflows/loan-purge-production-cutover.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:loan-purge-production-cutover",
+      "removed": true,
+      "lastObserved": {
+        "name": "Loan Purge Production Cutover",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "ae9c9e4a431de6c5e2be57498860f4d99ee7419f467e0607c660a4d606be2ea6"
+      }
+    },
+    {
+      "path": ".github/workflows/loan-repayment-account-production-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:loan-repayment-account-production-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Loan Repayment Account Production Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "2f1ce9b10c1be7c094e3798fe9c4a4c43adcd3fa1a4b8d50bfd53fb9cffce754"
+      }
+    },
+    {
+      "path": ".github/workflows/loan-repayment-account-vercel-production-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:loan-repayment-account-vercel-production-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Loan Repayment Account Vercel Production Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "3dfe94ed00bd8cf5f40a0158152797b0a01fb191d7e8f44783eaa3be59e2c246"
+      }
+    },
+    {
+      "path": ".github/workflows/loan-review-transition-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:loan-review-transition-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/loans-lifecycle-read-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:loans-lifecycle-read-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/manufacturing-timer-disposable.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:manufacturing-timer-disposable",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/marketplace-preconvergence.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:marketplace-preconvergence",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/messaging-isolated-staging.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:messaging-isolated-staging",
+      "removed": true,
+      "lastObserved": {
+        "name": "Messaging Isolated Staging",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "e08577a7266bfeeda6ddb484d54824c0654d255836095a7403dfe14f16cd1f6b"
+      }
+    },
+    {
+      "path": ".github/workflows/multicurrency-funding-core-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:multicurrency-funding-core-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/multicurrency-marketplace-funding-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:multicurrency-marketplace-funding-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/multicurrency-stock-funding-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:multicurrency-stock-funding-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/multicurrency-store-funding-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:multicurrency-store-funding-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/observability-performance.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:observability-performance",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/one-time-production-mfa-handle-key.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:one-time-production-mfa-handle-key",
+      "removed": true,
+      "lastObserved": {
+        "name": "One-time Production MFA Handle Key Provision",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "25cf55bd8c3b0927b6be595dcf29eff6198a09c9152f63a8013f15afa93c1583"
+      }
+    },
+    {
+      "path": ".github/workflows/password-reset-transition-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:password-reset-transition-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/phase15-controlled-production.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:phase15-controlled-production",
+      "removed": true,
+      "lastObserved": {
+        "name": "Phase 15 Controlled Production Promotion",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "production",
+          "production"
+        ],
+        "sha256": "8ba197bd0b36a09b5bdde55f23212b79b9d18c0cb4de7cae2cfc4be2c75b51c5"
+      }
+    },
+    {
+      "path": ".github/workflows/phase15-controlled-staging.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:phase15-controlled-staging",
+      "removed": true,
+      "lastObserved": {
+        "name": "Phase 15 Controlled Staging Convergence",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "staging",
+          "staging"
+        ],
+        "sha256": "e73c465798c365f06a03cbf9dbc1c0a7eb98f9b2e137401bb65dca68947a2c3c"
+      }
+    },
+    {
+      "path": ".github/workflows/phase15-readonly-rehearsal.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:phase15-readonly-rehearsal",
+      "removed": true,
+      "lastObserved": {
+        "name": "REF032 One-time Read-only Rehearsal",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "e561106b9a63dc037efb80ce3c21bea224302b1cd87cc5b9642b201f855ef79f"
+      }
+    },
+    {
+      "path": ".github/workflows/player-button-click-safety.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-button-click-safety",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-credential-runtime-readiness.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-credential-runtime-readiness",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-dashboard-stock-tick-production-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:player-dashboard-stock-tick-production-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Player Dashboard Stock Tick Production Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "5028fcc898e0551dc18c96ec3221c162205298423234db40f7dfc234e8652548"
+      }
+    },
+    {
+      "path": ".github/workflows/player-local-currency-authority.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-local-currency-authority",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-multiplayer-load-e2e.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-multiplayer-load-e2e",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-response-privacy.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-response-privacy",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-roster-import.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-roster-import",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-runtime-cutover-verify.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-runtime-cutover-verify",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/player-terminal-ui-convergence-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:player-terminal-ui-convergence-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Player Terminal UI Convergence Release Controller",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "d06926f6260fd903173678f11c11bff3be0ea16b8501bd17241b2f46a319216a"
+      }
+    },
+    {
+      "path": ".github/workflows/player-terminal-ui-source-export.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:player-terminal-ui-source-export",
+      "removed": true,
+      "lastObserved": {
+        "name": "Player Terminal UI Source Export",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "1bb22c7ce4687f85c5cb80686cd87cfccf182351cdff56e1f4364e79c204a098"
+      }
+    },
+    {
+      "path": ".github/workflows/player-terminal-verify.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:player-terminal-verify",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/pr361-staging-game-provisioning-repair.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:pr361-staging-game-provisioning-repair",
+      "removed": true,
+      "lastObserved": {
+        "name": "PR361 Staging Game Provisioning Repair",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "bf1a30d1c4e7cf9514957bd60aa9b3fb8880ec73f4aed8c3b126cdd49fbcc920"
+      }
+    },
+    {
+      "path": ".github/workflows/pr500-production-local-currency-main-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:pr500-production-local-currency-main-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "PR 500 Production Local Currency Main Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "bf7bbf56a8a9f7758e44ea9a6a9c0fe964a9687c0b86f4f79ee64cdb2fb8d40f"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-api-join-code-read-hotfix.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-api-join-code-read-hotfix",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin API Join Code Read Hotfix",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "c71c36caa8a9dfe21d201dfd58990b8bacfff67568b4a47c395264ce610fbccc"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-bootstrap-503-hotfix.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-bootstrap-503-hotfix",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Bootstrap 503 Hotfix",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "7b1258126cecd0ec94cb6b7aea7c4ed08d3639e800c9f5496412a16db10fd96e"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-bootstrap-schema-reconcile.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-bootstrap-schema-reconcile",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Bootstrap Schema Reconcile",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "73c37bfa1ab67fb96eebcb2bc6c08cc0a14ec9f8a82da15d980aa527d4c7aa22"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-join-code-read-503-hotfix-v2.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-join-code-read-503-hotfix-v2",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Join Code Read 503 Hotfix V2",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "95a87a3cf801c0bfe24e2efa7eb651da3cb1ab9fa82e2971a1b8fda12c33f0b3"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-login-dependency-diagnostic.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-admin-login-dependency-diagnostic",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Login Dependency Diagnostic",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "32a2ea0ff2f9424f2299aa5babfa2e59b0356975160604af94da6afe7a7f764c"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-login-dependency-isolation.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-login-dependency-isolation",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Login Dependency Isolation",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "a355f7f4653b00d42b6b629dcbd624973fb1b63da0b504d73563d421cd581fbd"
+      }
+    },
+    {
+      "path": ".github/workflows/production-admin-staff-security-reconcile.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-admin-staff-security-reconcile",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Admin Staff Security Reconcile",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "101755b7582b4e3f1cd7ec48f60156dcc834853db60af5e87bc92795b1e1c611"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-bootstrap-contract.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:production-canonical-source-bootstrap-contract",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Bootstrap Contract",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "e28bfca15a6ccb32bf40443743c52904012fa2e7b6f2f1dc52f25d2f9bbf9bbb"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-bootstrap-retry-contract.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:production-canonical-source-bootstrap-retry-contract",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Bootstrap Retry Contract",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "bec5d87888982538bef39a16cccfba0d7a3f2eaaf755b4b520fd7854e59fb921"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-bootstrap-retry-v1.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-canonical-source-bootstrap-retry-v1",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Bootstrap Retry V1",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "ace7b522e148a60fd1486f371e02c5398b8a23edf79c3c608499d1025b14e6cc"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-bootstrap-v1.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-canonical-source-bootstrap-v1",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Bootstrap V1",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "06b36fab25baf52a3b1f7c852403e8de3ab4ec9d7bedd6b76fd6739b0eaad345"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-run-discovery-contract.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:production-canonical-source-run-discovery-contract",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Run Discovery Contract",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "3445dce610a86848fa33649f939becc7db2c0ec2036d4a3ea2f09fae4f5ad6b6"
+      }
+    },
+    {
+      "path": ".github/workflows/production-canonical-source-run-discovery.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-canonical-source-run-discovery",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Canonical Source Run Discovery",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "0346519011628e94390cf5698631820dc9f7f279d68be3055f653d5f92f5df7f"
+      }
+    },
+    {
+      "path": ".github/workflows/production-current-convergence-20260817.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-current-convergence-20260817",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Current Convergence 2026-08-17",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "production"
+        ],
+        "sha256": "b4ea53fc9b162b770707c1a0c1d47317c8cdd800caf4cd7e46e1945ac4960443"
+      }
+    },
+    {
+      "path": ".github/workflows/production-current-parity-finalize-20260817.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-current-parity-finalize-20260817",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Current Parity Finalize 2026-08-17",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "production"
+        ],
+        "sha256": "d3cc8c547b415e5736b46dba2084a40d8955cde93dbcc72eed0c40f8abdbc24a"
+      }
+    },
+    {
+      "path": ".github/workflows/production-domain-auth-cors-repair.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-domain-auth-cors-repair",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Domain Auth CORS Repair",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "f0abeb88fd869fa3c8f31666eb54b2d94938a07c6dbd146a825844df5625fb06"
+      }
+    },
+    {
+      "path": ".github/workflows/production-git-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed the legacy production Git publisher and immediate apply entry point. Production promotion and database apply now have one canonical protected owner; PR #1141 is not a retained bypass.",
+      "formerDisposition": "coexist",
+      "formerOwner": "production-git-release / immediate-apply-PR-1141",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Git Release",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "d342686095e7087b96b8a636ef845e8ea214e2bde45cefeccc2aeb73ef4422a1"
+      }
+    },
+    {
+      "path": ".github/workflows/production-login-header-reconciliation.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-login-header-reconciliation",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Login Header Reconciliation",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "9036b17ead5b449d839227d4941a4c19e33b213da2c0ab0575d63e97d046c4d0"
+      }
+    },
+    {
+      "path": ".github/workflows/production-player-credential-pepper.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-player-credential-pepper",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Player Credential Pepper Provision",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "9abfba191ca0b3fe2bb44824c1220d367bc383014dfa1f268b7d0f75b09ba121"
+      }
+    },
+    {
+      "path": ".github/workflows/production-player-credential-runtime-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-player-credential-runtime-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Player Credential Runtime Release",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "bf2a8831daea651f6fba439bdc23e6ae9554ac5ba48d06e9d1fff84156488a25"
+      }
+    },
+    {
+      "path": ".github/workflows/production-recovery-sql-install.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-recovery-sql-install",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production recovery SQL install",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "74e9c3abf2f2e1beb72a344123cd872396baa880a957f204f8cf9bd624ae27a2"
+      }
+    },
+    {
+      "path": ".github/workflows/production-runtime-promotion-contract.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:production-runtime-promotion-contract",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Runtime Promotion Contract",
+        "triggers": [
+          "pull_request",
+          "merge_group"
+        ],
+        "environmentBindings": [],
+        "sha256": "64b3e0f1983b88f566d6eab6e9229dba3f68da4306e0328928628e7164a60d9e"
+      }
+    },
+    {
+      "path": ".github/workflows/production-runtime-promotion-v2.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "retired",
+      "formerOwner": "legacy-runtime-promotion",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Runtime Promotion V2 (Retired)",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "1b9adeb7aa5473419951d9e672ddc6d74872397370b3ab2da28566655f7d2b8c"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-database-reconcile.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-web-session-database-reconcile",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Database Reconcile",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "927e8140f689055525620c21964303ff39a019ea93955a263e9d0f1a3e65ce18"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-deploy.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-web-session-deploy",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Deploy",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "1ccfdaa49f280149b86755ec96fa3d345621eeec4171e1eed8210c80ea41d5f0"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-final-verify.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-web-session-final-verify",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Final Verify",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "4a6bf4d1260dd5642b83031b265bbd00ad186041d9b069e1aa7edc70fa191216"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-hotfix.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-web-session-hotfix",
+      "removed": true,
+      "lastObserved": {
+        "name": "Web Session Recovery Candidate",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "b7bc53c7babb6cc589d2dde662cca2e016e8f091835609aef1f682419285e4d6"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-post-deploy-verify.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-web-session-post-deploy-verify",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Post-Deploy Verify",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "217082069c039e02d32303bbaddbc8c93359032eeae5294a299743fbde532e77"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-release-observer.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-web-session-release-observer",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Release Observer",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_run"
+        ],
+        "environmentBindings": [],
+        "sha256": "1028292dd1f586e61d8e83b4e9969e7d1d125757f4c3c8582abe451501ccbc10"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-web-session-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Release Orchestrator",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "a05d5ce7a6bb3a610b048bfa850bb5741087b4d64b2bae6bd34c3f0c980b3ee8"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-route-observer.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-web-session-route-observer",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Route Observer",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "da30e2ee7a501fb4b1478a78efe1fee5ccfc7ec40396895f9c42ec3192d64c93"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-secrets.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:production-web-session-secrets",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Secret Provision",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "da762738511e658ad9d39e6fba4a298edbf91f2848deb270861aab9ada70f7ed"
+      }
+    },
+    {
+      "path": ".github/workflows/production-web-session-vercel-proxy-verify.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:production-web-session-vercel-proxy-verify",
+      "removed": true,
+      "lastObserved": {
+        "name": "Production Web Session Vercel Proxy Verify",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "2fe0c37b419d1af3de1fffe8de5a6dfa8aef1817263885e1bdd805e596a9966f"
+      }
+    },
+    {
+      "path": ".github/workflows/progression-isolated-staging.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:progression-isolated-staging",
+      "removed": true,
+      "lastObserved": {
+        "name": "Progression Isolated Staging",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "e07012faa08c90b5adcd7bcb7766cd86f39d6367bf7d44f4b4a1c0c73f9d091d"
+      }
+    },
+    {
+      "path": ".github/workflows/progression-runtime-v1.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:progression-runtime-v1",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/promote-production.yml",
+      "baseline": false,
+      "disposition": "operational",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Canonical protected promotion of the exact staging-qualified manifest and artifact.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/ref-009-contract-reward-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:ref-009-contract-reward-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/ref-010-access-reset-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:ref-010-access-reset-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/ref-014-settings-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:ref-014-settings-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/ref-018-attendance-qualification.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:ref-018-attendance-qualification",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/release-artifact-build.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:release-artifact-build",
+      "removed": true,
+      "lastObserved": {
+        "name": "Release Artifact Build",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "6f3595980847f20c463c4b8e6254a9d7df6230b8715591cb2889139e62fc105a"
+      }
+    },
+    {
+      "path": ".github/workflows/release-integrity-v2-live-parity.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:release-integrity-v2-live-parity",
+      "removed": true,
+      "lastObserved": {
+        "name": "Release Integrity V2 Live Parity",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "e5924df1a86a232dbebfb81b59206b4e02974f9aad22ca71ff25775af13d4911"
+      }
+    },
+    {
+      "path": ".github/workflows/release-integrity.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:release-integrity",
+      "removed": true,
+      "lastObserved": {
+        "name": "Release Integrity",
+        "triggers": [
+          "pull_request",
+          "merge_group",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "b2fe99c813dec36540e8a4737d9fa4eef519d1acb01c07b09833e76af1fa53ea"
+      }
+    },
+    {
+      "path": ".github/workflows/release-pipeline-ci.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Release pipeline source and disposable replay gates; source success never means hosted qualification.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/release-promote.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release-promote",
+      "removed": true,
+      "lastObserved": {
+        "name": "Release Promote Exact Artifacts",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "${{ inputs.target_environment }}"
+        ],
+        "sha256": "88877db9d8f8fe9386ecf919abbbf2313b5677764f94f42b12016bcedbc0f6cc"
+      }
+    },
+    {
+      "path": ".github/workflows/release-recovery.yml",
+      "baseline": false,
+      "disposition": "operational",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Protected compatible predecessor application/runtime recovery; schema rollback is forbidden.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/release-verify.yml",
+      "baseline": false,
+      "disposition": "operational",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Read-only verification of a trusted release manifest against a live environment.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/release007-final-canonical-parity-v2.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-final-canonical-parity-v2",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Final Canonical Parity V2",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "staging",
+          "production"
+        ],
+        "sha256": "b5ddd0680885db553ad20bd3e49137d014ad22aff400ddc66c25e7c7c3b5305d"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-final-canonical-parity.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-final-canonical-parity",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Final Canonical Parity",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "staging",
+          "production"
+        ],
+        "sha256": "73bb4313f9f66519ec3ed402fb80b8d4e3d714d9aa39a81530b0ba5ebb7fd657"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-final-parity-v3.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-final-parity-v3",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Final Parity V3",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production",
+          "staging",
+          "production"
+        ],
+        "sha256": "2c79a7554b2384c61ab5071f82438b04a7e29013a3d490c5a215a4981c8024af"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-final-parity.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-final-parity",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Final Parity",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "55122e3b2e15d5dcf82abbff557471eee4eaa1d273b043dcbfa8d476d781abdf"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-routine-convergence-v2.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-routine-convergence-v2",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Routine Convergence V2",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "8b4f8debe5eaae27769d213d92e8378b8e28f31c323c522b858fa4575397eebb"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-routine-convergence.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-routine-convergence",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Routine Convergence",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "fdf3a77841027efd338275b5937a7e474f64245bf399b707c32ab0f2bd242051"
+      }
+    },
+    {
+      "path": ".github/workflows/release007-schema-convergence.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:release007-schema-convergence",
+      "removed": true,
+      "lastObserved": {
+        "name": "RELEASE-007 Schema Convergence",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "7db5ff5fcc3bb734b3f5204104cc04e1eaed2d63400004037919357bd866a1b9"
+      }
+    },
+    {
+      "path": ".github/workflows/repository-quality.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:repository-quality",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/roster-connected-e2e.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:roster-connected-e2e",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/runtime-interaction-wiring.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:runtime-interaction-wiring",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/runtime-stabilization-onboarding.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:runtime-stabilization-onboarding",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/seed-executable-beta-pack.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:seed-executable-beta-pack",
+      "removed": true,
+      "lastObserved": {
+        "name": "Seed Executable Beta Pack",
+        "triggers": [
+          "push",
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "6a613351758ff56eccb20ddd0e2e5d0841558215f6cdc3bf3fad54a91b43df0b"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-account-recovery.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:staging-account-recovery",
+      "replacement": [],
+      "reason": "Retains synthetic security contracts; manual live recovery explicitly exits until its separate operator bindings are reviewed.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/staging-admin-permission-grants-repair.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:staging-admin-permission-grants-repair",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Admin Permission Grants Repair",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "045499e510b708ed9aee5e1671e5a80c0d5e11f7adf294253ab9caf3230c97ae"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-golden-five-acceptance.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:staging-golden-five-acceptance",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Golden Five Acceptance",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "6334307dd2fd43c1ad1eac8d7f2b7d71afbf4d663c8e942c88739f0d4e9f1775"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-golden-five-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:staging-golden-five-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/staging-migration-replay.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:staging-migration-replay",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Migration Replay",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "581b75c2fcd346d997259c91bd9df2d3cfe123eecc0f58f95675f318c98b431f"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-player-auth-gate.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:staging-player-auth-gate",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Player Auth Gate",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "6fb39568537ea043bca14a7e16e7a674a6862f892791080c8bfe4e9dd8b3c964"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-player-credential-runtime-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:staging-player-credential-runtime-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Player Credential Runtime Release",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "5f5ac9d0c8cfff9b95237cf08fec1c9f43f23c4e04c582c1352f406e9656f974"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-readiness-preflight.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:staging-readiness-preflight",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Readiness Preflight",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "491d01909eba34aa19ad56df1a3bbf57ab842ab9c82071fc94d85e697824b5ad"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-recovery-artifact-verifier.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:staging-recovery-artifact-verifier",
+      "removed": true,
+      "lastObserved": {
+        "name": "Staging Recovery Evidence Verifier",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "4de3a210bb0ca65fbdac672d0a88a0323004b4bdc59abf782759ee71e84bcdf5"
+      }
+    },
+    {
+      "path": ".github/workflows/staging-suffix-source-qualification.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:staging-suffix-source-qualification",
+      "removed": true,
+      "lastObserved": {
+        "name": "Source-only staging suffix qualification",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "20fce511967148c6a07166aeb7829e1dc23ba3c212592b480a599601dc8d6720"
+      }
+    },
+    {
+      "path": ".github/workflows/stock-market-production-promote.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:stock-market-production-promote",
+      "removed": true,
+      "lastObserved": {
+        "name": "Stock Market Production Promote",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "85f6fbffc2db15ea9d279bb8e88cb21fd1a2d1b4c6e978b44a1c9ce5fa61e61b"
+      }
+    },
+    {
+      "path": ".github/workflows/stock-market-runtime-scheduler.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml",
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:stock-market-runtime-scheduler",
+      "removed": true,
+      "lastObserved": {
+        "name": "Stock Market Runtime Scheduler Release",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging",
+          "production"
+        ],
+        "sha256": "922f7222a79b57872672b206e233f6839d144194986974e9eb0b9dae34674cad"
+      }
+    },
+    {
+      "path": ".github/workflows/stock-market-staging-candidate.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/deploy-staging.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:stock-market-staging-candidate",
+      "removed": true,
+      "lastObserved": {
+        "name": "Stock Market Staging Candidate",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "f5586260f4c833b073e4f1aa653a1eb7a52c1893140c73631f753b5c56dc979a"
+      }
+    },
+    {
+      "path": ".github/workflows/story-followup-production-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:story-followup-production-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "Story Follow-up Production Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "63b61a6cb8b642bdb8657a6c3c33a2dd0ab02be324339f465fb1628c5bbde472"
+      }
+    },
+    {
+      "path": ".github/workflows/story-replay-safety.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:story-replay-safety",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/supply-chain-security.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:supply-chain-security",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/sync-exchange-calendar-config-v1.yml",
+      "baseline": true,
+      "disposition": "operational",
+      "owner": "existing-operation:sync-exchange-calendar-config-v1",
+      "replacement": [],
+      "reason": "Retain bounded calendar-source synchronization on its specific feature branch. It has no hosted environment or provider credentials.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/time001-production-timed-services-release.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:time001-production-timed-services-release",
+      "removed": true,
+      "lastObserved": {
+        "name": "TIME-001 Production Timed Services Release",
+        "triggers": [
+          "push"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "f7d45c844ea7cf052b71772a624a457c6e7f2cf5b01ca8fa0b4991c556a36ebf"
+      }
+    },
+    {
+      "path": ".github/workflows/vercel-attested-production-promote.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/promote-production.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "coexist",
+      "formerOwner": "existing-release:vercel-attested-production-promote",
+      "removed": true,
+      "lastObserved": {
+        "name": "Vercel Attested Production Promote",
+        "triggers": [
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [
+          "production"
+        ],
+        "sha256": "09004515617499e1e5c66a485858b7be8e1c4feb54fc7621647d240bd221af21"
+      }
+    },
+    {
+      "path": ".github/workflows/vercel-deployment-contract.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:vercel-deployment-contract",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/vercel-git-production-verify.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-pipeline-ci.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "operational",
+      "formerOwner": "existing-operation:vercel-git-production-verify",
+      "removed": true,
+      "lastObserved": {
+        "name": "Vercel Git Production Verification",
+        "triggers": [
+          "pull_request",
+          "repository_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "d17e9ae45e9a3fee3c532cc15cd8e233a75d04ff0020004ec82072d41d874d7c"
+      }
+    },
+    {
+      "path": ".github/workflows/workflow-action-pinning.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:workflow-action-pinning",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/world-runtime.yml",
+      "baseline": true,
+      "disposition": "validation",
+      "owner": "existing-contract:world-runtime",
+      "replacement": [],
+      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/world-staging-provision.yml",
+      "baseline": true,
+      "disposition": "retired",
+      "owner": "release-pipeline-v1",
+      "replacement": [
+        ".github/workflows/release-verify.yml"
+      ],
+      "reason": "Removed under the single canonical release pipeline rebuild. This historical entry point, its mixed hosted jobs, or its obsolete release-status contract is no longer dispatchable.",
+      "formerDisposition": "validation",
+      "formerOwner": "existing-contract:world-staging-provision",
+      "removed": true,
+      "lastObserved": {
+        "name": "World Staging Provision",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [
+          "staging"
+        ],
+        "sha256": "c16d149f60104af99622487d96da5e04116ec3a14370fe0884f262afed67bc4a"
+      }
+    }
+  ],
+  "policy": "single-canonical-release-pipeline",
+  "retiredImmediateProductionApply": {
+    "pullRequest": 1141,
+    "workflow": ".github/workflows/production-git-release.yml",
+    "owner": "production-git-release / immediate-apply-PR-1141",
+    "disposition": "retired-by-single-pipeline-rebuild"
+  }
+}

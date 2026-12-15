@@ -1,3 +1,5 @@
+> Historical December cutover record. Current release authority is [release-pipeline.md](release-pipeline.md). The dedicated December executor and workflow are retired by the single-path rebuild; canonical migration SQL and reviewed ledger provenance remain.
+
 # Econovaria December production cutover
 
 Roadmap `FOLLOWUP-20261210-00`. The owner approved the scope of the merged release on 2026-12-10. The current decision is **held**. Record independent review, recovery, exact staging acceptance and a maintenance window before any production change.

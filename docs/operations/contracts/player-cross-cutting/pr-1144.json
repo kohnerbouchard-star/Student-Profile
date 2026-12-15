@@ -17,11 +17,9 @@
     "backend/src/domains/stocks/infrastructure/stockMarketTradingResponse.ts",
     "backend/src/domains/stocks/infrastructure/supabaseStockMarketTradingRepository.test.ts",
     "docs/operations/contracts/player-cross-cutting/pr-1144.json",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     "backend/src/domains/stocks/api/playerStockMarketPublicBoundary.test.ts",
@@ -32,9 +30,7 @@
     "backend/src/domains/stocks/infrastructure/stockMarketTradingResponse.ts",
     "backend/src/domains/stocks/infrastructure/supabaseStockMarketTradingRepository.test.ts",
     "docs/operations/contracts/player-cross-cutting/pr-1144.json",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/roster-connected/sources.json",
-    "vercel.json"
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
