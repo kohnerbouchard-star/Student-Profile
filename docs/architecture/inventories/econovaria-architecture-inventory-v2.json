@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 211,
+    "compatibilityMarkerFiles": 210,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 151
@@ -2770,12 +2770,6 @@
       },
       {
         "file": "player-terminal/src/realtime/live-status-presenter.js",
-        "markers": [
-          "legacy"
-        ]
-      },
-      {
-        "file": "player-terminal/src/realtime/player-invalidation-controller.js",
         "markers": [
           "legacy"
         ]

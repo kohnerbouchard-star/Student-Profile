@@ -17,8 +17,8 @@ const SPECIALIZED_RUNTIME_RESOURCES = new Set(["storyDeliveries"]);
 export function normalizePlayerInvalidationEvent(detail, currentGameSessionId = "") {
   const body = detail && typeof detail === "object" && !Array.isArray(detail) ? detail : {};
   const target = body.gameSessionId;
-  // An explicit target must match a known class. Only legacy notifications
-  // with an omitted or empty target can renew the current session's own reads.
+  // An omitted or empty target refreshes this session. An explicit target
+  // requires a known class, even while the session is still loading.
   if (target !== undefined && target !== "") {
     if (typeof target !== "string" || !target.trim() || typeof currentGameSessionId !== "string"
       || target.trim() !== currentGameSessionId.trim()) return [];
