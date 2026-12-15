@@ -70,8 +70,10 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
     navigationElement?.setAttribute("data-mobile-open", String(nextOpen));
     syncNavigationState();
     if (nextOpen && focus) {
+      const startingFocus = root.ownerDocument.activeElement;
       window.requestAnimationFrame(() => {
-        if (root.isConnected && root.dataset.mobileNavigationOpen === "true") {
+        if (root.isConnected && root.dataset.mobileNavigationOpen === "true"
+          && root.ownerDocument.activeElement === startingFocus) {
           navigation?.focusFirstItem?.();
         }
       });

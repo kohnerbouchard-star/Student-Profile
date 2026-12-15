@@ -187,6 +187,20 @@ try {
     await requireRail(page, { open: false });
     await requireFocus(page, toggle);
 
+    // Exercise the rail's End handler in the frame between opening and
+    // default focus. A deferred callback must not undo that navigation.
+    const routeAfterOpen = await page.evaluate(async ({ navigation, toggle }) => {
+      document.querySelector(toggle).click();
+      document.querySelector(navigation + " a[data-route]").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+      );
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return document.activeElement.dataset.route;
+    }, { navigation, toggle });
+    assert.equal(routeAfterOpen, "logs", "Opening focus must preserve the newer selection");
+    await page.keyboard.press("Escape");
+    await requireFocus(page, toggle);
+
     await page.keyboard.press("Enter");
     await page.locator(`${navigation} a[data-route="contracts"]`).press("Enter");
     await page.waitForURL((url) => url.hash === "#contracts");
