@@ -10,7 +10,7 @@ import {
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { formatAdminDateTime } from "../../core/date-time.js";
-import { OverviewNotifications } from "./OverviewNotifications.js";
+import { notificationCountDetail, OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
 function present(value, fallback = "Not available") {
@@ -356,9 +356,10 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   });
   function updateNotifications(state) {
     const count = state.data?.notificationCount ?? null;
-    const detail = state.status === ADMIN_DATA_STATES.STALE ? "Last confirmed notification count"
-      : count === null ? "Notifications unavailable" : "Administrator notifications";
+    const detail = notificationCountDetail(state, count);
     const value = displayNumber(count);
+    const label = count === null ? detail : `${detail}, ${value}`;
+    if (alertCount.getAttribute("aria-label") !== label) alertCount.setAttribute("aria-label", label);
     if (alertCount.textContent !== value) alertCount.textContent = value;
     if (alertDetail.textContent !== detail) alertDetail.textContent = detail;
     notifications.update(state);
@@ -465,7 +466,7 @@ export function OverviewRoute({
         route.append(createElement("div", {
           className: "admin-overview-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Overview data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing Overview…"],
         }));
       }
       route.append(content.element);

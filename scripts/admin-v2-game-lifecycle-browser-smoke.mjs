@@ -15,7 +15,7 @@ const actions = { draft: ["start", "revoke_sessions"], active: ["pause", "end", 
 const nextState = { start: "active", pause: "paused", resume: "active", end: "ended", archive: "archived" };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function runtime({ initial = "active", mode = "ready", permissions, operationalStatus, joinCodeStatus, viewport = { width: 1280, height: 720 } } = {}) {
+async function runtime({ initial = "active", mode = "ready", onNotifications, permissions, operationalStatus, joinCodeStatus, viewport = { width: 1280, height: 720 } } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
@@ -37,6 +37,7 @@ async function runtime({ initial = "active", mode = "ready", permissions, operat
     serverCredential: "private-lifecycle-canary",
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  if (onNotifications) await page.route("**/notifications*", onNotifications);
   if (mode === "hold-dashboard") await page.route("**/games/*/dashboard*", async (route) => { await gate; return route.fallback(); });
   if (mode === "loan-notice") await page.route("**/notifications*", (route) => json(route, 200, {
     data: { implementationStatus: "available", notificationCount: 1, notifications: [{
@@ -168,7 +169,123 @@ async function enlargedOverview(r) {
   assert.deepEqual(r.errors, []);
 }
 
+async function notificationUpdates(viewport) {
+  // An exact count can exceed both the server page and the smaller Overview panel.
+  const notices = Array.from({ length: 25 }, (_, i) => ({
+    kind: "loan_application_review", applicationId: "lna_" + i.toString(16).padStart(32, "0"),
+    title: "Loan application needs review",
+    description: "Review this application in Loans. " + GAME_NAME + " · 국제 교류반",
+    createdAt: "2026-08-06T08:30:00.000Z",
+  }));
+  const available = (notifications, notificationCount) => ({ data: { implementationStatus: "available", notifications, notificationCount } });
+  let response = available(notices, 31);
+  const release = Promise.withResolvers();
+  const reads = [];
+  const r = await runtime({ viewport, onNotifications: async (route) => {
+    const req = route.request();
+    reads.push([req.method(), req.headers()["x-econovaria-game-id"], new URL(req.url()).pathname.endsWith(`/games/${GAME}/notifications`)]);
+    const reply = await response;
+    return json(route, reply.status || 200, reply.body || reply);
+  } });
+  const { page } = r;
+  const metric = page.locator(".admin-overview-route__metric").filter({ hasText: "Alerts" });
+  const panel = page.getByRole("region", { name: "Administrator notifications", exact: true });
+  const bell = page.locator("button.admin-topbar__notification");
+  const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+  const open = async () => {
+    await bell.press("Enter");
+    await drawer.waitFor();
+    await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  };
+  const close = async () => { await page.keyboard.press("Escape"); await drawer.waitFor({ state: "hidden" }); };
+  const capture = (name) => page.screenshot({ path: path.join(OUT, `notice-${name}-${viewport.width}.png`) });
+  try {
+    await panel.locator("[data-loan-review]").first().waitFor();
+    assert.equal(await metric.locator("output").innerText(), "31");
+    assert.equal(await metric.getByRole("status", { name: "Class notifications, 31", exact: true }).count(), 1);
+    assert.equal(await panel.locator("[data-loan-review]").count(), 5);
+    assert.match(await panel.innerText(), /Showing 5 of 31 notifications/);
+    assert.doesNotMatch(await panel.innerText(), /Normal Priority|lna_/);
+    await panel.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    await capture("panel");
+    const filter = page.getByRole("searchbox", { name: "Filter leaderboard" });
+    await filter.fill("Avery");
+    response = release.promise;
+    await open();
+    const original = drawer.locator(`[data-loan-review="${notices[0].applicationId}"]`);
+    assert.equal(await drawer.locator("[data-loan-review]").count(), 25);
+    assert.match(await drawer.innerText(), /Showing 25 of 31 notifications/);
+    assert.equal(await drawer.getByRole("button", { name: "Review loan application, notification 1 of 31", exact: true }).count(), 1);
+    await original.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await original.focus();
+    await assertFocusedAndVisible(original);
+    release.resolve(available([...notices.slice(1), notices[0]], 30));
+    await drawer.getByRole("button", { name: "Review loan application, notification 25 of 30", exact: true }).waitFor();
+    await assertFocusedAndVisible(original);
+    assert.equal(await original.evaluate((button) => document.getElementById(button.getAttribute("aria-describedby"))?.getAttribute("datetime")), notices[0].createdAt);
+    await capture("reordered");
+    await close();
+    assert.equal(await filter.inputValue(), "Avery");
+    assert.equal(await metric.locator("output").innerText(), "30");
+    assert.match(await metric.locator("output").ariaSnapshot(), /status "Class notifications, 30"/);
+
+    response = { data: { implementationStatus: "unavailable" } };
+    await open();
+    const retry = drawer.getByRole("button", { name: "Retry notifications", exact: true });
+    await retry.waitFor();
+    assert.match(await metric.innerText(), /Last confirmed/);
+    assert.equal(await drawer.locator("[data-loan-review]").count(), 25);
+    assert.equal(await retry.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }), true, "The stale warning must be visible when reopening a scrolled drawer");
+    await capture("stale");
+    response = available([], 3);
+    await retry.press("Enter");
+    const missing = drawer.getByRole("alert", { name: "Notification details unavailable" });
+    await missing.waitFor();
+    assert.doesNotMatch(await drawer.innerText(), /No administrator notifications/);
+    await assertFocusedAndVisible(missing.getByRole("heading"));
+    await capture("missing");
+    response = available([], 0);
+    await retry.press("Enter");
+    const empty = drawer.getByRole("heading", { name: "No administrator notifications" });
+    await empty.waitFor();
+    await assertFocusedAndVisible(empty);
+    assert.doesNotMatch(await drawer.innerText(), /administrator scope/);
+    await close();
+    assert.equal(await metric.locator("output").innerText(), "0");
+    assert.equal(await metric.getByRole("status", { name: "Class notifications, 0", exact: true }).count(), 1);
+    response = { data: { implementationStatus: "not_configured", notifications: [], notificationCount: 0 } };
+    await open();
+    await drawer.getByText("Notifications aren’t available here", { exact: true }).waitFor();
+    await close();
+    assert.equal(await metric.locator("output").innerText(), "—");
+    assert.equal(await bell.getAttribute("aria-label"), "Open notifications, unavailable here");
+    response = available([notices[0], { ...notices[1], applicationId: GAME }], 2);
+    await open();
+    await original.waitFor();
+    assert.equal(await drawer.locator("[data-loan-review]").count(), 1);
+    assert.ok(!(await drawer.innerText()).includes(GAME));
+    await close();
+    response = { status: 403, body: { error: { code: "PERMISSION_DENIED" } } };
+    await open();
+    await drawer.getByRole("alert", { name: "We couldn’t load notifications" }).waitFor();
+    assert.equal(await drawer.locator("[data-loan-review]").count(), 0);
+    assert.equal(await drawer.getByRole("button", { name: "Retry notifications" }).count(), 0);
+    await close();
+    assert.equal(await panel.locator("[data-loan-review]").count(), 0);
+    assert.equal(await metric.locator("output").innerText(), "—");
+    assert.ok(reads.every(([method, game, scoped]) => method === "GET" && game === GAME && scoped));
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.writes.length, 0);
+  } finally { release.resolve(available([], 0)); await r.close(); }
+}
+
 try {
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await check(`notification counts, selected review and recovery stay clear at ${viewport.width}px`, () => notificationUpdates(viewport));
+  }
   await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {
     const r = await runtime({ mode: "hold-dashboard", viewport: { width: 320, height: 568 } });
     try {
