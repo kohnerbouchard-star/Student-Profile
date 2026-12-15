@@ -27,6 +27,8 @@ export function openStagingController({ file, initialize = false, identity, key,
     new URL(fixtureOrigin).protocol === 'https:' && Number.isSafeInteger(drainTimeoutMs) &&
     drainTimeoutMs > 0 && drainTimeoutMs <= target.maintenance.drainTimeoutMs);
   const scope = Object.freeze({ ...identity });
+  // Holds and leases survive a restart. Authorization to resume does not.
+  const session = randomUUID();
   const routes = new Map();
   requireState(bindings instanceof Map && bindings.size === ids.length);
   for (const id of ids) {
@@ -68,7 +70,7 @@ export function openStagingController({ file, initialize = false, identity, key,
     if (initialize) atomic(() => {
       db.exec(`CREATE TABLE fence(id INTEGER PRIMARY KEY CHECK(id=1), binding TEXT NOT NULL,
         phase TEXT NOT NULL CHECK(phase IN ('open','draining','held','resumed')),
-        snapshot TEXT, anchor TEXT, heldAt INTEGER, inspected INTEGER NOT NULL DEFAULT 0);
+        snapshot TEXT, anchor TEXT, heldAt INTEGER, inspectedAt INTEGER, inspector TEXT);
         CREATE TABLE nonces(nonce TEXT PRIMARY KEY, issued INTEGER NOT NULL);
         CREATE TABLE activity(lease TEXT PRIMARY KEY, caller TEXT NOT NULL);
         CREATE TABLE audit(sequence INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL, evidence TEXT NOT NULL);`);
@@ -120,11 +122,12 @@ export function openStagingController({ file, initialize = false, identity, key,
       return null;
     }
     requireState(row.phase === 'held' && row.anchor === anchorHash && count() === 0);
-    if (payload.action === 'inspect') run('UPDATE fence SET inspected=1');
+    if (payload.action === 'inspect') run('UPDATE fence SET inspectedAt=?, inspector=?', now(), session);
     else {
-      requireState(payload.action === 'resume' && row.inspected === 1 && isRecent(payload.verifiedAt, now()) &&
-        Date.parse(payload.verifiedAt) >= row.heldAt);
-      run("UPDATE fence SET phase='resumed', inspected=0");
+      const verifiedAt = Date.parse(payload.verifiedAt);
+      requireState(payload.action === 'resume' && row.inspector === session && isRecent(payload.verifiedAt, now()) &&
+        row.heldAt <= verifiedAt && verifiedAt <= row.inspectedAt && row.inspectedAt <= Date.parse(payload.issuedAt));
+      run("UPDATE fence SET phase='resumed', inspectedAt=NULL, inspector=NULL");
     }
     return observe(payload, state());
   }
@@ -166,7 +169,7 @@ export function openStagingController({ file, initialize = false, identity, key,
           const row = state();
           requireState(row.anchor === digest(payload.anchor) && ['draining','held'].includes(row.phase));
           if (count()) return null;
-          run("UPDATE fence SET phase='held', heldAt=?, inspected=0", now());
+          run("UPDATE fence SET phase='held', heldAt=?, inspectedAt=NULL, inspector=NULL", now());
           return observe(payload, state());
         });
         if (!observation) await wait(25);
@@ -206,7 +209,7 @@ export function openStagingController({ file, initialize = false, identity, key,
         const row = state();
         if (proof) {
           requireState(row.phase === 'held' && isRecent(proof.issuedAt, now()));
-          run('UPDATE fence SET inspected=0');
+          run('UPDATE fence SET inspectedAt=NULL, inspector=NULL');
         } else requireState(['open','resumed'].includes(row.phase) && entry.enabled);
         const token = randomUUID();
         run('INSERT INTO activity VALUES(?,?)', token, id);
@@ -222,7 +225,7 @@ export function openStagingController({ file, initialize = false, identity, key,
       // Orphaned leases intentionally never expire into a false idle state.
       atomic(() => {
         requireState(run('DELETE FROM activity WHERE lease=? AND caller=?', lease, id).changes === 1);
-        if (fixtureRequest) run('UPDATE fence SET heldAt=max(heldAt,?), inspected=0', now());
+        if (fixtureRequest) run('UPDATE fence SET heldAt=max(heldAt,?), inspectedAt=NULL, inspector=NULL', now());
       });
     }
   }

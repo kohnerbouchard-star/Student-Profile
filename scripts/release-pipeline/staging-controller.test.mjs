@@ -189,3 +189,23 @@ test('probe activity invalidates old verification even after another clean inspe
   assert.equal((await f.command('resume', { anchor, verifiedAt })).status, 403);
   assert.equal((await f.command('resume', { anchor, verifiedAt: new Date(f.now()).toISOString() })).status, 200);
 });
+
+test('verification requires a new inspection in the same controller session', async t => {
+  const f = fixture(t);
+  const anchor = await f.pause();
+  const inspect = () => f.command('inspect', { anchor });
+  const resume = () => f.command('resume', { anchor, verifiedAt: new Date(f.now()).toISOString() });
+  assert.equal((await inspect()).status, 200);
+  f.advance(1);
+  assert.equal((await resume()).status, 403, 'a pre-verification inspection cannot authorize resume');
+  assert.equal((await inspect()).status, 200);
+  f.advance(31000);
+  assert.equal((await resume()).status, 403, 'an expired inspection cannot authorize resume');
+  assert.equal((await inspect()).status, 200);
+  f.restart();
+  assert.equal((await resume()).status, 403, 'restart must invalidate the earlier inspection');
+  assert.equal((await f.dispatch(player)).status, 403);
+  assert.equal((await inspect()).status, 200);
+  assert.equal((await resume()).status, 200);
+  assert.equal((await f.dispatch(player)).status, 200);
+});
