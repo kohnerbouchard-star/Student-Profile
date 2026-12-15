@@ -41,11 +41,11 @@ test.beforeEach(async ({ page }) => { page.loanErrors = []; page.on("pageerror",
 test.afterEach(async ({ page }) => { expect(page.loanErrors).toEqual([]); });
 test("default history and exact partial-installment forecast are usable and fit the viewport", async ({ page }) => {
   await expect(page.getByText("This loan is in default. You still owe the balance, but you can’t make a payment here right now.", { exact: false })).toBeVisible();
-  const disclosure = page.locator(".player-terminal-loan-schedule details");
-  await disclosure.locator("summary").focus(); await page.keyboard.press("Enter");
+  const disclosure = page.locator("[data-loan-forecast]");
+  await disclosure.locator(":scope > summary").focus(); await page.keyboard.press("Enter");
   await expect(disclosure).toHaveAttribute("open", ""); await expect(disclosure.getByText("NRC 2.01", { exact: true })).toBeVisible();
   await page.keyboard.press("Enter"); await expect(disclosure).not.toHaveAttribute("open", "");
-  await disclosure.locator("summary").click(); await expect(disclosure.getByText("NRC 2.01", { exact: true })).toBeVisible();
+  await disclosure.locator(":scope > summary").click(); await expect(disclosure.getByText("NRC 2.01", { exact: true })).toBeVisible();
   await expect(page.locator('[data-endpoint="loanRepay"]')).toHaveCount(1);
   await expect(page.locator('[data-endpoint="loanRepay"] input')).toHaveValue("2.00");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
@@ -329,8 +329,14 @@ test('active facility opens its own recorded repayment plan by keyboard without 
   await shortcut.focus(); await page.keyboard.press('Enter');
   const plan = page.locator(`[data-loan-forecast="${id}"]`);
   await expect(plan).toHaveAttribute('open', '');
-  await expect(plan.locator('summary')).toBeFocused();
-  await expect(plan.locator('summary')).toContainText(`Working capital · ${id}`);
+  await expect(plan.locator(':scope > summary')).toBeFocused();
+  await expect(plan.locator(':scope > summary')).toContainText("Working capital");
+  await expect(plan.locator(':scope > summary')).toContainText("NRC 4.01 recorded balance");
+  await expect(plan.locator(':scope > summary')).not.toContainText(id);
+  const support = plan.locator("[data-player-loan-support]");
+  await expect(support.locator("dd")).toBeHidden();
+  await support.locator("summary").press("Enter");
+  await expect(support.locator("dd")).toHaveText(id);
   await expect(amount).toHaveValue('1.23');
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
 });
@@ -358,7 +364,7 @@ test('compact repayment review wraps long facility details and exposes the recor
   await review.focus();
   await page.keyboard.press('Enter');
   const plan = page.locator(`[data-loan-forecast="${id}"]`);
-  const summary = plan.locator('summary');
+  const summary = plan.locator(':scope > summary');
   await expect(summary).toBeFocused();
   await expect(summary).toContainText(name);
   await expect(form.getByRole('spinbutton')).toHaveValue('1.23');

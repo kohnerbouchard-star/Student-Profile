@@ -176,11 +176,15 @@ test('forecast navigation binds exact facility and current product metadata only
   const f = loansFixture(); const id = f.activeLoans[0].id;
   let html = render(f);
   assert.match(html, new RegExp(`data-loan-forecast-link="${id}" aria-controls="loan-forecast-${id}"`));
-  assert.ok(html.includes(`Working capital · ${id}`));
+  const plan = source => source.split(`data-loan-forecast="${id}">`)[1];
+  assert.ok(plan(html).startsWith("<summary>"));
+  assert.match(plan(html).split("</summary>")[0], /<strong>Working capital<\/strong>.*NRC 4\.01 recorded balance/u);
+  assert.ok(!plan(html).split("</summary>")[0].includes(id));
+  assert.ok(plan(html).includes(`<dt>Loan reference</dt><dd>${id}</dd>`));
   f.lifecycle.facilities.items[0].currentProduct.name = '<img src=x>';
-  html = render(f); assert.ok(html.includes(`&lt;img src=x&gt; · ${id}`)); assert.doesNotMatch(html, /<img src=x>/);
+  html = render(f); assert.ok(plan(html).includes("<strong>&lt;img src=x&gt;</strong>")); assert.doesNotMatch(html, /<img src=x>/);
   f.lifecycle.facilities.items = [];
-  html = render(f); assert.ok(html.includes(`<strong>${id}</strong>`));
+  html = render(f); assert.ok(plan(html).includes("<strong>Loan repayment plan</strong>"));
   f.repaymentForecast.facilities = [];
   assert.doesNotMatch(render(f), /data-loan-forecast-link/);
   f.repaymentForecast = null;
