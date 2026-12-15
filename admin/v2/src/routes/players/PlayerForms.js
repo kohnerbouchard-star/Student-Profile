@@ -248,11 +248,12 @@ function signInFailure(error) {
   switch (error?.code) {
     case "INACTIVE_PLAYER":
       return { title: "Sign-in details unchanged", message: "Only active players can receive new sign-in details.", stop: true };
+    case "NOT_FOUND":
+      return { title: "Sign-in details unchanged", message: "Check the selected class and refresh the roster to see whether this player is still active.", stop: true };
     case "PERMISSION_DENIED":
     case "MFA_REQUIRED":
     case "SESSION_REQUIRED":
     case "GAME_CONTEXT_REQUIRED":
-    case "NOT_FOUND":
       return { title: "Sign-in details unchanged", message: error.userMessage, stop: true };
     case "CONFLICT":
     case "VALIDATION_FAILED":

@@ -26,8 +26,8 @@ async function openReview(page, drawer, assertVisibleFocus) {
 }
 
 export async function verifyPlayerSignInReview({ browser, fixture, runtime, state, shot, assertVisibleFocus, safeDom }) {
-  for (const width of [320, 820, 1366]) {
-    const height = width === 320 ? 568 : width === 820 ? 1180 : 768;
+  for (const width of [320, 768, 820, 1366]) {
+    const height = width === 320 ? 568 : width === 768 ? 1024 : width === 820 ? 1180 : 768;
     const { context, page, roster, calls } = await runtime(browser, fixture, "many", { width, height });
     try {
       await state(page, "ready");
@@ -91,6 +91,7 @@ export async function verifyPlayerSignInReview({ browser, fixture, runtime, stat
         const request = route.request();
         writes.push({ method: request.method(), body: request.postDataJSON(), path: new URL(request.url()).pathname });
         if (width === 320) return route.abort("failed");
+        if (width === 768) return route.fulfill({ status: 404, json: { error: { code: "player_not_found", retryable: false } } });
         if (width === 820) return route.fulfill({ status: 409, json: { code: "CONFLICT" } });
         return route.fallback();
       });
@@ -103,7 +104,16 @@ export async function verifyPlayerSignInReview({ browser, fixture, runtime, stat
         const alert = review.getByRole("alert", { name: unknown ? "Change unconfirmed" : "Sign-in details unchanged" });
         await alert.waitFor();
         assert.ok(await alert.evaluate((node) => document.activeElement === node));
-        if (unknown) {
+        if (width === 768) {
+          assert.match(await alert.innerText(), /Check the selected class and refresh the roster/);
+          assert.equal(await button(review, "Update credentials").count(), 0);
+          assert.equal(await review.locator("input").count(), 0);
+          await shot(page, "sign-in-retired-" + width);
+          await page.keyboard.press("Enter");
+          await page.keyboard.press("Escape");
+          await review.waitFor({ state: "hidden" });
+          await assertVisibleFocus(button(drawer, "Update credentials"));
+        } else if (unknown) {
           assert.match(await alert.innerText(), /try signing in privately/);
           assert.equal(await button(review, "Update credentials").count(), 0);
           assert.equal(await review.locator("input").count(), 0);

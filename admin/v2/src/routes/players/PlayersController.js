@@ -164,6 +164,8 @@ export function createPlayersController({
   let filters = Object.freeze({ query: "", status: "all", presence: "all" });
   let requestVersion = 0;
   let mutationSequence = 0;
+  let attemptKey;
+  let activation = 0;
   let destroyed = false;
   let rosterSort = null;
   let creationConfirmed = false;
@@ -220,6 +222,20 @@ export function createPlayersController({
     return `admin.players.${action}.${uuid}.${mutationSequence}`.slice(0, 159);
   }
 
+  // Repeated submissions need the same request key, but even short access
+  // codes must stay out of the retry map. This key lives only in this controller.
+  async function privateFingerprint(action, playerId, input) {
+    const { subtle } = cryptoObject;
+    attemptKey ??= subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const bytes = new TextEncoder().encode(stableStringify({ action, playerId, input }));
+    try {
+      const tag = await subtle.sign("HMAC", await attemptKey, bytes);
+      return Array.from(new Uint8Array(tag), byte => byte.toString(16).padStart(2, "0")).join("");
+    } finally {
+      bytes.fill(0);
+    }
+  }
+
   async function mutate({ action, player = null, input, request, successTitle, successMessage }) {
     if (destroyed || !hasPermission("players.manage")) {
       return {
@@ -227,8 +243,10 @@ export function createPlayersController({
         error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }),
       };
     }
-    const fingerprint = stableStringify({ action, playerId: player?.resourceId || null, input });
-    if (activeMutations.has(fingerprint)) {
+    const playerId = player?.resourceId || null;
+    const signIn = action === "credentials" || action === "create";
+    const scope = stableStringify(signIn ? { action, playerId } : { action, playerId, input });
+    if (activeMutations.has(scope)) {
       return {
         ok: false,
         busy: true,
@@ -236,17 +254,24 @@ export function createPlayersController({
       };
     }
 
-    let idempotencyKey = pendingIdempotency.get(fingerprint);
+    activeMutations.add(scope);
+    const started = activation;
+    let fingerprint, idempotencyKey;
     try {
+      fingerprint = signIn ? await privateFingerprint(action, playerId, input) : scope;
+      if (destroyed || activation !== started || !hasPermission("players.manage")) {
+        throw createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false });
+      }
+      idempotencyKey = pendingIdempotency.get(fingerprint);
       if (!idempotencyKey) {
         idempotencyKey = nextIdempotencyKey(action);
         pendingIdempotency.set(fingerprint, idempotencyKey);
       }
     } catch (error) {
+      activeMutations.delete(scope);
       return { ok: false, error: safeError(error) };
     }
 
-    activeMutations.add(fingerprint);
     try {
       const result = successfulMutation(await request(idempotencyKey));
       pendingIdempotency.delete(fingerprint);
@@ -272,17 +297,18 @@ export function createPlayersController({
       }
       return { ok: false, error: envelope };
     } finally {
-      activeMutations.delete(fingerprint);
+      activeMutations.delete(scope);
     }
   }
 
   function createPlayer(input) {
+    const reviewed = { ...input };
     return mutate({
       action: "create",
-      input,
+      input: reviewed,
       request: (idempotencyKey) => api.createPlayer({
         gameId: selectedGameId,
-        player: input,
+        player: reviewed,
         idempotencyKey,
       }),
     });
@@ -317,14 +343,16 @@ export function createPlayersController({
         error: createAdminErrorEnvelope({ code: "NOT_FOUND", retryable: false }),
       });
     }
+    const reviewed = { ...input };
+    const playerId = player.resourceId;
     return mutate({
       action: "credentials",
       player,
-      input,
+      input: reviewed,
       request: (idempotencyKey) => api.updatePlayerCredentials({
         gameId: selectedGameId,
-        playerId: player.resourceId,
-        credentials: input,
+        playerId,
+        credentials: reviewed,
         idempotencyKey,
       }),
       successTitle: "Sign-in details updated",
@@ -398,6 +426,7 @@ export function createPlayersController({
   }
 
   function deactivate() {
+    activation += 1;
     creationConfirmed = false;
     dialogs.destroy();
     cancelReadForDeactivation();
@@ -412,6 +441,7 @@ export function createPlayersController({
     refreshTimers.forEach((timer) => globalThis.clearTimeout(timer));
     refreshTimers.clear();
     rosterImport.destroy();
+    attemptKey = undefined;
     pendingIdempotency.clear();
     activeMutations.clear();
   }

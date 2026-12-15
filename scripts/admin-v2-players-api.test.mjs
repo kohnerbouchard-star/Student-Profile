@@ -513,6 +513,54 @@ test("Players controller does not issue a protected roster request without playe
   controller.destroy();
 });
 
+for (const action of ["create", "credentials"]) {
+  test(`Players ${action} protects retry inputs and retires unsent changes`, async () => {
+    const keys = [], buffers = [];
+    let allowed = true;
+    const unavailable = async ({ idempotencyKey, credentials, player }) => {
+      keys.push({ key: idempotencyKey, code: (credentials ?? player).accessCode });
+      throw { code: "UPSTREAM_UNAVAILABLE", status: 503, retryable: true };
+    };
+    const controller = createPlayersController({
+      api: { readPlayers: async () => roster([]), createPlayer: unavailable, updatePlayerSettings: async () => ({}), updatePlayerCredentials: unavailable },
+      selectedGameId: GAME_ID, hasPermission: () => allowed,
+      cryptoObject: {
+        randomUUID: () => crypto.randomUUID(),
+        subtle: {
+          generateKey: (...args) => crypto.subtle.generateKey(...args),
+          sign: (algorithm, key, bytes) => {
+            assert.equal(key.extractable, false);
+            buffers.push(bytes);
+            return crypto.subtle.sign(algorithm, key, bytes);
+          },
+        },
+      },
+    });
+    const player = { resourceId: PLAYER_ID };
+    const send = input => action === "create" ? controller.createPlayer(input) : controller.updateCredentials(player, input);
+    const input = { playerIdentifier: "DEMO", accessCode: "ONE" };
+    const first = send(input);
+    input.accessCode = "TWO";
+    assert.equal((await send(input)).busy, true);
+    assert.equal((await first).error.retryable, true);
+    await send({ accessCode: "ONE", playerIdentifier: "DEMO" });
+    await send(input);
+    assert.deepEqual(keys.map(item => item.code), ["ONE", "ONE", "TWO"]);
+    assert.equal(keys[0].key, keys[1].key);
+    assert.notEqual(keys[1].key, keys[2].key);
+    assert.ok(keys.every(item => !/ONE|TWO|DEMO/.test(item.key)));
+    for (const retire of [() => controller.deactivate(), () => { allowed = false; }, () => controller.destroy()]) {
+      allowed = true;
+      const pending = send(input);
+      retire();
+      assert.equal((await pending).ok, false);
+    }
+    assert.equal(keys.length, 3);
+    assert.equal(buffers.length, 6);
+    assert.ok(buffers.every(buffer => buffer.every(byte => byte === 0)));
+  });
+}
+
 test("Players controller reaches empty, ready, refreshing, stale, and safe failed states", async () => {
   const reads = [
     roster([]),
