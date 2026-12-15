@@ -11,6 +11,8 @@ import { createAdminErrorEnvelope, normalizeAdminError } from "../../core/error-
 import { OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewRoute } from "./OverviewRoute.js";
 
+const ACCESS_LOST_CODES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "NOT_FOUND"]);
+
 /** Owns Overview loading, normalization, route rendering, and cancellation. */
 export function createOverviewController({
   api,
@@ -47,6 +49,13 @@ export function createOverviewController({
     return loadOverview();
   }
 
+  function rejectOverview(error, requestVersion) {
+    const accessLost = ACCESS_LOST_CODES.has(error.code);
+    const previous = accessLost ? createAdminDataState() : state;
+    state = rejectAdminDataLoad(previous, error, { requestVersion });
+    publish();
+  }
+
   async function loadOverview() {
     if (destroyed || !hasPermission("game.read")) return;
     void refreshNotifications();
@@ -59,8 +68,7 @@ export function createOverviewController({
       result = await api.readOverview({ gameId: selectedGameId });
     } catch (error) {
       if (destroyed || requestedVersion !== state.requestVersion) return;
-      state = rejectAdminDataLoad(state, normalizeAdminError(error), { requestVersion: requestedVersion });
-      publish();
+      rejectOverview(normalizeAdminError(error), requestedVersion);
       return;
     }
     if (destroyed || !result.current) return;
@@ -71,8 +79,7 @@ export function createOverviewController({
         code: "REQUEST_FAILED",
         retryable: true,
       });
-      state = rejectAdminDataLoad(state, error, { requestVersion: result.requestVersion });
-      publish();
+      rejectOverview(error, result.requestVersion);
       return;
     }
 
@@ -133,7 +140,7 @@ export function createOverviewController({
     } catch (cause) {
       if (destroyed || notificationRequest !== request) return notificationState;
       const error = normalizeAdminError(cause);
-      const accessLost = ["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "NOT_FOUND"].includes(error.code);
+      const accessLost = ACCESS_LOST_CODES.has(error.code);
       publishNotifications(rejectAdminDataLoad(accessLost ? createAdminDataState() : notificationState, error, {
         requestVersion,
       }));

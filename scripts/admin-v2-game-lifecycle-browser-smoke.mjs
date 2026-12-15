@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 import { ADMIN_V2_FIXTURE_GAME_ID as GAME, ADMIN_V2_FIXTURE_CSRF as CSRF,
-  createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
+  ADMIN_V2_FIXTURE_LONG_GAME_NAME as GAME_NAME, createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
 
 const OUT = process.env.ADMIN_V2_LIFECYCLE_EVIDENCE_DIR || "/tmp/admin-v2-lifecycle-evidence";
 mkdirSync(OUT, { recursive: true });
@@ -37,6 +37,7 @@ async function runtime({ initial = "active", mode = "ready", permissions, operat
     serverCredential: "private-lifecycle-canary",
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  if (mode === "hold-dashboard") await page.route("**/games/*/dashboard*", async (route) => { await gate; return route.fallback(); });
   if (mode === "loan-notice") await page.route("**/notifications*", (route) => json(route, 200, {
     data: { implementationStatus: "available", notificationCount: 1, notifications: [{
       kind: "loan_application_review", applicationId: "lna_" + "c".repeat(32), title: "Loan application",
@@ -86,7 +87,7 @@ async function check(name, callback) {
   try { await callback(); results.push({ name, status: "pass" }); }
   catch (e) { results.push({ name, status: "fail", error: e.stack }); throw e; }
 }
-async function perform(r, label, { phrase, trigger = label, description } = {}) {
+async function perform(r, label, { phrase, trigger = label, description, keyboard = false } = {}) {
   await r.panel.getByRole("button", { name: trigger, exact: true }).click();
   const dialog = r.page.getByRole("alertdialog", { name: label, exact: true });
   const confirm = dialog.getByRole("button", { name: label, exact: true });
@@ -96,7 +97,9 @@ async function perform(r, label, { phrase, trigger = label, description } = {}) 
     await dialog.getByLabel(`Type ${phrase} to confirm`, { exact: true }).fill("wrong"); assert.equal(await confirm.isDisabled(), true);
     await dialog.getByLabel(`Type ${phrase} to confirm`, { exact: true }).fill(phrase);
   }
-  await confirm.click(); await dialog.waitFor({ state: "detached" });
+  if (keyboard) await confirm.press("Enter");
+  else await confirm.click();
+  await dialog.waitFor({ state: "detached" });
 }
 
 async function assertFocusedAndVisible(control) {
@@ -126,6 +129,8 @@ async function enlargedOverview(r) {
   for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
     await page.setViewportSize(viewport);
     await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    // Let the responsive shell finish switching between the drawer and rail before measuring.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const overflow = await route.evaluate((root) => [root, ...root.querySelectorAll(
       ".admin-overview-route__panel, .admin-overview-route__panel-head, .admin-overview-route__metric, .admin-overview-route__action, .admin-field__control-frame"
     )].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
@@ -164,6 +169,56 @@ async function enlargedOverview(r) {
 }
 
 try {
+  await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {
+    const r = await runtime({ mode: "hold-dashboard", viewport: { width: 320, height: 568 } });
+    try {
+      const actions = r.panel.locator('[aria-label="Game status actions"] button:enabled');
+      assert.equal(await actions.count(), 0, "Lifecycle arrived before the selected class name");
+      await r.panel.getByText("The class name must load before you can make changes.", { exact: true }).waitFor();
+      r.release();
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      await r.panel.getByRole("button", { name: "End game", exact: true }).press("Enter");
+      const dialog = r.page.getByRole("alertdialog", { name: "End game" });
+      const description = await dialog.evaluate((node) => node.getAttribute("aria-describedby").split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent).join(" "));
+      assert.ok(description.includes(GAME_NAME));
+      assert.match(description, /Play ends permanently/);
+      await r.page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await r.page.route("**/games/*/dashboard*", (route) => json(route, 403, { error: { code: "PERMISSION_DENIED" } }));
+      await r.page.getByRole("button", { name: "Refresh overview" }).press("Enter");
+      await r.page.locator('.admin-freshness[data-state="unavailable"]').waitFor();
+      await r.ready();
+      assert.equal(await actions.count(), 0, "Dashboard denial must retire the previous identity");
+      assert.equal(r.writes.length, 0);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
+  await check("a pending keyboard action and the confirmed outcome keep focus through Dashboard refresh", async () => {
+    const r = await runtime({ mode: "hold", viewport: { width: 320, height: 568 } });
+    try {
+      await r.panel.getByRole("button", { name: "Pause game", exact: true }).press("Enter");
+      const dialog = r.page.getByRole("alertdialog", { name: "Pause game" });
+      await dialog.getByRole("button", { name: "Pause game", exact: true }).press("Enter");
+      await r.page.waitForFunction(() => document.querySelector('[role="alertdialog"]')?.getAttribute("aria-busy") === "true");
+      assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true, "Pending review lost focus");
+      await assertFocusedAndVisible(dialog.getByRole("status").filter({ hasText: "Applying change" }));
+      for (const key of ["Tab", "Shift+Tab"]) {
+        await r.page.keyboard.press(key);
+        assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true);
+      }
+      await r.page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), true);
+      await r.page.screenshot({ path: path.join(OUT, "class-change-pending.png") });
+      r.release();
+      await dialog.waitFor({ state: "detached" });
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      await assertFocusedAndVisible(r.panel.getByText("Change confirmed.", { exact: true }));
+      await r.page.screenshot({ path: path.join(OUT, "class-change-confirmed.png") });
+      assert.equal(r.writes.length, 1);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
   await check("200% text keeps class controls, leaderboard and loan review reachable after resize", async () => {
     const r = await runtime({ mode: "loan-notice" });
     try { await enlargedOverview(r); } finally { await r.close(); }
@@ -260,8 +315,10 @@ try {
   });
   await check("lost acknowledgment retries one exact idempotent transition after renewed review", async () => {
     const r = await runtime({ mode: "ambiguous" }); try {
-      await perform(r, "Sign out Players", { phrase: "REVOKE" });
+      await perform(r, "Sign out Players", { phrase: "REVOKE", keyboard: true });
       assert.match(await r.panel.innerText(), /We couldn’t confirm the change/);
+      await assertFocusedAndVisible(r.panel.getByRole("alert"));
+      await r.page.screenshot({ path: path.join(OUT, "class-change-unconfirmed.png") });
       assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
       await perform(r, "Sign out Players", { trigger: "Retry same request", phrase: "REVOKE" });
       assert.deepEqual(r.writes[0].body, r.writes[1].body);
@@ -281,7 +338,8 @@ try {
   });
   await check("version conflict blocks stale actions until refresh and new review", async () => {
     const r = await runtime({ mode: "conflict" }); try {
-      await perform(r, "Pause game"); assert.match(await r.panel.innerText(), /game changed/);
+      await perform(r, "Pause game", { keyboard: true }); assert.match(await r.panel.innerText(), /game changed/);
+      await assertFocusedAndVisible(r.panel.getByRole("alert"));
       assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       await r.panel.getByRole("button", { name: "Refresh status", exact: true }).click(); await r.ready();
       await perform(r, "Pause game");
