@@ -138,6 +138,22 @@ test("Player locks the terminal and clears the chart before redirecting on expir
   await expect(page.getByRole("alert")).toContainText("Your player session is no longer active.");
 });
 
+async function clickHistoryControl(control) {
+  // Keep the entire control in view and check where the pointer actually landed before the chart updates.
+  await control.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const delivery = await control.evaluateHandle(button => {
+    const hits = [];
+    document.addEventListener("click", event => {
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      hits.push(event.isTrusted && event.detail > 0 && button.contains(event.target) && button.contains(hit));
+    }, { capture: true, once: true });
+    return hits;
+  });
+  await control.click();
+  expect(await delivery.jsonValue()).toEqual([true]);
+}
+
 test("Player waits for the server while keeping selected history, then resumes exactly once", async ({ page, baseURL }, testInfo) => {
   let rateLimit = false;
   let history = points;
@@ -157,12 +173,19 @@ test("Player waits for the server while keeping selected history, then resumes e
   const readCount = () => observed.paths.filter((path) => path === arcPath).length;
   await expect(historyStatus).toHaveText("Loaded history only");
   await expect(selectedPrice).toHaveText("ECO 8.1251");
-  await recent.click();
+  await clickHistoryControl(recent);
+  await expect(recent).toHaveAttribute("aria-pressed", "true");
   const panel = await page.locator("[data-player-market-chart-history]").elementHandle();
   const before = readCount();
 
   rateLimit = true;
-  await refresh.click();
+  const [response] = await Promise.all([
+    page.waitForResponse(reply => new URL(reply.url()).pathname.endsWith(arcPath)),
+    clickHistoryControl(refresh),
+  ]);
+  expect(response.request().method()).toBe("GET");
+  expect(response.status()).toBe(429);
+  expect(await response.headerValue("retry-after")).toBe("40");
   await expect(wait).toBeVisible();
   await expect(refresh).toBeDisabled();
   await expect(historyStatus).toHaveText("Last loaded history");

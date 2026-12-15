@@ -52,7 +52,27 @@ async function mount(page, deferPostRefresh = false, { side = 'sell', single = f
     globalThis.probe={terminal,flow,events,observer,pending,release:()=>releaseLate?.(),releasePost:()=>releasePost?.(),count:()=>mutations,subscriptions:()=>subscriptions,recreate:()=>installMarketOrderFlow({mount,terminal,config})};
   }, { deferPostRefresh, side, single });
   const form = side === 'buy' ? 'buy-quote' : 'sell-review';
-  await page.locator(`form[data-player-market-order-form="${form}"] button[type="submit"]`).click();
+  const review = page.locator(`form[data-player-market-order-form="${form}"] button[type="submit"]`);
+  if (single) {
+    // The order form can be below the fold with the mobile navigation fixed over it.
+    await review.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(review).toBeInViewport({ ratio: 1 });
+    const delivery = await review.evaluateHandle(button => {
+      const events = [];
+      document.addEventListener('click', event => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        events.push(event.isTrusted && event.detail > 0 && button.contains(event.target) && button.contains(hit)
+          ? 'review' : 'missed');
+      }, { capture: true, once: true });
+      document.addEventListener('submit', event => {
+        events.push(event.isTrusted && event.submitter === button ? 'submit' : 'unexpected submit');
+      }, { capture: true });
+      return events;
+    });
+    await review.click();
+    expect(await delivery.jsonValue()).toEqual(['review', 'submit']);
+    expect(await page.evaluate(() => probe.count())).toBe(0);
+  } else await review.click();
   if (single && side === 'sell') {
     await expect(page.getByRole('region', { name: 'Sale review details' })).toContainText('Sale proceeds go to your NRC checking account. This sale does not convert currencies.');
   }
