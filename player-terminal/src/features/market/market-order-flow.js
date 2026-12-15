@@ -60,8 +60,7 @@ function listingCurrency(transaction) {
   return String(
     transaction.quote?.listingCurrencyCode ||
     transaction.settlement?.listingCurrencyCode ||
-    transaction.currencyCode ||
-    "ECO"
+    transaction.currencyCode || "ECO"
   ).toUpperCase();
 }
 
@@ -70,9 +69,7 @@ function orderLabel(transaction) {
 }
 
 export function renderMarketOrderDialog(transaction) {
-  return renderMarketOrderDialogView(transaction, {
-    listingCurrency, roundStock, orderLabel, isoLabel,
-  });
+  return renderMarketOrderDialogView(transaction, { listingCurrency, roundStock, orderLabel, isoLabel, });
 }
 
 function stateCheckingAccounts(terminal) {
