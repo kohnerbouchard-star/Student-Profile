@@ -108,7 +108,10 @@ export async function executeRelease({ root, output, configuration, environment,
       if (environment === 'staging') {
         const firstDeployment = !previousManifest && !continuedHold && effective.risk.requiresMaintenance === true &&
           plan.pending.length === 0;
-        scheduler = await adapters.inspectScheduler(environment, { manifest, reference, referenceRunId, firstDeployment });
+        const previousRegistration = continued?.selected?.receipt?.schedulerRegistration;
+        scheduler = await adapters.inspectScheduler(environment, { manifest, reference, referenceRunId, firstDeployment,
+          previousRegistration });
+        if (previousRegistration) receipt.schedulerRegistration = previousRegistration;
         demand(typeof scheduler?.needsRegistration === 'boolean' && (!scheduler.needsRegistration || firstDeployment) &&
           /^[a-f0-9]{64}$/u.test(scheduler.priorStateSha256) && /^[a-f0-9]{64}$/u.test(scheduler.expectedSha256),
           'STAGING_SCHEDULER_PLAN', 'Disabled registration is restricted to the first qualified staging deployment.');
@@ -143,7 +146,7 @@ export async function executeRelease({ root, output, configuration, environment,
       await save();
     }
     await phase('maintenance', async () => {
-      const callerEvidence = await ingress.pause({ prior: continued?.selected?.receipt?.callerCheckpoint,
+      let callerEvidence = await ingress.pause({ prior: continued?.selected?.receipt?.callerCheckpoint,
         onCheckpoint: async snapshot => {
           receipt.callerCheckpoint = snapshot;
           await save();
@@ -160,6 +163,7 @@ export async function executeRelease({ root, output, configuration, environment,
         receipt.schedulerRegistration = registration;
         await save();
         await adapters.inspectWorkers(environment);
+        callerEvidence = await ingress.check();
       }
       if (continuedHold) {
         demand(typeof adapters.continueWorkerHold === 'function', 'CONTINUATION_MAINTENANCE_REQUIRED',
@@ -173,6 +177,11 @@ export async function executeRelease({ root, output, configuration, environment,
       demand(hold?.status === 'held' && hold.environment === environment && hold.projectRef === target.supabase.projectRef &&
         hold.sourceCommit === manifest.source.commit && hold.releaseId === manifest.id,
       'MAINTENANCE_UNVERIFIED', 'Maintenance did not become quiescent.');
+      if (scheduler) {
+        const expected = scheduler.needsRegistration ? receipt.schedulerRegistration.afterStateSha256 : scheduler.priorStateSha256;
+        demand(/^[a-f0-9]{64}$/u.test(expected) && hold.priorStateSha256 === expected,
+          'STAGING_CRON_DRIFT', 'A scheduler identity changed between inspection and the worker hold.');
+      }
       receipt.maintenanceHold = hold;
       await save();
       return { ...hold, status: 'verified', holdStatus: hold.status };

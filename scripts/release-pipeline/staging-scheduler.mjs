@@ -38,8 +38,9 @@ function beforeRegistration(policy) {
   return { ...policy, cronJobs: policy.cronJobs.filter(job => job.jobName !== purge) };
 }
 
-export async function inspectStagingScheduler({ target, reference, manifest, referenceRunId, firstDeployment, read }) {
-  demand(reference?.source?.sourceCommit === manifest.source.commit && reference.source.kind === 'disposable-database-reference' &&
+export async function inspectStagingScheduler({ target, reference, manifest, referenceRunId, firstDeployment, previousRegistration, read }) {
+  demand(reference?.source?.schemaVersion === 1 && reference.catalog?.schemaVersion === 'econovaria.phase15.catalog-supplement.v2' &&
+    reference.source.sourceCommit === manifest.source.commit && reference.source.kind === 'disposable-database-reference' &&
     reference.source.workflow === 'release-pipeline-ci.yml' && String(reference.source.runId) === referenceRunId,
   'STAGING_SCHEDULER_SOURCE', 'The scheduler must use the qualified database reference for this source.');
   const expected = stagingCronCatalog(reference.catalog.cron, target);
@@ -47,6 +48,14 @@ export async function inspectStagingScheduler({ target, reference, manifest, ref
   const rows = JSON.parse(await read(cronSnapshotSql(policy)));
   const needsRegistration = firstDeployment === true && rows.length === 6 && rows.every(row => row.jobName !== purge);
   const checked = validateCronInventory(rows, needsRegistration ? beforeRegistration(policy) : policy);
+  if (previousRegistration) {
+    const retained = checked.jobs.filter(job => job.jobName !== purge);
+    demand(previousRegistration.environment === 'staging' && previousRegistration.projectRef === target.supabase.projectRef &&
+      previousRegistration.expectedSha256 === digest(expected) && previousRegistration.priorStateSha256 === digest(retained) &&
+      (previousRegistration.status === 'commit-uncertain' || (previousRegistration.status === 'verified' &&
+        !needsRegistration && previousRegistration.afterStateSha256 === digest(checked.jobs))),
+    'STAGING_CRON_CONTINUATION', 'The staging inventory differs from the authenticated registration receipt.');
+  }
   return { needsRegistration, jobs: checked.jobs, expectedSha256: digest(expected), priorStateSha256: digest(checked.jobs) };
 }
 

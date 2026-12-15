@@ -28,19 +28,20 @@ async function checkStagingRegistration({ single, executeRead, checks }) {
 CREATE ROLE postgres NOLOGIN;
 GRANT USAGE ON SCHEMA cron, net, private TO postgres;
 GRANT SELECT ON ALL TABLES IN SCHEMA cron, net, public, private TO postgres;
-GRANT INSERT ON cron.job TO postgres;
 INSERT INTO cron.job
 SELECT id, name, false, schedule, command, 'postgres', 'postgres', 'localhost', 5432
 FROM jsonb_to_recordset(convert_from(decode('${encoded}', 'hex'), 'UTF8')::jsonb)
   AS t(id bigint, name text, schedule text, command text);
 CREATE FUNCTION cron.schedule_in_database(text, text, text, text, text, boolean)
-RETURNS bigint LANGUAGE plpgsql AS $fixture$
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fixture$
 BEGIN
   IF $6 IS DISTINCT FROM false THEN RAISE EXCEPTION 'Fixture cannot activate a job'; END IF;
-  INSERT INTO cron.job VALUES (7, $1, $6, $2, $3, $4, coalesce($5, current_user), 'localhost', 5432);
+  INSERT INTO cron.job VALUES (7, $1, $6, $2, $3, $4, coalesce($5, current_setting('role')), 'localhost', 5432);
   IF current_setting('fixture.wrong_id', true) = 'on' THEN RETURN 8; END IF;
   RETURN 7;
-END $fixture$;`);
+END $fixture$;
+REVOKE ALL ON FUNCTION cron.schedule_in_database(text, text, text, text, text, boolean) FROM public;
+GRANT EXECUTE ON FUNCTION cron.schedule_in_database(text, text, text, text, text, boolean) TO postgres;`);
   const snapshot = () => executeRead(cronSnapshotSql(policy));
   const initial = await snapshot();
   const { jobs } = validateCronInventory(initial, { ...policy, cronJobs: six });

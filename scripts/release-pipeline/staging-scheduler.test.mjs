@@ -15,8 +15,8 @@ const purge = 'econovaria-game-data-purge-scheduler-v1';
 const manifest = { id: 'staging-test', source: { commit: 'a'.repeat(40) }, risk: { requiresMaintenance: true } };
 const replay = policy.cronJobs.filter(row => row.jobName !== purge).map(({ jobName: name, schedule, commandSha256 }) =>
   ({ name, schedule, commandSha256, active: true, database: 'postgres', username: 'postgres' }));
-const reference = { source: { kind: 'disposable-database-reference', workflow: 'release-pipeline-ci.yml',
-  sourceCommit: manifest.source.commit, runId: '100' }, catalog: { cron: replay } };
+const reference = { source: { schemaVersion: 1, kind: 'disposable-database-reference', workflow: 'release-pipeline-ci.yml',
+  sourceCommit: manifest.source.commit, runId: '100' }, catalog: { schemaVersion: 'econovaria.phase15.catalog-supplement.v2', cron: replay } };
 const observed = stagingCronCatalog(replay, target).map(({ name: jobName, schedule, commandSha256 }, i) =>
   ({ jobName, schedule, commandSha256, active: false, jobId: i + 1, identitySha256: digest(i), ownerMatches: true }));
 const prior = observed.filter(row => row.jobName !== purge);
@@ -35,6 +35,11 @@ test('only an exact staging bootstrap may begin with six disabled jobs and the q
   assert.equal((await inspect(prior)).needsRegistration, true);
   assert.equal((await inspect(observed, { firstDeployment: false })).needsRegistration, false);
   await assert.rejects(inspect(prior, { firstDeployment: false }), { code: 'CRON_MISSING' });
+  for (const field of ['source', 'catalog']) {
+    const invalid = structuredClone(reference);
+    invalid[field].schemaVersion = 'wrong';
+    await assert.rejects(inspect(prior, { reference: invalid }), { code: 'STAGING_SCHEDULER_SOURCE' });
+  }
   await assert.rejects(inspect(prior, { referenceRunId: '2' }), { code: 'STAGING_SCHEDULER_SOURCE' });
   await assert.rejects(inspect(prior, { target: configuration.environments.production }), { code: 'STAGING_SCHEDULER_TARGET' });
   for (const edit of [
@@ -124,4 +129,18 @@ test('hold and resume continuously verify disabled staging jobs without a cron w
   assert.equal(resumed.status, 'resumed');
   assert.equal(resumed.jobs.length, 7);
   assert(resumed.jobs.every(x => x.active === false));
+});
+
+test('continuation distinguishes an uncertain response from the loss of a previously verified registration', async () => {
+  const { register } = await run();
+  const previousRegistration = await register();
+  const uncertain = { previousRegistration: { ...previousRegistration, status: 'commit-uncertain' } };
+  assert.equal((await inspect(prior, uncertain)).needsRegistration, true);
+  assert.equal((await inspect(observed, uncertain)).needsRegistration, false);
+  assert.equal((await inspect(observed, { previousRegistration })).needsRegistration, false);
+  await assert.rejects(inspect(prior, { previousRegistration }), { code: 'STAGING_CRON_CONTINUATION' });
+  const changed = observed.map(row => row.jobName === purge ? { ...row, jobId: 123 } : row);
+  await assert.rejects(inspect(changed, { previousRegistration }), { code: 'STAGING_CRON_CONTINUATION' });
+  await assert.rejects(inspect(prior.map(row => ({ ...row, identitySha256: digest(row) })), uncertain),
+    { code: 'STAGING_CRON_CONTINUATION' });
 });

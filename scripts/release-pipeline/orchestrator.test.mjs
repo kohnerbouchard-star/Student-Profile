@@ -23,7 +23,7 @@ async function fixture(t, riskClass = 'A') {
   const identity = { status: 'verified', environment: 'staging', projectRef: configuration.environments.staging.supabase.projectRef,
     sourceCommit: manifest.source.commit, releaseId: manifest.id };
   const method = (name, extra = {}) => async () => { calls.push(name); return { ...identity, ...extra }; };
-  const hold = { ...identity, kind: 'release-worker-maintenance', status: 'held', jobs: [] };
+  const hold = { ...identity, kind: 'release-worker-maintenance', status: 'held', jobs: [], priorStateSha256: digest('prior') };
   const plan = { target: { environment: 'staging', projectRef: identity.projectRef },
     pending: riskClass === 'A' ? [] : [{ version: '20261215090000' }], riskClass, requiresMaintenance: riskClass === 'C',
     planSha256: 'f'.repeat(64), beforeLedgerSha256: '1'.repeat(64), afterLedgerSha256: '2'.repeat(64) };
@@ -321,7 +321,7 @@ async function bootstrapFixture(t) {
     await onAttempt({ status: 'commit-uncertain' });
     assert.equal((await f.receipt()).schedulerRegistration.status, 'commit-uncertain');
     f.calls.push('disabled-registration');
-    return { status: 'verified' };
+    return { status: 'verified', afterStateSha256: digest('prior') };
   };
   return f;
 }
@@ -364,4 +364,17 @@ test('scheduler registration never precedes recovery or runs on normal releases 
     await assert.rejects(executeRelease(f.args), /first qualified|recovery did not verify|caller drift/);
     assert(!f.calls.some(name => ['disabled-registration', 'hold', 'apply', 'publish'].includes(name)));
   }
+});
+
+test('staging hold uses fresh post-registration evidence and rejects a replaced scheduler identity', async t => {
+  const f = await bootstrapFixture(t);
+  let count = 0;
+  f.args.ingress.check = async () => ({ observation: ++count });
+  f.args.adapters.holdWorkers = async (_environment, { callerEvidence }) => {
+    assert.equal(callerEvidence.observation, 2);
+    return { ...f.hold, priorStateSha256: digest('changed') };
+  };
+  await assert.rejects(executeRelease(f.args), { code: 'STAGING_CRON_DRIFT' });
+  assert(!f.calls.includes('publish'));
+  assert.equal((await f.receipt()).schedulerRegistration.status, 'verified');
 });
