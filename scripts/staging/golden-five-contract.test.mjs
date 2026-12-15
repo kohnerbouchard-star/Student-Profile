@@ -11,7 +11,7 @@ const SCRIPT_PATHS = Object.freeze([
 
 const TEXT_PATHS = Object.freeze([
   ...SCRIPT_PATHS,
-  ".github/workflows/staging-golden-five-acceptance.yml",
+  ".github/workflows/deploy-staging.yml",
   ".github/workflows/staging-golden-five-contract.yml",
   ".devcontainer/devcontainer.json",
 ]);
@@ -49,55 +49,23 @@ test("Golden Five package commands remain registered", async () => {
   }
 });
 
-test("Golden Five verifier matches the current canonical fixture and lifecycle", async () => {
+test("Golden Five verifier preserves domain checks while canonical staging consumes protected persona fixtures", async () => {
   const verifier = await readFile("scripts/staging/golden-five-verify.mjs", "utf8");
-  const workflow = await readFile(
-    ".github/workflows/phase15-controlled-staging.yml",
-    "utf8",
-  );
-  const databaseReplayWorkflow = await readFile(
-    ".github/workflows/database-replay.yml",
-    "utf8",
-  );
-  assert.match(verifier, /contracts: 35,/u);
-  assert.match(verifier, /storyEvents: 15,/u);
-  assert.match(workflow, /transition_game_lifecycle_atomic_v1/u);
-  assert.match(workflow, /initialize_fx_authority_for_game_v1/u);
-  assert.match(workflow, /verify_provisioned_game_v1/u);
-  assert.match(workflow, /'resume'/u);
-  assert.match(workflow, /fixtureLifecycleState: 'active'/u);
-  assert.match(workflow, /fxAuthorityState: 'ready'/u);
-  assert.match(workflow, /bankingFxReadiness: 'ready'/u);
-  assert.match(workflow, /phase15-staging-golden-fx-alignment-v1/u);
-  assert.match(workflow, /bounded-latest-snapshot-copy-v1/u);
-  assert.match(workflow, /set game_join_code_status = 'active'/u);
-  assert.match(workflow, /fixtureJoinCodeStatus: 'active'/u);
-  assert.match(verifier, /joinCodeStatus/u);
-  assert.match(verifier, /joinCodeHashMatches/u);
-  assert.match(workflow, /phase15_validate_golden_news_identifiers/u);
-  assert.match(workflow, /newsIdentifierAuthority: 'bounded-sha256-v1'/u);
-  assert.match(verifier, /newsIdentifiersValid/u);
-  assert.match(verifier, /fxAuthorityReady/u);
-  assert.match(verifier, /balance_row\.currency_code = country_row\.currency_code/u);
-  assert.match(workflow, /Production database selection is prohibited\./u);
-  assert.match(workflow, /PGSSLMODE: verify-full/u);
-  assert.match(workflow, /sslmode', 'verify-full'/u);
-  assert.doesNotMatch(workflow, /PGSSLMODE=require/u);
-  assert.ok(
-    workflow.includes("group: phase15-controlled-staging-${{ github.event_name }}-${{ github.ref }}"),
-    "Controlled staging must isolate PR concurrency and supersede stale main runs.",
-  );
-  assert.match(workflow, /cancel-in-progress: true/u);
-  for (const path of [
-    "scripts/staging/golden-five-contract.test.mjs",
-    "scripts/staging/golden-five-verify.mjs",
-  ]) {
-    assert.equal(
-      databaseReplayWorkflow.split(`- \"${path}\"`).length - 1,
-      2,
-      `${path} must trigger Database Replay for both pull requests and main pushes.`,
-    );
+  for (const pattern of [/contracts: 35,/u, /storyEvents: 15,/u, /joinCodeStatus/u, /joinCodeHashMatches/u, /newsIdentifiersValid/u, /fxAuthorityReady/u, /balance_row\.currency_code = country_row\.currency_code/u]) {
+    assert.match(verifier, pattern);
   }
+  const workflow = await readFile(".github/workflows/deploy-staging.yml", "utf8");
+  assert.match(workflow, /environment: staging/u);
+  assert.match(workflow, /cli\.mjs staging --candidate/u);
+  assert.match(workflow, /group: econovaria-release-staging/u);
+  assert.match(workflow, /cancel-in-progress: false/u);
+  for (const name of ["RELEASE_PLAYER_GAME_CODE", "RELEASE_PLAYER_ID", "RELEASE_PLAYER_ACCESS_CODE", "RELEASE_STAFF_EMAIL", "RELEASE_STAFF_PASSWORD", "RELEASE_STAFF_TOTP_SECRET", "RELEASE_STAFF_GAME_ID"]) {
+    assert.ok(workflow.includes(`${name}: \${{ secrets.${name} }}`));
+  }
+  const adapters = await readFile("scripts/release-pipeline/adapters.mjs", "utf8");
+  assert.match(adapters, /PGSSLMODE: 'verify-full'/u);
+  assert.doesNotMatch(workflow, /transition_game_lifecycle_atomic_v1|initialize_fx_authority_for_game_v1/u,
+    "Release acceptance must not rewrite the independently provisioned fixture's game state.");
 });
 
 test("Golden Five browser acceptance handles authoritative story briefings", async () => {
@@ -134,16 +102,17 @@ test("Golden Five source never commits plaintext fixture access codes", async ()
   }
 });
 
-test("connected staging workflow fails closed on production selection", async () => {
-  const workflow = await readFile(
-    ".github/workflows/staging-golden-five-acceptance.yml",
-    "utf8",
-  );
-  assert.match(workflow, /SUPABASE_PROJECT_REF: eecvbssdvarfcykcfrny/);
-  assert.match(workflow, /PRODUCTION_PROJECT_REF:/);
-  assert.match(workflow, /Production project selection is prohibited\./);
+test("canonical staging target validation rejects production selection", async () => {
+  const workflow = await readFile(".github/workflows/deploy-staging.yml", "utf8");
+  const configuration = JSON.parse(await readFile("config/release/environments.json", "utf8"));
+  const { validateConfiguration } = await import("../release-pipeline/configuration.mjs");
+  validateConfiguration(configuration);
+  assert.equal(configuration.environments.staging.supabase.projectRef, "hyagywlfurjjscsfxhkr");
+  const wrong = structuredClone(configuration);
+  wrong.environments.staging.supabase = wrong.environments.production.supabase;
+  assert.throws(() => validateConfiguration(wrong), /reviewed environment/);
   assert.match(workflow, /environment: staging/);
-  assert.doesNotMatch(workflow, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(workflow, /environment: production|SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test("Codespaces preview accepts only browser-safe staging identity", async () => {

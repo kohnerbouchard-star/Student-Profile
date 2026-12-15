@@ -31,7 +31,7 @@ on:
       - "scripts/business-banking-player-market-browser-acceptance.mjs"
       - "scripts/business-banking-player-business-browser-acceptance.mjs"
       - ".github/workflows/player-terminal-verify.yml"
-      - ".github/workflows/production-web-session-secrets.yml"
+      - ".github/workflows/promote-production.yml"
   push:
     branches:
       - main
@@ -63,7 +63,7 @@ on:
       - "scripts/business-banking-player-market-browser-acceptance.mjs"
       - "scripts/business-banking-player-business-browser-acceptance.mjs"
       - ".github/workflows/player-terminal-verify.yml"
-      - ".github/workflows/production-web-session-secrets.yml"
+      - ".github/workflows/promote-production.yml"
 
 permissions:
   contents: read

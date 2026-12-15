@@ -1,0 +1,55 @@
+import path from 'node:path';
+import { bucketFor } from './custody.mjs';
+import { demand, digest, loadJson } from './common.mjs';
+
+const IDENTITY = Object.freeze({
+  staging: ['hyagywlfurjjscsfxhkr', 'prj_QPRd2543XxG322QQPc0ldpZ4egNY'],
+  production: ['cgiukdjwicykrmtkhudh', 'prj_xdyYj6NclqUD8XwTrXX6ueXJseV9'],
+});
+
+export function validateConfiguration(configuration) {
+  demand(configuration?.schemaVersion === 1, 'CONFIG_SCHEMA', 'Unsupported release configuration.');
+  demand(configuration.repository?.fullName === 'kohnerbouchard-star/Student-Profile' &&
+    configuration.repository.id === 1264495890 && configuration.repository.defaultBranch === 'main',
+  'CONFIG_REPOSITORY', 'Release repository identity changed.');
+  for (const [name, [projectRef, projectId]] of Object.entries(IDENTITY)) {
+    const target = configuration.environments?.[name];
+    demand(target?.supabase?.projectRef === projectRef && target.supabase.url === `https://${projectRef}.supabase.co` &&
+      target.vercel?.projectId === projectId && target.githubEnvironment === name,
+    'CONFIG_TARGET', `The ${name} release target is not the reviewed environment.`);
+    bucketFor(name, target);
+    const policy = target.maintenance;
+    demand(policy?.durableCheckpointRequired === true && policy.externalInventoryRequired === true &&
+      policy.cronJobs?.length > 0 && policy.cronJobs.every(job => job.required === true && job.schedule &&
+        /^[a-f0-9]{64}$/u.test(job.commandSha256)), 'CONFIG_MAINTENANCE', 'Pinned schedules and independent checkpoints required.');
+    demand(target.vercel.teamId === 'team_PRsNkw4DHrGsUHl6ikKw2XyJ' && target.vercel.target === 'production',
+      'CONFIG_VERCEL', 'Vercel account and deployment target must match the reviewed configuration.');
+  }
+  demand(configuration.environments.staging.vercel.mode === 'api' &&
+    configuration.environments.production.vercel.mode === 'api' &&
+    !configuration.environments.production.vercel.branch &&
+    configuration.environments.production.vercel.canonicalOrigin === 'https://www.econovaria.com',
+  'CONFIG_PUBLICATION', 'Publication ownership changed.');
+  demand(configuration.qualification?.workflow === 'release-pipeline-ci.yml' &&
+    configuration.qualification.referenceArtifact === 'econovaria-release-database-reference',
+  'CONFIG_QUALIFICATION', 'Qualification authority changed.');
+  for (const name of ['timeoutMs', 'pollIntervalMs', 'receiptMaxAgeMs']) {
+    demand(Number.isSafeInteger(configuration.qualification[name]) && configuration.qualification[name] > 0,
+      'CONFIG_TIMEOUT', 'Qualification limits must be positive bounded integers.');
+  }
+  demand(configuration.qualification.timeoutMs <= 3600000 && configuration.qualification.pollIntervalMs <= 30000 &&
+    configuration.qualification.receiptMaxAgeMs <= 7 * 86400000, 'CONFIG_TIMEOUT', 'Qualification limits exceed supported bounds.');
+  return configuration;
+}
+export async function loadConfiguration(root) {
+  const configuration = validateConfiguration(await loadJson(path.join(root, 'config/release/environments.json')));
+  return { configuration, sha256: digest(configuration) };
+}
+export function assertMutationContext(environment, operation, env, configuration) {
+  demand(env.GITHUB_ACTIONS === 'true' && env.GITHUB_REPOSITORY === configuration.repository.fullName &&
+    env.RELEASE_ENVIRONMENT === environment && env.RELEASE_OPERATION === operation,
+  'MUTATION_CONTEXT', 'Hosted changes require the matching protected release workflow and environment.');
+  demand(env.GITHUB_REF === 'refs/heads/main', 'MUTATION_REF', 'Release workflows must run from main.');
+  if (env.SUPABASE_PROJECT_REF) demand(env.SUPABASE_PROJECT_REF === configuration.environments[environment].supabase.projectRef,
+    'MUTATION_TARGET', 'The supplied project ref differs from central configuration.');
+}

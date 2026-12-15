@@ -6,7 +6,8 @@ import { request as requestHttps } from "node:https";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import scheduler from "../ops/worker-schedulers/economy-workers-v1.json" with { type: "json" };
-import { TARGETS } from "./release-target/contract.mjs";
+import releaseConfiguration from "../config/release/environments.json" with { type: "json" };
+const TARGETS = Object.fromEntries(Object.entries(releaseConfiguration.environments).map(([name, target]) => [name, target.supabase.projectRef]));
 import { createInternalRunnerHeaders } from "./trigger-stock-market-tick.mjs";
 
 const localHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);

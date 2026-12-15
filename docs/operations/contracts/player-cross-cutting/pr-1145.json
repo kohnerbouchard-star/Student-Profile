@@ -23,11 +23,9 @@
     "scripts/admin-v2-game-lifecycle-browser-smoke.mjs",
     "scripts/admin-v2-overview-leaderboard.browser.mjs",
     "scripts/admin-v2-responsive-navigation.browser.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     ".github/workflows/admin-browser-e2e.yml",
@@ -44,9 +42,7 @@
     "scripts/admin-v2-game-lifecycle-browser-smoke.mjs",
     "scripts/admin-v2-overview-leaderboard.browser.mjs",
     "scripts/admin-v2-responsive-navigation.browser.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/roster-connected/sources.json",
-    "vercel.json"
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
