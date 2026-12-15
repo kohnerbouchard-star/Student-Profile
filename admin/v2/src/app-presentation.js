@@ -125,7 +125,7 @@ function gameDrawerContent({ session, selectedGameId, onSelect, error }) {
   if (error) {
     return AdminErrorState({
       title: "Game list is unavailable",
-      message: error.userMessage,
+      message: error.code === "PERMISSION_DENIED" ? "You don’t have permission to view the game list." : error.userMessage,
       requestId: error.requestId,
       compact: true,
     });

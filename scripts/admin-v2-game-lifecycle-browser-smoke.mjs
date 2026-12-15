@@ -254,6 +254,7 @@ async function interruptedClassSelection(viewport) {
     const alert = drawer.getByRole("alert");
     await alert.waitFor();
     await assertFocusedAndVisible(alert);
+    assert.match(await alert.innerText(), /You don’t have permission to view the game list\./);
     assert.equal(await drawer.getByRole("button", { name: / · active$| · paused$/ }).count(), 0);
     assert.doesNotMatch(await drawer.innerText(), /private list canary/);
     await capture("unavailable");
