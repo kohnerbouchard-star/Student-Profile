@@ -11,7 +11,7 @@ import {
 
 const MINIMUM_HISTORY_REFRESH_MS = 15_000;
 
-export function installMarketHistoryFlow({ mount, terminal, config, runtime = globalThis }) {
+export function installMarketHistoryFlow({ mount, terminal, config, runtime = globalThis, readSnapshot }) {
   const freshness = terminal.freshness;
   const stopObservationView = installMarketObservationView({ mount, terminal });
   const api = new PlayerApi(config, { freshness, deferFreshnessSettlement: true });
@@ -84,6 +84,7 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       return;
     }
     const operation = { selection: target, controller: new AbortController(), ticket: freshness?.capture(),
+      assetTicket: freshness?.capture(["marketAsset"]),
       foreground, previous, history };
     active = operation;
     nextReadAt = Date.now() + interval;
@@ -92,10 +93,17 @@ export function installMarketHistoryFlow({ mount, terminal, config, runtime = gl
       return;
     }
     try {
-      const result = await api.request("marketAsset", {
-        params: { assetId: asset.symbol, projection: "history" }, force: true, signal: operation.controller.signal,
+      const { signal } = operation.controller;
+      const read = () => api.request("marketAsset", {
+        params: { assetId: asset.symbol, projection: "history" }, force: true, signal,
       });
-      if (!isPresent()) return;
+      const isCurrent = () => isPresent() && ownsRead(operation, terminal.getState())
+        && (!freshness || freshness.isCurrent(operation.assetTicket));
+      const result = readSnapshot
+        ? await readSnapshot({ read, signal, isCurrent })
+        : await read();
+      if (!isPresent() || !ownsRead(operation, terminal.getState())) return;
+      freshness?.assertCurrent(operation.assetTicket);
       const merged = mergeSelectedMarketHistory(result, asset, previous);
       const period = readPreviousListingPeriod(
         marketDetailMatchesInstrument(result, asset) ? result.previousListingPeriod : null,

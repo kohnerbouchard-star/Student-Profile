@@ -27,6 +27,7 @@ import { GAME_LIFECYCLE_ACTIONS, normalizeGameLifecycleResult } from "./game-lif
 export function createAdminApiClient({
   fetchImpl = globalThis.fetch?.bind(globalThis),
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  readSnapshot,
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("Admin API fetch is unavailable.");
 
@@ -225,6 +226,7 @@ export function createAdminApiClient({
           signal: detailController.signal,
           timeoutMs: requestTimeout,
           validate: MARKET_DETAIL_VALIDATORS[key],
+          readSnapshot: key === "chart" ? readSnapshot : undefined,
         }),
       ]));
       return Object.freeze({

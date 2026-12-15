@@ -6,7 +6,7 @@ import {
   abortError, serializeJsonBody, requestAdminJson,
 } from "./admin-api-request.js";
 
-import { normalizeAdminError } from "../core/error-envelope.js";
+import { isAdminErrorEnvelope, normalizeAdminError } from "../core/error-envelope.js";
 const ADMIN_OVERVIEW_RESOURCE_KEYS = Object.freeze([
   "dashboard",
   "games",
@@ -375,12 +375,13 @@ function asSafeRejection(error) {
 async function settlePanel(fetchImpl, pathFactory, options) {
   try {
     const path = pathFactory();
-    const value = await requestAdminJson(fetchImpl, path, options);
+    const read = () => requestAdminJson(fetchImpl, path, options);
+    const value = options.readSnapshot
+      ? await options.readSnapshot({ read, signal: options.signal })
+      : await read();
     return Object.freeze({ status: "fulfilled", value });
   } catch (error) {
-    const reason = error && typeof error === "object" && "userMessage" in error
-      ? error
-      : normalizeAdminError(error);
+    const reason = isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
     return Object.freeze({ status: "rejected", reason });
   }
 }

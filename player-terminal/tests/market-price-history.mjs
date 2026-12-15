@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { flushHistory, marketHistoryFixture } from "./fixtures/market-history-flow.mjs";
 import { previewData } from "../src/data/preview-data.js";
 import { installLocalControlsFlow } from "../src/features/local-controls/local-controls-flow.js";
 import { marketHistoryChart, normalizeMarketObservations } from "../src/features/market/price-history.js";
@@ -11,6 +12,35 @@ const point = (tickIndex, ms, price = tickIndex + 10) => ({
   tickIndex, price, createdAt: new Date(start + ms).toISOString(),
 });
 const observations = (spacing) => Array.from({ length: 40 }, (_, index) => point(index, index * spacing));
+
+test("the final Market publication guard rejects stale results even when a reader ignores cancellation", async (t) => {
+  const held = Promise.withResolvers();
+  let current;
+  const { terminal, history, requests } = marketHistoryFixture(t, async ({ read, isCurrent }) => {
+    const result = await read();
+    current = isCurrent;
+    await held.promise;
+    return result;
+  });
+  await flushHistory();
+  assert.equal(current(), true);
+  terminal.freshness.invalidate(["marketAsset"]);
+  assert.equal(current(), false);
+  held.resolve();
+  await flushHistory();
+  assert.equal(history().request, "failed");
+  assert.equal(history().listing, null);
+  assert.deepEqual(history().points.map((point) => point.price), [8]);
+  assert.equal(requests.length, 1);
+});
+
+test("the ordinary Player history path still loads without a checkpoint reader", async (t) => {
+  const { history, requests } = marketHistoryFixture(t);
+  await flushHistory();
+  assert.equal(history().request, "ready");
+  assert.equal(history().listing.currentPriceDecimal, "12.0000");
+  assert.deepEqual(requests, [["marketAsset", "GET", "history"]]);
+});
 
 test("selected Market history replaces the overlapping server window once and rejects stale or invalid payloads", () => {
   const asset = { id: "ARC", symbol: "ARC", listingCurrencyCode: "ECO" };
