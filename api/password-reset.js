@@ -9,6 +9,9 @@ const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{16,256}$/u;
 const VERIFICATION_TYPES = new Set(["signup", "magiclink", "recovery"]);
 const STAGING_PROJECT_REF = "eecvbssdvarfcykcfrny";
 const PRODUCTION_PROJECT_REF = "cgiukdjwicykrmtkhudh";
+const CLEAN_STAGING_REF = "hyagywlfurjjscsfxhkr";
+const CLEAN_STAGING_URL = `https://${CLEAN_STAGING_REF}.supabase.co`;
+const CLEAN_STAGING_HOST = /^econovaria-staging-clean-[a-z0-9]{9}-econovaria\.vercel\.app$/u;
 const STAGING_PUBLISHABLE_KEY = "sb_publishable_hxDGtX8hXCdh4wCMjj_IKg_REc8k3WB";
 
 module.exports = async function passwordResetProxy(request, response) {
@@ -39,8 +42,12 @@ async function handleAuthTokenVerify(request, response) {
       ));
     }
 
-    const body = readAuthReviewBody(request);
+    const clean = isCleanStagingReview(request, origin);
+    const body = readAuthReviewBody(request, clean);
     if (!body.ok) return sendJson(response, body.status, errorBody(body.code, body.message));
+    // Clean staging requires an explicit project. Resolve all deployment bindings
+    // before making a single request with the one-time token.
+    const cleanConfig = clean ? cleanStagingReviewConfig(request, origin) : null;
     const refs = body.projectRef
       ? [body.projectRef]
       : [PRODUCTION_PROJECT_REF, STAGING_PROJECT_REF];
@@ -49,12 +56,12 @@ async function handleAuthTokenVerify(request, response) {
     for (const projectRef of refs) {
       let config;
       try {
-        config = readConfig(projectRef);
+        config = cleanConfig ?? readConfig(projectRef);
       } catch (_) {
         if (body.projectRef) throw _;
         continue;
       }
-      const result = await verifyToken(config, body.tokenHash, body.type);
+      const result = await verifyToken(config, body.tokenHash, body.type, clean);
       if (result) {
         verified = { ...result, projectRef, config };
         break;
@@ -68,14 +75,9 @@ async function handleAuthTokenVerify(request, response) {
       ));
     }
 
-    if (body.type === "recovery") {
-      return sendJson(response, 200, {
-        ok: true,
-        verified: true,
-        projectRef: verified.projectRef,
-        type: body.type,
-        accessToken: verified.accessToken
-      });
+    const confirmation = { ok: true, verified: true, projectRef: verified.projectRef, type: body.type };
+    if (!clean && body.type === "recovery") {
+      return sendJson(response, 200, { ...confirmation, accessToken: verified.accessToken });
     }
 
     const logout = await fetch(`${verified.config.supabaseUrl}/auth/v1/logout?scope=local`, {
@@ -88,7 +90,7 @@ async function handleAuthTokenVerify(request, response) {
       redirect: "error"
     }).catch(() => null);
     const logoutStatus = logout?.status ?? 0;
-    const logoutSucceeded = Boolean(logout && (logout.ok || logoutStatus === 401));
+    const logoutSucceeded = Boolean(logout && (logout.ok || (!clean && logoutStatus === 401)));
     await logout?.body?.cancel().catch(() => undefined);
     if (!logoutSucceeded) {
       return sendJson(response, 503, {
@@ -101,12 +103,7 @@ async function handleAuthTokenVerify(request, response) {
       });
     }
 
-    return sendJson(response, 200, {
-      ok: true,
-      verified: true,
-      projectRef: verified.projectRef,
-      type: body.type
-    });
+    return sendJson(response, 200, confirmation);
   } catch (_) {
     return sendJson(response, 503, {
       ok: false,
@@ -247,7 +244,7 @@ async function handleRecoveryMfa(request, response, operation, origin, clientIp,
   return sendJson(response, 200, { ok: true, factors });
 }
 
-async function verifyToken(config, tokenHash, type) {
+async function verifyToken(config, tokenHash, type, clean) {
   const verification = await fetch(`${config.supabaseUrl}/auth/v1/verify`, {
     method: "POST",
     headers: {
@@ -258,6 +255,10 @@ async function verifyToken(config, tokenHash, type) {
     cache: "no-store",
     redirect: "error"
   }).catch(() => null);
+  if (clean && (!verification || verification.status === 429 || verification.status >= 500)) {
+    await verification?.body?.cancel().catch(() => undefined);
+    throw new Error("Verification temporarily unavailable");
+  }
   if (!verification) return null;
   const bytes = new Uint8Array(await verification.arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_AUTH_RESPONSE_BYTES) return null;
@@ -269,6 +270,34 @@ async function verifyToken(config, tokenHash, type) {
   }
   const accessToken = String(payload?.access_token || "").trim();
   return verification.ok && JWT_PATTERN.test(accessToken) ? { accessToken } : null;
+}
+
+function isCleanStagingReview(request, origin) {
+  // Any staging signal selects the strict path even if another binding is stale.
+  const hosts = [safeHeader(request.headers?.host), new URL(origin).hostname, process.env.VERCEL_URL];
+  if (hosts.some(host => /^econovaria-staging-clean[.-]/iu.test(host)) ||
+      String(process.env.ECONOVARIA_PROJECT_REF || "").trim().toLowerCase() === CLEAN_STAGING_REF) return true;
+  try {
+    return new URL(process.env.ECONOVARIA_SUPABASE_URL).hostname === `${CLEAN_STAGING_REF}.supabase.co`;
+  } catch {
+    return false;
+  }
+}
+
+function cleanStagingReviewConfig(request, origin) {
+  const host = safeHeader(request.headers?.host);
+  const supabaseUrl = String(process.env.ECONOVARIA_SUPABASE_URL || "").trim();
+  const publishableKey = String(process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (!CLEAN_STAGING_HOST.test(host) || origin !== `https://${host}` ||
+      process.env.VERCEL_URL !== host ||
+      process.env.ECONOVARIA_ENVIRONMENT !== "staging" ||
+      process.env.ECONOVARIA_PROJECT_REF !== CLEAN_STAGING_REF ||
+      (supabaseUrl !== CLEAN_STAGING_URL && supabaseUrl !== CLEAN_STAGING_URL + "/") ||
+      !/^sb_publishable_[A-Za-z0-9_-]+$/u.test(publishableKey) ||
+      publishableKey === STAGING_PUBLISHABLE_KEY) {
+    throw new Error("Invalid clean staging review configuration");
+  }
+  return { supabaseUrl: CLEAN_STAGING_URL, publishableKey };
 }
 
 function readConfig(projectRef) {
@@ -336,12 +365,19 @@ function trustedClientIp(request) {
   return "";
 }
 
-function readAuthReviewBody(request) {
+function readAuthReviewBody(request, clean) {
   const result = readJsonObject(request);
   if (!result.ok) return result;
   const value = result.value;
   if (Object.keys(value).some((key) => !["tokenHash", "type", "projectRef"].includes(key))) {
     return failure(400, "invalid_request_body", "Authentication review request must be valid JSON.");
+  }
+  if (clean) {
+    if (value.projectRef !== CLEAN_STAGING_REF || !["signup", "magiclink"].includes(value.type) ||
+        typeof value.tokenHash !== "string" || !TOKEN_HASH_PATTERN.test(value.tokenHash)) {
+      return failure(400, "invalid_auth_review_request", "The authentication review request is invalid or incomplete.");
+    }
+    return { ok: true, tokenHash: value.tokenHash, type: value.type, projectRef: value.projectRef };
   }
   const tokenHash = String(value.tokenHash || "").trim();
   const type = String(value.type || "").trim().toLowerCase();

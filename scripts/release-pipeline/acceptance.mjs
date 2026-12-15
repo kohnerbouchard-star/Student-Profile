@@ -17,9 +17,14 @@ export function probeHeaders({ env, origin, request, persona, manifest, now }) {
       .update('probe\n' + bytes).digest('hex') };
 }
 
-export function totp(secret, now = Date.now()) {
+function enrolledSecret(secret) {
   const normalized = String(secret ?? '').toUpperCase().replace(/[\s=]/gu, '');
   demand(/^[A-Z2-7]{16,128}$/u.test(normalized), 'ACCEPTANCE_TOTP', 'An enrolled Staff fixture TOTP secret is required.');
+  return normalized;
+}
+
+export function totp(secret, now = Date.now()) {
+  const normalized = enrolledSecret(secret);
   let bits = '';
   for (const letter of normalized) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0');
   const bytes = [];
@@ -34,7 +39,8 @@ export function acceptanceConfiguration(env) {
     'RELEASE_STAFF_EMAIL', 'RELEASE_STAFF_PASSWORD', 'RELEASE_STAFF_TOTP_SECRET', 'RELEASE_STAFF_GAME_ID'];
   const missing = names.filter(name => typeof env[name] !== 'string' || !env[name].trim());
   demand(!missing.length, 'ACCEPTANCE_FIXTURE_REQUIRED', 'Protected Player and enrolled Staff release fixtures are required.', { missing });
-  demand(/^[a-f0-9-]{36}$/iu.test(env.RELEASE_STAFF_GAME_ID), 'ACCEPTANCE_GAME', 'Staff acceptance must select the configured fixture game.');
+  enrolledSecret(env.RELEASE_STAFF_TOTP_SECRET);
+  demand(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(env.RELEASE_STAFF_GAME_ID), 'ACCEPTANCE_GAME', 'Staff acceptance must select the configured fixture game.');
   return Object.fromEntries(names.map(name => [name, env[name]]));
 }
 
@@ -59,8 +65,15 @@ export async function verifyAcceptance({ environment, projectRef, manifest, orig
   const engine = chromium ?? (await import('playwright')).chromium;
   const browser = await engine.launch({ headless: true });
   const counters = { player: { authenticated: 0, reads: 0, failures: 0, pageErrors: 0 }, staff: { authenticated: 0, reads: 0, failures: 0, pageErrors: 0 } };
+  const enrollmentBlocked = Promise.withResolvers();
+  function isStaffEnrollment(address) {
+    const path = address.pathname.replace(/\/$/u, '');
+    if (address.origin === url.origin && path === '/api/admin-session/mfa/enroll') return true;
+    return (address.origin === url.origin || address.origin === `https://${projectRef}.supabase.co`) &&
+      (path === '/functions/v1/web-session-api/mfa/enroll' || path === '/functions/v1/staff-mfa-api/staff/mfa/enroll');
+  }
   async function session(persona) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     if (env.VERCEL_AUTOMATION_BYPASS_SECRET || env.RELEASE_INGRESS_HMAC)
       await context.route(address => address.origin === url.origin, async route => {
         const request = route.request();
@@ -69,6 +82,13 @@ export async function verifyAcceptance({ environment, projectRef, manifest, orig
         if (env.RELEASE_INGRESS_HMAC) Object.assign(headers, probeHeaders({ env, origin: url.origin, request, persona, manifest, now }));
         await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
       });
+    // Playwright runs the last matching handler first. The UI can try to
+    // enroll before displaying a challenge, even without ingress headers.
+    await context.route(isStaffEnrollment, async route => {
+      enrollmentBlocked.reject(new ReleaseError('ACCEPTANCE_MFA_ENROLLMENT_BLOCKED',
+        'Staff acceptance requires an already enrolled fixture. Enrollment was blocked.'));
+      await route.abort('blockedbyclient');
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(45000);
     page.on('pageerror', () => { counters[persona].pageErrors++; });
@@ -79,11 +99,18 @@ export async function verifyAcceptance({ environment, projectRef, manifest, orig
       const status = response.status();
       const method = response.request().method();
       if (status >= 500 || (counters[persona].authenticated && [401, 403].includes(status))) counters[persona].failures++;
-      if (counters[persona].authenticated && method === 'GET' && status >= 200 && status < 300) counters[persona].reads++;
+      // A session status or unrelated API response is not evidence that the
+      // authenticated terminal can read the selected classroom.
+      if (!counters[persona].authenticated || method !== 'GET' || status !== 200) return;
+      const dashboard = persona === 'player'
+        ? address.pathname === '/api/player/players/me/game/dashboard'
+        : address.pathname === `/api/admin/games/${fixtures.RELEASE_STAFF_GAME_ID}/dashboard` &&
+          response.request().headers()['x-econovaria-game-id'] === fixtures.RELEASE_STAFF_GAME_ID;
+      if (dashboard) counters[persona].reads++;
     });
     return { context, page };
   }
-  try {
+  async function runJourneys() {
     const player = await session('player');
     await player.page.goto(`${url.origin}/?mode=player&gameCode=${encodeURIComponent(fixtures.RELEASE_PLAYER_GAME_CODE)}`, { waitUntil: 'domcontentloaded' });
     await player.page.locator('#playerId').fill(fixtures.RELEASE_PLAYER_ID);
@@ -125,6 +152,9 @@ export async function verifyAcceptance({ environment, projectRef, manifest, orig
     return { status: 'verified', environment, projectRef, releaseId: manifest.id, sourceCommit: manifest.source.commit,
       scope: 'authenticated-player-and-staff-read-journeys', player: 'passed', staff: 'passed',
       fixtureMutations: 'login_sessions_only', observed: counters, verifiedAt: new Date(now()).toISOString() };
+  }
+  try {
+    return await Promise.race([runJourneys(), enrollmentBlocked.promise]);
   } catch (error) {
     if (error instanceof ReleaseError) throw error;
     throw new ReleaseError('ACCEPTANCE_FAILED', 'Authenticated Player or Staff acceptance failed. Sensitive browser output has been withheld.');
