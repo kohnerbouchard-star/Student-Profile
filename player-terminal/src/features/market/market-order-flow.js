@@ -2,6 +2,7 @@ import { clearFormError, firstInvalidPlayerField, showFormError } from "../../co
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
+import { buyReviewIntent, requireNumericBuyResult, roundStock } from "./market-buy-review.js";
 import { assertBusinessShareQuantity, businessShareListing } from "./business-share-view.js";
 import { PlayerApi } from "../../api/player-api.js";
 import { ApiConnectionPendingError } from "../../api/errors.js";
@@ -14,7 +15,6 @@ import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
-const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/;
 const TRADE_REFUSAL_MESSAGES = new Map([
   ["stale_stock_price", "The price changed. Close this review and check the new price."],
   ["stale_stock_tick", "The market updated. Close this review and check the current terms."],
@@ -47,10 +47,6 @@ function dispatchInvalidSession(error, config, runtime = globalThis) {
 
 function orderModalElement(mount) {
   return mount.querySelector('[data-player-market-order-dialog]')?.closest(".player-terminal-modal-backdrop") || null;
-}
-
-function roundStock(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 10_000) / 10_000;
 }
 
 function isoLabel(value) {
@@ -318,11 +314,13 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
         terminal.showToast?.("Funding allocations must exactly equal the listing-currency gross value.", "red");
         return;
       }
-      const operation = await api.execute("marketOrder", payload);
+      const buyReview = buyReviewIntent(payload, canonicalAccounts, listingCurrencyForAsset(state.data, review.asset));
+      const operation = await api.execute("marketOrder", payload, {}, {
+        validateResult: (result) => requireNumericBuyResult(result, buyReview),
+      });
       if (!active() || !form.isConnected) return;
-      const quote = operation.result?.quote;
-      if (!quote || !QUOTE_KEY.test(String(quote.quoteKey || "")) || !Number.isFinite(Date.parse(quote.expiresAt))) throw new Error("The Stock quote response was invalid.");
-      transaction = { stage: "buy-quote", side: "buy", asset: review.asset, quantity: payload.quantity, expectedTickIndex: review.expectedTickIndex, currencyCode: quote.listingCurrencyCode, quote, allocations: payload.allocations, error: "" };
+      const quote = structuredClone(operation.result.quote);
+      transaction = { stage: "buy-quote", side: "buy", asset: review.asset, quantity: payload.quantity, expectedTickIndex: review.expectedTickIndex, currencyCode: quote.listingCurrencyCode, quote, buyReview, allocations: payload.allocations, error: "" };
       renderTransaction();
     } catch (error) {
       if (!active() || dispatchInvalidSession(error, config)) return;
@@ -392,8 +390,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
+      const { buyReview, quote } = transaction;
       const operation = await api.execute("marketOrder", payload, {}, {
         marketPriceReview: transaction.confirmation ? undefined : () => active() && Boolean(orderModalElement(mount)),
+        validateResult: buyReview ? (result) => requireNumericBuyResult(result, buyReview, quote) : undefined,
       });
       if (!active()) return;
       const settlement = operation.result?.settlement;

@@ -435,7 +435,7 @@ export class PlayerApi {
     return this.inFlightWrites.has(key) ? "pending" : this.retryIdempotencyKeys.has(key) ? "retryable" : "none";
   }
 
-  execute(endpointKey, payload, params = {}, { signal = null } = {}) {
+  execute(endpointKey, payload, params = {}, { signal = null, validateResult } = {}) {
     this.syncFreshnessSession();
     const resolvedParams = actionPathParams(endpointKey, payload, params);
     const { endpoint, path } = resolvedPath(endpointKey, resolvedParams);
@@ -471,6 +471,7 @@ export class PlayerApi {
         if (sessionVersion !== this.sessionVersion) {
           throw new ApiRequestError("The request was cancelled.", { code: "REQUEST_ABORTED", endpointKey, path, requestId });
         }
+        validateResult?.(result);
         this.retryIdempotencyKeys.delete(writeKey);
         this.writeCompletedAt.set(writeKey, Date.now());
         this.invalidateResources([...invalidatedResources, ...deferredWriteInvalidations(endpointKey)]);
@@ -482,8 +483,7 @@ export class PlayerApi {
         if (sessionVersion === this.sessionVersion && idempotencyKey) {
           if (shouldReuseIdempotencyKey(normalized) || (endpointKey === "arrivalClass" && normalized.code === "INVALID_RESPONSE")) {
             this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
-          }
-          else this.retryIdempotencyKeys.delete(writeKey);
+          } else this.retryIdempotencyKeys.delete(writeKey);
         }
         throw normalized;
       })
