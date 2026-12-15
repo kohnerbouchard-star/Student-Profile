@@ -20,6 +20,7 @@
   border-radius: var(--player-radius-lg);
   background: linear-gradient(145deg, rgb(10 29 52 / 78%), rgb(4 13 27 / 90%));
   box-shadow: var(--player-shadow-low);
+  padding: var(--player-space-5);
 }
 
 .player-terminal-loans-page :is([data-player-loan-payment-history], [data-player-loan-support]) :is(strong, dd, p, small) {
@@ -73,27 +74,11 @@
 
 .player-terminal-app-root .player-terminal-bank-card {
   min-height: 9rem;
-  padding: var(--player-space-5);
   overflow: hidden;
 }
 
 .player-terminal-app-root .player-terminal-bank-card :is(h3, strong, dd) {
   overflow-wrap: anywhere;
-}
-
-.player-terminal-app-root :is(
-  .player-terminal-news-detail,
-  .player-terminal-market-detail,
-  .player-terminal-order-ticket,
-  .player-terminal-contract-detail,
-  .player-terminal-profile-identity,
-  .player-terminal-message-panel,
-  .player-terminal-loan-review,
-  .player-terminal-progression-hero,
-  .player-terminal-achievements-panel,
-  .player-terminal-licenses-panel
-) {
-  padding: var(--player-space-5);
 }
 
 .player-terminal-app-root :is(
