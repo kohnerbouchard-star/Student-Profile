@@ -169,11 +169,21 @@ test("a rejected Market retry leaves the original trade unconfirmed", async ({ p
   await expect(notice).toContainText("Trade unconfirmed");
   await expect(notice).toContainText("Check your holdings and checking activity");
   await expect(notice).not.toContainText(/conflict|ptr_|stale_stock|try again/i);
-  expect(await notice.evaluate(element => [element, ...element.querySelectorAll("button")].every(item => {
-    const box = item.getBoundingClientRect();
-    return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
-      box.height >= 44 && item.scrollWidth <= item.clientWidth + 1;
-  }))).toBe(true);
+  for (const size of ["200%", ""]) {
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+    expect(await notice.evaluate(async element => {
+      await document.fonts.ready;
+      const region = element.getBoundingClientRect();
+      const copy = element.querySelector("p").getBoundingClientRect();
+      const actions = [...element.querySelectorAll("button")];
+      return region.left >= 0 && region.right <= innerWidth && region.bottom <= innerHeight &&
+        element.scrollWidth <= element.clientWidth + 1 && actions.length === 2 && actions.every(action => {
+          const box = action.getBoundingClientRect();
+          return box.top >= copy.bottom && box.bottom <= region.bottom && box.height >= 44 &&
+            action.scrollWidth <= action.clientWidth + 1 && action.scrollHeight <= action.clientHeight + 1;
+        });
+    })).toBe(true);
+  }
   await notice.getByRole("button", { name: "Refresh and check result" }).click();
   await expect(page.locator(".player-terminal-position-strip")).toContainText("21 shares");
   await expect(notice).toContainText("Trade unconfirmed");

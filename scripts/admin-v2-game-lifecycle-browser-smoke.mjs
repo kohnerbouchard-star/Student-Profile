@@ -404,6 +404,7 @@ async function interruptedClassSelection(viewport, engine, control, { many = fal
     assert.doesNotMatch(await page.locator("main").innerText(), /Retired class/);
     await capture("current-review");
     await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     await assertFocusedAndVisible(resume);
     await openChooser(GAME_NAME);
     assert.equal(await drawer.getByRole("button", { name: `${name} · paused`, exact: true }).isDisabled(), true);
