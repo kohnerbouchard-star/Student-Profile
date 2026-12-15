@@ -24,3 +24,8 @@ export function marketValueLabel(exactValue, numericValue, currency, listingCurr
   const amount = formatFxDecimal(exactValue);
   return amount !== "Unavailable" && CURRENCY.test(listingCurrency) ? `${listingCurrency} ${amount}` : amount;
 }
+
+export function marketInstrumentCountLabel(count, description = "") {
+  const instrument = count === 1 ? "instrument" : "instruments";
+  return description ? `${count} ${description} ${instrument}` : `${count} ${instrument}`;
+}

@@ -61,6 +61,31 @@ async function expectContained(page) {
   expect(geometry.pickerHeight).toBeGreaterThanOrEqual(44);
 }
 
+test("the first price and Market actions clear the phone navigation", async ({ page, baseURL }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const listing = { ...asset, companyName: "Arc Materials · 아크 소재 연구" };
+  await openChronicleFixture(page, baseURL, {
+    routeName: "market", noChronicle: true,
+    market: { assets: [listing], respond: (selected) => ({ json: { ok: true, asset: selected, history: records } }) },
+  });
+  await expect(chartPrice(page)).toHaveText("ECO 8.1251");
+  await page.evaluate(() => document.fonts.ready);
+  const market = page.locator('[data-page="market"]');
+  const toolbar = market.locator(".player-terminal-heading-actions");
+  for (const name of ["Find asset", "Portfolio", "Refresh market data"]) {
+    const control = toolbar.getByRole("button", { name, exact: true });
+    await expect(control).toBeInViewport({ ratio: 1 });
+    expect(await control.evaluate((element) => element.offsetHeight)).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({ path: testInfo.outputPath("phone-price.png"), scale: "css" });
+  const price = market.locator(".player-terminal-selected-price > strong");
+  const nav = page.locator(".player-terminal-mobile-nav");
+  await expect(nav).toBeVisible();
+  const bounds = await price.boundingBox();
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual((await nav.boundingBox()).y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test("compact Market starts with the selected chart and lets Find asset reach the same directory", async ({ page, baseURL }, testInfo) => {
   const second = { ...asset, assetId: "FGM", ticker: "FGM", companyName: "Forge Materials · 단조 소재" };
   const otherSector = { ...asset, assetId: "HBR", ticker: "HBR", companyName: "Harbor Lines", sector: "Shipping" };

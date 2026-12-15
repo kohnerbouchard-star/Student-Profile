@@ -1,7 +1,7 @@
 import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
-import { marketValueLabel } from "../features/market/market-values.js";
+import { marketInstrumentCountLabel, marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
@@ -169,17 +169,17 @@ export function renderMarketPage(data, ui, config) {
 
     <div class="player-terminal-market-layout">
       <section class="player-terminal-panel player-terminal-asset-browser" aria-label="Asset directory">
-        <header class="player-terminal-panel-header"><div><span>ASSET DIRECTORY</span><strong>${escapeHtml(assets.length)} instruments</strong></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
+        <header class="player-terminal-panel-header"><div><span>ASSET DIRECTORY</span><strong>${escapeHtml(marketInstrumentCountLabel(assets.length))}</strong></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
         <p class="player-terminal-market-change-meaning">Percentage moves use each listing’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
           <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Search loaded instruments"></label>
-          <small data-player-market-search-status role="status">${escapeHtml(assets.length)} listed instruments</small>
+          <small data-player-market-search-status role="status">${escapeHtml(marketInstrumentCountLabel(assets.length, "listed"))}</small>
         </div>
         <div class="player-terminal-filter-row player-terminal-control-group" role="group" aria-label="Filter by sector">
           ${market.sectors.map((item) => renderPlayerButton({ label: item, variant: "choice", pressed: item === sector, data: { "player-market-sector": item } })).join("")}
         </div>
         <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No listed assets match this search.</p></div>
-        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(market.assets.length)} instruments loaded${nextMarketPage(market) ? ". More instruments are available." : "."} Search and sector filters apply to loaded instruments.</p>
+        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(marketInstrumentCountLabel(market.assets.length))} loaded${nextMarketPage(market) ? ". More instruments are available." : "."} Search and sector filters apply to loaded instruments.</p>
         ${nextMarketPage(market) ? renderPlayerButton({ label: "Load more instruments", controls: "playerMarketAssetList", data: { "player-market-load-more": null } }) : ""}
       </section>
 

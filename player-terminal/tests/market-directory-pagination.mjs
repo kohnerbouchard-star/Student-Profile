@@ -172,6 +172,29 @@ function summaryForComposite(composite) {
   return html.split('class="player-terminal-market-summary">')[1].split('class="player-terminal-market-layout">')[0];
 }
 
+test("Market directory counts distinguish a single instrument, empty results and unavailable data", () => {
+  const data = structuredClone(previewData);
+  data.market.assets = data.market.assets.slice(0, 1);
+  const html = renderMarketPage(data, {});
+  assert.match(html, /<strong>1 instrument<\/strong>/);
+  assert.match(html, /role="status">1 listed instrument<\/small>/);
+  assert.match(html, />1 instrument loaded[.]/);
+
+  const emptySector = renderMarketPage(data, { marketSector: "No listed sector" });
+  assert.match(emptySector, /<strong>0 instruments<\/strong>/);
+  assert.match(emptySector, /role="status">0 listed instruments<\/small>/);
+  assert.match(emptySector, /No assets in this sector/);
+  assert.match(emptySector, />1 instrument loaded[.]/);
+
+  data.market.assets = [];
+  data.resourceStatus = { ...data.resourceStatus, market: { state: "ready" } };
+  assert.match(renderMarketPage(data, {}), /No assets are listed/);
+  data.resourceStatus.market = { state: "unavailable" };
+  const unavailable = renderMarketPage(data, {});
+  assert.match(unavailable, /Asset directory unavailable/);
+  assert.doesNotMatch(unavailable, /No assets are listed|0 instruments/);
+});
+
 test("market summary scopes volume to loaded instruments", () => {
   const summary = summaryForComposite(null);
   assert.match(summary, /LOADED VOLUME/);

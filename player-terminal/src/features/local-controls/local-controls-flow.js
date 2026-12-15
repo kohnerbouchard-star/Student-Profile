@@ -1,4 +1,5 @@
 import { updateMarketChartRange } from "../market/market-history-view.js";
+import { marketInstrumentCountLabel } from "../market/market-values.js";
 
 const MARKET_COMPACT = "(max-width: 67.5rem)";
 const MARKET_SEARCH = '[data-player-local-action="market-search"]';
@@ -54,8 +55,8 @@ function applyMarketSearch(mount, query) {
   if (elements.empty) elements.empty.hidden = visibleCount !== 0;
   if (elements.status) {
     elements.status.textContent = String(query || "").trim()
-      ? `${visibleCount} matching instrument${visibleCount === 1 ? "" : "s"}`
-      : `${elements.rows.length} listed instruments`;
+      ? marketInstrumentCountLabel(visibleCount, "matching")
+      : marketInstrumentCountLabel(elements.rows.length, "listed");
   }
   return visibleCount;
 }

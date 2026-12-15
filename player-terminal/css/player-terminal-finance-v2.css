@@ -625,3 +625,17 @@
     display: inline-flex;
   }
 }
+
+@media (max-width: 24rem) and (max-height: 40rem) {
+  .player-terminal-market-page .player-terminal-heading-actions {
+    row-gap: var(--player-space-1);
+  }
+
+  .player-terminal-market-page .player-terminal-chart-panel {
+    padding-block-start: var(--player-space-1);
+  }
+
+  .player-terminal-market-page .player-terminal-selected-asset-head {
+    row-gap: var(--player-space-1);
+  }
+}
