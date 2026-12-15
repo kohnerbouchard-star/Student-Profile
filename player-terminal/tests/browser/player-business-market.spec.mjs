@@ -438,6 +438,7 @@ test("closing a submitted sale preserves the original retry after an uncertain r
   expect(calls).toHaveLength(2);
   expect(calls[0].key).toBeTruthy();
   expect(calls[1]).toEqual(calls[0]);
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);

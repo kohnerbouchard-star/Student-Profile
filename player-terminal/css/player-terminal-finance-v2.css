@@ -628,9 +628,14 @@
 }
 
 .player-terminal-market-page .player-terminal-asset-row {
-  grid-template-columns: 1.875rem minmax(0, 1fr) fit-content(42%);
+  display: flex;
+  flex-wrap: wrap;
   align-items: start;
   gap: var(--player-space-2);
+}
+
+.player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-identity {
+  flex: 1 1 7rem;
 }
 
 .player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-symbol {
@@ -652,6 +657,10 @@
 }
 
 .player-terminal-market-page .player-terminal-asset-row .player-terminal-asset-quote {
+  /* A long price moves below the name as a unit, even on a narrow desktop rail. */
+  flex: 0 1 max-content;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
   text-align: end;
   font-variant-numeric: tabular-nums;
 }

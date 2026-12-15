@@ -683,7 +683,12 @@ test("installed Market retires a late selected-asset history and refreshes only 
   const read = (path) => ({ path, method: "GET" });
   const activate = async (control) => {
     if (testInfo.project.use.hasTouch) {
-      await control.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await control.evaluate(async (element) => {
+        await document.fonts.ready;
+        element.scrollIntoView({ block: "center", behavior: "instant" });
+        await new Promise(requestAnimationFrame);
+      });
+      await expect(control).toBeInViewport({ ratio: 0.95 });
       await control.tap();
     }
     else {
@@ -988,6 +993,23 @@ test("installed Dashboard and Market display full-range decimal readings from th
   const quote = market.locator(".player-terminal-selected-price > strong");
   const fact = (label) => market.getByText(label, { exact: true }).locator("..").locator("strong");
   await expect(quote).toHaveText("ECO 99,999,999,999,999.9999");
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize(testInfo.project.use.viewport);
+  const listing = market.locator('[data-player-market-select="ARC"]');
+  const amount = listing.locator(".player-terminal-asset-quote > strong");
+  await expect(amount).toHaveText("ECO 99,999,999,999,999.9999");
+  await listing.scrollIntoViewIfNeeded();
+  await expect.poll(() => amount.evaluate(element => {
+    const row = element.closest("button").getBoundingClientRect();
+    const digits = document.createRange();
+    digits.selectNodeContents(element);
+    digits.setStart(element.firstChild, element.textContent.indexOf(" ") + 1);
+    const lines = [...digits.getClientRects()];
+    return lines.length === 1 && lines[0].left >= row.left && lines[0].right <= row.right;
+  })).toBe(true);
+  await expect(listing).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: testInfo.outputPath("market-directory-decimal.png"), scale: "css" });
+  await page.setViewportSize(originalViewport);
   await expect(fact("REFERENCE PRICE")).toHaveText("ECO 99,999,999,999,999.9998");
   await expect(fact("LISTING OPEN")).toHaveText("ECO 99,999,999,999,999.9997");
   await expect(fact("LISTING LOW")).toHaveText("ECO 99,999,999,999,999.9996");
