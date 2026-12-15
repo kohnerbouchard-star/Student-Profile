@@ -165,7 +165,9 @@ export function createMarketReceiptLifecycle({ mount, terminal, onRetire, onResu
       status.textContent = "Awaiting confirmation. Don’t place this order again.";
       notice.append(heading, status);
       attachNotice();
-      notice.focus();
+      // End any smooth scroll to the opener before returning focus to the ticket.
+      notice.focus({ preventScroll: true });
+      notice.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     },
     focusNotice() {
       if (!notice) return false;

@@ -265,6 +265,12 @@ async function minimizeConfirmation(page, { buy = false, retry = false } = {}) {
   await expect(dialog).toHaveCount(0);
   const status = page.locator("[data-player-market-trade-status]");
   await expect(status).toBeFocused();
+  // A pending scroll to the trade button must not take the newly focused status off screen.
+  expect(await status.evaluate(node => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
+  })).toBe(true);
+  await expect(status).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => marketTest.releaseConfirmation());
   await expect(status.getByRole("button", { name: "Review outcome" })).toBeVisible();
   return { status, dialog, notice: page.locator("[data-player-recovery-region]") };
@@ -276,7 +282,15 @@ for (const buy of [false, true]) {
     await expect(notice).toHaveCount(0);
     await expect(status.getByRole("status")).toHaveText(buy
       ? "Order declined. The price changed." : "Order declined. The market updated.");
-    await expect(status.getByRole("status")).toBeInViewport();
+    const bounds = await status.evaluate(async node => {
+      const start = node.getBoundingClientRect().top;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return [start, node.getBoundingClientRect().top];
+    });
+    expect(Math.abs(bounds[1] - bounds[0])).toBeLessThanOrEqual(1);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(status.getByRole("status")).toBeInViewport({ ratio: 1 });
+    await expect(status.getByRole("button", { name: "Review outcome" })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath("minimized-decline.png"), scale: "css" });
     await status.getByRole("button", { name: "Review outcome" }).press("Enter");
     await expect(dialog.getByRole("alert")).toBeFocused();

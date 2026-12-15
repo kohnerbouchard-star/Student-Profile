@@ -263,11 +263,22 @@ for (const mismatch of [
     { code: "STOCK_TRADE_EVIDENCE_UNCONFIRMED" });
 }
 
+for (const [side, stage] of [["buy", "buy-quote"], ["sell", "sell-review"]]) {
+  const review = { side, stage, asset, quantity: 4, currencyCode: "XAL" };
+  assert.ok(renderMarketOrderDialog(review).includes("data-player-market-order-close>Cancel</button>"));
+  for (const confirmation of ["rejected", "unconfirmed"]) {
+    const result = renderMarketOrderDialog({ ...review, confirmation });
+    assert.ok(result.includes("data-player-market-order-close>Close review</button>"));
+    assert.ok(!result.includes(">Cancel</button>"));
+    assert.ok(result.includes("data-player-market-order-confirm disabled"));
+  }
+}
+
 const source = await readFile(new URL("../src/features/market/market-order-flow.js", import.meta.url), "utf8");
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "e0e4cb87b4d12974e9a7629f4252943eac6c72393abbed807db0a80a1a7385f7");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "87da10bb3bfa31b80e6adfc024900b4d26090e93ee74f0c9aa5209e42493f362");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
