@@ -19,7 +19,7 @@ const verified = (value, environment, projectRef, sourceCommit, phase) => {
  * injected, but the live CLI only supplies the canonical production adapters. */
 export async function executeRelease({ root, output, configuration, environment, manifest, previousManifest, previousReceipt,
   stagingEvidence, qualification, reference, referenceRunId, adapters, acceptance, continuation,
-  controls = {}, refreshControls, runId, runAttempt, now = () => new Date(), onProgress = () => {},
+  controls = {}, ingress, runId, runAttempt, now = () => new Date(), onProgress = () => {},
   services = {} }) {
   validateManifest(manifest);
   demand(['staging', 'production'].includes(environment), 'ENVIRONMENT', 'Unknown release environment.');
@@ -114,6 +114,8 @@ export async function executeRelease({ root, output, configuration, environment,
     });
     await phase('recovery', async () => {
       const recovery = await adapters.captureRecovery(environment, effective, controls);
+      if (effective.risk.requiresMaintenance && recovery.status === 'verified')
+        await adapters.inspectWorkers(environment);
       if (!continued) return recovery;
       const rehearsal = gates.validateContinuationRehearsal({ manifest, continuation: continued.proof, plan,
         ledgerOutcome, controls, now: now().getTime() });
@@ -130,15 +132,20 @@ export async function executeRelease({ root, output, configuration, environment,
       await save();
     }
     await phase('maintenance', async () => {
+      const callerEvidence = await ingress.pause({ prior: continued?.selected?.receipt?.callerCheckpoint,
+        onCheckpoint: async snapshot => {
+          receipt.callerCheckpoint = snapshot;
+          await save();
+        } });
       if (continuedHold) {
         demand(typeof adapters.continueWorkerHold === 'function', 'CONTINUATION_MAINTENANCE_REQUIRED',
           'Continuation must reconcile the authenticated original worker states.');
         hold = await adapters.continueWorkerHold(environment, { manifest: effective, originalHold: continuedHold,
-          continuation: continued, callerEvidence: controls.paused });
+          continuation: continued, callerEvidence });
         gates.validateWorkerHold(hold, { environment, projectRef: target.supabase.projectRef, releaseId: manifest.id,
           sourceCommit: manifest.source.commit, candidateSha256: manifest.candidateSha256,
           policy: target.maintenance ?? configuration.maintenance, now: now().getTime() });
-      } else hold = await adapters.holdWorkers(environment, { manifest: effective, callerEvidence: controls.paused });
+      } else hold = await adapters.holdWorkers(environment, { manifest: effective, callerEvidence });
       demand(hold?.status === 'held' && hold.environment === environment && hold.projectRef === target.supabase.projectRef &&
         hold.sourceCommit === manifest.source.commit && hold.releaseId === manifest.id,
       'MAINTENANCE_UNVERIFIED', 'Maintenance did not become quiescent.');
@@ -147,6 +154,7 @@ export async function executeRelease({ root, output, configuration, environment,
       return { ...hold, status: 'verified', holdStatus: hold.status };
     }, { required: effective.risk.requiresMaintenance });
     await phase('database', async () => {
+      if (hold) await ingress.check();
       const guardSql = hold ? gates.maintenanceGuardSql({ hold, policy: target.maintenance ?? configuration.maintenance }) : '';
       const sql = gates.renderMigrationTransaction({ root, plan, guardSql });
       if (plan.pending.length === 0) {
@@ -170,6 +178,7 @@ export async function executeRelease({ root, output, configuration, environment,
     });
     const checkHold = async () => {
       if (!hold) return;
+      await ingress.check();
       demand(typeof adapters.verifyWorkerHold === 'function', 'MAINTENANCE_GUARD_REQUIRED', 'Current worker hold verification is required.');
       verified(await adapters.verifyWorkerHold(environment, { manifest: effective, hold }), environment, target.supabase.projectRef, manifest.source.commit, 'maintenance');
     };
@@ -199,8 +208,9 @@ export async function executeRelease({ root, output, configuration, environment,
     }, { identity: true });
     await phase('resume', async () => {
       const verifiedAt = now().toISOString();
-      demand(typeof refreshControls === 'function', 'RESUME_OBSERVATION_REQUIRED', 'Fresh external caller observations are required after runtime verification.');
-      const freshControls = await refreshControls();
+      const freshControls = await ingress.resume(verifiedAt);
+      receipt.callerResume = freshControls.resumed;
+      await save();
       const resumed = await adapters.resumeWorkers(environment, { manifest: effective, hold,
         verification: { status: 'verified', environment, projectRef: target.supabase.projectRef,
           sourceCommit: manifest.source.commit, releaseId: manifest.id, schemaCompatible: schema.status === 'verified', verifiedAt,

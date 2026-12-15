@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { COMMIT, demand, run, sleep } from './common.mjs';
 
-const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', controls: 'release-recovery.yml' });
-const ARTIFACTS = Object.freeze({ staging: 'econovaria-staging-release', production: 'econovaria-production-release', ci: 'econovaria-release-database-reference', controls: 'econovaria-release-controls' });
+const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', custody: 'release-recovery.yml', controls: 'release-recovery.yml' });
+const ARTIFACTS = Object.freeze({ staging: 'econovaria-staging-release', production: 'econovaria-production-release', ci: 'econovaria-release-database-reference', custody: 'econovaria-database-custody', controls: 'econovaria-release-controls' });
 const RELEASE_JOBS = Object.freeze({
   staging: { job: 'Apply, deploy, and verify staging', source: 'Build immutable merged source candidate',
     step: 'Require same-source CI, apply forward migrations, deploy runtime, and accept staging' },
@@ -246,9 +246,10 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
-  async function controls(commit) {
+  async function controls(commit, environment) {
     const runs = await pages(`/actions/workflows/${WORKFLOWS.controls}/runs?head_sha=${commit}&branch=main&status=success`, 'workflow_runs');
-    for (const candidate of runs.filter(item => item.head_sha === commit && item.event === 'workflow_dispatch').sort((a, b) => b.id - a.id)) {
+    for (const candidate of runs.filter(item => item.head_sha === commit && item.event === 'workflow_dispatch' &&
+      (!environment || item.display_title === 'controls for ' + environment)).sort((a, b) => b.id - a.id)) {
       const runInfo = validateTrustedRun(candidate, { configuration, kind: 'controls', expectedCommit: commit });
       const artifacts = await pages(`/actions/runs/${candidate.id}/artifacts`, 'artifacts');
       if (artifacts.some(item => item.name === `${ARTIFACTS.controls}-${runInfo.run_attempt}`))

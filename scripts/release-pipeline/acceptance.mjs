@@ -1,5 +1,21 @@
-import { createHmac } from 'node:crypto';
-import { demand, ReleaseError } from './common.mjs';
+import { createHmac, randomUUID } from 'node:crypto';
+import { demand, hash, HASH, stable, ReleaseError } from './common.mjs';
+
+// A short-lived proof for one exact request. The controller must also enforce
+// enrolled fixture identities and reject replay. Never forward across redirects.
+export function probeHeaders({ env, origin, request, persona, manifest, now }) {
+  const address = new URL(request.url());
+  demand(address.origin === origin && address.protocol === 'https:' && ['player', 'staff'].includes(persona) &&
+    HASH.test(env.RELEASE_INGRESS_HMAC ?? ''), 'PROBE_CONTEXT', 'Exact protected fixture origin required.');
+  const proof = { environment: env.RELEASE_ENVIRONMENT, runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
+    sourceCommit: manifest.source.commit, persona, origin, method: request.method(),
+    pathSha256: hash(address.pathname + address.search), bodySha256: hash(request.postDataBuffer() ?? ''),
+    nonce: randomUUID(), issuedAt: new Date(now()).toISOString() };
+  const bytes = stable(proof);
+  return { 'x-econovaria-release-probe': Buffer.from(bytes).toString('base64url'),
+    'x-econovaria-release-signature': createHmac('sha256', Buffer.from(env.RELEASE_INGRESS_HMAC, 'hex'))
+      .update('probe\n' + bytes).digest('hex') };
+}
 
 export function totp(secret, now = Date.now()) {
   const normalized = String(secret ?? '').toUpperCase().replace(/[\s=]/gu, '');
@@ -45,8 +61,14 @@ export async function verifyAcceptance({ environment, projectRef, manifest, orig
   const counters = { player: { authenticated: 0, reads: 0, failures: 0, pageErrors: 0 }, staff: { authenticated: 0, reads: 0, failures: 0, pageErrors: 0 } };
   async function session(persona) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-    if (env.VERCEL_AUTOMATION_BYPASS_SECRET) await context.route(address => address.origin === url.origin,
-      route => route.continue({ headers: { ...route.request().headers(), 'x-vercel-protection-bypass': env.VERCEL_AUTOMATION_BYPASS_SECRET } }));
+    if (env.VERCEL_AUTOMATION_BYPASS_SECRET || env.RELEASE_INGRESS_HMAC)
+      await context.route(address => address.origin === url.origin, async route => {
+        const request = route.request();
+        const headers = { ...request.headers() };
+        if (env.VERCEL_AUTOMATION_BYPASS_SECRET) headers['x-vercel-protection-bypass'] = env.VERCEL_AUTOMATION_BYPASS_SECRET;
+        if (env.RELEASE_INGRESS_HMAC) Object.assign(headers, probeHeaders({ env, origin: url.origin, request, persona, manifest, now }));
+        await route.fulfill({ response: await route.fetch({ headers, maxRedirects: 0 }) });
+      });
     const page = await context.newPage();
     page.setDefaultTimeout(45000);
     page.on('pageerror', () => { counters[persona].pageErrors++; });

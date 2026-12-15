@@ -151,6 +151,8 @@ jobs:
       id: staging
       env:
         RELEASE_OPERATION: staging
+        RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}
+        RELEASE_INGRESS_HMAC: ${{ secrets.RELEASE_INGRESS_HMAC }}
         RELEASE_ENVIRONMENT: staging
         RELEASE_CONTINUE_FROM_RUN: ${{ inputs.continue_from_run }}
         RELEASE_CONTINUE_FROM_ATTEMPT: ${{ inputs.continue_from_attempt }}

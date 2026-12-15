@@ -29,7 +29,7 @@ async function fixture(t, riskClass = 'A') {
     planSha256: 'f'.repeat(64), beforeLedgerSha256: '1'.repeat(64), afterLedgerSha256: '2'.repeat(64) };
   const adapters = { preflight: method('preflight'), preflightOriginAdmission: method('origin-preflight'),
     admitWebOrigin: method('origins'), verifyWeb: method('previous'), readLedger: method('ledger'),
-    captureRecovery: method('backup'), holdWorkers: method('hold', hold), applyMigrations: method('apply'),
+    inspectWorkers: method('inspect-workers'), captureRecovery: method('backup'), holdWorkers: method('hold', hold), applyMigrations: method('apply'),
     readSchema: method('capture-schema', { schema: {}, catalog: {} }), deployEdge: method('edge'), verifyEdge: method('verify-edge'), verifyWorkerHold: method('verify-hold'),
     deployWeb: method('web', { deploymentId: 'dpl_fixture', deploymentUrl: 'https://fixture.vercel.app' }),
     verifyRuntime: method('runtime'), publishWeb: method('publish'), resumeWorkers: method('resume', { status: 'resumed' }) };
@@ -39,7 +39,9 @@ async function fixture(t, riskClass = 'A') {
   const acceptance = { preflight: method('browser-preflight'), verify: method('acceptance', { player: 'passed', staff: 'passed' }) };
   const args = { root: '.', output, configuration, environment: 'staging', manifest, previousManifest: manifest,
     qualification: { artifact: { sourceCommit: manifest.source.commit, id: 9 }, run: { id: 7, run_attempt: 1, conclusion: 'success' } },
-    referenceRunId: '7', reference: {}, adapters, services, acceptance, refreshControls: async () => ({}), runId: '123', runAttempt: 1 };
+    referenceRunId: '7', reference: {}, adapters, services, acceptance, ingress: {
+      pause: async ({ onCheckpoint }) => { await onCheckpoint({ prior: [] }); calls.push('pause-ingress'); return {}; },
+      check: method('check-ingress'), resume: method('resume-ingress', { resumed: {} }) }, runId: '123', runAttempt: 1 };
   return { args, calls, hold, identity, plan, receipt: async () => JSON.parse(await readFile(path.join(output, 'receipt.json'), 'utf8')) };
 }
 
@@ -282,4 +284,26 @@ test('continuation authenticates selected origin checkpoint and retains the qual
     return f.identity;
   };
   assert.equal((await executeRelease(f.args)).status, 'completed');
+});
+
+test('under the same lock, caller snapshot and pause precede SQL, caller resume follows acceptance and publication', async t => {
+  const f = await fixture(t, 'C');
+  const result = await executeRelease(f.args);
+  const order = ['backup', 'inspect-workers', 'pause-ingress', 'hold', 'check-ingress', 'apply', 'acceptance',
+    'publish', 'resume-ingress', 'resume'];
+  for (const [index, phase] of order.entries()) {
+    assert.ok(f.calls.includes(phase));
+    if (index) assert.ok(f.calls.indexOf(order[index - 1]) < f.calls.indexOf(phase));
+  }
+  assert.deepEqual(result.callerCheckpoint, { prior: [] });
+});
+
+test('lost caller pause response retains the prior external checkpoint and forbids SQL and publication', async t => {
+  const f = await fixture(t, 'C');
+  f.args.ingress.pause = async ({ onCheckpoint }) => { await onCheckpoint({ prior: ['fixture'] }); throw new Error('lost'); };
+  await assert.rejects(executeRelease(f.args), /lost/);
+  const receipt = await f.receipt();
+  assert.equal(receipt.recoveryRequired, true);
+  assert.deepEqual(receipt.callerCheckpoint.prior, ['fixture']);
+  assert(!f.calls.includes('hold') && !f.calls.includes('apply') && !f.calls.includes('publish'));
 });

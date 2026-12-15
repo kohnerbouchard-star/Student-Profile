@@ -867,5 +867,5 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
   }
   return { preflight, readPublication, preflightOriginAdmission, admitWebOrigin, verifyOriginAdmission,
     readLedger, readSchema, applyMigrations, deployEdge, verifyEdge, deployWeb, publishWeb, verifyWeb, verifyArtifactWeb, verifyRuntime,
-    captureRecovery, holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
+    captureRecovery, inspectWorkers: environment => maintenance(environment).snapshot(), holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
 }

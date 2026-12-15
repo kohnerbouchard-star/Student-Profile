@@ -10,6 +10,8 @@ import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { createGitHub } from './github.mjs';
 import { createAdapters, databaseEnvironment } from './adapters.mjs';
 import { restoreOffline, rehearseSynthetic } from './restore.mjs';
+import { createIngress } from './ingress.mjs';
+import { attestControls } from './controls.mjs';
 import { captureDatabase } from './custody.mjs';
 import { deploymentPlan } from '../edge-function-inventory/deployment-plan.mjs';
 import { validateControlArtifact } from './recovery.mjs';
@@ -23,7 +25,7 @@ import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
   'restore-offline': ['receipt', 'archive', 'output'], 'rehearse-synthetic': ['output'],
-  custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
+  controls: ['environment', 'output'], custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
   staging: ['candidate', 'output', 'continue-from-run', 'continue-from-attempt'],
   production: ['candidate-run', 'candidate', 'staging-receipt', 'output', 'continue-from-run', 'continue-from-attempt'],
   'verify-run': ['run-id', 'kind', 'allow-incomplete', 'output'],
@@ -79,7 +81,7 @@ export async function validateSource(root) {
  * custody/control evidence. No source-SHA JSON file or assertion secret is used.
  * The producer requires real backup/ingress infrastructure; absence is reported. */
 async function operationalEvidence(github, manifest, environment, directory) {
-  const origin = await github.controls(manifest.source.commit);
+  const origin = await github.controls(manifest.source.commit, environment);
   if (!origin) return {};
   await github.download(origin, directory);
   const value = await loadJson(path.join(directory, `${environment}.json`));
@@ -412,7 +414,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // Upstream archives are working inputs, never nested into the next release
   // artifact. This prevents recursive receipt growth and accidental republishing.
   const inputs = await mkdtemp(path.join(env.RUNNER_TEMP || os.tmpdir(), 'econovaria-release-inputs-'));
-  if (command === 'custody') {
+  if (['custody', 'controls'].includes(command)) {
     const environment = required(options, 'environment');
     demand(['staging', 'production'].includes(environment) && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
       env.GITHUB_WORKFLOW_REF === configuration.repository.fullName + '/.github/workflows/release-recovery.yml@refs/heads/main',
@@ -423,6 +425,17 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     await github.assertMerged(manifest.source.commit);
     await nativeReference(github, manifest, path.join(inputs, 'database-reference'));
     const target = configuration.environments[environment];
+    if (command === 'controls') {
+      const signed = JSON.parse(env.RELEASE_RESTORE_REPORT);
+      const origin = await github.verifyRun({ kind: 'custody', expectedCommit: manifest.source.commit,
+        runId: signed.report.runId, runAttempt: signed.report.runAttempt });
+      const directory = path.join(inputs, 'custody');
+      await github.download(origin, directory);
+      const result = attestControls({ custody: await loadJson(path.join(directory, 'database-custody.json')),
+        origin, signed, manifest, target, env });
+      await writeJson(path.join(output, environment + '.json'), result);
+      return result;
+    }
     const pgEnv = databaseEnvironment({ databaseUrl: env.RELEASE_BACKUP_DB_URL,
       projectRef: target.supabase.projectRef, root, env, readOnly: true, statementTimeoutMs: 600000 });
     const result = await captureDatabase({ environment, target, manifest, env, pgEnv });
@@ -506,7 +519,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     executionCheckpointStarted = true;
     return await executeRelease({ root, output, environment, configuration, manifest, previousManifest: previous?.manifest, previousReceipt: previous?.receipt,
       stagingEvidence, ...qualified, adapters, acceptance, controls, continuation,
-      refreshControls: () => operationalEvidence(github, manifest, environment, path.join(inputs, 'resumed-controls')),
+      ingress: createIngress({ env, target: configuration.environments[environment], manifest }),
       runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
       onProgress: value => console.log(JSON.stringify(value)) });
   } catch (error) {
@@ -572,11 +585,21 @@ async function recover({ root, output, environment, manifest: previousManifest, 
       compareSchemaSnapshots(qualified.reference.catalog, currentQualified.reference.catalog).matched,
     'RECOVERY_REFERENCE_DRIFT', 'Current and previous source do not have identical qualified database contracts.');
     const controls = currentManifest.risk.requiresMaintenance ? await operationalEvidence(github, current.manifest, environment, path.join(inputs, 'recovery-controls')) : {};
+    const ingress = createIngress({ env, target: configuration.environments[environment], manifest: currentManifest });
     if (currentManifest.risk.requiresMaintenance) {
+      const recovery = await adapters.captureRecovery(environment, currentManifest, controls);
+      demand(recovery.status === 'verified', 'RECOVERY_CONTROLS', 'Recovery needs authenticated restore evidence.');
+      await adapters.inspectWorkers(environment);
       progress.phase = 'maintenance'; await saveProgress();
+      const callerEvidence = await ingress.pause({ prior: current.receipt.callerCheckpoint,
+        onCheckpoint: async snapshot => {
+          progress.callerCheckpoint = snapshot;
+          progress.recoveryRequired = true;
+          await saveProgress();
+        } });
       hold = current.receipt.maintenanceHold && current.receipt.workersResumed !== true
-        ? await adapters.restoreWorkerHold(environment, current.receipt.maintenanceHold, { manifest: currentManifest, callerEvidence: controls.paused })
-        : await adapters.holdWorkers(environment, { manifest: currentManifest, callerEvidence: controls.paused });
+        ? await adapters.restoreWorkerHold(environment, current.receipt.maintenanceHold, { manifest: currentManifest, callerEvidence })
+        : await adapters.holdWorkers(environment, { manifest: currentManifest, callerEvidence });
       progress.maintenanceHold = hold; await saveProgress();
     }
     const actual = await adapters.readSchema(environment);
@@ -604,6 +627,7 @@ async function recover({ root, output, environment, manifest: previousManifest, 
       playerStaffAcceptance: preAcceptance.player === 'passed' && preAcceptance.staff === 'passed' ? 'passed' : 'failed',
       verifiedAt: new Date().toISOString() };
     await writeJson(path.join(output, 'compatibility.json'), compatibility);
+    if (hold) await ingress.check();
     progress.phase = 'publication'; progress.runtimeMutationAttempted = true; progress.recoveryRequired = true; await saveProgress();
     const result = await adapters.rollbackArtifacts(environment, { manifest: currentManifest, previousManifest: previousArtifact,
       compatibility, hold, sourceRoot, expectedPredecessor: publication.deploymentId,
@@ -612,7 +636,8 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     if (hold) {
       progress.phase = 'resume'; await saveProgress();
       const verifiedAt = new Date().toISOString();
-      const fresh = await operationalEvidence(github, current.manifest, environment, path.join(inputs, 'resume-controls'));
+      const fresh = await ingress.resume(verifiedAt);
+      progress.callerResume = fresh.resumed; await saveProgress();
       const resumed = await adapters.resumeWorkers(environment, { manifest: currentManifest, hold,
         verification: { status: 'verified', environment, projectRef, releaseId: current.manifest.id,
           sourceCommit: previousManifest.source.commit, schemaCompatible: true, verifiedAt }, callerEvidence: fresh.resumed });
@@ -649,7 +674,7 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     progress.status = 'failed'; progress.failedAt = new Date().toISOString();
     progress.failure = { code: /^[A-Z_0-9]+$/u.test(error.code ?? '') ? error.code : 'RECOVERY_FAILED' };
     progress.steps[progress.phase] = { ...progress.steps[progress.phase], status: 'failed', code: progress.failure.code };
-    progress.recoveryRequired = !!hold || progress.runtimeMutationAttempted === true;
+    progress.recoveryRequired = !!progress.callerCheckpoint || !!hold || progress.runtimeMutationAttempted === true;
     await saveProgress();
     throw error;
   } finally {

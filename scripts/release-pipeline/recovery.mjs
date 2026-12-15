@@ -3,8 +3,8 @@ import { digest } from './common.mjs';
 const COMMIT = /^[a-f0-9]{40}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
 const REF = /^[a-z0-9]{20}$/u;
-const COVERAGE = ['schema', 'migrationLedger', 'applicationData', 'authMapping', 'storageInventory', 'edgeFunctionSource', 'configurationNames'];
-const RESTORE_CHECKS = ['targetIdentityDistinct', 'migrationLedger', 'balancesAndLedger', 'inventoryAndContracts',
+export const COVERAGE = ['schema', 'migrationLedger', 'applicationData', 'authMapping', 'storageInventory', 'edgeFunctionSource', 'configurationNames'];
+export const RESTORE_CHECKS = ['targetIdentityDistinct', 'migrationLedger', 'balancesAndLedger', 'inventoryAndContracts',
   'stockHoldingsAndOrders', 'notifications', 'authMapping', 'storageInventory', 'edgeFunctionSource', 'adminSmoke', 'playerSmoke'];
 const BACKUP_STATUSES = new Set(['COMPLETED', 'FAILED', 'PENDING', 'REMOVED', 'ARCHIVED', 'CANCELLED']);
 
@@ -103,11 +103,15 @@ export function validateControlArtifact(value, { manifest, environment, projectR
  */
 export function assessRecovery({ environment, projectRef, manifest, providerBackup, backup, restore,
   now = Date.now(), maxAgeMs = 24 * 60 * 60 * 1000 }) {
-  const reasons = [];
+  return assessRestore({ environment, projectRef, manifest, backup, restore, now, maxAgeMs },
+    providerBackup?.status === 'observed' ? [] : ['provider_backup_inventory_unavailable']);
+}
+
+export function assessRestore({ environment, projectRef, manifest, backup, restore, now = Date.now(),
+  maxAgeMs = 86400000 }, reasons = []) {
   const requireThat = (condition, reason) => { if (!condition) reasons.push(reason); };
   requireThat(['staging', 'production'].includes(environment) && REF.test(projectRef ?? ''), 'recovery_target_invalid');
   requireThat(COMMIT.test(sourceCommit(manifest) ?? ''), 'recovery_source_invalid');
-  requireThat(providerBackup?.status === 'observed', 'provider_backup_inventory_unavailable');
   requireThat(backup?.schemaVersion === 1 && backup.status === 'complete' &&
     backup.sourceProjectRef === projectRef && backup.containsSecretValues === false,
   'current_target_backup_required');

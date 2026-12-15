@@ -242,3 +242,19 @@ test('recovery verifies both origins and uses protected current control code wit
   }
   assert.doesNotMatch(source, /db reset|db push|migration down|DROP SCHEMA|--force\b|pg_restore/);
 });
+
+test('independent control verification never receives live credentials or a private key', () => {
+  const jobs = assertCommonSafety(read('release-recovery.yml'));
+  assert.match(jobs.controls, /inputs.operation == 'controls'/);
+  assert.match(jobs.controls, /environment: \$\{\{ inputs.environment \}\}/);
+  assert.match(jobs.controls, /vars.RELEASE_RESTORE_PUBLIC_KEY/);
+  assert.match(jobs.controls, /cli\.mjs controls --environment/);
+  assert.match(jobs.controls, /name: econovaria-release-controls-\$\{\{ github.run_attempt \}\}/);
+  assert.doesNotMatch(jobs.controls, /secrets\.|PRIVATE_KEY|AGE_IDENTITY/);
+  for (const file of ['deploy-staging.yml', 'promote-production.yml', 'release-recovery.yml'])
+    for (const job of Object.values(jobBlocks(read(file))))
+      if (/RELEASE_OPERATION: (?:staging|production|recover)\n/.test(job)) {
+        assert.match(job, /vars\.RELEASE_INGRESS_ORIGIN/);
+        assert.match(job, /secrets\.RELEASE_INGRESS_HMAC/);
+      } else assert.doesNotMatch(job, /RELEASE_INGRESS_HMAC/);
+});
