@@ -16,8 +16,17 @@ const localMemberships = [
 ];
 const hostedMembership = { role: "postgres", member: "cli_login_postgres", grantor: "supabase_admin", adminOption: false };
 const applicationSchemas = ["public", "private", "economy_private"];
+const purge = "econovaria-game-data-purge-scheduler-v1";
 
-function fixture() {
+function stagingRows(replay) {
+  return configuration.environments.staging.maintenance.cronJobs
+    .filter(job => !replay || job.jobName !== purge)
+    .map(({ jobName, schedule, commandSha256 }) => ({
+      name: jobName, schedule, commandSha256, active: replay, database: "postgres", username: "postgres",
+    }));
+}
+
+function fixture(environment = "staging") {
   const schema = { schemaVersion: "econovaria.release-integrity.raw-schema-evidence.v2" };
   for (const [group, names] of Object.entries(GROUPS[schema.schemaVersion])) schema[group] = Object.fromEntries(names.map((name) => [name, []]));
   Object.assign(schema.structural, {
@@ -49,15 +58,18 @@ function fixture() {
     views: [{ schema: "public", name: "fixture_view", owner: "postgres", options: null, definitionSha256: definition }],
     routineSecurity: [{ schema: "public", name: "fixture_reader", arguments: "p_id bigint", owner: "postgres", securityDefiner: false, searchPath: "pg_catalog, public", configurationSha256: definition, definitionSha256: definition }],
     triggers: [{ schema: "public", table: "fixture", name: "fixture_guard", enabled: "O", definitionSha256: definition }],
-    cron: [{ name: "fixture-job", schedule: "* * * * *", active: true, database: "postgres", username: "postgres", commandSha256: definition }],
+    cron: environment === "staging" ? stagingRows(true) :
+      [{ name: "fixture-job", schedule: "* * * * *", active: true, database: "postgres", username: "postgres", commandSha256: definition }],
   };
   const actualSchema = structuredClone(schema);
   actualSchema.authorization.roleMemberships = [structuredClone(hostedMembership), ...actualSchema.authorization.roleMemberships.filter((row) => !row.role.startsWith("supabase_"))];
+  const actualCatalog = structuredClone(catalog);
+  if (environment === "staging") actualCatalog.cron = stagingRows(false);
   return {
-    environment: "staging", projectRef: TARGETS.staging,
+    environment, projectRef: TARGETS[environment],
     manifest: { source: { commit: "b".repeat(40) } }, referenceRunId: "123456",
     reference: { schema, catalog, source: { schemaVersion: 1, sourceCommit: "b".repeat(40), kind: "disposable-database-reference", workflow: "release-pipeline-ci.yml", runId: "123456" } },
-    actualSchema, actualCatalog: structuredClone(catalog),
+    actualSchema, actualCatalog,
   };
 }
 
@@ -95,6 +107,8 @@ test("qualifying source, workflow, run, and target identities are mandatory", ()
   }
   const production = fixture();
   production.environment = "production"; production.projectRef = TARGETS.production;
+  assert.throws(() => verifySchemaReference(production), { code: "SCHEMA_DRIFT" });
+  production.actualCatalog = structuredClone(production.reference.catalog);
   assert.equal(verifySchemaReference(production).status, "verified");
 });
 
@@ -172,7 +186,7 @@ test("catalog provider schemas, extension versions, views, routine security, tri
     ["routineSecurity", "searchPath", "untrusted, public"],
     ["routineSecurity", "configurationSha256", "d".repeat(64)],
     ["triggers", "enabled", "D"],
-    ["cron", "active", false],
+    ["cron", "active", true],
     ["cron", "commandSha256", "d".repeat(64)],
   ]) {
     const input = fixture(); input.actualCatalog[category][0][key] = value;
@@ -219,17 +233,19 @@ test("disposable replay comparison rejects drift and incomplete schema without h
   assert.throws(() => compareSchemaSnapshots(reference.schema, changed), /Complete canonical/u);
 });
 
-function heldFixture() {
-  const input = fixture();
+function heldFixture(environment = "staging") {
+  const input = fixture(environment);
   input.manifest.id = "native-release-fixture";
   const jobs = configuration.environments[input.environment].maintenance.cronJobs.map((item, index) => ({ jobId: index + 1,
-    jobName: typeof item === "string" ? item : item.jobName, active: true, schedule: item.schedule,
+    jobName: item.jobName, active: environment === "production", schedule: item.schedule,
     commandSha256: item.commandSha256, identitySha256: digest(index) }));
-  for (const job of jobs) {
-    const row = { name: job.jobName, schedule: job.schedule, commandSha256: job.commandSha256,
-      active: true, database: "postgres", username: "postgres" };
-    input.reference.catalog.cron.push(row);
-    input.actualCatalog.cron.push({ ...row, active: false });
+  if (environment === "production") {
+    for (const job of jobs) {
+      const row = { name: job.jobName, schedule: job.schedule, commandSha256: job.commandSha256,
+        active: true, database: "postgres", username: "postgres" };
+      input.reference.catalog.cron.push(row);
+      input.actualCatalog.cron.push({ ...row, active: false });
+    }
   }
   const now = Date.now();
   input.now = now;
@@ -241,8 +257,66 @@ function heldFixture() {
   return input;
 }
 
-test("temporary held cron states compare only through exact release-bound prior state", () => {
+test("staging authenticates the six native jobs and the seven disabled hosted jobs during and after a hold", () => {
   const input = heldFixture();
+  const original = structuredClone(input);
+  assert.equal(input.reference.catalog.cron.length, 6);
+  assert.equal(input.actualCatalog.cron.length, 7);
+  const held = verifySchemaReference(input);
+  assert.equal(held.maintenanceNormalization.heldJobCount, 7);
+  assert.equal(held.maintenanceNormalization.requiresPostResumeVerification, true);
+  assert.equal(held.referenceCatalogSha256, digest(input.reference.catalog));
+  assert.notEqual(held.projectedCatalogSha256, held.referenceCatalogSha256);
+  assert.equal(held.projectedCatalogSha256, held.actualCatalogSha256);
+  assert.equal(held.counts["catalog.cron"], 0);
+  const resumed = verifySchemaReference({ ...input, maintenanceHold: undefined });
+  assert.equal(resumed.maintenanceNormalization, null);
+  assert.equal(resumed.projectedCatalogSha256, held.projectedCatalogSha256);
+  assert.equal(resumed.actualCatalogSha256, held.actualCatalogSha256);
+  assert.deepEqual(input, original);
+});
+
+test("staging rejects a changed native replay even if the hosted catalog matches the expected policy", () => {
+  for (const mutate of [
+    rows => rows.pop(),
+    rows => rows.push(stagingRows(false).find(row => row.name === purge)),
+    rows => { rows[0].active = false; },
+    rows => { rows[0].name = "unreviewed-job"; },
+    rows => { rows[0].commandSha256 = "f".repeat(64); },
+    rows => { rows[0].schedule = "0 1 * * *"; },
+    rows => { rows[0].database = "other"; },
+    rows => { rows[0].username = "other"; },
+  ]) {
+    const input = fixture();
+    mutate(input.reference.catalog.cron);
+    assert.throws(() => verifySchemaReference(input), { code: "SCHEMA_STAGING_REFERENCE" });
+  }
+});
+
+test("the staging projection never accepts an omitted, enabled, replaced or additional hosted job", () => {
+  for (const mutate of [
+    rows => rows.splice(rows.findIndex(row => row.name === purge), 1),
+    rows => rows.pop(),
+    rows => rows.push({ ...rows[0], name: "inactive-extra" }),
+    rows => { rows.find(row => row.name === purge).active = true; },
+    rows => { rows.find(row => row.name === purge).commandSha256 = "e".repeat(64); },
+    rows => { rows[0].schedule = "0 1 * * *"; },
+    rows => { rows[0].database = "other"; },
+    rows => { rows[0].username = "other"; },
+  ]) {
+    const input = heldFixture();
+    mutate(input.actualCatalog.cron);
+    assert.throws(() => verifySchemaReference(input), e => ["SCHEMA_MAINTENANCE", "SCHEMA_DRIFT"].includes(e.code));
+    assert.throws(() => verifySchemaReference({ ...input, maintenanceHold: undefined }), { code: "SCHEMA_DRIFT" });
+  }
+  const input = heldFixture();
+  input.maintenanceHold.jobs[0].active = true;
+  input.maintenanceHold.priorStateSha256 = digest(input.maintenanceHold.jobs);
+  assert.throws(() => verifySchemaReference(input), e => ["SCHEMA_MAINTENANCE", "SCHEMA_DRIFT"].includes(e.code));
+});
+
+test("temporary held cron states compare only through exact release-bound prior state", () => {
+  const input = heldFixture("production");
   const receipt = verifySchemaReference(input);
   assert.equal(receipt.status, "verified");
   assert.equal(receipt.maintenanceNormalization.requiresPostResumeVerification, true);
@@ -270,9 +344,9 @@ test("held catalog projection rejects stale or changed identities and never hide
     const input = heldFixture(); mutate(input);
     assert.throws(() => verifySchemaReference(input), (error) => error.code === "SCHEMA_MAINTENANCE");
   }
-  const unrelated = heldFixture(); unrelated.actualCatalog.cron[0].active = false;
+  const unrelated = heldFixture("production"); unrelated.actualCatalog.cron[0].active = false;
   assert.throws(() => verifySchemaReference(unrelated), (error) => error.code === "SCHEMA_DRIFT");
-  const previouslyInactive = heldFixture();
+  const previouslyInactive = heldFixture("production");
   previouslyInactive.maintenanceHold.jobs[0].active = false;
   previouslyInactive.maintenanceHold.priorStateSha256 = digest(previouslyInactive.maintenanceHold.jobs);
   // Source expects active, so a previously inactive job is not silently waived.
@@ -310,7 +384,7 @@ test("schema projection rejects relabeled, altered or unsealed inherited holds",
     input => { input.maintenanceHold.sourceHoldSha256 = "f".repeat(64); },
     input => { input.maintenanceHold.continuation.failed.runAttempt = 2; },
     input => { input.maintenanceHold.continuation.holdAnchor.artifactId++; },
-    input => { input.maintenanceHold.jobs[0] = { ...input.maintenanceHold.jobs[0], active: false };
+    input => { input.maintenanceHold.jobs[0] = { ...input.maintenanceHold.jobs[0], active: true };
       input.maintenanceHold.priorStateSha256 = digest(input.maintenanceHold.jobs); },
   ]) {
     const input = adoptedFixture(); change(input);
