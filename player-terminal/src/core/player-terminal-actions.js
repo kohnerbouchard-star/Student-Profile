@@ -406,10 +406,21 @@ export function createPlayerTerminalActions({
         const { route, status } = store.getState();
         const { ownerDocument } = mount;
         const restoreProfileAction = route === "profile" && actionButton === ownerDocument.activeElement;
-        const ticket = restoreProfileAction ? lifecycle.capture() : null;
+        const retryMain = route === "contracts" && action === "retry-route" && actionButton === ownerDocument.activeElement
+          ? actionButton.closest("#player-main-content") : null;
+        const ticket = restoreProfileAction || retryMain ? lifecycle.capture() : null;
+        if (retryMain) {
+          // The retry button goes away while loading. Never reclaim focus from a newer Work selection.
+          focusElement(null);
+          retryMain.focus({ preventScroll: true });
+        }
         if (action === "retry-route" || status === "ready") await loadRouteData(route, { force: true });
         else await loadData();
         const currentState = store.getState();
+        if (retryMain && lifecycle.current(ticket) && currentState.route === "contracts"
+          && currentState.routeErrors?.contracts && ownerDocument.activeElement === retryMain) {
+          retryMain.querySelector('.player-terminal-route-error [data-player-action="retry-route"]')?.focus();
+        }
         if (restoreProfileAction && lifecycle.current(ticket) && currentState.route === "profile"
           && !currentState.modal && !currentState.ui.mobileMenuOpen && !currentState.ui.notificationsOpen
           && ownerDocument.activeElement === ownerDocument.body) {

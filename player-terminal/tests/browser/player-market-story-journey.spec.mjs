@@ -94,6 +94,52 @@ for (const failed of [false, true]) for (const timing of ["before activation", "
   });
 }
 
+for (const outcome of ["success", "another failure", "leaving for Chronicle"]) {
+  test(`Contracts retry keeps keyboard focus through ${outcome}`, async ({ page, baseURL }) => {
+    const failed = { status: 500, json: { error: { code: "fixture_unavailable" } } };
+    const held = Promise.withResolvers();
+    let retrying = false;
+    const observed = await openChronicleFixture(page, baseURL, {
+      routeName: "market", market, contracts: () => retrying ? held.promise : failed,
+      respond: () => ({ json: { ok: true, choices: [recordedChoice], nextCursor: null } }),
+    });
+    await expect(page.locator("[data-player-market-chart-latest]")).toHaveText("ECO 8.1251");
+    await page.locator(".player-terminal-mobile-nav:visible, .player-terminal-left-menu:visible")
+      .getByRole("button", { name: "Work", exact: true }).press("Enter");
+    const retry = page.getByRole("button", { name: "Retry this section", exact: true });
+    await expect(retry).toBeEnabled();
+    expect(observed.contracts).toBe(2);
+    retrying = true;
+    await retry.press("Enter");
+    await expect.poll(() => observed.contracts).toBe(3);
+    const main = page.locator("#player-main-content");
+    await expect(main).toBeFocused();
+    const details = page.locator('[data-page="chronicle"]').getByText("Recorded details", { exact: true });
+    if (outcome === "leaving for Chronicle") {
+      await page.getByRole("navigation", { name: "Work sections" }).getByRole("button", { name: "Chronicle" }).press("Enter");
+      await details.press("Enter");
+      await expect(details).toBeFocused();
+    }
+    const settled = page.waitForEvent("requestfinished", request => request.url().endsWith("/players/me/contracts"));
+    held.resolve(outcome === "another failure" ? failed : { json: { ok: true, contracts: [contract], progress: [saved] } });
+    await settled;
+    if (outcome === "another failure") {
+      await expect(retry).toBeFocused();
+      await expect(page.getByRole("heading", { name: "Contracts could not be loaded" })).toBeVisible();
+    } else if (outcome === "success") {
+      await expect(page.locator('[data-page="contracts"]')).toBeVisible();
+      await expect(main).toBeFocused();
+    } else {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(page).toHaveURL(/#chronicle$/);
+      await expect(details).toBeFocused();
+      await expect(page.getByText(explanation, { exact: true })).toBeVisible();
+    }
+    expect(observed.contracts).toBe(outcome === "another failure" ? 4 : 3);
+    expect(observed.methods.every(method => method === "GET")).toBe(true);
+  });
+}
+
 for (const lostReply of [false, true]) {
   const path = lostReply ? "delivery link reconciles a lost reply" : "pending link shows a confirmed choice";
   test(`installed Market to Story journey through ${path}`, async ({ page, baseURL }, testInfo) => {

@@ -248,7 +248,8 @@ test("Chronicle retires a held continuation when the Player leaves the route", a
   ]);
   await page.evaluate(() => window.Econovaria.playerTerminal.navigate("contracts"));
   await expect(page).toHaveURL(/#contracts$/);
-  await expect(page.getByRole("heading", { name: "This section could not be loaded" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Contracts could not be loaded", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry this section", exact: true })).toBeEnabled();
   await page.evaluate(() => window.Econovaria.playerTerminal.navigate("chronicle"));
   await expect(chronicle.getByText("No Story decisions have been recorded yet.")).toBeVisible();
   slow.release();
