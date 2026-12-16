@@ -15,6 +15,9 @@ async function check(browser, viewport, scenario) {
   const errors = [], scopes = [], writes = [], reads = [];
   const held = Promise.withResolvers(), release = Promise.withResolvers();
   let statusCount = 0;
+  const creation = scenario.startsWith("created-");
+  const lateDenial = scenario === "last-page-denied";
+  const denied = scenario === "denied" || lateDenial;
   page.on("pageerror", error => errors.push(error.message));
   async function capture(name) {
     await page.evaluate(() => document.fonts.ready);
@@ -39,6 +42,12 @@ async function check(browser, viewport, scenario) {
       writes.push(pathname);
       return route.fulfill({ json: { ok: true, session: { authenticated: true } } });
     }
+    if (creation && pathname.endsWith("/proxy/games") && req.method() === "POST") {
+      writes.push(pathname);
+      assert.match(req.headers()["x-idempotency-key"], /^game:/);
+      assert.equal(req.postDataJSON().gameName, "Seventh class");
+      return route.fulfill({ status: 201, json: { ok: true, data: { game: { id: gameId, name: "Seventh class" } } } });
+    }
     if (req.method() !== "GET") {
       writes.push(pathname);
       return route.abort();
@@ -50,13 +59,21 @@ async function check(browser, viewport, scenario) {
     if (pathname === "/api/health") return route.fulfill({ json: { ok: true, status: "ready" } });
     if (pathname === "/functions/v1/web-session-api/status") {
       statusCount++;
-      if (scenario === "pages" || scenario === "missing-list") {
+      if (creation || scenario === "pages" || lateDenial || scenario === "missing-list") {
         const payload = await (await route.fetch()).json();
         if (scenario === "missing-list") delete payload.activeGameSessions;
         else payload.activeGameSessions = Array.from({ length: 7 }, (_, i) => ({
-          id: "classfixture" + i, name: "Class " + (i + 1) + " · Northreach International Cooperative Classroom Economy Extended Cohort",
+          id: i === 6 ? gameId : "classfixturelong" + i, name: "Class " + (i + 1) + " · Northreach International Cooperative Classroom Economy Extended Cohort",
           status: "active",
         }));
+        if (creation) {
+          if (statusCount === 1 || scenario === "created-delayed") payload.activeGameSessions.pop();
+          else if (scenario === "created-offline") {
+            return route.fulfill({ status: 503, json: { ok: false, error: { message: "PRIVATE_FIXTURE_DETAIL" } } });
+          } else if (scenario === "created-unavailable") delete payload.activeGameSessions;
+          else payload.activeGameSessions[6].name = "Seventh class";
+        }
+        if (lateDenial && statusCount > 2) payload.activeGameSessions = payload.activeGameSessions.slice(1, 5);
         return route.fulfill({ json: payload });
       }
       if (scenario === "expired" && statusCount > 1) {
@@ -87,8 +104,8 @@ async function check(browser, viewport, scenario) {
         held.resolve();
         await release.promise;
       }
-      if (scenario === "unavailable" || scenario === "denied") {
-        return route.fulfill({ status: scenario === "denied" ? 403 : 503,
+      if (scenario === "unavailable" || denied) {
+        return route.fulfill({ status: denied ? 403 : 503,
           json: { error: { code: "fixture", message: "PRIVATE_FIXTURE_DETAIL" } } });
       }
       if (scenario === "fallback") {
@@ -102,7 +119,30 @@ async function check(browser, viewport, scenario) {
   });
   try {
     await page.goto(origin + (scenario === "missing-list" ? "/" : "/?mode=admin"), { waitUntil: "domcontentloaded" });
-    if (scenario === "missing-list") {
+    if (creation) {
+      await page.locator("#createNewAdminGame").press("Enter");
+      await page.locator("#adminNewLicenseCode").fill("FAKE-CLASS-CODE");
+      await page.locator("#adminNewGameName").fill("Seventh class");
+      await page.locator("#adminNewGameTimeZone").selectOption("Asia/Seoul");
+      await page.locator("#adminNewGameDifficulty").selectOption("easy");
+      await page.locator("#adminCreateGameForm button[type=submit]").press("Enter");
+      await page.waitForSelector("#adminCreateGameStep.hidden", { state: "attached" });
+      if (scenario === "created-listed") {
+        assert.equal(await page.locator("#adminGamePageLabel").innerText(), "3 / 3");
+        assert.equal(await page.locator("#adminGameList .game-row:focus").getAttribute("data-game-id"), gameId);
+        assert.match(await page.locator("#selectedGameMessage").innerText(), /Game created/);
+      } else {
+        await page.waitForSelector("#adminEmail:focus");
+        assert.match(await page.locator("#adminMessage").innerText(), /Game created.*Sign in again/);
+        assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
+      }
+      assert.equal(await page.locator("#adminNewLicenseCode").inputValue(), "");
+      assert.equal(writes.length, 1);
+      assert.equal(statusCount, 2);
+      assert.deepEqual(scopes, []);
+      assert.deepEqual(reads, []);
+    } else if (scenario === "missing-list") {
       await page.locator('[data-mode="admin"].mode-tab').click();
       await page.locator("#adminEmail").fill("teacher@example.test");
       await page.locator("#adminAccessCode").fill("fixture-password");
@@ -156,6 +196,13 @@ async function check(browser, viewport, scenario) {
         assert.equal(await page.locator("script[data-econovaria-admin-logout-override]").count(), 1);
         await page.locator("#backToAdminLogin").press("Enter");
       } else {
+        if (lateDenial) {
+          const next = page.locator("#nextAdminGames");
+          await next.press("Enter");
+          await next.press("Enter");
+          assert.equal(await page.locator("#adminGamePageLabel").innerText(), "3 / 3");
+          assert.equal(await page.locator("#adminGameList .game-row:focus").getAttribute("data-game-id"), gameId);
+        }
         await page.locator("#adminGameList .game-row").first().press("Enter");
       }
       if (scenario === "changed") {
@@ -185,14 +232,28 @@ async function check(browser, viewport, scenario) {
         await page.waitForSelector("#adminEmail:focus");
         assert.match(await page.locator("#adminMessage").innerText(), /Sign in again/);
         assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
-      } else if (scenario === "unavailable" || scenario === "denied") {
+      } else if (scenario === "unavailable" || denied) {
         const gate = page.locator("#adminSessionGate.is-error");
         await gate.waitFor();
-        assert.match(await gate.innerText(), scenario === "denied" ? /permission/i : /couldn’t check/i);
+        assert.match(await gate.innerText(), denied ? /permission/i : /couldn’t check/i);
         await page.waitForSelector("#adminSessionGate button:focus");
         await capture(scenario);
         await gate.getByRole("button", { name: "Back to games" }).press("Enter");
         await page.waitForSelector("#adminGameList .game-row:focus");
+        if (lateDenial) {
+          assert.equal(statusCount, 3);
+          const games = page.locator("#adminGameList .game-row");
+          assert.equal(await page.locator("#adminGamePageLabel").innerText(), "1 / 2");
+          assert.equal(await games.first().getAttribute("data-game-id"), "classfixturelong1");
+          assert.deepEqual(await games.evaluateAll(rows => rows.map(row => row.dataset.gameId)),
+            ["classfixturelong1", "classfixturelong2", "classfixturelong3"]);
+          await capture("changed-membership");
+          await page.locator("#nextAdminGames").press("Enter");
+          assert.equal(await games.count(), 1);
+          assert.equal(await games.first().getAttribute("data-game-id"), "classfixturelong4");
+          assert.ok(await games.first().evaluate(el => document.activeElement === el));
+          assert.equal(await page.locator("#nextAdminGames").isDisabled(), true);
+        }
       } else {
         await page.waitForFunction(() => document.querySelector("#adminPreview:not([hidden])") ||
           new URLSearchParams(location.search).get("reason") === "game-unavailable");
@@ -217,7 +278,7 @@ async function check(browser, viewport, scenario) {
       assert.ok(layout, "The game picker must keep the controls usable and the footer visible");
     }
     await capture(scenario + "-result");
-    if (!scenario.startsWith("exit-") && scenario !== "missing-list") assert.deepEqual(writes, []);
+    if (!creation && !scenario.startsWith("exit-") && scenario !== "missing-list") assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
     console.log(viewport.width, scenario, "passed");
   } finally {
@@ -232,7 +293,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

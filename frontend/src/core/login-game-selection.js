@@ -100,6 +100,20 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
     return `game:${uuid}`;
   }
 
+  function returnAfterCreation() {
+    ownerScope.clearAdminState();
+    ownerScope.adminGames = [];
+    ownerScope.adminGamePage = 0;
+    const byId = id => runtime.document.getElementById(id);
+    byId("adminGameList").replaceChildren();
+    byId("adminCreateGameStep").classList.add("hidden");
+    byId("adminGamesStep").classList.add("hidden");
+    byId("adminLoginStep").classList.remove("hidden");
+    byId("adminForm").reset();
+    showMessage(byId("adminMessage"), "Game created. Sign in again to see your updated games.", "bad");
+    byId("adminEmail").focus();
+  }
+
   async function handleAdminCreateGame(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -116,35 +130,45 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
       return;
     }
     if (!ownerScope.pendingGameIdempotencyKey) ownerScope.pendingGameIdempotencyKey = newGameIdempotencyKey();
-    setFormBusy(form, true, "Creating game...");
+    const back = runtime.document.getElementById("cancelAdminGameCreation");
+    if (back.disabled) return;
+    const entry = ownerScope.adminEntryVersion;
+    const isCurrent = () => ownerScope.adminEntryVersion === entry;
+    let created = false;
+    back.disabled = true;
+    setFormBusy(form, true, "Creating game…");
     try {
       const result = await api().callLicensingActivationApi?.(null, {
         ...input,
         idempotencyKey: ownerScope.pendingGameIdempotencyKey
       });
-      if (!result?.ok) {
+      if (result?.ok !== true) {
         showMessage(node, errorMessage(result, "The game could not be created."), "bad");
         if (result?.status && result.status < 500) ownerScope.pendingGameIdempotencyKey = "";
         return;
       }
-      const createdId = String(result?.activation?.gameSessionId || result?.data?.game?.id || "");
+      created = true;
+      const createdId = String(result.activation?.gameSessionId || result.data?.game?.id || "").trim();
       ownerScope.pendingGameIdempotencyKey = "";
       form.reset();
-      const status = await api().callAdminWebSessionStatus?.();
-      if (!status?.ok || status.session?.authenticated !== true) {
-        showMessage(node, "The game was created, but the game list could not be refreshed. Sign in again.", "bad");
-        return;
-      }
+      if (!isCurrent()) return returnAfterCreation();
+      const status = await api().callAdminWebSessionStatus?.({ isCurrent });
+      if (!isCurrent() || status?.ok !== true || status.session?.authenticated !== true ||
+          !Array.isArray(status.activeGameSessions)) return returnAfterCreation();
+
+      // Use the same normalized membership order as the chooser, never the requested name.
+      const games = status.activeGameSessions.map(normalizedGameSession).filter(game => game.id);
+      const index = games.findIndex(game => game.id === createdId);
+      if (index < 0) return returnAfterCreation();
       persistSafeAdminStatus(status);
-      ownerScope.adminGamePage = 0;
-      renderGameSelection(
-        status.activeGameSessions || [],
-        createdId && status.activeGameSessions?.some(game => game.id === createdId || game.gameId === createdId)
-          ? "Game created. Select it to open the Admin Console." : "Game created."
-      );
+      ownerScope.adminGamePage = Math.floor(index / GAME_PAGE_SIZE);
+      renderGameSelection(games, "Game created. Select it to open Overview.");
+      runtime.document.querySelectorAll("#adminGameList .game-row")[index % GAME_PAGE_SIZE]?.focus();
     } catch (error) {
+      if (created) return returnAfterCreation();
       showMessage(node, errorMessage(error, "The game could not be created."), "bad");
     } finally {
+      back.disabled = false;
       setFormBusy(form, false);
     }
   }
