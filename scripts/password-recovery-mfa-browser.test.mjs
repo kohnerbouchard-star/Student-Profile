@@ -11,6 +11,21 @@ const factor = `mfa1.${"a".repeat(16)}.${"b".repeat(80)}`;
 const phone = { width: 320, height: 568 };
 const shortDesktop = { width: 1024, height: 540 };
 
+async function assertRecoveryFits(page) {
+  const fits = await page.locator(".reset-card").evaluate(card => {
+    const width = document.documentElement.clientWidth;
+    return document.documentElement.scrollWidth <= width &&
+      [...card.querySelectorAll("input, select, button, img, code, a")].every(control => {
+        const box = control.getBoundingClientRect();
+        if (!box.width) return true;
+        return box.left >= 0 && box.right <= width + 1 &&
+          (!control.matches("button, a") || box.height >= 44) &&
+          (!control.matches("code") || control.scrollWidth <= control.clientWidth + 1);
+      });
+  });
+  assert.ok(fits, "recovery controls and the complete setup key must fit without horizontal scrolling");
+}
+
 function launchRecoveryBrowser() {
   const useWebKit = process.env.ECONOVARIA_RECOVERY_BROWSER === "webkit";
   const browserType = useWebKit ? webkit : chromium;
@@ -82,6 +97,13 @@ test("disposable browser recovery: MFA, isolation, expiry, missing/lost factors 
     await start();
     await page.locator("#recoveryMfaForm").waitFor({ state: "visible" });
     assert.equal(await page.locator('[name="password"]').inputValue(), "");
+    await assertRecoveryFits(page);
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await page.locator("#recoveryMfaForm select").evaluate(select =>
+      document.activeElement === select && getComputedStyle(select).outlineStyle !== "none"
+    ), "the authenticator selector must show keyboard focus");
+    await page.keyboard.press("Tab");
+    assert.ok(await page.locator('#recoveryMfaForm [name="code"]').evaluate(input => input === document.activeElement));
     await page.locator('#recoveryMfaForm [name="code"]').fill("000000");
     await page.getByRole("button", { name: "Verify authenticator", exact: true }).click();
     await page.getByText("The authenticator code is invalid or expired.", { exact: true }).waitFor();
@@ -145,7 +167,7 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
       assert.equal(body.slot,enrolled===0?'primary':'backup');
       assert.equal(verified,enrolled);
       enrolled++;
-      return Response.json({ok:true,factor:{handle:factor,qrCode:'data:image/svg+xml;base64,PHN2Zy8+',secret:'A'.repeat(32)}});
+      return Response.json({ok:true,factor:{handle:factor,qrCode:'data:image/svg+xml;base64,PHN2Zy8+',secret:'A'.repeat(enrolled===1?32:128)}});
     }
     if(url.endsWith('/verify')) {
       assert.equal(body.factorHandle,factor);
@@ -165,7 +187,9 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
     }
     if(req.url==='/runtime-config.env.js')return res.end(`window.EconovariaRuntimeConfig={projectRef:"${project}",passwordResetApiUrl:"/api/password-reset"};`);
     if(req.url==='/frontend/src/core/runtime-config.js')return res.end('');
-    try {res.end(await readFile(new URL(`../${req.url.split('?')[0].slice(1)}`,import.meta.url)));}
+    const path = req.url.split("?")[0];
+    res.setHeader("Content-Type", path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/html");
+    try {res.end(await readFile(new URL(`..${path}`,import.meta.url)));}
     catch {res.statusCode=404;res.end();}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -175,6 +199,12 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
     browser = await launchRecoveryBrowser();
     const page=await browser.newPage({ viewport: shortDesktop });
     await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+    await page.setViewportSize(phone);
+    await page.goto(`${origin}/auth/recovery-start.html?type=recovery&token_hash=${'t'.repeat(32)}&project_ref=${project}`);
+    await page.locator("#continueRecovery").waitFor({ state: "visible" });
+    await assertRecoveryFits(page);
+    assert.equal(calls.length, 0, "viewing a recovery email must not consume the link");
+    await page.setViewportSize(shortDesktop);
     for(const suffix of ['',`&project_ref=${project}&project_ref=${project}`]) {
       await page.goto(`${origin}/auth/reset-password.html#recovery_grant=${'g'.repeat(43)}&token_hash=${'t'.repeat(32)}&type=recovery${suffix}`);
       await page.getByText('This approved recovery link is invalid.',{exact:true}).waitFor();
@@ -186,15 +216,24 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
     await page.goto(`${origin}/auth/reset-password.html#recovery_grant=${'g'.repeat(43)}&token_hash=${'t'.repeat(32)}&type=recovery&project_ref=${project}`);
     assert.equal(new URL(page.url()).hash,'');
     assert.equal(calls.length,0,'email scanners do not consume the link');
+    await assertRecoveryFits(page);
     await page.getByRole('button',{name:'Continue approved account recovery'}).click();
     for(let i=0;i<2;i++) {
       await page.locator('#systemRecoveryForm').waitFor({state:'visible'});
+      assert.equal(await page.locator("#resetMessage").textContent(), i === 0 ? "Email verified." : "Replacement authenticator verified.");
+      assert.equal(await page.locator("#systemRecoverySecret").evaluate(node => node.textContent.length), i === 0 ? 32 : 128);
+      for (const viewport of [phone, { width: 768, height: 1024 }, { width: 1366, height: 768 }, shortDesktop]) {
+        await page.setViewportSize(viewport);
+        await assertRecoveryFits(page);
+        assert.ok(await page.locator('#systemRecoveryForm [name="code"]').evaluate(input => input === document.activeElement));
+      }
       await page.locator('#systemRecoveryForm [name="code"]').fill('123456');
-      await page.getByRole('button',{name:'Verify replacement authenticator'}).click();
-      if(i===0)await page.getByText(/separate backup factor/).waitFor();
+      await page.getByRole('button',{name:i===0?'Verify replacement authenticator':'Verify backup authenticator',exact:true}).click();
+      if(i===0)await page.getByText(/backup authenticator you keep separately/).waitFor();
     }
     await page.getByText('Both authenticators verified. Choose your new password.').waitFor();
     assert.equal(await page.locator('#systemRecoverySecret').textContent(),'');
+    assert.ok(await page.locator('#resetPasswordForm [name="password"]').evaluate(input => input === document.activeElement));
     assert.equal(calls.filter(c=>c.url.endsWith('password-reset-api')).length,0);
     await page.locator('[name="password"]').fill('SyntheticPassword456!');
     await page.locator('[name="confirmPassword"]').fill('SyntheticPassword456!');

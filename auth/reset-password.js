@@ -67,14 +67,27 @@
     const data = await systemCall("enroll",{slot});
     if (!data || closed) return;
     systemSlot=slot; systemFactor=data.factor.handle;
-    document.getElementById("systemRecoveryQr").src=data.factor.qrCode;
+    const primary = slot === "primary";
+    const qr = document.getElementById("systemRecoveryQr");
+    qr.src = data.factor.qrCode;
+    qr.alt = primary ? "Replacement authenticator setup QR code" : "Backup authenticator setup QR code";
+    systemForm.querySelector("button[type='submit']").textContent = primary
+      ? "Verify replacement authenticator" : "Verify backup authenticator";
     document.getElementById("systemRecoverySecret").textContent=data.factor.secret;
-    document.getElementById("systemRecoveryInstructions").textContent=slot==="primary"
-      ? "Scan this QR code in your replacement authenticator, then enter its current code."
-      : "Set up this separate backup factor on your independently stored backup authenticator, then verify its code.";
+    document.getElementById("systemRecoveryInstructions").textContent = primary
+      ? "Scan this QR code with your replacement authenticator or enter the setup key. Then enter the six-digit code."
+      : "Use a backup authenticator you keep separately. Scan this new QR code or enter the setup key. Then enter the six-digit code from that app.";
     intro.textContent="Your account stays restricted until recovery finishes.";
+    setMessage(primary ? "Email verified." : "Replacement authenticator verified.");
     systemForm.hidden=false;
     systemForm.elements.code.focus();
+  }
+  function showPasswordAfterSetup() {
+    clearSystemSetup();
+    form.hidden = false;
+    intro.textContent = "Use 15 to 128 characters with uppercase and lowercase letters, a number and a symbol.";
+    setMessage("Both authenticators verified. Choose your new password.");
+    form.elements.password.focus();
   }
   systemBegin.addEventListener("click",async()=>{
     if (busy || closed) return;
@@ -93,7 +106,7 @@
       accessToken=verified.accessToken;
       const state=await systemCall("claim");
       if(!state || state.setupInterrupted) throw Error("Setup interrupted");
-      if(state.primaryVerified && state.backupVerified) { clearSystemSetup(); form.hidden=false; }
+      if(state.primaryVerified && state.backupVerified) showPasswordAfterSetup();
       else await showSystemSetup(state.primaryVerified ? "backup" : "primary");
     } catch { if(!closed) endRecovery("Recovery could not continue. Contact the system operator for a fresh recovery attempt."); }
     finally { busy=false; }
@@ -110,7 +123,7 @@
       if (!isRecoveryBearer(verified.accessToken)) throw new Error("Invalid recovery bearer");
       accessToken = verified.accessToken;
       if(systemSlot==="primary") await showSystemSetup("backup");
-      else { clearSystemSetup(); form.hidden=false; intro.textContent="Choose a new password with at least 15 characters, uppercase, lowercase, number and symbol."; setMessage("Both authenticators verified. Choose your new password."); }
+      else showPasswordAfterSetup();
     } catch { if(!closed) endRecovery("Recovery remains restricted. Contact the system operator if setup was interrupted."); }
     finally { busy=false; }
   });
