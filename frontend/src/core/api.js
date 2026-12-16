@@ -233,7 +233,7 @@ async function ensureAdminAal2(status) {
   return elevated;
 }
 
-async function callSupabasePasswordSignIn(email, password) {
+async function callSupabasePasswordSignIn(email, password, options = {}) {
   const signIn = await callSupabaseJsonRoute("webSession", "/login", {
     method: "POST",
     credentials: "include",
@@ -242,22 +242,23 @@ async function callSupabasePasswordSignIn(email, password) {
     fallbackMessage: "Admin email or password is invalid."
   });
   if (!signIn?.ok) return signIn;
-  return callAdminWebSessionStatus();
+  return callAdminWebSessionStatus(options);
 }
 
-async function readAdminWebSessionStatus() {
+async function readAdminWebSessionStatus(isCurrent) {
   const result = await callSupabaseJsonRoute("webSession", "/status", {
     method: "GET",
     credentials: "include",
     fallbackCode: "staff_session_invalid",
     fallbackMessage: "The administrator session could not be loaded."
   });
+  if (isCurrent && !isCurrent()) return null;
   if (result?.ok) rememberAdminCsrf(result);
   return result;
 }
 
 async function callAdminWebSessionStatus(options = {}) {
-  const status = await readAdminWebSessionStatus();
+  const status = await readAdminWebSessionStatus(options.isCurrent);
   if (!status?.ok || options.requireAal2 === false) return status;
   try {
     return await ensureAdminAal2(status);

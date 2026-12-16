@@ -72,8 +72,8 @@
         keepalive: true,
       });
       const body = await response.json().catch(() => null);
-      result = response.ok
-        ? { status: response.status, ...(body || { ok: true }) }
+      result = response.ok && body?.ok === true
+        ? { status: response.status, ...body }
         : {
           ok: false,
           status: response.status,
