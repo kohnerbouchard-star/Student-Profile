@@ -126,10 +126,11 @@
             <div id="adminLoginStep">
               <form id="adminForm" class="form-stack">
                 <label><span>Admin Email</span><input id="adminEmail" type="email" autocomplete="username" placeholder="teacher@example.com" required /></label>
-                <label><span>Access Code</span><input id="adminAccessCode" type="password" autocomplete="current-password" placeholder="Enter Access Code" required /></label>
-                <div id="adminMessage" class="login-message status-message hidden"></div>
+                <label><span>Password</span><input id="adminAccessCode" type="password" autocomplete="current-password" placeholder="Enter password" required /></label>
+                <div id="adminMessage" class="login-message status-message hidden" role="status" aria-atomic="true"></div>
                 <button class="submit-btn amber" type="submit">Admin Login</button>
-                <button id="forgotAdminAccessCode" class="auth-link-button" type="button">Forgot Access Code?</button>
+                <button id="forgotAdminAccessCode" class="auth-link-button" type="button">Email a password reset link</button>
+                <div id="adminResetMessage" class="login-message status-message hidden" role="status" aria-atomic="true"></div>
               </form>
             </div>
 

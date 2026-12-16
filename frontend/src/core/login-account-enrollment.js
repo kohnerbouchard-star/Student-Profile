@@ -8,21 +8,45 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   } = ownerScope;
 
 
+  let recoveryVersion = 0;
+  let recoveryPending = false;
+
+  function dismissPasswordReset() {
+    recoveryVersion += 1;
+    clearMessage(runtime.document.getElementById("adminResetMessage"));
+  }
+
   async function requestAdminPasswordReset() {
-    const email = text("adminEmail");
-    const node = runtime.document.getElementById("adminMessage");
     const button = runtime.document.getElementById("forgotAdminAccessCode");
+    if (!button || recoveryPending || button.disabled) return;
+    const version = ++recoveryVersion;
+    const email = text("adminEmail");
+    const node = runtime.document.getElementById("adminResetMessage");
+    const loginMessage = runtime.document.getElementById("adminMessage");
+    if (!loginMessage?.dataset?.retryCountdownActive) clearMessage(loginMessage);
     clearMessage(node);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showMessage(node, "Enter a valid Admin Email first.", "bad");
+      showMessage(node, "Enter your admin email address first.", "bad");
+      runtime.document.getElementById("adminEmail")?.focus();
       return;
     }
     const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = constants();
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-      showMessage(node, "Password recovery is not configured.", "bad");
+      showMessage(node, "Password reset is unavailable. Contact support.", "bad");
       return;
     }
-    if (button) button.disabled = true;
+
+    const idleLabel = button.textContent;
+    const controller = new AbortController();
+    const timeout = runtime.setTimeout(() => controller.abort(), 15000);
+    const current = () => recoveryVersion === version && text("adminEmail") === email &&
+      !runtime.document.getElementById("adminLoginStep")?.classList.contains("hidden");
+    recoveryPending = true;
+    button.setAttribute("aria-disabled", "true");
+    button.setAttribute("aria-busy", "true");
+    button.textContent = "Request in progress";
+    showMessage(node, "Requesting a reset link…");
+    const unconfirmed = "We couldn’t confirm the request. Check your inbox before trying again.";
     try {
       const redirectTo = new URL("auth/reset-password.html", runtime.document.baseURI).href;
       const response = await runtime.fetch(
@@ -31,16 +55,29 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
           method: "POST",
           headers: { "Content-Type": "application/json", apikey: SUPABASE_PUBLISHABLE_KEY },
           body: JSON.stringify({ email }),
-          cache: "no-store"
+          cache: "no-store",
+          signal: controller.signal
         }
       );
-      showMessage(node, response.ok
-        ? "If that administrator account exists, a password reset email has been sent."
-        : "The reset email could not be sent.", response.ok ? "ok" : "bad");
+      if (!current()) return;
+      if (response.ok) {
+        showMessage(node, "If this email matches an admin account, check your inbox and spam folder for a reset link.");
+      } else if (response.status === 429) {
+        showMessage(node, "Too many requests. Check your inbox or try again later.", "bad");
+      } else if (response.status >= 500 || response.status === 408) {
+        showMessage(node, unconfirmed, "bad");
+      } else {
+        showMessage(node, "We couldn’t request a reset link. Check your email address or contact support.", "bad");
+      }
     } catch (_) {
-      showMessage(node, "Could not connect to password recovery.", "bad");
+      if (current()) showMessage(node, unconfirmed, "bad");
     } finally {
-      if (button) button.disabled = false;
+      runtime.clearTimeout(timeout);
+      recoveryPending = false;
+      button.textContent = idleLabel;
+      button.removeAttribute("aria-busy");
+      button.removeAttribute("aria-disabled");
+      if (current() && runtime.document.activeElement === button) node.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -178,7 +215,7 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   }
 
   return {
-    requestAdminPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
+    requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,
   };

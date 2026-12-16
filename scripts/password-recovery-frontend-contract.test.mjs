@@ -155,3 +155,111 @@ test("recovery review stays browser-hosted and never targets Supabase HTML funct
   assert.doesNotMatch(script, /functions\/v1\/admin-password-recovery/u);
   assert.doesNotMatch(script, /\.supabase\.co\/auth\/v1\/verify/u);
 });
+
+function resetRequestFixture(fetchImpl, configured = true) {
+  const calls = [];
+  const email = { value: "teacher@example.invalid", focus() { this.focused = true; } };
+  const attributes = new Map();
+  const button = {
+    setAttribute(name, value) { attributes.set(name, value); },
+    removeAttribute(name) { attributes.delete(name); }
+  };
+  const notice = { textContent: "", scrollIntoView() {} };
+  const loginNotice = { textContent: "", dataset: {} };
+  const nodes = { adminEmail: email, adminMessage: loginNotice, adminResetMessage: notice, forgotAdminAccessCode: button };
+  let expire;
+  const window = {
+    document: {
+      baseURI: "https://example.invalid/?mode=admin", activeElement: button,
+      getElementById: (id) => nodes[id] || null
+    },
+    setTimeout(handler) { expire = handler; return 1; },
+    clearTimeout() { expire = undefined; },
+    fetch(url, options) { calls.push({ url, options }); return fetchImpl(options); }
+  };
+  vm.runInNewContext(fs.readFileSync("frontend/src/core/login-account-enrollment.js", "utf8"), { window, URL, AbortController });
+  const handlers = window.createLoginAccountEnrollment({
+    runtime: window,
+    constants: () => configured ? { SUPABASE_URL: "https://fixture.invalid/", SUPABASE_PUBLISHABLE_KEY: "fixture" } : {},
+    text: (id) => nodes[id].value.trim(),
+    clearMessage: node => { node.textContent = ""; },
+    showMessage: (node, value) => { node.textContent = value; }
+  });
+  return { email, attributes, notice, loginNotice, calls, expire: () => expire(), ...handlers };
+}
+
+test("Admin recovery validates email and does not issue unconfigured requests", async () => {
+  const fixture = resetRequestFixture(() => assert.fail(), false);
+  fixture.email.value = "teacher";
+  await fixture.requestAdminPasswordReset();
+  assert.ok(fixture.email.focused);
+  assert.match(fixture.notice.textContent, /admin email/);
+  fixture.email.value = "teacher@example.invalid";
+  await fixture.requestAdminPasswordReset();
+  assert.match(fixture.notice.textContent, /unavailable/);
+  assert.equal(fixture.calls.length, 0);
+});
+
+test("one reset request uses only email and gives no account or delivery confirmation", async () => {
+  const pending = Promise.withResolvers();
+  const fixture = resetRequestFixture(() => pending.promise);
+  const first = fixture.requestAdminPasswordReset();
+  assert.equal(fixture.attributes.get("aria-busy"), "true");
+  assert.equal(fixture.attributes.get("aria-disabled"), "true");
+  assert.match(fixture.notice.textContent, /Requesting/);
+  await fixture.requestAdminPasswordReset();
+  assert.equal(fixture.calls.length, 1);
+  const { url, options } = fixture.calls[0];
+  assert.equal(new URL(url).origin, "https://fixture.invalid");
+  assert.equal(new URL(url).pathname, "/auth/v1/recover");
+  assert.equal(new URL(url).searchParams.get("redirect_to"), "https://example.invalid/auth/reset-password.html");
+  assert.equal(options.method, "POST");
+  assert.deepEqual(JSON.parse(options.body), { email: fixture.email.value });
+  pending.resolve({ ok: true, status: 200 });
+  await first;
+  assert.match(fixture.notice.textContent, /If this email matches an admin account/);
+  assert.doesNotMatch(fixture.notice.textContent, /has been sent|teacher@/);
+  assert.equal(fixture.attributes.size, 0);
+});
+
+test("recovery distinguishes a denied, rate-limited or uncertain result without disclosing provider messages", async () => {
+  for (const [status, expected] of [[400, /Check your email address/], [429, /Too many requests/],
+    [408, /before trying again/], [503, /before trying again/], [0, /before trying again/]]) {
+    const fixture = resetRequestFixture(async () => {
+      if (!status) throw Error("internal provider error");
+      return { ok: false, status, message: "internal provider error" };
+    });
+    fixture.loginNotice.textContent = "Active sign-in wait";
+    fixture.loginNotice.dataset.retryCountdownActive = "true";
+    await fixture.requestAdminPasswordReset();
+    assert.match(fixture.notice.textContent, expected);
+    assert.doesNotMatch(fixture.notice.textContent, /internal provider error/);
+    assert.equal(fixture.loginNotice.textContent, "Active sign-in wait");
+    assert.equal(fixture.calls.length, 1);
+    assert.equal(fixture.attributes.size, 0);
+  }
+});
+
+test("recovery timeout retires one attempt and a late result cannot follow a changed email or form", async () => {
+  const timeout = resetRequestFixture(({ signal }) => new Promise((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  }));
+  const request = timeout.requestAdminPasswordReset();
+  timeout.expire();
+  await request;
+  assert.equal(timeout.calls.length, 1);
+  assert.match(timeout.notice.textContent, /Check your inbox before trying again/);
+  assert.equal(timeout.attributes.size, 0);
+  for (const change of ["email", "form"]) {
+    const pending = Promise.withResolvers();
+    const fixture = resetRequestFixture(() => pending.promise);
+    const first = fixture.requestAdminPasswordReset();
+    if (change === "email") fixture.email.value = "other@example.invalid";
+    else fixture.dismissPasswordReset();
+    fixture.notice.textContent = "New context";
+    pending.resolve({ ok: true, status: 200 });
+    await first;
+    assert.equal(fixture.notice.textContent, "New context");
+    assert.equal(fixture.attributes.size, 0);
+  }
+});

@@ -508,6 +508,17 @@
   .login-panel-wrap { place-items: start center; }
 }
 
+@media (max-width: 760px) and (max-height: 740px) {
+  .login-root .login-panel-wrap { padding-block: 18px; align-items: safe center; }
+  .login-root .login-panel-frame, .login-root .login-panel { height: auto; min-height: 0; }
+  .login-root .login-panel .brand-block { padding-block: 6px; }
+  .login-root .login-panel .logo-mark.is-econovaria-logo { height: clamp(80px, 100svh - 480px, 190px); }
+  .login-root .login-panel .logo-mark.is-econovaria-logo img { width: clamp(160px, 200svh - 960px, 360px); }
+  .login-root .mode-tabs { margin-bottom: 12px; }
+  .login-root .mode-tab { height: 44px; }
+  .login-root .panel-footer { margin-bottom: 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-root .building-neon-outline,
   .login-root .scanline,
@@ -530,3 +541,26 @@
 }
 .login-root .auth-link-button:hover { text-decoration: underline; }
 .login-root .auth-link-button:disabled { cursor: wait; opacity: 0.55; }
+
+.login-root[data-mode="admin"] .login-panel-frame,
+.login-root[data-mode="admin"] .login-panel { min-height: min-content; }
+.login-root #adminPane { height: auto; }
+.login-root #adminForm { gap: 10px; }
+.login-root #adminForm .login-message { font-size: 0.75rem; overflow-wrap: anywhere; }
+.login-root #adminForm .login-message:not(.hidden) { max-height: none; }
+.login-root #adminForm .login-message.hidden { margin-bottom: -10px; }
+.login-root #forgotAdminAccessCode {
+  min-height: 44px;
+  margin: 0;
+  color: #ffca7a;
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.login-root #forgotAdminAccessCode:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.login-root #forgotAdminAccessCode[aria-busy="true"] { cursor: wait; }
+.login-root #forgotAdminAccessCode[aria-busy="true"] + #adminResetMessage {
+  border-color: #56738d;
+  background: #0a1d30;
+  color: #c6e6ff;
+}

@@ -95,6 +95,7 @@ window.Econovaria.login = window.Econovaria.login || {};
   }
 
   function setMode(mode) {
+    dismissPasswordReset?.();
     loginMode = LOGIN_MODES.has(mode) ? mode : "player";
     const screen = runtime.document.getElementById("loginScreen");
     if (screen) screen.dataset.mode = loginMode;
@@ -249,6 +250,7 @@ window.Econovaria.login = window.Econovaria.login || {};
 
   async function handleAdminLogin(event) {
     event.preventDefault();
+    dismissPasswordReset?.();
     const form = event.currentTarget;
     const node = runtime.document.getElementById("adminMessage");
     const email = text("adminEmail");
@@ -312,7 +314,7 @@ window.Econovaria.login = window.Econovaria.login || {};
   }
 
   const {
-    requestAdminPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
+    requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,
   } = window.createLoginAccountEnrollment({
@@ -337,12 +339,7 @@ window.Econovaria.login = window.Econovaria.login || {};
     const adminPassword = runtime.document.getElementById("adminAccessCode");
     const createPassword = runtime.document.getElementById("createAccessCode");
     const confirmPassword = runtime.document.getElementById("confirmAccessCode");
-    if (adminPassword) {
-      adminPassword.maxLength = STAFF_PASSWORD_MAX_LENGTH;
-      adminPassword.placeholder = "Enter Password";
-      const label = adminPassword.closest("label")?.querySelector("span");
-      if (label) label.textContent = "Password";
-    }
+    if (adminPassword) adminPassword.maxLength = STAFF_PASSWORD_MAX_LENGTH;
     [createPassword, confirmPassword].forEach((input) => {
       if (!input) return;
       input.minLength = STAFF_PASSWORD_MIN_LENGTH;
@@ -423,6 +420,9 @@ window.Econovaria.login = window.Econovaria.login || {};
         gameCode?.focus({ preventScroll: true });
         gameCode?.form?.scrollIntoView({ block: "nearest" });
       }
+    } else if (reason === "password-reset" && loginMode === "admin") {
+      showMessage(messageNode("admin"), "Sign in with your new password.");
+      runtime.document.getElementById("adminEmail")?.focus();
     } else if (reason === "email-verified") {
       runtime.sessionStorage.removeItem(SIGNUP_PENDING_KEY);
       setMode("admin");
@@ -436,6 +436,7 @@ window.Econovaria.login = window.Econovaria.login || {};
     runtime.document.getElementById("createForm")?.addEventListener("submit", handleCreateAccount);
     runtime.document.getElementById("adminCreateGameForm")?.addEventListener("submit", handleAdminCreateGame);
     runtime.document.getElementById("forgotAdminAccessCode")?.addEventListener("click", requestAdminPasswordReset);
+    runtime.document.getElementById("adminEmail")?.addEventListener("input", dismissPasswordReset);
     runtime.document.getElementById("backToAdminLogin")?.addEventListener("click", () => void resetAdminLogin());
     runtime.document.getElementById("createNewAdminGame")?.addEventListener("click", showAdminGameCreation);
     runtime.document.getElementById("cancelAdminGameCreation")?.addEventListener("click", cancelAdminGameCreation);
