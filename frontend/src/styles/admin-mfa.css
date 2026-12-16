@@ -148,6 +148,7 @@
 
 .login-root #adminGamesStep {
   display: grid;
+  height: 336px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   gap: 7px;
@@ -171,6 +172,11 @@
 
 .login-root #adminGameList {
   display: grid;
+  grid-row: 3;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: none;
+  overflow-y: auto;
   align-content: start;
   gap: 6px;
   min-height: 0;
@@ -183,6 +189,7 @@
 
 .login-root .game-pagination {
   display: grid;
+  grid-row: 4;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 8px;
@@ -202,7 +209,7 @@
 }
 
 .login-root .game-pagination button:disabled { opacity: 0.38; }
-.login-root #createNewAdminGame { height: 44px; min-height: 44px; margin: 0; }
+.login-root #createNewAdminGame { grid-row: 5; height: 44px; min-height: 44px; margin: 0; }
 
 .login-root #adminCreateGameStep {
   display: grid;

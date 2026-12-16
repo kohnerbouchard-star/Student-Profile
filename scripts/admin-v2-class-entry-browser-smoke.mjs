@@ -35,6 +35,10 @@ async function check(browser, viewport, scenario) {
     if (pathname.endsWith("/admin-logout-override.js") && new URL(req.frame().url()).pathname === "/admin/") {
       errors.push("V2 loaded the login-only sign-out helper");
     }
+    if (scenario === "missing-list" && pathname === "/functions/v1/web-session-api/login" && req.method() === "POST") {
+      writes.push(pathname);
+      return route.fulfill({ json: { ok: true, session: { authenticated: true } } });
+    }
     if (req.method() !== "GET") {
       writes.push(pathname);
       return route.abort();
@@ -46,6 +50,15 @@ async function check(browser, viewport, scenario) {
     if (pathname === "/api/health") return route.fulfill({ json: { ok: true, status: "ready" } });
     if (pathname === "/functions/v1/web-session-api/status") {
       statusCount++;
+      if (scenario === "pages" || scenario === "missing-list") {
+        const payload = await (await route.fetch()).json();
+        if (scenario === "missing-list") delete payload.activeGameSessions;
+        else payload.activeGameSessions = Array.from({ length: 7 }, (_, i) => ({
+          id: "classfixture" + i, name: "Class " + (i + 1) + " · Northreach International Cooperative Classroom Economy Extended Cohort",
+          status: "active",
+        }));
+        return route.fulfill({ json: payload });
+      }
       if (scenario === "expired" && statusCount > 1) {
         return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
       }
@@ -88,8 +101,45 @@ async function check(browser, viewport, scenario) {
     return route.continue();
   });
   try {
-    await page.goto(origin + "/?mode=admin", { waitUntil: "domcontentloaded" });
-    if (scenario.startsWith("late-login")) {
+    await page.goto(origin + (scenario === "missing-list" ? "/" : "/?mode=admin"), { waitUntil: "domcontentloaded" });
+    if (scenario === "missing-list") {
+      await page.locator('[data-mode="admin"].mode-tab').click();
+      await page.locator("#adminEmail").fill("teacher@example.test");
+      await page.locator("#adminAccessCode").fill("fixture-password");
+      await page.locator("#adminAccessCode").press("Enter");
+      await page.waitForSelector("#adminEmail:focus");
+      assert.match(await page.locator("#adminMessage").innerText(), /couldn’t load your games/);
+      assert.equal(await page.locator("#adminAccessCode").inputValue(), "");
+      assert.equal(await page.locator("#adminGamesStep").isVisible(), false);
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
+      assert.deepEqual(writes, ["/functions/v1/web-session-api/login"]);
+    } else if (scenario === "pages") {
+      const rows = page.locator("#adminGameList .game-row");
+      await rows.first().waitFor();
+      for (const [direction, first] of [["next", 4], ["next", 7], ["previous", 4], ["previous", 1]]) {
+        await page.locator("#" + direction + "AdminGames").press("Enter");
+        await capture("page-" + direction + first);
+        assert.ok(await rows.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1)),
+          "Long names and session labels must fit inside each row");
+        assert.ok(await page.locator(".panel-footer").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+          "Paging must leave the footer on screen");
+        assert.match(await rows.first().innerText(), new RegExp("class " + first, "i"));
+        assert.ok(await rows.first().evaluate(el => {
+          const box = el.getBoundingClientRect();
+          return document.activeElement === el && el.contains(document.elementFromPoint(box.x + 10, box.y + 10))
+            && box.bottom <= document.querySelector("#adminGamePagination").getBoundingClientRect().top;
+        }), "The first game must be focused and visible above pagination");
+        for (let index = 1; index < await rows.count(); index++) {
+          await page.keyboard.press("Tab");
+          assert.ok(await rows.nth(index).evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return document.activeElement === el && el.contains(document.elementFromPoint(rect.x + 10, rect.bottom - 8));
+          }), "Tab must reveal every game in the scrollable list");
+        }
+      }
+      assert.deepEqual(reads, []);
+      assert.equal(statusCount, 1);
+    } else if (scenario.startsWith("late-login")) {
       await held.promise;
       await page.locator('[data-mode="player"].mode-tab').click();
       const response = page.waitForResponse(r => r.url().endsWith("/web-session-api/status"));
@@ -165,7 +215,7 @@ async function check(browser, viewport, scenario) {
       assert.ok(layout, "The game picker must keep the controls usable and the footer visible");
     }
     await capture(scenario + "-result");
-    if (!scenario.startsWith("exit-")) assert.deepEqual(writes, []);
+    if (!scenario.startsWith("exit-") && scenario !== "missing-list") assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
     console.log(viewport.width, scenario, "passed");
   } finally {
@@ -180,7 +230,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

@@ -11,7 +11,6 @@ window.Econovaria.login = window.Econovaria.login || {};
   const SAFE_CSRF_PATTERN = /^[A-Za-z0-9_-]{43}$/;
   const CONTINUATION_HANDLE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
   const SIGNUP_PENDING_KEY = "econovaria.staff.signup.pending.v1";
-  const GAME_PAGE_SIZE = 3;
   let loginMode = "player";
   let adminEntryVersion = 0;
   let clockTimer = 0;
@@ -260,7 +259,7 @@ window.Econovaria.login = window.Econovaria.login || {};
     }
     setFormBusy(form, true, "Verifying access...");
     const entry = ++adminEntryVersion;
-    let signIn;
+    let signIn, missingGames;
     try {
       signIn = await api().callSupabasePasswordSignIn?.(email, password, { isCurrent: () => entry === adminEntryVersion });
       if (entry !== adminEntryVersion) return;
@@ -269,25 +268,31 @@ window.Econovaria.login = window.Econovaria.login || {};
         return;
       }
       clearAdminState();
+      if (!Array.isArray(signIn.activeGameSessions)) {
+        missingGames = true;
+        form.reset();
+        showMessage(node, "We couldn’t load your games. Sign in again.", "bad");
+        return;
+      }
       persistSafeAdminStatus(signIn);
-      renderGameSelection(signIn.activeGameSessions || []);
+      renderGameSelection(signIn.activeGameSessions);
     } catch (error) {
       if (entry === adminEntryVersion) showMessage(node, adminSignInMessage(error), "bad");
     } finally {
       setFormBusy(form, false);
-      if (entry === adminEntryVersion) returnFromVerification(signIn);
+      if (missingGames) form.querySelector("#adminEmail")?.focus();
+      else if (entry === adminEntryVersion) returnFromVerification(signIn);
     }
   }
 
   const {
-    renderGameSelection, openAdminTerminal, showAdminGameCreation, cancelAdminGameCreation,
+    renderGameSelection, changeGamePage, openAdminTerminal, showAdminGameCreation, cancelAdminGameCreation,
     newGameIdempotencyKey, handleAdminCreateGame,
   } = window.createLoginGameSelection({
     runtime,
     get adminGames() { return adminGames; },
     set adminGames(value) { adminGames = value; },
     normalizedGameSession,
-    GAME_PAGE_SIZE,
     get adminGamePage() { return adminGamePage; },
     set adminGamePage(value) { adminGamePage = value; },
     clearMessage,
@@ -451,14 +456,8 @@ window.Econovaria.login = window.Econovaria.login || {};
     runtime.document.getElementById("backToAdminLogin")?.addEventListener("click", () => void resetAdminLogin());
     runtime.document.getElementById("createNewAdminGame")?.addEventListener("click", showAdminGameCreation);
     runtime.document.getElementById("cancelAdminGameCreation")?.addEventListener("click", cancelAdminGameCreation);
-    runtime.document.getElementById("previousAdminGames")?.addEventListener("click", () => {
-      adminGamePage = Math.max(0, adminGamePage - 1);
-      renderGameSelection(adminGames);
-    });
-    runtime.document.getElementById("nextAdminGames")?.addEventListener("click", () => {
-      adminGamePage = Math.min(Math.max(0, Math.ceil(adminGames.length / GAME_PAGE_SIZE) - 1), adminGamePage + 1);
-      renderGameSelection(adminGames);
-    });
+    runtime.document.getElementById("previousAdminGames")?.addEventListener("click", () => changeGamePage(-1));
+    runtime.document.getElementById("nextAdminGames")?.addEventListener("click", () => changeGamePage(1));
     runtime.document.getElementById("resendCreateVerification")?.addEventListener("click", () => void resendCreateVerification());
     runtime.document.getElementById("cancelCreateVerification")?.addEventListener("click", () => void cancelCreateVerification());
     runtime.document.getElementById("backFromCreateVerification")?.addEventListener("click", backFromCreateVerification);

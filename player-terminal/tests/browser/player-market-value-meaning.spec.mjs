@@ -917,7 +917,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   await expect(dialog.getByText(/NRC 0\.49 → NRC 0\.49 · Same currency/)).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(1);
-  if (session) return { dialog, posts, requests, accountKey };
+  if (session && !session.sale) return { dialog, posts, requests, accountKey };
   await page.screenshot({ path: testInfo.outputPath("market-sub-cent-buy-quote.png") });
 
   await activate(dialog.getByRole("button", { name: "Confirm purchase" }));
@@ -944,6 +944,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   await expect(support.getByText(accountKey, { exact: true })).toBeVisible();
   await assertContained();
   expect(posts).toHaveLength(2);
+  if (session?.sale) return { dialog, posts, requests, accountKey };
   await activate(dialog.getByRole("button", { name: "Confirm sale" }));
   await expect(dialog.getByText("Trade receipt", { exact: true })).toBeVisible();
   await expect.soft(detail("PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
@@ -974,54 +975,69 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
 }
 
 for (const result of ["receipt", "denial"]) {
-  test(`installed Market isolates a late Buy ${result} after class replacement`, async ({ page, baseURL }, testInfo) => {
-    const hold = Promise.withResolvers();
-    const replied = Promise.withResolvers();
-    const session = { expiresAt, keepViewport: true, hold, replied, denyAfterHold: result === "denial" };
-    const { dialog, posts, accountKey } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
-    const next = {
-      gameSession: { ...gameSession, name: "New trade class" },
-      player: { ...player, playerIdentifier: "CARD-76", displayName: "New trader" },
-    };
-    await dialog.getByRole("button", { name: "Confirm purchase" }).press("Enter");
-    await expect.poll(() => posts.map(({ body }) => body.action)).toEqual(["create_buy_quote", "settle_buy_quote"]);
-    await page.screenshot({ path: testInfo.outputPath("pending.png") });
-    await page.route("**/proxy/players/me", route => route.fulfill({ json: {
-      ...next, ok: true, session: { status: "active", expiresAt }, balances: [],
-    } }));
-    await page.route("**/proxy/players/me/game/dashboard", route => route.fulfill({ json: {
-      gameSession: { ...next.gameSession, marketStatus: "OPEN" },
-      me: next.player, public: { market: { stocks: [], news: [] } },
-    } }));
-    await page.evaluate(next => {
-      const key = "econovaria.player.auth.v1";
-      const detail = { ...JSON.parse(sessionStorage.getItem(key)), ...next, csrfToken: "B".repeat(43) };
-      sessionStorage.setItem(key, JSON.stringify(detail));
-      dispatchEvent(new CustomEvent("econovaria:player-session-ready", { detail }));
-    }, next);
-    await expect(dialog).toHaveCount(0);
-    const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
-    await expect(buy.getByRole("button", { name: "Get a buy quote" })).toBeVisible();
-    const input = buy.locator('[name="quantity"]');
-    await input.fill("7");
-    await input.focus();
-    hold.resolve();
-    await replied.promise;
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(input).toBeFocused();
-    await expect(input).toHaveValue("7");
-    await expect(dialog).toHaveCount(0);
-    await expect(page.locator("[data-player-session-exiting]")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText(/Trade receipt|Trade unconfirmed|Order declined|Market test class|Market test student/);
-    await expect(page.locator("body")).not.toContainText(accountKey);
-    expect(await page.evaluate(() => {
-      const state = window.Econovaria.playerTerminal.getState();
-      const auth = JSON.parse(sessionStorage.getItem("econovaria.player.auth.v1"));
-      return [state.status, auth?.player?.playerIdentifier, auth?.gameSession?.name];
-    })).toEqual(["ready", next.player.playerIdentifier, next.gameSession.name]);
-    expect(posts).toHaveLength(2);
-    await page.screenshot({ path: testInfo.outputPath("replaced.png") });
-  });
+  for (const side of ["Buy", "Sale"]) {
+    test(`installed Market isolates a late ${side} ${result} after class replacement`, async ({ page, baseURL }, testInfo) => {
+      const hold = Promise.withResolvers();
+      const replied = Promise.withResolvers();
+      const session = { expiresAt, keepViewport: true, sale: side === "Sale" };
+      const { dialog, posts, accountKey } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
+      Object.assign(session, { hold, replied, denyAfterHold: result === "denial" });
+      const actions = ["create_buy_quote", "settle_buy_quote"];
+      if (session.sale) actions.push("settle_sell");
+      const next = {
+        gameSession: { ...gameSession, name: "New trade class" },
+        player: { ...player, playerIdentifier: "CARD-76", displayName: "New trader" },
+      };
+      await dialog.getByRole("button", { name: session.sale ? "Confirm sale" : "Confirm purchase" }).press("Enter");
+      await expect.poll(() => posts.map(({ body }) => body.action)).toEqual(actions);
+      await page.screenshot({ path: testInfo.outputPath("pending.png") });
+      await page.route("**/proxy/players/me", route => route.fulfill({ json: {
+        ...next, ok: true, session: { status: "active", expiresAt }, balances: [],
+      } }));
+      await page.route("**/proxy/players/me/game/dashboard", route => route.fulfill({ json: {
+        gameSession: { ...next.gameSession, marketStatus: "OPEN" },
+        me: next.player, public: { market: { stocks: [], news: [] } },
+      } }));
+      await page.evaluate(next => {
+        const key = "econovaria.player.auth.v1";
+        const detail = { ...JSON.parse(sessionStorage.getItem(key)), ...next, csrfToken: "B".repeat(43) };
+        sessionStorage.setItem(key, JSON.stringify(detail));
+        dispatchEvent(new CustomEvent("econovaria:player-session-ready", { detail }));
+      }, next);
+      await expect(dialog).toHaveCount(0);
+      const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
+      await expect(buy.getByRole("button", { name: "Get a buy quote" })).toBeVisible();
+      const input = buy.locator('[name="quantity"]');
+      if (testInfo.project.use.hasTouch) await input.tap();
+      else await input.click();
+      await input.fill("7");
+      const visibleInput = async () => {
+        await expect(input).toBeInViewport({ ratio: 0.99 });
+        expect(await input.evaluate(el => {
+          const r=el.getBoundingClientRect();
+          return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el;
+        })).toBe(true);
+      };
+      await visibleInput();
+      hold.resolve();
+      await replied.promise;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("7");
+      await visibleInput();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator("[data-player-session-exiting]")).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText(/Trade receipt|Trade unconfirmed|Order declined|Market test class|Market test student/);
+      await expect(page.locator("body")).not.toContainText(accountKey);
+      expect(await page.evaluate(() => {
+        const state = window.Econovaria.playerTerminal.getState();
+        const auth = JSON.parse(sessionStorage.getItem("econovaria.player.auth.v1"));
+        return [state.status, auth?.player?.playerIdentifier, auth?.gameSession?.name];
+      })).toEqual(["ready", next.player.playerIdentifier, next.gameSession.name]);
+      expect(posts.map(({ body }) => body.action)).toEqual(actions);
+      await page.screenshot({ path: testInfo.outputPath("replaced.png") });
+    });
+  }
 }
 
 for (const scenario of ["late settlement", "revoked settlement", "replacement session"]) {

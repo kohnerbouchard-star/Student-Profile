@@ -2,10 +2,10 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
   "use strict";
 
   const {
-    runtime, normalizedGameSession, GAME_PAGE_SIZE, clearMessage, showMessage, text, VALID_DIFFICULTIES,
+    runtime, normalizedGameSession, clearMessage, showMessage, text, VALID_DIFFICULTIES,
     setFormBusy, api, errorMessage, persistSafeAdminStatus,
   } = ownerScope;
-
+  const GAME_PAGE_SIZE = 3;
 
   function renderGameSelection(gameSessions, notice = "", kind = "ok") {
     const loginStep = runtime.document.getElementById("adminLoginStep");
@@ -57,6 +57,14 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
     loginStep.classList.add("hidden");
     createStep?.classList.add("hidden");
     gamesStep.classList.remove("hidden");
+  }
+
+  function changeGamePage(delta) {
+    ownerScope.adminGamePage = Math.max(0, ownerScope.adminGamePage + delta);
+    renderGameSelection(ownerScope.adminGames);
+    const list = runtime.document.getElementById("adminGameList");
+    list.scrollTop = 0;
+    list.querySelector(".game-row")?.focus();
   }
 
   function openAdminTerminal(gameSessionId) {
@@ -142,7 +150,7 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
   }
 
   return {
-    renderGameSelection, openAdminTerminal, showAdminGameCreation, cancelAdminGameCreation,
+    renderGameSelection, changeGamePage, openAdminTerminal, showAdminGameCreation, cancelAdminGameCreation,
     newGameIdempotencyKey, handleAdminCreateGame,
   };
 };
