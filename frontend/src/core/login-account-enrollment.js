@@ -25,7 +25,14 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
       case "staff_email_verification_required": return "Verify your email address before signing in.";
       case "staff_recovery_restricted": return "Finish account recovery before signing in.";
       case "staff_authorization_outdated": return "Ask your administrator to review your access.";
-      case "staff_mfa_required": return "Sign in again to finish two-step verification.";
+      case "staff_mfa_required":
+        switch (result.verificationReason) {
+          case "status": return "We couldn’t confirm verification. Sign in again.";
+          case "setup": return "We couldn’t confirm authenticator setup. Sign in again.";
+          case "cancel": return "Verification canceled. Sign in again when you’re ready.";
+          case "exit": return "We couldn’t confirm sign-out. Close this browser before sharing this device.";
+          default: return "Sign in again to finish two-step verification.";
+        }
       case "staff_session_refresh_failed": return "Your access changed. Sign in again.";
       case "staff_login_unavailable": return "Staff sign-in is unavailable. Try again later.";
     }
@@ -230,12 +237,25 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
     showMessage(runtime.document.getElementById("adminMessage"), "Sign in after confirming your email address.");
   }
 
+  function returnFromVerification(result) {
+    if (result?.code !== "staff_mfa_required") return;
+    const password = runtime.document.getElementById("adminAccessCode");
+    if (!password || password.disabled) return;
+    const pane = runtime.document.getElementById("adminPane");
+    if (pane && !pane.classList.contains("active")) return;
+    if (runtime.document.getElementById("adminLoginStep")?.classList.contains("hidden")) return;
+    password.value = "";
+    showMessage(runtime.document.getElementById("adminMessage"), adminSignInMessage(result), "bad");
+    password.focus?.();
+  }
+
   async function resumeAdminSession() {
     const requested = new URLSearchParams(runtime.location.search).get("mode");
     if (requested !== "admin") return;
     const status = await api().callAdminWebSessionStatus?.().catch?.(() => null);
     if (!status?.ok || status.session?.authenticated !== true) {
       clearAdminState();
+      returnFromVerification(status);
       return;
     }
     persistSafeAdminStatus(status);
@@ -243,7 +263,7 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   }
 
   return {
-    adminSignInMessage,
+    adminSignInMessage, returnFromVerification,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,

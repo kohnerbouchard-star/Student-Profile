@@ -20,7 +20,7 @@ const SECRET = "JBSWY3DPEHPK3PXP";
 const server = spawn(
   "python3",
   ["-m", "http.server", String(port), "--bind", "127.0.0.1", "--directory", root],
-  { stdio: ["ignore", "pipe", "pipe"] },
+  { stdio: "ignore" },
 );
 
 function waitForServer() {
@@ -88,6 +88,134 @@ function assertStableBox(before, after) {
   }
 }
 
+async function installRuntime(page) {
+  await page.route("**/runtime-config.env.js", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `window.__ECONOVARIA_RUNTIME_CONFIG__=Object.freeze({environment:"staging",projectRef:"eecvbssdvarfcykcfrny",supabaseUrl:"https://eecvbssdvarfcykcfrny.supabase.co",apiProxyUrl:"${origin}",supabasePublishableKey:"sb_publishable_admin_mfa_browser_test"});`,
+  }));
+}
+
+async function checkInterruptedVerification(browser, viewport) {
+  const page = await browser.newPage({ viewport, hasTouch: viewport.width < 1000 });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.setDefaultTimeout(6000);
+  await installRuntime(page);
+  let scenario, refreshes, logouts, attempts;
+  const denied = (route, code, status = 503) => route.fulfill({
+    status, json: { ok: false, error: { code, message: "PRIVATE_FIXTURE_DETAIL" } },
+  });
+  await page.route(`${API_BASE}/**`, async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice(new URL(API_BASE).pathname.length);
+    assertPublicRequest(request, path.startsWith("/mfa/") ? { csrf: INITIAL_CSRF } : {});
+    if (path === "/login") return route.fulfill({ json: sessionBody("aal1", INITIAL_CSRF) });
+    if (path === "/status") {
+      refreshes++;
+      if (refreshes > 1 && scenario === "unavailable") return denied(route, "staff_session_invalid");
+      if (refreshes > 1 && scenario === "incomplete") return route.fulfill({ json: sessionBody("aal2", "") });
+      const verified = refreshes > 1 && scenario === "current";
+      return route.fulfill({ json: sessionBody(verified ? "aal2" : "aal1", verified ? ELEVATED_CSRF : INITIAL_CSRF) });
+    }
+    if (path === "/mfa") {
+      const enroll = ["cancel", "failed-exit", "setup"].includes(scenario);
+      return route.fulfill({ json: {
+        ok: true, assuranceLevel: ["stale", "unavailable", "incomplete", "current"].includes(scenario) ? "aal2" : "aal1",
+        needsEnrollment: enroll, factors: enroll ? [] : [{ status: "verified", handle: FACTOR_HANDLE }],
+      } });
+    }
+    if (path === "/mfa/enroll") {
+      if (scenario === "setup") return denied(route, "staff_mfa_enrollment_failed");
+      return route.fulfill({ json: { ok: true, factor: { handle: FACTOR_HANDLE, qrCode: QR_CODE, secret: SECRET.repeat(8) } } });
+    }
+    if (path === "/mfa/verify") {
+      attempts++;
+      return attempts === 1 ? denied(route, "mfa_verification_failed", 401) : route.abort("failed");
+    }
+    if (path === "/logout") {
+      logouts++;
+      return scenario === "failed-exit" ? denied(route, "staff_logout_failed") : route.fulfill({ json: { ok: true } });
+    }
+    throw Error("Unexpected verification route");
+  });
+  const form = page.locator("#adminForm");
+  const password = page.locator("#adminAccessCode");
+  const input = page.locator(".econovaria-mfa-code");
+  const back = page.locator(".econovaria-mfa-breadcrumb");
+  const notices = {
+    stale: "We couldn’t confirm verification.",
+    unavailable: "We couldn’t confirm verification.",
+    setup: "We couldn’t confirm authenticator setup.",
+    cancel: "Verification canceled.",
+    "failed-exit": "We couldn’t confirm sign-out.",
+    retry: "Verification canceled.",
+    resume: "Verification canceled.",
+    incomplete: "We couldn’t confirm verification.",
+    current: "",
+  };
+  for (scenario of Object.keys(notices)) {
+    refreshes = logouts = attempts = 0;
+    await page.goto(origin + (scenario === "resume" ? "/?mode=admin" : "/"), { waitUntil: "domcontentloaded" });
+    if (scenario === "resume") {
+      await page.waitForSelector(".econovaria-mfa-code:focus");
+      await back.click();
+    } else {
+      await page.locator('.mode-tab[data-mode="admin"]').click();
+      await page.locator("#adminEmail").fill("admin@example.test");
+      await password.fill("SecurePassword123!");
+      await form.locator("button[type=submit]").click();
+    }
+    if (scenario === "cancel" || scenario === "failed-exit") {
+      await page.waitForSelector(".econovaria-mfa-setup-continue:focus");
+      const key = page.locator(".econovaria-mfa-secret");
+      assert.equal(await key.innerText(), SECRET.repeat(8));
+      assert.ok(await key.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.ok(await back.evaluate(el => el.offsetHeight >= 44));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".econovaria-mfa-code:focus");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      const returnButton = page.locator(".econovaria-mfa-inline-back");
+      assert.ok(await returnButton.evaluate(el => el.offsetHeight >= 44));
+      await returnButton.click();
+      await page.waitForSelector(".econovaria-mfa-setup-continue:focus");
+      await back.click();
+    } else if (scenario === "retry") {
+      for (const [text, retry] of [["Enter a current six-digit code.", true], ["We couldn’t confirm verification.", false]]) {
+        await input.fill("123456");
+        await input.press("Enter");
+        await page.waitForFunction(t => document.querySelector("#econovariaMfaMessage")?.textContent.includes(t), text);
+        assert.equal(await input.inputValue(), "");
+        assert.equal(await input.isEnabled(), retry);
+        assert.equal(await page.locator(".econovaria-mfa-submit").isEnabled(), retry);
+        assert.equal(await (retry ? input : back).evaluate(el => el === document.activeElement), true);
+        assert.equal(await page.locator("#adminGamesStep").isVisible(), false);
+      }
+      await back.click();
+      assert.equal(attempts, 2);
+    }
+    if (scenario === "current") {
+      await page.waitForSelector("#adminGamesStep:not(.hidden)");
+      assert.match(await page.locator("#adminGameList").innerText(), /MFA Test Game/i);
+      assert.equal(refreshes, 2);
+    } else {
+      await page.waitForSelector("#adminForm button[type=submit]:enabled");
+      assert.ok((await page.locator("#adminMessage").innerText()).startsWith(notices[scenario]), scenario);
+      assert.equal(await page.locator("#adminGamesStep").isVisible(), false);
+      assert.equal(await page.locator(".mode-tab:disabled").count(), 0);
+      assert.equal(await password.inputValue(), "");
+      assert.equal(await password.evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.locator(".econovaria-mfa-secret").count(), 0);
+      assert.equal(logouts, ["cancel", "failed-exit", "retry", "resume"].includes(scenario) ? 1 : 0);
+      if (scenario === "stale" || scenario === "unavailable") assert.equal(refreshes, 2);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    assert.doesNotMatch(await page.locator("body").innerText(), /PRIVATE_FIXTURE_DETAIL/);
+    assert.deepEqual(errors, []);
+    console.log(viewport.width, scenario, "passed");
+  }
+  await page.close();
+}
+
 let browser;
 try {
   await waitForServer();
@@ -103,10 +231,7 @@ try {
     if (message.type() === "error") browserErrors.push(`console: ${message.text()}`);
   });
 
-  await page.route("**/runtime-config.env.js", (route) => route.fulfill({
-    contentType: "application/javascript",
-    body: `window.__ECONOVARIA_RUNTIME_CONFIG__=Object.freeze({environment:"staging",projectRef:"eecvbssdvarfcykcfrny",supabaseUrl:"https://eecvbssdvarfcykcfrny.supabase.co",apiProxyUrl:"${origin}",supabasePublishableKey:"sb_publishable_admin_mfa_browser_test"});`,
-  }));
+  await installRuntime(page);
 
   await page.route(`${API_BASE}/**`, async (route) => {
     const request = route.request();
@@ -309,6 +434,9 @@ try {
     "/functions/v1/web-session-api/mfa/verify",
   ]);
   assert.deepEqual(browserErrors, []);
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await checkInterruptedVerification(browser, viewport);
+  }
   console.log("Admin password login, in-card TOTP enrollment, fixed-card AAL2 elevation, and browser secrecy smoke passed.");
 } finally {
   await browser?.close();

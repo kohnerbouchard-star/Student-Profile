@@ -25,11 +25,13 @@ window.Econovaria = window.Econovaria || {};
     runtime.document.head.append(link);
   }
 
-  function safeText(value, maxLength = 500) {
-    const text = String(value || "").trim();
-    return text.length <= maxLength && !/[\u0000-\u001f\u007f]/.test(text)
-      ? text
-      : "";
+  function verificationError(verificationReason) {
+    return Object.assign(new Error("Administrator verification did not finish."), { verificationReason });
+  }
+
+  function confirmedSession(result) {
+    return result?.ok === true && result.session?.authenticated === true &&
+      result.session.assuranceLevel === "aal2" && CSRF_PATTERN.test(String(result.csrfToken || ""));
   }
 
   function validFactorHandle(value) {
@@ -47,13 +49,6 @@ window.Econovaria = window.Econovaria || {};
     return qrCode.length <= 200000 && QR_DATA_PATTERN.test(qrCode)
       ? qrCode
       : "";
-  }
-
-  function statusMessage(result, fallback) {
-    return safeText(
-      result?.error?.message || result?.message || fallback,
-      500
-    ) || fallback;
   }
 
   function createElement(tag, className, text) {
@@ -142,7 +137,7 @@ window.Econovaria = window.Econovaria || {};
       "p",
       "econovaria-mfa-description",
       enrollment
-        ? "Scan the QR code, then enter the current six-digit code."
+        ? "Scan the QR code or enter the setup key in your authenticator app."
         : "Enter the current six-digit code from your authenticator app."
     );
     description.id = "econovariaMfaDescription";
@@ -280,7 +275,7 @@ window.Econovaria = window.Econovaria || {};
         }
       };
 
-      if (!view.enrollment) runtime.setTimeout(() => view.input.focus(), 0);
+      runtime.setTimeout(() => (view.setupContinue || view.input).focus(), 0);
 
       view.setupContinue?.addEventListener("click", () => {
         view.setup?.classList.add("hidden");
@@ -298,19 +293,24 @@ window.Econovaria = window.Econovaria || {};
         view.setup?.classList.remove("hidden");
         view.title.textContent = "Set up authenticator";
         view.description.textContent =
-          "Scan the QR code, then enter the current six-digit code.";
+          "Scan the QR code or enter the setup key in your authenticator app.";
         runtime.setTimeout(() => view.setupContinue?.focus(), 0);
       });
 
       view.breadcrumb.addEventListener("click", async () => {
         setBusy(view, true);
-        await api().callAdminWebSessionLogout?.().catch?.(() => null);
+        view.input.value = "";
+        view.setup?.replaceChildren();
+        view.form.classList.add("hidden");
+        view.description.textContent = "Signing out…";
+        const logout = await api().callAdminWebSessionLogout?.().catch(() => null);
         cleanup();
-        reject(new Error("Administrator two-factor verification was canceled."));
+        reject(verificationError(logout?.ok === true ? "cancel" : "exit"));
       });
 
       view.form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (view.submit.disabled) return;
         clearError(view);
         const code = String(view.input.value || "").replace(/\D+/g, "");
         if (!/^\d{6}$/.test(code)) {
@@ -320,25 +320,20 @@ window.Econovaria = window.Econovaria || {};
         }
 
         setBusy(view, true);
-        const verified = await api().callAdminMfaVerify?.(
-          view.factorHandle,
-          code
-        );
-        if (
-          !verified?.ok ||
-          verified?.session?.assuranceLevel !== "aal2" ||
-          !CSRF_PATTERN.test(String(verified?.csrfToken || ""))
-        ) {
+        const verified = await api().callAdminMfaVerify?.(view.factorHandle, code).catch(() => null);
+        if (!confirmedSession(verified)) {
           setBusy(view, false);
-          showError(
-            view,
-            statusMessage(
-              verified,
-              "The authenticator code is invalid or expired."
-            )
-          );
+          const invalid = ["mfa_verification_failed", "invalid_mfa_code"].includes(verified?.code);
           view.input.value = "";
-          view.input.focus();
+          if (invalid) {
+            showError(view, "Enter a current six-digit code.");
+            view.input.focus();
+          } else {
+            view.input.disabled = view.submit.disabled = true;
+            if (view.backToSetup) view.backToSetup.disabled = true;
+            showError(view, "We couldn’t confirm verification. Return to Admin sign in.");
+            view.breadcrumb.focus();
+          }
           return;
         }
 
@@ -351,7 +346,7 @@ window.Econovaria = window.Econovaria || {};
   async function buildChallenge() {
     const status = await api().callAdminMfaStatus?.();
     if (!status?.ok) {
-      throw new Error(statusMessage(status, "Administrator MFA status could not be loaded."));
+      throw verificationError("status");
     }
     if (status.assuranceLevel === "aal2") {
       return { alreadyElevated: true, status };
@@ -372,9 +367,7 @@ window.Econovaria = window.Econovaria || {};
       qrCode = validQrCode(enrolled?.factor?.qrCode);
       secret = validSecret(enrolled?.factor?.secret);
       if (!enrolled?.ok || !factorHandle || !qrCode || !secret) {
-        throw new Error(
-          statusMessage(enrolled, "Authenticator enrollment could not be started.")
-        );
+        throw verificationError("setup");
       }
       enrollment = true;
     }
@@ -396,10 +389,9 @@ window.Econovaria = window.Econovaria || {};
     activeChallenge = (async () => {
       const challenge = await buildChallenge();
       if (challenge.alreadyElevated) {
-        const refreshed = await api().callAdminWebSessionStatus?.();
-        if (!refreshed?.ok) {
-          throw new Error("Administrator session status could not be refreshed.");
-        }
+        // A stale status must fail here instead of waiting on this same challenge.
+        const refreshed = await api().callAdminWebSessionStatus?.({ requireAal2: false });
+        if (!confirmedSession(refreshed)) throw verificationError("status");
         return refreshed;
       }
       return presentChallenge(challenge);

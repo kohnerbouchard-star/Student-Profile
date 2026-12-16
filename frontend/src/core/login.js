@@ -261,10 +261,11 @@ window.Econovaria.login = window.Econovaria.login || {};
       return;
     }
     setFormBusy(form, true, "Verifying access...");
+    let signIn;
     try {
-      const signIn = await api().callSupabasePasswordSignIn?.(email, password);
+      signIn = await api().callSupabasePasswordSignIn?.(email, password);
       if (!signIn?.ok || signIn.session?.authenticated !== true) {
-        showMessage(node, adminSignInMessage(signIn), "bad");
+        if (signIn?.code !== "staff_mfa_required") showMessage(node, adminSignInMessage(signIn), "bad");
         return;
       }
       clearAdminState();
@@ -274,6 +275,7 @@ window.Econovaria.login = window.Econovaria.login || {};
       showMessage(node, adminSignInMessage(error), "bad");
     } finally {
       setFormBusy(form, false);
+      returnFromVerification(signIn);
     }
   }
 
@@ -314,7 +316,7 @@ window.Econovaria.login = window.Econovaria.login || {};
   }
 
   const {
-    adminSignInMessage,
+    adminSignInMessage, returnFromVerification,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,

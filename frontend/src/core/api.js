@@ -263,7 +263,12 @@ async function callAdminWebSessionStatus(options = {}) {
     return await ensureAdminAal2(status);
   } catch (error) {
     clearAdminCsrf();
-    return { ok: false, status: 401, code: "staff_mfa_required", message: String(error?.message || "Administrator MFA verification is required."), retryAfterSeconds: 0 };
+    return {
+      ok: false, status: 401, code: "staff_mfa_required", retryAfterSeconds: 0,
+      message: "Administrator MFA verification is required.",
+      verificationReason: ["status", "setup", "cancel", "exit"].includes(error?.verificationReason)
+        ? error.verificationReason : undefined
+    };
   }
 }
 
