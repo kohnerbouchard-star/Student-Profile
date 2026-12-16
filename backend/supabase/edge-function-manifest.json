@@ -1,14 +1,6 @@
 {
   "schemaVersion": 1,
   "manifestId": "econovaria.edge-functions.v2",
-  "environments": {
-    "staging": {
-      "projectRef": "eecvbssdvarfcykcfrny"
-    },
-    "production": {
-      "projectRef": "cgiukdjwicykrmtkhudh"
-    }
-  },
   "canonicalFunctions": [
     {
       "slug": "admin-api",
@@ -206,5 +198,6 @@
   "productionUnexpectedFunctionsAllowed": false,
   "sourceDigestRequired": true,
   "crossEnvironmentDigestMatchRequired": true,
-  "verifyJwtExactMatchRequired": true
+  "verifyJwtExactMatchRequired": true,
+  "environmentConfiguration": "config/release/environments.json"
 }

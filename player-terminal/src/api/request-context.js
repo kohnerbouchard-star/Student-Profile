@@ -1,9 +1,9 @@
-const MAX_RANDOM = 0x7fffffff;
-
 function randomToken() {
-  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
-  const random = Math.floor(Math.random() * MAX_RANDOM).toString(36);
-  return `${Date.now().toString(36)}-${random}`;
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
+  if (typeof crypto?.getRandomValues !== "function") throw new Error("Secure randomness is unavailable.");
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function stableValue(value) {

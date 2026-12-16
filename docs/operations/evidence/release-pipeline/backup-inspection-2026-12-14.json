@@ -1,0 +1,203 @@
+{
+  "schemaVersion": 1,
+  "kind": "uploaded-encrypted-backup-inspection",
+  "inspectionDate": "2026-12-14",
+  "checkedAt": "2026-12-14T05:52:25.265212+00:00",
+  "status": "decrypted-ledger-verified-full-restore-blocked",
+  "containsSecretValues": false,
+  "containsPersonalData": false,
+  "hostedTargetsModified": false,
+  "outerArchive": {
+    "format": "ZIP",
+    "bytes": 24971003,
+    "sha256": "1f736642864f0c1cb791b2cfc46e8a7d9960840633544846804c72ffb1410e8f",
+    "encrypted": false,
+    "memberCount": 5,
+    "unsafeMemberPaths": 0,
+    "symbolicLinkMembers": 0,
+    "memberCrcReads": "passed"
+  },
+  "components": [
+    {
+      "kind": "encrypted-database-payload",
+      "observedFormat": "age-encryption.org/v1",
+      "observedRecipientType": "scrypt-passphrase",
+      "bytes": 24961028,
+      "sha256": "6829e5070d9d3955c7cfded44d2eabc6144d5e5aff7fe4d07d49cdd9610c8a7c",
+      "declaredFilenameSuffix": ".sql.gz.age",
+      "plaintextFormatIndependentlyVerified": true,
+      "ageAuthenticationVerified": true,
+      "observedPlaintextFormat": "gzip-compressed PostgreSQL plain SQL dump",
+      "decryptedCompressedBytes": 24954766,
+      "decryptedCompressedSha256": "863c3fbdccaba699013b96a59024072f8c249689430c8343db453d318511b08c",
+      "plaintextBytes": 143656803,
+      "plaintextSha256": "dfe1cce6fd4510f35e132c79c178fdce7c7e3bca95442b552dfff790a9c04a40",
+      "dumpedFromPostgresqlVersion": "17.6",
+      "pgDumpVersion": "18.4"
+    },
+    {
+      "kind": "payload-checksum-text",
+      "digestMatchesEncryptedPayload": true
+    },
+    {
+      "kind": "historical-offline-restore-receipt",
+      "completedAt": "2026-12-12T10:29:37.647709+00:00",
+      "reportedStatus": "verified",
+      "reportedScope": "offline-postgresql",
+      "reportedPostgresqlVersion": "17.6",
+      "digestMatchesEncryptedPayload": true,
+      "signaturePresent": false,
+      "originAuthenticated": false,
+      "restoreIndependentlyRepeated": false
+    },
+    {
+      "kind": "historical-december-migration-rehearsal-receipt",
+      "completedAt": "2026-12-12T10:29:55.281Z",
+      "reportedStatus": "verified",
+      "reportedScope": "offline-december-migration-rehearsal",
+      "reportedMigrationSource": "c4caaef8150196cf58f1c044bfff34b9c06e4b64",
+      "digestMatchesEncryptedPayload": true,
+      "reportedMigrationVersionsMatchFrozenDecemberBatch": true,
+      "reportedMigrationSourceMatchesFrozenBaselineProvenance": true,
+      "signaturePresent": false,
+      "originAuthenticated": false,
+      "rehearsalIndependentlyRepeated": false
+    }
+  ],
+  "independentlyObserved": {
+    "containerReadable": true,
+    "encryptedPayloadHeaderRecognized": true,
+    "payloadChecksumAndReceiptBindingsMatch": true,
+    "passphraseIncluded": false,
+    "sourceProjectIdentityEstablished": false,
+    "payloadDecrypted": true,
+    "databaseRestored": false,
+    "gzipIntegrityChecked": true,
+    "migrationLedgerRestoredSeparately": true,
+    "passphraseFileDeleted": true
+  },
+  "freshness": {
+    "restoreReceiptAgeHoursAtInspection": 43.38,
+    "canonicalRecoveryMaxAgeHours": 24.0,
+    "withinCanonicalLimit": false,
+    "backupCaptureTimeIndependentlyEstablished": false
+  },
+  "recoveryReadiness": {
+    "status": "blocked",
+    "currentCandidateRestoreProvenanceEstablished": false,
+    "immutableOffPlatformObjectVersionEstablished": false,
+    "immutableRetentionEstablished": false,
+    "encryptionKeyCustodyReferenceEstablished": false,
+    "requiredBackupCoverageEstablished": false,
+    "requiredRestoreChecksEstablished": false,
+    "measuredRpoEstablished": false,
+    "measuredRtoEstablished": false
+  },
+  "limitations": [
+    "The historical receipts are unsigned claims bundled with the encrypted payload; matching checksums do not authenticate their origin or prove their operations occurred.",
+    "Age decryption and gzip integrity succeeded. This establishes readable authenticated ciphertext with the supplied passphrase, not independent hosted source-project provenance.",
+    "Only the migration-ledger table was restored independently. Its original COPY data passed the canonical production provenance planner, which identified the frozen December batch as pending.",
+    "The available standalone PostgreSQL environment could not faithfully reproduce original role-grant provenance and lacks pg_cron, pg_net, and supabase_vault. These requirements were not stripped or stubbed.",
+    "The dump does not pin extension package versions. A complete database restore and the canonical application migration rehearsal remain unperformed.",
+    "The historical full-restore receipt is older than the canonical recovery freshness limit; the fresh ledger-only check is not a replacement full-restore receipt.",
+    "The inspected engine is a recorded working-tree snapshot, not the final qualified release candidate.",
+    "A database dump alone does not establish recovery of external object contents, deployed Edge function source, or configuration inventory.",
+    "This evidence is historical backup inspection and limited ledger verification, not a passing current release operational-control artifact."
+  ],
+  "nextVerification": [
+    "Provision an isolated Supabase-compatible PostgreSQL environment with known compatible extension artifacts and the original role-grant bootstrap requirements.",
+    "Repeat a full restore without stripping or stubbing source authorization, extension, ownership, or guard semantics.",
+    "Verify restored schema/catalog, application data invariants, Auth mapping, and external recovery scopes.",
+    "Rehearse the canonical migration engine and rollback-failure checks for the exact final qualified candidate.",
+    "Obtain fresh complete backup, immutable custody, and measured recovery evidence for current release qualification."
+  ],
+  "isolatedVerification": {
+    "networkNamespaceIsolated": true,
+    "filesystemRestricted": true,
+    "postgresqlVersion": "17.12",
+    "executionMode": "single-user-backend",
+    "normalServerSocketUnavailable": true,
+    "fullRestoreStatus": "blocked",
+    "missingRequiredExtensions": [
+      "pg_cron",
+      "pg_net",
+      "supabase_vault"
+    ],
+    "pgCronAvailabilityFailureObserved": true,
+    "sourceRoleGrantPrefixAccepted": false,
+    "sourceRoleGrantBlock": "Original grantor privileges could not be reproduced by the available standalone bootstrap role.",
+    "sourceRoleSemanticsStrippedOrStubbed": false,
+    "extensionsStrippedOrStubbed": false,
+    "requiredExtensionVersionsPinnedByDump": false,
+    "applicationMigrationBatchRehearsed": false,
+    "ledgerOnlyVerification": {
+      "schemaVersion": 1,
+      "kind": "uploaded-backup-ledger-verification",
+      "status": "verified-ledger-only",
+      "completedAt": "2026-12-14T05:50:55.058Z",
+      "restorationScope": "migration-ledger-table-only",
+      "postgresVersion": "17.12",
+      "sourceDataTransport": "unaltered-dump-COPY-text-via-private-file",
+      "projectRefIsComparatorContext": true,
+      "sourceProjectIdentityIndependentlyEstablished": false,
+      "canonicalPlannerAccepted": true,
+      "pendingVersions": [
+        "20261208003418",
+        "20261208004252",
+        "20261208005701",
+        "20261208005833",
+        "20261208010231",
+        "20261208032433",
+        "20261208220400",
+        "20261208220500"
+      ],
+      "riskClass": "C",
+      "baselineEffectiveSchemaVerified": false,
+      "migrationManifestSha256": "2b70d3cf437754c50af726b4472211f87f9c8fd1ae52410df7f6a83d50df0cfe",
+      "beforeLedgerSha256": "af059d24b4374baed848dad2f62e0bd675c0930b49262fec773f7e8b503032c9",
+      "plannedAfterLedgerSha256": "e447bdb0e2cd82966ebb4d7cd4ed17b6269b458eade3861006c47c0c4660554d",
+      "planSha256": "63675bcfa10378c50d6ae47c3e010b8ae221588eedc767c8f1ec5ad67cd88e62",
+      "fullDatabaseRestored": false,
+      "migrationBatchRehearsed": false,
+      "repositoryHead": "1394ff410d912152dcf5cf3dbc50b865a51c5dcb",
+      "engineSourceState": "working-tree-snapshot-not-qualified-release",
+      "sourceFiles": [
+        {
+          "path": "scripts/release-pipeline/migrations.mjs",
+          "sha256": "e06bfff6c1e20f2cc60cf31dc7a07f6d6a9aa5d9c7c14c97282c4c09b5f4db7d"
+        },
+        {
+          "path": "scripts/release-pipeline/migration-risk.mjs",
+          "sha256": "db9052041f001f5c8f65fc6ac99dd9c217c5131db8e31c7b654f2fb42a1a5196"
+        },
+        {
+          "path": "scripts/release-pipeline/common.mjs",
+          "sha256": "936716adf92ffc7a5d8d81591b457e18001e15368db25e2543e3999d65fd02a3"
+        },
+        {
+          "path": "scripts/release-pipeline/configuration.mjs",
+          "sha256": "8948f31e0f1af4357bf946b2621394d5c70523e43fc4899a15a6498df5b84597"
+        },
+        {
+          "path": "config/release/migration-policy.json",
+          "sha256": "e7a41240d61658964c630f4da16c4592dd2b20ca2f1cb52031bdfcc670509f12"
+        },
+        {
+          "path": "config/release/ledger-baseline.json",
+          "sha256": "f6a5834f4d903d5dab352b1a1433bb6ec3cebd0edd3b726c9a24c9c18c742c56"
+        },
+        {
+          "path": "config/release/environments.json",
+          "sha256": "42a54b989a295ddf82d644f2504e59d56f969065920d7cb7469945401289a306"
+        }
+      ],
+      "hostedTargetsModified": false
+    }
+  },
+  "cleanup": {
+    "passphraseFileRemoved": true,
+    "decryptedDumpRemoved": true,
+    "disposableDatabaseAndPrivateLogsRemoved": true,
+    "originalUploadedEncryptedArchiveRetained": true
+  }
+}

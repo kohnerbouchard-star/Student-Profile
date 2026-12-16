@@ -1,0 +1,308 @@
+{
+  "browser": "159.0.8154.6",
+  "node": "v22.23.1",
+  "os": "darwin",
+  "arch": "arm64",
+  "results": [
+    {
+      "filename": "dashboard-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "3c40990638899f1c3f6560ff8fb551203e48b2add2d725fdb483c71fdd423a6c"
+    },
+    {
+      "filename": "market-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": 644.109375,
+      "mainOverflow": 0,
+      "sha256": "35e5c86e45a7a8b4c4766bd0e456556dea12d24ad1e7eeaa39cb4774dd2a354a"
+    },
+    {
+      "filename": "story-decision-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "9914dcabd2957d2bd2c602e511896a36d0abef511ed4e8380a6331dc10c3c5c9"
+    },
+    {
+      "filename": "story-review-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "bc2463233b14239c6d015950faa834d77e73d9267ab8e24010bfecd3d4aaec6b"
+    },
+    {
+      "filename": "story-pending-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "4abd4dfc83440050629ae86364d49401440524014b6c194e79a91310b1624d48"
+    },
+    {
+      "filename": "story-outcome-1440.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "8eb6da5011c70abc571e3d43b681e2ae8b005027cdf7de514ea2cf0ea7529bff"
+    },
+    {
+      "filename": "dashboard-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "363a68480145e51a5019419b39a268f760b7c86228026b6d3d0551faeecf9db2"
+    },
+    {
+      "filename": "market-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": 540.640625,
+      "mainOverflow": 0,
+      "sha256": "abc7a41417f297847b65b23d57f757b40da7fa706b722602d744c8244af22e6c"
+    },
+    {
+      "filename": "story-decision-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "084a35da98c47543eba1372e0d2db958c5fdf07732cb5b5498eb80bfa7bc1fd1"
+    },
+    {
+      "filename": "story-review-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "d326f18c45d3126c93ea275b18bafe8ba4f2a8c074f15c932cb76afdf5357f86"
+    },
+    {
+      "filename": "story-pending-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "387a69638fa556fc37a45354004d917a6ba17aea2634507c9201922e69b0d52e"
+    },
+    {
+      "filename": "story-outcome-390.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "5c02e0f1eaa0e62bf2bbf95dd800226454cee2d12c5683595f89d2c2f65b75c3"
+    },
+    {
+      "filename": "dashboard-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "d40bb1e9dc3681f9b3fc12762b0ecb862067cb19e4f35b74f9b9807be27c1c40"
+    },
+    {
+      "filename": "market-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": 628.0625,
+      "mainOverflow": 0,
+      "sha256": "a9a36f3f75140df0e02089f80f6542048dae696f1d23e1b3897e925e78068336"
+    },
+    {
+      "filename": "story-decision-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "b653656a41d958ddc45e014b4ec1cec31455cdd2a42209ea766909bdf486821b"
+    },
+    {
+      "filename": "story-review-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "16e9d47610d95d935cf3f3a4b8c3771f83aa83c01aed1c66961c1f3ea8aed40d"
+    },
+    {
+      "filename": "story-pending-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "77fbbfa1c786bb269a5039b364f0dc9f500b10843404ea2724bb6e88c3554e80"
+    },
+    {
+      "filename": "story-outcome-320.png",
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "documentWidth": 320,
+      "viewportWidth": 320,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "1da2bab22be567dcb794ca6dd956aaf80e51929228e6c5d068f683b003e4aca2"
+    },
+    {
+      "filename": "dashboard-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "c575d5698b6f5ae823ae35d885eb91c2d055636b3d8492c81d931c72525ff15f"
+    },
+    {
+      "filename": "market-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": 546.796875,
+      "mainOverflow": 0,
+      "sha256": "3d97ce2801a38469b0bf01f3003347f14448ed769ce92b7aaab7d4d1a907d9c1"
+    },
+    {
+      "filename": "story-decision-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "03aa210fd281ad66e6b4a035252864a9ed2f9bf03c12e7db11ef36f831bcd2da"
+    },
+    {
+      "filename": "story-review-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "607b50222174d0171cd58f7c17289cad02a91138304a66727338a9a7e5b4fa9f"
+    },
+    {
+      "filename": "story-pending-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "16e24a4b41ba990a421e7486ce86cea66130091de0a7febcda6f6156b9dd91c5"
+    },
+    {
+      "filename": "story-outcome-1024.png",
+      "viewport": {
+        "width": 1024,
+        "height": 540
+      },
+      "documentWidth": 1024,
+      "viewportWidth": 1024,
+      "chartBottom": null,
+      "mainOverflow": 0,
+      "sha256": "418813b4700192c34aa7d4c831f81a02187e83e6a1c94fa01ed39a740df3042c"
+    }
+  ],
+  "sourceBaseline": "c4caaef8150196cf58f1c044bfff34b9c06e4b64",
+  "sourceSha256": {
+    "docs/operations/evidence/frontend-redesign/frd-003/player/index.html": "0d5f06c916375892074523fcaf5a9365e0e3f32567deebbb46bda6ffb9d8d53f",
+    "docs/operations/evidence/frontend-redesign/frd-003/player/reference.js": "c6c734ba926bdf19073002e45bbc82417c4b30328e20b206ebea22724c0e63be",
+    "docs/operations/evidence/frontend-redesign/frd-003/player/styles.css": "488e0a1275735ec2ba6990443aee6c358bf6e0d00ec12a32a92dbe125e674e91",
+    "docs/operations/evidence/frontend-redesign/frd-003/player/capture.mjs": "4d8411efe47858c98d83e6c1c8eb3d229049ab3c291cb0f2662d7cb5ecc8891f",
+    "docs/operations/evidence/frontend-redesign/frd-004/assets/northreach-cargo-pier.webp": "b9f1acbc045c7769efe62105cc2f48e79d0a08da8c2c1dff14a8aab29cac3710",
+    "docs/operations/evidence/frontend-redesign/frd-004/assets/northreach-cargo-pier-small.webp": "5072ce097d1a0737207e98a5ab33b1c7f0d361a456289a6d2e4435e7fb597cf6",
+    "docs/operations/evidence/frontend-redesign/frd-004/assets/world-map-preview.webp": "62e3736ccffad6e19f8241262ab7f8e41768c368af0d09dc2540b00c386fdcfb",
+    "player-terminal/src/components/icons.js": "1cabd37bbcc4c98f73d12a64b6e95316d3b2cf18c304defd6612fc2dba8ef751",
+    "player-terminal/src/features/market/price-history.js": "42cb99841c5c4c3f37e36da5c45bc0a229c5b93b27b489d02b6a634000dd4d93"
+  }
+}

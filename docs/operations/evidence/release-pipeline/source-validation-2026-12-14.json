@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "kind": "release-pipeline-source-validation",
+  "date": "2026-12-14",
+  "repository": "kohnerbouchard-star/Student-Profile",
+  "pullRequest": 1142,
+  "status": "source-qualified-activation-blocked",
+  "publishedImplementation": {
+    "sourceCommit": "a45d500b374c57684d3c2b2150862f0ea65acf12",
+    "sourceTree": "b1188df4287d9389cb1c283adb8a2e7a3ce4c688",
+    "candidateId": "release-a45d500b374c-be7542e55e8dbec0",
+    "candidateSha256": "be7542e55e8dbec0b76dc3b19954b304fdfc31e290e5dbf370741b602414ff90",
+    "canonicalMigrationCount": 476,
+    "deployedEdgeFunctionCount": 22,
+    "cleanCheckoutVerified": true,
+    "githubCI": {
+      "runId": 49223434525,
+      "url": "https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49223434525",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 151430126420,
+          "name": "Resolve immutable replay scope",
+          "conclusion": "success"
+        },
+        {
+          "id": 151430126758,
+          "name": "Validate release source and contracts",
+          "conclusion": "success",
+          "verified": [
+            "fullRepositoryTests",
+            "allBackendTypechecks",
+            "backendSmoke",
+            "credentialScan",
+            "canonicalConfigurationAndInventory"
+          ]
+        },
+        {
+          "id": 151431093754,
+          "name": "Replay migrations on disposable Postgres",
+          "conclusion": "success",
+          "verified": [
+            "applicationMigrationReplay",
+            "schemaAndCatalogDeterminism",
+            "craftingClaimProgression",
+            "nativeReferenceArtifact"
+          ]
+        },
+        {
+          "id": 151431093819,
+          "name": "Qualify canonical migration and maintenance SQL on PostgreSQL 17",
+          "conclusion": "success"
+        },
+        {
+          "id": 151432850493,
+          "name": "Release pipeline source gate",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "limits": {
+    "laterSourceRequiresOwnCommitQualification": true,
+    "hostedStagingReleaseVerified": false,
+    "productionPromotionVerified": false,
+    "fullUploadedBackupRestoreVerified": false,
+    "automaticRecoveryCustodyConnected": false,
+    "providerCallerControlsConnected": false,
+    "sourceChecksAreReleaseEvidence": false
+  },
+  "containsSecretValues": false,
+  "continuationWorkingTreeValidation": {
+    "scope": "working-tree-before-publication",
+    "rootSuite": {
+      "command": "npm test",
+      "exitCode": 0,
+      "logSha256": "21cee7ac59fe213da71aac604132000683a8a193b6321ad2ba272f4deeda3b54"
+    },
+    "canonicalPipelineTests": 273,
+    "combinedPipelineContextActionPinTests": 279,
+    "combinedLogSha256": "adcf9595d84a1d0a870817b56be14b9f5cd2e1e7edf51e2642c3e3e0964fcff5",
+    "authorityContextActionPinTests": 26,
+    "nativeMaintenance": {
+      "checksPassed": 12,
+      "postgres": "17.12",
+      "mode": "disposable-single-user",
+      "cronApi": "synthetic",
+      "resultSha256": "e141c4161418f3b8e31adf0f8958192f32bee3fea350685fea6b2acf4db20809"
+    },
+    "sourceInventory": "verified",
+    "workflowYamlFilesParsed": 111,
+    "canonicalShellStepsSyntaxChecked": 67,
+    "sourceSha256": {
+      "scripts/release-pipeline/acceptance.mjs": "8bf8724d50d49f51af6e5d4f953cf38a123fcf3b0e19e3b21de8c1ef4b63d07f",
+      "scripts/release-pipeline/adapters.mjs": "0c8ba9ee7a6be01b7c7ce463464f10cb48b770b7af36f4e7946ca6b9d946bd99",
+      "scripts/release-pipeline/adapters.test.mjs": "b5839d3d161a3a0354b5d656b2aafbed20b361783d048d32ad082219a80e458d",
+      "scripts/release-pipeline/cli-recovery.test.mjs": "071204b24e7ae7d2d4e6b4c956e41412137fbfaa75d8ae8beea7558b7e950bbc",
+      "scripts/release-pipeline/cli.mjs": "a0120ee15792386929d52fadac890ab26ab0cbd04f994d08ecdb9d68fec61978",
+      "scripts/release-pipeline/cli.test.mjs": "42747bbdf4276d8b7b485d0cf7404fc9ff723aa721c2ff94e4e7b6ba9e4c6d94",
+      "scripts/release-pipeline/common.mjs": "936716adf92ffc7a5d8d81591b457e18001e15368db25e2543e3999d65fd02a3",
+      "scripts/release-pipeline/configuration.mjs": "8948f31e0f1af4357bf946b2621394d5c70523e43fc4899a15a6498df5b84597",
+      "scripts/release-pipeline/continuation.mjs": "72a33c7928a3ad85192e308e576fc6cbbc2d1f26215c2e52a289106d290050ac",
+      "scripts/release-pipeline/continuation.test.mjs": "f95c67fa333154262e32ed68c1d16d29fb538f9df9f55c176ad8944fce0ec1a8",
+      "scripts/release-pipeline/github.mjs": "9f429263980e0c5f6649d798feb03f071944feff03e5c05ce7d96e293e9bdd75",
+      "scripts/release-pipeline/github.test.mjs": "c75ba316e10af9a4d18ffceadf67cc03b21d7e525d46ddb817ebad39e718cfd9",
+      "scripts/release-pipeline/history.test.mjs": "067a3a993b36603480c26c2674b975c36ef315d9a963c1bcc32e6f0c36a9d367",
+      "scripts/release-pipeline/maintenance.mjs": "8d0080f61da1ebc774ae5daf8fb92be11d8018bb73aa848153aa1ea216d804aa",
+      "scripts/release-pipeline/maintenance.postgres.mjs": "3b5c9446d44f1defb774b91c4b2c9dab1ff48885638498c010385b485ecb6a53",
+      "scripts/release-pipeline/maintenance.test-support.mjs": "26f47ef74a40ac62ab51fdacfc5c5a328a60841c8c2f78cdeedbaf26f9749f62",
+      "scripts/release-pipeline/maintenance.test.mjs": "bb50d672f21b2dfdeea9857c4ee3641e85301f287f2c761ed12db01ac3a5991c",
+      "scripts/release-pipeline/manifest.mjs": "cd3fb6aade8b1eeeef82a523e4c3c4f21608901a075286c47a0bb15a6e02e982",
+      "scripts/release-pipeline/migration-risk.mjs": "db9052041f001f5c8f65fc6ac99dd9c217c5131db8e31c7b654f2fb42a1a5196",
+      "scripts/release-pipeline/migration-risk.test.mjs": "e680dd883f96a3b9b7fc0a7252786b169ae107e5d4f21adf60665398b051e061",
+      "scripts/release-pipeline/migrations.mjs": "b0c309475e94639ecc87cae66a414f9c873fdcc3aafcaf8c1d15a672a58ecaa5",
+      "scripts/release-pipeline/migrations.postgres.mjs": "67e0938ea2cbba59fcc4f321b84980f5320b125c952f34d179bb16c52ca8f642",
+      "scripts/release-pipeline/migrations.test.mjs": "31f48a302afb45892a19ae643d01f9e47a5fb8b8ecb5af865bb5792075901ce7",
+      "scripts/release-pipeline/orchestrator.mjs": "c66cc39742e7c5cba7af32df6ed1fd873aacc1e0124cea0ca9a3d3d2c55e2311",
+      "scripts/release-pipeline/orchestrator.test.mjs": "fe858d28153ad543490e8a153d94cd42eb05289c054bc13db0d31e0181d8ea90",
+      "scripts/release-pipeline/receipts.mjs": "dc7ad9352955e6e166da513f00721992573b34bdc43fc88cd0f8e1919d110cf6",
+      "scripts/release-pipeline/recovery.mjs": "2567ad782d1a47f8e6a0b429c10dc7f83d89d0295f704107b60f31e91e6fd82e",
+      "scripts/release-pipeline/recovery.test.mjs": "33aa3047c81e686ab49a0734675d498360726b0a06c3c419a7910df02e169158",
+      "scripts/release-pipeline/schema-compare.mjs": "a030430c2dd98cdd480abdaf7c614733db3eb16997d073cffdd98349dec057e7",
+      "scripts/release-pipeline/schema-normalize.mjs": "9771edb118d52b1ac5acd7477914720c24dfcbb914c3305a191d09d717b365e5",
+      "scripts/release-pipeline/schema.mjs": "9f4a3e31c1b8d3154e572b251273176ff8f728c1a0882802ac7030572503c138",
+      "scripts/release-pipeline/schema.test.mjs": "2a32cef4e7d9a7cbb46e16a151c5654dbcf00a1d4f394506c4352a19e7ecf4ee",
+      "scripts/release-pipeline/workflow-inventory.mjs": "b33e4514b61bc14663015298658cc087dbc6dcac8bf9f8cb949df98e4efb1495",
+      "scripts/release-pipeline/workflow-inventory.test.mjs": "0ea8ee197556249da811256f395ad1a31709aff4c5272aa40a8a8e145db27980",
+      "scripts/release-pipeline/workflows.test.mjs": "98804cf7573a27a92cbfed60665d5a350a61e3fed9eeb1da8bdced9c9c1f9ea0"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { projectBankingBalanceAmounts } from "../api/banking-balance-values.js";
-import { formatFxCurrency, formatFxDecimal } from "../features/banking/fx-decimal-display.js";
+import { formatBankingCurrency, formatFxCurrency, formatFxDecimal } from "../features/banking/fx-decimal-display.js";
 import { escapeHtml, formatCurrency } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
@@ -106,11 +106,11 @@ function renderBalanceCard(balance, bank) {
     : `Authoritative ${escapeHtml(balance.currencyCode)} account`;
   return `<article class="player-terminal-bank-card ${isSavings ? "is-savings" : "is-checking"}" data-player-banking-balance="${escapeHtml(`${balance.accountType}:${balance.currencyCode}`)}">
     <div>${icon(isSavings ? "banking" : "wallet")}<span><small>${escapeHtml(accountLabel)} ACCOUNT</small><strong>${escapeHtml(balance.currencyCode)}</strong></span></div>
-    <h3>${escapeHtml(optionalCurrency(balance.postedAmount, balance.currencyCode, "Unavailable"))}</h3>
+    <h3>${escapeHtml(formatBankingCurrency(balance.postedAmount, balance.currencyCode))}</h3>
     <dl class="player-terminal-bank-balance-breakdown">
-      <div><dt>Posted</dt><dd>${escapeHtml(optionalCurrency(balance.postedAmount, balance.currencyCode, "Unavailable"))}</dd></div>
-      <div><dt>Held</dt><dd>${escapeHtml(optionalCurrency(balance.heldAmount, balance.currencyCode, "Unavailable"))}</dd></div>
-      <div><dt>Available</dt><dd>${escapeHtml(optionalCurrency(balance.availableAmount, balance.currencyCode, "Unavailable"))}</dd></div>
+      <div><dt>Posted</dt><dd>${escapeHtml(formatBankingCurrency(balance.postedAmount, balance.currencyCode))}</dd></div>
+      <div><dt>Held</dt><dd>${escapeHtml(formatBankingCurrency(balance.heldAmount, balance.currencyCode))}</dd></div>
+      <div><dt>Available</dt><dd>${escapeHtml(formatBankingCurrency(balance.availableAmount, balance.currencyCode))}</dd></div>
     </dl>
     ${balance.accountKey ? `<p class="player-terminal-bank-account-key"><span>Account</span> <code title="${escapeHtml(balance.accountKey)}">${escapeHtml(shortPublicKey(balance.accountKey))}</code></p>` : ""}
     <p>${detail}</p>
@@ -137,7 +137,7 @@ function renderAccountOptions(checkingBalances, currencies) {
     entry.currencyCode,
     entry.minorUnit,
   ]));
-  return checkingBalances.map((balance) => `<option value="${escapeHtml(balance.accountKey)}" data-currency-code="${escapeHtml(balance.currencyCode)}" data-minor-unit="${escapeHtml(minorUnits.get(balance.currencyCode) ?? 0)}">${escapeHtml(balance.currencyCode)} · ${escapeHtml(optionalCurrency(balance.availableAmount, balance.currencyCode, "Unavailable"))} available · ${escapeHtml(shortPublicKey(balance.accountKey))}</option>`).join("");
+  return checkingBalances.map((balance) => `<option value="${escapeHtml(balance.accountKey)}" data-currency-code="${escapeHtml(balance.currencyCode)}" data-minor-unit="${escapeHtml(minorUnits.get(balance.currencyCode) ?? 0)}">${escapeHtml(balance.currencyCode)} · ${escapeHtml(formatBankingCurrency(balance.availableAmount, balance.currencyCode))} available · ${escapeHtml(shortPublicKey(balance.accountKey))}</option>`).join("");
 }
 
 function renderTargetOptions(currencies, sourceCurrencyCode) {
@@ -197,9 +197,9 @@ function renderOrder(order, capabilities) {
   return `<article class="player-terminal-fx-order" data-player-banking-fx-order="${escapeHtml(order.orderKey)}">
     <header><div><small>${escapeHtml(order.product.toUpperCase())}</small><strong>${escapeHtml(order.sourceCurrencyCode)} → ${escapeHtml(order.targetCurrencyCode)}</strong></div>${renderStatusPill(order.status.toUpperCase(), new Set(["settled", "completed"]).has(order.status) ? "green" : order.status === "failed" || order.status === "cancelled" ? "amber" : "cyan")}</header>
     <dl>
-      <div><dt>Debit</dt><dd>${escapeHtml(formatCurrency(order.sourceAmount, order.sourceCurrencyCode))}</dd></div>
-      <div><dt>Fee</dt><dd>${escapeHtml(formatCurrency(order.feeAmount, order.sourceCurrencyCode))}</dd></div>
-      <div><dt>Credit</dt><dd>${escapeHtml(formatCurrency(order.targetAmount, order.targetCurrencyCode))}</dd></div>
+      <div><dt>Debit</dt><dd>${escapeHtml(formatFxCurrency(order.sourceAmount, order.sourceCurrencyCode, 0))}</dd></div>
+      <div><dt>Fee</dt><dd>${escapeHtml(formatFxCurrency(order.feeAmount, order.sourceCurrencyCode, 0))}</dd></div>
+      <div><dt>Credit</dt><dd>${escapeHtml(formatFxCurrency(order.targetAmount, order.targetCurrencyCode, 0))}</dd></div>
       <div><dt>${order.completedAt ? "Completed" : "Settles"}</dt><dd>${escapeHtml(displayDateTime(completion))}</dd></div>
     </dl>
     ${canCancel ? `<form data-player-banking-fx-form="cancel" data-player-form="banking-fx-cancel" data-endpoint="bankingFxCancel" data-order-key="${escapeHtml(order.orderKey)}"><button class="player-terminal-compact-button" type="submit">Cancel pending order</button></form>` : ""}

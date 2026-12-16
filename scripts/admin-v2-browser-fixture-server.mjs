@@ -7,6 +7,8 @@ const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
 
 export const ADMIN_V2_FIXTURE_GAME_ID = "10000000-0000-4000-8000-000000000001";
+export const ADMIN_V2_FIXTURE_SECOND_GAME_ID = "10000000-0000-4000-8000-000000000002";
+export const ADMIN_V2_FIXTURE_SECOND_GAME_NAME = "Southbank second classroom";
 export const ADMIN_V2_FIXTURE_OPAQUE_GAME_ID = "phase1reviewgame0001";
 export const ADMIN_V2_FIXTURE_ADMIN_ID = "20000000-0000-4000-8000-000000000002";
 export const ADMIN_V2_FIXTURE_MARKET_ASSET_ID = "a1000000-0000-4000-8000-000000000001";
@@ -18,6 +20,8 @@ export const ADMIN_V2_FIXTURE_LONG_GAME_NAME =
   "Northreach Intercontinental Cooperative Classroom Economy — Semester Four Extended Cohort";
 export const ADMIN_V2_FIXTURE_LONG_PLAYER_NAME =
   "Avery Jean-Baptiste-Wojciechowski — Cooperative Markets Research Fellowship";
+export const ADMIN_V2_FIXTURE_KOREAN_PLAYER_NAME =
+  "김서연 — 국제협력 경제 심화 연구 프로젝트와 지속 가능한 교실 시장 장기 공동 연구 참가자";
 export const ADMIN_V2_RAW_BACKEND_DIAGNOSTIC =
   "SELECT * FROM private.staff_users; SUPABASE_SERVICE_ROLE_KEY; service_role; backend/supabase/functions/admin-api/index.ts:99";
 
@@ -62,16 +66,23 @@ const MIME_TYPES = Object.freeze({
 const VERCEL_REPORT_ONLY_CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https:; media-src 'self'; font-src 'self' data:; form-action 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self' blob:; require-trusted-types-for 'script'; trusted-types econovaria";
 
 function fixtureGame(gameId = ADMIN_V2_FIXTURE_GAME_ID) {
+  const name = gameId === ADMIN_V2_FIXTURE_SECOND_GAME_ID ? ADMIN_V2_FIXTURE_SECOND_GAME_NAME : ADMIN_V2_FIXTURE_LONG_GAME_NAME;
   return {
     id: gameId,
     gameSessionId: gameId,
     ownerId: ADMIN_V2_FIXTURE_ADMIN_ID,
-    name: ADMIN_V2_FIXTURE_LONG_GAME_NAME,
-    title: ADMIN_V2_FIXTURE_LONG_GAME_NAME,
+    name,
+    title: name,
     status: "active",
     gameCode: "NORTH7",
     joinCode: "NORTH7",
   };
+}
+
+function fixtureGames(scenario, gameId = ADMIN_V2_FIXTURE_GAME_ID) {
+  return scenario === "overview-leaderboard"
+    ? [fixtureGame(), fixtureGame(ADMIN_V2_FIXTURE_SECOND_GAME_ID)]
+    : [fixtureGame(gameId)];
 }
 
 function fixtureUser() {
@@ -123,7 +134,7 @@ export function createAdminV2FixtureSession(scenario = "ready") {
     mfaRequired: true,
     user: fixtureUser(),
     csrfToken: ADMIN_V2_FIXTURE_CSRF,
-    activeGameSessions: [fixtureGame(gameId)],
+    activeGameSessions: fixtureGames(scenario, gameId),
     permissions: permissionsForScenario(scenario),
     roles: ["game_admin"],
     adminRole: "game_admin",
@@ -142,9 +153,11 @@ function responseEnvelope(data, requestId) {
   };
 }
 
+export const ADMIN_V2_FIXTURE_GAME_UPDATED_AT = "2026-08-07T00:15:30.123456+09:00";
+
 function dashboardData({ empty = false, gameId = ADMIN_V2_FIXTURE_GAME_ID } = {}) {
   return {
-    game: fixtureGame(gameId),
+    game: { ...fixtureGame(gameId), updatedAt: ADMIN_V2_FIXTURE_GAME_UPDATED_AT },
     totalPlayers: empty ? 0 : 32,
     attendanceDate: "2026-08-06",
     attendanceLocked: false,
@@ -853,18 +866,19 @@ export async function startAdminV2FixtureServer({
     const requestCount = (requestCounts.get(countKey) || 0) + 1;
     requestCounts.set(countKey, requestCount);
 
+    const gameId = scenario === "legacy-handoff"
+      ? ADMIN_V2_FIXTURE_OPAQUE_GAME_ID
+      : scenario === "overview-leaderboard" && request.headers["x-econovaria-game-id"] === ADMIN_V2_FIXTURE_SECOND_GAME_ID
+        ? ADMIN_V2_FIXTURE_SECOND_GAME_ID : ADMIN_V2_FIXTURE_GAME_ID;
     if (upstreamPath === "/session/bootstrap") {
       if (scenario === "session-validating") {
         await delayForResponse(350, response);
         if (response.destroyed) return;
       }
-      const gameId = scenario === "legacy-handoff"
-        ? ADMIN_V2_FIXTURE_OPAQUE_GAME_ID
-        : ADMIN_V2_FIXTURE_GAME_ID;
       sendJson(response, 200, responseEnvelope({
         admin: fixtureUser(),
         activeGame: fixtureGame(gameId),
-        games: [fixtureGame(gameId)],
+        games: fixtureGames(scenario, gameId),
         permissions: permissionsForScenario(scenario),
         roles: ["game_admin"],
         adminRole: "game_admin",
@@ -872,9 +886,6 @@ export async function startAdminV2FixtureServer({
       return;
     }
 
-    const gameId = scenario === "legacy-handoff"
-      ? ADMIN_V2_FIXTURE_OPAQUE_GAME_ID
-      : ADMIN_V2_FIXTURE_GAME_ID;
     if (upstreamPath === `/games/${gameId}/lifecycle` && request.method === "GET") {
       sendJson(response, 200, { data: { lifecycle: {
         state: "active", operationalStatus: "active", version: 1, joinCodeStatus: "active",
@@ -954,6 +965,7 @@ export async function startAdminV2FixtureServer({
     const isOverviewRead = upstreamPath === overviewPath
       || upstreamPath === "/games"
       || upstreamPath === "/notifications"
+      || upstreamPath === `/games/${gameId}/notifications`
       || upstreamPath === storePath
       || isMarketRead;
 
@@ -1101,6 +1113,29 @@ export async function startAdminV2FixtureServer({
     const empty = scenario === "empty";
     if (upstreamPath === overviewPath) {
       const dashboard = dashboardData({ empty, gameId });
+      if (scenario === "overview-leaderboard") {
+        dashboard.leaderboardBasis = "net_worth";
+        if (gameId === ADMIN_V2_FIXTURE_SECOND_GAME_ID) {
+          dashboard.leaderboard = [{ rank: 1, displayName: "Second class Player", netWorth: 25, currencyCode: "ECO" }];
+        } else {
+          if (requestCount === 3) {
+            sendFailure(response, 503, "UPSTREAM_UNAVAILABLE", {
+              requestId: "admin-v2-leaderboard-refresh", retryable: true,
+            });
+            return;
+          }
+          if (requestCount === 8) {
+            sendFailure(response, 403, "PERMISSION_DENIED", {
+              requestId: "admin-v2-leaderboard-denied",
+            });
+            return;
+          }
+          dashboard.leaderboard[0] = { ...dashboard.leaderboard[0], displayName: ADMIN_V2_FIXTURE_KOREAN_PLAYER_NAME,
+            netWorth: requestCount === 1 ? 1234 : requestCount === 2 ? 2345 : 3456 };
+          if (requestCount === 5) delete dashboard.leaderboard;
+          if (requestCount === 6) dashboard.leaderboard = [];
+        }
+      }
       if (scenario === "notifications-not-configured") {
         Object.assign(dashboard, { notifications: [], notificationCount: 0, implementationStatus: "not_configured" });
       }
@@ -1108,10 +1143,10 @@ export async function startAdminV2FixtureServer({
       return;
     }
     if (upstreamPath === "/games") {
-      sendJson(response, 200, responseEnvelope({ games: [fixtureGame()] }, "admin-v2-games"));
+      sendJson(response, 200, responseEnvelope({ games: fixtureGames(scenario) }, "admin-v2-games"));
       return;
     }
-    if (upstreamPath === "/notifications") {
+    if (upstreamPath === "/notifications" || upstreamPath === `/games/${gameId}/notifications`) {
       const inbox = scenario === "notifications-not-configured"
         ? { notifications: [], notificationCount: 0, notificationPreferences: {}, implementationStatus: "not_configured" }
         : notificationsData({ empty });

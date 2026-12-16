@@ -44,6 +44,7 @@ export function createMessagesRouteHarness() {
     AdminPageFrame: (options) => { const frame = { element: createElement("page", { children: options.content }), options }; frames.push(frame); return frame; },
   };
   const directory = path.resolve("admin/v2/src/routes/messages");
+  const disclosurePath = path.resolve(directory, "../../components/AdminDisclosure.js");
   const seams = new Map([
     [path.resolve(directory, "../../components/index.js"), components],
     [path.resolve(directory, "../../components/dom.js"), { createElement }],
@@ -52,7 +53,7 @@ export function createMessagesRouteHarness() {
   function load(filename) {
     if (seams.has(filename)) return seams.get(filename);
     if (modules.has(filename)) return modules.get(filename);
-    if (path.dirname(filename) !== directory) throw new Error(`Unexpected route dependency: ${filename}`);
+    if (path.dirname(filename) !== directory && filename !== disclosurePath) throw new Error(`Unexpected route dependency: ${filename}`);
     const source = readFileSync(filename, "utf8");
     const exports = [...source.matchAll(/export function (\w+)/g)].map((match) => match[1]);
     const executable = source.replace(/import\s+\{([\s\S]*?)\}\s+from\s+"([^"]+)";/g,
@@ -61,6 +62,7 @@ export function createMessagesRouteHarness() {
     const loaded = new Function("load", `${executable}\nreturn { ${exports.join(", ")} };`)(load);
     modules.set(filename, loaded); return loaded;
   }
+  components.AdminDisclosure = load(disclosurePath).AdminDisclosure;
   return { MessagesRoute: load(path.join(directory, "MessagesRoute.js")).MessagesRoute,
     createPolicyPanel: load(path.join(directory, "MessagesPolicyPanel.js")).createMessagesPolicyPanel,
     nodes, fields, confirmations, frames,

@@ -1,4 +1,5 @@
 import { appendContent, createElement, createId, setText } from "./dom.js";
+import { AdminBadge } from "./AdminBadge.js";
 
 function setOptionalAttribute(element, name, value) {
   if (value === undefined || value === null || value === false || value === "") {
@@ -68,6 +69,7 @@ export function AdminField({
   inputMode,
   rows,
   ariaLabel,
+  compact = false,
 } = {}) {
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -77,6 +79,7 @@ export function AdminField({
     dataset: {
       invalid: Boolean(error),
       state: disabled ? "unavailable" : readOnly ? "readonly" : "editable",
+      density: compact ? "compact" : null,
     },
   });
   const labelElement = createElement("label", {
@@ -90,7 +93,7 @@ export function AdminField({
       text: "Required",
     }));
   }
-  const stateBadge = createElement("span", {
+  const stateBadge = AdminBadge({
     className: "admin-field__state",
   });
   labelElement.append(stateBadge);
@@ -106,6 +109,7 @@ export function AdminField({
   input.id = id;
   input.required = required;
   input.classList.add("admin-field__control");
+  const describedBy = input.getAttribute("aria-describedby")?.split(/\s+/).filter(Boolean) || [];
   setOptionalAttribute(input, "min", min);
   setOptionalAttribute(input, "max", max);
   setOptionalAttribute(input, "step", step);
@@ -114,7 +118,7 @@ export function AdminField({
   setOptionalAttribute(input, "pattern", pattern);
   setOptionalAttribute(input, "inputmode", inputMode);
   setOptionalAttribute(input, "rows", rows);
-  setOptionalAttribute(input, "aria-label", ariaLabel);
+  if (ariaLabel !== undefined) setOptionalAttribute(input, "aria-label", ariaLabel);
 
   const controlFrame = createElement("div", { className: "admin-field__control-frame" });
   if (prefix) appendContent(controlFrame, createElement("span", { className: "admin-field__prefix", children: prefix }));
@@ -141,32 +145,49 @@ export function AdminField({
   root.append(hintElement, stateElement, errorElement);
 
   let selectReadOnlyValue = input.value;
+  const readOnlySelect = () => root.dataset.state === "readonly" && input.tagName === "SELECT";
   const preserveReadOnlySelect = () => {
-    if (root.dataset.state !== "readonly" || input.tagName !== "SELECT") return;
-    input.value = selectReadOnlyValue;
+    if (readOnlySelect()) input.value = selectReadOnlyValue;
   };
+  input.addEventListener("input", preserveReadOnlySelect);
   input.addEventListener("change", preserveReadOnlySelect);
-  input.addEventListener("keydown", (event) => {
-    if (root.dataset.state !== "readonly" || input.tagName !== "SELECT" || event.key === "Tab") return;
+  input.addEventListener("pointerdown", (event) => {
+    if (!readOnlySelect() || event.button !== 0) return;
     event.preventDefault();
+    input.focus();
+  });
+  input.addEventListener("click", (event) => {
+    if (readOnlySelect()) event.preventDefault();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (!readOnlySelect()) return;
+    const controlsValue = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End", "F4", "Enter"].includes(event.key);
+    const typeahead = event.key.length === 1 && !event.ctrlKey && !event.metaKey;
+    if (controlsValue || typeahead) event.preventDefault();
   });
 
   function refreshDescribedBy(hasError = Boolean(error)) {
     const ids = [
+      ...describedBy,
       hint ? hintId : null,
       stateElement.hidden ? null : stateId,
       hasError ? errorId : null,
     ].filter(Boolean);
-    if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
+    if (ids.length) input.setAttribute("aria-describedby", [...new Set(ids)].join(" "));
     else input.removeAttribute("aria-describedby");
   }
 
   function setAvailability({ unavailable = false, unavailableReason = "", readonly = false, readonlyReason = "" } = {}) {
+    disabled = unavailable;
+    disabledReason = unavailableReason;
+    readOnly = readonly;
+    readOnlyReason = readonlyReason;
     const nextState = unavailable ? "unavailable" : readonly ? "readonly" : "editable";
     root.dataset.state = nextState;
     const reason = unavailable ? unavailableReason : readonly ? readonlyReason : "";
     const stateLabel = unavailable ? "Unavailable" : readonly ? "Read only" : "";
     setText(stateBadge, stateLabel);
+    stateBadge.dataset.tone = unavailable ? "warning" : readonly ? "info" : "neutral";
     stateBadge.hidden = !stateLabel;
     setText(stateElement, reason);
     stateElement.hidden = !reason;
