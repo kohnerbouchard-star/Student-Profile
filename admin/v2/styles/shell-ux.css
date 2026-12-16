@@ -4,6 +4,40 @@ body.admin-v2-modal-open {
   overflow: hidden;
 }
 
+.admin-game-picker .admin-drawer__panel {
+  container: admin-game-picker / inline-size;
+}
+
+.admin-game-picker .admin-dialog__close {
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.admin-game-picker .admin-u-stack > .admin-button {
+  min-block-size: max(44px, var(--admin-control-size));
+  justify-content: flex-start;
+  scroll-margin-block: var(--admin-space-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+/* Leave room for a focused class below the header at enlarged text sizes. */
+@container admin-game-picker (width < 19rem) {
+  .admin-dialog__header,
+  .admin-dialog__body {
+    padding: 12px;
+    gap: 8px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-game-picker .admin-u-stack > .admin-button {
+    padding: 8px;
+    line-height: 1.25;
+  }
+}
+
 .admin-topbar__notification {
   inline-size: auto;
   min-inline-size: var(--admin-control-size);
@@ -103,7 +137,67 @@ body.admin-v2-modal-open {
   border-block-start: 1px solid var(--admin-color-line);
 }
 
-@media (max-width: 1000px) {
+/* Keep room for the workspace as text grows. The shell still owns the
+   760px drawer breakpoint and its keyboard and focus behavior. */
+.admin-shell[data-nav-collapsed="false"] {
+  --admin-shell-nav-size: min(var(--admin-nav-size), 35vw);
+}
+
+.admin-shell__navigation {
+  container: admin-rail / inline-size;
+}
+
+@media (max-width: 760px) {
+  .admin-shell__navigation {
+    inline-size: min(20rem, calc(100vw - 48px));
+  }
+}
+
+@container admin-rail (width < 16rem) {
+  .admin-navigation[data-collapsed="false"] :is(
+    .admin-navigation__brand, .admin-navigation__footer, .admin-navigation__scroller,
+    .admin-navigation__game-context, .admin-navigation__link, .admin-navigation__group-label
+  ) {
+    gap: var(--admin-space-1);
+    padding: var(--admin-space-1);
+    overflow-wrap: anywhere;
+  }
+
+  .admin-navigation[data-collapsed="false"] .admin-navigation__link {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    line-height: 1.25;
+  }
+
+  .admin-navigation__badge {
+    grid-column: 2;
+    justify-self: start;
+    margin-inline-start: 0;
+  }
+
+  .admin-navigation[data-collapsed="false"] :is(.admin-navigation__brand-mark, .admin-navigation__game-icon) {
+    flex-basis: 40px;
+    block-size: 40px;
+  }
+}
+
+@media (max-height: 420px) {
+  .admin-navigation__brand {
+    min-block-size: 0;
+  }
+
+  .admin-navigation__brand,
+  .admin-navigation__footer,
+  .admin-navigation__game-context {
+    padding-block: var(--admin-space-1);
+  }
+}
+
+.admin-shell__topbar {
+  container: admin-topbar / inline-size;
+}
+
+@container admin-topbar (max-width: 46rem) {
   .admin-topbar__notification {
     inline-size: var(--admin-control-size);
     padding-inline: 0;
@@ -117,8 +211,59 @@ body.admin-v2-modal-open {
   }
 
   .admin-topbar__share {
+    flex-shrink: 0;
     inline-size: var(--admin-control-size);
     padding-inline: 0;
+  }
+}
+
+@container admin-topbar (width < 24rem) {
+  .admin-topbar {
+    --admin-control-size: clamp(44px, 2.65rem, 52px);
+    min-block-size: min(var(--admin-topbar-size), 76px);
+    gap: var(--admin-space-1);
+    padding: var(--admin-space-1) 8px;
+  }
+
+  .admin-topbar__identity {
+    flex: none;
+    padding: 0;
+  }
+
+  .admin-topbar__identity-copy,
+  .admin-topbar__identity > .admin-icon,
+  .admin-topbar__context {
+    display: none;
+  }
+
+  .admin-topbar__avatar {
+    flex-basis: var(--admin-control-size);
+    inline-size: var(--admin-control-size);
+    block-size: var(--admin-control-size);
+  }
+
+  .admin-topbar__notification {
+    display: inline-flex;
+    justify-content: center;
+    gap: var(--admin-space-1);
+    inline-size: auto;
+    min-inline-size: var(--admin-control-size);
+    padding-inline: var(--admin-space-1);
+  }
+
+  .admin-topbar__notification-count {
+    position: static;
+  }
+}
+
+@container admin-topbar (width < 15rem) {
+  .admin-topbar {
+    flex-wrap: wrap;
+  }
+
+  .admin-topbar__actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
   }
 }
 
