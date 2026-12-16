@@ -14,7 +14,7 @@
     "persistenceOutsideInfrastructure": 91,
     "crossDomainDeepImports": 70,
     "browserTransportShimFiles": 28,
-    "compatibilityMarkerFiles": 210,
+    "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
     "capabilityStrings": 151
@@ -2589,12 +2589,6 @@
         "markers": [
           "legacy_prefix",
           "legacyselection"
-        ]
-      },
-      {
-        "file": "frontend/src/core/admin-mfa.js",
-        "markers": [
-          "fallback"
         ]
       },
       {

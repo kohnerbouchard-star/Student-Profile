@@ -14,7 +14,13 @@
 }
 
 .login-root .panel-footer { margin-top: auto; }
-.login-root .mode-tabs.is-auth-locked { opacity: 0.64; }
+.login-root .mode-tabs.is-auth-locked { opacity: 0.64; flex-shrink: 0; }
+.login-root[data-admin-face="mfa"] .logo-mark.is-econovaria-logo {
+  height: clamp(80px, 100svh - 540px, 144px);
+}
+.login-root[data-admin-face="mfa"] .logo-mark.is-econovaria-logo img {
+  width: clamp(160px, 200svh - 1080px, 288px);
+}
 .login-root .mode-tab:disabled { cursor: not-allowed; }
 
 .econovaria-mfa-card-host.hidden,

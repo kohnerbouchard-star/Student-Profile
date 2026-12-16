@@ -170,6 +170,10 @@ async function checkInterruptedVerification(browser, viewport) {
       const key = page.locator(".econovaria-mfa-secret");
       assert.equal(await key.innerText(), SECRET.repeat(8));
       assert.ok(await key.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      assert.ok(await page.locator(".mode-tabs").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+      assert.ok(await page.locator(".panel-footer").evaluate(el =>
+        el.getBoundingClientRect().bottom <= el.closest(".login-panel").getBoundingClientRect().bottom
+      ));
       assert.ok(await back.evaluate(el => el.offsetHeight >= 44));
       await page.keyboard.press("Enter");
       await page.waitForSelector(".econovaria-mfa-code:focus");
