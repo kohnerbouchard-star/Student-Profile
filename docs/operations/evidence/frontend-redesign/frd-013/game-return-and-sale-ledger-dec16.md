@@ -41,4 +41,18 @@ The local 14-file patch `outputs/Econovaria-Admin-game-return.patch` updates the
 
 Ten local check groups passed on the application source. These covered runtime contracts, logout, Player verification, 508 Admin tests, backend typecheck, 81 Stock tests, backend smoke, architecture and repository tests plus the separate five-case disposable PostgreSQL reservation suite. The repository command itself skipped the PostgreSQL reservation test.
 
-Fetched main `6728998b9c7f68f5cbdf1cacc4af155401e236fd`. [#1143](https://github.com/kohnerbouchard-star/Student-Profile/pull/1143) at `e40ac279c` is clean with no submitted reviews. [Protected staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920434/job/152304292936) was waiting on main. CONTRIBUTING keeps the draft open for applicable review and staging evidence. Retain [#1144](https://github.com/kohnerbouchard-star/Student-Profile/pull/1144) at `7c7e6dd27` before the exact Stock client and [#1145](https://github.com/kohnerbouchard-star/Student-Profile/pull/1145) at `69685b8d5` for Overview. No matching hosted verification or production action.
+Before #1151 merged, fetched main `6728998b9c7f68f5cbdf1cacc4af155401e236fd`. [#1143](https://github.com/kohnerbouchard-star/Student-Profile/pull/1143) at `e40ac279c` is clean with no submitted reviews. [Protected staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920434/job/152304292936) was waiting on main. CONTRIBUTING keeps the draft open for applicable review and staging evidence. Retain [#1144](https://github.com/kohnerbouchard-star/Student-Profile/pull/1144) at `7c7e6dd27` before the exact Stock client and [#1145](https://github.com/kohnerbouchard-star/Student-Profile/pull/1145) at `69685b8d5` for Overview. No matching hosted verification or production action.
+
+## Main reconciliation
+
+[Main #1151](https://github.com/kohnerbouchard-star/Student-Profile/pull/1151) advanced to `dd052015b1b0f579a74bd47a1db73a793b9c2fa7`. [Repository Quality](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49693641449) and [Release Pipeline CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49693641274) succeeded. [Deploy Staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49693641358) was pending. GitHub reported all three drafts conflicting. Git found one shared changed file per owner, `scripts/roster-connected/sources.json`. Prior CI belongs to the prior base.
+
+Rehearsed each existing draft separately on #1151 in disposable local copies. Preserved upstream release files and each owner’s exact changed paths. Regenerated both pin entries against that composition. Checked the new tree from disk with the existing runtime verifier, checked the locked path manifest and verified each local Git bundle. A sparse owner lacked checkout files on the first attempt. Reconstructed them from Git with identical blobs for unchanged paths. These are local rehearsal identities only. No branch was pushed or merged.
+
+| Draft | Source commit | Source tree | Rehearsal with pin | Paths | Runtime inputs |
+| --- | --- | --- | --- | ---: | ---: |
+| #1143 | `5bf71435c57d1f1a8a5c4f9b44e49bddcfd63e12` | `13c12c2bfd43d7ea24d677e1366bc2e78dad2c1c` | `3ca78074a9b421dfe536637decf1f5a744896743` | 9 | 5306 |
+| #1144 | `5366fc4f7a7bedefbde5067f61ac018c20ae15e4` | `f7e0f97a8db839604c0bebbae7d2d1d09d22137c` | `3873c105ea7492359567d1cb3d2500fc375c956e` | 9 | 5306 |
+| #1145 | `7f4c866af311bc7ad5bada94cc7da47713d60ac7` | `8eb1cfc6ada325dbbe4f5ff7bbc636854a1a6cf9` | `356157c7e18cfb2873dec28489f91c60bb5d1182` | 15 | 5307 |
+
+Per-owner bundles and results are stored in the corresponding numbered folder under the local evidence directory. Apply only through the existing owners, retest on their actual current bases and retain the protected release checks.
