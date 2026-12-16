@@ -15,10 +15,16 @@
 }
 
 .admin-session-gate.is-error {
-  color: #ff6976;
+  color: #ffabb3;
+  font-size: 14px;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-y: auto;
+  align-items: safe center;
 }
 
 .admin-session-gate__panel {
+  box-sizing: border-box;
   width: min(460px, 100%);
   padding: 24px;
   border: 1px solid rgba(255, 105, 118, 0.34);
@@ -38,7 +44,7 @@
 }
 
 .admin-session-gate__actions button {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid rgba(210, 247, 255, 0.28);
   color: #d2f7ff;
@@ -52,5 +58,6 @@
 .admin-session-gate__actions button:hover,
 .admin-session-gate__actions button:focus-visible {
   border-color: rgba(255, 103, 0, 0.8);
-  outline: none;
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }

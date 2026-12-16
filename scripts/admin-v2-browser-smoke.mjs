@@ -1675,14 +1675,20 @@ async function verifySelectedWorkspaceRecovery(browser, fixture, viewport) {
   const runtime = await createScenarioRuntime(browser, fixture, "ready", viewport, {
     hash: "settings",
     async configureContext(context) {
-      await context.route(`${fixture.origin}${proxy}/**`, (route) => {
+      await context.route(`${fixture.origin}${proxy}/**`, async (route) => {
         const request = route.request();
         if (!["GET", "HEAD"].includes(request.method())) {
           writes.push([request.method(), new URL(request.url()).pathname]);
           return route.abort();
         }
         if (new URL(request.url()).pathname === `${proxy}/session/bootstrap`) {
-          bootstrapReads.push(request.headers()["x-econovaria-game-id"]);
+          const selected = request.headers()["x-econovaria-game-id"];
+          bootstrapReads.push(selected);
+          const response = await route.fetch();
+          const payload = await response.json();
+          const games = [...payload.data.games, secondGame];
+          const activeGame = games.find(game => game.id === selected);
+          return route.fulfill({ response, json: { ...payload, data: { ...payload.data, games, activeGame } } });
         }
         return route.fallback();
       });

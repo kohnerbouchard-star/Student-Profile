@@ -252,14 +252,33 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   async function resumeAdminSession() {
     const requested = new URLSearchParams(runtime.location.search).get("mode");
     if (requested !== "admin") return;
-    const status = await api().callAdminWebSessionStatus?.().catch?.(() => null);
+    const entry = ownerScope.adminEntryVersion;
+    const status = await api().callAdminWebSessionStatus?.({
+      isCurrent: () => entry === ownerScope.adminEntryVersion
+    }).catch?.(() => null);
+    if (entry !== ownerScope.adminEntryVersion) return;
     if (!status?.ok || status.session?.authenticated !== true) {
       clearAdminState();
       returnFromVerification(status);
       return;
     }
+    const reason = new URLSearchParams(runtime.location.search).get("reason");
+    if (!Array.isArray(status.activeGameSessions)) {
+      showMessage(runtime.document.getElementById("adminMessage"), "We couldn’t load your games. Sign in again.", "bad");
+      runtime.document.getElementById("adminEmail")?.focus();
+      return;
+    }
     persistSafeAdminStatus(status);
-    renderGameSelection(status.activeGameSessions || []);
+    const notice = reason === "game-unavailable"
+      ? status.activeGameSessions.length
+        ? "We couldn’t open that game. Choose a game to continue."
+        : "That game is no longer available. You have no active games."
+      : "";
+    renderGameSelection(status.activeGameSessions, notice, notice ? "bad" : "ok");
+    if (notice || reason === "select-game") {
+      const first = runtime.document.querySelector("#adminGameList .game-row");
+      (first || runtime.document.getElementById("createNewAdminGame"))?.focus();
+    }
   }
 
   return {

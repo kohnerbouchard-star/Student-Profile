@@ -148,11 +148,26 @@
 
 .login-root #adminGamesStep {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   gap: 7px;
 }
 
 .login-root #adminGamesStep.hidden { display: none; }
+.login-root #adminGamesStep .step-header { margin-bottom: 0; }
+.login-root #adminGamesStep .step-header button { min-height: 44px; font-size: 12px; color: var(--login-input-text); }
+.login-root #adminGamesStep button:focus-visible { outline: 2px solid var(--login-input-text); outline-offset: -3px; }
+.login-root #selectedGameMessage { font-size: 12px; overflow-wrap: anywhere; }
+.login-root #selectedGameMessage.bad { color: #ffabb3; }
+.login-root #adminGamesStep .game-row { overflow-wrap: anywhere; }
+.login-root #adminGamesStep .game-row span { color: #b5d0e2; font-size: 11px; }
+.login-root .login-panel:has(#adminGamesStep:not(.hidden)) .mode-tabs { flex-shrink: 0; }
+.login-root .login-panel:has(#adminGamesStep:not(.hidden)) .logo-mark.is-econovaria-logo {
+  height: clamp(80px, 100svh - 540px, 144px);
+}
+.login-root .login-panel:has(#adminGamesStep:not(.hidden)) .logo-mark.is-econovaria-logo img {
+  width: clamp(160px, 200svh - 1080px, 288px);
+}
 
 .login-root #adminGameList {
   display: grid;
@@ -172,12 +187,12 @@
   align-items: center;
   gap: 8px;
   color: rgba(255, 255, 255, 0.48);
-  font: 700 8px/1.2 "JetBrains Mono", ui-monospace, monospace;
+  font: 700 11px/1.2 "JetBrains Mono", ui-monospace, monospace;
   text-align: center;
 }
 
 .login-root .game-pagination button {
-  min-height: 26px;
+  min-height: 44px;
   border: 1px solid rgba(255, 255, 255, 0.13);
   padding: 0 8px;
   color: var(--login-input-text);
@@ -187,7 +202,7 @@
 }
 
 .login-root .game-pagination button:disabled { opacity: 0.38; }
-.login-root #createNewAdminGame { height: 34px; min-height: 34px; margin: 0; }
+.login-root #createNewAdminGame { height: 44px; min-height: 44px; margin: 0; }
 
 .login-root #adminCreateGameStep {
   display: grid;

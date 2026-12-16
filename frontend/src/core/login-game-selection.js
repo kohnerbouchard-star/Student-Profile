@@ -7,7 +7,7 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
   } = ownerScope;
 
 
-  function renderGameSelection(gameSessions, notice = "") {
+  function renderGameSelection(gameSessions, notice = "", kind = "ok") {
     const loginStep = runtime.document.getElementById("adminLoginStep");
     const gamesStep = runtime.document.getElementById("adminGamesStep");
     const createStep = runtime.document.getElementById("adminCreateGameStep");
@@ -22,9 +22,11 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
     ownerScope.adminGamePage = Math.min(ownerScope.adminGamePage, pageCount - 1);
     list.replaceChildren();
     clearMessage(node);
+    node?.setAttribute("role", "status");
+    node?.setAttribute("aria-atomic", "true");
 
     if (!ownerScope.adminGames.length) {
-      showMessage(node, "You do not have an active game yet. Create your first game to continue.");
+      showMessage(node, notice || "You have no active games. Create a game to get started.", kind);
     } else {
       const start = ownerScope.adminGamePage * GAME_PAGE_SIZE;
       ownerScope.adminGames.slice(start, start + GAME_PAGE_SIZE).forEach((session) => {
@@ -40,7 +42,7 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
         button.addEventListener("click", () => openAdminTerminal(session.id));
         list.append(button);
       });
-      if (notice) showMessage(node, notice);
+      if (notice) showMessage(node, notice, kind);
     }
 
     const pagination = runtime.document.getElementById("adminGamePagination");
@@ -117,9 +119,7 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
         if (result?.status && result.status < 500) ownerScope.pendingGameIdempotencyKey = "";
         return;
       }
-      const createdId = String(
-        result?.activation?.gameSessionId || result?.data?.game?.id || ""
-      );
+      const createdId = String(result?.activation?.gameSessionId || result?.data?.game?.id || "");
       ownerScope.pendingGameIdempotencyKey = "";
       form.reset();
       const status = await api().callAdminWebSessionStatus?.();
@@ -131,7 +131,8 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
       ownerScope.adminGamePage = 0;
       renderGameSelection(
         status.activeGameSessions || [],
-        createdId ? "Game created. Select it to open the Admin Console." : "Game created."
+        createdId && status.activeGameSessions?.some(game => game.id === createdId || game.gameId === createdId)
+          ? "Game created. Select it to open the Admin Console." : "Game created."
       );
     } catch (error) {
       showMessage(node, errorMessage(error, "The game could not be created."), "bad");

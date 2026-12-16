@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { mkdir } from "node:fs/promises";
+import { chromium, webkit } from "playwright";
+import { startAdminV2FixtureServer, ADMIN_V2_FIXTURE_GAME_ID as gameId } from "./admin-v2-browser-fixture-server.mjs";
+
+const output = process.env.ADMIN_ENTRY_CAPTURE_DIR;
+if (output) await mkdir(output, { recursive: true });
+const fixture = await startAdminV2FixtureServer();
+const { origin } = fixture;
+
+async function check(browser, viewport, scenario) {
+  const page = await browser.newPage({ viewport, hasTouch: viewport.width < 1000, reducedMotion: "reduce" });
+  page.setDefaultTimeout(8000);
+  const errors = [], scopes = [], writes = [], reads = [];
+  const held = Promise.withResolvers(), release = Promise.withResolvers();
+  let statusCount = 0;
+  page.on("pageerror", error => errors.push(error.message));
+  async function capture(name) {
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.doesNotMatch(await page.locator("body").innerText(), /PRIVATE_FIXTURE_DETAIL/);
+    if (output) await page.screenshot({ path: path.join(output, `${viewport.width}-${name}.png`) });
+  }
+  await page.route("**/*", async route => {
+    const req = route.request();
+    const { pathname, origin: host } = new URL(req.url());
+    if (host !== origin) return route.abort();
+    if (req.method() !== "GET") {
+      writes.push(pathname);
+      return route.abort();
+    }
+    if (pathname === "/admin/") {
+      // Serve the installed V2 document through the local launcher's entry path.
+      return route.fulfill({ response: await route.fetch({ url: origin + "/admin/v2.html" }) });
+    }
+    if (pathname === "/api/health") return route.fulfill({ json: { ok: true, status: "ready" } });
+    if (pathname === "/functions/v1/web-session-api/status") {
+      statusCount++;
+      if (scenario === "expired" && statusCount > 1) {
+        return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
+      }
+      if (scenario.startsWith("late-login") && statusCount === 1) {
+        held.resolve();
+        await release.promise;
+        if (scenario === "late-login-mfa") {
+          const response = await route.fetch();
+          const payload = await response.json();
+          payload.session.assuranceLevel = "aal1";
+          return route.fulfill({ response, json: payload });
+        }
+      }
+      if (scenario === "removed" && statusCount > 1) {
+        const response = await route.fetch();
+        return route.fulfill({ response, json: { ...await response.json(), activeGameSessions: [] } });
+      }
+    }
+    if (pathname.endsWith("/web-session-api/mfa")) {
+      errors.push("Retired login started a challenge");
+      return route.abort();
+    }
+    if (pathname.endsWith("/proxy/session/bootstrap")) {
+      scopes.push(req.headers()["x-econovaria-game-id"]);
+      if (scenario === "changed") {
+        held.resolve();
+        await release.promise;
+      }
+      if (scenario === "unavailable" || scenario === "denied") {
+        return route.fulfill({ status: scenario === "denied" ? 403 : 503,
+          json: { error: { code: "fixture", message: "PRIVATE_FIXTURE_DETAIL" } } });
+      }
+      if (scenario === "fallback") {
+        const response = await route.fetch();
+        const payload = await response.json();
+        const other = { id: "differentclassfixture", name: "Unselected class" };
+        return route.fulfill({ response, json: { ...payload, data: { ...payload.data, activeGame: other, games: [other] } } });
+      }
+    } else if (pathname.includes("/proxy/")) reads.push(pathname);
+    return route.continue();
+  });
+  try {
+    await page.goto(origin + "/?mode=admin", { waitUntil: "domcontentloaded" });
+    if (scenario.startsWith("late-login")) {
+      await held.promise;
+      await page.locator('[data-mode="player"].mode-tab').click();
+      const response = page.waitForResponse(r => r.url().endsWith("/web-session-api/status"));
+      release.resolve();
+      await (await response).finished();
+      await page.locator('[data-mode="admin"].mode-tab').click();
+      await page.waitForSelector("#adminLoginStep:not(.hidden)");
+      assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
+    } else {
+      await page.locator("#adminGameList .game-row").first().press("Enter");
+      if (scenario === "changed") {
+        await held.promise;
+        await page.evaluate(() => window.EconovariaAdminGameSelection.write("differentclassfixture"));
+        release.resolve();
+      }
+      if (scenario === "ready") {
+        await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+        await page.getByRole("heading", { name: "Overview", level: 1, exact: true }).waitFor();
+        assert.ok(reads.some(p => p.includes(gameId)));
+      } else if (scenario === "expired") {
+        await page.waitForSelector("#adminEmail:focus");
+        assert.match(await page.locator("#adminMessage").innerText(), /Sign in again/);
+        assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
+      } else if (scenario === "unavailable" || scenario === "denied") {
+        const gate = page.locator("#adminSessionGate.is-error");
+        await gate.waitFor();
+        assert.match(await gate.innerText(), scenario === "denied" ? /permission/i : /couldn’t check/i);
+        await page.waitForSelector("#adminSessionGate button:focus");
+        await capture(scenario);
+        await gate.getByRole("button", { name: "Back to games" }).press("Enter");
+        await page.waitForSelector("#adminGameList .game-row:focus");
+      } else {
+        await page.waitForFunction(() => document.querySelector("#adminPreview:not([hidden])") ||
+          new URLSearchParams(location.search).get("reason") === "game-unavailable");
+        assert.equal(new URL(page.url()).searchParams.get("reason"), "game-unavailable");
+        await page.waitForSelector(scenario === "removed" ? "#createNewAdminGame:focus" : "#adminGameList .game-row:focus");
+        assert.match(await page.locator("#selectedGameMessage").innerText(), /no longer available|couldn’t open/i);
+      }
+      assert.deepEqual(scopes, scenario === "expired" ? [] : [gameId]);
+      if (scenario !== "ready") {
+        assert.deepEqual(reads, []);
+        assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), 0);
+      }
+    }
+    if (await page.locator("#adminGamesStep").isVisible()) {
+      const layout = await page.locator("#adminGamesStep").evaluate(step => {
+        const footer = document.querySelector(".panel-footer").getBoundingClientRect();
+        const panel = step.closest(".login-panel").getBoundingClientRect();
+        const buttons = [...step.querySelectorAll("button")].filter(el => el.offsetHeight);
+        return buttons.every(el => el.offsetHeight >= 44 && el.scrollWidth <= el.clientWidth + 1)
+          && footer.bottom <= panel.bottom + 1 && step.getBoundingClientRect().bottom <= footer.top + 1;
+      });
+      assert.ok(layout, "The game picker must keep the controls usable and the footer visible");
+    }
+    await capture(scenario + "-result");
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+    console.log(viewport.width, scenario, "passed");
+  } finally {
+    release.resolve();
+    await page.close();
+  }
+}
+
+try {
+  for (const [width, height] of [[320, 568], [768, 1024], [1366, 768]]) {
+    const tablet = width === 768 && process.env.ADMIN_ENTRY_WEBKIT;
+    const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
+    try {
+      console.log(browser.browserType().name(), browser.version());
+      for (const scenario of ["fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+        await check(browser, { width, height }, scenario);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await fixture.close();
+}

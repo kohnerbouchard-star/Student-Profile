@@ -13,6 +13,7 @@ window.Econovaria.login = window.Econovaria.login || {};
   const SIGNUP_PENDING_KEY = "econovaria.staff.signup.pending.v1";
   const GAME_PAGE_SIZE = 3;
   let loginMode = "player";
+  let adminEntryVersion = 0;
   let clockTimer = 0;
   let adminGames = [];
   let adminGamePage = 0;
@@ -96,6 +97,7 @@ window.Econovaria.login = window.Econovaria.login || {};
 
   function setMode(mode) {
     dismissPasswordReset?.();
+    if (mode !== loginMode) adminEntryVersion += 1;
     loginMode = LOGIN_MODES.has(mode) ? mode : "player";
     const screen = runtime.document.getElementById("loginScreen");
     if (screen) screen.dataset.mode = loginMode;
@@ -117,10 +119,6 @@ window.Econovaria.login = window.Econovaria.login || {};
 
   function adminStateKey() {
     return constants().ADMIN_SESSION_STORAGE_KEY || "econovaria.admin.auth.v1";
-  }
-
-  function selectedGameStorageKey() {
-    return constants().ADMIN_SELECTED_GAME_STORAGE_KEY || "econovaria.admin.selected-game.v1";
   }
 
   function persistPlayerSession(status) {
@@ -261,9 +259,11 @@ window.Econovaria.login = window.Econovaria.login || {};
       return;
     }
     setFormBusy(form, true, "Verifying access...");
+    const entry = ++adminEntryVersion;
     let signIn;
     try {
-      signIn = await api().callSupabasePasswordSignIn?.(email, password);
+      signIn = await api().callSupabasePasswordSignIn?.(email, password, { isCurrent: () => entry === adminEntryVersion });
+      if (entry !== adminEntryVersion) return;
       if (!signIn?.ok || signIn.session?.authenticated !== true) {
         if (signIn?.code !== "staff_mfa_required") showMessage(node, adminSignInMessage(signIn), "bad");
         return;
@@ -272,10 +272,10 @@ window.Econovaria.login = window.Econovaria.login || {};
       persistSafeAdminStatus(signIn);
       renderGameSelection(signIn.activeGameSessions || []);
     } catch (error) {
-      showMessage(node, adminSignInMessage(error), "bad");
+      if (entry === adminEntryVersion) showMessage(node, adminSignInMessage(error), "bad");
     } finally {
       setFormBusy(form, false);
-      returnFromVerification(signIn);
+      if (entry === adminEntryVersion) returnFromVerification(signIn);
     }
   }
 
@@ -328,6 +328,7 @@ window.Econovaria.login = window.Econovaria.login || {};
     constants,
     SIGNUP_PENDING_KEY,
     CONTINUATION_HANDLE_PATTERN,
+    get adminEntryVersion() { return adminEntryVersion; },
     validateStaffPassword,
     setFormBusy,
     api,
@@ -407,7 +408,11 @@ window.Econovaria.login = window.Econovaria.login || {};
   function initializeReasonMessage() {
     const params = new URLSearchParams(runtime.location.search);
     const reason = params.get("reason");
-    if (reason === "logged-out" || reason === "signed-out") {
+    if (loginMode === "admin" && ["session-required", "session-expired", "session-invalid"].includes(reason)) {
+      clearAdminState();
+      showMessage(messageNode("admin"), "Your session ended. Sign in again to choose a game.", "bad");
+      runtime.document.getElementById("adminEmail")?.focus();
+    } else if (reason === "logged-out" || reason === "signed-out") {
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
       showMessage(messageNode("player"), "You have been signed out securely.");

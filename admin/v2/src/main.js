@@ -27,11 +27,19 @@ async function attach() {
 
   // Force a fresh HttpOnly session/status and authorization bootstrap on every
   // document load. The Admin mount remains hidden until this completes.
+  const selection = window.EconovariaAdminGameSelection;
+  const selectedGameId = String(selection?.read?.() || "").trim();
   let session;
   try {
     session = await sessionManager.refresh();
-  } catch (_error) {
-    showSafeBootFailure();
+  } catch (error) {
+    const denied = sessionManager.describeFailure?.(error)?.status === 403;
+    window.EconovariaAdminSessionGate?.showError(
+      denied
+        ? "You don’t have permission to open this game."
+        : "We couldn’t check your access. Reload to try again or go back to your games.",
+      { backToGames: true, denied },
+    );
     return;
   }
   if (!session) {
@@ -39,11 +47,18 @@ async function attach() {
     return;
   }
 
-  const selectedGameId = String(window.EconovariaAdminGameSelection?.read?.() || "").trim();
   if (!selectedGameId) {
     redirectToSignIn("select-game");
     return;
   }
+
+  const listed = session.activeGameSessions?.some(game => (game?.id || game?.gameId) === selectedGameId);
+  if (!listed || selection.read() !== selectedGameId || session.authorizedGameId !== selectedGameId) {
+    sessionManager.clear({ includeSelectedGame: false });
+    redirectToSignIn("game-unavailable");
+    return;
+  }
+  if (window.EconovariaAdminSessionGate?.failed) return;
 
   const compositionRoot = document.createElement("div");
   compositionRoot.dataset.adminV2CompositionRoot = "";
