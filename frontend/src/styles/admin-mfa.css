@@ -162,7 +162,6 @@
   grid-auto-rows: max-content;
   grid-template-columns: minmax(0, 1fr);
   max-height: none;
-  overflow-y: auto;
   align-content: start;
   gap: 6px;
   min-height: 0;

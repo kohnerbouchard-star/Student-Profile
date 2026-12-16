@@ -216,6 +216,12 @@ async function check(browser, viewport, scenario) {
       for (const [direction, first] of [["next", 4], ["next", 7], ["previous", 4], ["previous", 1]]) {
         await page.locator("#" + direction + "AdminGames").press("Enter");
         await capture("page-" + direction + first);
+        assert.ok(await rows.first().evaluate(row => {
+          const list = row.closest("#adminGameList");
+          const pane = list.closest(".mode-pane");
+          return getComputedStyle(list).overflowY === "auto" && pane && getComputedStyle(pane).overflowY === "visible"
+            && pane.scrollTop === 0;
+        }), "Only the game list should scroll inside the sign-in panel");
         assert.ok(await rows.evaluateAll(items => items.every(el => el.scrollHeight <= el.clientHeight + 1)),
           "Long names and session labels must fit inside each row");
         assert.ok(await page.locator(".panel-footer").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
