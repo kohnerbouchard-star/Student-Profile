@@ -76,15 +76,21 @@ function panel({ eyebrow, title, action, content, label = title }) {
   return root;
 }
 
+function overviewTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
+  const instant = new Date(value);
+  const day = new Date(value.slice(0, 10) + "T00:00:00Z");
+  if (!Number.isFinite(instant.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) return null;
+  return createElement("time", {
+    attrs: { datetime: value },
+    text: formatAdminDateTime(instant, { timeZone: "UTC", seconds: true }),
+  });
+}
+
 function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
-  const recordedAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(game.updatedAt)
-    ? new Date(game.updatedAt)
-    : null;
-  const updatedAt = recordedAt && Number.isFinite(recordedAt.getTime())
-    ? formatAdminDateTime(recordedAt, { timeZone: "UTC", seconds: true })
-    : "";
+  const updatedAt = overviewTime(game.updatedAt);
   return createElement("section", {
     className: "admin-overview__hero",
     attrs: { "aria-label": "Current game" },
@@ -103,10 +109,7 @@ function gameHero(model, { stale }) {
                 text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
               updatedAt ? createElement("span", {
-                children: [
-                  "Class record updated ",
-                  createElement("time", { attrs: { datetime: game.updatedAt }, text: updatedAt }),
-                ],
+                children: ["Class record updated ", updatedAt],
               }) : null,
             ],
           }),
@@ -257,21 +260,28 @@ function attendancePanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Attendance", title: "Status overview", content: [stats, details] });
 }
 
-function leaderboardPanel(model, dashboardResult, onRefresh) {
-  if (dashboardResult?.status === "rejected") {
+function leaderboardPanel(model, dashboardResult, onRefresh, options) {
+  if (dashboardResult?.status === "rejected" || !Array.isArray(model.leaderboard)) {
     return panel({
       eyebrow: "Leaderboard",
       title: "Player standing",
-      content: panelError(dashboardResult, "Leaderboard is unavailable", onRefresh),
+      content: panelError(dashboardResult, "We couldn’t load the leaderboard", onRefresh),
     });
   }
 
-  const players = Array.isArray(model.leaderboard) ? model.leaderboard : [];
+  const players = model.leaderboard;
+  const visibleRows = () => {
+    const query = options.query.trim().normalize("NFC").toLowerCase();
+    const matches = query ? players.filter((row) => String(row.displayName || row.name || "")
+      .normalize("NFC").toLowerCase().includes(query)) : players;
+    return matches.slice(0, 10);
+  };
   const search = AdminField({
     name: "search",
     label: "Filter leaderboard",
     type: "search",
-    placeholder: "Player name",
+    value: options.query,
+    placeholder: "Name",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
   });
@@ -283,17 +293,21 @@ function leaderboardPanel(model, dashboardResult, onRefresh) {
       { key: "status", label: "Status", render: (value, row) => titleCase(value || row.sessionStatus || (row.online === true ? "online" : "")) },
       { key: "netWorth", label: "Net worth", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
     ],
-    rows: players.slice(0, 10),
+    rows: visibleRows(),
+    sort: options.sort,
+    onSort: (nextSort) => {
+      options.sort = nextSort;
+      table.setSort(nextSort);
+    },
     emptyState: AdminEmptyState({
-      title: "No leaderboard entries",
-      message: "No ranked players are available for the current game.",
+      title: players.length ? "No players match this search" : "No ranked players yet",
+      message: players.length ? "Try another player name." : "",
       compact: true,
     }),
   });
   search.control.addEventListener("input", () => {
-    const query = search.getValue().trim().toLowerCase();
-    const matches = players.filter((row) => String(row.displayName || row.name || "").toLowerCase().includes(query));
-    table.setRows((query ? matches : players).slice(0, 10));
+    options.query = search.getValue();
+    table.setRows(visibleRows());
   });
 
   return panel({
@@ -330,14 +344,16 @@ function contractsPanel(model, dashboardResult, onRefresh) {
       children: [
         createElement("strong", { text: present(contract.title, "Untitled contract") }),
         createElement("span", { text: `${titleCase(contract.status)}${contract.category ? ` · ${contract.category}` : ""}` }),
-        contract.deadlineAt ? createElement("small", { text: `Deadline ${contract.deadlineAt}` }) : null,
+        contract.deadlineAt ? createElement("small", {
+          children: ["Deadline ", overviewTime(contract.deadlineAt) || "unavailable"],
+        }) : null,
       ],
     }));
   });
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function overviewContent({ data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
+function overviewContent({ data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
   const alerts = metric("Alerts", null, "Notifications unavailable");
@@ -376,11 +392,12 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   }
 
   const layout = createElement("div", { className: "admin-overview-route__layout" });
+  const leaderboard = leaderboardPanel(model, panels.dashboard, onRefresh, leaderboardOptions);
   const primary = createElement("div", {
     className: "admin-u-stack",
     children: [
       attendancePanel(model, panels.dashboard, onRefresh),
-      leaderboardPanel(model, panels.dashboard, onRefresh),
+      leaderboard,
     ],
   });
   const secondary = createElement("div", {
@@ -392,7 +409,7 @@ function overviewContent({ data, notificationState, hasPermission, onOpenLegacy,
   });
   layout.append(primary, secondary);
   root.append(layout);
-  return { element: root, updateNotifications };
+  return { element: root, updateNotifications, leaderboardSearch: leaderboard.querySelector('input[type="search"]') };
 }
 
 function refreshButton(state, onRefresh) {
@@ -416,6 +433,7 @@ function refreshButton(state, onRefresh) {
 export function OverviewRoute({
   state,
   notificationState,
+  leaderboardOptions = { query: "", sort: null },
   lifecyclePanel = null,
   hasPermission = () => false,
   onOpenLegacy = () => {},
@@ -431,7 +449,7 @@ export function OverviewRoute({
 
   let content;
   if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
-  if (lifecyclePanel) route.append(lifecyclePanel);
+  if (lifecyclePanel && state.status !== ADMIN_DATA_STATES.FAILED) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(OverviewSkeleton());
@@ -445,9 +463,10 @@ export function OverviewRoute({
         ? { label: "Retry Overview", onClick: onRefresh }
         : null,
     }));
+    if (lifecyclePanel) route.append(lifecyclePanel);
   } else if (state.data) {
     content = overviewContent({
-      data: state.data, notificationState, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+      data: state.data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
@@ -460,7 +479,7 @@ export function OverviewRoute({
         route.append(createElement("div", {
           className: "admin-overview-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Overview data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing Overview…"],
         }));
       }
       route.append(content.element);
@@ -474,5 +493,5 @@ export function OverviewRoute({
     actions: refreshButton(state, onRefresh),
     content: route,
   });
-  return { ...frame, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
+  return { ...frame, leaderboardSearch: content?.leaderboardSearch, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
 }

@@ -207,8 +207,9 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     content: accountDetails,
   });
   gameDrawer = AdminDrawer({
+    className: "admin-game-picker",
     title: "Select game",
-    description: "Choose from the game sessions available to this administrator.",
+    description: "Choose a game to manage.",
     content: gameDrawerContent({ session, selectedGameId, onSelect: selectGame }),
   });
 
@@ -266,12 +267,14 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       if (!entry) throw new Error("ADMIN_V2_ROUTE_CONTROLLER_UNAVAILABLE");
       routeView = entry.render();
       const controllerState = entry.controller.getState?.() || {};
+      const overviewHasRefresh = boundary.route.id === "overview" && controllerState.status === "ready";
       const routeContent = createElement("div", {
         className: "admin-route-stack",
         children: [
           AdminFreshnessStatus({
             state: controllerState,
-            onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
+            onRefresh: !overviewHasRefresh && typeof entry.controller.load === "function"
+              ? () => entry.controller.load() : null,
           }),
           routeView.element,
         ],
@@ -347,12 +350,22 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       gameName: game.name,
     });
     accountDetails.replaceChildren(accountDrawerContent(session, game));
+    const error = data.panels.games?.status === "rejected" ? data.panels.games.reason : null;
+    const focusInPicker = gameDrawer.body?.contains(document.activeElement);
+    // Choices come from the mounted session. A successful Dashboard read
+    // must not replace the choice the teacher is about to select.
+    if (focusInPicker && !error && document.activeElement.matches("button")) return;
     gameDrawer.setContent(gameDrawerContent({
       session,
       selectedGameId,
       onSelect: selectGame,
-      error: data.panels.games?.status === "rejected" ? data.panels.games.reason : null,
+      error,
     }));
+    if (focusInPicker) {
+      const target = gameDrawer.body.querySelector('[role="alert"]') || gameDrawer.panel;
+      target.tabIndex = -1;
+      target.focus();
+    }
   }
 
   function updateNotificationCount(model) {

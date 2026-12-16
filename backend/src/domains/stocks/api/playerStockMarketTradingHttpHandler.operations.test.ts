@@ -112,6 +112,55 @@ Deno.test("player Stock gateway settles C3C buys and C3D sells with public keys"
   assertNoUuid(await sell.json());
 });
 
+Deno.test("player Stock gateway forwards adjacent exact review terms and same-mode replays", async () => {
+  const repo = new MockRepository();
+  const common = { ticker: "AURA", quantity: 1, expectedTickIndex: 42 };
+  const exactQuote = {
+    ...common,
+    action: "create_buy_quote",
+    expectedPriceDecimal: "999999999999.9997",
+    allocations: [
+      { sourceAccountKey: A, targetAmountDecimal: "999999999998.9997" },
+      { sourceAccountKey: B, targetAmountDecimal: "1.0000" },
+    ],
+    idempotencyKey: "stock-exact-quote-0001",
+  };
+  const exactSale = {
+    ...common,
+    action: "settle_sell",
+    expectedPriceDecimal: "999999999999.9998",
+    destinationAccountKey: A,
+    idempotencyKey: "stock-exact-sale-0001",
+  };
+  const replayQuote = {
+    ...exactQuote,
+    allocations: [exactQuote.allocations[0], { sourceAccountKey: B, targetAmountDecimal: "1" }],
+  };
+
+  for (const [input, status] of [[exactQuote, 201], [replayQuote, 201], [exactSale, 200]] as const) {
+    const response = await handlePlayerStockMarketTradingRequest(req(input), deps({ repo }));
+    assertEquals(response.status, status);
+    assertNoUuid(await response.json());
+  }
+  assertEquals(Number(exactQuote.expectedPriceDecimal), Number(exactSale.expectedPriceDecimal));
+  assertEquals(repo.inputs[0], {
+    operation: "quote", gameSessionId: G, playerId: P, ticker: "AURA",
+    quantity: 1, expectedPrice: "999999999999.9997", expectedTickIndex: 42,
+    allocations: [
+      { sourceAccountKey: A, targetAmount: "999999999998.9997" },
+      { sourceAccountKey: B, targetAmount: "1" },
+    ],
+    idempotencyKey: exactQuote.idempotencyKey,
+  });
+  assertEquals(repo.inputs[1], repo.inputs[0]);
+  assertEquals(repo.inputs[2], {
+    operation: "sell", gameSessionId: G, playerId: P, ticker: "AURA",
+    quantity: 1, expectedPrice: "999999999999.9998", expectedTickIndex: 42,
+    destinationAccountKey: A,
+    idempotencyKey: exactSale.idempotencyKey,
+  });
+});
+
 Deno.test("player Stock gateway preserves certified repository conflicts", async () => {
   for (const code of ["stock_market_closed", "insufficient_cash", "insufficient_shares", "stock_quote_expired"] as const) {
     const error = new StockMarketTradingError(code, "conflict", 409);

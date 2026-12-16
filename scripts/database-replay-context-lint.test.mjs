@@ -55,11 +55,14 @@ test("clean mode accepts warnings but rejects errors, timeouts and missing cover
   assert.throws(() => verifyCleanLint({ ...expectedSuccess, stdout: expectedSuccess.stdout + "new_routine()|error|42703|missing column\n" }));
 });
 
-test("Database Replay uses the fatal checker and includes its inputs in both workflow filters", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/database-replay.yml", import.meta.url), "utf8");
-  assert.match(workflow, /name: Lint rebuilt database\n\s+run: node scripts\/database-replay-context-lint\.mjs/u);
+test("canonical release replay uses the fatal checker and includes every lint input in its PR replay scope", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/release-pipeline-ci.yml", import.meta.url), "utf8");
+  assert.match(workflow, /node scripts\/database-replay-context-lint\.mjs/u);
+  assert.match(workflow, /node --test scripts\/database-replay-context-lint\.test\.mjs/u);
   assert.doesNotMatch(workflow, /supabase db lint/u);
   for (const path of ["scripts/database-replay-context-lint.mjs", "scripts/database-replay-context-lint.test.mjs", "backend/tests/sql/baseline_temporary_context_lint_v1.sql"]) {
-    assert.equal(workflow.split(`- "${path}"`).length, 3);
+    assert.ok(workflow.includes(`'${path}'`), `${path} must trigger disposable replay.`);
   }
+  assert.match(workflow, /process\.env\.GITHUB_EVENT_NAME !== 'pull_request'/u, "Every main candidate must replay regardless of changed paths.");
+  assert.doesNotMatch(workflow, /false &&/u);
 });

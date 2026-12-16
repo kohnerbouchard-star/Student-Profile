@@ -54,3 +54,42 @@ Deno.test("player Stock gateway rejects private scope, UUIDs, query scope, and b
     req(quoteBody(), { query: "?playerId=private" }), deps()),
   400, "invalid_stock_market_trading_request");
 });
+
+Deno.test("player Stock gateway rejects malformed or mixed exact review before any repository call", async () => {
+  const repo = new MockRepository();
+  const exactQuote = {
+    action: "create_buy_quote", ticker: "AURA", quantity: 1,
+    expectedPriceDecimal: "1", expectedTickIndex: 42,
+    allocations: [{ sourceAccountKey: A, targetAmountDecimal: "1" }],
+    idempotencyKey: "stock-exact-quote-0001",
+  };
+  const invalidPrice = [
+    null, 1, "0.0000", "-1", "+1", "1e0", "01", " 1", "1\n", "1.00001", "1000000000000",
+  ];
+  const invalidAmount = [null, 1, "0", "1e0", "1.00001", "999999999999999"];
+  const invalid = [
+    ...invalidPrice.map((expectedPriceDecimal) => ({ ...exactQuote, expectedPriceDecimal })),
+    ...invalidAmount.map((targetAmountDecimal) => ({
+      ...exactQuote, allocations: [{ sourceAccountKey: A, targetAmountDecimal }],
+    })),
+    { ...exactQuote, expectedPrice: 1 },
+    { ...exactQuote, action: "buy_now" },
+    { ...exactQuote, allocations: [{ sourceAccountKey: A, targetAmount: 1 }] },
+    { ...exactQuote, allocations: [{ sourceAccountKey: A, targetAmountDecimal: "1", targetAmount: 1 }] },
+    { ...exactQuote, allocations: [...exactQuote.allocations, ...exactQuote.allocations] },
+    { ...exactQuote, quantity: "1" },
+    quoteBody({ allocations: exactQuote.allocations }),
+    quoteBody({ expectedPrice: "100" }),
+    { action: "settle_sell", ticker: "AURA", quantity: 1, expectedPriceDecimal: "1000000000000",
+      expectedTickIndex: 42, destinationAccountKey: A, idempotencyKey: "stock-exact-sale-0001" },
+    { action: "settle_sell", ticker: "AURA", quantity: 1, expectedPriceDecimal: "1",
+      expectedTickIndex: 42, destinationAccountKey: G, idempotencyKey: "stock-exact-sale-0001" },
+  ];
+  for (const input of invalid) {
+    await expectError(await handlePlayerStockMarketTradingRequest(req(input), deps({ repo })),
+      400, "invalid_stock_market_trading_request");
+  }
+  await expectError(await handlePlayerStockMarketTradingRequest(req(exactQuote, { token: null }), deps({ repo })),
+    401, "invalid_player_session");
+  if (repo.inputs.length) throw new Error("Invalid exact review reached repository");
+});

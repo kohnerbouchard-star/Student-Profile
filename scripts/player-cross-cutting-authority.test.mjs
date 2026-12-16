@@ -13,6 +13,123 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1152 permits only the reviewed custody changes", async () => {
+  const manifestPath = authorityPathForPullRequest(1152);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1152, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 14);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const path of [".github/workflows/promote-production.yml", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+});
+
+test("PR 1151 permits verification of staging controller and restore checks only", async () => {
+  const manifestPath = authorityPathForPullRequest(1151);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1151, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/ingress.mjs"));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/controls.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js", "scripts/release-pipeline/custody.mjs"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
+test("PR 1150 permits verification of staging Staff confirmation and release acceptance only", async () => {
+  const manifestPath = authorityPathForPullRequest(1150);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1150, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 14);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/acceptance.mjs"));
+  assert.ok(manifest.allowedPaths.includes("api/password-reset.js"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
+test("PR 1149 permits verification of the staging history correction only", async () => {
+  const manifestPath = authorityPathForPullRequest(1149);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1149, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 8);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/github.test.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
+test("PR 1148 permits verification of the guarded staging scheduler change only", async () => {
+  const manifestPath = authorityPathForPullRequest(1148);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1148, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 21);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/staging-scheduler.test.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "backend/supabase/migrations/20260920081400_phase15_reconcile_game_purge_operator_controls_v1.sql", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
+test("PR 1147 permits verification of the local rehearsal only", async () => {
+  const manifestPath = authorityPathForPullRequest(1147);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1147, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 11);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/staging-controller.test.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
+test("Release overhaul PR 1142 binds its exact source/deletion scope and retains deployment denial", async () => {
+  const manifestPath = authorityPathForPullRequest(1142);
+  const value = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 1142, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, value.allowedPaths.length);
+  assert.ok(value.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1141 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, "backend/supabase/migrations/20261215000000_unreviewed.sql"] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, [field]: true } }), /deny/u);
+  }
+  assert.ok(value.requiredChecks.includes("Release Pipeline CI"));
+  assert.ok(value.requiredChecks.includes("Roster Connected E2E"));
+});
+
 test("Phase 14B ordered integration is bound to PR 685 and main", async () => {
   const manifestPath = authorityPathForPullRequest(685);
   const value = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -295,7 +412,7 @@ test("Phase 15 controlled staging convergence binds PR 699 and keeps production 
   const input = { manifest: value, changedPaths: value.allowedPaths, pullRequestNumber: 699, baseRef: "main", manifestPath };
   assert.equal(verifyAuthority(input).changedPathCount, value.allowedPaths.length);
   assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 698 }), /not bound/u);
-  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, ".github/workflows/phase15-controlled-production.yml"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...value.allowedPaths, ".github/workflows/promote-production.yml"] }), /does not allow/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionMutationAllowed: true } }), /deny production mutation/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, productionDeploymentAllowed: true } }), /deny production deployment/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...value, secretValuesAllowed: true } }), /deny secret-value handling/u);

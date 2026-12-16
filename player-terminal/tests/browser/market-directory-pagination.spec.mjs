@@ -1,10 +1,22 @@
 import { test, expect } from '@playwright/test';
 async function setup(page, installedShell = false) {
-  const shell = installedShell
-    ? (await (await page.request.get('/index.html')).text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gu, '')
-    : '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="playerTerminal"></div>';
-  await page.route('**/directory-fixture', route => route.fulfill({contentType:'text/html',body:shell}));
-  await page.goto('/directory-fixture#market');
+  if (installedShell) {
+    // The browser loads the installed document and styles. The fixture supplies startup.
+    const productStartup = new Set([
+      '/runtime-config.env.js',
+      '/frontend/src/core/runtime-config.js',
+      '/host-runtime.js',
+      '/src/main.js',
+      '/src/recovery/player-recovery-bootstrap.js',
+    ]);
+    await page.route(url => productStartup.has(url.pathname), route =>
+      route.fulfill({ contentType: 'text/javascript', body: '' }));
+    await page.goto('/index.html#market');
+  } else {
+    const shell = '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="playerTerminal"></div>';
+    await page.route('**/directory-fixture', route => route.fulfill({ contentType: 'text/html', body: shell }));
+    await page.goto('/directory-fixture#market');
+  }
   await page.evaluate(async()=>{
     const [{createPlayerTerminal},{installMarketDirectoryFlow},{installLocalControlsFlow},{PlayerApi},{businessMarketData}]=await Promise.all([
       import('/src/app.js'),import('/src/features/market/market-directory-flow.js'),import('/src/features/local-controls/local-controls-flow.js'),import('/src/api/player-api.js'),import('/tests/fixtures/business-market-fixture.mjs')]);
