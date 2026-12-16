@@ -87,6 +87,14 @@ async function mountMarket(page, baseURL, testInfo, {
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
       await expectSessionCookie(page, headers, request.url());
+      if (session.interruptedRead) {
+        const pending = session.interruptedRead;
+        session.interruptedRead = null;
+        await pending.hold.promise;
+        try { await route.abort("internetdisconnected"); }
+        finally { pending.replied.resolve(); }
+        return;
+      }
       if (directory.unavailable || session.directoryUnavailable) return route.fulfill({ status: 503, json: { ok: false, code: "SERVICE_UNAVAILABLE" } });
       return route.fulfill({ json: {
         ok: true, availability: "available", tickIndex: directory.tickIndex, assets: directory.assets, sectors: ["Research"],
@@ -1068,14 +1076,17 @@ async function checkDeclinedSale(page, baseURL, testInfo, failedRead) {
   await large.evaluate(node => node.remove());
 }
 
-for (const result of ["receipt", "denial"]) {
-  for (const side of ["Buy", "Sale"]) {
-    test(`installed Market isolates a late ${side} ${result} after class replacement`, async ({ page, baseURL }, testInfo) => {
+for (const result of ["receipt", "denial", "interrupted refresh"]) {
+  const interrupted = result === "interrupted refresh";
+  for (const side of interrupted ? ["Sale"] : ["Buy", "Sale"]) {
+    test(interrupted ? "installed Market isolates an interrupted refresh after class replacement"
+      : `installed Market isolates a late ${side} ${result} after class replacement`, async ({ page, baseURL }, testInfo) => {
       const hold = Promise.withResolvers();
       const replied = Promise.withResolvers();
       const session = { expiresAt, keepViewport: true, sale: side === "Sale" };
       const { dialog, posts, accountKey } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
-      Object.assign(session, { hold, replied, denyAfterHold: result === "denial" });
+      if (interrupted) session.changedPrice = true;
+      else Object.assign(session, { hold, replied, denyAfterHold: result === "denial" });
       const actions = ["create_buy_quote", "settle_buy_quote"];
       if (session.sale) actions.push("settle_sell");
       const next = {
@@ -1084,6 +1095,15 @@ for (const result of ["receipt", "denial"]) {
       };
       await dialog.getByRole("button", { name: session.sale ? "Confirm sale" : "Confirm purchase" }).press("Enter");
       await expect.poll(() => posts.map(({ body }) => body.action)).toEqual(actions);
+      if (interrupted) {
+        await expect(dialog).toContainText("The price changed.");
+        await dialog.getByRole("button", { name: "Close review" }).press("Enter");
+        session.interruptedRead = { hold, replied };
+        await page.getByRole("button", { name: "Refresh Market", exact: true }).press("Enter");
+        await expect.poll(() => session.interruptedRead === null).toBe(true);
+        await page.evaluate(() => dispatchEvent(new Event("offline")));
+        await expect(page.locator("[data-player-recovery-region]")).toContainText(/offline|connection/i);
+      }
       await page.screenshot({ path: testInfo.outputPath("pending.png") });
       await page.route("**/proxy/players/me", route => route.fulfill({ json: {
         ...next, ok: true, session: { status: "active", expiresAt }, balances: [],
@@ -1098,6 +1118,7 @@ for (const result of ["receipt", "denial"]) {
         sessionStorage.setItem(key, JSON.stringify(detail));
         dispatchEvent(new CustomEvent("econovaria:player-session-ready", { detail }));
       }, next);
+      if (interrupted) await page.evaluate(() => dispatchEvent(new Event("online")));
       await expect(dialog).toHaveCount(0);
       const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
       await expect(buy.getByRole("button", { name: "Get a buy quote" })).toBeVisible();
@@ -1122,6 +1143,7 @@ for (const result of ["receipt", "denial"]) {
       await expect(dialog).toHaveCount(0);
       await expect(page.locator("[data-player-session-exiting]")).toHaveCount(0);
       await expect(page.locator("body")).not.toContainText(/Trade receipt|Trade unconfirmed|Order declined|Market test class|Market test student/);
+      if (interrupted) await expect(page.getByRole("button", { name: "Refresh Market", exact: true })).toHaveCount(0);
       await expect(page.locator("body")).not.toContainText(accountKey);
       expect(await page.evaluate(() => {
         const state = window.Econovaria.playerTerminal.getState();

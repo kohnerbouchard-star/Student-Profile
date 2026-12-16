@@ -1,3 +1,4 @@
+import { isolateModalLayer } from "./components/dom.js";
 import { mountAdminV2 } from "./app.js";
 import { attachAdminShellUx } from "./shell-ux-enhancements.js";
 
@@ -39,6 +40,7 @@ function guardReturn(manager, selection, gameId, original) {
   panel.append(message, actions);
   gate.append(panel);
   let previousFocus;
+  let releaseIsolation;
   let generation = 0;
   let checking = false;
   let retired = false;
@@ -47,10 +49,10 @@ function guardReturn(manager, selection, gameId, original) {
     generation++;
     if (gate.open) return;
     previousFocus = document.activeElement;
-    mount.inert = true;
     mount.hidden = true;
     message.textContent = "Checking your access to this game…";
     document.body.append(gate);
+    releaseIsolation = isolateModalLayer(gate);
     gate.showModal();
   }
 
@@ -100,7 +102,7 @@ function guardReturn(manager, selection, gameId, original) {
       gate.close();
       gate.remove();
       mount.hidden = false;
-      mount.inert = false;
+      releaseIsolation();
       previousFocus?.focus?.({ preventScroll: true });
     } catch (error) {
       if (current !== generation || document.hidden) return;
@@ -113,6 +115,14 @@ function guardReturn(manager, selection, gameId, original) {
     }
   }
 
+  // The sign-out owner alone can distinguish revocation from a lost reply.
+  window.addEventListener("econovaria:admin-signing-out", () => {
+    cover();
+    retire();
+    gate.classList.remove("is-error");
+    actions.replaceChildren();
+    message.textContent = "Signing out…";
+  }, { once: true });
   document.addEventListener("visibilitychange", () => document.hidden ? cover() : resume());
   window.addEventListener("pagehide", event => { if (event.persisted) cover(); });
   window.addEventListener("pageshow", event => { if (event.persisted) void resume(); });

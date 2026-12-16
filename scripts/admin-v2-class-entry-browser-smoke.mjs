@@ -15,6 +15,16 @@ async function check(browser, viewport, scenario) {
   const errors = [], scopes = [], writes = [], reads = [];
   const held = Promise.withResolvers(), release = Promise.withResolvers();
   let statusCount = 0;
+  const cycle = () => page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    if (!document.querySelector("#adminPreview[hidden][inert]")) throw Error("Uncovered class");
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  const delayedExit = scenario.startsWith("exit-held-");
+  const draft = scenario === "resume-draft";
   const resume = scenario.startsWith("resume-");
   const creation = scenario.startsWith("created-");
   const retry = scenario.startsWith("created-retry-");
@@ -34,7 +44,11 @@ async function check(browser, viewport, scenario) {
     if (host !== origin) return route.abort();
     if (pathname === "/functions/v1/web-session-api/logout" && req.method() === "POST") {
       writes.push(pathname);
-      if (scenario === "exit-ok") return route.fulfill({ json: { ok: true, code: "signed_out" } });
+      if (delayedExit) {
+        held.resolve();
+        await release.promise;
+      }
+      if (scenario === "exit-ok" || scenario === "exit-held-ok") return route.fulfill({ json: { ok: true, code: "signed_out" } });
       if (scenario === "exit-invalid") return route.fulfill({ json: {} });
       return route.fulfill({ status: 502, json: { error: { message: "PRIVATE_FIXTURE_DETAIL" } } });
     }
@@ -73,7 +87,7 @@ async function check(browser, viewport, scenario) {
         return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
       }
       if (resume && statusCount === 3) {
-        if (scenario === "resume-retry") return route.fulfill({ status: 503, json: { ok: false, message: "PRIVATE_FIXTURE_DETAIL" } });
+        if (scenario === "resume-retry" || draft) return route.fulfill({ status: 503, json: { ok: false, message: "PRIVATE_FIXTURE_DETAIL" } });
         if (scenario === "resume-staff" || scenario === "resume-removed") {
           const payload = await (await route.fetch()).json();
           if (scenario === "resume-staff") payload.user.id = "another-teacher";
@@ -259,25 +273,37 @@ async function check(browser, viewport, scenario) {
           page.once("dialog", dialog => dialog.accept());
           await page.getByRole("button", { name: "Sign out", exact: true }).press("Enter");
         }
+        if (delayedExit) {
+          await held.promise;
+          await cycle();
+          await page.keyboard.press("Escape");
+          await page.getByText("Signing out…", { exact: true }).waitFor();
+          assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), 0);
+          await capture(scenario);
+          if (scenario === "exit-held-timeout") {
+            await page.waitForSelector("#adminEmail:focus", { timeout: 15000 });
+          }
+          release.resolve();
+        }
         await page.waitForSelector("#adminEmail:focus");
         const message = await page.locator("#adminMessage").innerText();
-        assert.match(message, scenario === "exit-ok" ? /signed out/i : /couldn’t confirm sign-out/);
+        assert.match(message, ["exit-ok", "exit-held-ok"].includes(scenario) ? /signed out/i : /couldn’t confirm sign-out/);
         assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
         assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
         assert.equal(statusCount, scenario === "exit-list" ? 1 : 2);
         assert.deepEqual(writes, ["/functions/v1/web-session-api/logout"]);
       } else if (resume) {
         await page.locator('.admin-freshness[data-state="ready"]').waitFor();
-        await page.locator(".admin-topbar__identity").focus();
+        const reward = page.getByLabel("Present reward", { exact: true });
+        const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+        if (draft) {
+          await page.evaluate(() => { location.hash = "settings"; });
+          await reward.fill("7.25");
+          await page.getByRole("button", { name: /open notifications/i }).press("Enter");
+          await drawer.waitFor();
+          await page.waitForFunction(() => document.activeElement.closest('[role="dialog"]'));
+        } else await page.locator(".admin-topbar__identity").focus();
         await page.evaluate(() => { window.originalRoot = document.querySelector("[data-admin-v2-composition-root]"); });
-        const cycle = () => page.evaluate(() => {
-          Object.defineProperty(document, "hidden", { configurable: true, value: true });
-          document.dispatchEvent(new Event("visibilitychange"));
-          if (!document.querySelector("#adminPreview[hidden][inert]")) throw Error("Uncovered class");
-          Object.defineProperty(document, "hidden", { configurable: true, value: false });
-          document.dispatchEvent(new Event("visibilitychange"));
-          window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-        });
         await cycle();
         if (scenario === "resume-late") {
           await held.promise;
@@ -300,13 +326,21 @@ async function check(browser, viewport, scenario) {
             await button.waitFor();
             await page.keyboard.press("Escape");
             assert.equal(await page.locator("#adminPreview").isVisible(), false);
-            assert.equal(await button.innerText(), scenario === "resume-retry" ? "Try again" : "Back to games");
-            assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), scenario === "resume-retry" ? 1 : 0);
+            assert.equal(await button.innerText(), scenario === "resume-retry" || draft ? "Try again" : "Back to games");
+            assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), scenario === "resume-retry" || draft ? 1 : 0);
             await capture(scenario);
             await page.keyboard.press("Enter");
           }
-          if (scenario === "resume-retry" || scenario === "resume-late") {
-            await page.waitForSelector(".admin-topbar__identity:focus");
+          if (scenario === "resume-retry" || draft || scenario === "resume-late") {
+            if (draft) {
+              await drawer.waitFor();
+              await page.waitForFunction(() => document.activeElement.closest('[role="dialog"]'));
+              assert.ok(await page.locator("#adminPreview").evaluate(el => el.inert));
+              await page.keyboard.press("Escape");
+              await drawer.waitFor({ state: "hidden" });
+              assert.equal(await reward.inputValue(), "7.25");
+              assert.ok(await reward.isEditable());
+            } else await page.waitForSelector(".admin-topbar__identity:focus");
             assert.ok(await page.evaluate(() => window.originalRoot === document.querySelector("[data-admin-v2-composition-root]")));
             assert.equal(statusCount, 4);
           } else await page.waitForSelector("#adminGameList .game-row:focus");
@@ -381,7 +415,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["resume-draft", "exit-held-ok", "exit-held-failed", "exit-held-timeout", "resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

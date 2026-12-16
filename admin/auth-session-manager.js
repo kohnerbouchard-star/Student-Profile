@@ -392,6 +392,7 @@
     if (signingOut) return { ok: false, code: "staff_logout_in_progress" };
     const cached = read();
     signingOut = true;
+    window.dispatchEvent(new CustomEvent("econovaria:admin-signing-out"));
     let result = { ok: false, code: "staff_logout_revocation_failed" };
     try {
       const headers = {
@@ -409,6 +410,7 @@
         cache: "no-store",
         redirect: "error",
         referrerPolicy: "no-referrer",
+        signal: window.AbortSignal?.timeout?.(10000),
         keepalive: true
       }).catch(() => null);
       const body = response ? await readResponseJson(response) : null;
