@@ -13,7 +13,8 @@ import { openStagingController } from './staging-controller.mjs';
 
 const target = configuration.environments.staging;
 const callerIds = [...target.maintenance.externalCallers].sort();
-const fixtureOrigin = 'https://candidate.invalid';
+const fixtureOrigin = 'https://candidate-local.vercel.app';
+const deployment = { projectId: target.vercel.projectId, origin: fixtureOrigin, deploymentId: 'dpl_local' };
 const player = 'web-player-writes';
 const identity = { environment: 'staging', sourceCommit: 'b'.repeat(40), projectRef: target.supabase.projectRef,
   releaseId: 'release-bbbbbbbbbbbb-0123456789abcdef', runId: '91', runAttempt: '2' };
@@ -32,7 +33,7 @@ function fixture(t, overrides = {}) {
   const now = () => time;
   const bindings = new Map(callerIds.map(id => [id, { enabled: true,
     probeRoutes: ['POST /api/fixture'], isEnrolled: async () => true, handle: async () => new Response(null) }]));
-  const options = { file, key, identity, fixtureOrigin, bindings, now, drainTimeoutMs: 50,
+  const options = { file, key, identity, bindings, now, drainTimeoutMs: 50,
     wait: async ms => { time += ms; }, ...overrides };
   let controller = openStagingController({ ...options, initialize: true });
   t.after(() => controller.close());
@@ -52,14 +53,15 @@ function fixture(t, overrides = {}) {
     return { ...checkpoint, stored: { sha256: digest(checkpoint), readbackSha256: digest(checkpoint),
       retentionUntil: new Date(now() + 86400000).toISOString() } };
   };
-  const pause = async () => {
+  const pause = async (bind = true) => {
     const anchor = await snapshot();
     assert.equal((await command('pause', { anchor })).status, 200);
+    if (bind) assert.equal((await command('bind-deployment', { anchor, deployment })).status, 200);
     return anchor;
   };
   const advance = ms => { time += ms; };
-  const headers = (attempt = identity.runAttempt) => probeHeaders({ env: { RELEASE_INGRESS_HMAC: key, RELEASE_ENVIRONMENT: 'staging',
-    GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: attempt }, manifest: { source: { commit: identity.sourceCommit } },
+  const headers = (attempt = identity.runAttempt, commit = identity.sourceCommit) => probeHeaders({ env: { RELEASE_INGRESS_HMAC: key, RELEASE_ENVIRONMENT: 'staging',
+    GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: attempt }, manifest: { source: { commit } },
     origin: fixtureOrigin, now, persona: 'player', request: { url: () => ordinary().url, method: () => 'POST',
       postDataBuffer: () => Buffer.from('approved') } });
   return { options, now, snapshot, submit, packet, command, pause, advance, headers,
@@ -75,7 +77,8 @@ test('local CLI exercises the release client and refuses target selection or hos
   const result = await main(args, {});
   assert.deepEqual(JSON.parse(readFileSync(path.join(output, 'local-ingress.json'))), result);
   assert.equal(result.callers, 26);
-  for (const field of ['heldAfterRestart','sameAttemptRecovery','missingCheckpointDenied','drained','replayDenied','exactPriorStates','localOnly']) assert.equal(result[field], true);
+  for (const field of ['heldAfterRestart','sameAttemptRecovery','missingCheckpointDenied','drained','replayDenied','deploymentBoundAfterHold','bindingSurvivedRestart',
+    'wrongGameDenied','wrongDeploymentDenied','exactPriorStates','localOnly']) assert.equal(result[field], true);
   for (const field of ['liveTrafficControlled','hostedReleaseVerified','personaAcceptanceVerified']) assert.equal(result[field], false);
 });
 
@@ -208,4 +211,42 @@ test('verification requires a new inspection in the same controller session', as
   assert.equal((await inspect()).status, 200);
   assert.equal((await resume()).status, 200);
   assert.equal((await f.dispatch(player)).status, 200);
+});
+
+test('only one immutable deployment may bind a held checkpoint, including after controller restart', async t => {
+  const f = fixture(t);
+  const bind = (anchor, changes) => f.command('bind-deployment', { anchor, deployment: { ...deployment, ...changes } });
+  assert.equal((await bind(await f.snapshot())).status, 403);
+  const anchor = await f.pause(false);
+  const send = () => f.dispatch(player, new Request(ordinary().url, { method: 'POST', body: 'approved', headers: f.headers() }));
+  assert.equal((await send()).status, 403);
+  assert.equal((await f.command('inspect', { anchor })).status, 200);
+  assert.equal((await f.command('resume', { anchor, verifiedAt: new Date(f.now()).toISOString() })).status, 403);
+  for (const change of [{ projectId: 'other' }, { origin: fixtureOrigin + '/path' }, { origin: 'https://other.invalid' },
+    { deploymentId: 'invalid' }, { extra: true }]) assert.equal((await bind(anchor, change)).status, 403);
+  assert.equal((await bind({ ...anchor, runId: '2' })).status, 403);
+  assert.equal((await bind(anchor)).status, 200);
+  f.restart();
+  for (const change of [{ origin: 'https://other.vercel.app' }, { deploymentId: 'dpl_other' }])
+    assert.equal((await bind(anchor, change)).status, 403);
+  assert.equal((await (await bind(anchor)).json()).observation.deploymentSha256, digest(deployment));
+  assert.equal((await send()).status, 200);
+});
+
+test('recovery pins the qualified predecessor separately from the current checkpoint across restart', async t => {
+  const predecessor = { sourceCommit: 'a'.repeat(40), releaseId: 'release-aaaaaaaaaaaa-0123456789abcdef',
+    deploymentId: 'dpl_prior' };
+  const f = fixture(t, { predecessor });
+  const anchor = await f.pause(false);
+  assert.equal(anchor.sourceCommit, identity.sourceCommit);
+  assert.equal((await f.command('bind-deployment', { anchor, deployment })).status, 403);
+  const response = await f.command('bind-deployment', { anchor,
+    deployment: { ...deployment, deploymentId: predecessor.deploymentId } });
+  assert.equal((await response.json()).observation.predecessorSha256, digest(predecessor));
+  f.restart();
+  assert.throws(() => openStagingController({ ...f.options, predecessor: undefined }));
+  const send = commit => f.dispatch(player, new Request(ordinary().url, { method: 'POST', body: 'approved',
+    headers: f.headers(identity.runAttempt, commit) }));
+  assert.equal((await send(identity.sourceCommit)).status, 403);
+  assert.equal((await send(predecessor.sourceCommit)).status, 200);
 });

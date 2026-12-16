@@ -42,6 +42,10 @@ async function fixture(t, riskClass = 'A') {
     qualification: { artifact: { sourceCommit: manifest.source.commit, id: 9 }, run: { id: 7, run_attempt: 1, conclusion: 'success' } },
     referenceRunId: '7', reference: {}, adapters, services, acceptance, ingress: {
       pause: async ({ onCheckpoint }) => { await onCheckpoint({ prior: [] }); calls.push('pause-ingress'); return {}; },
+      bindDeployment: async ({ deploymentId, origin }) => {
+        calls.push('bind-ingress');
+        return digest({ deploymentId, origin });
+      },
       check: method('check-ingress'), resume: method('resume-ingress', { resumed: {} }) }, runId: '123', runAttempt: 1 };
   return { args, calls, hold, identity, plan, receipt: async () => JSON.parse(await readFile(path.join(output, 'receipt.json'), 'utf8')) };
 }
@@ -290,7 +294,7 @@ test('continuation authenticates selected origin checkpoint and retains the qual
 test('under the same lock, caller snapshot and pause precede SQL, caller resume follows acceptance and publication', async t => {
   const f = await fixture(t, 'C');
   const result = await executeRelease(f.args);
-  const order = ['backup', 'inspect-workers', 'pause-ingress', 'hold', 'check-ingress', 'apply', 'acceptance',
+  const order = ['backup', 'inspect-workers', 'pause-ingress', 'hold', 'check-ingress', 'apply', 'runtime', 'bind-ingress', 'acceptance',
     'publish', 'resume-ingress', 'resume'];
   for (const [index, phase] of order.entries()) {
     assert.ok(f.calls.includes(phase));
@@ -377,4 +381,14 @@ test('staging hold uses fresh post-registration evidence and rejects a replaced 
   await assert.rejects(executeRelease(f.args), { code: 'STAGING_CRON_DRIFT' });
   assert(!f.calls.includes('publish'));
   assert.equal((await f.receipt()).schedulerRegistration.status, 'verified');
+});
+
+test('failed held deployment binding leaves recovery required before acceptance or publication', async t => {
+  const f = await fixture(t, 'C');
+  f.args.ingress.bindDeployment = async () => { throw new Error('binding failed'); };
+  await assert.rejects(executeRelease(f.args), /binding failed/);
+  const receipt = await f.receipt();
+  assert.equal(receipt.recoveryRequired, true);
+  assert.equal(receipt.published, false);
+  for (const phase of ['acceptance', 'publish', 'resume-ingress', 'resume']) assert(!f.calls.includes(phase));
 });
