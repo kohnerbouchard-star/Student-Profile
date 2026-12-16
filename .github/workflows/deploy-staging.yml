@@ -20,7 +20,7 @@ permissions:
 defaults:
   run:
     shell: bash
-run-name: Staging candidate ${{ github.sha }}
+run-name: Staging candidate ${{ github.sha }} · Review R2 lock and private domains before approval
 jobs:
   candidate:
     name: Build immutable merged source candidate
@@ -87,6 +87,7 @@ jobs:
       run: |
         {
           printf '# %s\n\n' 'Immutable release candidate'
+          printf '%s\n' 'Before approving staging, review econovaria-staging-db-backups in Cloudflare. Confirm an all-object lock of at least 30 days, r2.dev disabled and no custom domains. Record the review in the approval comment. The workflow does not inspect policy drift.'
           printf '| Evidence | Observed value |\n| --- | --- |\n'
           printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
           printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
@@ -160,7 +161,6 @@ jobs:
         RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
         RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
         RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
-        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
         SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
         SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
         ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}

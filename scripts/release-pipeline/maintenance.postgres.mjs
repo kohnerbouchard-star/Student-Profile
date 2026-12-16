@@ -10,6 +10,7 @@ import { hash } from './common.mjs';
 import { createMaintenanceController, cronSnapshotSql, cronTransitionSql, maintenanceGuardSql, validateCronInventory } from './maintenance.mjs';
 import { continuationCandidate, continuationEvidence, continuationEnvelope } from './maintenance.test-support.mjs';
 import { registrationSql } from './staging-scheduler.mjs';
+import { readerSql } from './custody.mjs';
 
 async function checkStagingRegistration({ single, executeRead, checks }) {
   const target = structuredClone(configuration.environments.staging);
@@ -107,6 +108,7 @@ export async function runNativeMaintenanceChecks({ binaryDirectory = process.env
         const diagnostic = result.stderr.split('\n').find(line => /\bERROR:/u.test(line));
         assert.ok(diagnostic && expectedFailure.test(diagnostic), `Expected native SQL rejection ${expectedFailure}.`);
       }
+      return result.stdout;
     };
     const query = (sql) => {
       assert(!exportFile.includes("'"), 'Unexpected temporary export path.');
@@ -115,6 +117,12 @@ export async function runNativeMaintenanceChecks({ binaryDirectory = process.env
       const line = readFileSync(exportFile, 'utf8').replace(/\n$/u, '');
       return JSON.parse(line.startsWith('"') ? line.slice(1, -1).replaceAll('""', '"') : line);
     };
+    single('CREATE ROLE econovaria_staging_backup LOGIN BYPASSRLS; CREATE TABLE public.reader_fixture(id int); GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup;');
+    const inspect = () => single(`BEGIN READ ONLY; SET SESSION AUTHORIZATION econovaria_staging_backup; SET search_path=pg_catalog; ${readerSql}; ROLLBACK;`);
+    assert.match(inspect(), /reader_ok = "t"/u);
+    single('GRANT UPDATE(id) ON public.reader_fixture TO PUBLIC;');
+    assert.match(inspect(), /reader_ok = "f"/u);
+    single('DROP TABLE public.reader_fixture; DROP ROLE econovaria_staging_backup;');
     const executeRead = async (sql) => {
       const statements = splitSqlStatements(sql);
       assert.equal(statements.length, 4, 'Maintenance capture must retain its read-only transaction envelope and full-visibility assertion.');
@@ -145,7 +153,7 @@ INSERT INTO cron.job VALUES
       executeRead, executeWrite, evidenceDirectory: path.join(directory, 'receipts') });
     const sourceCommit = 'a'.repeat(40);
     const states = () => query('SELECT jsonb_agg(active ORDER BY jobid) FROM cron.job WHERE jobid IN (1, 2)');
-    const checks = [];
+    const checks = ['staging dump login passes with SELECT and rejects PUBLIC column writes'];
     const known = await executeRead(cronSnapshotSql(policy));
     single("INSERT INTO cron.job VALUES (9, 'unmanaged-scheduler', true, '* * * * *', 'select 9', 'postgres', 'release_fixture', 'localhost', 5432);");
     assert.equal((await executeRead(cronSnapshotSql(policy))).length, 3);

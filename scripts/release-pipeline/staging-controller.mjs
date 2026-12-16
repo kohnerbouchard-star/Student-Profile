@@ -17,16 +17,25 @@ const denied = () => new Response(null, { status: 403, headers: { 'cache-control
 const isRecent = (value, time) => typeof value === 'string' && Date.parse(value) <= time &&
   time - Date.parse(value) <= 30000 && iso(Date.parse(value)) === value;
 
-export function openStagingController({ file, initialize = false, identity, key, bindings,
-  fixtureOrigin, now = Date.now, wait = sleep, drainTimeoutMs = target.maintenance.drainTimeoutMs }) {
+export function openStagingController({ file, initialize = false, identity, key, bindings, predecessor,
+  now = Date.now, wait = sleep, drainTimeoutMs = target.maintenance.drainTimeoutMs }) {
   requireState(identity.environment === 'staging' && identity.projectRef === target.supabase.projectRef &&
     COMMIT.test(identity.sourceCommit) && /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(identity.releaseId) &&
     identity.releaseId.startsWith('release-' + identity.sourceCommit.slice(0, 12) + '-') &&
     [identity.runId, identity.runAttempt].every(x => typeof x === 'string' && /^[1-9]\d*$/u.test(x)) &&
-    typeof key === 'string' && HASH.test(key) && new URL(fixtureOrigin).origin === fixtureOrigin &&
-    new URL(fixtureOrigin).protocol === 'https:' && Number.isSafeInteger(drainTimeoutMs) &&
+    typeof key === 'string' && HASH.test(key) &&
+    Number.isSafeInteger(drainTimeoutMs) &&
     drainTimeoutMs > 0 && drainTimeoutMs <= target.maintenance.drainTimeoutMs);
   const scope = Object.freeze({ ...identity });
+  // An independently pinned predecessor is required for a recovery attempt.
+  // The current source still owns every control request and the checkpoint.
+  const previous = predecessor === undefined ? null : Object.freeze({ ...predecessor });
+  if (previous) requireState(typeof previous.sourceCommit === 'string' && COMMIT.test(previous.sourceCommit) &&
+    typeof previous.releaseId === 'string' && /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(previous.releaseId) &&
+    previous.releaseId.startsWith('release-' + previous.sourceCommit.slice(0, 12) + '-') &&
+    typeof previous.deploymentId === 'string' && /^dpl_[a-zA-Z0-9]+$/u.test(previous.deploymentId) &&
+    Object.keys(previous).length === 3);
+  const protocol = { protocol: 'bind-deployment-v1', predecessorSha256: previous ? digest(previous) : null };
   // Holds and leases survive a restart. Authorization to resume does not.
   const session = randomUUID();
   const routes = new Map();
@@ -41,7 +50,7 @@ export function openStagingController({ file, initialize = false, identity, key,
     routes.set(id, { ...entry, persona, probeRoutes: new Set(entry.probeRoutes ?? []) });
   }
   const flags = ids.map(id => ({ id, enabled: routes.get(id).enabled }));
-  const binding = digest({ scope, flags, fixtureOrigin, keyDigest: hash(key),
+  const binding = digest({ scope, flags, ...protocol, keyDigest: hash(key),
     probes: ids.map(id => [...routes.get(id).probeRoutes].sort()) });
   const sign = (type, value) => createHmac('sha256', Buffer.from(key, 'hex')).update(type + '\n' + stable(value)).digest();
   const authenticate = (type, value, mac) => requireState(typeof mac === 'string' && HASH.test(mac) &&
@@ -70,7 +79,7 @@ export function openStagingController({ file, initialize = false, identity, key,
     if (initialize) atomic(() => {
       db.exec(`CREATE TABLE fence(id INTEGER PRIMARY KEY CHECK(id=1), binding TEXT NOT NULL,
         phase TEXT NOT NULL CHECK(phase IN ('open','draining','held','resumed')),
-        snapshot TEXT, anchor TEXT, heldAt INTEGER, inspectedAt INTEGER, inspector TEXT);
+        snapshot TEXT, anchor TEXT, deployment TEXT, heldAt INTEGER, inspectedAt INTEGER, inspector TEXT);
         CREATE TABLE nonces(nonce TEXT PRIMARY KEY, issued INTEGER NOT NULL);
         CREATE TABLE activity(lease TEXT PRIMARY KEY, caller TEXT NOT NULL);
         CREATE TABLE audit(sequence INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL, evidence TEXT NOT NULL);`);
@@ -91,7 +100,8 @@ export function openStagingController({ file, initialize = false, identity, key,
     const time = now();
     const callers = flags.map(({ id, enabled }) => ({ id, enabled: enabled && !held,
       state: held ? 'paused' : 'resumed', inFlight: get('SELECT count(*) AS n FROM activity WHERE caller=?', id).n }));
-    const observation = { ...scope, held, fixtureOnly: row.phase === 'held', durableFence: held,
+    const observation = { ...scope, ...protocol, held, fixtureOnly: row.phase === 'held', durableFence: held,
+      ...(row.deployment ? { deploymentSha256: hash(row.deployment) } : {}),
       requestSha256: digest(payload), anchorSha256: row.anchor, inventoryComplete: true, status: 'verified',
       observedAt: iso(time), expiresAt: iso(time + 2 * 3600000), callers };
     run('INSERT INTO audit(at,action,evidence) VALUES(?,?,?)', time, payload.action, digest(observation));
@@ -122,10 +132,20 @@ export function openStagingController({ file, initialize = false, identity, key,
       return null;
     }
     requireState(row.phase === 'held' && row.anchor === anchorHash && count() === 0);
-    if (payload.action === 'inspect') run('UPDATE fence SET inspectedAt=?, inspector=?', now(), session);
+    // The immutable URL is assigned after pause. Only the existing authenticated
+    // control channel can bind it, once per held attempt. Never learn it from a probe.
+    if (payload.action === 'bind-deployment') {
+      const value = payload.deployment;
+      requireState(value?.projectId === target.vercel.projectId &&
+        /^dpl_[a-zA-Z0-9]+$/u.test(value.deploymentId) && typeof value.deploymentId === 'string' &&
+        typeof value.origin === 'string' && /^https:\/\/[a-z0-9-]+\.vercel\.app$/u.test(value.origin) &&
+        (!previous || previous.deploymentId === value.deploymentId) &&
+        Object.keys(value).length === 3 && (!row.deployment || row.deployment === stable(value)));
+      run('UPDATE fence SET deployment=?, heldAt=max(heldAt,?), inspectedAt=NULL, inspector=NULL', stable(value), now());
+    } else if (payload.action === 'inspect') run('UPDATE fence SET inspectedAt=?, inspector=?', now(), session);
     else {
       const verifiedAt = Date.parse(payload.verifiedAt);
-      requireState(payload.action === 'resume' && row.inspector === session && isRecent(payload.verifiedAt, now()) &&
+      requireState(payload.action === 'resume' && row.deployment && row.inspector === session && isRecent(payload.verifiedAt, now()) &&
         row.heldAt <= verifiedAt && verifiedAt <= row.inspectedAt && row.inspectedAt <= Date.parse(payload.issuedAt));
       run("UPDATE fence SET phase='resumed', inspectedAt=NULL, inspector=NULL");
     }
@@ -196,10 +216,12 @@ export function openStagingController({ file, initialize = false, identity, key,
         authenticate('probe', proof, mac);
         atomic(() => consume(proof));
         const url = new URL(request.url);
-        requireState(proof.persona === entry.persona && proof.origin === fixtureOrigin && url.origin === fixtureOrigin &&
+        requireState(proof.persona === entry.persona && proof.origin === url.origin &&
+          !url.pathname.endsWith('/mfa/enroll') && !url.pathname.endsWith('/mfa/enroll/') &&
           proof.method === request.method && entry.probeRoutes.has(request.method + ' ' + url.pathname) &&
           proof.pathSha256 === hash(url.pathname + url.search) &&
-          ['environment','sourceCommit','runId','runAttempt'].every(k => proof[k] === scope[k]) &&
+          proof.sourceCommit === (previous?.sourceCommit ?? scope.sourceCommit) &&
+          ['environment','runId','runAttempt'].every(k => proof[k] === scope[k]) &&
           proof.bodySha256 === hash(await boundedBytes(request.clone(), 1048576)));
       }
       const headers = new Headers(request.headers);
@@ -208,7 +230,8 @@ export function openStagingController({ file, initialize = false, identity, key,
       lease = atomic(() => {
         const row = state();
         if (proof) {
-          requireState(row.phase === 'held' && isRecent(proof.issuedAt, now()));
+          const allowedOrigin = row.deployment && JSON.parse(row.deployment).origin;
+          requireState(row.phase === 'held' && proof.origin === allowedOrigin && isRecent(proof.issuedAt, now()));
           run('UPDATE fence SET inspectedAt=NULL, inspector=NULL');
         } else requireState(['open','resumed'].includes(row.phase) && entry.enabled);
         const token = randomUUID();
