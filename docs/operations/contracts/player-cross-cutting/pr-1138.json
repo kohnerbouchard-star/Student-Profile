@@ -9,6 +9,7 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
+    ".github/workflows/roster-connected-e2e.yml",
     "docs/architecture/inventories/econovaria-architecture-inventory-v2.json",
     "docs/operations/contracts/player-cross-cutting/pr-1138.json",
     "player-terminal/css/player-story-cutscene.css",
@@ -24,10 +25,13 @@
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
+    "scripts/roster-connected/runtime-equivalence.test.mjs",
+    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json"
   ],
   "requiredFiles": [
+    ".github/workflows/roster-connected-e2e.yml",
     "docs/architecture/inventories/econovaria-architecture-inventory-v2.json",
     "docs/operations/contracts/player-cross-cutting/pr-1138.json",
     "player-terminal/css/player-story-cutscene.css",
@@ -41,6 +45,8 @@
     "player-terminal/tests/browser/player-story-response-recovery.spec.mjs",
     "player-terminal/tests/world-runtime-flow.mjs",
     "scripts/roster-connected/sources.json",
+    "scripts/roster-connected/runtime-equivalence.test.mjs",
+    "scripts/roster-connected/runtime-inputs.mjs",
     "vercel.json"
   ],
   "requiredChecks": [
