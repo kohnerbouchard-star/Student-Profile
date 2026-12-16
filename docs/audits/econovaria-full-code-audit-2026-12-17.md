@@ -281,3 +281,4 @@ No fresh full live browser/device matrix, physical scanner exercise, production 
 
 The current system map, global beta roadmap, frontend master, release plan and release runbook now point to the same source snapshot, distinguish merged work from retained/draft work, and name the unresolved corrections. The original 82 frontend IDs, detailed task cards and historical acceptance records are preserved. Sanitized reproduction observations accompany this report. Source fixes and protected runtime completion are future work under the owners above.
 
+The existing roster source pins are refreshed in a separate qualification-metadata commit to the reviewed immutable documentation/source snapshot. Its fail-closed comparison, seven-file overlay and complete connected workflow remain in force. Pin equivalence alone does not establish connected runtime or hosted acceptance.
