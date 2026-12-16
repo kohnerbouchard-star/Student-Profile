@@ -45,7 +45,8 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
     button.setAttribute("aria-disabled", "true");
     button.setAttribute("aria-busy", "true");
     button.textContent = "Request in progress";
-    showMessage(node, "Requesting a reset link…");
+    const pendingMessage = "Requesting a reset link…";
+    showMessage(node, pendingMessage);
     const unconfirmed = "We couldn’t confirm the request. Check your inbox before trying again.";
     try {
       const redirectTo = new URL("auth/reset-password.html", runtime.document.baseURI).href;
@@ -77,7 +78,11 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
       button.textContent = idleLabel;
       button.removeAttribute("aria-busy");
       button.removeAttribute("aria-disabled");
-      if (current() && runtime.document.activeElement === button) node.scrollIntoView({ block: "nearest" });
+      if (!current()) {
+        if (recoveryVersion === version && node?.textContent === pendingMessage) clearMessage(node);
+      } else if (runtime.document.activeElement === button) {
+        node.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 

@@ -263,3 +263,15 @@ test("recovery timeout retires one attempt and a late result cannot follow a cha
     assert.equal(fixture.attributes.size, 0);
   }
 });
+
+test("a silent field change retires the outstanding reset notice without showing another email's result", async () => {
+  const pending = Promise.withResolvers();
+  const fixture = resetRequestFixture(() => pending.promise);
+  const request = fixture.requestAdminPasswordReset();
+  fixture.email.value = "changed@example.invalid";
+  pending.resolve({ ok: true, status: 200 });
+  await request;
+  assert.equal(fixture.notice.textContent, "");
+  assert.equal(fixture.attributes.size, 0);
+  assert.equal(fixture.calls.length, 1);
+});
