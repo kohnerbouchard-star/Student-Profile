@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { installMarketOrderFlow, renderMarketOrderDialog } from "../src/features/market/market-order-flow.js";
+import { createIdempotencyKey, createRequestId } from "../src/api/request-context.js";
 
 import { renderMarketPage } from "../src/pages/market-page.js";
 import { reportedMarketStatus } from "../src/features/market/reported-market-status.js";
@@ -13,6 +14,23 @@ const QUOTE = "sbq_11111111111111111111111111111111";
 const SOURCE = "bac_22222222222222222222222222222222";
 const DESTINATION = "bac_33333333333333333333333333333333";
 const SETTLEMENT = "btx_44444444444444444444444444444444";
+
+const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+try {
+  let calls = 0;
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: { getRandomValues: (bytes) => bytes.fill(++calls) },
+  });
+  assert.equal(createRequestId(), `ptr_${"01".repeat(16)}`);
+  assert.equal(createIdempotencyKey("marketTrade"), `ptr_marketTrade_${"02".repeat(16)}`);
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: {} });
+  assert.throws(() => createIdempotencyKey("marketTrade"), /Secure randomness is unavailable/);
+} finally {
+  if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
+  else delete globalThis.crypto;
+}
+
 const asset = {
   id: ASSET_UUID,
   symbol: "NOV",
