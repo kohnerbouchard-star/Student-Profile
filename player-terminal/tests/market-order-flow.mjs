@@ -246,6 +246,8 @@ const exactSaleReview = renderMarketOrderDialog({
 assert.ok(exactSaleReview.includes("Sell 0.0001 NOV"));
 assert.ok(exactSaleReview.includes("XAL 999,999,999,999.9997"));
 assert.ok(exactSaleReview.includes("XAL 100,000,000.00"));
+assert.deepEqual([...exactSaleReview.matchAll(/<dt>([^<]+)<\/dt>/g)].slice(0, 4).map(match => match[1]),
+  ["EXPECTED PRICE PER SHARE", "ESTIMATED PROCEEDS", "DESTINATION", "QUANTITY"]);
 const exactSaleReceipt = {
   ticker: "NOV", listingCurrencyCode: "XAL", quantityDecimal: "0.0001", executionPriceDecimal: "999999999999.9997",
   priceTickIndex: 42, grossValueDecimal: "100000000.0000", holdingQuantityAfterDecimal: "0.0000",
@@ -290,7 +292,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "a2dbe88713c48fa5617ce1198b511b89e03dae44fb1a2f424a1152019a21f081");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "c9f53ab5304611af8b366f716f3ba9c8d858d55df337546567450f44a779a5b0");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
