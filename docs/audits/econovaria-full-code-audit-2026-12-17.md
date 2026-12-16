@@ -230,7 +230,7 @@ Pinned merge references: [#1134](https://github.com/kohnerbouchard-star/Student-
 
 ### Active source, branch integration and remaining acceptance
 
-Draft [#1153](https://github.com/kohnerbouchard-star/Student-Profile/pull/1153) owns bounded Admin return/class-access and draft recovery; draft [#1138](https://github.com/kohnerbouchard-star/Student-Profile/pull/1138) owns active Story delivery and saved-response recovery. Other active owners include #1127 friendship/removal reply eligibility, #1125 supported skill spending and #1130 World-travel progression. Preserve these owners.
+Merged [#1153](https://github.com/kohnerbouchard-star/Student-Profile/pull/1153) covers bounded Admin return/class-access and draft recovery; draft [#1138](https://github.com/kohnerbouchard-star/Student-Profile/pull/1138) owns active Story delivery and saved-response recovery. Other active owners include #1127 friendship/removal reply eligibility, #1125 supported skill spending and #1130 World-travel progression. Preserve these owners.
 
 The retained frontend branch has additional responsive/layout, resource, narrative, class-date and acceptance work. It already contains candidate fixes for the mixed-resource backoff and class-date findings, but retains the damaged-response, Players-denial, permission-alias, attendance-history and MFA issues described above. Its exact tree has 510 migrations versus main's 476 and diverges by 592 branch-only and 183 main-only commits from merge base `fcd2edf8`. These include later main changes absent from the branch; they are not counts of new features. The retained checkpoint itself describes an earlier conflicted integration rehearsal. This audit does not authorize or qualify a wholesale merge of that tree.
 
