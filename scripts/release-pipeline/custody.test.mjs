@@ -72,3 +72,63 @@ test('the real CLI cannot capture locally or accept a restore database target', 
     { code: 'CUSTODY_CONTEXT' });
   await assert.rejects(main(['restore-offline', '--environment', 'production', '--output', 'unused']), { code: 'ARGUMENT' });
 });
+
+test('staging object access cannot stand in for independent policy inspection', async () => {
+  await privateDirectory(async dir => {
+    const file = path.join(dir, 'fixture');
+    await writeFile(file, 'fixture');
+    for (const purpose of ['database', 'maintenance']) {
+      const options = { environment: 'staging', target, file, purpose,
+        execute: async () => assert.fail('no object operation before verified policy') };
+      await assert.rejects(storeObject({ ...options, env: { ...env, RELEASE_R2_POLICY_READ_TOKEN: undefined },
+        request: async () => assert.fail('no fallback credential') }), { code: 'CUSTODY_POLICY' });
+      for (const suffix of Object.keys(policy)) {
+        const request = async (url, init) => url.endsWith('/' + suffix)
+          ? { ok: false, status: 403 } : provider(policy)(url, init);
+        await assert.rejects(storeObject({ ...options, env, request }), { code: 'CUSTODY_POLICY' });
+      }
+    }
+  });
+});
+
+test('both staging prefixes require fresh policy after readback even when all stored bytes match', async () => {
+  await privateDirectory(async dir => {
+    const file = path.join(dir, 'fixture');
+    await writeFile(file, 'abc');
+    for (const purpose of ['database', 'maintenance']) {
+      for (const [change, code] of [
+        [{}, null],
+        [{ 'domains/managed': { enabled: true } }, 'CUSTODY_PUBLIC'],
+        [{ 'domains/custom': { domains: [{ enabled: false }] } }, 'CUSTODY_PUBLIC'],
+        [{ 'domains/custom': {} }, 'CUSTODY_PUBLIC'],
+        [{ lock: { rules: [] } }, 'CUSTODY_RETENTION'],
+        [{ lock: { rules: [{ ...policy.lock.rules[0], prefix: purpose === 'database' ? 'maintenance/' : 'database/' }] } },
+          'CUSTODY_RETENTION'],
+      ]) {
+        const calls = [[], []];
+        const verbs = [];
+        const request = (url, init) => {
+          const phase = verbs.length === 0 ? 0 : 1;
+          if (phase) assert.deepEqual(verbs, ['put-object', 'get-object']);
+          const base = 'https://api.cloudflare.com/client/v4/accounts/' + env.RELEASE_R2_ACCOUNT_ID +
+            '/r2/buckets/' + target.backupBucket + '/';
+          assert(url.startsWith(base));
+          calls[phase].push(url.slice(base.length));
+          return provider(phase ? { ...policy, ...change } : policy)(url, init);
+        };
+        const execute = async (command, args) => {
+          assert.deepEqual(calls[0].sort(), Object.keys(policy).sort());
+          assert.equal(command, 'aws');
+          assert(args[args.indexOf('--key') + 1].startsWith(purpose + '/' + target.supabase.projectRef + '/'));
+          verbs.push(args[1]);
+          if (args[1] === 'get-object') await copyFile(file, args.at(-1));
+          return JSON.stringify({ ETag: 'fixture', ContentLength: 3 });
+        };
+        const result = storeObject({ environment: 'staging', target, env, file, purpose, execute, request });
+        if (code) await assert.rejects(result, { code });
+        else assert((await result).objectVersion);
+        for (const phase of calls) assert.deepEqual(phase.sort(), Object.keys(policy).sort());
+      }
+    }
+  });
+});
