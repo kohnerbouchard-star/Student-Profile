@@ -44,8 +44,28 @@ function readSafePlayerState() {
   return readSafeSessionState(ECONOVARIA_API_PLAYER_STATE_STORAGE_KEY);
 }
 
+// The login page needs a CSRF token for game creation and sign-out only.
+// Keep the verified chooser in this document. Admin rechecks status on entry.
+let adminChooserActive = false;
+function beginAdminChooser(status) {
+  const csrf = String(status?.csrfToken || "");
+  if (status?.session?.authenticated !== true || !CSRF_PATTERN.test(csrf)
+      || csrf !== inMemoryAdminCsrfToken) throw new Error("Administrator status response is invalid.");
+  adminChooserActive = true;
+}
+
+function endAdminChooser() {
+  adminChooserActive = false;
+}
+
 function readSafeAdminState() {
-  return readSafeSessionState(ECONOVARIA_API_ADMIN_STATE_STORAGE_KEY);
+  if (adminChooserActive && CSRF_PATTERN.test(inMemoryAdminCsrfToken)) return { authenticated: true };
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(ECONOVARIA_API_ADMIN_STATE_STORAGE_KEY) || "null");
+    return value && value.authenticated === true ? value : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function rememberPlayerCsrf(result) {
@@ -69,13 +89,14 @@ function rememberAdminCsrf(result) {
 }
 
 function clearAdminCsrf() {
+  endAdminChooser();
   inMemoryAdminCsrfToken = "";
 }
 
 function readAdminCsrf() {
   return CSRF_PATTERN.test(inMemoryAdminCsrfToken)
     ? inMemoryAdminCsrfToken
-    : String(readSafeAdminState()?.csrfToken || "");
+    : "";
 }
 
 function readSelectedAdminGameId() {
