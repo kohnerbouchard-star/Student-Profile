@@ -835,6 +835,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   }] };
   const common = { ticker: shares.ticker, listingCurrencyCode: code, quantity, priceTickIndex: 43, grossValue: gross,
     ...(exact && { quantityDecimal: "100.0000", grossValueDecimal: "0.4900" }) };
+  const directory = { assets: [shares], tickIndex: 42 };
   const posts = [];
   let held = 0;
   const trade = {
@@ -875,6 +876,12 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
         return route.fulfill({ status: 401, json: { code: "SESSION_REVOKED" } }).finally(() => session.replied.resolve());
       }
       const isSell = action === "settle_sell";
+      if (isSell && session?.changedPrice) {
+        shares.currentPrice = 0.0051;
+        shares.currentPriceDecimal = "0.0051";
+        directory.tickIndex = common.priceTickIndex = 44;
+        return route.fulfill({ status: 409, json: { ok: false, code: "stale_stock_price", message: "PRIVATE_FIXTURE_DETAIL" } });
+      }
       held = isSell ? 0 : quantity;
       return route.fulfill({ json: { ok: true, action, settlement: {
         ...common, executionPrice: price, averageCostAfter: price, holdingQuantityAfter: held,
@@ -885,7 +892,7 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
       } } }).finally(() => session?.replied?.resolve());
     },
   };
-  const requests = await mountMarket(page, baseURL, testInfo, { directory: { assets: [shares], tickIndex: 42 }, trade, session });
+  const requests = await mountMarket(page, baseURL, testInfo, { directory, trade, session });
   await page.goto("/?api=1#market");
   expect(await page.evaluate(() => document.cookie)).not.toContain(sessionCookie);
   const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
@@ -999,6 +1006,39 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
     await expectSessionCookie(page, headers, url);
   }
 }
+
+test("installed Market returns a declined Sale to the updated price without resubmitting", async ({ page, baseURL }, testInfo) => {
+  const session = { expiresAt, keepViewport: true, sale: true, changedPrice: true };
+  const { dialog, posts, requests } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
+  const activate = button => testInfo.project.use.hasTouch ? button.tap() : button.press("Enter");
+  const large = await page.addStyleTag({ content: ".player-terminal-market-order-dialog :is(p,dt,dd,button) { font-size: 1.5rem !important; }" });
+  await activate(dialog.getByRole("button", { name: "Confirm sale" }));
+  const error = dialog.locator("[data-player-market-order-outcome]");
+  await expect(error).toHaveText("The price changed. Close this review and check the new price.");
+  await expect(error).toBeFocused();
+  await expect(error).toBeInViewport({ ratio: 0.99 });
+  await expect(dialog.getByRole("button", { name: "Confirm sale" })).toBeDisabled();
+  await expect(dialog).not.toContainText(/PRIVATE_FIXTURE_DETAIL|stale_stock_price|unconfirmed/i);
+  await page.screenshot({ path: testInfo.outputPath("declined.png"), scale: "css" });
+  const before = requests.length;
+  await activate(dialog.getByRole("button", { name: "Close review" }));
+  const refresh = page.getByRole("button", { name: "Refresh Market", exact: true });
+  await expect(refresh).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("refresh.png"), scale: "css" });
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toBeInViewport({ ratio: 0.99 });
+  await activate(refresh);
+  await expect(refresh).toHaveCount(0);
+  expect(requests.slice(before)).toEqual([{ method: "GET", path: "/players/me/stocks/assets" }]);
+  const sale = page.locator('form[data-player-market-order-form="sell-review"]');
+  await expect(sale.locator('[name="quantity"]')).toHaveValue("100");
+  await activate(sale.getByRole("button", { name: "Review sale" }));
+  await expect(dialog).toContainText("NRC 0.0051");
+  await expect(dialog).toContainText("NRC 0.51");
+  await expect(dialog.getByRole("button", { name: "Confirm sale" })).toBeEnabled();
+  expect(posts.map(({ body }) => body.action)).toEqual(["create_buy_quote", "settle_buy_quote", "settle_sell"]);
+  await large.evaluate(node => node.remove());
+});
 
 for (const result of ["receipt", "denial"]) {
   for (const side of ["Buy", "Sale"]) {

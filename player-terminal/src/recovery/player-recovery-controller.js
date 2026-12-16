@@ -70,7 +70,19 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   function handleSettlement({ detail }) {
     if (typeof detail?.review !== "symbol") return;
     retireMarketRecovery();
-    if (detail.outcome === "price_changed") return offerPriceRefresh();
+    if (detail.outcome === "price_changed") {
+      offerPriceRefresh();
+      // Dismissal restores the trade button before the recovery notice renders.
+      const offered = priceRecovery;
+      Promise.resolve().then(() => {
+        if (destroyed || !offered || currentPresentation() !== offered) return;
+        const active = runtime.document.activeElement;
+        if (active === runtime.document.body || active?.matches?.("[data-player-market-order-form] button[type=submit]")) {
+          mount.querySelector('[data-player-recovery-action="refresh_market"]')?.focus();
+        }
+      });
+      return;
+    }
     if (detail.outcome === "unconfirmed" || detail.outcome === "confirmed") priceRecovery = null;
     if (detail.outcome === "unconfirmed") {
       // Only the open review can still resolve its own warning. If another
