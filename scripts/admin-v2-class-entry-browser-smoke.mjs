@@ -68,8 +68,11 @@ async function check(browser, viewport, scenario) {
     if (pathname === "/api/health") return route.fulfill({ json: { ok: true, status: "ready" } });
     if (pathname === "/functions/v1/web-session-api/status") {
       statusCount++;
+      // The sign-in page rechecks the same expired session after navigation.
+      if (scenario === "resume-expired" && statusCount >= 3) {
+        return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
+      }
       if (resume && statusCount === 3) {
-        if (scenario === "resume-expired") return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
         if (scenario === "resume-retry") return route.fulfill({ status: 503, json: { ok: false, message: "PRIVATE_FIXTURE_DETAIL" } });
         if (scenario === "resume-staff" || scenario === "resume-removed") {
           const payload = await (await route.fetch()).json();
@@ -286,6 +289,7 @@ async function check(browser, viewport, scenario) {
         }
         if (scenario === "resume-expired") {
           await page.waitForSelector("#adminEmail:focus");
+          assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
           assert.match(await page.locator("#adminMessage").innerText(), /Sign in again/);
         } else if (scenario === "resume-removed") {
           await page.waitForSelector("#adminGameList .game-row:focus");
