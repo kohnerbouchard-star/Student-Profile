@@ -13,6 +13,16 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1152 permits only the reviewed custody changes", async () => {
+  const manifestPath = authorityPathForPullRequest(1152);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1152, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 14);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const path of [".github/workflows/promote-production.yml", "api/player-proxy.js"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+});
+
 test("PR 1151 permits verification of staging controller and restore checks only", async () => {
   const manifestPath = authorityPathForPullRequest(1151);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
