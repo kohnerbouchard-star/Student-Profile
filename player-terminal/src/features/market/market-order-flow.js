@@ -72,9 +72,13 @@ function listingCurrencyForAsset(state, asset) {
   return String(asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode || "ECO").toUpperCase();
 }
 
-function assetForForm(state, form) {
+// The ticket labels estimates with the directory price until that read catches up.
+function estimateAssetForForm(state, form) {
   const ticker = String(form.elements.namedItem("ticker")?.value || "").trim().toUpperCase();
-  const asset = state?.market?.assets?.find((row) => String(row.symbol || "").toUpperCase() === ticker);
+  return state?.market?.assets?.find((row) => String(row.symbol || "").toUpperCase() === ticker);
+}
+
+function reviewAsset(state, asset) {
   const listing = selectedMarketListing(state, asset);
   return listing ? { ...asset, ...listing } : asset;
 }
@@ -121,7 +125,7 @@ async function readAuthoritativeTradeReview(api, config, asset, form, exact = fa
   };
 }
 
-function updateOrderSummary(state, form, config, asset = assetForForm(state, form)) {
+function updateOrderSummary(state, form, config, asset = estimateAssetForForm(state, form)) {
   if (!asset) return;
   const code = listingCurrencyForAsset(state, asset);
   if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config, asset, code);
@@ -131,7 +135,7 @@ function updateOrderSummary(state, form, config, asset = assetForForm(state, for
 export function updateMarketOrderEstimates(page, state, config) {
   for (const form of page.querySelectorAll("[data-player-market-order-form]")) {
     const submit = form.querySelector('button[type="submit"]');
-    const asset = assetForForm(state, form);
+    const asset = estimateAssetForForm(state, form);
     if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
     setReviewValue(form, "expectedPrice", asset.price);
     setReviewValue(form, "expectedTickIndex", state.market.tickIndex || 0);
@@ -242,10 +246,15 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
     if (!validateControls(form)) return;
-    const asset = assetForForm(state.data, form);
-    if (!asset) return;
+    const estimate = estimateAssetForForm(state.data, form);
+    if (!estimate) return;
+    const asset = reviewAsset(state.data, estimate);
     const raw = rawFormPayload(form);
     const terms = exactBuyTerms(state.data, asset, raw.quantity);
+    if (asset !== estimate && terms?.grossUnits && terms.grossUnits !== exactBuyTerms(state.data, estimate, raw.quantity)?.grossUnits) {
+      terminal.showToast?.("The price changed. Refresh market data and check your payments before requesting a quote.", "amber");
+      return;
+    }
     let payload;
     try { payload = terms ? exactBuyDraft(terms, raw) : normalizeWritePayload("marketOrder", raw); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the funding split."), "red"); return; }
@@ -307,7 +316,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (isResourceUnavailable(state.data, "portfolio")) return;
     if (!marketOpenForReview(state.data)) return;
     if (!validateControls(form)) return;
-    const asset = assetForForm(state.data, form);
+    const asset = reviewAsset(state.data, estimateAssetForForm(state.data, form));
     if (!asset) return;
     const raw = rawFormPayload(form);
     const terms = exactSellTerms(state.data, asset, raw.quantity);

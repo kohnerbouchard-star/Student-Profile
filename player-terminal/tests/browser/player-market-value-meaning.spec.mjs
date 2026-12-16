@@ -1431,6 +1431,8 @@ test("installed Market shows only a scoped verified previous session close and r
 test("a newer selected listing updates the price and chart without replacing the draft", async ({ page, baseURL }, testInfo) => {
   const shares = { ...assets[0], currentPrice: 8.1251, currentPriceDecimal: "8.1251", changePct: 1.5 };
   const directory = { assets: [shares], tickIndex: 42 };
+  const fxPath = "/players/me/banking/fx";
+  const portfolioPath = "/players/me/stocks/portfolio";
   let detail = { ...shares };
   const history = [{ tickIndex: 42, createdAt: "2026-12-10T00:42:00.000Z", price: 8.1251, priceDecimal: "8.1251" }];
   const requests = await mountMarket(page, baseURL, testInfo, {
@@ -1438,9 +1440,19 @@ test("a newer selected listing updates the price and chart without replacing the
     trade: {
       endpoints: [
         { key: "marketAsset", operations: [{ method: "GET", pathTemplate: "/players/me/stocks/assets/:assetId" }] },
+        { key: "bankingFx", operations: [{ method: "GET", pathTemplate: fxPath }] },
+        { key: "portfolio", operations: [{ method: "GET", pathTemplate: portfolioPath }] },
         { key: "marketOrder", operations: [{ method: "POST", pathTemplate: "/players/me/stocks/orders" }] },
       ],
       respond(route, path) {
+        if (path === fxPath) return route.fulfill({ json: { ok: true, currencies: [{ currencyCode: "ECO", minorUnit: 2 }], balances: [{
+          accountKey: "bac_" + "a".repeat(32), accountKind: "checking", currencyCode: "ECO", postedAmount: "100.00",
+          heldAmount: "0.00", availableAmount: "100.00",
+        }] } });
+        if (path === portfolioPath) return route.fulfill({ json: { ok: true, holdings: [{
+          stockAssetId: shares.assetId, ticker: shares.ticker, currencyCode: "ECO", quantity: 10,
+          averageCost: 8, currentPrice: shares.currentPrice, marketValue: 81.251,
+        }] } });
         expect(path).toBe("/players/me/stocks/assets/ARC");
         return route.fulfill({ json: { ok: true, asset: detail, tickIndex: history.at(-1).tickIndex, history } });
       },
@@ -1452,7 +1464,14 @@ test("a newer selected listing updates the price and chart without replacing the
   const refresh = page.getByRole("button", { name: "Refresh price history" });
   const price = page.locator(".player-terminal-selected-price > strong");
   const row = page.locator('[data-player-market-select="ARC"] .player-terminal-asset-quote');
-  const quantity = page.locator('form[data-player-market-order-form="buy-quote"] [name=quantity]');
+  const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
+  const sell = page.locator('form[data-player-market-order-form="sell-review"]');
+  const quantity = buy.locator("[name=quantity]");
+  const amount = buy.locator("[name=targetAmount1]");
+  const getQuote = buy.getByRole("button", { name: "Get a buy quote" });
+  const estimated = buy.locator("[data-player-market-estimated-total]");
+  const remaining = buy.locator("[data-player-market-remaining-total]");
+  const proceeds = sell.locator("[data-player-market-sell-proceeds]");
   const note = page.locator("[data-player-market-estimate-source]");
   await expect(latest).toHaveText("ECO 8.1251");
   await expect(price).toHaveText("ECO 8.1251");
@@ -1476,9 +1495,55 @@ test("a newer selected listing updates the price and chart without replacing the
   await price.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("selected-listing.png"), scale: "css" });
   expect(requests.every(({ method }) => method === "GET")).toBe(true);
+
+  // The ticket still uses the directory price. Editing a draft must not switch it to the newer chart tick.
+  await quantity.fill("2");
+  await amount.fill("16.25");
+  await sell.locator("[name=quantity]").fill("2");
+  await expect(note).toContainText("ECO 8.1251");
+  await expect(estimated).toHaveText("ECO 16.25");
+  await expect(proceeds).toHaveText("ECO 16.25");
+  await expect(remaining).toHaveText("ECO 0.00");
+  await expect(getQuote).toBeEnabled();
+  await expect(buy.locator("[name=expectedTickIndex]")).toHaveValue("42");
+  await getQuote.click();
+  await expect(page.getByText("The price changed. Refresh market data and check your payments before requesting a quote.", { exact: true })).toBeVisible();
+  await expect(amount).toHaveValue("16.25");
+  await expect(page.locator("[data-player-market-order-dialog]")).toHaveCount(0);
+  await quantity.fill("7");
+  await expect(getQuote).toBeDisabled();
+  await amount.fill("56.88");
+  await expect(estimated).toHaveText("ECO 56.88");
+  await expect(getQuote).toBeEnabled();
+
+  // An explicit review has its own fresh read. It must keep that result when the directory catches up.
+  const review = sell.getByRole("button", { name: "Review sale" });
+  if (testInfo.project.use.hasTouch) await review.tap();
+  else await review.click();
+  const dialog = page.locator("[data-player-market-order-dialog]");
+  const confirm = dialog.getByRole("button", { name: "Confirm sale" });
+  await expect(dialog.getByText("ECO 8.25", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("ECO 16.50", { exact: true })).toBeVisible();
+  await confirm.focus();
+  const terms = await dialog.innerText();
+  const reviewNode = await dialog.elementHandle();
   directory.assets = [detail];
   directory.tickIndex = 43;
   await page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["market"]));
   await expect(note).toBeHidden();
+  await expect(estimated).toHaveText("ECO 57.75");
+  await expect(proceeds).toHaveText("ECO 16.50");
+  await expect(remaining).toHaveText("ECO 0.87");
+  await expect(buy.locator("[name=expectedTickIndex]")).toHaveValue("43");
+  await expect(amount).toHaveValue("56.88");
   await expect(quantity).toHaveValue("7");
+  expect(await input.evaluate(node => node.isConnected)).toBe(true);
+  expect(await reviewNode.evaluate(node => node.isConnected)).toBe(true);
+  expect(await dialog.innerText()).toBe(terms);
+  await expect(confirm).toBeFocused();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(getQuote).toBeDisabled();
+  await amount.fill("57.75");
+  await expect(getQuote).toBeEnabled();
+  expect(requests.every(({ method }) => method === "GET")).toBe(true);
 });
