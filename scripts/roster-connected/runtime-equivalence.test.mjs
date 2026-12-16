@@ -217,7 +217,8 @@ test('central trigger coverage includes all runtime/harness paths and explicit o
     'docs/operations/contracts/player-cross-cutting/pr-1127.json',
     'docs/operations/contracts/player-cross-cutting/pr-1125.json',
   ]) {
-    assert.equal(classifyPath(path),'metadata');assert.equal(workflowSelects(path),true);
+    // Keep new authority files in the runtime comparison and trigger the gate.
+    assert.equal(classifyPath(path),'runtime');assert.equal(workflowSelects(path),true);
   }
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-938.json'),true);
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-933.json'),true);
