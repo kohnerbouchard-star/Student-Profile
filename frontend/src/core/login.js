@@ -177,11 +177,13 @@ window.Econovaria.login = window.Econovaria.login || {};
         : [],
       storedAt: new Date().toISOString()
     };
+    runtime.endAdminChooser?.();
     runtime.sessionStorage.setItem(adminStateKey(), JSON.stringify(record));
     return record;
   }
 
   function clearAdminState() {
+    runtime.endAdminChooser?.();
     runtime.sessionStorage.removeItem(adminStateKey());
     runtime.EconovariaAdminGameSelection?.clear?.();
   }
@@ -256,7 +258,8 @@ window.Econovaria.login = window.Econovaria.login || {};
         showMessage(node, "We couldn’t load your games. Sign in again.", "bad");
         return;
       }
-      persistSafeAdminStatus(signIn);
+      runtime.beginAdminChooser(signIn);
+      form.reset();
       renderGameSelection(signIn.activeGameSessions);
     } catch (error) {
       if (entry === adminEntryVersion) showMessage(node, errorMessage(error, "Admin sign-in failed."), "bad");

@@ -141,7 +141,17 @@ async function interruptedClassSelection(viewport) {
         writes.push(request.method());
         return route.abort();
       }
-      if (pathname.endsWith("/session/bootstrap")) reads.push(selected);
+      if (pathname.endsWith("/session/bootstrap")) {
+        reads.push(selected);
+        if (selected === other) {
+          // The second class has its own authorized bootstrap, just like its dashboard.
+          const response = await route.fetch();
+          const body = await response.json();
+          return route.fulfill({ response, json: { ...body, data: {
+            ...body.data, activeGame: second, games: games
+          } } });
+        }
+      }
       if (pathname.endsWith("/proxy/games")) {
         return json(route, 200, { data: { games } });
       }

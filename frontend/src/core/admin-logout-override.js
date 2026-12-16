@@ -44,7 +44,7 @@
   }
 
   async function verifiedLogout() {
-    const state = safeState();
+    const state = globalObject.readSafeAdminState?.() || safeState();
     const headers = { apikey: publishableKey };
     const csrfToken = String(state?.csrfToken || "");
     const device = deviceId();
@@ -89,6 +89,7 @@
       // Local browser state is cleared below. The caller receives a truthful
       // revocation failure and may surface it to the operator.
     } finally {
+      globalObject.clearAdminCsrf?.();
       clearLocalState();
     }
     return result;

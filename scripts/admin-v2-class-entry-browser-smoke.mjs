@@ -23,6 +23,7 @@ async function check(browser, viewport, scenario) {
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   });
+  const passwordEntry = ["password-exit", "password-create", "missing-list"].includes(scenario);
   const delayedExit = scenario.startsWith("exit-held-");
   const revoked = scenario === "resume-draft-revoked";
   const draft = revoked || scenario === "resume-draft";
@@ -45,6 +46,10 @@ async function check(browser, viewport, scenario) {
     if (host !== origin) return route.abort();
     if (pathname === "/functions/v1/web-session-api/logout" && req.method() === "POST") {
       writes.push(pathname);
+      if (scenario === "password-exit") {
+        assert.equal(req.headers()["x-econovaria-csrf-token"], "C".repeat(43));
+        return route.fulfill({ json: { ok: true, code: "signed_out" } });
+      }
       if (delayedExit) {
         held.resolve();
         await release.promise;
@@ -56,12 +61,13 @@ async function check(browser, viewport, scenario) {
     if (pathname.endsWith("/admin-logout-override.js") && new URL(req.frame().url()).pathname === "/admin/") {
       errors.push("V2 loaded the login-only sign-out helper");
     }
-    if (scenario === "missing-list" && pathname === "/functions/v1/web-session-api/login" && req.method() === "POST") {
+    if (passwordEntry && pathname === "/functions/v1/web-session-api/login" && req.method() === "POST") {
       writes.push(pathname);
       return route.fulfill({ json: { ok: true, session: { authenticated: true } } });
     }
-    if (creation && pathname.endsWith("/proxy/games") && req.method() === "POST") {
+    if ((creation || scenario === "password-create") && pathname.endsWith("/proxy/games") && req.method() === "POST") {
       writes.push(pathname);
+      assert.equal(req.headers()["x-econovaria-csrf-token"], "C".repeat(43));
       assert.match(req.headers()["x-idempotency-key"], /^game:/);
       assert.equal(req.postDataJSON().gameName, "Seventh class");
       attempts.push({ key: req.headers()["x-idempotency-key"], body: req.postDataJSON() });
@@ -164,8 +170,25 @@ async function check(browser, viewport, scenario) {
     return route.continue();
   });
   try {
-    await page.goto(origin + (scenario === "missing-list" ? "/" : "/?mode=admin"), { waitUntil: "domcontentloaded" });
-    if (creation) {
+    await page.goto(origin + (passwordEntry ? "/" : "/?mode=admin"), { waitUntil: "domcontentloaded" });
+    if (passwordEntry) {
+      await page.locator('[data-mode="admin"].mode-tab').click();
+      await page.locator("#adminEmail").fill("teacher@example.test");
+      await page.locator("#adminAccessCode").fill("fixture-password");
+      await page.locator("#adminAccessCode").press("Enter");
+      if (scenario !== "missing-list") {
+        await page.locator("#adminGameList .game-row").first().waitFor();
+        assert.equal(await page.locator("#adminAccessCode").inputValue(), "");
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
+      }
+    }
+    if (scenario === "password-exit") {
+      await page.locator("#backToAdminLogin").press("Enter");
+      await page.waitForSelector("#adminEmail:focus");
+      assert.match(await page.locator("#adminMessage").innerText(), /signed out/i);
+      assert.equal(await page.evaluate(() => window.readSafeAdminState()), null);
+      assert.deepEqual(writes, ["/functions/v1/web-session-api/login", "/functions/v1/web-session-api/logout"]);
+    } else if (creation || scenario === "password-create") {
       await page.locator("#createNewAdminGame").press("Enter");
       await page.locator("#adminNewLicenseCode").fill("FAKE-CLASS-CODE");
       await page.locator("#adminNewGameName").fill("Seventh class");
@@ -184,7 +207,10 @@ async function check(browser, viewport, scenario) {
       }
       await page.waitForSelector("#adminCreateGameStep.hidden", { state: "attached" });
       if (retry) assert.deepEqual(attempts[1], attempts[0]);
-      if (retry || scenario === "created-listed") {
+      if (scenario === "password-create") {
+        assert.deepEqual(writes, ["/functions/v1/web-session-api/login", "/functions/v1/web-session-api/proxy/games"]);
+        assert.match(await page.locator("#selectedGameMessage").innerText(), /Game created/);
+      } else if (retry || scenario === "created-listed") {
         assert.equal(await page.locator("#adminGamePageLabel").innerText(), "3 / 3");
         assert.equal(await page.locator("#adminGameList .game-row:focus").getAttribute("data-game-id"), gameId);
         assert.match(await page.locator("#selectedGameMessage").innerText(), /Game created/);
@@ -195,15 +221,11 @@ async function check(browser, viewport, scenario) {
         assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
       }
       assert.equal(await page.locator("#adminNewLicenseCode").inputValue(), "");
-      assert.equal(writes.length, retry ? 2 : 1);
+      assert.equal(writes.length, retry || passwordEntry ? 2 : 1);
       assert.equal(statusCount, 2);
       assert.deepEqual(scopes, []);
       assert.deepEqual(reads, []);
     } else if (scenario === "missing-list") {
-      await page.locator('[data-mode="admin"].mode-tab').click();
-      await page.locator("#adminEmail").fill("teacher@example.test");
-      await page.locator("#adminAccessCode").fill("fixture-password");
-      await page.locator("#adminAccessCode").press("Enter");
       await page.waitForSelector("#adminEmail:focus");
       assert.match(await page.locator("#adminMessage").innerText(), /couldn’t load your games/);
       assert.equal(await page.locator("#adminAccessCode").inputValue(), "");
@@ -418,7 +440,7 @@ async function check(browser, viewport, scenario) {
       assert.ok(layout, "The game picker must keep the controls usable and the footer visible");
     }
     await capture(scenario + "-result");
-    if (!creation && !scenario.startsWith("exit-") && scenario !== "missing-list") assert.deepEqual(writes, []);
+    if (!creation && !scenario.startsWith("exit-") && !passwordEntry) assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
     console.log(viewport.width, scenario, "passed");
   } finally {
@@ -433,7 +455,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["resume-draft-revoked", "resume-draft", "exit-held-ok", "exit-held-failed", "exit-held-timeout", "resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["password-exit", "password-create", "resume-draft-revoked", "resume-draft", "exit-held-ok", "exit-held-failed", "exit-held-timeout", "resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {
