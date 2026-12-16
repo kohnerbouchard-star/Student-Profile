@@ -130,7 +130,9 @@ async function check(browser, viewport, scenario) {
             && box.bottom <= document.querySelector("#adminGamePagination").getBoundingClientRect().top;
         }), "The first game must be focused and visible above pagination");
         for (let index = 1; index < await rows.count(); index++) {
-          await page.keyboard.press("Tab");
+          // macOS WebKit uses Option–Tab to include buttons with default keyboard settings.
+          const optionTab = process.platform === "darwin" && browser.browserType().name() === "webkit";
+          await page.keyboard.press(optionTab ? "Alt+Tab" : "Tab");
           assert.ok(await rows.nth(index).evaluate(el => {
             const rect = el.getBoundingClientRect();
             return document.activeElement === el && el.contains(document.elementFromPoint(rect.x + 10, rect.bottom - 8));
