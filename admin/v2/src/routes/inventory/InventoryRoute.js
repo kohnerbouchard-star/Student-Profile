@@ -1,11 +1,13 @@
 import { reviewDialog } from "./InventoryReviewDialog.js";
 import {
+  AdminBadge,
   AdminDataTable,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
   AdminIcon,
   AdminPageFrame,
+  AdminPagination,
   AdminStaleState,
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
@@ -87,10 +89,12 @@ function contractNotice(model) {
 }
 
 function statusBadge(status) {
-  return createElement("span", {
+  const tones = { pending: "warning", approved: "info", rejected: "danger", fulfilled: "success" };
+  return AdminBadge({
     className: "admin-inventory-route__status",
     dataset: { status: status || "unknown" },
-    text: titleCase(status),
+    tone: tones[status],
+    label: titleCase(status),
   });
 }
 
@@ -155,6 +159,7 @@ function reviewActions(row, onOpenReview) {
 function resolvedInventory({ model, filters, state, onQueryChange, onStatusChange, onPage, onReview, onReviewCommitted }) {
   const search = AdminField({
     name: "search",
+    compact: true,
     label: "Search current page",
     type: "search",
     value: filters.query,
@@ -165,6 +170,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
   });
   const status = AdminField({
     name: "status",
+    compact: true,
     label: "Redemption state",
     type: "select",
     value: filters.status,
@@ -215,21 +221,18 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
     }),
   });
 
-  const range = createElement("span", { className: "admin-inventory-route__range" });
-  const previous = createElement("button", {
-    className: "admin-button admin-button--quiet",
-    attrs: { type: "button" },
-    text: "Previous",
-  });
-  const next = createElement("button", {
-    className: "admin-button admin-button--quiet",
-    attrs: { type: "button" },
-    text: "Next",
-  });
-  const pagination = createElement("nav", {
+  const { offset, returned, hasMore } = model.pagination;
+  const pagination = AdminPagination({
     className: "admin-inventory-route__pagination",
-    attrs: { "aria-label": "Inventory redemption pages" },
-    children: [previous, range, next],
+    label: "Inventory redemption pages",
+    status: returned > 0
+      ? `Showing ${offset + 1}–${offset + returned}`
+      : `No ${filters.status === "all" ? "history" : filters.status} records on this page`,
+    hasPrevious: offset > 0,
+    hasNext: hasMore,
+    busy: state.status === ADMIN_DATA_STATES.REFRESHING,
+    onPrevious: () => onPage(-1),
+    onNext: () => onPage(1),
   });
 
   function visibleRows() {
@@ -254,22 +257,9 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
     onQueryChange(search.getValue());
   }
 
-  function updatePagination() {
-    const { offset, returned, hasMore } = model.pagination;
-    range.textContent = returned > 0
-      ? `Showing ${offset + 1}–${offset + returned}`
-      : `No ${filters.status === "all" ? "history" : filters.status} records on this page`;
-    const busy = state.status === ADMIN_DATA_STATES.REFRESHING;
-    previous.disabled = busy || offset === 0;
-    next.disabled = busy || !hasMore;
-  }
-
   search.control.addEventListener("input", applyQuery);
   status.control.addEventListener("change", () => onStatusChange(status.getValue()));
-  previous.addEventListener("click", () => onPage(-1));
-  next.addEventListener("click", () => onPage(1));
   table.setRows(visibleRows());
-  updatePagination();
 
   const root = createElement("div", {
     className: "admin-inventory-route__resolved",

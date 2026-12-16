@@ -1,5 +1,6 @@
 import {
   AdminConfirmDialog,
+  AdminDisclosure,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
@@ -116,17 +117,6 @@ function messageCard({ thread, message, onRequestAction }) {
 }
 
 function messageList({ thread, onRequestAction }) {
-  const details = createElement("details", {
-    className: "admin-messages-route__messages",
-    children: [
-      createElement("summary", {
-        children: [
-          createElement("strong", { text: `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}` }),
-          createElement("span", { text: "Review conversation" }),
-        ],
-      }),
-    ],
-  });
   const list = createElement("div", { className: "admin-messages-route__message-list" });
   if (!thread.messages.length) {
     list.append(AdminEmptyState({
@@ -137,8 +127,14 @@ function messageList({ thread, onRequestAction }) {
   } else {
     thread.messages.forEach((message) => list.append(messageCard({ thread, message, onRequestAction })));
   }
-  details.append(list);
-  return details;
+  return AdminDisclosure({
+    className: "admin-messages-route__messages",
+    label: [
+      createElement("strong", { text: `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}` }),
+      createElement("span", { text: "Review conversation" }),
+    ],
+    content: list,
+  });
 }
 
 function threadCard({ thread, onRequestAction }) {

@@ -250,7 +250,9 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       scheduleRender();
       return;
     }
-    if (detail.phase !== "failed") return;
+    if (detail.phase !== "failed" || detail.inlineRecovery) return;
+    const marketPriceReview = detail.marketPriceReview === true;
+    if (marketPriceReview && safeState(terminal)?.route !== "market") return;
     const error = detail.error || {};
     const kind = classifyPlayerRecovery(error, {
       idempotentWrite: detail.idempotentWrite === true,
@@ -262,11 +264,18 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       idempotentWrite: detail.idempotentWrite === true,
       online,
       operationLabel: detail.operationLabel,
+      diagnostics: marketPriceReview ? false : undefined,
       scope: "write"
     });
     operationRecovery = {
       endpointKey: detail.endpointKey,
-      presentation,
+      presentation: marketPriceReview ? {
+        ...presentation,
+        eyebrow: "MARKET UPDATED",
+        title: "Market prices updated",
+        detail: "Check the latest prices before reviewing a new order.",
+        actionLabel: "Refresh Market"
+      } : presentation,
       retryAvailableAt: presentation.retryAfterMs > 0 ? Date.now() + presentation.retryAfterMs : 0
     };
     scheduleRender();

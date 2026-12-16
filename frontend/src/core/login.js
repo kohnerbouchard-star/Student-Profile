@@ -391,10 +391,18 @@ window.Econovaria.login = window.Econovaria.login || {};
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
       showMessage(messageNode("player"), "You have been signed out securely.");
-    } else if (reason === "session-expired" || reason === "session-invalid") {
+    } else if (reason === "session-expired" || reason === "session-invalid" || reason === "sign-out-unconfirmed") {
       runtime.sessionStorage.removeItem(playerStorageKey());
       clearAdminState();
-      showMessage(messageNode("player"), "Your session ended. Sign in again.", "bad");
+      const message = reason === "sign-out-unconfirmed"
+        ? "We couldn’t confirm sign-out. Close this browser and tell your teacher before sharing this device."
+        : "Your session ended. Sign in again.";
+      showMessage(messageNode("player"), message, "bad");
+      if (reason === "sign-out-unconfirmed" && loginMode === "player") {
+        const gameCode = runtime.document.getElementById("gameCode");
+        gameCode?.focus({ preventScroll: true });
+        gameCode?.form?.scrollIntoView({ block: "nearest" });
+      }
     } else if (reason === "email-verified") {
       runtime.sessionStorage.removeItem(SIGNUP_PENDING_KEY);
       setMode("admin");

@@ -95,7 +95,7 @@ test("live status remains published to subscribers and the existing presenter", 
   const presenter = installLiveStatusPresenter({ mount: f.mount, terminal: f.terminal, config: { usePreviewData: false }, runtime: f.runtime });
   try {
     const writes = f.writes();
-    for (const [status, label] of [["updating", "UPDATING"], ["offline", "OFFLINE"], ["reconnecting", "RECONNECTING"], ["connected", "LIVE"]]) {
+    for (const [status, label] of [["updating", "UPDATING"], ["offline", "OFFLINE"], ["error", "UNAVAILABLE"], ["reconnecting", "RECONNECTING"], ["connected", "LIVE"]]) {
       f.publish({ live: { status, updatedAt: Date.now(), error: status === "offline" ? "network" : "" } });
       await Promise.resolve();
       assert.match(f.indicator().html, new RegExp(`data-player-live-status="${status}"`));
@@ -103,7 +103,7 @@ test("live status remains published to subscribers and the existing presenter", 
       assert.match(f.indicator().html, /role="status" aria-live="polite"/);
       assert.equal(f.writes(), writes);
     }
-    assert.deepEqual(seen, ["updating", "offline", "reconnecting", "connected"]);
+    assert.deepEqual(seen, ["updating", "offline", "error", "reconnecting", "connected"]);
     presenter.destroy(); unsubscribe();
     const before = f.indicator();
     f.publish({ live: { status: "offline" } }); await Promise.resolve();

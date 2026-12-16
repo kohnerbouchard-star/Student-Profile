@@ -11,6 +11,8 @@ import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
 import { subscribeTerminalRender } from "./core/terminal-render-subscription.js";
+import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
+import { selectedMarketInstrument } from "./features/market/selected-market-history.js";
 import { applyCapabilityControls } from "./core/capability-controls.js";
 import { ROUTE_TITLES, renderPlayerRoute } from "./core/route-renderer.js";
 import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
@@ -173,8 +175,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     });
   }
 
-  function render() {
-    const state = store.getState();
+  function render(previous, state = store.getState()) {
+    if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
@@ -209,7 +211,18 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
       }
     }
+    const openWorkforce = state.route === "business"
+      ? mount.querySelector("[data-player-workforce-disclosure][open]")
+      : null;
+    const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
+    if (openWorkforce) {
+      const replacement = mount.querySelector("[data-player-workforce-disclosure]");
+      if (replacement) {
+        replacement.open = true;
+        if (workforceSummaryFocused) replacement.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    }
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
     friendControls.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
@@ -387,7 +400,13 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       shellRenderListeners.add(listener);
       return () => shellRenderListeners.delete(listener);
     },
-    requestRender: render,
+    requestRender: () => render(),
+    setMarketChartRange(range) {
+      const state = store.getState();
+      if (state.status !== "ready" || state.route !== "market" || !["all", "recent"].includes(range)) return;
+      const asset = selectedMarketInstrument(state.data, state.ui);
+      if (asset) updateUi({ marketChartRange: { assetId: asset.id, currency: asset.listingCurrencyCode, range } });
+    },
     openModal(modal, opener = null) {
       if (opener) rememberFocus(opener);
       store.setState((state) => ({
