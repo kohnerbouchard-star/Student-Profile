@@ -138,3 +138,19 @@
 @media (prefers-reduced-motion: reduce) {
   .player-terminal-toast { transition: none; transform: none; }
 }
+
+.player-terminal-feedback-state {
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-app-root .player-terminal-feedback-state.is-unavailable {
+  border-color: var(--player-control-outline);
+}
+
+.player-terminal-app-root .player-terminal-feedback-state.is-unavailable > strong {
+  color: var(--player-control-caution);
+}
+
+.player-terminal-app-root .player-terminal-form-error {
+  overflow-wrap: anywhere;
+}

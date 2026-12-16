@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.frontend-redesign-registration-pr-1132.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1132,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1132.json",
+    "docs/prompts/econovaria-frontend-redesign-execution-v1.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/roadmaps/econovaria-frontend-redesign-master-v1.md",
+    "docs/roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1132.json",
+    "docs/prompts/econovaria-frontend-redesign-execution-v1.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/roadmaps/econovaria-frontend-redesign-master-v1.md",
+    "docs/roadmaps/econovaria-frontend-redesign-ui-text-audit-v1.md",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "admin-business-supervision-source",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "criticalJobChecks": [
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "admin-business-supervision-source",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Paired-source disposable roster integration (not hosted capacity)"
+  ],
+  "authorizationNote": "FRD-000 registers the approved 82-task Admin and Player redesign and source-only UI text audit addendum. Exact-path source verification only. No application, database, release or hosted authority."
+}

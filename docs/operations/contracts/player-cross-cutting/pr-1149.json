@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.staging-job-history-pr-1149.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1149,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1149.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/roadmaps/econovaria-release-pipeline-overhaul-v1.md",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/github.mjs",
+    "scripts/release-pipeline/github.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1149.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/roadmaps/econovaria-release-pipeline-overhaul-v1.md",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/github.mjs",
+    "scripts/release-pipeline/github.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release Pipeline CI",
+    "Roster Connected E2E",
+    "business-multicurrency-treasury-v1",
+    "admin-business-supervision-source",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Loan Review Transition Qualification"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release Pipeline CI",
+    "Roster Connected E2E",
+    "business-multicurrency-treasury-v1",
+    "admin-business-supervision-source",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Loan Review Transition Qualification"
+  ]
+}

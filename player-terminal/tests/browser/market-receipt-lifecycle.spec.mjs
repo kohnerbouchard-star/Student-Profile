@@ -30,7 +30,7 @@ async function mount(page, deferPostRefresh = false) {
   }, deferPostRefresh);
   await page.locator('form[data-player-market-order-form="sell-review"] button[type="submit"]').click();
   await page.locator('[data-player-market-order-confirm]').click();
-  if(!deferPostRefresh) await expect(page.locator('[data-player-market-order-dialog]').getByText('FILLED',{exact:true})).toBeVisible();
+  if(!deferPostRefresh) await expect(page.locator('[data-player-market-order-dialog]').getByText('Trade complete',{exact:true})).toBeVisible();
 }
 test('accepted receipt survives late and repeated real terminal renders with focus and one mutation', async({page})=>{
   await mount(page);
@@ -91,9 +91,12 @@ test('away and back during settlement refresh permanently retires the pending re
 });
 test('keyboard dismissal does not resurrect a receipt',async({page})=>{
   await mount(page);
+  const receipt = page.locator('[data-player-market-order-dialog]');
+  await expect(receipt.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
+  await expect(receipt).toHaveCount(0);
   await page.evaluate(async()=>{probe.release();await probe.pending;});
-  await expect(page.locator('[data-player-market-order-dialog]')).toHaveCount(0);
+  await expect(receipt).toHaveCount(0);
 });
 test('session exit retires a receipt',async({page})=>{
   await mount(page);

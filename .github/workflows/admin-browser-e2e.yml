@@ -57,6 +57,7 @@ on:
       - "backend/supabase/functions/**"
       - "backend/supabase/migrations/**"
       - "scripts/admin-v2-browser-smoke.mjs"
+      - "scripts/admin-v2-responsive-navigation.browser.mjs"
       - "scripts/admin-session-redirect-diagnostics.mjs"
       - "scripts/admin-session-redirect-diagnostics.test.mjs"
       - "scripts/admin-v2-runtime-ux-stabilization.test.mjs"
@@ -188,6 +189,7 @@ jobs:
           assert.match(baseline.failure, /^AssertionError \[ERR_ASSERTION\]: ready 1440x900 route market truncates horizontally\n/);
           NODE
           npm run test:admin-v2:browser
+          ADMIN_V2_RESPONSIVE_NAVIGATION_EVIDENCE_DIR=/tmp/econovaria-browser/admin-responsive-navigation node scripts/admin-v2-responsive-navigation.browser.mjs
 
       - name: Build exact authorized Crafting pack
         shell: bash

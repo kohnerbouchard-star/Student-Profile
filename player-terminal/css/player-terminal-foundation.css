@@ -712,3 +712,72 @@
     transform: none;
   }
 }
+
+/* Shared controls opt in by presentation class. Action selectors remain owned by the route. */
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control {
+  min-inline-size: 0;
+  min-block-size: var(--player-control-md);
+  gap: var(--player-space-2);
+  border: 1px solid var(--player-control-outline);
+  border-radius: var(--player-radius-md);
+  background: var(--player-control-surface);
+  color: var(--player-control-ink);
+  font: var(--player-weight-semibold) var(--player-text-meta)/1.35 var(--player-control-font);
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control.player-terminal-primary-button {
+  border-color: var(--player-control-accent);
+  background: var(--player-control-accent);
+  color: var(--player-control-accent-ink);
+}
+
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--player-control-outline);
+  background: var(--player-control-surface-raised);
+  color: var(--player-control-muted);
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-choice {
+  min-height: var(--player-control-md);
+  padding: var(--player-space-2) var(--player-space-3);
+  font-size: var(--player-text-meta);
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-choice[aria-pressed="true"] {
+  border-color: var(--player-control-accent);
+  background: var(--player-control-surface-raised);
+  color: var(--player-control-accent);
+  box-shadow: inset 0 -2px 0 var(--player-control-accent);
+}
+
+.player-terminal-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--player-space-2);
+  min-inline-size: 0;
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-field {
+  min-inline-size: 0;
+  min-block-size: var(--player-control-md);
+  border: 1px solid var(--player-control-outline);
+  border-radius: var(--player-radius-sm);
+  color: var(--player-control-ink);
+  background: var(--player-control-surface);
+  font-family: var(--player-control-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-field[aria-invalid="true"] {
+  border-color: var(--player-control-error);
+}
+
+.player-terminal-app-root .player-terminal-page :is(.player-terminal-control, .player-terminal-control-field):focus-visible,
+.player-terminal-app-root :is(.player-terminal-top-actions, .player-terminal-mobile-nav) button:focus-visible,
+:is(.player-terminal-error-page, .player-terminal-modal) .player-terminal-control:focus-visible {
+  outline: 2px solid var(--player-control-accent);
+  outline-offset: 3px;
+}

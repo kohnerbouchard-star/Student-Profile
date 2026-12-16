@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { createId, setText } from "../../admin/v2/src/components/dom.js";
 import * as dataState from "../../admin/v2/src/core/data-state.js";
 import * as errorEnvelope from "../../admin/v2/src/core/error-envelope.js";
 import * as readModel from "../../admin/v2/src/routes/attendance/AttendanceReadModel.js";
@@ -20,6 +21,8 @@ export function createAttendanceRouteHarness({
       id: options.attrs?.id, value: "", disabled: Boolean(options.attrs?.disabled), isConnected: true, focuses: [],
       append(...children) { this.children.push(...children.flat().filter((child) => child != null && child !== false)); },
       replaceChildren(...children) { this.children = []; this.append(...children); },
+      setAttribute(name, value) { this.attrs[name] = String(value); },
+      removeAttribute(name) { delete this.attrs[name]; },
       addEventListener(type, callback) { this.listeners[type] = callback; },
       async dispatch(type, extra = {}) { return this.listeners[type]?.({ currentTarget: this, preventDefault() {}, ...extra }); },
       focus(options) { this.focuses.push(options); },
@@ -62,9 +65,13 @@ export function createAttendanceRouteHarness({
     AdminPageFrame: (options) => { const frame = { element: createElement("page", { children: options.content }), options }; frames.push(frame); return frame; },
   };
   const directory = path.resolve(rootDirectory, "admin/v2/src/routes/attendance");
+  const componentsDirectory = path.resolve(directory, "../../components");
+  const actionButtonFile = path.join(componentsDirectory, "AdminActionButton.js");
+  const document = { createTextNode: (text) => ({ textContent: String(text) }) };
   const seams = new Map([
-    [path.resolve(directory, "../../components/index.js"), components],
-    [path.resolve(directory, "../../components/dom.js"), { createElement }],
+    [path.join(componentsDirectory, "index.js"), components],
+    [path.join(componentsDirectory, "dom.js"), { createElement, createId, setText }],
+    [path.join(componentsDirectory, "AdminIcon.js"), { AdminIcon: components.AdminIcon }],
     [path.resolve(directory, "../../core/data-state.js"), dataStateModule],
     [path.resolve(directory, "../../core/error-envelope.js"), errorEnvelopeModule],
     [path.resolve(directory, "AttendanceReadModel.js"), readModelModule],
@@ -72,16 +79,19 @@ export function createAttendanceRouteHarness({
   function load(filename) {
     if (seams.has(filename)) return seams.get(filename);
     if (modules.has(filename)) return modules.get(filename);
-    if (path.dirname(filename) !== directory) throw new Error(`Unexpected route dependency: ${filename}`);
+    if (filename !== actionButtonFile && path.dirname(filename) !== directory) {
+      throw new Error(`Unexpected route dependency: ${filename}`);
+    }
     const source = readFileSync(filename, "utf8");
     const exports = [...source.matchAll(/export function (\w+)/g)].map((match) => match[1]);
     const executable = source.replace(/import\s+\{([\s\S]*?)\}\s+from\s+"([^"]+)";/g,
       (_match, names, specifier) => `const {${names}} = load(${JSON.stringify(path.resolve(path.dirname(filename), specifier))});`)
       .replace(/^export \{ normalizeAttendanceReadModel \} from "\.\/AttendanceReadModel\.js";$/m, "")
       .replace(/export function /g, "function ");
-    const loaded = new Function("load", `${executable}\nreturn { ${exports.join(", ")} };`)(load);
+    const loaded = new Function("load", "document", `${executable}\nreturn { ${exports.join(", ")} };`)(load, document);
     modules.set(filename, loaded); return loaded;
   }
+  components.AdminActionButton = load(actionButtonFile).AdminActionButton;
   return { AttendanceRoute: load(path.join(directory, "AttendanceRoute.js")).AttendanceRoute,
     createAttendanceController: load(path.join(directory, "AttendanceController.js")).createAttendanceController,
     nodes, fields, tables, confirmations, frames,

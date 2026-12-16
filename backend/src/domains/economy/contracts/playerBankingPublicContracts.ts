@@ -1,5 +1,8 @@
 export const PLAYER_BANKING_CURSOR_PATTERN = /^offset_(0|[1-9][0-9]{0,6})$/u;
 
+/** Decimal text is used when JSON Number would change the decimal value. */
+type PublicBankingAmount = number | string;
+
 export interface PlayerBankingPublicBalanceDto {
   /** Stable browser-safe account identity; internal account UUIDs stay server-side. */
   readonly accountKey: string;
@@ -7,11 +10,11 @@ export interface PlayerBankingPublicBalanceDto {
   /** Transitional alias retained while the Player Banking client converges. */
   readonly accountType: string;
   /** Transitional alias for postedAmount. */
-  readonly balance: number;
+  readonly balance: PublicBankingAmount;
   readonly currencyCode: string;
-  readonly postedAmount: number;
-  readonly heldAmount: number;
-  readonly availableAmount: number;
+  readonly postedAmount: PublicBankingAmount;
+  readonly heldAmount: PublicBankingAmount;
+  readonly availableAmount: PublicBankingAmount;
 }
 
 export interface PlayerBankingPublicEntryDto {

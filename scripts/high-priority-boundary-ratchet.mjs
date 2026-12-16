@@ -39,8 +39,8 @@ const [
   text(browserRoleAclMigrationPath),
   text("backend/supabase/config.toml"),
   text("backend/supabase/stock-market-edge-function-manifest.json"),
-  text(".github/workflows/stock-market-staging-candidate.yml"),
-  text(".github/workflows/stock-market-production-promote.yml"),
+  text(".github/workflows/deploy-staging.yml"),
+  text(".github/workflows/promote-production.yml"),
   ...stockFunctionSlugs.map((slug) =>
     text(`backend/supabase/functions/${slug}/index.ts`)
   ),
@@ -206,48 +206,18 @@ for (const [index, slug] of stockFunctionSlugs.entries()) {
   );
 }
 
-for (const [workflowName, workflow, expectedEnvironment, expectedProjectRef] of [
-  ["staging", stockStagingWorkflow, "staging", "eecvbssdvarfcykcfrny"],
-  ["production", stockProductionWorkflow, "production", "cgiukdjwicykrmtkhudh"],
+const releaseConfiguration = JSON.parse(await text("config/release/environments.json"));
+for (const [workflow, environment, projectRef] of [
+  [stockStagingWorkflow, "staging", "hyagywlfurjjscsfxhkr"],
+  [stockProductionWorkflow, "production", "cgiukdjwicykrmtkhudh"],
 ]) {
-  requireCondition(
-    workflow.includes(`environment: ${expectedEnvironment}`),
-    `Stock market ${workflowName} workflow must use its protected environment`,
-  );
-  requireCondition(
-    workflow.includes(expectedProjectRef),
-    `Stock market ${workflowName} workflow must bind the exact project ref`,
-  );
-  requireCondition(
-    workflow.includes("--no-verify-jwt") &&
-      workflow.includes("supabase functions deploy") &&
-      workflow.includes("--workdir backend"),
-    `Stock market ${workflowName} workflow must deploy tracked sources with custom auth`,
-  );
-  requireCondition(
-    workflow.includes("STOCK_MARKET_RUNNER_SECRET") &&
-      workflow.includes("supabase secrets list"),
-    `Stock market ${workflowName} workflow must verify the secret name without reading its value`,
-  );
-  requireCondition(
-    workflow.includes("node scripts/high-priority-boundary-ratchet.mjs") &&
-      workflow.includes("scripts/internal-runner-auth-contract.test.mjs") &&
-      workflow.includes("scripts/trigger-stock-market-tick.test.mjs"),
-    `Stock market ${workflowName} workflow must rerun signed authorization contracts`,
-  );
+  requireCondition(workflow.includes(`environment: ${environment}`), `Stock release requires protected ${environment}`);
+  requireCondition(releaseConfiguration.environments[environment].supabase.projectRef === projectRef, `Stock ${environment} target must match central configuration`);
+  requireCondition(workflow.includes(`cli.mjs ${environment} --candidate`), `Stock ${environment} uses the sole immutable-manifest release owner`);
+  requireCondition(!workflow.includes("supabase functions deploy"), "No feature workflow may become an alternate Edge deployer");
 }
-requireCondition(
-  stockStagingWorkflow.includes('test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"') &&
-    stockStagingWorkflow.includes("stock-market-staging-candidate.json"),
-  "Stock market staging deployment must bind current main and emit digest evidence",
-);
-requireCondition(
-  stockProductionWorkflow.includes("candidate_run_id") &&
-    stockProductionWorkflow.includes("staging_inventory_digest") &&
-    stockProductionWorkflow.includes("actions/download-artifact@v5") &&
-    stockProductionWorkflow.includes("Production source differs from staging"),
-  "Stock market production promotion must consume and verify exact staging evidence",
-);
+requireCondition(stockStagingWorkflow.includes("needs.candidate.outputs.source_commit"), "Staging runtime must use the immutable built candidate");
+requireCondition(stockProductionWorkflow.includes("--kind staging") && stockProductionWorkflow.includes("--staging-receipt"), "Production must verify the successful staging origin and receipt");
 
 console.log(JSON.stringify({
   status: "pass",

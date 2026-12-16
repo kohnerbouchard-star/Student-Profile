@@ -7,7 +7,7 @@
 - One pull request should deliver one bounded capability or correction.
 - Delete a normal branch after merge. Preserve releases with immutable tags and
   release manifests, not `backup/*` branches.
-- Do not deploy from an unmerged branch except the documented emergency path.
+- Deploy only an immutable merged candidate through the canonical release pipeline. Recover compatible prior artifacts through its protected recovery operation.
 - Keep the pull request draft until its required checks and live/staging gates
   are satisfied.
 
@@ -49,6 +49,6 @@ Docker-backed database replay and lint workflow.
 
 ## Release changes
 
-Follow `docs/operations/production-change-control.md`. A release must identify
+Follow `docs/operations/release-pipeline.md` and the canonical RP-00–RP-10 plan at `docs/roadmaps/econovaria-release-pipeline-overhaul-v1.md`. Use only the canonical release workflows; no legacy/manual schema or deployment executor is permitted. A release must identify
 the immutable Git commit, artifact hashes, migration head, configuration
 version, staging evidence, approver, rollback target, and observation window.

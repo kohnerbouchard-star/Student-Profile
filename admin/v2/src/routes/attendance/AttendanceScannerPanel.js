@@ -1,4 +1,4 @@
-import { AdminIcon } from "../../components/index.js";
+import { AdminActionButton } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
 export function scannerPanel({ model, scanner, onScan }) {
@@ -16,10 +16,13 @@ export function scannerPanel({ model, scanner, onScan }) {
       "aria-describedby": "adminAttendanceScannerStatus",
     },
   });
-  const submit = createElement("button", {
-    className: "admin-button",
-    attrs: { type: "submit", disabled: !scanner.accepting || model.lock.locked },
-    children: [AdminIcon({ name: "attendance", size: 17 }), scanner.status === "submitting" ? "Checking…" : "Check In"],
+  const submit = AdminActionButton({
+    type: "submit",
+    label: "Check In",
+    icon: "attendance",
+    disabled: !scanner.accepting || model.lock.locked,
+    busy: scanner.status === "submitting",
+    busyLabel: "Checking…",
   });
   const status = createElement("div", {
     className: "admin-attendance-route__scanner-status",
@@ -34,21 +37,21 @@ export function scannerPanel({ model, scanner, onScan }) {
     className: "admin-attendance-route__scanner-form",
     children: [
       createElement("label", { attrs: { for: input.id }, text: "RFID / scanner input" }),
-      createElement("div", { className: "admin-attendance-route__scanner-controls", children: [input, submit] }),
+      createElement("div", { className: "admin-attendance-route__scanner-controls", children: [input, submit.element] }),
     ],
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const value = input.value.trim();
-    if (!value) return;
+    if (input.disabled || !value) return;
     input.value = "";
-    submit.disabled = true;
+    submit.setBusy(true);
     input.disabled = true;
     try {
       await onScan(value);
     } finally {
       if (input.isConnected) input.disabled = !scanner.accepting || model.lock.locked;
-      if (submit.isConnected) submit.disabled = !scanner.accepting || model.lock.locked;
+      if (submit.element.isConnected) submit.setBusy(false);
     }
   });
 
