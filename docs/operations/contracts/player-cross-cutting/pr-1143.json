@@ -10,18 +10,26 @@
   "secretValuesAllowed": false,
   "allowedPaths": [
     "docs/operations/contracts/player-cross-cutting/pr-1143.json",
+    "frontend/src/core/login.js",
     "player-terminal/src/api/request-context.js",
+    "player-terminal/src/integrations/player-logout-controller.js",
     "player-terminal/tests/browser/market-directory-pagination.spec.mjs",
     "player-terminal/tests/market-order-flow.mjs",
+    "player-terminal/tests/player-logout-revocation.mjs",
+    "scripts/login-storage-allowlist.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     "docs/operations/contracts/player-cross-cutting/pr-1143.json",
+    "frontend/src/core/login.js",
     "player-terminal/src/api/request-context.js",
+    "player-terminal/src/integrations/player-logout-controller.js",
     "player-terminal/tests/browser/market-directory-pagination.spec.mjs",
     "player-terminal/tests/market-order-flow.mjs",
+    "player-terminal/tests/player-logout-revocation.mjs",
+    "scripts/login-storage-allowlist.test.mjs",
     "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
