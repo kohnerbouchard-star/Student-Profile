@@ -87,7 +87,7 @@ The full root suite passed with 326 release tests before the two additional R2 r
 
 ### December 16 RP-07 custody redesign implementation
 
-**RP-07 and RP-09 remain IN_PROGRESS.** Follow-up source implementation is on branch `feat/rp07-custody-redesign` at `d59441de5` (the follow-up PR is not yet merged). RP-07 now separates the two policy assurances instead of treating a broad provider reader as a staging prerequisite:
+**RP-07 and RP-09 remain IN_PROGRESS.** Follow-up source implementation is [draft PR #1152](https://github.com/kohnerbouchard-star/Student-Profile/pull/1152), branch `feat/rp07-custody-redesign`, at `d59441de5` (the PR is not yet merged). RP-07 now separates the two policy assurances instead of treating a broad provider reader as a staging prerequisite:
 
 - `config/release/environments.json` names `supabase_read_only_user` as the required backup-reader role for both environments. `scripts/release-pipeline/custody.mjs` rejects owner/service-role connections even when the session is marked read-only and records only the non-secret role name in the sanitized receipt.
 - Production still performs automated Cloudflare lock and public-domain inspection with `RELEASE_R2_POLICY_READ_TOKEN`. Staging does not request that broader token; the protected staging reviewer must record the dedicated bucket's all-object 30-day lock, disabled `r2.dev` domain and empty custom-domain list before approval. The receipt labels this as manual review and does not claim automated drift detection.
