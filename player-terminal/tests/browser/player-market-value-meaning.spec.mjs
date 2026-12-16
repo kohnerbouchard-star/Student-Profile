@@ -1023,7 +1023,10 @@ for (const failedRead of [false, true]) {
     async ({ page, baseURL }, testInfo) => checkDeclinedSale(page, baseURL, testInfo, failedRead));
 }
 
-async function checkDeclinedSale(page, baseURL, testInfo, failedRead) {
+test("installed Market recovers the same Sale after reconnecting during refresh",
+  async ({ page, baseURL }, testInfo) => checkDeclinedSale(page, baseURL, testInfo, true, true));
+
+async function checkDeclinedSale(page, baseURL, testInfo, failedRead, reconnect = false) {
   // Count the explicit retry separately from the five-second background poll.
   // Timers still run for the real read backoff. Overlapping polls have their own test.
   await page.clock.setFixedTime(new Date());
@@ -1050,8 +1053,21 @@ async function checkDeclinedSale(page, baseURL, testInfo, failedRead) {
   const directoryRead = { method: "GET", path: "/players/me/stocks/assets" };
   if (failedRead) {
     session.directoryUnavailable = true;
-    await activate(refresh);
     const notice = page.locator("[data-player-recovery-region]");
+    const hold = Promise.withResolvers();
+    const replied = Promise.withResolvers();
+    if (reconnect) session.interruptedRead = { hold, replied };
+    await activate(refresh);
+    if (reconnect) {
+      await expect.poll(() => session.interruptedRead === null).toBe(true);
+      await page.evaluate(() => dispatchEvent(new Event("offline")));
+      await expect(notice).toContainText(/offline|connection/i);
+      await expect(sale.locator('[name="quantity"]')).toHaveValue("100");
+      await page.evaluate(() => dispatchEvent(new Event("online")));
+      await expect(page.locator(".player-terminal-toast")).toHaveText("Back online. Check any pending results.");
+      hold.resolve();
+      await replied.promise;
+    }
     await expect(notice).toContainText("We couldn’t refresh prices.");
     await expect(notice).not.toContainText(/SERVICE_UNAVAILABLE|unconfirmed|503/);
     await expect(refresh).toBeFocused();

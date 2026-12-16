@@ -234,6 +234,21 @@ function sharedFixture() {
 }
 {
   const f = sharedFixture();
+  f.store.setState({ route: "market" });
+  const read = f.freshness.capture(["market"]);
+  f.terminal.hasMarketRefresh = () => f.freshness.isCurrent(read);
+  f.target.dispatchEvent(new Event("online"));
+  assert.equal(f.freshness.isCurrent(read), true, "Reconnect keeps the pending price read.");
+  f.signal(["portfolio"]);
+  await until(() => f.requests.some(r => r.endpointKey === "portfolio"));
+  assert.equal(f.requests.some(r => r.endpointKey === "market"), false);
+  f.signal(["market"]);
+  assert.equal(f.freshness.isCurrent(read), false, "A new Market event supersedes the price read.");
+  await until(() => f.requests.some(r => r.endpointKey === "market"));
+  f.close();
+}
+{
+  const f = sharedFixture();
   let forcedEntry = true;
   f.terminal.hasForcedRouteRead = (route) => route === "inventory" && forcedEntry;
   const routeRead = f.freshness.capture(["inventory"]);

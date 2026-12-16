@@ -97,6 +97,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   const observedAt = new Map();
   const observedReference = new Map();
   const retryUntil = new Map();
+  let observedMarketStatus;
   let timer = 0;
   let pollTimer = 0;
   let refreshInFlight = false;
@@ -120,6 +121,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     refreshInFlight = false;
     pending.clear();
     retryUntil.clear();
+    // Keep the last status identity so a previous class cannot restart its wait.
     observedAt.clear();
     observedReference.clear();
     lastRoute = "";
@@ -144,6 +146,16 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     syncLifecycle();
     if (state?.status !== "ready") return;
     const now = Date.now();
+    // A failed explicit price read leaves its invalidation pending. Apply the same
+    // backoff once per response so the next poll cannot race the retry control.
+    const market = state.data?.resourceStatus?.market;
+    if (market !== observedMarketStatus) {
+      observedMarketStatus = market;
+      if (market?.state === "unavailable" && freshness?.isPending("market")) {
+        const wait = Math.max(MIN_RETRY_MS, Number(market.retryAfterMs) || 0);
+        retryUntil.set("market", Math.max(retryUntil.get("market") || 0, now + wait));
+      }
+    }
     const visible = resourcesVisibleOnRoute(state.route, state.data);
     for (const resource of visible) {
       const reference = state.data?.[resource];
@@ -172,7 +184,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     const result = [];
     const routeReads = terminal.hasForcedRouteRead?.(state.route) ? resourcesForRoute(state.route).required : [];
     for (const resource of resourcesVisibleOnRoute(state.route, state.data)) {
-      if (routeReads.includes(resource)) continue;
+      if (routeReads.includes(resource) || (resource === "market" && terminal.hasMarketRefresh?.())) continue;
       if (SPECIALIZED_RUNTIME_RESOURCES.has(resource) || resource === "storyChronicle") continue;
       if (!validInvalidationResources([resource]).length || isUnavailableResource(state, resource)) continue;
       if (retryUntil.has(resource)) {
@@ -283,7 +295,11 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   function handleOnline() {
     setLiveState({ status: "reconnecting" });
     const state = terminal.getState();
-    if (state?.status === "ready") markPending(resourcesForRoute(state.route).required);
+    if (state?.status === "ready") {
+      // A reconnect must not supersede a pending price retry. A real invalidation still can.
+      const required = resourcesForRoute(state.route).required;
+      markPending(required.filter(key => key !== "market" || !terminal.hasMarketRefresh?.()));
+    }
     schedule(50);
   }
   function handleOffline() { setLiveState({ status: "offline" }); }
@@ -345,6 +361,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
       unsubscribe();
       pending.clear();
       retryUntil.clear();
+      observedMarketStatus = undefined;
       observedAt.clear();
       observedReference.clear();
     },

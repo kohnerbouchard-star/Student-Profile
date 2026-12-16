@@ -24,7 +24,8 @@ async function check(browser, viewport, scenario) {
     window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   });
   const delayedExit = scenario.startsWith("exit-held-");
-  const draft = scenario === "resume-draft";
+  const revoked = scenario === "resume-draft-revoked";
+  const draft = revoked || scenario === "resume-draft";
   const resume = scenario.startsWith("resume-");
   const creation = scenario.startsWith("created-");
   const retry = scenario.startsWith("created-retry-");
@@ -140,7 +141,7 @@ async function check(browser, viewport, scenario) {
         held.resolve();
         await release.promise;
       }
-      if (scenario === "resume-permissions" && scopes.length === 2) {
+      if ((revoked || scenario === "resume-permissions") && scopes.length === 2) {
         const payload = await (await route.fetch()).json();
         payload.data.permissions = payload.data.permissions.filter(key => key !== "market.manage");
         return route.fulfill({ json: payload });
@@ -331,7 +332,18 @@ async function check(browser, viewport, scenario) {
             await capture(scenario);
             await page.keyboard.press("Enter");
           }
-          if (scenario === "resume-retry" || draft || scenario === "resume-late") {
+          if (revoked) {
+            const back = page.locator("dialog.admin-session-gate button:focus");
+            await back.filter({ hasText: "Back to games" }).waitFor();
+            assert.equal(await back.innerText(), "Back to games");
+            assert.equal(await reward.count(), 0);
+            assert.equal(await drawer.count(), 0);
+            assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), 0);
+            assert.deepEqual(writes, []);
+            await capture("revoked-after-retry");
+            await page.keyboard.press("Enter");
+            await page.waitForSelector("#adminGameList .game-row:focus");
+          } else if (scenario === "resume-retry" || draft || scenario === "resume-late") {
             if (draft) {
               await drawer.waitFor();
               await page.waitForFunction(() => document.activeElement.closest('[role="dialog"]'));
@@ -415,7 +427,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["resume-draft", "exit-held-ok", "exit-held-failed", "exit-held-timeout", "resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["resume-draft-revoked", "resume-draft", "exit-held-ok", "exit-held-failed", "exit-held-timeout", "resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

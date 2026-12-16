@@ -416,7 +416,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   }
 
   function handleOffline() { showToast("Connection lost. Read-only content remains available.", "red"); }
-  function handleOnline() { showToast("Connection restored. You can retry pending actions.", "green"); }
+  function handleOnline() { showToast("Back online. Check any pending results.", "green"); }
 
   mount.addEventListener("click", handleClick);
   mount.addEventListener("submit", handleSubmit);
@@ -442,6 +442,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   return {
     freshness,
     refresh: loadData,
+    hasMarketRefresh: lifecycle.hasMarketRefresh,
     refreshResources, connectSession, hasForcedRouteRead: lifecycle.hasForcedRouteRead,
     getState: store.getState,
     subscribe: store.subscribe,

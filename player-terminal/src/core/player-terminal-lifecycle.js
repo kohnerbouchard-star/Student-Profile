@@ -15,6 +15,7 @@ import { navigate } from "./router.js";
 // Presentation and DOM event routing stay in the terminal composition root.
 export function createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal }) {
   const routeRequestVersions = new Map(), forcedRouteReads = new Map();
+  let marketRefresh = null;
   let terminalLoadVersion = 0;
   let destroyed = false, publishedSession = null;
   const deferredEffects = new Set(), pendingControls = new Set(), frames = new Set();
@@ -233,7 +234,9 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     try {
       const pending = api.refreshResources(keys);
       ticket = capture(keys);
-      result = await pending;
+      if (keys.length === 1 && keys[0] === "market") marketRefresh = ticket;
+      try { result = await pending; }
+      finally { if (marketRefresh === ticket) marketRefresh = null; }
       if (freshness) freshness.assertCurrent(freshness.ticketFor(result));
       if (!current(ticket)) return;
     } catch (error) { freshness?.assertCurrent(ticket); throw error; }
@@ -416,6 +419,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     handleInvalidSession,
     loadData,
     loadRouteData,
+    hasMarketRefresh: () => Boolean(marketRefresh && current(marketRefresh)),
     hasForcedRouteRead(route) {
       const pending = forcedRouteReads.get(route);
       return Boolean(pending && current(pending.lifecycle));

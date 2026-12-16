@@ -23,6 +23,9 @@ test("offline recovery preserves visible data and pauses economic actions", asyn
 
   await context.setOffline(false);
   await expect(notice).toContainText("CONNECTION RESTORED");
+  await expect(notice).toContainText("check whether it went through before trying again");
+  await expect(notice).not.toContainText(/retry pending actions|actions are available again/i);
+  await expect(page.locator(".player-terminal-toast")).toHaveText("Back online. Check any pending results.");
   await expect(purchase).toBeEnabled();
 });
 
