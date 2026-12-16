@@ -26,6 +26,15 @@ async function check(browser, viewport, scenario) {
     const req = route.request();
     const { pathname, origin: host } = new URL(req.url());
     if (host !== origin) return route.abort();
+    if (pathname === "/functions/v1/web-session-api/logout" && req.method() === "POST") {
+      writes.push(pathname);
+      if (scenario === "exit-ok") return route.fulfill({ json: { ok: true, code: "signed_out" } });
+      if (scenario === "exit-invalid") return route.fulfill({ json: {} });
+      return route.fulfill({ status: 502, json: { error: { message: "PRIVATE_FIXTURE_DETAIL" } } });
+    }
+    if (pathname.endsWith("/admin-logout-override.js") && new URL(req.frame().url()).pathname === "/admin/") {
+      errors.push("V2 loaded the login-only sign-out helper");
+    }
     if (req.method() !== "GET") {
       writes.push(pathname);
       return route.abort();
@@ -91,13 +100,32 @@ async function check(browser, viewport, scenario) {
       assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
       assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
     } else {
-      await page.locator("#adminGameList .game-row").first().press("Enter");
+      if (scenario === "exit-list") {
+        assert.equal(await page.locator("script[data-econovaria-admin-logout-override]").count(), 1);
+        await page.locator("#backToAdminLogin").press("Enter");
+      } else {
+        await page.locator("#adminGameList .game-row").first().press("Enter");
+      }
       if (scenario === "changed") {
         await held.promise;
         await page.evaluate(() => window.EconovariaAdminGameSelection.write("differentclassfixture"));
         release.resolve();
       }
-      if (scenario === "ready") {
+      if (scenario.startsWith("exit-")) {
+        if (scenario !== "exit-list") {
+          await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+          await page.locator(".admin-topbar__identity").click();
+          page.once("dialog", dialog => dialog.accept());
+          await page.getByRole("button", { name: "Sign out", exact: true }).press("Enter");
+        }
+        await page.waitForSelector("#adminEmail:focus");
+        const message = await page.locator("#adminMessage").innerText();
+        assert.match(message, scenario === "exit-ok" ? /signed out/i : /couldn’t confirm sign-out/);
+        assert.equal(await page.locator("#adminGameList .game-row").count(), 0);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
+        assert.equal(statusCount, scenario === "exit-list" ? 1 : 2);
+        assert.deepEqual(writes, ["/functions/v1/web-session-api/logout"]);
+      } else if (scenario === "ready") {
         await page.locator('.admin-freshness[data-state="ready"]').waitFor();
         await page.getByRole("heading", { name: "Overview", level: 1, exact: true }).waitFor();
         assert.ok(reads.some(p => p.includes(gameId)));
@@ -120,8 +148,8 @@ async function check(browser, viewport, scenario) {
         await page.waitForSelector(scenario === "removed" ? "#createNewAdminGame:focus" : "#adminGameList .game-row:focus");
         assert.match(await page.locator("#selectedGameMessage").innerText(), /no longer available|couldn’t open/i);
       }
-      assert.deepEqual(scopes, scenario === "expired" ? [] : [gameId]);
-      if (scenario !== "ready") {
+      assert.deepEqual(scopes, ["expired", "exit-list"].includes(scenario) ? [] : [gameId]);
+      if (scenario !== "ready" && !scenario.startsWith("exit-")) {
         assert.deepEqual(reads, []);
         assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), 0);
       }
@@ -137,7 +165,7 @@ async function check(browser, viewport, scenario) {
       assert.ok(layout, "The game picker must keep the controls usable and the footer visible");
     }
     await capture(scenario + "-result");
-    assert.deepEqual(writes, []);
+    if (!scenario.startsWith("exit-")) assert.deepEqual(writes, []);
     assert.deepEqual(errors, []);
     console.log(viewport.width, scenario, "passed");
   } finally {
@@ -152,7 +180,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

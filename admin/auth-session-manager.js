@@ -412,7 +412,7 @@
         keepalive: true
       }).catch(() => null);
       const body = response ? await readResponseJson(response) : null;
-      result = response?.ok
+      result = response?.ok && body?.ok === true
         ? { ok: true, code: "staff_session_revoked" }
         : {
           ok: false,

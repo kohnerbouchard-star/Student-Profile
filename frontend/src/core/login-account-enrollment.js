@@ -249,9 +249,18 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
     password.focus?.();
   }
 
+  function showAdminExit(confirmed) {
+    clearAdminState();
+    const message = confirmed ? "You’ve signed out of Admin."
+      : "We couldn’t confirm sign-out. Close this browser before sharing this device.";
+    showMessage(runtime.document.getElementById("adminMessage"), message, confirmed ? "ok" : "bad");
+    runtime.document.getElementById("adminEmail")?.focus();
+  }
+
   async function resumeAdminSession() {
-    const requested = new URLSearchParams(runtime.location.search).get("mode");
-    if (requested !== "admin") return;
+    const params = new URLSearchParams(runtime.location.search);
+    const reason = params.get("reason");
+    if (params.get("mode") !== "admin" || ["signed-out", "sign-out-unconfirmed"].includes(reason)) return;
     const entry = ownerScope.adminEntryVersion;
     const status = await api().callAdminWebSessionStatus?.({
       isCurrent: () => entry === ownerScope.adminEntryVersion
@@ -262,7 +271,6 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
       returnFromVerification(status);
       return;
     }
-    const reason = new URLSearchParams(runtime.location.search).get("reason");
     if (!Array.isArray(status.activeGameSessions)) {
       showMessage(runtime.document.getElementById("adminMessage"), "We couldn’t load your games. Sign in again.", "bad");
       runtime.document.getElementById("adminEmail")?.focus();
@@ -282,7 +290,7 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   }
 
   return {
-    adminSignInMessage, returnFromVerification,
+    adminSignInMessage, returnFromVerification, showAdminExit,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,

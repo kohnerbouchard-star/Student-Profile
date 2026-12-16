@@ -303,20 +303,22 @@ window.Econovaria.login = window.Econovaria.login || {};
   });
 
   async function resetAdminLogin() {
+    const form = runtime.document.getElementById("adminForm");
     runtime.document.getElementById("adminGamesStep")?.classList.add("hidden");
-    runtime.document.getElementById("adminCreateGameStep")?.classList.add("hidden");
+    runtime.document.getElementById("adminGameList")?.replaceChildren();
     runtime.document.getElementById("adminLoginStep")?.classList.remove("hidden");
-    runtime.document.getElementById("adminForm")?.reset();
-    await api().callAdminWebSessionLogout?.().catch?.(() => {});
-    clearAdminState();
+    form?.reset();
+    setFormBusy(form, true, "Signing out…");
     adminGames = [];
     adminGamePage = 0;
     pendingGameIdempotencyKey = "";
-    runtime.document.querySelectorAll(".login-message").forEach(clearMessage);
+    const result = await api().callAdminWebSessionLogout?.().catch(() => null);
+    setFormBusy(form, false);
+    showAdminExit(result?.ok === true);
   }
 
   const {
-    adminSignInMessage, returnFromVerification,
+    adminSignInMessage, returnFromVerification, showAdminExit,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,
@@ -406,9 +408,10 @@ window.Econovaria.login = window.Econovaria.login || {};
   }
 
   function initializeReasonMessage() {
-    const params = new URLSearchParams(runtime.location.search);
-    const reason = params.get("reason");
-    if (loginMode === "admin" && ["session-required", "session-expired", "session-invalid"].includes(reason)) {
+    const reason = new URLSearchParams(runtime.location.search).get("reason");
+    if (loginMode === "admin" && ["signed-out", "sign-out-unconfirmed"].includes(reason)) {
+      showAdminExit(reason === "signed-out");
+    } else if (loginMode === "admin" && ["session-required", "session-expired", "session-invalid"].includes(reason)) {
       clearAdminState();
       showMessage(messageNode("admin"), "Your session ended. Sign in again to choose a game.", "bad");
       runtime.document.getElementById("adminEmail")?.focus();

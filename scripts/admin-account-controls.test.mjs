@@ -86,6 +86,20 @@ test("Overview updates preserve original connected account controls and refreshe
   for (const button of buttons) assert.equal(button.listeners.get("click").size, 0);
 });
 
+test("unconfirmed administrator sign-out never claims success", async () => {
+  for (const result of [undefined, { ok: false }]) {
+    const { run, calls, resolveSignOut, document } = setup();
+    run("updateOverviewShell({ model: { game: { name: 'Loaded game' } }, panels: {} }); accountDrawer.open();");
+    calls.allowed = true;
+    document.body.querySelector(".admin-shell-account-actions").querySelectorAll("button")[2].click();
+    resolveSignOut(result);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.signOut, 1);
+    assert.deepEqual(calls.redirects, ["https://example.test/?mode=admin&reason=sign-out-unconfirmed"]);
+    run("cleanup(); accountDrawer.destroy();");
+  }
+});
+
 test("preserved Sign out cancels without side effects and confirms only one pending sign-out", async () => {
   const { run, calls, resolveSignOut, document } = setup();
   run("updateOverviewShell({ model: { game: { name: 'Loaded game' } }, panels: {} }); accountDrawer.open();");
@@ -103,7 +117,7 @@ test("preserved Sign out cancels without side effects and confirms only one pend
   assert.equal(calls.signOut, 1);
   assert.equal(signOut.disabled, true);
   assert.deepEqual(calls.redirects, []);
-  resolveSignOut();
+  resolveSignOut({ ok: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls.redirects, ["https://example.test/?mode=admin&reason=signed-out"]);
   run("cleanup(); accountDrawer.destroy();");
