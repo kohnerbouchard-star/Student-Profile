@@ -72,6 +72,17 @@
       "reason": "Pairs friendship schema cleanup with the exact game purger worker contract.",
       "requiredWorkers": ["game-data-purger"],
       "affectedCallers": ["game-purge", "player-friendship"]
+    },
+    "20261210013655": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Restricts skill unlock writes to supported benefits and reports availability in Player reads.",
+      "requiredWorkers": ["player-api"],
+      "affectedCallers": [
+        "read_player_progression_with_benefits_v1",
+        "unlock_player_progression_skill_atomic_v1"
+      ]
     }
   }
 }
