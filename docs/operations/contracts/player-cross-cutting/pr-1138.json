@@ -40,7 +40,6 @@
     "player-terminal/tests/browser/player-story-active-arrival.spec.mjs",
     "player-terminal/tests/browser/player-story-response-recovery.spec.mjs",
     "player-terminal/tests/world-runtime-flow.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/roster-connected/sources.json",
     "vercel.json"
   ],
