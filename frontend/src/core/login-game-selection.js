@@ -134,6 +134,15 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
     if (back.disabled) return;
     const entry = ownerScope.adminEntryVersion;
     const isCurrent = () => ownerScope.adminEntryVersion === entry;
+    function explainRetry(result) {
+      const outcome = result?.code === "staff_onboarding_completion_failed"
+        ? "Game created, but your access is still pending."
+        : "We couldn’t confirm whether the game was created.";
+      const message = outcome + " Keep the same details and try again.";
+      showMessage(node, errorMessage({ retryAfterSeconds: result?.retryAfterSeconds }, message), "bad");
+      node.tabIndex = -1;
+      node.focus();
+    }
     let created = false;
     back.disabled = true;
     setFormBusy(form, true, "Creating game…");
@@ -143,8 +152,11 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
         idempotencyKey: ownerScope.pendingGameIdempotencyKey
       });
       if (result?.ok !== true) {
+        if (!(result?.status >= 400 && result.status < 500) || result.status === 408) {
+          return explainRetry(result);
+        }
+        ownerScope.pendingGameIdempotencyKey = "";
         showMessage(node, errorMessage(result, "The game could not be created."), "bad");
-        if (result?.status && result.status < 500) ownerScope.pendingGameIdempotencyKey = "";
         return;
       }
       created = true;
@@ -164,9 +176,9 @@ window.createLoginGameSelection = function createLoginGameSelection(ownerScope) 
       ownerScope.adminGamePage = Math.floor(index / GAME_PAGE_SIZE);
       renderGameSelection(games, "Game created. Select it to open Overview.");
       runtime.document.querySelectorAll("#adminGameList .game-row")[index % GAME_PAGE_SIZE]?.focus();
-    } catch (error) {
+    } catch {
       if (created) return returnAfterCreation();
-      showMessage(node, errorMessage(error, "The game could not be created."), "bad");
+      explainRetry();
     } finally {
       back.disabled = false;
       setFormBusy(form, false);

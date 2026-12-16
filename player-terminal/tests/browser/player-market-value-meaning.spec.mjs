@@ -576,6 +576,8 @@ test("installed Market publishes recorded history without replacing the compact 
   await refreshMarket();
   await expect(latest).toHaveText("ECO 0.0051");
   await expect(quote).toHaveText("ECO 0.0057");
+  await expect(reviewedTerm("EXPECTED PRICE PER SHARE")).toBeInViewport({ ratio: 0.99 });
+  await expect(reviewedTerm("EXPECTED PRICE PER SHARE")).toHaveText("ECO 0.006");
   const after = await capture(false);
   await writeFile(testInfo.outputPath("market-chart-publication.json"), JSON.stringify({ before, after }));
   expect(requests.slice(beforeDirectory)).toEqual([read(directoryPath)]);
@@ -938,6 +940,15 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   await expect.soft(detail("EXPECTED PRICE PER SHARE")).toHaveText("NRC 0.0049", { timeout: 1000 });
   await expect(detail("ESTIMATED PROCEEDS")).toHaveText("NRC 0.49");
   await expect(detail("DESTINATION")).toHaveText("NRC Checking");
+  await expect(detail("EXPECTED PRICE PER SHARE")).toBeInViewport({ ratio: 0.99 });
+  await page.screenshot({ path: testInfo.outputPath("sale-before-scroll.png") });
+  const reviewDetails = dialog.getByRole("region", { name: "Sale review details" });
+  await reviewDetails.focus();
+  await reviewDetails.press("End");
+  await expect(detail("DESTINATION")).toBeInViewport({ ratio: 0.99 });
+  await expect(reviewDetails).toBeFocused();
+  await reviewDetails.press("Home");
+  await expect(detail("EXPECTED PRICE PER SHARE")).toBeInViewport({ ratio: 0.99 });
   const support = dialog.locator("details");
   await expect(support.getByText(accountKey, { exact: true })).toBeHidden();
   await activate(support.locator("summary"));

@@ -16,6 +16,8 @@ async function check(browser, viewport, scenario) {
   const held = Promise.withResolvers(), release = Promise.withResolvers();
   let statusCount = 0;
   const creation = scenario.startsWith("created-");
+  const retry = scenario.startsWith("created-retry-");
+  const attempts = [];
   const lateDenial = scenario === "last-page-denied";
   const denied = scenario === "denied" || lateDenial;
   page.on("pageerror", error => errors.push(error.message));
@@ -46,6 +48,12 @@ async function check(browser, viewport, scenario) {
       writes.push(pathname);
       assert.match(req.headers()["x-idempotency-key"], /^game:/);
       assert.equal(req.postDataJSON().gameName, "Seventh class");
+      attempts.push({ key: req.headers()["x-idempotency-key"], body: req.postDataJSON() });
+      if (retry && attempts.length === 1) {
+        if (scenario === "created-retry-lost") return route.abort();
+        const code = scenario === "created-retry-access" ? "staff_onboarding_completion_failed" : "unavailable";
+        return route.fulfill({ status: 503, json: { error: { code, message: "PRIVATE_FIXTURE_DETAIL" } } });
+      }
       return route.fulfill({ status: 201, json: { ok: true, data: { game: { id: gameId, name: "Seventh class" } } } });
     }
     if (req.method() !== "GET") {
@@ -126,8 +134,19 @@ async function check(browser, viewport, scenario) {
       await page.locator("#adminNewGameTimeZone").selectOption("Asia/Seoul");
       await page.locator("#adminNewGameDifficulty").selectOption("easy");
       await page.locator("#adminCreateGameForm button[type=submit]").press("Enter");
+      if (retry) {
+        const message = page.locator("#adminNewGameMessage:focus");
+        assert.match(await message.innerText(), scenario === "created-retry-access" ? /Game created.*access/ : /couldn’t confirm/);
+        assert.match(await message.innerText(), /Keep the same details/);
+        assert.equal(await page.locator("#adminNewLicenseCode").inputValue(), "FAKE-CLASS-CODE");
+        await capture(scenario + "-recover");
+        assert.equal(attempts.length, 1);
+        assert.equal(statusCount, 1);
+        await page.locator("#adminCreateGameForm button[type=submit]").press("Enter");
+      }
       await page.waitForSelector("#adminCreateGameStep.hidden", { state: "attached" });
-      if (scenario === "created-listed") {
+      if (retry) assert.deepEqual(attempts[1], attempts[0]);
+      if (retry || scenario === "created-listed") {
         assert.equal(await page.locator("#adminGamePageLabel").innerText(), "3 / 3");
         assert.equal(await page.locator("#adminGameList .game-row:focus").getAttribute("data-game-id"), gameId);
         assert.match(await page.locator("#selectedGameMessage").innerText(), /Game created/);
@@ -138,7 +157,7 @@ async function check(browser, viewport, scenario) {
         assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
       }
       assert.equal(await page.locator("#adminNewLicenseCode").inputValue(), "");
-      assert.equal(writes.length, 1);
+      assert.equal(writes.length, retry ? 2 : 1);
       assert.equal(statusCount, 2);
       assert.deepEqual(scopes, []);
       assert.deepEqual(reads, []);
@@ -293,7 +312,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

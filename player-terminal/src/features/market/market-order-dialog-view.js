@@ -157,10 +157,10 @@ export function renderMarketOrderDialogView(transaction, {
         <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>Sale proceeds go to your ${escapeHtml(destinationCurrency)} checking account. This sale does not convert currencies. If the price changes, you’ll need to review the sale again.</p>`)}</div>
           <dl class="player-terminal-connector-meta">
+            <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(exact?.priceDecimal, transaction.expectedPrice))}</dd></div>
             <div><dt>ESTIMATED PROCEEDS</dt><dd>${escapeHtml(money(exact?.grossDecimal, transaction.estimatedGross))}</dd></div>
             <div><dt>DESTINATION</dt><dd>${escapeHtml(destinationCurrency)} Checking</dd></div>
             <div><dt>QUANTITY</dt><dd>${escapeHtml(shares(String(transaction.quantity), transaction.quantity))}</dd></div>
-            <div><dt>EXPECTED PRICE PER SHARE</dt><dd>${escapeHtml(unitPrice(exact?.priceDecimal, transaction.expectedPrice))}</dd></div>
           </dl>${marketSupportDetails({
             accountKey: destination.accountKey || transaction.payload?.destinationAccountKey,
             priceTickIndex: transaction.expectedTickIndex,
