@@ -136,12 +136,14 @@ async function callAdminBffJsonRoute(path, options = {}) {
   const constants = window.Econovaria?.core?.constants || {};
   const baseUrl = String(constants.ADMIN_BFF_API_URL || "").trim().replace(/\/+$/, "");
   const state = readSafeAdminState();
-  if (!baseUrl || !state) {
+  const method = String(options.method || "GET").toUpperCase();
+  const isMutation = !["GET", "HEAD"].includes(method);
+  const csrfToken = isMutation ? readAdminCsrf() : "";
+  if (!baseUrl || !state || (isMutation && !CSRF_PATTERN.test(csrfToken))) {
     return { ok: false, status: 401, code: "staff_session_invalid", message: "Administrator sign-in is required.", retryAfterSeconds: 0 };
   }
 
   try {
-    const method = String(options.method || "GET").toUpperCase();
     const headers = {
       apikey: getSupabaseConfig().publishableKey,
       [ECONOVARIA_DEVICE_HEADER]: getOrCreateDeviceId()
@@ -149,7 +151,7 @@ async function callAdminBffJsonRoute(path, options = {}) {
     const selectedGameId = readSelectedAdminGameId();
     if (selectedGameId) headers["x-econovaria-game-id"] = selectedGameId;
     if (!["GET", "HEAD"].includes(method)) {
-      headers["x-econovaria-csrf-token"] = state.csrfToken;
+      headers["x-econovaria-csrf-token"] = csrfToken;
     }
     const idempotencyKey = String(options.idempotencyKey || "").trim();
     if (idempotencyKey) {

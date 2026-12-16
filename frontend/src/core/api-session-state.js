@@ -45,7 +45,12 @@ function readSafePlayerState() {
 }
 
 function readSafeAdminState() {
-  return readSafeSessionState(ECONOVARIA_API_ADMIN_STATE_STORAGE_KEY);
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(ECONOVARIA_API_ADMIN_STATE_STORAGE_KEY) || "null");
+    return value && value.authenticated === true ? value : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function rememberPlayerCsrf(result) {
@@ -75,7 +80,7 @@ function clearAdminCsrf() {
 function readAdminCsrf() {
   return CSRF_PATTERN.test(inMemoryAdminCsrfToken)
     ? inMemoryAdminCsrfToken
-    : String(readSafeAdminState()?.csrfToken || "");
+    : "";
 }
 
 function readSelectedAdminGameId() {
