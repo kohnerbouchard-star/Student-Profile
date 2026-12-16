@@ -171,7 +171,6 @@ window.Econovaria.login = window.Econovaria.login || {};
       assuranceLevel: String(status.session.assuranceLevel || "aal1"),
       mfaRequired: status.session.mfaRequired !== false,
       user,
-      csrfToken,
       activeGameSessions: Array.isArray(status.activeGameSessions)
         ? status.activeGameSessions.map(normalizedGameSession).filter((session) => session.id)
         : [],

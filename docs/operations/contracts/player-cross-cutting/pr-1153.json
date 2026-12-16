@@ -9,6 +9,7 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
+    ".github/workflows/roster-connected-e2e.yml",
     "admin/auth-session-manager.js",
     "admin/css/session-gate.css",
     "admin/session-gate.js",
@@ -16,6 +17,7 @@
     "admin/v2/src/shell-ux-enhancements.js",
     "docs/operations/contracts/player-cross-cutting/pr-1153.json",
     "frontend/src/core/admin-logout-override.js",
+    "frontend/src/core/api-session-state.js",
     "frontend/src/core/api.js",
     "frontend/src/core/login-account-enrollment.js",
     "frontend/src/core/login-game-selection.js",
@@ -24,11 +26,17 @@
     "frontend/src/styles/admin-mfa.css",
     "scripts/admin-account-controls.test.mjs",
     "scripts/admin-v2-class-entry-browser-smoke.mjs",
+    "scripts/admin-v2-game-lifecycle-browser-smoke.mjs",
+    "scripts/frontend-api-session-state.test.mjs",
+    "scripts/login-storage-allowlist.test.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/runtime-equivalence.test.mjs",
+    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
+    ".github/workflows/roster-connected-e2e.yml",
     "admin/auth-session-manager.js",
     "admin/css/session-gate.css",
     "admin/session-gate.js",
@@ -36,6 +44,7 @@
     "admin/v2/src/shell-ux-enhancements.js",
     "docs/operations/contracts/player-cross-cutting/pr-1153.json",
     "frontend/src/core/admin-logout-override.js",
+    "frontend/src/core/api-session-state.js",
     "frontend/src/core/api.js",
     "frontend/src/core/login-account-enrollment.js",
     "frontend/src/core/login-game-selection.js",
@@ -44,6 +53,11 @@
     "frontend/src/styles/admin-mfa.css",
     "scripts/admin-account-controls.test.mjs",
     "scripts/admin-v2-class-entry-browser-smoke.mjs",
+    "scripts/admin-v2-game-lifecycle-browser-smoke.mjs",
+    "scripts/frontend-api-session-state.test.mjs",
+    "scripts/login-storage-allowlist.test.mjs",
+    "scripts/roster-connected/runtime-equivalence.test.mjs",
+    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [

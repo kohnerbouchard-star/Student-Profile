@@ -235,6 +235,8 @@ async function check(browser, viewport, scenario) {
     } else if (scenario === "pages") {
       const rows = page.locator("#adminGameList .game-row");
       await rows.first().waitFor();
+      const savedSession = await page.evaluate(() => JSON.parse(sessionStorage.getItem("econovaria.admin.auth.v1")));
+      assert.equal(Object.hasOwn(savedSession, "csrfToken"), false);
       for (const [direction, first] of [["next", 4], ["next", 7], ["previous", 4], ["previous", 1]]) {
         await page.locator("#" + direction + "AdminGames").press("Enter");
         await capture("page-" + direction + first);

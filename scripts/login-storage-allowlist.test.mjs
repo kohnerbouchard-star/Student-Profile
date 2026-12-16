@@ -26,7 +26,7 @@ test("admin status storage allowlist discards nested and top-level credentials",
   const serialized = stored.get("econovaria.admin.auth.v1");
   for (const credential of Object.values(credentials)) assert.equal(serialized.includes(credential), false);
   const record = JSON.parse(serialized);
-  assert.equal(record.csrfToken, "a".repeat(43));
+  assert.equal(Object.hasOwn(record, "csrfToken"), false);
   assert.equal(record.user.email, "staff@example.invalid");
   assert.deepEqual(record.activeGameSessions, [{ id: "game", name: "Classroom", status: "active" }]);
   assert.throws(() => persist({ session: { authenticated: false }, csrfToken: "a".repeat(43) }));
