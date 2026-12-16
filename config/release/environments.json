@@ -22,7 +22,8 @@
       "githubEnvironment": "staging",
       "supabase": {
         "projectRef": "hyagywlfurjjscsfxhkr",
-        "url": "https://hyagywlfurjjscsfxhkr.supabase.co"
+        "url": "https://hyagywlfurjjscsfxhkr.supabase.co",
+        "backupReaderRole": "supabase_read_only_user"
       },
       "vercel": {
         "projectId": "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
@@ -128,7 +129,8 @@
       "githubEnvironment": "production",
       "supabase": {
         "projectRef": "cgiukdjwicykrmtkhudh",
-        "url": "https://cgiukdjwicykrmtkhudh.supabase.co"
+        "url": "https://cgiukdjwicykrmtkhudh.supabase.co",
+        "backupReaderRole": "supabase_read_only_user"
       },
       "vercel": {
         "projectId": "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",

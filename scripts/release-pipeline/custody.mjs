@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import configuration from '../../config/release/environments.json' with { type: 'json' };
 import { demand, digest, hash, run } from './common.mjs';
 
 const retentionSeconds = 30 * 86400;
@@ -22,12 +23,29 @@ export async function fileHash(file) {
 
 export function bucketFor(environment, target) {
   const expected = { production: 'econovaria-prod-db-backups', staging: 'econovaria-staging-db-backups' }[environment];
-  demand(expected && target?.backupBucket === expected && target.githubEnvironment === environment,
+  demand(['production', 'staging'].includes(environment) && target?.backupBucket === expected &&
+    target.githubEnvironment === environment &&
+    target.supabase?.projectRef === configuration.environments[environment].supabase.projectRef,
     'CUSTODY_BUCKET', 'Dedicated environment backup bucket required.');
   return expected;
 }
 
-// Bucket administration is separate from the object credential. Check the
+/**
+ * Database custody must use the environment's dedicated least-privilege
+ * reader. A session-level read-only flag is a useful second fence, but it
+ * does not remove inherited grants from a broad owner or service role.
+ */
+export function validateBackupReaderBinding({ environment, target, pgEnv }) {
+  const expected = configuration.environments[environment]?.supabase?.backupReaderRole;
+  demand(['production', 'staging'].includes(environment) && target?.supabase?.projectRef ===
+    configuration.environments[environment]?.supabase?.projectRef && target?.supabase?.backupReaderRole === expected &&
+    typeof expected === 'string' &&
+    /^[a-z][a-z0-9_]{0,62}$/u.test(expected) && pgEnv?.PGUSER === expected,
+  'CUSTODY_READER', 'Dedicated environment backup-reader role required.');
+  return expected;
+}
+
+// Production bucket administration is separate from the object credential. Check the
 // effective rule both before writing and after independently fetching the bytes.
 export async function checkBucket({ env, bucket, key, request = fetch }) {
   const account = env.RELEASE_R2_ACCOUNT_ID;
@@ -54,12 +72,17 @@ export async function storeObject({ env, environment, target, file, purpose, exe
   const bucket = bucketFor(environment, target);
   demand(['database', 'maintenance'].includes(purpose) && env.RELEASE_R2_ACCESS_KEY_ID && env.RELEASE_R2_SECRET_ACCESS_KEY,
     'CUSTODY_CREDENTIAL', 'Scoped backup credentials required.');
+  demand(env.RELEASE_ENVIRONMENT === environment && typeof env.RELEASE_R2_ACCOUNT_ID === 'string' &&
+    /^[a-f0-9]{32}$/u.test(env.RELEASE_R2_ACCOUNT_ID), 'CUSTODY_TARGET', 'Require the matching protected environment and account.');
   const sha256 = await fileHash(file);
   const sizeBytes = (await stat(file)).size;
   demand(sizeBytes > 0 && sizeBytes < 5 * 1024 ** 3, 'CUSTODY_SIZE', 'Expected a bounded single PUT.');
   const key = purpose + '/' + target.supabase.projectRef + '/' + randomUUID() + '-' + sha256 + (purpose === 'database' ? '.age' : '.json');
   const inspect = () => checkBucket({ env, bucket, key, request });
-  await inspect();
+  // Only the exact staging target uses human policy review at environment approval.
+  // Do not infer approval from a token, an object response or a workflow input.
+  const manualReview = environment === 'staging';
+  if (!manualReview) await inspect();
   const aws = (verb, ...args) => execute('aws', ['s3api', verb, '--bucket', bucket, '--key', key,
     '--region', 'auto', '--endpoint-url', 'https://' + env.RELEASE_R2_ACCOUNT_ID + '.r2.cloudflarestorage.com',
     '--no-cli-pager', '--output', 'json', ...args], { timeoutMs: 900000, env: { ...tools(),
@@ -74,10 +97,13 @@ export async function storeObject({ env, environment, target, file, purpose, exe
     const readbackSha256 = await fileHash(copy);
     demand(put.ETag && get.ETag === put.ETag && get.ContentLength === sizeBytes && readbackSha256 === sha256,
       'CUSTODY_READBACK', 'Stored bytes differ from the original.');
-    await inspect();
+    if (!manualReview) await inspect();
     // R2 has no S3 VersionId. Bind this unique create-only key and ETag.
     return { sha256, readbackSha256, sizeBytes, objectVersion: digest([key, put.ETag]),
       locationReference: 's3://' + bucket + '/' + key,
+      // For staging this deadline is a projection from the policy required at review.
+      ...(manualReview ? { policyReview: { method: 'manual-staging-environment-review',
+        automaticInspection: false, retentionBasis: 'projected-from-required-30-day-lock' } } : {}),
       retentionUntil: new Date(started + retentionSeconds * 1000).toISOString() };
   });
 }
@@ -116,6 +142,7 @@ export async function encryptDump({ directory, pgEnv, recipient, execute = run }
 
 export async function captureDatabase({ environment, target, manifest, env, pgEnv }) {
   bucketFor(environment, target);
+  const backupReaderRole = validateBackupReaderBinding({ environment, target, pgEnv });
   demand(pgEnv.PGPORT === '5432' && pgEnv.PGOPTIONS.includes('default_transaction_read_only=on') &&
     /^pg_dump \(PostgreSQL\) 17\./u.test(await run('pg_dump', ['--version'], { env: tools() })),
   'CUSTODY_SOURCE', 'Read-only session and PostgreSQL 17 tools required.');
@@ -125,7 +152,7 @@ export async function captureDatabase({ environment, target, manifest, env, pgEn
     const stored = await storeObject({ env, target, environment, file, purpose: 'database' });
     return { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
       sourceProjectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
-      completedAt: new Date().toISOString(), containsSecretValues: false, dumpSha256,
+      completedAt: new Date().toISOString(), containsSecretValues: false, backupReaderRole, dumpSha256,
       archive: { format: 'encrypted-archive', storageClass: 'approved-immutable-off-platform', encryptionKeyReference, ...stored } };
   });
 }
