@@ -359,7 +359,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   async function refreshMarket(button) {
     const pending = priceRecovery;
     if (!pending || currentPresentation() !== pending || pending.refreshing) return;
-    const restoreFocus = runtime.document.activeElement === button;
+    // WebKit can move focus to the document when a touch activates the button.
+    const restoreFocus = runtime.document.activeElement === button || runtime.document.activeElement === runtime.document.body;
     pending.refreshing = true;
     pending.presentation = { ...MARKET_PRICE_CHANGED, actionLabel: "Refreshing Market…" };
     scheduleRender();

@@ -87,7 +87,7 @@ async function mountMarket(page, baseURL, testInfo, {
       expect(headers.authorization).toBeUndefined();
       expect(headers["x-player-session-token"]).toBeUndefined();
       await expectSessionCookie(page, headers, request.url());
-      if (directory.unavailable) return route.fulfill({ status: 503, json: { ok: false, code: "SERVICE_UNAVAILABLE" } });
+      if (directory.unavailable || session.directoryUnavailable) return route.fulfill({ status: 503, json: { ok: false, code: "SERVICE_UNAVAILABLE" } });
       return route.fulfill({ json: {
         ok: true, availability: "available", tickIndex: directory.tickIndex, assets: directory.assets, sectors: ["Research"],
         pagination: { limit: 100, offset: 0, returned: directory.assets.length, hasMore: false, nextOffset: null },
@@ -502,7 +502,10 @@ test("installed Market publishes recorded history without replacing the compact 
   const recent = chart.locator('[data-player-local-action="chart-range"][data-range="recent"]');
   const refreshMarket = () => page.evaluate(() => window.Econovaria.playerTerminal.refreshResources(["market"]));
   const read = (path) => ({ path, method: "GET" });
+  await arc.waitFor();
+  await page.evaluate(() => document.fonts.ready);
   await activate(arc);
+  await expect(arc).toHaveAttribute("aria-pressed", "true");
   await expect(reviewSale).toBeEnabled();
   await activate(reviewSale);
   await expect(dialog.getByText("Sale review", { exact: true })).toBeVisible();
@@ -1007,7 +1010,15 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   }
 }
 
-test("installed Market returns a declined Sale to the updated price without resubmitting", async ({ page, baseURL }, testInfo) => {
+for (const failedRead of [false, true]) {
+  test(`installed Market returns a declined Sale to the updated price without resubmitting${failedRead ? " after a failed read" : ""}`,
+    async ({ page, baseURL }, testInfo) => checkDeclinedSale(page, baseURL, testInfo, failedRead));
+}
+
+async function checkDeclinedSale(page, baseURL, testInfo, failedRead) {
+  // Count the explicit retry separately from the five-second background poll.
+  // Timers still run for the real read backoff. Overlapping polls have their own test.
+  await page.clock.setFixedTime(new Date());
   const session = { expiresAt, keepViewport: true, sale: true, changedPrice: true };
   const { dialog, posts, requests } = await checkSubCentTrade(page, baseURL, testInfo, true, session);
   const activate = button => testInfo.project.use.hasTouch ? button.tap() : button.press("Enter");
@@ -1027,11 +1038,26 @@ test("installed Market returns a declined Sale to the updated price without resu
   await page.screenshot({ path: testInfo.outputPath("refresh.png"), scale: "css" });
   await expect(refresh).toBeFocused();
   await expect(refresh).toBeInViewport({ ratio: 0.99 });
+  const sale = page.locator('form[data-player-market-order-form="sell-review"]');
+  const directoryRead = { method: "GET", path: "/players/me/stocks/assets" };
+  if (failedRead) {
+    session.directoryUnavailable = true;
+    await activate(refresh);
+    const notice = page.locator("[data-player-recovery-region]");
+    await expect(notice).toContainText("We couldn’t refresh prices.");
+    await expect(notice).not.toContainText(/SERVICE_UNAVAILABLE|unconfirmed|503/);
+    await expect(refresh).toBeFocused();
+    await expect(refresh).toBeInViewport({ ratio: 0.99 });
+    await expect(sale.locator('[name="quantity"]')).toHaveValue("100");
+    // One original GET and two bounded retries, with no second transport loop.
+    expect(requests.slice(before)).toEqual(Array(3).fill(directoryRead));
+    await page.screenshot({ path: testInfo.outputPath("retry.png"), scale: "css" });
+    session.directoryUnavailable = false;
+  }
   await activate(refresh);
   // The button changes its name while the directory read is still pending.
   await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
-  expect(requests.slice(before)).toEqual([{ method: "GET", path: "/players/me/stocks/assets" }]);
-  const sale = page.locator('form[data-player-market-order-form="sell-review"]');
+  expect(requests.slice(before)).toEqual(Array(failedRead ? 4 : 1).fill(directoryRead));
   await expect(sale.locator('[name="quantity"]')).toHaveValue("100");
   await expect(sale.locator("[data-player-market-sell-proceeds]")).toHaveText("NRC 0.51");
   await activate(sale.getByRole("button", { name: "Review sale" }));
@@ -1040,7 +1066,7 @@ test("installed Market returns a declined Sale to the updated price without resu
   await expect(dialog.getByRole("button", { name: "Confirm sale" })).toBeEnabled();
   expect(posts.map(({ body }) => body.action)).toEqual(["create_buy_quote", "settle_buy_quote", "settle_sell"]);
   await large.evaluate(node => node.remove());
-});
+}
 
 for (const result of ["receipt", "denial"]) {
   for (const side of ["Buy", "Sale"]) {

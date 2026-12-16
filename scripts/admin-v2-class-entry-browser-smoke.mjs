@@ -15,6 +15,7 @@ async function check(browser, viewport, scenario) {
   const errors = [], scopes = [], writes = [], reads = [];
   const held = Promise.withResolvers(), release = Promise.withResolvers();
   let statusCount = 0;
+  const resume = scenario.startsWith("resume-");
   const creation = scenario.startsWith("created-");
   const retry = scenario.startsWith("created-retry-");
   const attempts = [];
@@ -67,6 +68,16 @@ async function check(browser, viewport, scenario) {
     if (pathname === "/api/health") return route.fulfill({ json: { ok: true, status: "ready" } });
     if (pathname === "/functions/v1/web-session-api/status") {
       statusCount++;
+      if (resume && statusCount === 3) {
+        if (scenario === "resume-expired") return route.fulfill({ status: 401, json: { ok: false, code: "session_expired" } });
+        if (scenario === "resume-retry") return route.fulfill({ status: 503, json: { ok: false, message: "PRIVATE_FIXTURE_DETAIL" } });
+        if (scenario === "resume-staff" || scenario === "resume-removed") {
+          const payload = await (await route.fetch()).json();
+          if (scenario === "resume-staff") payload.user.id = "another-teacher";
+          else payload.activeGameSessions = [];
+          return route.fulfill({ json: payload });
+        }
+      }
       if (creation || scenario === "pages" || lateDenial || scenario === "missing-list") {
         const payload = await (await route.fetch()).json();
         if (scenario === "missing-list") delete payload.activeGameSessions;
@@ -108,6 +119,15 @@ async function check(browser, viewport, scenario) {
     }
     if (pathname.endsWith("/proxy/session/bootstrap")) {
       scopes.push(req.headers()["x-econovaria-game-id"]);
+      if (scenario === "resume-late" && scopes.length === 2) {
+        held.resolve();
+        await release.promise;
+      }
+      if (scenario === "resume-permissions" && scopes.length === 2) {
+        const payload = await (await route.fetch()).json();
+        payload.data.permissions = payload.data.permissions.filter(key => key !== "market.manage");
+        return route.fulfill({ json: payload });
+      }
       if (scenario === "changed") {
         held.resolve();
         await release.promise;
@@ -243,6 +263,51 @@ async function check(browser, viewport, scenario) {
         assert.equal(await page.evaluate(() => sessionStorage.getItem("econovaria.admin.auth.v1")), null);
         assert.equal(statusCount, scenario === "exit-list" ? 1 : 2);
         assert.deepEqual(writes, ["/functions/v1/web-session-api/logout"]);
+      } else if (resume) {
+        await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+        await page.locator(".admin-topbar__identity").focus();
+        await page.evaluate(() => { window.originalRoot = document.querySelector("[data-admin-v2-composition-root]"); });
+        const cycle = () => page.evaluate(() => {
+          Object.defineProperty(document, "hidden", { configurable: true, value: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+          if (!document.querySelector("#adminPreview[hidden][inert]")) throw Error("Uncovered class");
+          Object.defineProperty(document, "hidden", { configurable: true, value: false });
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+        });
+        await cycle();
+        if (scenario === "resume-late") {
+          await held.promise;
+          await page.evaluate(() => {
+            window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+            window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+          });
+          release.resolve();
+        }
+        if (scenario === "resume-expired") {
+          await page.waitForSelector("#adminEmail:focus");
+          assert.match(await page.locator("#adminMessage").innerText(), /Sign in again/);
+        } else if (scenario === "resume-removed") {
+          await page.waitForSelector("#adminGameList .game-row:focus");
+          assert.match(await page.locator("#selectedGameMessage").innerText(), /no longer available|couldn’t open/i);
+        } else {
+          if (scenario !== "resume-late") {
+            const button = page.locator("dialog.admin-session-gate button:focus");
+            await button.waitFor();
+            await page.keyboard.press("Escape");
+            assert.equal(await page.locator("#adminPreview").isVisible(), false);
+            assert.equal(await button.innerText(), scenario === "resume-retry" ? "Try again" : "Back to games");
+            assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), scenario === "resume-retry" ? 1 : 0);
+            await capture(scenario);
+            await page.keyboard.press("Enter");
+          }
+          if (scenario === "resume-retry" || scenario === "resume-late") {
+            await page.waitForSelector(".admin-topbar__identity:focus");
+            assert.ok(await page.evaluate(() => window.originalRoot === document.querySelector("[data-admin-v2-composition-root]")));
+            assert.equal(statusCount, 4);
+          } else await page.waitForSelector("#adminGameList .game-row:focus");
+        }
+        assert.deepEqual(scopes, Array(scenario === "resume-expired" ? 1 : scenario === "resume-late" ? 3 : 2).fill(gameId));
       } else if (scenario === "ready") {
         await page.locator('.admin-freshness[data-state="ready"]').waitFor();
         await page.getByRole("heading", { name: "Overview", level: 1, exact: true }).waitFor();
@@ -280,8 +345,8 @@ async function check(browser, viewport, scenario) {
         await page.waitForSelector(scenario === "removed" ? "#createNewAdminGame:focus" : "#adminGameList .game-row:focus");
         assert.match(await page.locator("#selectedGameMessage").innerText(), /no longer available|couldn’t open/i);
       }
-      assert.deepEqual(scopes, ["expired", "exit-list"].includes(scenario) ? [] : [gameId]);
-      if (scenario !== "ready" && !scenario.startsWith("exit-")) {
+      if (!resume) assert.deepEqual(scopes, ["expired", "exit-list"].includes(scenario) ? [] : [gameId]);
+      if (!resume && scenario !== "ready" && !scenario.startsWith("exit-")) {
         assert.deepEqual(reads, []);
         assert.equal(await page.locator("[data-admin-v2-composition-root]").count(), 0);
       }
@@ -312,7 +377,7 @@ try {
     const browser = tablet ? await webkit.launch({ executablePath: process.env.ADMIN_ENTRY_WEBKIT }) : await chromium.launch();
     try {
       console.log(browser.browserType().name(), browser.version());
-      for (const scenario of ["created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
+      for (const scenario of ["resume-retry", "resume-late", "resume-expired", "resume-permissions", "resume-staff", "resume-removed", "created-retry-lost", "created-retry-access", "created-retry-service", "created-offline", "created-listed", "created-delayed", "created-unavailable", "last-page-denied", "pages", "missing-list", "exit-failed", "exit-ok", "exit-invalid", "exit-list", "fallback", "removed", "changed", "expired", "denied", "unavailable", "late-login", "late-login-mfa", "ready"]) {
         await check(browser, { width, height }, scenario);
       }
     } finally {

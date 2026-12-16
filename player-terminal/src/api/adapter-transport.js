@@ -93,6 +93,8 @@ export class AdapterTransport {
         const method = String(context.method || "GET").toUpperCase();
         const status = Number(error?.status || 0);
         if (
+          // Connected Market reads already use the bounded Student Profile retry policy.
+          (context.endpointKey === "market" && this.config.studentProfileMode === true) ||
           !SAFE_READ_METHODS.has(method) ||
           !RETRYABLE_READ_STATUSES.has(status) ||
           Number(error?.retryAfterMs) > 0 ||
