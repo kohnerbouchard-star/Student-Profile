@@ -37,8 +37,6 @@
     "player-terminal/src/data/preview-data.js",
     "player-terminal/src/pages/progression-page.js",
     "player-terminal/tests/browser/player-progression.spec.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/progression-skill-spending-database.test.sql",
     "scripts/roster-connected/sources.json",
     "vercel.json"
