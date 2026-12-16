@@ -593,7 +593,9 @@ async function recover({ root, output, environment, manifest: previousManifest, 
       compareSchemaSnapshots(qualified.reference.catalog, currentQualified.reference.catalog).matched,
     'RECOVERY_REFERENCE_DRIFT', 'Current and previous source do not have identical qualified database contracts.');
     const controls = currentManifest.risk.requiresMaintenance ? await operationalEvidence(github, current.manifest, environment, path.join(inputs, 'recovery-controls')) : {};
-    const ingress = createIngress({ env, target: configuration.environments[environment], manifest: currentManifest });
+    const priorDeploymentId = prior.receipt.steps.publication.deploymentId ?? prior.receipt.steps.web.deploymentId;
+    const ingress = createIngress({ env, target: configuration.environments[environment], manifest: currentManifest,
+      predecessor: { deploymentId: priorDeploymentId, sourceCommit: previousManifest.source.commit, releaseId: previousManifest.id } });
     if (currentManifest.risk.requiresMaintenance) {
       const recovery = await adapters.captureRecovery(environment, currentManifest, controls);
       demand(recovery.status === 'verified', 'RECOVERY_CONTROLS', 'Recovery needs authenticated restore evidence.');
@@ -613,7 +615,6 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     const actual = await adapters.readSchema(environment);
     verifySchemaReference({ root, environment, projectRef, manifest: current.manifest, ...currentQualified,
       actualSchema: actual.schema, actualCatalog: actual.catalog, maintenanceHold: hold });
-    const priorDeploymentId = prior.receipt.steps.publication.deploymentId ?? prior.receipt.steps.web.deploymentId;
     const previousArtifact = { ...previousManifest, deployment: { web: { deploymentId: priorDeploymentId } } };
     const oldWeb = await adapters.verifyArtifactWeb(environment, previousArtifact, { deploymentId: priorDeploymentId });
     const originAdmission = await adapters.verifyOriginAdmission(environment, previousManifest,
@@ -621,6 +622,11 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     // This proof describes the predecessor artifact; the in-progress receipt
     // still identifies the failed/current source until recovery completes.
     progress.recoveryOriginAdmission = originAdmission; await saveProgress();
+    if (hold && environment === 'staging') {
+      progress.callerDeploymentSha256 = await ingress.bindDeployment({
+        deploymentId: priorDeploymentId, origin: oldWeb.origin, runtime: oldWeb });
+      await saveProgress();
+    }
     const preAcceptance = await acceptance.verify({ environment, projectRef, manifest: previousManifest, origin: oldWeb.origin });
     const publication = await adapters.readPublication(environment);
     const currentDeploymentId = current.receipt.steps.publication?.deploymentId ?? current.receipt.steps.web?.deploymentId ?? current.receipt.currentDeploymentId;

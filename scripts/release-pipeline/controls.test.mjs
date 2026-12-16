@@ -26,7 +26,7 @@ const custody = { schemaVersion: 1, kind: 'release-database-custody', status: 'v
     sizeBytes: 1024, objectVersion: digest('object'), sha256: sha, readbackSha256: sha,
     locationReference: 's3://' + target.backupBucket + '/database/' + projectRef + '/test-' + sha + '.age',
     retentionUntil: date(30 * 86400000) } };
-const proofs = (scopes, status) => Object.fromEntries(scopes.map(key => [key, { status, evidenceSha256: digest(key) }]));
+const proofs = (scopes, status) => Object.fromEntries(scopes.map(key => [key, { status, evidenceSha256: digest({ key, status }) }]));
 function fixture() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const env = { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '2',
@@ -70,7 +70,7 @@ test('forgery, wrong attempt, partial restore, unverifiable scope and live resto
   }
 });
 
-function controller(change = () => {}) {
+function controller(change = () => {}, predecessor) {
   const env = { RELEASE_INGRESS_ORIGIN: 'https://controller.example.org', RELEASE_INGRESS_HMAC: randomBytes(32).toString('hex'),
     RELEASE_ENVIRONMENT: environment, GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '1' };
   const mac = (type, data) => createHmac('sha256', Buffer.from(env.RELEASE_INGRESS_HMAC, 'hex'))
@@ -83,8 +83,9 @@ function controller(change = () => {}) {
     assert.equal(signature, mac('request', payload));
     const { action, anchor, callerIds } = payload;
     calls.push(action);
-    const paused = ['inspect', 'pause'].includes(action);
-    const observation = { ...payload, status: 'verified', requestSha256: digest(payload), inventoryComplete: true,
+    const paused = ['inspect', 'pause', 'bind-deployment'].includes(action);
+    const observation = { ...payload, protocol: 'bind-deployment-v1',
+      predecessorSha256: predecessor ? digest(predecessor) : null, status: 'verified', requestSha256: digest(payload), inventoryComplete: true,
       observedAt: date(0), expiresAt: date(900000), held: paused, fixtureOnly: paused, durableFence: paused,
       anchorSha256: anchor ? digest(anchor) : null, callers: callerIds.map((id, index) => ({
         id, enabled: !paused && index !== 0, state: paused ? 'paused' : 'resumed', inFlight: 0 })) };
@@ -96,7 +97,7 @@ function controller(change = () => {}) {
     const saved = { sha256: digest(checkpoint), readbackSha256: digest(checkpoint), retentionUntil: date(3000000) };
     change('save', saved); return saved;
   };
-  const client = createIngress({ env, target, manifest, now: () => now, save, request });
+  const client = createIngress({ env, target, manifest, predecessor, now: () => now, save, request });
   const pause = () => client.pause({ onCheckpoint: async () => { calls.push('receipt'); } });
   return { client, pause, calls, env };
 }
@@ -135,4 +136,69 @@ test('probe proof is unique, origin bound and omits request contents', () => {
   assert.notDeepEqual(a, probeHeaders(opts));
   assert(!Buffer.from(a['x-econovaria-release-probe'], 'base64url').toString().includes('private fixture'));
   assert.throws(() => probeHeaders({ ...opts, origin: 'https://another.example.org' }));
+});
+
+test('every restore observation requires its own signed evidence digest', () => {
+  for (const [name, keys] of [['coverage', COVERAGE], ['checks', RESTORE_CHECKS]]) {
+    for (const key of keys) {
+      const item = fixture();
+      delete item.report[name][key];
+      assert.throws(() => item.attest(), { code: 'CONTROL_SCOPE' });
+    }
+    for (const replacement of [report => report[name][keys[1]].evidenceSha256,
+      report => [report[name][keys[0]].evidenceSha256], report => report.coverage.schema.evidenceSha256]) {
+      const item = fixture();
+      const value = replacement(item.report);
+      if (item.report[name][keys[0]].evidenceSha256 === value) continue;
+      item.report[name][keys[0]].evidenceSha256 = value;
+      assert.throws(() => item.attest(), { code: 'CONTROL_SCOPE' });
+    }
+  }
+});
+
+test('the client checks served identity and requires signed deployment continuity through resume', async () => {
+  const origin = 'https://candidate-local.vercel.app';
+  const deploymentId = 'dpl_local';
+  const identityHealth = { origin, environment, projectRef, status: 'verified', sourceCommit: manifest.source.commit };
+  const runtime = { ...identityHealth, identityHealth, projectId: target.vercel.projectId, target: target.vercel.target,
+    deploymentId, deploymentUrl: origin, releaseId: manifest.id, published: false };
+  const bind = client => client.bindDeployment({ deploymentId, origin, runtime });
+  const missing = controller();
+  await missing.pause();
+  await assert.rejects(bind(missing.client), { code: 'INGRESS_DEPLOYMENT' });
+  const f = controller((action, observation) => {
+    if (action === 'bind-deployment') observation.deploymentSha256 = digest(observation.deployment);
+    if (action === 'inspect') observation.deploymentSha256 = digest('wrong');
+  });
+  await f.pause();
+  for (const change of [{ projectId: 'other' }, { published: true }, { releaseId: 'other' },
+    { identityHealth: { ...identityHealth, projectRef: 'wrong' } }, { sourceCommit: 'wrong' }])
+    await assert.rejects(f.client.bindDeployment({ deploymentId, origin, runtime: { ...runtime, ...change } }),
+      { code: 'INGRESS_DEPLOYMENT' });
+  await bind(f.client);
+  await assert.rejects(f.client.resume(date(0)), { code: 'INGRESS_DEPLOYMENT' });
+  assert(!f.calls.includes('resume'));
+});
+
+test('staging rejects incompatible controller snapshots before checkpoint or pause and checks predecessor health', async () => {
+  for (const changes of [{ protocol: 'v0' }, { predecessorSha256: digest('other') }]) {
+    const f = controller((action, row) => Object.assign(row, changes));
+    await assert.rejects(f.pause(), { code: 'INGRESS_PROTOCOL' });
+    assert.deepEqual(f.calls, ['snapshot']);
+  }
+  const predecessor = { sourceCommit: 'b'.repeat(40), releaseId: 'release-bbbbbbbbbbbb-0123456789abcdef',
+    deploymentId: 'dpl_prior' };
+  const f = controller((action, row) => {
+    if (action === 'bind-deployment') row.deploymentSha256 = digest(row.deployment);
+  }, predecessor);
+  await f.pause();
+  const origin = 'https://previous-local.vercel.app';
+  const identityHealth = { status: 'verified', origin, environment, projectRef, sourceCommit: predecessor.sourceCommit };
+  const bind = changes => f.client.bindDeployment({ deploymentId: predecessor.deploymentId, origin, runtime: {
+    ...identityHealth, ...predecessor, identityHealth, scope: 'immutable-web-artifact-identity',
+    target: target.vercel.target, projectId: target.vercel.projectId, deploymentUrl: origin, ...changes } });
+  for (const changes of [{ releaseId: manifest.id }, { deploymentId: 'dpl_other' }, { scope: 'wrong' },
+    { identityHealth: { ...identityHealth, sourceCommit: manifest.source.commit } }])
+    await assert.rejects(bind(changes), { code: 'INGRESS_DEPLOYMENT' });
+  await bind();
 });
