@@ -72,6 +72,14 @@
       "reason": "Pairs friendship schema cleanup with the exact game purger worker contract.",
       "requiredWorkers": ["game-data-purger"],
       "affectedCallers": ["game-purge", "player-friendship"]
+    },
+    "20261210015230": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes direct message authorization to require player friendship.",
+      "requiredWorkers": ["player-api"],
+      "affectedCallers": ["direct-messaging", "player-friendship"]
     }
   }
 }
