@@ -72,6 +72,10 @@ export function verifyAuthority({
   for (const path of changed) {
     assert(allowed.has(path), `Cross-cutting Player authority does not allow changed path: ${path}`);
   }
+  if (Number(pullRequestNumber) === 1152) {
+    assert(allowed.size === requiredFiles.length && allowed.size === changed.length,
+      "PR 1152 requires the exact custody change set.");
+  }
   for (const path of requiredFiles) {
     assert(allowed.has(path), `Required Player file is outside the authority allowlist: ${path}`);
   }

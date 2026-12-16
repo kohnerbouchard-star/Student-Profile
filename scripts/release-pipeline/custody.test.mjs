@@ -26,11 +26,14 @@ test('stock data or the opposite environment cannot be selected for custody', ()
     assert.throws(() => bucketFor('staging', { ...target, backupBucket }), { code: 'CUSTODY_BUCKET' });
 });
 
-test('custody binds each environment to its dedicated database reader role', () => {
-  assert.equal(validateBackupReaderBinding({ environment: 'staging', target, pgEnv: { PGUSER: target.supabase.backupReaderRole } }),
-    'supabase_read_only_user');
-  for (const PGUSER of ['postgres.' + target.supabase.projectRef, 'service_role', ''])
-    assert.throws(() => validateBackupReaderBinding({ environment: 'staging', target, pgEnv: { PGUSER } }),
+test('staging custody binds direct and session pooler identities to the dedicated reader', () => {
+  const role = target.supabase.backupReaderRole;
+  const PGHOST = 'db.' + target.supabase.projectRef + '.supabase.co';
+  assert.equal(validateBackupReaderBinding({ environment: 'staging', target, pgEnv: { PGHOST, PGUSER: role } }), role);
+  assert.equal(validateBackupReaderBinding({ environment: 'staging', target, pgEnv: {
+    PGHOST: 'example.pooler.supabase.com', PGUSER: role + '.' + target.supabase.projectRef } }), role);
+  for (const PGUSER of ['postgres', 'supabase_read_only_user', 'service_role', ''])
+    assert.throws(() => validateBackupReaderBinding({ environment: 'staging', target, pgEnv: { PGHOST, PGUSER } }),
       { code: 'CUSTODY_READER' });
   assert.throws(() => validateBackupReaderBinding({ environment: 'production', target, pgEnv: { PGUSER: target.supabase.backupReaderRole } }),
     { code: 'CUSTODY_READER' });

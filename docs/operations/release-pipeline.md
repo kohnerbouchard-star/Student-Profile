@@ -36,7 +36,7 @@ Use the existing GitHub environments named `staging` and `production`. Confine l
 | Secret | Purpose |
 | --- | --- |
 | `RELEASE_SUPABASE_DB_URL` | Exported only to the canonical CLI as `SUPABASE_DB_URL`. Project-bound connection to database `postgres`, with `sslmode=verify-full`; canonical CA and PostgreSQL client 17 enforced. This is not the backup reader. |
-| `RELEASE_BACKUP_DB_URL` | Protected custody-only connection for the configured `supabase_read_only_user` role. The CLI also sets `default_transaction_read_only=on`; an owner, service role or broad application connection is rejected. |
+| `RELEASE_BACKUP_DB_URL` | Protected custody-only connection for the configured `econovaria_staging_backup` role. The CLI also sets `default_transaction_read_only=on`; an owner, service role or broad application connection is rejected. |
 | `RELEASE_SUPABASE_ACCESS_TOKEN` | Exported as `SUPABASE_ACCESS_TOKEN` for exact-project Edge deployment, origin admission and management metadata. |
 | `RELEASE_VERCEL_TOKEN` | Exported as `VERCEL_TOKEN` for exact-team/project observation, staged builds, promotion, and compatible rollback. |
 | `ECONOVARIA_WEB_ALLOWED_ORIGINS` | Initial exact existing origin-list value. Its raw SHA-256 must match live Supabase secret metadata before the pipeline can add a verified immutable deployment origin. Subsequent state comes from authenticated receipts. |
@@ -65,6 +65,8 @@ Imported failure evidence is reconciled against live state. If all recorded jobs
 Before the first cron transition, including a re-hold, the adapter writes the original worker flags and identities with the source, target and workflow attempt to a unique locked R2 object. A failed policy check, object creation, or independent byte readback blocks the write. The ordinary receipt retains the object reference. After total runner loss the protected custodian can locate the object under `maintenance/<project-ref>/` by attempt. The snapshot alone cannot authorize a continuation. Missing authenticated GitHub phase or plan evidence still blocks automatic recovery.
 
 ### Custody procedure
+
+PR #1152 supersedes the shared reader proposal. Staging checks the dedicated direct or session pooler login and queries effective grants before and after dumping. Inherited membership, missing reads, writable relations or columns, accessible elevated routines, schema creation and unreviewed large objects block capture. The earlier shared role had write permissions. Do not change shared grants to make this pass. Production reader selection stays unchanged. The protected staging approval comment is a reviewer responsibility and the CLI does not verify its contents.
 
 Use **Recover Release** on main with operation `custody`, the protected environment and empty recovery run IDs. The separate `recover` operation continues to require both run IDs. No automatic schedule is enabled. The custody job checks merged provenance and exact native qualification and takes a full PostgreSQL 17 custom dump with the dedicated session-mode, read-only `RELEASE_BACKUP_DB_URL`. Configure only the public X25519 recipient in `RELEASE_BACKUP_AGE_RECIPIENT`. Use an ephemeral runner with encrypted scratch space. The dump exists temporarily before age encryption. Only the sanitized receipt goes to Actions.
 

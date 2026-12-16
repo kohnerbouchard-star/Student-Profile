@@ -36,13 +36,44 @@ export function bucketFor(environment, target) {
  * does not remove inherited grants from a broad owner or service role.
  */
 export function validateBackupReaderBinding({ environment, target, pgEnv }) {
-  const expected = configuration.environments[environment]?.supabase?.backupReaderRole;
-  demand(['production', 'staging'].includes(environment) && target?.supabase?.projectRef ===
-    configuration.environments[environment]?.supabase?.projectRef && target?.supabase?.backupReaderRole === expected &&
-    typeof expected === 'string' &&
-    /^[a-z][a-z0-9_]{0,62}$/u.test(expected) && pgEnv?.PGUSER === expected,
+  const { projectRef, backupReaderRole: expected } = configuration.environments.staging.supabase;
+  const direct = pgEnv?.PGHOST === 'db.' + projectRef + '.supabase.co';
+  demand(environment === 'staging' && target?.githubEnvironment === environment &&
+    target.supabase?.projectRef === projectRef && target.supabase.backupReaderRole === expected &&
+    expected === 'econovaria_staging_backup' && (direct ? pgEnv.PGUSER === expected :
+      pgEnv?.PGHOST?.endsWith('.pooler.supabase.com') && pgEnv.PGUSER === expected + '.' + projectRef),
   'CUSTODY_READER', 'Dedicated environment backup-reader role required.');
   return expected;
+}
+
+// Run as the dump login. Include PUBLIC grants and SET ROLE paths.
+export const readerSql = `WITH objects AS (
+  SELECT c.oid, c.relkind, has_schema_privilege(c.relnamespace,'USAGE') AS accessible
+  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+    AND c.relkind IN ('r','p','S','v','m','f')
+)
+SELECT current_user = 'econovaria_staging_backup' AND session_user = current_user
+  AND current_setting('transaction_read_only') = 'on'
+  AND rolcanlogin AND rolbypassrls AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)
+  AND NOT has_database_privilege(current_database(),'CREATE')
+  AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
+  AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname !~ '^pg_' AND has_schema_privilege(oid,'CREATE'))
+  AND NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND has_schema_privilege(p.pronamespace,'USAGE')
+    AND has_function_privilege(p.oid,'EXECUTE'))
+  AND NOT EXISTS (SELECT FROM pg_largeobject_metadata)
+  AND EXISTS (SELECT FROM objects WHERE relkind='r')
+  AND NOT EXISTS (SELECT FROM objects WHERE CASE WHEN relkind='S' THEN
+    NOT accessible OR NOT has_sequence_privilege(oid,'SELECT') OR has_sequence_privilege(oid,'USAGE,UPDATE')
+    ELSE (relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT')))
+      OR (accessible AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+        OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END) AS reader_ok
+FROM pg_roles r WHERE rolname=current_user`;
+
+export async function inspectReader(pgEnv, execute = run) {
+  const result = await execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
+    env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: readerSql + ';\n' });
+  demand(result.trim() === 't', 'CUSTODY_PRIVILEGES', 'Staging backup reader failed the effective privilege check.');
 }
 
 // Production bucket administration is separate from the object credential. Check the
@@ -142,17 +173,20 @@ export async function encryptDump({ directory, pgEnv, recipient, execute = run }
 
 export async function captureDatabase({ environment, target, manifest, env, pgEnv }) {
   bucketFor(environment, target);
-  const backupReaderRole = validateBackupReaderBinding({ environment, target, pgEnv });
+  const reader = environment === 'staging'
+    ? { backupReaderRole: validateBackupReaderBinding({ environment, target, pgEnv }) } : {};
   demand(pgEnv.PGPORT === '5432' && pgEnv.PGOPTIONS.includes('default_transaction_read_only=on') &&
     /^pg_dump \(PostgreSQL\) 17\./u.test(await run('pg_dump', ['--version'], { env: tools() })),
   'CUSTODY_SOURCE', 'Read-only session and PostgreSQL 17 tools required.');
   return privateDirectory(async directory => {
+    if (environment === 'staging') await inspectReader(pgEnv);
     const { file, dumpSha256, encryptionKeyReference } = await encryptDump({ directory, pgEnv,
       recipient: env.RELEASE_BACKUP_AGE_RECIPIENT });
+    if (environment === 'staging') await inspectReader(pgEnv);
     const stored = await storeObject({ env, target, environment, file, purpose: 'database' });
     return { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
       sourceProjectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
-      completedAt: new Date().toISOString(), containsSecretValues: false, backupReaderRole, dumpSha256,
+      completedAt: new Date().toISOString(), containsSecretValues: false, ...reader, dumpSha256,
       archive: { format: 'encrypted-archive', storageClass: 'approved-immutable-off-platform', encryptionKeyReference, ...stored } };
   });
 }
