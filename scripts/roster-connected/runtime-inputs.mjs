@@ -3,7 +3,10 @@
 export const METADATA_PATHS = Object.freeze([
   'docs/architecture/inventories/econovaria-architecture-inventory-v2.json',
   'docs/roadmaps/econovaria-beta-completion-roadmap-v1.md',
+  'docs/operations/contracts/player-cross-cutting/pr-1153.json',
   'docs/operations/contracts/player-cross-cutting/pr-1138.json',
+  'docs/operations/contracts/player-cross-cutting/pr-1127.json',
+  'docs/operations/contracts/player-cross-cutting/pr-1125.json',
   'docs/operations/contracts/player-cross-cutting/pr-938.json',
   'docs/operations/contracts/player-cross-cutting/pr-933.json',
   'docs/operations/evidence/player-roster-import-v1/backend-scope.md',
@@ -49,7 +52,7 @@ export function classifyPath(path) {
 // the gate. Harness and pin edits always schedule it, including README changes.
 export const WORKFLOW_PATHS = Object.freeze([
   '**', ...METADATA_PATHS.map(path => `!${path}`),
-  ...METADATA_PATHS.filter(path => /\/pr-(?:1138|933|938)\.json$/.test(path)),
+  ...METADATA_PATHS.filter(path => /\/pr-(?:1153|1138|1127|1125|933|938)\.json$/.test(path)),
 ]);
 export function workflowEvents() {
   return `on:\n  workflow_dispatch:\n  pull_request:\n    branches: [main]\n    paths:\n${WORKFLOW_PATHS.map(path => `      - '${path}'\n`).join('')}`;

@@ -211,7 +211,14 @@ test('central trigger coverage includes all runtime/harness paths and explicit o
   }
   for(const path of METADATA_PATHS) assert.equal(classifyPath(path),'metadata');
   assert.equal(workflowSelects(METADATA_PATHS[0]),false);
-  assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-1138.json'),true);
+  for(const path of [
+    'docs/operations/contracts/player-cross-cutting/pr-1153.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1138.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1127.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1125.json',
+  ]) {
+    assert.equal(classifyPath(path),'metadata');assert.equal(workflowSelects(path),true);
+  }
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-938.json'),true);
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-933.json'),true);
   assert.throws(()=>verifyWorkflowCoverage(workflow.replace("      - '**'\n",'')),/runtime-workflow-coverage/);
