@@ -10,6 +10,7 @@
   "git": {
     "deploymentEnabled": {
       "docs/econovaria-frontend-redesign-registration": false,
+      "feat/econovaria-frontend-redesign-freshness-20261210": false,
       "docs/econovaria-frontend-redesign-foundations": false,
       "feat/econovaria-shared-frontend-controls": false,
       "ci/cancel-superseded-pr-checks": false,

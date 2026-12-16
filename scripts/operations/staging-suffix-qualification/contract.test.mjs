@@ -114,6 +114,7 @@ test('only exact reviewed source branches add preview opt-outs relative to the o
  expected.git.deploymentEnabled['refactor/audit-20261208-06c-player-economy-dispatch']=false;
  expected.git.deploymentEnabled['ci/cancel-superseded-pr-checks']=false;
  expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-registration']=false;
+ expected.git.deploymentEnabled['feat/econovaria-frontend-redesign-freshness-20261210']=false;
  expected.git.deploymentEnabled['docs/econovaria-frontend-redesign-foundations']=false;
  expected.git.deploymentEnabled['feat/econovaria-shared-frontend-controls']=false;
  expected.git.deploymentEnabled['feat/admin-loan-review-notifications']=false;
