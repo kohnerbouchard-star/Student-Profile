@@ -275,3 +275,34 @@ test("a silent field change retires the outstanding reset notice without showing
   assert.equal(fixture.attributes.size, 0);
   assert.equal(fixture.calls.length, 1);
 });
+
+test("Admin sign-in gives one retry instruction and keeps provider details out of the form", async () => {
+  for (const [response, expected] of [
+    [{ status: 401, code: "invalid_staff_credentials" }, "Check your admin email and password."],
+    [{ status: 403, code: "staff_authorization_outdated" }, "Ask your administrator to review your access."],
+    [{ status: 403, code: "staff_recovery_restricted" }, "Finish account recovery before signing in."],
+    [{ status: 403, code: "staff_email_verification_required" }, "Verify your email address before signing in."],
+    [{ status: 401, code: "staff_mfa_required" }, "Sign in again to finish two-step verification."],
+    [{ status: 429, retryAfterSeconds: 8.5 }, "Too many sign-in attempts. Try again in 9 seconds."],
+    [{ status: 429 }, "Too many sign-in attempts. Try again later."],
+    [{ status: 503, code: "staff_login_unavailable" }, "Staff sign-in is unavailable. Try again later."],
+    [{ status: 0 }, "Check your connection and try signing in again."],
+    [null, "We couldn’t confirm sign-in. Try again."]
+  ]) {
+    const notice = { classList: { add() {}, remove() {}, toggle() {} } };
+    const fields = { adminEmail: { value: "teacher@example.invalid" }, adminAccessCode: { value: "example" }, adminMessage: notice };
+    const window = {
+      document: { readyState: "loading", addEventListener() {}, getElementById: id => fields[id] },
+      createLoginGameSelection: () => ({}),
+      Econovaria: { core: { api: { async callSupabasePasswordSignIn() {
+        if (!response) throw Error("Private provider detail");
+        return { ...response, ok: false, error: { message: "Private provider detail. Try again later." } };
+      } } } }
+    };
+    for (const file of ["login-account-enrollment", "login"]) {
+      vm.runInNewContext(fs.readFileSync(`frontend/src/core/${file}.js`, "utf8"), { window });
+    }
+    await window.Econovaria.login.handleAdminLogin({ preventDefault() {}, currentTarget: null });
+    assert.equal(notice.textContent, expected);
+  }
+});

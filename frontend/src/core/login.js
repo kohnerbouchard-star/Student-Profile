@@ -257,21 +257,21 @@ window.Econovaria.login = window.Econovaria.login || {};
     const password = String(runtime.document.getElementById("adminAccessCode")?.value || "");
     clearMessage(node);
     if (!email || !password) {
-      showMessage(node, "Enter the Admin Email and Password.", "bad");
+      showMessage(node, "Enter your admin email and password.", "bad");
       return;
     }
     setFormBusy(form, true, "Verifying access...");
     try {
       const signIn = await api().callSupabasePasswordSignIn?.(email, password);
       if (!signIn?.ok || signIn.session?.authenticated !== true) {
-        showMessage(node, errorMessage(signIn, "Admin sign-in failed."), "bad");
+        showMessage(node, adminSignInMessage(signIn), "bad");
         return;
       }
       clearAdminState();
       persistSafeAdminStatus(signIn);
       renderGameSelection(signIn.activeGameSessions || []);
     } catch (error) {
-      showMessage(node, errorMessage(error, "Admin sign-in failed."), "bad");
+      showMessage(node, adminSignInMessage(error), "bad");
     } finally {
       setFormBusy(form, false);
     }
@@ -314,6 +314,7 @@ window.Econovaria.login = window.Econovaria.login || {};
   }
 
   const {
+    adminSignInMessage,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,

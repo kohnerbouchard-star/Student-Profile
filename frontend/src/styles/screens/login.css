@@ -544,7 +544,16 @@
 
 .login-root[data-mode="admin"] .login-panel-frame,
 .login-root[data-mode="admin"] .login-panel { min-height: min-content; }
-.login-root #adminPane { height: auto; }
+.login-root #adminPane { height: auto; flex-shrink: 0; }
+.login-root .login-panel-frame:has(#adminMessage:not(.hidden) ~ #adminResetMessage:not(.hidden)) {
+  height: auto;
+}
+@media (max-height: 620px) {
+  .login-root #adminForm:has(#adminMessage:not(.hidden) ~ #adminResetMessage:not(.hidden)) {
+    gap: 6px;
+  }
+  .login-root #adminForm .login-message:not(.hidden) { padding-block: 5px; }
+}
 .login-root #adminForm { gap: 10px; }
 .login-root #adminForm .login-message { font-size: 0.75rem; overflow-wrap: anywhere; }
 .login-root #adminForm .login-message:not(.hidden) { max-height: none; }

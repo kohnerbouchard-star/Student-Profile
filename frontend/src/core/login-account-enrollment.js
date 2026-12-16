@@ -11,6 +11,29 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   let recoveryVersion = 0;
   let recoveryPending = false;
 
+  function adminSignInMessage(result) {
+    const code = result?.code || result?.error?.code;
+    if (result?.status === 429 || code === "authentication_temporarily_locked") {
+      const wait = Number(result?.retryAfterSeconds);
+      return wait > 0 && wait <= 86400
+        ? errorMessage({ retryAfterSeconds: wait }, "Too many sign-in attempts.")
+        : "Too many sign-in attempts. Try again later.";
+    }
+    switch (code) {
+      case "invalid_staff_credentials":
+      case "invalid_login_input": return "Check your admin email and password.";
+      case "staff_email_verification_required": return "Verify your email address before signing in.";
+      case "staff_recovery_restricted": return "Finish account recovery before signing in.";
+      case "staff_authorization_outdated": return "Ask your administrator to review your access.";
+      case "staff_mfa_required": return "Sign in again to finish two-step verification.";
+      case "staff_session_refresh_failed": return "Your access changed. Sign in again.";
+      case "staff_login_unavailable": return "Staff sign-in is unavailable. Try again later.";
+    }
+    return result?.status === 0
+      ? "Check your connection and try signing in again."
+      : "We couldn’t confirm sign-in. Try again.";
+  }
+
   function dismissPasswordReset() {
     recoveryVersion += 1;
     clearMessage(runtime.document.getElementById("adminResetMessage"));
@@ -220,6 +243,7 @@ window.createLoginAccountEnrollment = function createLoginAccountEnrollment(owne
   }
 
   return {
+    adminSignInMessage,
     requestAdminPasswordReset, dismissPasswordReset, readPendingSignup, savePendingSignup, showVerificationFace,
     restorePendingSignupView, handleCreateAccount, resendCreateVerification, cancelCreateVerification,
     backFromCreateVerification, resumeAdminSession,
