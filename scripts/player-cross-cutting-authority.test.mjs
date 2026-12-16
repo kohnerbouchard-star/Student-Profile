@@ -17,7 +17,7 @@ test("PR 1151 permits verification of staging controller and restore checks only
   const manifestPath = authorityPathForPullRequest(1151);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1151, baseRef: "main", manifestPath };
-  assert.equal(verifyAuthority(input).allowedPathCount, 16);
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
   assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
   assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
   assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/ingress.mjs"));

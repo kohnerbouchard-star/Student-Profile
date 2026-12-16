@@ -24,6 +24,7 @@
     "scripts/release-pipeline/orchestrator.test.mjs",
     "scripts/release-pipeline/staging-controller.mjs",
     "scripts/release-pipeline/staging-controller.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
@@ -42,6 +43,7 @@
     "scripts/release-pipeline/orchestrator.test.mjs",
     "scripts/release-pipeline/staging-controller.mjs",
     "scripts/release-pipeline/staging-controller.test.mjs",
+    "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredChecks": [
