@@ -228,9 +228,17 @@ export async function executeRelease({ root, output, configuration, environment,
         ...(continued ? { previousReceipt: continued.selected.receipt, qualifiedReceipt: previousReceipt,
           originCheckpoint: continued.selected.originAdmission, continuation: continued } : { previousReceipt }) });
     }, { identity: true });
-    await phase('runtime', () => adapters.verifyRuntime(environment, effective, { deploymentId, published: false }), { identity: true });
-    const accepted = await phase('acceptance', () => acceptance.verify({ environment, projectRef: target.supabase.projectRef,
-      manifest, origin: web.deploymentUrl ?? web.origin ?? web.url }), { identity: true });
+    const runtime = await phase('runtime', () => adapters.verifyRuntime(environment, effective, { deploymentId, published: false }), { identity: true });
+    const accepted = await phase('acceptance', async () => {
+      const origin = web.deploymentUrl ?? web.origin ?? web.url;
+      if (hold && environment === 'staging') {
+        await checkHold();
+        receipt.callerDeploymentSha256 = await ingress.bindDeployment({ deploymentId, origin, runtime: runtime.web });
+        demand(/^[a-f0-9]{64}$/u.test(receipt.callerDeploymentSha256 ?? ''), 'INGRESS_DEPLOYMENT', 'Missing staging deployment binding.');
+        await save();
+      }
+      return acceptance.verify({ environment, projectRef: target.supabase.projectRef, manifest, origin });
+    }, { identity: true });
     demand(accepted.player === 'passed' && accepted.staff === 'passed', 'ACCEPTANCE_INCOMPLETE', 'Both Player and Staff acceptance must pass.');
     await phase('publication', async () => {
       await checkHold();

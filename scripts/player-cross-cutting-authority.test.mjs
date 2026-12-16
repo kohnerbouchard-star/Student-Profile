@@ -13,6 +13,25 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1151 permits verification of staging controller and restore checks only", async () => {
+  const manifestPath = authorityPathForPullRequest(1151);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1151, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  assert.ok(manifest.allowedPaths.every(path => !/[?*]/u.test(path)));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/ingress.mjs"));
+  assert.ok(manifest.allowedPaths.includes("scripts/release-pipeline/controls.mjs"));
+  for (const check of ["Release Pipeline CI", "Roster Connected E2E", "admin-business-supervision-source"])
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1142 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [".github/workflows/deploy-staging.yml", "config/release/environments.json", "api/player-proxy.js", "scripts/release-pipeline/custody.mjs"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
 test("PR 1150 permits verification of staging Staff confirmation and release acceptance only", async () => {
   const manifestPath = authorityPathForPullRequest(1150);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));

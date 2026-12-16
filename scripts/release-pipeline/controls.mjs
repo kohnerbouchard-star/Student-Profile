@@ -6,7 +6,8 @@ import { assessRestore, COVERAGE, RESTORE_CHECKS } from './recovery.mjs';
 
 function proofSet(observations, required, status) {
   demand(observations && Object.keys(observations).length === required.length &&
-    required.every(key => observations[key]?.status === status && HASH.test(observations[key]?.evidenceSha256 ?? '')),
+    required.every(key => observations[key]?.status === status && typeof observations[key].evidenceSha256 === 'string' &&
+      HASH.test(observations[key].evidenceSha256)),
   'CONTROL_SCOPE', 'Missing independent evidence for one or more required checks.');
   return Object.fromEntries(required.map(key => [key, observations[key].status]));
 }
@@ -41,11 +42,14 @@ export function attestControls({ custody, origin, signed, manifest, target, env,
     Array.isArray(report.failures) && report.failures.length === 0,
   'CONTROL_BINDING', 'Restore must match the exact protected backup, image, candidate and isolated target.');
   const backup = { ...custody, status: 'complete', coverage: proofSet(report.coverage, COVERAGE, 'complete') };
+  const checks = proofSet(report.checks, RESTORE_CHECKS, 'passed');
+  const hashes = [...Object.values(report.coverage), ...Object.values(report.checks)].map(item => item.evidenceSha256);
+  demand(new Set(hashes).size === hashes.length, 'CONTROL_SCOPE', 'Every coverage item and restore check requires distinct evidence.');
   const restore = { schemaVersion: 1, status: 'complete', sourceProjectRef: projectRef,
     targetProjectRef: report.targetProjectRef, releaseCommit: report.sourceCommit,
     completedAt: report.completedAt, backupSha256: report.backupSha256, dumpSha256: report.dumpSha256,
     rpoMinutes: report.rpoMinutes, rtoMinutes: report.rtoMinutes, failures: [],
-    checks: proofSet(report.checks, RESTORE_CHECKS, 'passed'), productionModified: false, containsSecretValues: false,
+    checks, productionModified: false, containsSecretValues: false,
     reportSha256: digest(report), isolatedInstanceSha256: report.isolatedInstanceSha256, imageSha256: report.imageSha256,
     ...(report.continuation ? { continuation: projectRehearsal(report.continuation, manifest, environment, projectRef) } : {}) };
   demand(assessRestore({ environment, projectRef, manifest, backup, restore, now }).status === 'verified',

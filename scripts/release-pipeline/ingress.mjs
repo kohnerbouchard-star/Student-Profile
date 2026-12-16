@@ -15,7 +15,7 @@ async function persist({ env, environment, target, checkpoint }) {
   });
 }
 
-export function createIngress({ env, target, manifest, request = fetch, now = Date.now, save = persist }) {
+export function createIngress({ env, target, manifest, predecessor, request = fetch, now = Date.now, save = persist }) {
   const environment = target.githubEnvironment;
   const projectRef = target.supabase.projectRef;
   const policy = target.maintenance;
@@ -25,6 +25,7 @@ export function createIngress({ env, target, manifest, request = fetch, now = Da
   let anchor;
   let held = false;
   let resumed = false;
+  let pinned;
 
   async function exchange(action, options = {}) {
     const origin = env.RELEASE_INGRESS_ORIGIN;
@@ -50,6 +51,9 @@ export function createIngress({ env, target, manifest, request = fetch, now = Da
       Date.parse(observation.observedAt) >= issued && Date.parse(observation.observedAt) <= now() &&
       Date.parse(observation.expiresAt) > now() && Date.parse(observation.expiresAt) <= now() + 3 * 3600000,
     'INGRESS_AUTH', 'Fresh attempt-bound provider observation required.');
+    if (environment === 'staging') demand(observation.protocol === 'bind-deployment-v1' &&
+      observation.predecessorSha256 === (predecessor ? digest(predecessor) : null),
+    'INGRESS_PROTOCOL', 'Staging requires controller support for this exact deployment or recovery target.');
     const rows = observation.callers;
     demand(Array.isArray(rows) && rows.length === ids.length &&
       ids.every(id => rows.some(row => row.id === id && typeof row.enabled === 'boolean' &&
@@ -59,9 +63,12 @@ export function createIngress({ env, target, manifest, request = fetch, now = Da
     return { observation, flags, origin };
   }
 
-  async function observe(action, verifiedAt) {
+  async function observe(action, verifiedAt, deployment) {
     const state = action === 'resume' ? 'resumed' : 'paused';
-    const { observation, flags, origin } = await exchange(action, { anchor, ...(verifiedAt ? { verifiedAt } : {}) });
+    const { observation, flags, origin } = await exchange(action, { anchor, ...(verifiedAt ? { verifiedAt } : {}),
+      ...(deployment ? { deployment } : {}) });
+    if (deployment || pinned) demand(observation.deploymentSha256 === digest(deployment ?? pinned),
+      'INGRESS_DEPLOYMENT', 'The held deployment binding changed or was not acknowledged.');
     demand(observation.anchorSha256 === digest(anchor) &&
       (state === 'paused' ? flags.every(row => !row.enabled) && observation.fixtureOnly === true &&
         observation.durableFence === true : digest(flags) === anchor.priorSha256 && observation.fixtureOnly === false &&
@@ -96,6 +103,24 @@ export function createIngress({ env, target, manifest, request = fetch, now = Da
       const evidence = await observe('pause');
       held = true;
       return evidence;
+    },
+    async bindDeployment({ deploymentId, origin, runtime }) {
+      const expected = predecessor ?? { releaseId: manifest.id, sourceCommit: manifest.source.commit };
+      demand(environment === 'staging' && held && !resumed && !pinned &&
+        typeof deploymentId === 'string' && typeof origin === 'string' &&
+        /^dpl_[a-zA-Z0-9]+$/u.test(deploymentId) && /^https:\/\/[a-z0-9-]+\.vercel\.app$/u.test(origin) &&
+        runtime?.status === 'verified' && runtime.deploymentId === deploymentId &&
+        (predecessor ? runtime.scope === 'immutable-web-artifact-identity' && deploymentId === predecessor.deploymentId
+          : runtime.published === false) &&
+        runtime.deploymentUrl === origin && runtime.origin === origin && runtime.projectId === target.vercel.projectId &&
+        runtime.target === target.vercel.target && runtime.releaseId === expected.releaseId &&
+        [runtime, runtime.identityHealth].every(row => row?.status === 'verified' && row.environment === environment &&
+          row.projectRef === projectRef && row.sourceCommit === expected.sourceCommit && row.origin === origin),
+      'INGRESS_DEPLOYMENT', 'A held, verified immutable staging deployment is required.');
+      const deployment = { deploymentId, origin, projectId: target.vercel.projectId };
+      await observe('bind-deployment', undefined, deployment);
+      pinned = deployment;
+      return digest(deployment);
     },
     async check() {
       demand(held && !resumed, 'INGRESS_SEQUENCE', 'No current caller fence.');
