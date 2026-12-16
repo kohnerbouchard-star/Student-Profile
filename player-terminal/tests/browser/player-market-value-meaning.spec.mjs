@@ -943,6 +943,21 @@ async function checkSubCentTrade(page, baseURL, testInfo, exact, session) {
   await expect(detail("EXPECTED PRICE PER SHARE")).toBeInViewport({ ratio: 0.99 });
   await page.screenshot({ path: testInfo.outputPath("sale-before-scroll.png") });
   const reviewDetails = dialog.getByRole("region", { name: "Sale review details" });
+  if (exact && !session) {
+    // Double computed text sizes without changing the order or submitting it.
+    const overflow = await reviewDetails.evaluate(region => {
+      const nodes = [...region.querySelectorAll("*")].map(node => ({
+        node, original: node.style.fontSize, size: parseFloat(getComputedStyle(node).fontSize),
+      }));
+      try {
+        for (const { node, size } of nodes) node.style.fontSize = (size * 2) + "px";
+        return region.scrollWidth - region.clientWidth;
+      } finally {
+        for (const { node, original } of nodes) node.style.fontSize = original;
+      }
+    });
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
   await reviewDetails.focus();
   await reviewDetails.press("End");
   await expect(detail("DESTINATION")).toBeInViewport({ ratio: 0.99 });

@@ -47,6 +47,18 @@
   background: var(--player-color-canvas);
 }
 
+/* Keep an enlarged status label from widening every order detail. */
+.player-terminal-market-order-dialog .player-terminal-modal-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-market-order-dialog .player-terminal-connector-status .player-terminal-status-pill {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .player-terminal-market-order-dialog .player-terminal-modal-body:focus-visible {
   outline: 2px solid var(--player-color-cyan);
   outline-offset: -2px;
