@@ -12,12 +12,18 @@ export function validateConfiguration(configuration) {
   demand(configuration.repository?.fullName === 'kohnerbouchard-star/Student-Profile' &&
     configuration.repository.id === 1264495890 && configuration.repository.defaultBranch === 'main',
   'CONFIG_REPOSITORY', 'Release repository identity changed.');
+  const { recovery } = configuration;
+  demand(Number.isSafeInteger(recovery?.maxAgeMs) && recovery.maxAgeMs > 0 && recovery.maxAgeMs <= 86400000 &&
+    recovery.alertAfterHours === 30 && recovery.healthSchedule === '31 * * * *',
+  'CONFIG_BACKUP', 'Backup freshness must respect the reviewed recovery and monitoring limits.');
   for (const [name, [projectRef, projectId]] of Object.entries(IDENTITY)) {
     const target = configuration.environments?.[name];
     demand(target?.supabase?.projectRef === projectRef && target.supabase.url === `https://${projectRef}.supabase.co` &&
       target.vercel?.projectId === projectId && target.githubEnvironment === name,
     'CONFIG_TARGET', `The ${name} release target is not the reviewed environment.`);
     bucketFor(name, target);
+    demand(target.backupSchedule === (name === 'staging' ? '17 1 * * *' : '43 2 * * *'),
+      'CONFIG_BACKUP', 'The protected backup schedule must select the reviewed environment.');
     const policy = target.maintenance;
     demand(policy?.durableCheckpointRequired === true && policy.externalInventoryRequired === true &&
       policy.cronJobs?.length > 0 && policy.cronJobs.every(job => job.required === true && job.schedule &&

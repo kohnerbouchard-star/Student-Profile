@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { bucketFor, checkBucket, encryptDump, privateDirectory, storeObject, validateBackupReaderBinding } from './custody.mjs';
-import { decryptVerified } from './restore.mjs';
+import { bucketFor, captureDatabase, checkBucket, encryptDump, privateDirectory, storeObject, validateBackupReaderBinding } from './custody.mjs';
+import { decryptVerified, restoreChecksSql, restoreOffline } from './restore.mjs';
+import { hash } from './common.mjs';
 import { main } from './cli.mjs';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
 
@@ -86,6 +87,144 @@ test('the real CLI cannot capture locally or accept a restore database target', 
   await assert.rejects(main(['custody', '--environment', 'staging', '--output', 'unused'], { GH_TOKEN: 'fixture' }),
     { code: 'CUSTODY_CONTEXT' });
   await assert.rejects(main(['restore-offline', '--environment', 'production', '--output', 'unused']), { code: 'ARGUMENT' });
+  await assert.rejects(main(['restore-offline', '--target', 'postgres', '--output', 'unused']), { code: 'ARGUMENT' });
+});
+
+const manifest = { source: { commit: 'a'.repeat(40) }, id: 'release-fixture' };
+const capture = { environment: 'staging', target, manifest,
+  pgEnv: { PGHOST: 'db.' + target.supabase.projectRef + '.supabase.co', PGPORT: '5432',
+    PGUSER: target.supabase.backupReaderRole, PGOPTIONS: '-c default_transaction_read_only=on' },
+  env: { ...env, RELEASE_BACKUP_AGE_RECIPIENT: 'age1' + '0'.repeat(58) } };
+
+test('capture stops on each failed phase and emits a sanitized receipt only after successful readback', async () => {
+  for (const [failure, code] of [
+    ['export', 'CUSTODY_EXPORT'], ['archive', 'CUSTODY_ARCHIVE'], ['missing-auth', 'CUSTODY_SCOPE'],
+    ['encrypt', 'CUSTODY_ENCRYPT'], ['reader-drift', 'CUSTODY_PRIVILEGES'],
+    ['put-object', 'CUSTODY_UPLOAD'], ['get-object', 'CUSTODY_READBACK'], [null, null],
+  ]) {
+    const events = [];
+    function step(name) {
+      events.push(name);
+      if (failure === name) throw new Error('unsafe provider diagnostics');
+    }
+    const execute = async (command, args) => {
+      if (command === 'psql') {
+        step('reader');
+        return events.length > 1 && failure === 'reader-drift' ? 'f' : 't';
+      }
+      if (command === 'pg_dump') {
+        if (args.includes('--version')) return 'pg_dump (PostgreSQL) 17.12';
+        step('export');
+        assert.deepEqual(args.slice(0, -1), ['--no-password', '--format=custom', '--file']);
+        return writeFile(args.at(-1), 'fixture');
+      }
+      if (command === 'pg_restore') {
+        step('archive');
+        return [';     Dumped from database version: 17.6 (fixture)', ';     Dumped by pg_dump version: 17.12',
+          '1; 0 1 TABLE DATA public players fixture', '2; 0 2 TABLE DATA storage objects fixture',
+          '3; 0 3 TABLE DATA supabase_migrations schema_migrations fixture',
+          '4; 0 4 TABLE DATA auth ' + (failure === 'missing-auth' ? 'users_archive' : 'users') + ' fixture'].join('\n');
+      }
+      if (command === 'age') {
+        if (args.includes('--version')) return 'v1.2.1';
+        step('encrypt');
+        return writeFile(args[args.indexOf('--output') + 1], 'ciphertext');
+      }
+      assert.equal(command, 'aws');
+      step(args[1]);
+      if (args[1] === 'get-object') await writeFile(args.at(-1), 'ciphertext');
+      return JSON.stringify({ ETag: 'fixture', ContentLength: 10 });
+    };
+    const operation = captureDatabase({ ...capture, execute });
+    if (code) {
+      await assert.rejects(operation, error => error.code === code && !error.message.includes('unsafe provider'));
+      assert.equal(events.at(-1), ({ 'reader-drift': 'reader', 'missing-auth': 'archive' })[failure] ?? failure);
+    } else {
+      const receipt = await operation;
+      assert.deepEqual(events, ['reader', 'export', 'archive', 'encrypt', 'reader', 'put-object', 'get-object']);
+      assert.equal(receipt.status, 'verified');
+      assert.equal(receipt.backupId, hash('ciphertext'));
+      assert.deepEqual(receipt.versions, { postgres: '17.6', pgDump: '17.12', age: '1.2.1' });
+      assert.equal(receipt.tableDataSections, 4);
+      assert(Date.parse(receipt.startedAt) <= Date.parse(receipt.completedAt));
+      assert(!JSON.stringify(receipt).includes(capture.env.RELEASE_BACKUP_AGE_RECIPIENT));
+    }
+  }
+});
+
+test('historical custody permits local verification only, with workers fenced before restore and disposal on failure', async () => {
+  await privateDirectory(async dir => {
+    const file = path.join(dir, 'archive');
+    const identity = path.join(dir, 'identity');
+    await writeFile(file, 'ciphertext');
+    await writeFile(identity, 'fixture', { mode: 0o600 });
+    const sha256 = hash('ciphertext');
+    const sourceProjectRef = target.supabase.projectRef;
+    const receipt = { schemaVersion: 1, kind: 'release-database-custody', environment: 'staging', status: 'verified',
+      containsSecretValues: false,
+      sourceProjectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id, dumpSha256: hash('fixture'),
+      completedAt: '2025-02-01T00:00:00Z', archive: { sha256, readbackSha256: sha256, sizeBytes: 10,
+        format: 'encrypted-archive', storageClass: 'approved-immutable-off-platform',
+        locationReference: 's3://' + target.backupBucket + '/database/' + sourceProjectRef + '/fixture-' + sha256 + '.age',
+        retentionUntil: '2025-03-03T00:00:00Z' } };
+    const env = { RELEASE_RESTORE_IMAGE: 'fixture@sha256:' + 'b'.repeat(64), RELEASE_AGE_IDENTITY_FILE: identity };
+    const options = { receipt, target, file, env, manifest };
+    for (const change of [{ env: { ...env, CI: 'true' } }, { env: { ...env, GITHUB_ACTIONS: 'true' } },
+      { target: configuration.environments.production }, { receipt: { ...receipt, sourceProjectRef: 'other' } },
+      { env: { ...env, RELEASE_RESTORE_IMAGE: 'fixture:latest' } }, { receipt: { ...receipt, backupId: hash('other') } }]) {
+      let calls = 0;
+      await assert.rejects(restoreOffline({ ...options, ...change }, async () => { calls++; }), { code: /^RESTORE_|^CUSTODY_BUCKET/u });
+      assert.equal(calls, 0);
+    }
+    for (const failure of ['RESTORE_DECRYPT', 'RESTORE_ISOLATION', 'RESTORE_LOAD', 'RESTORE_SCOPE', null]) {
+      let removed = false;
+      let launched = false;
+      let fenced = false;
+      let restored = false;
+      const execute = async (command, args) => {
+        if (command === 'age') {
+          if (failure === 'RESTORE_DECRYPT') throw new Error('decryption failed');
+          return writeFile(args[args.indexOf('--output') + 1], 'fixture');
+        }
+        assert.equal(command, 'docker');
+        assert.deepEqual(args.slice(0, 2), ['--host', 'unix:///var/run/docker.sock']);
+        if (args[2] === 'run') {
+          assert(args.includes('--pull=never') && args.includes('--network=none') && args.includes('--read-only'));
+          launched = true;
+        }
+        if (args[2] === 'rm') removed = true;
+        if (args.includes('pg_ctl')) {
+          const startup = args[args.indexOf('-o') + 1];
+          assert(startup.includes('max_worker_processes=0') && startup.includes('cron.launch_active_jobs=off'));
+        }
+        if (args.includes('pg_restore')) {
+          assert(fenced && args.includes('--exit-on-error') && args.includes('--single-transaction'));
+          assert.equal(args[args.indexOf('-h') + 1], '/tmp');
+          if (failure === 'RESTORE_LOAD') throw new Error('restore failed');
+          restored = true;
+        }
+        if (args.includes('psql') && args.includes('-c')) {
+          if (!restored) {
+            fenced = failure !== 'RESTORE_ISOLATION';
+            return fenced ? 't' : 'f';
+          }
+          if (args.at(-1).includes(restoreChecksSql)) return failure === 'RESTORE_SCOPE' ? 'f' : 't';
+          return '20260826090000';
+        }
+      };
+      const operation = restoreOffline(options, execute);
+      if (failure) await assert.rejects(operation, { code: failure });
+      else {
+        const output = await operation;
+        assert.equal(output.migrationHead, '20260826090000');
+        assert.equal(output.hostedReleaseVerified, false);
+        assert.equal(output.personaAcceptanceVerified, false);
+      }
+      assert.equal(launched, failure !== 'RESTORE_DECRYPT');
+      assert.equal(removed, launched);
+      assert.equal(restored, !failure || failure === 'RESTORE_SCOPE');
+    }
+  });
 });
 
 const productionEnv = { ...env, RELEASE_ENVIRONMENT: 'production' };

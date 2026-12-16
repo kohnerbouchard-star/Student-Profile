@@ -19,7 +19,7 @@ const verified = (value, environment, projectRef, sourceCommit, phase) => {
  * injected, but the live CLI only supplies the canonical production adapters. */
 export async function executeRelease({ root, output, configuration, environment, manifest, previousManifest, previousReceipt,
   stagingEvidence, qualification, reference, referenceRunId, adapters, acceptance, continuation,
-  controls = {}, ingress, runId, runAttempt, now = () => new Date(), onProgress = () => {},
+  loadControls, ingress, runId, runAttempt, now = () => new Date(), onProgress = () => {},
   services = {} }) {
   validateManifest(manifest);
   demand(['staging', 'production'].includes(environment), 'ENVIRONMENT', 'Unknown release environment.');
@@ -120,26 +120,34 @@ export async function executeRelease({ root, output, configuration, environment,
       }
       receipt.risk = effective.risk;
       await writeJson(path.join(output, 'migration-plan.json'), plan);
-      return { status: 'verified', pendingVersions: plan.pending.map(row => row.version),
+      // Inventory is a maintenance prerequisite even when no database recovery point is needed.
+      // The six-job staging bootstrap inspects all seven jobs immediately after registration.
+      if (effective.risk.requiresMaintenance && !scheduler?.needsRegistration) await adapters.inspectWorkers(environment);
+      return { status: 'verified', pendingVersions: plan.pending.map(row => row.version), migrationRiskClass: plan.riskClass,
         planSha256: plan.planSha256, beforeLedgerSha256: plan.beforeLedgerSha256,
         afterLedgerSha256: plan.afterLedgerSha256, risk: effective.risk,
         previousSourceCommit: previousManifest?.source.commit ?? null, provider, originAdmission,
         ...(continued ? { continuationLedger: ledgerOutcome, publication } : {}) };
     });
+    // Plan risk covers pending SQL only. Class B includes data rewrites and unclassified
+    // statements. A first deployment or Edge change can independently require a hold.
+    const productionChange = environment === 'production' && plan.pending.length > 0 && plan.riskClass !== 'A';
+    const exact = Boolean(continued?.proof.migrationPrefix.requiresRehearsal);
     await phase('recovery', async () => {
+      demand(typeof loadControls === 'function', 'CONTROLS_UNAVAILABLE', 'Recovery evidence is required for this migration.');
+      const controls = await loadControls({ exact });
       const recovery = await adapters.captureRecovery(environment, effective, controls);
-      if (effective.risk.requiresMaintenance && recovery.status === 'verified' && !scheduler?.needsRegistration)
-        await adapters.inspectWorkers(environment);
-      if (!continued) return recovery;
+      if (recovery.status !== 'verified') return recovery;
+      const point = { ...recovery, expiresAt: controls.expiresAt };
+      if (!exact) return point;
       const rehearsal = gates.validateContinuationRehearsal({ manifest, continuation: continued.proof, plan,
         ledgerOutcome, controls, now: now().getTime() });
-      return { ...recovery, continuationRehearsal: rehearsal };
-    },
-      { required: effective.risk.requiresMaintenance || plan.pending.length > 0, identity: true });
+      demand(rehearsal.status === 'verified', 'CONTINUATION_REHEARSAL', 'The exact correction rehearsal is required.');
+      return { ...point, continuationRehearsal: rehearsal };
+    }, { required: productionChange || exact, identity: true });
     if (continued) {
-      // Preflight failures leave the last mutating attempt unresolved. Only once
-      // this attempt owns a complete plan and recovery proof does it enter the
-      // operative chain. The older worker checkpoint keeps its original identity.
+      // Keep the last mutating attempt unresolved until this plan and any
+      // required recovery checks pass. Preserve the original worker checkpoint.
       receipt.continuation = continued.lineage;
       receipt.continuationProof = continued.proof;
       if (continuedHold) receipt.inheritedMaintenanceHold = continuedHold;
@@ -195,6 +203,9 @@ export async function executeRelease({ root, output, configuration, environment,
         return { status: 'verified', environment, projectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit,
           appliedCount: 0, ledgerSha256: proof.ledgerSha256 };
       }
+      // A long drain can outlive an otherwise valid preflight.
+      if (productionChange || exact) demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
+        'RECOVERY_EXPIRED', 'Recovery evidence expired before migration. Reassess the point before applying SQL.');
       receipt.databaseWriteAttempted = true;
       await save();
       const applied = await adapters.applyMigrations(environment, { sql, plan, manifest: effective });

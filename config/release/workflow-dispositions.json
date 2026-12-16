@@ -3,7 +3,7 @@
   "auditedSourceCommit": "087b292820ec04a557ecaec53f92c9987871f76b",
   "originalWorkflowCount": 203,
   "authority": "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
-  "qualificationStatus": "IMPLEMENTED_NOT_MERGED",
+  "qualificationStatus": "SOURCE_INVENTORY_ONLY",
   "canonicalWorkflowOwner": "release-pipeline-v1",
   "workflows": [
     {
@@ -766,6 +766,15 @@
       "owner": "existing-contract:crafting-item-runtime",
       "replacement": [],
       "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/database-backup.yml",
+      "baseline": false,
+      "disposition": "operational",
+      "owner": "release-pipeline-v1",
+      "replacement": [],
+      "reason": "Own encrypted database capture on demand and on enabled schedules. Check backup freshness independently without release or restore authority.",
       "removed": false
     },
     {
@@ -2610,7 +2619,7 @@
       "disposition": "operational",
       "owner": "release-pipeline-v1",
       "replacement": [],
-      "reason": "Protected compatible predecessor application/runtime recovery; schema rollback is forbidden.",
+      "reason": "Authenticate signed restore evidence or recover a compatible prior runtime by separate manual operations. Neither operation restores a database.",
       "removed": false
     },
     {

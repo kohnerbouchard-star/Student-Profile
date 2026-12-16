@@ -4,9 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { CANONICAL_WORKFLOWS, describeWorkflow } from './workflow-inventory.mjs';
+import { backupTitle } from './github.mjs';
+import configuration from '../../config/release/environments.json' with { type: 'json' };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = name => readFileSync(path.join(root, '.github/workflows', name), 'utf8');
+const backupTarget = "${{ github.event.schedule == '17 1 * * *' && 'staging' || github.event.schedule == '43 2 * * *' && 'production' || inputs.environment }}";
+
 // The owned workflows use a deliberately uniform, literal job/step layout.
 // Rejecting an unexpected layout is preferable to silently skipping a safety
 // assertion; GitHub's YAML/action validation remains a separate merge gate.
@@ -40,8 +44,8 @@ function assertCommonSafety(source) {
         assert.match(step, /ref: \$\{\{ (?:github\.sha|github\.event\.pull_request\.head\.sha \|\| github\.sha|needs\.[a-z]+\.outputs\.source_commit) \}\}/);
       }
       if (/secrets\./.test(step)) {
-        assert.match(job, /^    environment: (?:staging|production|\$\{\{ inputs\.environment \}\})$/m, 'Hosted credentials require a protected environment job.');
         if (name === 'custody') {
+          assert.equal(job.match(/^    environment: (.+)$/m)?.[1], backupTarget, 'Custody must bind the reviewed environment.');
           assert.match(step, /RELEASE_OPERATION: custody/);
           assert.match(step, /node scripts\/release-pipeline\/cli\.mjs custody --environment/);
           assert.match(step, /secrets\.RELEASE_BACKUP_DB_URL/);
@@ -49,6 +53,7 @@ function assertCommonSafety(source) {
           assert.doesNotMatch(job, /secrets\.(?:RELEASE_SUPABASE|RELEASE_VERCEL|RELEASE_PLAYER|RELEASE_STAFF)|AGE_IDENTITY|PRIVATE_KEY/);
           continue;
         }
+        assert.match(job, /^    environment: (?:staging|production|\$\{\{ inputs\.environment \}\})$/m, 'Hosted credentials require a protected environment job.');
         assert.match(step, /RELEASE_OPERATION: (?:staging|production|verify|recover)/, 'Hosted credentials must be scoped to the requested CLI operation.');
         assert.match(step, /node scripts\/release-pipeline\/cli\.mjs (?:staging|production|verify|recover) /);
       }
@@ -246,6 +251,8 @@ test('recovery verifies both origins and uses protected current control code wit
 test('independent control verification never receives live credentials or a private key', () => {
   const jobs = assertCommonSafety(read('release-recovery.yml'));
   assert.match(jobs.controls, /inputs.operation == 'controls'/);
+  assert.match(jobs.controls, /group: econovaria-restore-controls-\$\{\{ inputs\.environment \}\}\n      cancel-in-progress: false/);
+  assert.doesNotMatch(jobs.controls, /needs:|econovaria-release-\$\{\{ inputs\.environment/);
   assert.match(jobs.controls, /environment: \$\{\{ inputs.environment \}\}/);
   assert.match(jobs.controls, /vars.RELEASE_RESTORE_PUBLIC_KEY/);
   assert.match(jobs.controls, /cli\.mjs controls --environment/);
@@ -265,7 +272,79 @@ test('staging policy review is protected-human evidence while production keeps a
   const recoveryJobs = jobBlocks(recovery);
   assert.doesNotMatch(jobBlocks(deploy).staging, /RELEASE_R2_POLICY_READ_TOKEN/);
   assert.doesNotMatch(recoveryJobs['recover-staging'], /RELEASE_R2_POLICY_READ_TOKEN/);
-  assert.match(recoveryJobs.custody, /RELEASE_R2_POLICY_READ_TOKEN: \$\{\{ inputs\.environment == 'production' && secrets\.RELEASE_R2_POLICY_READ_TOKEN \|\| '' \}\}/);
+  const custody = jobBlocks(read('database-backup.yml')).custody;
+  assert.equal(custody.match(/RELEASE_R2_POLICY_READ_TOKEN: (.+)/)?.[1],
+    "${{ (github.event.schedule == '43 2 * * *' || inputs.environment == 'production') && secrets.RELEASE_R2_POLICY_READ_TOKEN || '' }}");
+  for (const job of [jobBlocks(read('promote-production.yml')).production, recoveryJobs['recover-production']])
+    assert.match(job, /RELEASE_R2_POLICY_READ_TOKEN: \$\{\{ secrets\.RELEASE_R2_POLICY_READ_TOKEN \}\}/);
+  for (const job of [jobBlocks(deploy).staging, jobBlocks(read('promote-production.yml')).production,
+    recoveryJobs['recover-staging'], recoveryJobs['recover-production']]) {
+    for (const key of ['RELEASE_R2_ACCESS_KEY_ID', 'RELEASE_R2_SECRET_ACCESS_KEY'])
+      assert.ok(job.includes(`${key}: \${{ secrets.${key} }}`), 'Retain locked maintenance checkpoint access.');
+  }
   assert.match(deploy, /review econovaria-staging-db-backups .*all-object lock of at least 30 days, r2\.dev disabled and no custom domains/);
   assert.match(recovery, /Confirm R2 all-object lock 30d\+, r2\.dev off and no custom domains before approval/);
+});
+
+test('only the independent backup workflow owns protected export and receipt publication', () => {
+  const source = read('database-backup.yml');
+  const { custody, health } = assertCommonSafety(source);
+  assert.deepEqual(Object.keys(jobBlocks(source)), ['custody', 'health']);
+  assert.deepEqual(describeWorkflow(source).triggers, ['schedule', 'workflow_dispatch']);
+  const { staging, production } = configuration.environments;
+  assert.deepEqual([...source.matchAll(/^  - cron: '(.+)'$/gm)].map(row => row[1]),
+    [staging.backupSchedule, production.backupSchedule, configuration.recovery.healthSchedule]);
+  assert.match(source, /type: choice\n        options:\n        - staging\n        - production\n  schedule:/);
+  assert.doesNotMatch(source, /^concurrency:|needs:|matrix:|cancel-in-progress: true|npm (?:ci|install)|workflow_call|workflow_run|restore-offline|pg_restore|actions\/download-artifact|econovaria-release-/m);
+  assert.match(custody, /github\.ref == 'refs\/heads\/main' &&/);
+  assert.ok(custody.includes("github.event_name == 'workflow_dispatch' && (inputs.environment == 'staging' || inputs.environment == 'production')"));
+  assert.ok(custody.includes("github.event_name == 'schedule' &&"));
+  for (const { githubEnvironment: environment, backupSchedule: schedule } of [staging, production]) {
+    const flag = 'BACKUP_' + environment.toUpperCase() + '_ENABLED';
+    assert.ok(custody.includes(`(github.event.schedule == '${schedule}' && vars.${flag} == 'true')`));
+    assert.ok(source.includes(`github.event.schedule == '${schedule}' && vars.${flag} != 'true' && '${environment} backup schedule disabled'`));
+    assert.ok(source.includes(`(github.event.schedule == '${schedule}' || inputs.environment == '${environment}') && '${backupTitle(environment)}'`),
+      'Workflow run titles must match the receipt lookup for both triggers.');
+    for (const job of [custody, health]) {
+      assert.ok(job.includes(`${flag}: \${{ vars.${flag} }}`));
+      assert.ok(job.includes('BACKUP_SCHEDULE: ${{ github.event.schedule }}'));
+    }
+  }
+  assert.equal(custody.match(/RELEASE_ENVIRONMENT: (.+)/)?.[1], backupTarget);
+  assert.equal(custody.match(/group: (.+)/)?.[1], 'econovaria-backup-' + backupTarget);
+  assert.match(custody, /cancel-in-progress: false/);
+  assert.match(custody, /postgresql-client-17/);
+  assert.match(custody, /install --yes --no-install-recommends age/);
+  assert.match(custody, /aws --version/);
+  assert.match(source, /'custody for staging · Confirm R2 all-object lock 30d\+, r2\.dev off and no custom domains before approval'/);
+  assert.equal(stepBlocks(custody).filter(step => /secrets\./.test(step)).length, 1);
+  const [upload] = stepBlocks(custody).filter(step => /actions\/upload-artifact@/.test(step));
+  assert.match(upload, /name: econovaria-database-custody-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(upload, /path: \$\{\{ runner.temp \}\}\/custody\/database-custody\.json\n/);
+  assert.match(upload, /if-no-files-found: error/);
+  assert.doesNotMatch(upload, /if:|overwrite:/);
+  assert.match(custody, /steps\.capture\.outcome/);
+  assert.match(custody, /steps\.receipt\.outcome/);
+});
+
+test('the hourly watchdog uses GitHub evidence only and reports disabled protection and failures', () => {
+  const { health } = jobBlocks(read('database-backup.yml'));
+  assert.match(health, /github\.ref == 'refs\/heads\/main' &&/);
+  assert.ok(health.includes("github.event_name == 'schedule' && github.event.schedule == '31 * * * *'"));
+  assert.match(health, /GH_TOKEN: \$\{\{ github.token \}\}/);
+  assert.ok(health.includes('node scripts/release-pipeline/cli.mjs backup-health --output "$RUNNER_TEMP/backup-health"'));
+  assert.doesNotMatch(health, /environment:|secrets\.|RELEASE_|upload-artifact|concurrency:|\|\| true/);
+  assert.match(health, /Both backup schedules are disabled/);
+  assert.match(health, /if: failure\(\)/);
+  assert.match(health, /GITHUB_STEP_SUMMARY/);
+});
+
+test('ordinary releases and runtime recovery cannot create or restore archives', () => {
+  const recovery = read('release-recovery.yml');
+  assert.deepEqual(describeWorkflow(recovery).triggers, ['workflow_dispatch']);
+  assert.match(recovery, /options:\n        - recover\n        - controls\n/);
+  assert.ok(!jobBlocks(recovery).custody);
+  for (const workflow of ['deploy-staging.yml', 'promote-production.yml', 'release-verify.yml', 'release-recovery.yml']) {
+    assert.doesNotMatch(read(workflow), /database-backup\.yml|RELEASE_BACKUP_|cli\.mjs (?:custody|restore-offline|backup-health)\b|econovaria-database-custody-|pg_dump|pg_restore/);
+  }
 });

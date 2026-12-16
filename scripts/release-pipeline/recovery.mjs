@@ -61,7 +61,7 @@ function locationReference(value) {
 }
 
 /** Authenticate ordinary control artifacts; this never creates provider proof. */
-export function validateControlArtifact(value, { manifest, environment, projectRef, configuration, origin,
+export function validateControlArtifact(value, { manifest, environment, projectRef, configuration, origin, independent = false,
   now = Date.now(), maxAgeMs = 15 * 60 * 1000 } = {}) {
   const demand = (condition, message) => { if (!condition) throw new RecoveryError('CONTROLS_UNAVAILABLE', message); };
   const run = origin?.run;
@@ -71,18 +71,29 @@ export function validateControlArtifact(value, { manifest, environment, projectR
     run.head_repository?.id === repository.id && run.head_repository.full_name === repository.fullName &&
     run.path === '.github/workflows/release-recovery.yml' && run.head_branch === repository.defaultBranch &&
     run.event === 'workflow_dispatch' && run.status === 'completed' && run.conclusion === 'success' &&
-    run.head_sha === sourceCommit(manifest), 'Controls require the successful canonical protected workflow at the exact candidate source.');
+    COMMIT.test(run.head_sha ?? '') && (independent ? environment === 'production' : run.head_sha === sourceCommit(manifest)),
+  'Controls require the successful protected workflow at the permitted source.');
   demand(Number.isSafeInteger(run.id) && run.id > 0 && Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 &&
     artifact?.runId === run.id && artifact.runAttempt === run.run_attempt && artifact.sourceCommit === run.head_sha &&
     artifact.workflow === run.path && artifact.name === `econovaria-release-controls-${run.run_attempt}` &&
     Number.isSafeInteger(artifact.id) && artifact.id > 0 && /^sha256:[a-f0-9]{64}$/u.test(artifact.digest ?? ''),
   'Controls must come from the verified immutable artifact and exact workflow attempt.');
   demand(value?.schemaVersion === 1 && value.kind === 'release-operational-controls' && value.status === 'verified' &&
-    value.environment === environment && value.projectRef === projectRef && value.releaseId === manifest.id &&
-    value.sourceCommit === sourceCommit(manifest) && String(value.runId) === String(run.id) &&
+    value.environment === environment && value.projectRef === projectRef && (independent
+      ? /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(value.releaseId) &&
+        value.releaseId.startsWith('release-' + run.head_sha.slice(0, 12) + '-') : value.releaseId === manifest.id) &&
+    value.sourceCommit === run.head_sha && String(value.runId) === String(run.id) &&
     Number(value.runAttempt) === run.run_attempt && value.containsSecretValues === false &&
     recent(value.capturedAt, now, maxAgeMs) && Number.isFinite(Date.parse(value.expiresAt)) && Date.parse(value.expiresAt) > now,
   'Control observations are missing, stale, incomplete, or bound to a different release.');
+  if (independent || value.custody) {
+    demand(value.custody?.verificationCommit === run.head_sha && value.restore?.releaseCommit === run.head_sha &&
+      value.custody.backupCommit === value.backup?.sourceCommit && COMMIT.test(value.custody.backupCommit ?? '') &&
+      value.backup.environment === environment && value.backup.sourceProjectRef === projectRef &&
+      value.restore.sourceProjectRef === projectRef && HASH.test(value.custody.receiptSha256 ?? '') &&
+      Date.parse(value.restore.completedAt) <= Date.parse(value.capturedAt),
+    'The signed recovery point must retain its original archive and verification identities.');
+  }
   demand(scanSensitive(value).length === 0, 'Sensitive values must not be included in control artifacts.');
   const scopes = ['backup', 'restore', 'paused', 'resumed'];
   const supplied = scopes.filter((name) => value[name] !== undefined);
@@ -92,6 +103,7 @@ export function validateControlArtifact(value, { manifest, environment, projectR
   // Detailed backup, rehearsal, caller, and phase-time validation stays with the
   // corresponding consumers; an authenticated envelope is not proof of a hold.
   return { ...Object.fromEntries(supplied.map((name) => [name, value[name]])),
+    ...(value.custody ? { recoveryPoint: value.custody } : {}),
     origin: { artifactId: artifact.id, artifactDigest: artifact.digest, runId: run.id, runAttempt: run.run_attempt,
       workflow: run.path, sourceCommit: run.head_sha }, observedAt: value.capturedAt, expiresAt: value.expiresAt };
 }
@@ -107,7 +119,7 @@ export function assessRecovery({ environment, projectRef, manifest, providerBack
     providerBackup?.status === 'observed' ? [] : ['provider_backup_inventory_unavailable']);
 }
 
-export function assessRestore({ environment, projectRef, manifest, backup, restore, now = Date.now(),
+export function assessRestore({ environment, projectRef, manifest, backup, restore, recoveryPoint, now = Date.now(),
   maxAgeMs = 86400000 }, reasons = []) {
   const requireThat = (condition, reason) => { if (!condition) reasons.push(reason); };
   requireThat(['staging', 'production'].includes(environment) && REF.test(projectRef ?? ''), 'recovery_target_invalid');
@@ -115,7 +127,13 @@ export function assessRestore({ environment, projectRef, manifest, backup, resto
   requireThat(backup?.schemaVersion === 1 && backup.status === 'complete' &&
     backup.sourceProjectRef === projectRef && backup.containsSecretValues === false,
   'current_target_backup_required');
-  requireThat(backup?.sourceCommit === sourceCommit(manifest) && recent(backup?.completedAt, now, maxAgeMs),
+  if (recoveryPoint) {
+    requireThat(COMMIT.test(recoveryPoint.backupCommit ?? '') && COMMIT.test(recoveryPoint.verificationCommit ?? '') &&
+      (environment === 'production' || recoveryPoint.verificationCommit === sourceCommit(manifest)) &&
+      backup?.environment === environment && recent(backup?.startedAt, now, maxAgeMs) &&
+      Date.parse(backup.startedAt) <= Date.parse(backup.completedAt), 'invalid_recovery_point');
+  }
+  requireThat(backup?.sourceCommit === (recoveryPoint?.backupCommit ?? sourceCommit(manifest)) && recent(backup?.completedAt, now, maxAgeMs),
     'backup_freshness_or_source_invalid');
   const archive = backup?.archive;
   requireThat(archive?.format === 'encrypted-archive' && archive.storageClass === 'approved-immutable-off-platform' &&
@@ -140,7 +158,7 @@ export function assessRestore({ environment, projectRef, manifest, backup, resto
     !['cgiukdjwicykrmtkhudh', 'hyagywlfurjjscsfxhkr', 'eecvbssdvarfcykcfrny'].includes(restore.targetProjectRef) &&
     HASH.test(backup?.dumpSha256 ?? '') && restore.dumpSha256 === backup.dumpSha256 &&
     Date.parse(restore.completedAt) >= Date.parse(backup.completedAt) &&
-    restore.releaseCommit === sourceCommit(manifest) && restore.backupSha256 === archive?.sha256 &&
+    restore.releaseCommit === (recoveryPoint?.verificationCommit ?? sourceCommit(manifest)) && restore.backupSha256 === archive?.sha256 &&
     restore.containsSecretValues === false && restore.productionModified === false,
   'exact_candidate_isolated_restore_required');
   requireThat(recent(restore?.completedAt, now, maxAgeMs) &&
@@ -158,6 +176,7 @@ export function assessRestore({ environment, projectRef, manifest, backup, resto
     sourceCommit: sourceCommit(manifest), releaseId: manifest?.id, capturedAt: new Date(now).toISOString(),
     reasons: [...new Set(reasons)], schemaRollback: 'forward_only', containsSecretValues: false };
   if (!reasons.length) {
+    if (recoveryPoint) result.recoveryPoint = recoveryPoint;
     result.backup = { sha256: archive.sha256, completedAt: backup.completedAt,
       objectVersion: archive.objectVersion, retentionUntil: archive.retentionUntil,
       locationReference: archive.locationReference, sizeBytes: archive.sizeBytes };

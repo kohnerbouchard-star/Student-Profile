@@ -4,10 +4,17 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
-import { demand, digest, hash, run } from './common.mjs';
+import { demand, digest, hash, run, ReleaseError } from './common.mjs';
 
 const retentionSeconds = 30 * 86400;
 const tools = () => ({ PATH: process.env.PATH, LC_ALL: 'C' });
+
+// Never include subprocess diagnostics, provider response bodies or local paths
+// in a workflow error. A failed PUT may already have created a locked object.
+async function phase(code, operation) {
+  try { return await operation(); }
+  catch { throw new ReleaseError(code, 'Backup operation failed during ' + code + '.'); }
+}
 
 export async function privateDirectory(fn) {
   const dir = await mkdtemp(path.join(tmpdir(), 'release-custody-'));
@@ -71,8 +78,8 @@ SELECT current_user = 'econovaria_staging_backup' AND session_user = current_use
 FROM pg_roles r WHERE rolname=current_user`;
 
 export async function inspectReader(pgEnv, execute = run) {
-  const result = await execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
-    env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: readerSql + ';\n' });
+  const result = await phase('CUSTODY_READER_QUERY', () => execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
+    env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: readerSql + ';\n' }));
   demand(result.trim() === 't', 'CUSTODY_PRIVILEGES', 'Staging backup reader failed the effective privilege check.');
 }
 
@@ -90,7 +97,8 @@ export async function checkBucket({ env, bucket, key, request = fetch }) {
     demand(value?.success === true && value.result, 'CUSTODY_POLICY', 'R2 policy unavailable.');
     return value.result;
   }
-  const [managed, custom, locks] = await Promise.all([get('domains/managed'), get('domains/custom'), get('lock')]);
+  const [managed, custom, locks] = await phase('CUSTODY_POLICY', () =>
+    Promise.all([get('domains/managed'), get('domains/custom'), get('lock')]));
   demand(managed.enabled === false && Array.isArray(custom.domains) && custom.domains.length === 0,
     'CUSTODY_PUBLIC', 'Public bucket domains must be absent.');
   demand(Array.isArray(locks.rules) && locks.rules.some(rule => rule.enabled === true &&
@@ -121,12 +129,13 @@ export async function storeObject({ env, environment, target, file, purpose, exe
       AWS_EC2_METADATA_DISABLED: 'true', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null',
       AWS_REQUEST_CHECKSUM_CALCULATION: 'when_required', AWS_RESPONSE_CHECKSUM_VALIDATION: 'when_required' } });
   const started = Date.now();
-  const put = JSON.parse(await aws('put-object', '--if-none-match', '*', '--body', file));
+  const put = await phase('CUSTODY_UPLOAD', async () => JSON.parse(await aws('put-object', '--if-none-match', '*', '--body', file)));
+  demand(put?.ETag, 'CUSTODY_UPLOAD', 'Missing object creation evidence.');
   return privateDirectory(async dir => {
     const copy = path.join(dir, 'readback');
-    const get = JSON.parse(await aws('get-object', copy));
-    const readbackSha256 = await fileHash(copy);
-    demand(put.ETag && get.ETag === put.ETag && get.ContentLength === sizeBytes && readbackSha256 === sha256,
+    const get = await phase('CUSTODY_READBACK', async () => JSON.parse(await aws('get-object', copy)));
+    const readbackSha256 = await phase('CUSTODY_READBACK', () => fileHash(copy));
+    demand(get?.ETag === put.ETag && get.ContentLength === sizeBytes && readbackSha256 === sha256,
       'CUSTODY_READBACK', 'Stored bytes differ from the original.');
     if (!manualReview) await inspect();
     // R2 has no S3 VersionId. Bind this unique create-only key and ETag.
@@ -159,32 +168,46 @@ export async function encryptDump({ directory, pgEnv, recipient, execute = run }
     'CUSTODY_RECIPIENT', 'Require a public age X25519 recipient.');
   const file = path.join(directory, 'database.age');
   const dump = path.join(directory, 'database.dump');
-  await execute('pg_dump', ['--no-password', '--format=custom', '--file', dump],
-    { env: pgEnv, timeoutMs: 1200000 });
-  const toc = await execute('pg_restore', ['--list', dump], { env: tools() });
-  for (const entry of ['supabase_migrations schema_migrations', 'auth users', 'storage objects', 'public '])
-    demand(toc.includes(' TABLE DATA ' + entry), 'CUSTODY_SCOPE', 'Database archive is missing a required data section.');
-  const dumpSha256 = await fileHash(dump);
-  await execute('age', ['--encrypt', '--recipient', recipient, '--output', file, dump],
-    { env: tools(), timeoutMs: 600000 });
+  await phase('CUSTODY_EXPORT', () => execute('pg_dump', ['--no-password', '--format=custom', '--file', dump],
+    { env: pgEnv, timeoutMs: 1200000 }));
+  // Read versions and data-section coverage from this dump, never from the
+  // moving database. Do not include the TOC, object names or row data in logs.
+  const toc = await phase('CUSTODY_ARCHIVE', () => execute('pg_restore', ['--list', dump], { env: tools() }));
+  const tables = toc.split('\n').filter(line => /^\d+; \d+ \d+ TABLE DATA /u.test(line));
+  for (const entry of ['supabase_migrations schema_migrations ', 'auth users ', 'storage objects ', 'public '])
+    demand(tables.some(line => line.includes(' TABLE DATA ' + entry)), 'CUSTODY_SCOPE', 'Database archive is missing a required data section.');
+  const age = await phase('CUSTODY_AGE_VERSION', () => execute('age', ['--version'], { env: tools() }));
+  const versions = {
+    postgres: /^;\s+Dumped from database version: (\d+\.\d+)\b/mu.exec(toc)?.[1],
+    pgDump: /^;\s+Dumped by pg_dump version: (\d+\.\d+)\b/mu.exec(toc)?.[1],
+    age: /^v?(\d+\.\d+(?:\.\d+)?)\b/u.exec(age.trim())?.[1],
+  };
+  demand(versions.postgres && versions.pgDump && versions.age, 'CUSTODY_VERSIONS', 'Require verified database and export tool versions.');
+  const dumpSha256 = await phase('CUSTODY_ARCHIVE', () => fileHash(dump));
+  await phase('CUSTODY_ENCRYPT', () => execute('age', ['--encrypt', '--recipient', recipient, '--output', file, dump],
+    { env: tools(), timeoutMs: 600000 }));
   await rm(dump);
-  return { file, dumpSha256, encryptionKeyReference: 'age-sha256:' + hash(recipient) };
+  return { file, dumpSha256, versions, tableDataSections: tables.length, encryptionKeyReference: 'age-sha256:' + hash(recipient) };
 }
 
-export async function captureDatabase({ environment, target, manifest, env, pgEnv }) {
+export async function captureDatabase({ environment, target, manifest, env, pgEnv, execute = run }) {
   bucketFor(environment, target);
+  const startedAt = new Date().toISOString();
   const reader = environment === 'staging'
     ? { backupReaderRole: validateBackupReaderBinding({ environment, target, pgEnv }) } : {};
   demand(pgEnv.PGPORT === '5432' && pgEnv.PGOPTIONS.includes('default_transaction_read_only=on') &&
-    /^pg_dump \(PostgreSQL\) 17\./u.test(await run('pg_dump', ['--version'], { env: tools() })),
+    /^pg_dump \(PostgreSQL\) 17\./u.test(await phase('CUSTODY_SOURCE', () => execute('pg_dump', ['--version'], { env: tools() }))),
   'CUSTODY_SOURCE', 'Read-only session and PostgreSQL 17 tools required.');
   return privateDirectory(async directory => {
-    if (environment === 'staging') await inspectReader(pgEnv);
-    const { file, dumpSha256, encryptionKeyReference } = await encryptDump({ directory, pgEnv,
-      recipient: env.RELEASE_BACKUP_AGE_RECIPIENT });
-    if (environment === 'staging') await inspectReader(pgEnv);
-    const stored = await storeObject({ env, target, environment, file, purpose: 'database' });
+    if (environment === 'staging') await inspectReader(pgEnv, execute);
+    const { file, dumpSha256, encryptionKeyReference, versions, tableDataSections } = await encryptDump({
+      directory, pgEnv, recipient: env.RELEASE_BACKUP_AGE_RECIPIENT, execute });
+    if (environment === 'staging') await inspectReader(pgEnv, execute);
+    const stored = await storeObject({ env, target, environment, file, purpose: 'database', execute });
     return { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
+      backupId: stored.sha256, startedAt, versions, exportScope: 'postgresql-custom-full-database', tableDataSections,
+      companions: ['offline age identity', 'PostgreSQL 17 image with extensions and /opt/recovery/bootstrap.sql',
+        'Storage object bytes', 'Edge source and deployment configuration', 'provider settings and secure credential recovery'],
       sourceProjectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
       completedAt: new Date().toISOString(), containsSecretValues: false, ...reader, dumpSha256,
       archive: { format: 'encrypted-archive', storageClass: 'approved-immutable-off-platform', encryptionKeyReference, ...stored } };

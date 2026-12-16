@@ -5,12 +5,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COMMIT, HASH, demand, digest, hash, loadJson, run, writeJson } from './common.mjs';
 import { assertMutationContext, loadConfiguration } from './configuration.mjs';
-import { buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
+import { assertSource, buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { createGitHub } from './github.mjs';
 import { createAdapters, databaseEnvironment } from './adapters.mjs';
 import { restoreOffline, rehearseSynthetic } from './restore.mjs';
 import { createIngress } from './ingress.mjs';
+import { assertBackupContext, backupSource, checkBackupHealth, checkCustodyReceipt } from './backup-evidence.mjs';
 import { attestControls } from './controls.mjs';
 import { captureDatabase } from './custody.mjs';
 import { deploymentPlan } from '../edge-function-inventory/deployment-plan.mjs';
@@ -24,6 +25,7 @@ import { auditWorkflowInventory } from './workflow-inventory.mjs';
 import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
+  'backup-health': ['output'],
   'rehearse-ingress': ['output'],
   'restore-offline': ['receipt', 'archive', 'output'], 'rehearse-synthetic': ['output'],
   controls: ['environment', 'output'], custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
@@ -78,17 +80,26 @@ export async function validateSource(root) {
     workflowCount: inventory.workflowCount, retiredWorkflowCount: inventory.retiredWorkflowCount, retiredCodeCount: retired.files.length };
 }
 
-/** Only ordinary artifacts from the canonical recovery workflow may supply
- * custody/control evidence. No source-SHA JSON file or assertion secret is used.
- * The producer requires real backup/ingress infrastructure; absence is reported. */
-async function operationalEvidence(github, manifest, environment, directory) {
-  const origin = await github.controls(manifest.source.commit, environment);
-  if (!origin) return {};
+// Look up independently verified recovery points only at the risk boundary.
+// A continuation must additionally rehearse the exact corrective candidate.
+export async function operationalEvidence(github, manifest, environment, directory, configuration, { exact }) {
+  const origin = await github.controls(exact ? manifest.source.commit : undefined, environment);
+  demand(origin, 'CONTROLS_UNAVAILABLE', 'A signed restore for this migration is required.');
   await github.download(origin, directory);
-  const value = await loadJson(path.join(directory, `${environment}.json`));
-  const { configuration } = await loadConfiguration(process.cwd());
-  return validateControlArtifact(value, { manifest, environment, projectRef: configuration.environments[environment].supabase.projectRef,
-    configuration, origin });
+  const value = await loadJson(path.join(directory, environment + '.json'));
+  const target = configuration.environments[environment];
+  const controls = validateControlArtifact(value, { manifest, environment, projectRef: target.supabase.projectRef,
+    configuration, origin, independent: !exact, maxAgeMs: exact ? 900000 : configuration.recovery.maxAgeMs });
+  const point = controls.recoveryPoint;
+  demand(point && controls.backup && controls.restore, 'CONTROLS_UNAVAILABLE', 'Missing recovery point.');
+  const custody = await github.verifyRun({ kind: 'custody', runId: point.runId,
+    runAttempt: point.runAttempt, expectedCommit: point.backupCommit });
+  const { coverage, ...receipt } = controls.backup;
+  receipt.status = 'verified';
+  demand(custody.artifact.id === point.artifactId && custody.artifact.digest === point.artifactDigest &&
+    digest(receipt) === point.receiptSha256, 'CONTROL_CUSTODY', 'Custody evidence changed or expired.');
+  checkCustodyReceipt(receipt, custody, target);
+  return controls;
 }
 
 async function authenticatedArtifact(github, origin, directory, { configuration, kind, allowIncomplete = false, checkAge = true }) {
@@ -402,7 +413,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   }
   if (command === 'restore-offline') {
     const receipt = await loadJson(required(options, 'receipt'));
-    const manifest = await buildManifest({ root, source: receipt.sourceCommit });
+    if (receipt.backupId !== undefined) await assertSource(root, receipt.sourceCommit);
+    const manifest = receipt.backupId === undefined
+      ? await buildManifest({ root, source: receipt.sourceCommit }) : backupSource(receipt.sourceCommit);
     const result = await restoreOffline({ receipt, manifest, target: configuration.environments[receipt.environment],
       file: required(options, 'archive'), env });
     await writeJson(path.join(output, 'database-restore.json'), result);
@@ -422,32 +435,36 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // Upstream archives are working inputs, never nested into the next release
   // artifact. This prevents recursive receipt growth and accidental republishing.
   const inputs = await mkdtemp(path.join(env.RUNNER_TEMP || os.tmpdir(), 'econovaria-release-inputs-'));
-  if (['custody', 'controls'].includes(command)) {
+  if (command === 'backup-health') return checkBackupHealth({ configuration, env, github, inputs, output });
+  if (command === 'custody') {
     const environment = required(options, 'environment');
-    demand(['staging', 'production'].includes(environment) && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-      env.GITHUB_WORKFLOW_REF === configuration.repository.fullName + '/.github/workflows/release-recovery.yml@refs/heads/main',
-    'CUSTODY_CONTEXT', 'Only protected recovery dispatch can capture a database.');
-    assertMutationContext(environment, command, env, configuration);
-    await validateSource(root);
-    const manifest = await buildManifest({ root, source: env.GITHUB_SHA });
-    await github.assertMerged(manifest.source.commit);
-    await nativeReference(github, manifest, path.join(inputs, 'database-reference'));
+    assertBackupContext(configuration, env, environment);
+    await assertSource(root, env.GITHUB_SHA);
+    await github.assertMerged(env.GITHUB_SHA);
     const target = configuration.environments[environment];
-    if (command === 'controls') {
-      const signed = JSON.parse(env.RELEASE_RESTORE_REPORT);
-      const origin = await github.verifyRun({ kind: 'custody', expectedCommit: manifest.source.commit,
-        runId: signed.report.runId, runAttempt: signed.report.runAttempt });
-      const directory = path.join(inputs, 'custody');
-      await github.download(origin, directory);
-      const result = attestControls({ custody: await loadJson(path.join(directory, 'database-custody.json')),
-        origin, signed, manifest, target, env });
-      await writeJson(path.join(output, environment + '.json'), result);
-      return result;
-    }
+    const manifest = backupSource(env.GITHUB_SHA);
     const pgEnv = databaseEnvironment({ databaseUrl: env.RELEASE_BACKUP_DB_URL,
       projectRef: target.supabase.projectRef, root, env, readOnly: true, statementTimeoutMs: 600000 });
     const result = await captureDatabase({ environment, target, manifest, env, pgEnv });
     await writeJson(path.join(output, 'database-custody.json'), result);
+    return result;
+  }
+  if (command === 'controls') {
+    const environment = required(options, 'environment');
+    demand(['staging', 'production'].includes(environment) && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      env.GITHUB_WORKFLOW_REF === configuration.repository.fullName + '/.github/workflows/release-recovery.yml@refs/heads/main',
+    'CUSTODY_CONTEXT', 'Only protected recovery dispatch can attest a restore.');
+    assertMutationContext(environment, command, env, configuration);
+    const manifest = await buildManifest({ root, source: env.GITHUB_SHA });
+    await github.assertMerged(manifest.source.commit);
+    const signed = JSON.parse(env.RELEASE_RESTORE_REPORT);
+    const origin = await github.verifyRun({ kind: 'custody', runId: signed.report.runId, runAttempt: signed.report.runAttempt });
+    if (origin.run.head_sha !== manifest.source.commit) await github.assertAncestor(origin.run.head_sha, manifest.source.commit);
+    const directory = path.join(inputs, 'custody');
+    await github.download(origin, directory);
+    const result = attestControls({ custody: await loadJson(path.join(directory, 'database-custody.json')),
+      origin, signed, manifest, target: configuration.environments[environment], env, maxAgeMs: configuration.recovery.maxAgeMs });
+    await writeJson(path.join(output, environment + '.json'), result);
     return result;
   }
   if (command === 'verify-run') {
@@ -508,9 +525,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       await writeJson(path.join(output, 'verification.json'), result); return result;
     }
     assertMutationContext(environment, command, env, configuration);
-    const controls = command === 'recover' ? {} : await operationalEvidence(github, manifest, environment, path.join(inputs, 'controls'));
     if (command === 'recover') return await recover({ root, output, environment, manifest, configuration, github, qualified, adapters,
-      controls, options, env, acceptance, inputs, onCheckpoint: () => { executionCheckpointStarted = true; } });
+      options, env, acceptance, inputs, onCheckpoint: () => { executionCheckpointStarted = true; } });
     let stagingEvidence;
     if (command === 'production') {
       const origin = await github.verifyRun({ runId: required(options, 'candidate-run'), kind: 'staging' });
@@ -526,7 +542,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     if (previous) await run('git', ['merge-base', '--is-ancestor', previous.manifest.source.commit, manifest.source.commit], { cwd: root });
     executionCheckpointStarted = true;
     return await executeRelease({ root, output, environment, configuration, manifest, previousManifest: previous?.manifest, previousReceipt: previous?.receipt,
-      stagingEvidence, ...qualified, adapters, acceptance, controls, continuation,
+      stagingEvidence, ...qualified, adapters, acceptance, continuation,
+      loadControls: policy => operationalEvidence(github, manifest, environment, path.join(inputs, 'controls'), configuration, policy),
       ingress: createIngress({ env, target: configuration.environments[environment], manifest }),
       runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
       onProgress: value => console.log(JSON.stringify(value)) });
@@ -592,13 +609,10 @@ async function recover({ root, output, environment, manifest: previousManifest, 
     demand(compareSchemaSnapshots(qualified.reference.schema, currentQualified.reference.schema).matched &&
       compareSchemaSnapshots(qualified.reference.catalog, currentQualified.reference.catalog).matched,
     'RECOVERY_REFERENCE_DRIFT', 'Current and previous source do not have identical qualified database contracts.');
-    const controls = currentManifest.risk.requiresMaintenance ? await operationalEvidence(github, current.manifest, environment, path.join(inputs, 'recovery-controls')) : {};
     const priorDeploymentId = prior.receipt.steps.publication.deploymentId ?? prior.receipt.steps.web.deploymentId;
     const ingress = createIngress({ env, target: configuration.environments[environment], manifest: currentManifest,
       predecessor: { deploymentId: priorDeploymentId, sourceCommit: previousManifest.source.commit, releaseId: previousManifest.id } });
     if (currentManifest.risk.requiresMaintenance) {
-      const recovery = await adapters.captureRecovery(environment, currentManifest, controls);
-      demand(recovery.status === 'verified', 'RECOVERY_CONTROLS', 'Recovery needs authenticated restore evidence.');
       await adapters.inspectWorkers(environment);
       progress.phase = 'maintenance'; await saveProgress();
       const callerEvidence = await ingress.pause({ prior: current.receipt.callerCheckpoint,
@@ -671,7 +685,7 @@ async function recover({ root, output, environment, manifest: previousManifest, 
       originalCurrentReceiptSha256: current.receipt.receiptSha256 });
     final.steps = {
       qualification: { status: 'verified', runId: predecessor.run.id, runAttempt: predecessor.run.run_attempt },
-      preflight: { status: 'verified', compatibility }, recovery: { status: 'verified' },
+      preflight: { status: 'verified', compatibility }, recovery: { status: 'not_required' },
       maintenance: hold ? { status: 'verified' } : { status: 'not_required' },
       database: { status: 'verified', appliedCount: 0, databaseAction: 'none' }, schema: { status: 'verified' },
       edge: result.edge, web: result.web, origins: originAdmission, runtime: result.runtime, acceptance: result.acceptance,

@@ -8,7 +8,7 @@ import { staticValueImports } from '../../backend/src/security/staticValueImport
 import { captureMigrationLedgerSql, verifyAppliedPlan } from './migrations.mjs';
 import { assertRequiredWorkers } from './manifest.mjs';
 import { createMaintenanceController, maintenanceGuardSql, validateContinuationEnvelope, validateWorkerHold } from './maintenance.mjs';
-import { assessRecovery, backupMetadata, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
+import { assessRestore, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
 import { inspectStagingScheduler, registerStagingScheduler } from './staging-scheduler.mjs';
 import { checkpointWorkers } from './custody.mjs';
 import { digest, writeJson } from './common.mjs';
@@ -787,12 +787,9 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
     return result(environment, manifest, { scope: 'runtime-identity-and-edge-source', edge, web,
       schemaCompatible: false, playerStaffAcceptanceVerified: false });
   }
-  async function captureRecovery(environment, manifest, { backup, restore } = {}) {
-    let providerBackup;
-    try { providerBackup = backupMetadata(await supabase(environment, 'database/backups')); }
-    catch (error) { providerBackup = { status: 'unavailable', reason: error.code ?? 'BACKUP_METADATA_UNAVAILABLE' }; }
-    return { ...assessRecovery({ environment, projectRef: target(environment).supabase.projectRef, manifest,
-      providerBackup, backup, restore, now: now(), maxAgeMs: configuration.recovery?.maxAgeMs }), providerBackup };
+  async function captureRecovery(environment, manifest, { backup, restore, recoveryPoint } = {}) {
+    return assessRestore({ environment, projectRef: target(environment).supabase.projectRef, manifest,
+      backup, restore, recoveryPoint, now: now(), maxAgeMs: configuration.recovery?.maxAgeMs });
   }
   function inspectScheduler(environment, options) {
     requireThat(environment === 'staging', 'STAGING_SCHEDULER_TARGET', 'Only staging has a disabled scheduler profile.');
