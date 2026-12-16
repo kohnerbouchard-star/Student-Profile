@@ -1,5 +1,12 @@
 # Econovaria release operations
 
+## Current source status — 17 December 2026
+
+This runbook describes main `8485d0b620891ec1bf844750c64d4180aac5d8fb`. The custody policy split in #1152 is merged; staging no longer requires the broader policy-reader token. Current main still uses the recovery/custody integration described below. Draft [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154) owns the requested independent backup extraction and risk-based release checks. Its new schedule and revised prerequisites are not active main behavior; reconcile this runbook with that owner when its source merges.
+
+The [exact-main source/native CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542149) passed. The [staging candidate](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542089) built but its apply/deploy/verify job remained pending at review. RP-07/RP-09 and protected Player/Staff runtime qualification remain open. The [17 December audit](../audits/econovaria-full-code-audit-2026-12-17.md) supplies current source findings and evidence limits. This status update adds no approval requirement or deployment action.
+
+
 This is the current release runbook. The detailed build scope and completion ledger are [release pipeline overhaul v1](../roadmaps/econovaria-release-pipeline-overhaul-v1.md). Repository-wide completion authority remains the beta roadmap.
 
 ## One release owner

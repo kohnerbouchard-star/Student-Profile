@@ -1,0 +1,56 @@
+{
+  "sourceCommit": "8485d0b620891ec1bf844750c64d4180aac5d8fb",
+  "engine": "PostgreSQL 17.5 on aarch64-unknown-linux-gnu, compiled by emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.74 (1092ec30a3fb1d46b1782ff1b4db5094d3d06ae5), 32-bit",
+  "enginePackage": "@electric-sql/pglite@0.3.14",
+  "sourceInputs": [
+    {
+      "path": "backend/supabase/migrations/20261208004252_connect_business_manufacturing_timed_services_v1.sql",
+      "sha256": "5bb8fd715e2bb7ed6e9f3ee0a64d9148afa1776005890cb9e10bc18ef4152bf7"
+    },
+    {
+      "path": "backend/supabase/migrations/20260812113000_bind_loan_repayment_accounts_v1.sql",
+      "sha256": "db59a86d431bac09cf3a87905228f411f96ccf4ae5c3d81f7cecc513f12475cc"
+    },
+    {
+      "path": "backend/supabase/migrations/20260826100000_business_bank_identity_runtime_v1.sql",
+      "sha256": "72b453d37690bb6e111e80e99f55dea6e99c498948fbb20093d46331d6bf7453"
+    }
+  ],
+  "effectiveFunctionHashes": {
+    "timer": "1fa85934cd17093338e1033480b0a0c85d4b4a770f5d0ce064f4c3ea838d0cf4",
+    "loanWithDeclaredIdentityRewrite": "e91d192214b4e8171aa6c8f3a1e93842ee973010b6dccddad39dab67dafec2ca"
+  },
+  "timer": {
+    "fault": {
+      "code": "P0001",
+      "message": "synthetic_marketplace_failure"
+    },
+    "expiry_calls": 2,
+    "loan_service_calls": 1,
+    "manufacturing_calls": 0,
+    "committed_events": 0,
+    "gamesReturnedWithoutFailure": 200
+  },
+  "loan": {
+    "finalFirstStatus": "paid",
+    "finalReplay": {
+      "code": "P0001",
+      "message": "LOAN_NOT_PAYABLE"
+    },
+    "partialFirstStatus": "active",
+    "partialReplay": true,
+    "payloadConflict": {
+      "code": "P0001",
+      "message": "IDEMPOTENCY_KEY_CONFLICT"
+    },
+    "debits": 2,
+    "payment_receipts": 2,
+    "checking_balance": "800.00"
+  },
+  "limitations": [
+    "Actual pinned function bodies executed on synthetic minimal tables and dependency stubs.",
+    "Timer domain work and manufacturing helper stubbed solely to isolate outer transaction/control flow.",
+    "Loan ledger and credit recalculation stubbed; this is not production financial or authorization certification.",
+    "No native PostgreSQL full replay, hosted database, data, scheduler, or deployment was exercised."
+  ]
+}
