@@ -1028,10 +1028,12 @@ test("installed Market returns a declined Sale to the updated price without resu
   await expect(refresh).toBeFocused();
   await expect(refresh).toBeInViewport({ ratio: 0.99 });
   await activate(refresh);
-  await expect(refresh).toHaveCount(0);
+  // The button changes its name while the directory read is still pending.
+  await expect(page.locator("[data-player-recovery-region]")).toHaveCount(0);
   expect(requests.slice(before)).toEqual([{ method: "GET", path: "/players/me/stocks/assets" }]);
   const sale = page.locator('form[data-player-market-order-form="sell-review"]');
   await expect(sale.locator('[name="quantity"]')).toHaveValue("100");
+  await expect(sale.locator("[data-player-market-sell-proceeds]")).toHaveText("NRC 0.51");
   await activate(sale.getByRole("button", { name: "Review sale" }));
   await expect(dialog).toContainText("NRC 0.0051");
   await expect(dialog).toContainText("NRC 0.51");
