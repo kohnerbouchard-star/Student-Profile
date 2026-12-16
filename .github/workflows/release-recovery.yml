@@ -37,7 +37,7 @@ permissions:
 defaults:
   run:
     shell: bash
-run-name: ${{ inputs.operation }} for ${{ inputs.environment }}
+run-name: ${{ inputs.operation }} for ${{ inputs.environment }}${{ inputs.environment == 'staging' && ' · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval' || '' }}
 jobs:
   resolve:
     name: Verify predecessor and current release provenance
@@ -162,7 +162,6 @@ jobs:
         RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
         RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
         RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
-        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
         SUPABASE_DB_URL: ${{ secrets.RELEASE_SUPABASE_DB_URL }}
         SUPABASE_ACCESS_TOKEN: ${{ secrets.RELEASE_SUPABASE_ACCESS_TOKEN }}
         ECONOVARIA_WEB_ALLOWED_ORIGINS: ${{ secrets.ECONOVARIA_WEB_ALLOWED_ORIGINS }}
@@ -384,7 +383,7 @@ jobs:
         RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
         RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
         RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
-        RELEASE_R2_POLICY_READ_TOKEN: ${{ secrets.RELEASE_R2_POLICY_READ_TOKEN }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ inputs.environment == 'production' && secrets.RELEASE_R2_POLICY_READ_TOKEN || '' }}
       run: node scripts/release-pipeline/cli.mjs custody --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/custody"
     - name: Preserve only the sanitized custody receipt
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

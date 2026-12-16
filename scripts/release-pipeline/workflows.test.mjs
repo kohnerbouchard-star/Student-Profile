@@ -258,3 +258,14 @@ test('independent control verification never receives live credentials or a priv
         assert.match(job, /secrets\.RELEASE_INGRESS_HMAC/);
       } else assert.doesNotMatch(job, /RELEASE_INGRESS_HMAC/);
 });
+
+test('staging policy review is protected-human evidence while production keeps automated policy inspection', () => {
+  const deploy = read('deploy-staging.yml');
+  const recovery = read('release-recovery.yml');
+  const recoveryJobs = jobBlocks(recovery);
+  assert.doesNotMatch(jobBlocks(deploy).staging, /RELEASE_R2_POLICY_READ_TOKEN/);
+  assert.doesNotMatch(recoveryJobs['recover-staging'], /RELEASE_R2_POLICY_READ_TOKEN/);
+  assert.match(recoveryJobs.custody, /RELEASE_R2_POLICY_READ_TOKEN: \$\{\{ inputs\.environment == 'production' && secrets\.RELEASE_R2_POLICY_READ_TOKEN \|\| '' \}\}/);
+  assert.match(deploy, /review econovaria-staging-db-backups .*all-object lock of at least 30 days, r2\.dev disabled and no custom domains/);
+  assert.match(recovery, /Confirm R2 all-object lock 30d\+, r2\.dev off and no custom domains before approval/);
+});

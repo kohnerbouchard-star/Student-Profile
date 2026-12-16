@@ -22,7 +22,8 @@
       "githubEnvironment": "staging",
       "supabase": {
         "projectRef": "hyagywlfurjjscsfxhkr",
-        "url": "https://hyagywlfurjjscsfxhkr.supabase.co"
+        "url": "https://hyagywlfurjjscsfxhkr.supabase.co",
+        "backupReaderRole": "econovaria_staging_backup"
       },
       "vercel": {
         "projectId": "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
