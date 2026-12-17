@@ -135,6 +135,19 @@
         "direct-messaging",
         "player-friendship"
       ]
+    },
+    "20261210020958": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes the atomic World travel completion transaction to award Player progression.",
+      "requiredWorkers": [
+        "player-api"
+      ],
+      "affectedCallers": [
+        "complete_player_travel_v1",
+        "record_progression_integration_event_v1"
+      ]
     }
   }
 }
