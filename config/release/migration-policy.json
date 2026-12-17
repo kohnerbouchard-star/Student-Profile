@@ -194,6 +194,21 @@
         "service_player_loan_status_v1",
         "run_due_business_manufacturing_v1"
       ]
+    },
+    "20261217053503": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes Campaign authorization and delivery compatibility for News and player notifications, including queued command handling.",
+      "requiredWorkers": [
+        "admin-api",
+        "campaign-orchestrator"
+      ],
+      "affectedCallers": [
+        "campaign-effects",
+        "list_campaigns_due_with_supported_audience_v1",
+        "claim_campaign_effect_commands_v1"
+      ]
     }
   }
 }

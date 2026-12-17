@@ -44,7 +44,7 @@ Deno.test("campaign rows preserve due query order, coercion and nested freezing"
   const rows = [row()]; const f = fixture(ok(rows));
   const repo = scheduler(f.client, { nextScheduledAt: () => null }); frozen(repo);
   const result = await repo.listDueCampaigns({ dueAt: time, limit: 7 });
-  equal(f.calls, [["from", "campaign_instances"], ["select", "*"], ["eq", "status", "active"], ["lte", "scheduled_at", time], ["order", "scheduled_at", { ascending: true }], ["order", "public_id", { ascending: true }], ["limit", 7]]);
+  equal(f.calls, [["rpc", "list_campaigns_due_with_supported_audience_v1", { p_due_at: time, p_limit: 7 }]]);
   frozen(rows); frozen(result); frozen(result[0]); frozen(result[0]!.definition); frozen(result[0]!.executedEventKeys); frozen(result[0]!.completedEffectKeys);
   equal(result[0]!.revision, 2); equal(result[0]!.eventSequence, 0); equal(result[0]!.outcome, null); equal(result[0]!.pausedAt, null);
 });

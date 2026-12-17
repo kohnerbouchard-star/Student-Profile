@@ -46,7 +46,7 @@ async function snapshot(game: string) {
   return Object.fromEntries(await Promise.all(tables.map(async table => [table,
     await json(`select coalesce(jsonb_agg(to_jsonb(r) order by id),'[]') from public.${ident(table)} r where game_session_id=${q(game)}`)])));
 }
-const rpcNames = ["execute_campaign_event_atomic_v2", "claim_campaign_effect_commands_v1", "complete_campaign_effect_command_v1",
+const rpcNames = ["list_campaigns_due_with_supported_audience_v1", "execute_campaign_event_atomic_v2", "claim_campaign_effect_commands_v1", "complete_campaign_effect_command_v1",
   "fail_campaign_effect_command_v1", "publish_campaign_notification_v1", "apply_world_route_state_v1", "complete_campaign_effect_command_v2", "fail_campaign_effect_command_v2", "recover_campaign_effect_command_v1"];
 function client(app: string) {
   return {
@@ -54,7 +54,7 @@ function client(app: string) {
       assert.ok(rpcNames.includes(name));
       const call = `public.${ident(name)}(${Object.entries(args).map(([k, v]) => `${ident(k)}=>${q(v)}`).join(",")})`;
       try {
-        const set = ["execute_campaign_event_atomic_v2", "claim_campaign_effect_commands_v1", "recover_campaign_effect_command_v1"].includes(name);
+        const set = ["list_campaigns_due_with_supported_audience_v1", "execute_campaign_event_atomic_v2", "claim_campaign_effect_commands_v1", "recover_campaign_effect_command_v1"].includes(name);
         const data = JSON.parse(await sql(set ? `select coalesce(jsonb_agg(r),'[]') from ${call} r` : `select to_jsonb(${call})`, app, true));
         receipts.push({ app, name, data }); return { data, error: null };
       } catch (error) {

@@ -2,7 +2,10 @@ import type {
   CampaignEffectAudience,
   CampaignEffectDefinition,
 } from "../contracts/campaignRuntimeContracts.ts";
-import { CampaignRuntimeError } from "../contracts/campaignRuntimeContracts.ts";
+import {
+  assertCampaignEffectAudience,
+  CampaignRuntimeError,
+} from "../contracts/campaignRuntimeContracts.ts";
 
 export interface ClaimedCampaignEffectCommand {
   readonly commandId: string;
@@ -192,6 +195,7 @@ function decodeEffect(
   kind: CampaignEffectDefinition["kind"],
   payload: Record<string, unknown>,
 ): CampaignEffectDefinition {
+  assertCampaignEffectAudience(kind, payload.audience);
   switch (kind) {
     case "publish_news":
       exactKeys(payload, ["audience", "newsDefinitionId"]);
