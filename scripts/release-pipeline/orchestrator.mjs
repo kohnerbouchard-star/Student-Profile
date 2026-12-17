@@ -106,8 +106,11 @@ export async function executeRelease({ root, output, configuration, environment,
       effective = { ...manifest, risk: continued ? gates.continuationRisk({ risk, continuation: continued.proof }) : risk };
       assertRequiredWorkers(effective, manifest.artifacts.edge.functions.map(worker => worker.name));
       if (environment === 'staging') {
-        const firstDeployment = !previousManifest && !continuedHold && effective.risk.requiresMaintenance === true &&
-          plan.pending.length === 0;
+        // The pre-migration scheduler catalog is authenticated independently of
+        // the candidate's forward plan. Never bootstrap over an existing publication
+        // or an earlier attempt's evidence and worker state.
+        const firstDeployment = !previousManifest && !continued && !continuedHold &&
+          provider.previousDeploymentId === null && effective.risk.requiresMaintenance === true;
         const previousRegistration = continued?.selected?.receipt?.schedulerRegistration;
         scheduler = await adapters.inspectScheduler(environment, { manifest, reference, referenceRunId, firstDeployment,
           previousRegistration });

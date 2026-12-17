@@ -28,7 +28,7 @@ async function fixture(t, riskClass = 'A', environment = 'staging') {
   const plan = { target: { environment, projectRef: identity.projectRef },
     pending: riskClass === 'A' ? [] : [{ version: '20261215090000' }], riskClass, requiresMaintenance: riskClass === 'C',
     planSha256: 'f'.repeat(64), beforeLedgerSha256: '1'.repeat(64), afterLedgerSha256: '2'.repeat(64) };
-  const adapters = { preflight: method('preflight'), preflightOriginAdmission: method('origin-preflight'),
+  const adapters = { preflight: method('preflight', { previousDeploymentId: null }), preflightOriginAdmission: method('origin-preflight'),
     admitWebOrigin: method('origins'), verifyWeb: method('previous'), readLedger: method('ledger'),
     inspectScheduler: async () => ({ needsRegistration: false, priorStateSha256: digest('prior'), expectedSha256: digest('expected') }),
     inspectWorkers: method('inspect-workers'), captureRecovery: method('backup'), holdWorkers: method('hold', hold), applyMigrations: method('apply'),
@@ -461,6 +461,18 @@ test('first staging registration follows authenticated restore, caller checkpoin
   assert.equal(result.databaseWriteAttempted, false);
 });
 
+test('first staging with pending forward SQL registers the disabled dispatcher after restore and before SQL', async t => {
+  const f = await bootstrapFixture(t);
+  f.plan.pending.push({ version: '20261215090000' });
+  const result = await executeRelease(f.args);
+  assert.equal(result.steps.recovery.status, 'verified');
+  assert.equal(result.schedulerRegistration.status, 'verified');
+  assert.equal(result.databaseApplied, true);
+  const milestones = new Set(['backup', 'pause-ingress', 'disabled-registration', 'hold', 'apply']);
+  assert.deepEqual(f.calls.filter(call => milestones.has(call)),
+    ['backup', 'pause-ingress', 'disabled-registration', 'hold', 'apply']);
+});
+
 test('first staging cannot change providers with missing, unverified or expired restore proof', async t => {
   for (const failure of ['missing', 'unverified', 'expired before pause', 'expired during drain']) {
     const f = await bootstrapFixture(t);
@@ -499,16 +511,17 @@ test('failed registration retains uncertain checkpoint without publication or wo
   assert(!f.calls.some(name => ['apply', 'hold', 'resume', 'publish', 'resume-ingress'].includes(name)));
 });
 
-test('scheduler registration cannot run after failed preflight, on normal releases or with pending migrations', async t => {
-  for (const event of ['failed preflight', 'previous release', 'migration', 'failed fence']) {
+test('scheduler bootstrap cannot run after failed preflight or on an already published or non-staging release', async t => {
+  for (const event of ['failed preflight', 'previous release', 'published', 'production', 'failed fence']) {
     const f = await bootstrapFixture(t);
     if (event === 'previous release') f.args.previousManifest = f.args.manifest;
-    if (event === 'migration') f.plan.pending.push({ version: '20261215090000' });
+    if (event === 'published') f.args.adapters.preflight = async () => ({ ...f.identity, previousDeploymentId: 'dpl_existing' });
+    if (event === 'production') f.args.environment = 'production';
     f.args.adapters.inspectScheduler = async () => ({ needsRegistration: true,
       priorStateSha256: digest('prior'), expectedSha256: digest('expected') });
     if (event === 'failed preflight') f.args.adapters.preflight = async () => ({ status: 'unverified' });
     if (event === 'failed fence') f.args.ingress.check = async () => { throw new Error('caller drift'); };
-    await assert.rejects(executeRelease(f.args), /first qualified|preflight did not verify|caller drift/);
+    await assert.rejects(executeRelease(f.args), /first qualified|preflight did not verify|caller drift|exact environment|trusted staging release origin/);
     assert(!f.calls.some(name => ['disabled-registration', 'hold', 'apply', 'publish'].includes(name)));
   }
 });
