@@ -1,6 +1,12 @@
 import { businessShareListing } from "../features/market/business-share-view.js";
 import { normalizeMarketObservations } from "../features/market/price-history.js";
-import { list, object, text, number } from "./read-model-values.js";
+import { reportedMarketDecimals } from "../features/market/market-values.js";
+import { list, object, text, number, optionalNumber } from "./read-model-values.js";
+
+const ASSET_DECIMALS = [
+  "currentPriceDecimal", "previousCloseDecimal", "dayOpenDecimal",
+  "dayHighDecimal", "dayLowDecimal", "marketCapDecimal",
+];
 
 function marketHistory(points, existing, listingCurrencyCode) {
   const incoming = normalizeMarketObservations(points);
@@ -32,12 +38,14 @@ function normalizeMarketAsset(stock, options = {}) {
     commonEquity: businessShareListing(stock.commonEquity),
     countryId: text(stock.countryCode).toLowerCase(),
     price: currentPrice,
+    previousClose: optionalNumber(stock.previousClose),
     open: number(stock.openPrice, currentPrice),
     dayHigh: number(stock.dayHigh, currentPrice),
     dayLow: number(stock.dayLow, currentPrice),
     change,
     volume: number(stock.volume),
-    marketCap: number(stock.marketCap),
+    marketCap: optionalNumber(stock.marketCap),
+    ...reportedMarketDecimals(stock, ASSET_DECIMALS),
     pe: stock.commonEquity ? 0 : number(existing.pe),
     yield: stock.commonEquity ? 0 : number(existing.yield),
     risk: currentVolatility > longRunVolatility ? "High" : "Medium",

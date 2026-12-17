@@ -57,3 +57,7 @@ The beta scope remains unlocked until the product owner explicitly locks it. Add
 For a complete reusable execution instruction, read:
 
 `docs/prompts/econovaria-complete-program-execution-prompt-v1.md`
+
+## Release pipeline authority
+
+For release work, read `docs/roadmaps/econovaria-release-pipeline-overhaul-v1.md` and `docs/operations/release-pipeline.md`. The only executable release owner is `scripts/release-pipeline/cli.mjs`; targets come from `config/release/environments.json`. Do not restore historical workflows/executors or add another deployment route. Preserve canonical migration SQL and reviewed historical ledger data. Keep source implementation, external control integration, and hosted qualification as distinct completion states.

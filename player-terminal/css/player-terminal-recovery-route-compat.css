@@ -4,8 +4,8 @@
 
 /* Temporary bounded route cascade takeover. */
 .player-terminal-app-root :is(
-  .player-terminal-filter-row button,
-  .player-terminal-chart-toolbar button,
+  .player-terminal-filter-row button:where(:not(.player-terminal-control-choice)),
+  .player-terminal-chart-toolbar button:where(:not(.player-terminal-control-choice)),
   .player-terminal-news-filters button,
   .player-terminal-progression-tabs button,
   .player-terminal-contract-tabs button

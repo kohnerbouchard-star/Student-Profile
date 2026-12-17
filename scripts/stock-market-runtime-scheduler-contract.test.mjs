@@ -22,8 +22,11 @@ const minuteMigration = await readFile(
   new URL("../backend/supabase/migrations/20260810083500_configure_stock_market_runtime_scheduler_every_minute_v1.sql", import.meta.url),
   "utf8",
 );
+const stockStorylineComposition = await readFile(
+  new URL("../backend/src/domains/storylines/server/stockTickStorylineRunner.ts", import.meta.url), "utf8",
+);
 const workflow = await readFile(
-  new URL("../.github/workflows/stock-market-runtime-scheduler.yml", import.meta.url),
+  new URL("../.github/workflows/promote-production.yml", import.meta.url),
   "utf8",
 );
 
@@ -57,7 +60,9 @@ test("scheduled ticks preserve market-calendar, realtime, storyline, and wall-cl
   assert.match(runnerHandler, /createDefaultPublicRealtimePublisher/u);
   assert.match(runnerHandler, /createDefaultStorylineRunnerAfterTick/u);
   assert.match(runnerHandler, /runStorylineEventsAfterStockTickBestEffort/u);
-  assert.match(runnerHandler, /runDueStorylineEvents/u);
+  assert.match(runnerHandler, /createStockTickStorylineRunner/u);
+  assert.match(stockStorylineComposition, /runDueStorylineEvents/u);
+  assert.match(stockStorylineComposition, /now: input.generatedAt/u);
   assert.match(runnerHandler, /const tickOccurredAt =/u);
   assert.match(runnerHandler, /occurredAt: tickOccurredAt\.toISOString\(\)/u);
   assert.match(runnerHandler, /generatedAt: args\.occurredAt/u);
@@ -87,15 +92,11 @@ test("database owns the scheduler and the forward migration makes cadence one mi
   assert.doesNotMatch(minuteMigration, /service_role_key|sb_secret_|Bearer eyJ/iu);
 });
 
-test("GitHub remains deployment-only and preserves the custom-auth boundary", () => {
-  assert.match(workflow, /environment: staging/u);
-  assert.match(workflow, /environment: production/u);
-  assert.match(workflow, /STAGING_PROJECT_REF: eecvbssdvarfcykcfrny/u);
-  assert.match(workflow, /PRODUCTION_PROJECT_REF: cgiukdjwicykrmtkhudh/u);
-  assert.match(workflow, /supabase functions deploy "\$FUNCTION_SLUG"/u);
-  assert.match(workflow, /--no-verify-jwt/u);
-  assert.match(workflow, /configure_stock_market_runtime_scheduler_v1/u);
-  assert.doesNotMatch(workflow, /^\s*schedule:/mu);
-  assert.doesNotMatch(workflow, /production-tick:/u);
-  assert.doesNotMatch(workflow, /STOCK_MARKET_RUNNER_SECRET/u);
+test("database-owned stock scheduling is released only through canonical protected promotion", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/stock-market-runtime-scheduler.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });

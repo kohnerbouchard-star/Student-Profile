@@ -106,45 +106,9 @@
 
 .admin-inventory-route__identity small,
 .admin-inventory-route__item small,
-.admin-inventory-route__action-note,
-.admin-inventory-route__range {
+.admin-inventory-route__action-note {
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-}
-
-.admin-inventory-route__status {
-  display: inline-flex;
-  inline-size: fit-content;
-  align-items: center;
-  padding: var(--admin-space-1) var(--admin-space-2);
-  border: 1px solid var(--admin-color-line-strong);
-  border-radius: 999px;
-  background: var(--admin-color-surface-2);
-  color: var(--admin-color-text-muted);
-  font-size: var(--admin-text-xs);
-  white-space: nowrap;
-}
-
-.admin-inventory-route__status[data-status="pending"] {
-  border-color: var(--admin-color-orange);
-  color: var(--admin-color-orange);
-}
-
-.admin-inventory-route__status[data-status="approved"] {
-  border-color: var(--admin-color-cyan);
-  color: var(--admin-color-cyan);
-}
-
-.admin-inventory-route__status[data-status="rejected"] {
-  border-color: var(--admin-color-red);
-  background: var(--admin-color-red-soft);
-  color: var(--admin-color-red);
-}
-
-.admin-inventory-route__status[data-status="fulfilled"] {
-  border-color: var(--admin-color-green);
-  background: var(--admin-color-green-soft);
-  color: var(--admin-color-green);
 }
 
 .admin-inventory-route__row-actions {
@@ -167,15 +131,7 @@
 }
 
 .admin-inventory-route__pagination {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--admin-space-3);
-}
-
-.admin-inventory-route__range {
-  min-inline-size: 12rem;
-  text-align: center;
 }
 
 .admin-inventory-route__refresh-state {
@@ -329,14 +285,12 @@
     flex-direction: column;
   }
 
-  .admin-inventory-route__pagination .admin-button,
   .admin-inventory-route__review-actions .admin-button {
     inline-size: 100%;
   }
 
-  .admin-inventory-route__range {
-    min-inline-size: 0;
-    order: -1;
+  .admin-inventory-route__pagination .admin-action-control {
+    flex: 1 1 0;
   }
 
   .admin-inventory-route__review-summary {

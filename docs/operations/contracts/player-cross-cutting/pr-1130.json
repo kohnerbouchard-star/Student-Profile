@@ -9,32 +9,28 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
-    ".github/workflows/database-replay.yml",
+    ".github/workflows/release-pipeline-ci.yml",
     "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
+    "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1130.json",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs",
-    "scripts/world-travel-progression-database.sql",
-    "vercel.json"
+    "scripts/world-travel-progression-database.sql"
   ],
   "requiredFiles": [
-    ".github/workflows/database-replay.yml",
+    ".github/workflows/release-pipeline-ci.yml",
     "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
+    "config/release/migration-policy.json",
     "scripts/roster-connected/sources.json",
-    "scripts/world-travel-progression-database.sql",
-    "vercel.json"
+    "scripts/world-travel-progression-database.sql"
   ],
   "requiredChecks": [
     "player-terminal-verify",
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Database Replay",
+    "Replay migrations on disposable Postgres",
     "Backend Typecheck",
     "Roster Connected E2E"
   ],
@@ -43,7 +39,7 @@
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Database Replay",
+    "Replay migrations on disposable Postgres",
     "Backend Typecheck",
     "Roster Connected E2E"
   ]

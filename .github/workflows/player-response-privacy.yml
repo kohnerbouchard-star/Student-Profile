@@ -59,6 +59,9 @@ on:
       - "backend/src/domains/attendance/api/playerAttendanceClockInHttpHandler.ts"
       - "backend/src/domains/contracts/api/playerContractRoutePaths.ts"
       - "backend/src/domains/contracts/api/playerContractLegacyRetirement.test.ts"
+      - "backend/supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts"
+      - "backend/supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts"
+      - "backend/supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts"
       - "backend/src/domains/game-dashboard/**"
       - "backend/src/domains/game-realtime/**"
       - "backend/src/domains/stocks/**"
@@ -88,7 +91,7 @@ jobs:
         working-directory: backend
         run: |
           deno test \
-            --allow-read=supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts,supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts \
+            --allow-read=supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts,supabase/functions/player-api/dispatchPlayerEconomyRoutes.ts,supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts \
             --config supabase/functions/classroom-api/deno.json \
             --lock=supabase/functions/deno.lock \
             --frozen \

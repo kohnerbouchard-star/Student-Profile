@@ -1,0 +1,70 @@
+{
+  "auditDate": "2026-12-17",
+  "timezone": "Asia/Seoul",
+  "sourceCommit": "8485d0b620891ec1bf844750c64d4180aac5d8fb",
+  "retainedFrontendCommit": "918f1807f62ea9d4904a29a691d7851a07cdea65",
+  "inventory": {
+    "trackedFiles": 5340,
+    "migrations": 476,
+    "workflowYamls": 111,
+    "backendDomainDirectories": 30,
+    "edgeSourceRoots": 28,
+    "playerRoutes": 16,
+    "adminRoutes": 18
+  },
+  "local": {
+    "node": "22.23.1",
+    "npm": "10.9.8",
+    "deno": "2.9.3",
+    "rootTests": "passed; one native PostgreSQL fixture skipped",
+    "playerVerify": "passed",
+    "backendCoreTypecheck": "passed",
+    "backendFullTypecheck": "blocked: pinned esm.sh dependency connection refused",
+    "backendSmoke": "blocked at real economy dispatch root: pinned esm.sh dependency connection refused",
+    "playerDependencyAdvisories": 0,
+    "rootAndBackendAdvisoryScan": "blocked by automatic approval review: npm dependency metadata egress",
+    "applicationChanges": false,
+    "sourceCredentialScan": "passed; no high-confidence credentials found",
+    "hostedRuntimeWrites": false
+  },
+  "hostedEvidence": {
+    "releaseCiRun": 49721542149,
+    "sourceJob": 153166049533,
+    "fullReplayJob": 153166187011,
+    "nativeMigrationMaintenanceJob": 153166187055,
+    "sourceGateJob": 153167455132,
+    "result": "success",
+    "stagingCandidateRun": 49721542089,
+    "candidateBuildJob": 153166049060,
+    "candidateBuild": "success",
+    "stagingApplyDeployVerifyJob": 153166263357,
+    "stagingApplyDeployVerify": "pending with no steps"
+  },
+  "branchControlObservation": {
+    "mainProtected": false,
+    "activeRuleset": 28320777,
+    "ref": "refs/heads/release/candidate",
+    "rules": [
+      "deletion",
+      "non_fast_forward",
+      "required_linear_history"
+    ]
+  },
+  "limits": [
+    "No complete fresh browser/device matrix",
+    "No protected hosted persona journey",
+    "No fresh production ledger/data or caller inventory",
+    "Embedded SQL fixtures are not native full replay",
+    "Retained frontend tree not certified",
+    "No application source, migration, workflow or provider changes"
+  ],
+  "documentation": {
+    "pullRequest": 1155,
+    "branch": "docs/frontend-checklist-reconciliation-20261217",
+    "status": "implemented_not_merged",
+    "reusedOwnerPredecessor": "a7deaee4294ce1dd832957e3678ecebfc39d405c",
+    "implementationCommit": "9a3008f586ab779567b2ea4cd4d18d12b72c41ea",
+    "qualificationMaintenance": "refresh existing integrated-composite source pins to the immutable reviewed documentation snapshot; no workflow, overlay, or comparison-policy change",
+    "authorityManifest": "docs/operations/contracts/player-cross-cutting/pr-1155.json"
+  }
+}

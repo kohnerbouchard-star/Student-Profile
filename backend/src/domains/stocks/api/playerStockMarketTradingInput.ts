@@ -9,20 +9,14 @@ export interface CreateBuyQuoteBody {
   readonly action: "create_buy_quote";
   readonly ticker: string;
   readonly quantity: number;
-  readonly expectedPrice: number;
+  readonly expectedPrice: number | string;
   readonly expectedTickIndex: number;
   readonly allocations: readonly StockMarketFundingAllocation[];
   readonly idempotencyKey: string;
 }
 
-export interface BuyNowBody {
+export interface BuyNowBody extends Omit<CreateBuyQuoteBody, "action"> {
   readonly action: "buy_now";
-  readonly ticker: string;
-  readonly quantity: number;
-  readonly expectedPrice: number;
-  readonly expectedTickIndex: number;
-  readonly allocations: readonly StockMarketFundingAllocation[];
-  readonly idempotencyKey: string;
 }
 
 export interface SettleBuyQuoteBody {
@@ -35,7 +29,7 @@ export interface SettleSellBody {
   readonly action: "settle_sell";
   readonly ticker: string;
   readonly quantity: number;
-  readonly expectedPrice: number;
+  readonly expectedPrice: number | string;
   readonly expectedTickIndex: number;
   readonly destinationAccountKey: string;
   readonly idempotencyKey: string;
@@ -53,6 +47,9 @@ const TICKER = /^[A-Z0-9][A-Z0-9._-]{0,31}$/u;
 const STOCK_BUY_QUOTE_KEY = /^sbq_[0-9a-f]{32}$/u;
 const BANK_ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/u;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/u;
+const EXACT_DECIMAL = /^(0|[1-9][0-9]{0,14})(?:\.([0-9]{1,4}))?$/u;
+const MAX_EXPECTED_PRICE = 1_000_000_000_000;
+const MAX_TARGET_AMOUNT = 999_999_999_999_999;
 const RETIRED_ORDER_FIELDS = new Set(["side", "orderType", "timeInForce", "limitPrice"]);
 
 export function parsePlayerStockMarketTradingValue(
@@ -61,22 +58,25 @@ export function parsePlayerStockMarketTradingValue(
 ): PlayerStockMarketTradingBody {
   const action = readAction(value);
   if (action === "create_buy_quote" || action === "buy_now") {
+    const exact = action === "create_buy_quote" &&
+      Object.hasOwn(value, "expectedPriceDecimal");
+    const priceField = exact ? "expectedPriceDecimal" : "expectedPrice";
     assertExactKeys(value, [
-      "action", "ticker", "quantity", "expectedPrice", "expectedTickIndex",
+      "action", "ticker", "quantity", priceField, "expectedTickIndex",
       "allocations", "idempotencyKey",
     ]);
     return {
       action,
       ticker: readTicker(value.ticker),
       quantity: readPositiveDecimal(value.quantity, "quantity", 4, 1_000_000),
-      expectedPrice: readPositiveDecimal(
-        value.expectedPrice,
-        "expectedPrice",
-        4,
-        1_000_000_000_000,
+      expectedPrice: readTradeDecimal(
+        value[priceField],
+        priceField,
+        exact,
+        MAX_EXPECTED_PRICE,
       ),
       expectedTickIndex: readTickIndex(value.expectedTickIndex),
-      allocations: readAllocations(value.allocations),
+      allocations: readAllocations(value.allocations, exact),
       idempotencyKey: readIdempotencyKey(request, value.idempotencyKey),
     };
   }
@@ -88,19 +88,21 @@ export function parsePlayerStockMarketTradingValue(
       idempotencyKey: readIdempotencyKey(request, value.idempotencyKey),
     };
   }
+  const exact = Object.hasOwn(value, "expectedPriceDecimal");
+  const priceField = exact ? "expectedPriceDecimal" : "expectedPrice";
   assertExactKeys(value, [
-    "action", "ticker", "quantity", "expectedPrice", "expectedTickIndex",
+    "action", "ticker", "quantity", priceField, "expectedTickIndex",
     "destinationAccountKey", "idempotencyKey",
   ]);
   return {
     action,
     ticker: readTicker(value.ticker),
     quantity: readPositiveDecimal(value.quantity, "quantity", 4, 1_000_000),
-    expectedPrice: readPositiveDecimal(
-      value.expectedPrice,
-      "expectedPrice",
-      4,
-      1_000_000_000_000,
+    expectedPrice: readTradeDecimal(
+      value[priceField],
+      priceField,
+      exact,
+      MAX_EXPECTED_PRICE,
     ),
     expectedTickIndex: readTickIndex(value.expectedTickIndex),
     destinationAccountKey: readPublicKey(
@@ -139,16 +141,20 @@ function assertExactKeys(
   }
 }
 
-function readAllocations(value: unknown): readonly StockMarketFundingAllocation[] {
+function readAllocations(
+  value: unknown,
+  exact: boolean,
+): readonly StockMarketFundingAllocation[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 3) {
     throw invalidRequest("allocations must contain one to three Checking accounts.");
   }
   const accountKeys = new Set<string>();
+  const amountField = exact ? "targetAmountDecimal" : "targetAmount";
   return Object.freeze(value.map((entry) => {
     if (!isRecord(entry)) {
       throw invalidRequest("Each funding allocation must be a JSON object.");
     }
-    assertExactKeys(entry, ["sourceAccountKey", "targetAmount"]);
+    assertExactKeys(entry, ["sourceAccountKey", amountField]);
     const sourceAccountKey = readPublicKey(
       entry.sourceAccountKey,
       "sourceAccountKey",
@@ -160,11 +166,11 @@ function readAllocations(value: unknown): readonly StockMarketFundingAllocation[
     accountKeys.add(sourceAccountKey);
     return Object.freeze({
       sourceAccountKey,
-      targetAmount: readPositiveDecimal(
-        entry.targetAmount,
-        "targetAmount",
-        4,
-        999_999_999_999_999,
+      targetAmount: readTradeDecimal(
+        entry[amountField],
+        amountField,
+        exact,
+        MAX_TARGET_AMOUNT,
       ),
     });
   }));
@@ -182,6 +188,29 @@ function readPublicKey(value: unknown, fieldName: string, pattern: RegExp): stri
   const key = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (!pattern.test(key)) throw invalidRequest(`${fieldName} must be a valid public key.`);
   return key;
+}
+
+function readTradeDecimal(
+  value: unknown,
+  fieldName: string,
+  exact: boolean,
+  maximum: number,
+): number | string {
+  // Quote identity includes the original allocation JSON type.
+  if (!exact) return readPositiveDecimal(value, fieldName, 4, maximum);
+
+  const match = typeof value === "string" ? EXACT_DECIMAL.exec(value) : null;
+  if (match && match[0] === value) {
+    const [, whole, fraction = ""] = match;
+    if (BigInt(whole) < BigInt(maximum)) {
+      const significantFraction = fraction.replace(/0+$/u, "");
+      if (significantFraction) return `${whole}.${significantFraction}`;
+      if (whole !== "0") return whole;
+    }
+  }
+  throw invalidRequest(
+    `${fieldName} must be a positive decimal string within the supported range and have at most 4 decimal places.`,
+  );
 }
 
 function readPositiveDecimal(

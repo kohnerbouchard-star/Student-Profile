@@ -9,7 +9,8 @@ import {
 } from "../../components/index.js";
 import { appendContent, createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
-import { overviewNotificationUnavailable } from "./OverviewNotifications.js";
+import { formatAdminDateTime } from "../../core/date-time.js";
+import { OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
 
 function present(value, fallback = "Not available") {
@@ -75,9 +76,21 @@ function panel({ eyebrow, title, action, content, label = title }) {
   return root;
 }
 
-function gameHero(model) {
+function overviewTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return null;
+  const instant = new Date(value);
+  const day = new Date(value.slice(0, 10) + "T00:00:00Z");
+  if (!Number.isFinite(instant.getTime()) || day.toISOString().slice(0, 10) !== value.slice(0, 10)) return null;
+  return createElement("time", {
+    attrs: { datetime: value },
+    text: formatAdminDateTime(instant, { timeZone: "UTC", seconds: true }),
+  });
+}
+
+function gameHero(model, { stale }) {
   const game = model.game || {};
   const status = String(game.status || "").toLowerCase();
+  const updatedAt = overviewTime(game.updatedAt);
   return createElement("section", {
     className: "admin-overview__hero",
     attrs: { "aria-label": "Current game" },
@@ -93,9 +106,11 @@ function gameHero(model) {
               createElement("span", {
                 className: "admin-overview__status",
                 dataset: { status: status || "unknown" },
-                text: titleCase(status),
+                text: stale && status ? `Last confirmed ${titleCase(status)}` : titleCase(status),
               }),
-              game.updatedAt ? createElement("span", { text: `Updated ${present(game.updatedAt)}` }) : null,
+              updatedAt ? createElement("span", {
+                children: ["Class record updated ", updatedAt],
+              }) : null,
             ],
           }),
         ],
@@ -166,13 +181,12 @@ function metric(label, value, detail) {
   });
 }
 
-function overviewMetrics(model) {
+function overviewMetrics(model, alerts) {
   const attendance = model.attendance || {};
   const summary = attendance.summary || {};
   const totalPlayers = count(attendance.totalPlayers, attendance.rows);
   const presentCount = count(summary.presentCount, null);
   const contractCount = count(null, model.contracts);
-  const notificationCount = count(model.notificationCount, model.notifications);
   return createElement("section", {
     className: "admin-overview-route__metrics",
     attrs: { "aria-label": "Overview metrics" },
@@ -180,7 +194,7 @@ function overviewMetrics(model) {
       metric("Total players", totalPlayers, "Active game roster"),
       metric("Present", presentCount, presentCount === null ? "Attendance unavailable" : "Today"),
       metric("Contracts", contractCount, contractCount === null ? "Contracts unavailable" : "Current dashboard view"),
-      metric("Alerts", notificationCount, notificationCount === null ? "Notifications unavailable" : "Administrator notifications"),
+      alerts,
     ],
   });
 }
@@ -246,21 +260,28 @@ function attendancePanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Attendance", title: "Status overview", content: [stats, details] });
 }
 
-function leaderboardPanel(model, dashboardResult, onRefresh) {
-  if (dashboardResult?.status === "rejected") {
+function leaderboardPanel(model, dashboardResult, onRefresh, options) {
+  if (dashboardResult?.status === "rejected" || !Array.isArray(model.leaderboard)) {
     return panel({
       eyebrow: "Leaderboard",
       title: "Player standing",
-      content: panelError(dashboardResult, "Leaderboard is unavailable", onRefresh),
+      content: panelError(dashboardResult, "We couldn’t load the leaderboard", onRefresh),
     });
   }
 
-  const players = Array.isArray(model.leaderboard) ? model.leaderboard : [];
+  const players = model.leaderboard;
+  const visibleRows = () => {
+    const query = options.query.trim().normalize("NFC").toLowerCase();
+    const matches = query ? players.filter((row) => String(row.displayName || row.name || "")
+      .normalize("NFC").toLowerCase().includes(query)) : players;
+    return matches.slice(0, 10);
+  };
   const search = AdminField({
     name: "search",
     label: "Filter leaderboard",
     type: "search",
-    placeholder: "Player name",
+    value: options.query,
+    placeholder: "Name",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
   });
@@ -272,17 +293,21 @@ function leaderboardPanel(model, dashboardResult, onRefresh) {
       { key: "status", label: "Status", render: (value, row) => titleCase(value || row.sessionStatus || (row.online === true ? "online" : "")) },
       { key: "netWorth", label: "Net worth", align: "end", render: (value, row) => displayAmount(value, row.currencyCode) },
     ],
-    rows: players.slice(0, 10),
+    rows: visibleRows(),
+    sort: options.sort,
+    onSort: (nextSort) => {
+      options.sort = nextSort;
+      table.setSort(nextSort);
+    },
     emptyState: AdminEmptyState({
-      title: "No leaderboard entries",
-      message: "No ranked players are available for the current game.",
+      title: players.length ? "No players match this search" : "No ranked players yet",
+      message: players.length ? "Try another player name." : "",
       compact: true,
     }),
   });
   search.control.addEventListener("input", () => {
-    const query = search.getValue().trim().toLowerCase();
-    const matches = players.filter((row) => String(row.displayName || row.name || "").toLowerCase().includes(query));
-    table.setRows((query ? matches : players).slice(0, 10));
+    options.query = search.getValue();
+    table.setRows(visibleRows());
   });
 
   return panel({
@@ -319,87 +344,72 @@ function contractsPanel(model, dashboardResult, onRefresh) {
       children: [
         createElement("strong", { text: present(contract.title, "Untitled contract") }),
         createElement("span", { text: `${titleCase(contract.status)}${contract.category ? ` · ${contract.category}` : ""}` }),
-        contract.deadlineAt ? createElement("small", { text: `Deadline ${contract.deadlineAt}` }) : null,
+        contract.deadlineAt ? createElement("small", {
+          children: ["Deadline ", overviewTime(contract.deadlineAt) || "unavailable"],
+        }) : null,
       ],
     }));
   });
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function notificationsPanel(model, result, onRefresh) {
-  const unavailable = overviewNotificationUnavailable({ model, result, onRetry: onRefresh });
-  if (unavailable) {
-    return panel({
-      eyebrow: "Alerts",
-      title: "Administrator notifications",
-      content: unavailable,
-    });
-  }
-  if (model.notifications.length === 0) {
-    return panel({
-      eyebrow: "Alerts",
-      title: "Administrator notifications",
-      content: AdminEmptyState({
-        title: "No administrator alerts",
-        message: "There are no notifications for the current administrator scope.",
-        compact: true,
-      }),
-    });
-  }
-  const list = createElement("div", { className: "admin-overview-route__notice-list" });
-  model.notifications.slice(0, 5).forEach((notice) => {
-    list.append(createElement("article", {
-      className: "admin-overview-route__notice",
-      children: [
-        createElement("strong", { text: present(notice.title || notice.label, "Administrator notice") }),
-        notice.message || notice.description
-          ? createElement("p", { text: notice.message || notice.description })
-          : null,
-        createElement("small", { text: [titleCase(notice.priority, "Normal priority"), notice.createdAt].filter(Boolean).join(" · ") }),
-      ],
-    }));
-  });
-  return panel({ eyebrow: "Alerts", title: "Administrator notifications", content: list });
-}
-
-function overviewContent({ data, hasPermission, onOpenLegacy, onRefresh }) {
+function overviewContent({ data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
+  const alerts = metric("Alerts", null, "Notifications unavailable");
+  const alertCount = alerts.querySelector("output");
+  const alertDetail = alerts.querySelector("small");
+  const notifications = OverviewNotifications({
+    state: notificationState,
+    onRetry: onRefreshNotifications,
+    onReviewLoan,
+    summary: true,
+  });
+  function updateNotifications(state) {
+    const count = state.data?.notificationCount ?? null;
+    const detail = state.status === ADMIN_DATA_STATES.STALE ? "Last confirmed notification count"
+      : count === null ? "Notifications unavailable" : "Administrator notifications";
+    const value = displayNumber(count);
+    if (alertCount.textContent !== value) alertCount.textContent = value;
+    if (alertDetail.textContent !== detail) alertDetail.textContent = detail;
+    notifications.update(state);
+  }
+  updateNotifications(notificationState);
   const root = createElement("div", {
     className: "admin-overview-route",
     children: [
-      gameHero(model),
       quickActions({ hasPermission, onOpenLegacy }),
-      overviewMetrics(model),
+      overviewMetrics(model, alerts),
     ],
   });
 
   if (model.isEmpty) {
     root.append(AdminEmptyState({
-      title: "No Overview activity yet",
-      message: "The current game is available, but its Overview collections are empty.",
+      title: "No dashboard activity yet",
+      message: "The current game has no attendance, leaderboard, contract, or store activity in this view.",
       compact: true,
     }));
   }
 
   const layout = createElement("div", { className: "admin-overview-route__layout" });
+  const leaderboard = leaderboardPanel(model, panels.dashboard, onRefresh, leaderboardOptions);
   const primary = createElement("div", {
     className: "admin-u-stack",
     children: [
       attendancePanel(model, panels.dashboard, onRefresh),
-      leaderboardPanel(model, panels.dashboard, onRefresh),
+      leaderboard,
     ],
   });
   const secondary = createElement("div", {
     className: "admin-u-stack",
     children: [
       contractsPanel(model, panels.dashboard, onRefresh),
-      notificationsPanel(model, panels.notifications, onRefresh),
+      panel({ eyebrow: "Alerts", title: "Administrator notifications", content: notifications.element }),
     ],
   });
   layout.append(primary, secondary);
   root.append(layout);
-  return root;
+  return { element: root, updateNotifications, leaderboardSearch: leaderboard.querySelector('input[type="search"]') };
 }
 
 function refreshButton(state, onRefresh) {
@@ -422,10 +432,14 @@ function refreshButton(state, onRefresh) {
 /** Renders a complete Overview route from the shared six-state data contract. */
 export function OverviewRoute({
   state,
+  notificationState,
+  leaderboardOptions = { query: "", sort: null },
   lifecyclePanel = null,
   hasPermission = () => false,
   onOpenLegacy = () => {},
   onRefresh = () => {},
+  onRefreshNotifications = () => {},
+  onReviewLoan,
 } = {}) {
   const route = createElement("div", {
     className: "admin-overview-route",
@@ -433,7 +447,9 @@ export function OverviewRoute({
     attrs: { "aria-busy": state.status === ADMIN_DATA_STATES.INITIAL_LOADING || state.status === ADMIN_DATA_STATES.REFRESHING },
   });
 
-  if (lifecyclePanel) route.append(lifecyclePanel);
+  let content;
+  if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
+  if (lifecyclePanel && state.status !== ADMIN_DATA_STATES.FAILED) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(OverviewSkeleton());
@@ -447,31 +463,35 @@ export function OverviewRoute({
         ? { label: "Retry Overview", onClick: onRefresh }
         : null,
     }));
+    if (lifecyclePanel) route.append(lifecyclePanel);
   } else if (state.data) {
-    const content = overviewContent({ data: state.data, hasPermission, onOpenLegacy, onRefresh });
+    content = overviewContent({
+      data: state.data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+    });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful Overview while the service recovers.",
         retry: { label: "Retry", onClick: onRefresh },
-        content,
+        content: content.element,
       }));
     } else {
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
         route.append(createElement("div", {
           className: "admin-overview-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Overview data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing Overview…"],
         }));
       }
-      route.append(content);
+      route.append(content.element);
     }
   }
 
-  return AdminPageFrame({
+  const frame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Overview",
-    description: "Current operational status from the authoritative administrator service.",
+    description: "See class activity and review pending work.",
     actions: refreshButton(state, onRefresh),
     content: route,
   });
+  return { ...frame, leaderboardSearch: content?.leaderboardSearch, updateNotifications: (nextState) => content?.updateNotifications(nextState) };
 }

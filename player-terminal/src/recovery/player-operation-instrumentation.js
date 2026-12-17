@@ -100,6 +100,8 @@ function instrumentPlayerApi() {
       },
       (error) => {
         const safeError = boundedError(error);
+        const marketPriceReview = endpointKey === "marketOrder" && typeof options?.marketPriceReview === "function"
+          && safeError.status === 409 && ["STALE_STOCK_PRICE", "STALE_STOCK_TICK"].includes(safeError.code);
         for (const runtime of instrumentationRuntimes) {
           dispatchOperation(runtime, {
             phase: "failed",
@@ -108,6 +110,7 @@ function instrumentPlayerApi() {
             idempotentWrite,
             operationLabel,
             error: safeError,
+            ...(marketPriceReview ? { marketPriceReview: true, inlineRecovery: options.marketPriceReview() } : {}),
             elapsedMs: Math.max(0, Date.now() - startedAt)
           });
         }

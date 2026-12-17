@@ -26,7 +26,7 @@ on:
       - "scripts/manual-pr-context.test.mjs"
       - .github/workflows/business-store-sales-convergence-v2.yml
       - .github/workflows/admin-v2-loans.yml
-      - .github/workflows/edge-function-inventory-converge.yml
+      - .github/workflows/deploy-staging.yml
       - admin/v2/src/routes/business/BusinessController.js
       - admin/v2/src/routes/business/BusinessRoute.js
       - backend/package.json
@@ -83,7 +83,7 @@ on:
     paths:
       - .github/workflows/business-store-sales-convergence-v2.yml
       - .github/workflows/admin-v2-loans.yml
-      - .github/workflows/edge-function-inventory-converge.yml
+      - .github/workflows/deploy-staging.yml
       - admin/v2/src/routes/business/BusinessController.js
       - admin/v2/src/routes/business/BusinessRoute.js
       - backend/package.json

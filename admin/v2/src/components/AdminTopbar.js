@@ -54,7 +54,7 @@ export function AdminTopbar({
     notificationBadge.hidden = !count;
     const title = count === null ? `Open notifications, ${unavailable}` : "Open notifications";
     notificationButton.title = title;
-    notificationButton.setAttribute("aria-label", count ? `${title}, ${count} unread` : title);
+    notificationButton.setAttribute("aria-label", count ? `${title}, ${count} ${count === 1 ? "notification" : "notifications"}` : title);
   }
 
   function setIdentity(nextIdentity = {}) {
