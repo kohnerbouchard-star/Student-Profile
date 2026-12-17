@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { COMMIT, demand, run, sleep } from './common.mjs';
 
-const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', custody: 'release-recovery.yml', controls: 'release-recovery.yml' });
+const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', custody: 'database-backup.yml', controls: 'release-recovery.yml' });
 const ARTIFACTS = Object.freeze({ staging: 'econovaria-staging-release', production: 'econovaria-production-release', ci: 'econovaria-release-database-reference', custody: 'econovaria-database-custody', controls: 'econovaria-release-controls' });
 const RELEASE_JOBS = Object.freeze({
   staging: { job: 'Apply, deploy, and verify staging', source: 'Build immutable merged source candidate',
@@ -9,6 +9,13 @@ const RELEASE_JOBS = Object.freeze({
   production: { job: 'Approve and promote the staging-qualified source', source: 'Verify staging run provenance before accepting artifacts',
     step: 'Apply the accepted manifest and publish only after production verification' },
 });
+
+export function backupTitle(environment) {
+  demand(['staging', 'production'].includes(environment), 'CUSTODY_TARGET', 'Unknown backup target.');
+  return environment === 'staging'
+    ? 'custody for staging · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval'
+    : 'custody for production';
+}
 
 function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}) {
   const repo = configuration.repository;
@@ -18,8 +25,10 @@ function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}
   'RUN_REPOSITORY', 'Evidence must originate from this repository, not a fork.');
   const allowedPaths = [`.github/workflows/${WORKFLOWS[kind]}`,
     ...(['staging', 'production'].includes(kind) ? ['.github/workflows/release-recovery.yml'] : [])];
+  const events = kind === 'custody' ? ['schedule', 'workflow_dispatch'] :
+    kind === 'controls' || runInfo.path === '.github/workflows/release-recovery.yml' ? ['workflow_dispatch'] : ['push', 'workflow_dispatch'];
   demand(allowedPaths.includes(runInfo.path) && runInfo.head_branch === repo.defaultBranch &&
-    ['push', 'workflow_dispatch'].includes(runInfo.event) && COMMIT.test(runInfo.head_sha ?? ''),
+    events.includes(runInfo.event) && COMMIT.test(runInfo.head_sha ?? ''),
   'RUN_ORIGIN', 'Evidence must come from the reviewed main-branch workflow.');
   if (expectedCommit) demand(runInfo.head_sha === expectedCommit, 'RUN_SOURCE', 'Workflow source differs from the requested commit.');
   demand(Number.isSafeInteger(runInfo.id) && runInfo.id > 0 && Number.isSafeInteger(runInfo.run_attempt) && runInfo.run_attempt > 0,
@@ -29,6 +38,7 @@ function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}
 
 export function validateTrustedRun(runInfo, { configuration, kind, allowFailure = false, expectedCommit } = {}) {
   validateRunOrigin(runInfo, { configuration, kind, expectedCommit });
+  if (['controls', 'custody'].includes(kind)) demand(!allowFailure, 'RUN_CONCLUSION', 'Only successful evidence is admissible.');
   demand(runInfo.status === 'completed' && (runInfo.conclusion === 'success' ||
     (allowFailure && ['failure', 'cancelled', 'timed_out'].includes(runInfo.conclusion))),
   'RUN_CONCLUSION', 'Evidence workflow did not finish in the required state.');
@@ -52,9 +62,11 @@ function unassignedStagingJob(runInfo, jobs, kind) {
   // On supersession GitHub can serialize the four empty runner fields as
   // 0/'', rather than the nulls returned while waiting. Never combine shapes.
   const blank = ['runner_id', 'runner_name', 'runner_group_id', 'runner_group_name'].every(key => target[key] === null);
+  // Both exact titles occur in staging history, before and after the R2 reminder.
+  const title = 'Staging candidate ' + runInfo.head_sha;
   const terminalBlank = target.status === 'completed' && target.runner_id === 0 && target.runner_group_id === 0 &&
     target.runner_name === '' && target.runner_group_name === '' && target.head_branch === 'main' &&
-    target.workflow_name === 'Staging candidate ' + runInfo.head_sha &&
+    (target.workflow_name === title || target.workflow_name === title + ' · Review R2 lock and private domains before approval') &&
     Array.isArray(target.labels) && target.labels.length === 1 && target.labels[0] === 'ubuntu-24.04' &&
     Date.parse(target.created_at) <= Date.parse(target.started_at);
   if (!blank && !terminalBlank) return null;
@@ -308,10 +320,25 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
+  // Listing is only discovery. Recheck the selected attempt and artifact before download.
+  async function latestBackup(environment) {
+    const cutoff = encodeURIComponent('>=' + new Date(now() - 3 * 86400000).toISOString());
+    const runs = await pages(`/actions/workflows/${WORKFLOWS.custody}/runs?branch=main&status=success&created=${cutoff}`, 'workflow_runs');
+    const candidate = runs.filter(item => item.display_title === backupTitle(environment))
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
+    if (!candidate) return null;
+    validateTrustedRun(candidate, { configuration, kind: 'custody' });
+    return verifyRun({ kind: 'custody', runId: candidate.id, runAttempt: candidate.run_attempt, expectedCommit: candidate.head_sha });
+  }
   async function controls(commit, environment) {
-    const runs = await pages(`/actions/workflows/${WORKFLOWS.controls}/runs?head_sha=${commit}&branch=main&status=success`, 'workflow_runs');
-    for (const candidate of runs.filter(item => item.head_sha === commit && item.event === 'workflow_dispatch' &&
-      (!environment || item.display_title === 'controls for ' + environment)).sort((a, b) => b.id - a.id)) {
+    demand(['staging', 'production'].includes(environment) && (COMMIT.test(commit ?? '') ||
+      (commit === undefined && environment === 'production')), 'RUN_SOURCE', 'Only production recovery points permit independent source selection.');
+    const titles = new Set(['controls for ' + environment]);
+    if (environment === 'staging') titles.add('controls for staging · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval');
+    const filter = commit ? 'head_sha=' + commit : 'created=' + encodeURIComponent('>=' + new Date(now() - 2 * 86400000).toISOString());
+    const runs = await pages(`/actions/workflows/${WORKFLOWS.controls}/runs?${filter}&branch=main&status=success`, 'workflow_runs');
+    for (const candidate of runs.filter(item => (!commit || item.head_sha === commit) && item.event === 'workflow_dispatch' &&
+      titles.has(item.display_title)).sort((a, b) => b.id - a.id)) {
       const runInfo = validateTrustedRun(candidate, { configuration, kind: 'controls', expectedCommit: commit });
       const artifacts = await pages(`/actions/runs/${candidate.id}/artifacts`, 'artifacts');
       if (artifacts.some(item => item.name === `${ARTIFACTS.controls}-${runInfo.run_attempt}`))
@@ -319,5 +346,5 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
-  return { api, assertMerged, assertAncestor, verifyRun, download, qualification, latest, controls, releaseAttempts };
+  return { api, assertMerged, assertAncestor, verifyRun, download, qualification, latest, controls, latestBackup, releaseAttempts };
 }

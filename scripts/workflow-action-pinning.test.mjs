@@ -10,6 +10,7 @@ const WORKFLOWS = Object.freeze([
   ".github/workflows/promote-production.yml",
   ".github/workflows/release-verify.yml",
   ".github/workflows/release-recovery.yml",
+  ".github/workflows/database-backup.yml",
   ".github/workflows/player-terminal-verify.yml",
   ".github/workflows/workflow-action-pinning.yml",
 ]);

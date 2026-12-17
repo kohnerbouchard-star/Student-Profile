@@ -89,7 +89,6 @@ async function fixture(t, { environment = 'staging', run: runOverride, fetch: fe
       if (url.pathname === `/v1/projects/${env.SUPABASE_PROJECT_REF}`) return json({ id: env.SUPABASE_PROJECT_REF, status: 'ACTIVE_HEALTHY' });
       if (url.pathname.endsWith('/functions')) return json(edgeRows);
       if (url.pathname.endsWith('/functions/worker/body')) return json({ slug: 'worker', name: 'worker', files });
-      if (url.pathname.endsWith('/database/backups')) return json({ pitr_enabled: false, walg_enabled: false, backups: [], physical_backup_data: null });
     }
     if (url.hostname === 'api.vercel.com') {
       if (url.pathname.startsWith('/v9/projects/')) return json({ id: config.environments[environment].vercel.projectId,
@@ -599,12 +598,15 @@ test('missing Vercel credential does not silently switch publication owner', asy
   assert.ok(!calls.some((item) => item.args[0] === 'push'));
 });
 
-test('recovery capture surfaces missing real backup and restore prerequisites', async (t) => {
-  const { adapters } = await fixture(t);
-  const result = await adapters.captureRecovery('staging', manifest);
-  assert.equal(result.status, 'blocked');
-  assert.equal(result.providerBackup.status, 'observed');
-  assert.ok(result.reasons.includes('exact_candidate_isolated_restore_required'));
+test('missing recovery evidence blocks without consulting provider backup settings or invoking any tools', async (t) => {
+  for (const environment of ['staging', 'production']) {
+    const { adapters, calls, requests } = await fixture(t, { environment });
+    const result = await adapters.captureRecovery(environment, manifest);
+    assert.equal(result.status, 'blocked');
+    assert.ok(result.reasons.includes('exact_candidate_isolated_restore_required'));
+    assert.deepEqual(requests, []);
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('readSchema preserves complete schema and catalog metadata under read-only access', async (t) => {

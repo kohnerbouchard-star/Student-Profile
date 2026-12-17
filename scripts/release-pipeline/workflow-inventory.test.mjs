@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  POLICY_PATH, DOCUMENT_PATH, CANONICAL_WORKFLOWS,
+  POLICY_PATH, DOCUMENT_PATH, CANONICAL_WORKFLOWS, BACKUP_WORKFLOW,
   auditWorkflowInventory, describeWorkflow, renderWorkflowInventory, validateDispositionPolicy,
 } from './workflow-inventory.mjs';
 
@@ -16,10 +16,26 @@ const copy = () => structuredClone(policy);
 test('every existing workflow has an explicit owner and disposition, including the 203-file audit baseline', () => {
   const inventory = auditWorkflowInventory({ root });
   assert.equal(inventory.originalWorkflowCount, 203);
-  assert.equal(inventory.workflowCount, 111);
+  assert.equal(inventory.workflowCount, 112);
   assert.equal(inventory.retiredWorkflowCount, 97);
   assert.equal(Object.values(inventory.counts).reduce((total, count) => total + count, 0), inventory.workflowCount + inventory.retiredWorkflowCount);
   assert.deepEqual(inventory.workflows.filter(entry => !entry.baseline).map(entry => entry.path).sort(), [...CANONICAL_WORKFLOWS].sort());
+});
+
+test('backup automation is operational with no deployment authority or additional credential consumers', () => {
+  const { workflows } = auditWorkflowInventory({ root });
+  const backup = workflows.find(entry => entry.path === BACKUP_WORKFLOW);
+  assert.equal(backup.disposition, 'operational');
+  assert.deepEqual(backup.triggers, ['schedule', 'workflow_dispatch']);
+  assert.deepEqual(backup.writePermissions, []);
+  assert.deepEqual(workflows.filter(entry => entry.secretBindings.includes('RELEASE_BACKUP_DB_URL')).map(entry => entry.path),
+    [BACKUP_WORKFLOW]);
+  const asRelease = copy();
+  asRelease.workflows.find(entry => entry.removed).replacement = [BACKUP_WORKFLOW];
+  assert.throws(() => validateDispositionPolicy(asRelease, files), /not a canonical release owner/);
+  const asFixture = copy();
+  asFixture.workflows.find(entry => entry.path === BACKUP_WORKFLOW).disposition = 'validation';
+  assert.throws(() => validateDispositionPolicy(asFixture, files), /separate protected operation/);
 });
 
 test('unclassified additions, silent deletion, duplicate ownership, and missing replacement fail closed', () => {
@@ -69,7 +85,8 @@ test('source inventory extracts declarations without interpreting step scripts a
 test('human inventory is reproducible from checked-in ownership and live source facts', () => {
   const document = renderWorkflowInventory(auditWorkflowInventory({ root }));
   assert.equal(readFileSync(path.join(root, DOCUMENT_PATH), 'utf8'), document);
-  assert.match(document, /IMPLEMENTED_NOT_MERGED/);
+  assert.equal(policy.qualificationStatus, 'SOURCE_INVENTORY_ONLY');
+  assert.match(document, /SOURCE_INVENTORY_ONLY/);
   assert.match(document, /PR #1141/);
   assert.match(document, /does not claim a successful staging release/);
 });

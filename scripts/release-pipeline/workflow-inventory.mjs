@@ -5,12 +5,14 @@ import { pathToFileURL } from 'node:url';
 
 export const POLICY_PATH = 'config/release/workflow-dispositions.json';
 export const DOCUMENT_PATH = 'docs/operations/release-workflow-inventory.md';
+export const BACKUP_WORKFLOW = '.github/workflows/database-backup.yml';
 export const CANONICAL_WORKFLOWS = Object.freeze([
   '.github/workflows/release-pipeline-ci.yml',
   '.github/workflows/deploy-staging.yml',
   '.github/workflows/promote-production.yml',
   '.github/workflows/release-verify.yml',
   '.github/workflows/release-recovery.yml',
+  BACKUP_WORKFLOW,
 ]);
 const dispositions = new Set(['validation', 'operational', 'retired']);
 const unquote = value => value.replace(/^(['"])(.*)\1$/, '$2');
@@ -68,7 +70,7 @@ export function validateDispositionPolicy(policy, files) {
     if (entry.removed) assert.ok(!current.has(entry.path), `Retired workflow was restored as a bypass: ${entry.path}`);
     else assert.ok(current.has(entry.path), `Inventoried workflow is missing; record the retirement migration explicitly: ${entry.path}`);
     for (const replacement of entry.replacement) {
-      assert.ok(CANONICAL_WORKFLOWS.includes(replacement), `Replacement is not a canonical release owner: ${entry.path}`);
+      assert.ok(replacement !== BACKUP_WORKFLOW && CANONICAL_WORKFLOWS.includes(replacement), `Replacement is not a canonical release owner: ${entry.path}`);
       assert.ok(current.has(replacement), `Replacement workflow is missing: ${replacement}`);
     }
   }
@@ -76,6 +78,7 @@ export function validateDispositionPolicy(policy, files) {
     assert.equal(indexed.get(file)?.owner, policy.canonicalWorkflowOwner, `Canonical workflow has conflicting ownership: ${file}`);
     assert.equal(indexed.get(file)?.baseline, false, `New pipeline workflow is not part of the historical baseline: ${file}`);
   }
+  assert.equal(indexed.get(BACKUP_WORKFLOW).disposition, 'operational', 'Backup custody is a separate protected operation.');
   const immediate = policy.retiredImmediateProductionApply;
   assert.equal(immediate?.pullRequest, 1141, 'Keep the superseded immediate apply record explicit.');
   assert.equal(immediate?.disposition, 'retired-by-single-pipeline-rebuild', 'The immediate apply must not remain a separate deployment path.');
@@ -93,10 +96,23 @@ export function auditWorkflowInventory({ root = process.cwd(), policy } = {}) {
     if (entry.removed) return { ...entry, name: entry.lastObserved.name, triggers: [], environmentBindings: [], secretBindings: [], writePermissions: [], literalHold: false, retiredTargetPresent: false };
     const source = readFileSync(path.join(root, entry.path), 'utf8');
     const facts = describeWorkflow(source);
+    if (entry.path === BACKUP_WORKFLOW) {
+      assert.deepEqual(facts.triggers, ['schedule', 'workflow_dispatch'], 'Backup creation requires a dedicated trigger.');
+      assert.deepEqual(facts.writePermissions, [], 'Backup automation needs only read access to GitHub.');
+      assert.deepEqual(facts.secretBindings, ['RELEASE_BACKUP_DB_URL', 'RELEASE_R2_ACCESS_KEY_ID',
+        'RELEASE_R2_POLICY_READ_TOKEN', 'RELEASE_R2_SECRET_ACCESS_KEY'], 'Backup jobs must not bind deployment or decryption credentials.');
+      assert.deepEqual([...source.matchAll(/scripts\/release-pipeline\/cli\.mjs (\S+)/g)].map(match => match[1]).sort(),
+        ['backup-health', 'custody'], 'Backup automation may only check freshness and capture archives.');
+    } else {
+      assert.doesNotMatch(source, /scripts\/release-pipeline\/cli\.mjs custody\b|secrets\.RELEASE_BACKUP_DB_URL\b/,
+        `Only the database backup workflow may capture hosted archives: ${entry.path}`);
+    }
+    if (!CANONICAL_WORKFLOWS.includes(entry.path) || entry.path === BACKUP_WORKFLOW) {
+      assert.doesNotMatch(source, /gh workflow run|(?:supabase|npx\s+supabase)\s+(?:functions\s+deploy|db\s+push)|git push[^\n]*release\/production/, `Workflow contains an alternate deployment path: ${entry.path}`);
+    }
     if (!CANONICAL_WORKFLOWS.includes(entry.path)) {
       assert.equal(facts.environmentBindings.length, 0, `Legacy workflow can access a hosted release environment: ${entry.path}`);
       assert.equal(facts.secretBindings.length, 0, `Legacy workflow can bind hosted credentials: ${entry.path}`);
-      assert.doesNotMatch(source, /gh workflow run|(?:supabase|npx\s+supabase)\s+(?:functions\s+deploy|db\s+push)|git push[^\n]*release\/production/, `Legacy workflow contains an alternate deployment path: ${entry.path}`);
     }
     return { ...entry, ...facts };
   });
@@ -111,15 +127,15 @@ export function renderWorkflowInventory(inventory) {
   const { counts, workflows } = inventory;
   const lines = [
     '# Release workflow inventory and ownership', '',
-    `Audit baseline: \`${inventory.auditBaseline}\`. The baseline contains ${inventory.originalWorkflowCount} workflows. This rebuild removes ${inventory.retiredWorkflowCount} historical entry points and leaves ${inventory.workflowCount} workflows, including the five canonical release-pipeline entry points. Every original workflow has an explicit retained or removed record.`, '',
-    'Status: **IMPLEMENTED_NOT_MERGED**. The historical workflow files listed as retired are deleted from this source tree. This inventory does not claim a successful staging release, production promotion, or recovery drill.', '',
+    `Audit baseline: \`${inventory.auditBaseline}\`. The baseline contains ${inventory.originalWorkflowCount} workflows. This rebuild removes ${inventory.retiredWorkflowCount} historical entry points and leaves ${inventory.workflowCount} workflows, including the five release workflows and the independent database backup workflow. Every original workflow has an explicit retained or removed record.`, '',
+    '**SOURCE_INVENTORY_ONLY** describes the checked-in ownership rules. The historical workflow files listed as retired are deleted from this source tree. This inventory does not claim a successful staging release, production promotion, or recovery drill.', '',
     '## Disposition rules', '',
     '| Disposition | Count | Meaning |',
     '| --- | ---: | --- |',
     `| validation | ${counts.validation} | Keep feature, source, and bounded acceptance checks. Their success does not alone certify a hosted release. |`,
-    `| operational | ${counts.operational} | Keep the four canonical protected environment operations and independent source/branch maintenance that cannot deploy hosted schema, Edge functions, or web assets. |`,
+    `| operational | ${counts.operational} | Keep the protected release operations, separate backup automation, and source maintenance. Backup and maintenance workflows have no deployment authority. |`,
     `| retired | ${counts.retired} | The workflow file is deleted. Its source digest and historical identity remain in the policy as a tombstone that prevents accidental restoration. |`, '',
-    'There is no coexistence disposition and no retained legacy release owner. Only the new release-pipeline workflows may bind hosted environment credentials. Independent validation and source-maintenance workflows have no provider secrets or protected deployment environment.', '',
+    'There is no coexistence disposition and no retained legacy release owner. Only the canonical CLI workflows may bind hosted environment credentials. Database capture has its own credential allowlist. Independent validation and source-maintenance workflows have no provider secrets or protected deployment environment.', '',
     '## Why the old paths do not form one release pipeline', '',
     '- `phase15-controlled-staging.yml` and `phase15-controlled-production.yml` contain literal holds on hosted jobs. Successful static jobs cannot prove that either database changed.',
     '- `staging-migration-replay.yml` and the legacy staging rehearsal contain the retired staging target. They cannot certify the configured clean staging project.',
@@ -133,12 +149,13 @@ export function renderWorkflowInventory(inventory) {
     '| `deploy-staging.yml` | Main push/manual dispatch builds `github.sha`; protected staging waits for the same-source release CI, then applies, deploys, and verifies. The manifest and receipt share an immutable attempt-specific staging artifact. |',
     '| `promote-production.yml` | A successful staging run ID is verified through the GitHub API before downloading its immutable artifact ID. Protected production consumes the same manifest, verifies live state and both personas, then explicitly promotes that Vercel deployment. |',
     '| `release-verify.yml` | A trusted environment release run supplies the manifest; inspection has read-only repository permission and invokes only the read-only CLI operation. |',
-    '| `release-recovery.yml` | Both current and predecessor run origins are verified, including authenticated failed current receipts. The protected environment approves a compatible prior runtime while retaining the live schema. Success emits the canonical environment release artifact so the next deployment can discover the recovered state. |', '',
-    'The staging deploy and staging recovery jobs share `econovaria-release-staging`; production promotion and production recovery share `econovaria-release-production`. Cancellation is disabled on these mutation locks, and no parent workflow holds the same lock while waiting for a child job. The retired workflows cannot be dispatched from the rebuilt main source.', '',
+    '| `release-recovery.yml` | The manual `controls` operation authenticates a signed independent restore report. The separate `recover` operation verifies both current and predecessor runs before restoring a compatible runtime and retaining the live schema. |',
+    '| `database-backup.yml` | On protected main, manual dispatch or an enabled daily schedule captures one encrypted database archive and publishes only the verified receipt. The hourly freshness check uses read-only GitHub access without a protected environment. |', '',
+    'The staging deploy and staging recovery jobs share `econovaria-release-staging`; production promotion and production recovery share `econovaria-release-production`. Cancellation is disabled on these mutation locks, and no parent workflow holds the same lock while waiting for a child job. Database backup and signed restore verification use independent per-environment groups `econovaria-backup-<environment>` and `econovaria-restore-controls-<environment>`. The retired workflows cannot be dispatched from the rebuilt main source.', '',
     'Full source and backend checks, native replay, schema/catalog determinism, context-aware database lint, Crafting claim progression, and PostgreSQL 17 migration/maintenance semantics now run through `Release Pipeline CI`. The two database jobs depend only on a small path-classification job and run concurrently with the full source suite. The old mixed `Database Replay` workflow is removed. `Release pipeline source gate` is the single canonical source qualification status; feature checks may remain additional quality checks, never release authorities.', '',
     '## Qualification and retirement boundary', '',
     'Required evidence includes a merged source commit, protected-environment configuration and approval, complete staging receipt, successful production promotion for the same manifest, and a compatible runtime recovery drill. Receipt stages distinguish VALIDATED, APPLIED, VERIFIED, and PUBLISHED; missing or skipped operations remain unqualified. Removing old entry points does not manufacture qualification for the replacement.', '',
-    'This source change does not alter remote environment rules or create secrets. Environment-scoped database/API credentials, acceptance fixtures, and project bindings must be configured. Verified backup custody, isolated restore rehearsal, and external caller control integrations remain activation prerequisites; the CLI refuses missing, mismatched, stale, or unqualified evidence. Recovery never runs down migrations or performs a destructive database restore.', '',
+    'This source change does not alter remote environment rules or create secrets. Environment-scoped database/API credentials, acceptance fixtures, and project bindings must be configured. Backup scheduling requires explicit activation per environment. See [release operations](release-pipeline.md) for the recovery evidence required for high-risk changes. Runtime recovery never runs down migrations or performs a destructive database restore.', '',
     'Regenerate this table with `node scripts/release-pipeline/workflow-inventory.mjs --write-doc`; validate complete coverage with `node scripts/release-pipeline/workflow-inventory.mjs --check`. The machine policy is `config/release/workflow-dispositions.json`.', '',
     '## Complete source inventory', '',
     'Observed triggers, environment bindings, and literal holds come from the current workflow source. They describe configuration, not successful hosted execution.', '',

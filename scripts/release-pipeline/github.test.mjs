@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createGitHub, releaseAttemptActivity, selectTrustedArtifact, validateTrustedRun } from './github.mjs';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
@@ -16,6 +17,33 @@ function artifact() {
     workflow_run: { id: 77, head_sha: commit, repository_id: configuration.repository.id, head_repository_id: configuration.repository.id } };
 }
 const options = { configuration, kind: 'staging' };
+const runName = file => readFileSync(new URL('../../.github/workflows/' + file, import.meta.url), 'utf8')
+  .match(/^run-name: (.+)$/m)[1];
+
+test('control lookup accepts only exact environment titles including the staging policy reminder', async () => {
+  const template = runName('release-recovery.yml');
+  const title = environment => template.replace('${{ inputs.operation }}', 'controls')
+    .replace('${{ inputs.environment }}', environment)
+    .replace(/\$\{\{ inputs\.environment == 'staging' && '([^']+)' \|\| '' \}\}/, environment === 'staging' ? '$1' : '');
+  const staging = title('staging');
+  const production = title('production');
+  assert.equal(production, 'controls for production');
+  assert.notEqual(staging, 'controls for staging');
+  const proof = { ...artifact(), name: 'econovaria-release-controls-2' };
+  async function find(display_title, environment = 'staging') {
+    const run = { ...workflow(), path: '.github/workflows/release-recovery.yml', event: 'workflow_dispatch', display_title };
+    const github = createGitHub({ configuration, token: 'fixture-only', now: () => Date.parse('2026-12-14T02:00:00Z'),
+      fetchImpl: async url => Response.json(url.includes('/artifacts') ? { artifacts: [proof] } : { workflow_runs: [run] }) });
+    return github.controls(commit, environment);
+  }
+  for (const name of ['controls for staging', staging]) assert.equal((await find(name)).artifact.id, proof.id);
+  for (const name of [production, staging + ' extra', staging.replace('controls', 'custody'), staging.slice(0, -1)])
+    assert.equal(await find(name), null);
+  assert.equal((await find(production, 'production')).artifact.id, proof.id);
+  assert.equal(await find(staging, 'production'), null);
+  assert.equal(await find(staging.replace('staging', 'production'), 'production'), null);
+});
+
 test('trusted artifact binds repository, immutable commit, exact workflow, and current attempt', () => {
   const runInfo = validateTrustedRun(workflow(), options);
   assert.equal(selectTrustedArtifact([artifact()], { runInfo, kind: 'staging', now: Date.parse('2026-12-14T02:00:00Z') }).id, 99);
@@ -166,6 +194,21 @@ function terminalRunner(job) {
     workflow_name: 'Staging candidate ' + job.head_sha, head_branch: 'main', created_at: job.started_at,
     labels: ['ubuntu-24.04'] });
 }
+
+test('the current staging title still requires the exact SHA, empty runner and authenticated rejection on failure', async () => {
+  const title = runName('deploy-staging.yml').replace('${{ github.sha }}', commit);
+  assert.notEqual(title, 'Staging candidate ' + commit);
+  const change = job => { terminalRunner(job); job.workflow_name = title; };
+  const { run, source, job, jobs } = gatedStaging('cancelled');
+  change(job);
+  assert.equal(releaseAttemptActivity(run, jobs, 'staging').state, 'not_started');
+  for (const changed of [{ workflow_name: title.replace(commit, 'b'.repeat(40)) }, { workflow_name: title + ' extra' },
+    { runner_id: 1 }, { steps: [{ name: 'Set up job' }] }])
+    assert.equal(releaseAttemptActivity(run, [source, { ...job, ...changed }], 'staging').state, 'unknown');
+  const reviews = [{ state: 'rejected', user: { id: 99 }, environments: [{ id: 4, name: 'staging' }] }];
+  assert.equal((await inspectFailure({ reviews: [], change })).result.activity.state, 'unknown');
+  assert.equal((await inspectFailure({ reviews, change })).result.activity.state, 'not_started');
+});
 
 test('an automatically superseded staging candidate can finish with zero runner IDs and empty names', () => {
   const { run, job, jobs, source } = gatedStaging('cancelled');

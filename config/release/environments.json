@@ -17,9 +17,15 @@
     "pollIntervalMs": 15000,
     "receiptMaxAgeMs": 86400000
   },
+  "recovery": {
+    "maxAgeMs": 86400000,
+    "alertAfterHours": 30,
+    "healthSchedule": "31 * * * *"
+  },
   "environments": {
     "staging": {
       "githubEnvironment": "staging",
+      "backupSchedule": "17 1 * * *",
       "supabase": {
         "projectRef": "hyagywlfurjjscsfxhkr",
         "url": "https://hyagywlfurjjscsfxhkr.supabase.co",
@@ -127,6 +133,7 @@
     },
     "production": {
       "githubEnvironment": "production",
+      "backupSchedule": "43 2 * * *",
       "supabase": {
         "projectRef": "cgiukdjwicykrmtkhudh",
         "url": "https://cgiukdjwicykrmtkhudh.supabase.co"

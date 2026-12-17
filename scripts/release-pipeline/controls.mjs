@@ -2,6 +2,7 @@
 // Bind them to the separately authenticated immutable database-custody artifact.
 import { createPublicKey, verify } from 'node:crypto';
 import { demand, digest, HASH, stable } from './common.mjs';
+import { checkCustodyReceipt } from './backup-evidence.mjs';
 import { assessRestore, COVERAGE, RESTORE_CHECKS } from './recovery.mjs';
 
 function proofSet(observations, required, status) {
@@ -12,18 +13,14 @@ function proofSet(observations, required, status) {
   return Object.fromEntries(required.map(key => [key, observations[key].status]));
 }
 
-export function attestControls({ custody, origin, signed, manifest, target, env, now = Date.now() }) {
+export function attestControls({ custody, origin, signed, manifest, target, env, now = Date.now(), maxAgeMs = 86400000 }) {
   const environment = target.githubEnvironment;
   const projectRef = target.supabase.projectRef;
   const { run, artifact } = origin;
-  demand(run.event === 'workflow_dispatch' && run.path === '.github/workflows/release-recovery.yml' &&
-    run.conclusion === 'success' && run.head_sha === manifest.source.commit &&
-    artifact.name === 'econovaria-database-custody-' + run.run_attempt &&
-    artifact.runId === run.id && artifact.runAttempt === run.run_attempt &&
-    custody.kind === 'release-database-custody' && custody.status === 'verified' &&
-    custody.environment === environment && custody.sourceProjectRef === projectRef &&
-    custody.sourceCommit === manifest.source.commit && custody.releaseId === manifest.id,
-  'CONTROL_CUSTODY', 'Require verified exact-source custody for this environment.');
+  checkCustodyReceipt(custody, origin, target, now);
+  const recoveryPoint = { artifactId: artifact.id, artifactDigest: artifact.digest, runId: run.id,
+    runAttempt: run.run_attempt, receiptSha256: digest(custody), backupCommit: custody.sourceCommit,
+    verificationCommit: manifest.source.commit };
   const { report, signature } = signed;
   const key = createPublicKey({ key: Buffer.from(env.RELEASE_RESTORE_PUBLIC_KEY, 'base64'), type: 'spki', format: 'der' });
   demand(key.asymmetricKeyType === 'ed25519' && verify(null, Buffer.from(stable(report)), key, Buffer.from(signature, 'base64')),
@@ -52,13 +49,14 @@ export function attestControls({ custody, origin, signed, manifest, target, env,
     checks, productionModified: false, containsSecretValues: false,
     reportSha256: digest(report), isolatedInstanceSha256: report.isolatedInstanceSha256, imageSha256: report.imageSha256,
     ...(report.continuation ? { continuation: projectRehearsal(report.continuation, manifest, environment, projectRef) } : {}) };
-  demand(assessRestore({ environment, projectRef, manifest, backup, restore, now }).status === 'verified',
+  demand(assessRestore({ environment, projectRef, manifest, backup, restore, recoveryPoint, now, maxAgeMs }).status === 'verified',
     'CONTROL_RESTORE', 'The authenticated restore did not pass recovery policy.');
   return { schemaVersion: 1, kind: 'release-operational-controls', status: 'verified',
     environment, projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
     runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT, capturedAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 900000).toISOString(), containsSecretValues: false, backup, restore,
-    custody: { artifactId: artifact.id, artifactDigest: artifact.digest, runId: run.id, runAttempt: run.run_attempt } };
+    expiresAt: new Date(Math.min(Date.parse(custody.startedAt) + maxAgeMs,
+      now + (report.continuation ? 900000 : maxAgeMs))).toISOString(),
+    containsSecretValues: false, backup, restore, custody: recoveryPoint };
 }
 
 // Project only bounded, public rehearsal fields. Full plan and ledger equality

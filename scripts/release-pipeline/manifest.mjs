@@ -100,7 +100,8 @@ export function executionRisk(manifest, plan, previousManifest) {
     const newApi = manifest.artifacts.web.files.filter(row => row.path.startsWith('api/'));
     runtimeClass = edgeChanged ? 'C' : digest(oldApi) !== digest(newApi) ? 'B' : 'A';
   }
-  const migrationClass = plan.riskClass ?? 'A';
+  const migrationClass = plan.riskClass;
+  demand(classes.includes(migrationClass), 'MIGRATION_RISK', 'The pending migration plan requires a reviewed risk class.');
   const riskClass = classes[Math.max(classes.indexOf(runtimeClass), classes.indexOf(migrationClass))];
   return { class: riskClass, requiresMaintenance: riskClass === 'C' || plan.requiresMaintenance,
     requiredWorkers: [...new Set([...(plan.requiredWorkers ?? []), ...(runtimeClass === 'C' ? manifest.artifacts.edge.functions.map(row => row.name) : [])])].sort(),

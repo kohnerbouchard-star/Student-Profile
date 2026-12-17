@@ -1,38 +1,51 @@
 import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { operationalEvidence } from './cli.mjs';
+import { createAdapters } from './adapters.mjs';
+import { backupTitle } from './github.mjs';
+import { writeJson } from './common.mjs';
 import { attestControls } from './controls.mjs';
 import { createIngress } from './ingress.mjs';
 import { probeHeaders } from './acceptance.mjs';
 import { digest, stable } from './common.mjs';
-import { assessRecovery, COVERAGE, RESTORE_CHECKS, validateControlArtifact } from './recovery.mjs';
+import { assessRestore, COVERAGE, RESTORE_CHECKS, validateControlArtifact } from './recovery.mjs';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
 
 const environment = 'staging';
 const target = configuration.environments[environment];
 const projectRef = target.supabase.projectRef;
-const manifest = { id: 'release-test', source: { commit: 'a'.repeat(40) }, candidateSha256: digest('candidate'),
+const manifest = { id: 'release-aaaaaaaaaaaa-0123456789abcdef', source: { commit: 'a'.repeat(40) }, candidateSha256: digest('candidate'),
   configuration: { sha256: digest(configuration) }, artifacts: { edge: { sha256: digest('edge') } } };
 const now = Date.now();
 const date = offset => new Date(now + offset).toISOString();
-const run = { id: 8, run_attempt: 1, head_sha: manifest.source.commit, path: '.github/workflows/release-recovery.yml',
+const run = { id: 8, run_attempt: 1, head_sha: 'b'.repeat(40), path: '.github/workflows/database-backup.yml',
+  display_title: backupTitle(environment),
   event: 'workflow_dispatch', head_branch: 'main', status: 'completed', conclusion: 'success' };
-const artifact = { id: 12, runId: 8, runAttempt: 1, name: 'econovaria-database-custody-1', digest: 'sha256:' + digest('artifact') };
+const artifact = { id: 12, sourceCommit: run.head_sha, workflow: run.path, runId: 8, runAttempt: 1, name: 'econovaria-database-custody-1', digest: 'sha256:' + digest('artifact') };
 const sha = digest('archive');
 const custody = { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
-  sourceProjectRef: projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id, completedAt: date(-60000),
+  sourceProjectRef: projectRef, sourceCommit: run.head_sha, releaseId: 'backup-' + run.head_sha,
+  backupId: sha, startedAt: date(-120000), completedAt: date(-60000), exportScope: 'postgresql-custom-full-database',
+  backupReaderRole: target.supabase.backupReaderRole,
   containsSecretValues: false, dumpSha256: digest('plain'), archive: { format: 'encrypted-archive',
+    policyReview: { method: 'manual-staging-environment-review', automaticInspection: false },
     storageClass: 'approved-immutable-off-platform', encryptionKeyReference: 'age-sha256:' + digest('recipient'),
     sizeBytes: 1024, objectVersion: digest('object'), sha256: sha, readbackSha256: sha,
     locationReference: 's3://' + target.backupBucket + '/database/' + projectRef + '/test-' + sha + '.age',
     retentionUntil: date(30 * 86400000) } };
 const proofs = (scopes, status) => Object.fromEntries(scopes.map(key => [key, { status, evidenceSha256: digest({ key, status }) }]));
-function fixture() {
+function fixture({ target: selected = target, receipt = custody, source = run } = {}) {
+  const environment = selected.githubEnvironment;
+  const projectRef = selected.supabase.projectRef;
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const env = { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '2',
     RELEASE_RESTORE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
   const report = { schemaVersion: 1, kind: 'release-restore-report', runId: 8, runAttempt: 1, artifactId: 12,
-    artifactDigest: artifact.digest, custodySha256: digest(custody), candidateSha256: manifest.candidateSha256,
+    artifactDigest: artifact.digest, custodySha256: digest(receipt), candidateSha256: manifest.candidateSha256,
     environment, releaseId: manifest.id, sourceProjectRef: projectRef, sourceCommit: manifest.source.commit,
     backupSha256: sha, dumpSha256: custody.dumpSha256, configurationSha256: manifest.configuration.sha256,
     edgeSha256: manifest.artifacts.edge.sha256, isolatedInstanceSha256: digest('isolated'), imageSha256: digest('image'),
@@ -40,22 +53,71 @@ function fixture() {
     coverage: proofs(COVERAGE, 'complete'), checks: proofs(RESTORE_CHECKS, 'passed'), failures: [],
     completedAt: date(-1000), rpoMinutes: 3, rtoMinutes: 5 };
   const signature = () => sign(null, Buffer.from(stable(report)), privateKey).toString('base64');
-  const attest = (sig = signature()) => attestControls({ origin: { run, artifact }, signed: { report, signature: sig },
-    custody, env, target, manifest, now });
+  const attest = (sig = signature()) => attestControls({ origin: { run: source, artifact }, signed: { report, signature: sig },
+    custody: receipt, env, target: selected, manifest, now });
   return { report, signature, attest };
 }
 
-test('independent signed restore passes the real artifact consumer, with provider inventory still required', () => {
-  const value = fixture().attest();
+function controlsOrigin(environment) {
   const repository = { id: configuration.repository.id, full_name: configuration.repository.fullName };
-  const origin = { run: { ...run, id: 9, run_attempt: 2, repository, head_repository: repository },
+  const workflow = '.github/workflows/release-recovery.yml';
+  return { run: { ...run, id: 9, run_attempt: 2, repository, head_repository: repository, path: workflow,
+      display_title: 'controls for ' + environment, head_sha: manifest.source.commit },
     artifact: { ...artifact, id: 13, name: 'econovaria-release-controls-2', runId: 9, runAttempt: 2,
-      sourceCommit: run.head_sha, workflow: run.path } };
+      sourceCommit: manifest.source.commit, workflow } };
+}
+
+test('signed controls authenticate an earlier backup while correction remains exact-source', () => {
+  const value = fixture().attest();
+  const origin = controlsOrigin(environment);
   const options = { manifest, environment, projectRef, now };
   const controls = validateControlArtifact(value, { ...options, origin, configuration });
-  assert.equal(assessRecovery({ ...options, ...controls }).status, 'blocked');
-  assert.equal(assessRecovery({ ...options, ...controls, providerBackup: { status: 'observed' } }).status, 'verified');
+  assert.equal(assessRestore({ ...options, ...controls }).status, 'verified');
+  assert.equal(assessRestore({ ...options, backup: value.backup, restore: value.restore }).status, 'blocked');
+  assert.equal(controls.recoveryPoint.backupCommit, run.head_sha);
   assert.equal(controls.resumed, undefined);
+  assert.throws(() => validateControlArtifact(value, { ...options, origin, configuration, independent: true }));
+  assert.throws(() => validateControlArtifact(value, { ...options, origin, configuration, now: now + 900001 }));
+});
+
+test('production evidence rechecks the scheduled archive across main commits and fails on substitution or absence', async t => {
+  const environment = 'production';
+  const target = configuration.environments.production;
+  const source = { ...run, event: 'schedule', display_title: backupTitle(environment) };
+  const receipt = { ...custody, environment, sourceProjectRef: target.supabase.projectRef,
+    archive: { ...custody.archive, locationReference: 's3://' + target.backupBucket + '/database/' +
+      target.supabase.projectRef + '/test-' + sha + '.age' } };
+  delete receipt.backupReaderRole;
+  delete receipt.archive.policyReview;
+  const value = fixture({ source, receipt, target }).attest();
+  const candidate = { ...manifest, id: 'release-cccccccccccc-0123456789abcdef', source: { commit: 'c'.repeat(40) } };
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'evidence-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const github = {
+    controls: async (commit, name) => { assert.equal(commit, undefined); assert.equal(name, environment); return controlsOrigin(name); },
+    download: async (_, dest) => writeJson(path.join(dest, environment + '.json'), value),
+    verifyRun: async args => {
+      assert.deepEqual(args, { kind: 'custody', runId: 8, runAttempt: 1, expectedCommit: run.head_sha });
+      return { run: source, artifact };
+    },
+  };
+  const read = () => operationalEvidence(github, candidate, environment, directory, configuration, { exact: false });
+  const controls = await read();
+  const adapter = offset => createAdapters({ configuration, env: {}, now: () => now + offset,
+    fetch: async () => assert.fail('No provider or backup operation during migration') });
+  const result = await adapter(3600000).captureRecovery(environment, candidate, controls);
+  assert.equal(result.status, 'verified');
+  assert.equal(result.recoveryPoint.verificationCommit, manifest.source.commit);
+  assert.equal(result.sourceCommit, candidate.source.commit);
+  assert.equal((await adapter(86400000).captureRecovery(environment, candidate, controls)).status, 'blocked');
+  assert.throws(() => fixture({ source, target, receipt: { ...receipt, startedAt: date(-86400001) } }).attest());
+  value.backup.archive.sizeBytes++;
+  await assert.rejects(read(), { code: 'CONTROL_CUSTODY' });
+  value.backup.archive.sizeBytes--;
+  value.custody.artifactId++;
+  await assert.rejects(read(), { code: 'CONTROL_CUSTODY' });
+  github.controls = async () => null;
+  await assert.rejects(read(), { code: 'CONTROLS_UNAVAILABLE' });
 });
 
 test('forgery, wrong attempt, partial restore, unverifiable scope and live restore fail closed', () => {
