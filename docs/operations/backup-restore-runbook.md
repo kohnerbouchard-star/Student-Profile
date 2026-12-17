@@ -90,4 +90,3 @@ Repository validation proves only that the control contract is present and fail-
 - Verify enabled scheduling, protected execution, failure notification and missing/stale-backup reporting from actual attempts. Keep disabled, failed, captured, restored and application-verified states distinct.
 - Complete hosted staging migration/runtime acceptance under its confirmed disposable policy; source tests already cover its lack of an archival prerequisite and retained safeguards. Risky production changes must still reject missing, stale or incompatible recovery evidence.
 - Reconcile this runbook, the existing release runbook and RP-07/RP-09 records with the implementation and observed activation state. Preserve existing archives and the canonical release authority; record any later authorized activation separately from this source implementation.
-

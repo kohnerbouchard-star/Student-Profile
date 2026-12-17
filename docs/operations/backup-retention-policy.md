@@ -57,4 +57,3 @@ The previous seven-daily/four-weekly/twelve-monthly tiers were proposals without
 - Checksums establish file integrity. Restored schema, data relationships and application behavior establish the corresponding recovery scope. Label any missing Storage bytes, global role dependencies or provider configuration explicitly.
 - Evidence must remain redacted and identify failures, manual interventions and checks that were not executed. Keep backup availability, restore success and complete application recovery distinct.
 - Simplifying backup requirements must retain migration target/history validation, transactional application, worker-state protection and applicable runtime acceptance. Preserve the canonical release owner and the applicable held-release authorization boundary during source implementation and later activation.
-
