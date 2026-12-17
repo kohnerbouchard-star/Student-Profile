@@ -12,7 +12,15 @@ test('common shares preserve exact financial text and cannot inherit invented P/
   assert.equal(businessShareListing({...listedBusiness().commonEquity,businessKey:'00000000-0000-4000-8000-000000000001'}),undefined);
   assert.throws(()=>assertBusinessShareQuantity(asset,0.5),/whole shares/);assert.doesNotThrow(()=>assertBusinessShareQuantity(asset,1));
   assert.doesNotThrow(()=>assertBusinessShareQuantity({},0.5));
-  assert.match(renderMarketPage(data,{}),/name="quantity" type="number" min="1" step="1"/);
+  const quantityInputs = renderMarketPage(data, {})
+    .match(/<input\b[^>]*\sname="quantity"[^>]*>/g) ?? [];
+  assert.equal(quantityInputs.length, 2);
+  for (const input of quantityInputs) {
+    assert.match(input, /\stype="number"/);
+    assert.match(input, /\smin="1"/);
+    assert.match(input, /\sstep="1"/);
+    assert.match(input, /\sinputmode="numeric"/);
+  }
 });
 test('Portfolio uses issued holdings even when embedded Market ownership is zero and separates currencies',()=>{
   const data=businessMarketData();assert.equal(data.market.assets[0].owned,0);

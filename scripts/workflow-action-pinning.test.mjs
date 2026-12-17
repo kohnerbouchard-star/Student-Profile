@@ -5,9 +5,12 @@ import test from "node:test";
 const WORKFLOWS = Object.freeze([
   ".github/workflows/admin-scroll-integrity.yml",
   ".github/workflows/beta-security-contract.yml",
-  ".github/workflows/database-replay.yml",
+  ".github/workflows/release-pipeline-ci.yml",
+  ".github/workflows/deploy-staging.yml",
+  ".github/workflows/promote-production.yml",
+  ".github/workflows/release-verify.yml",
+  ".github/workflows/release-recovery.yml",
   ".github/workflows/player-terminal-verify.yml",
-  ".github/workflows/production-web-session-secrets.yml",
   ".github/workflows/workflow-action-pinning.yml",
 ]);
 

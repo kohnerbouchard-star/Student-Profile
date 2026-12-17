@@ -81,6 +81,13 @@ export function createAdminApiClient({
     return true;
   }
 
+  function readOverviewNotifications({ gameId, signal, timeoutMs: requestTimeoutMs } = {}) {
+    return settlePanel(fetchImpl, overviewResourceSpecs(gameId).notifications, {
+      signal,
+      timeoutMs: normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs)),
+    });
+  }
+
   function readStore({ gameId, signal, timeoutMs: requestTimeoutMs } = {}) {
     try {
       const path = storeCollectionPath(gameId, { includeReadProjection: true });
@@ -435,6 +442,7 @@ export function createAdminApiClient({
     readGameLifecycle,
     transitionGameLifecycle,
     readOverview,
+    readOverviewNotifications,
     cancelOverviewRequest,
     readStore,
     cancelStoreRequest,

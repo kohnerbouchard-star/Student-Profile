@@ -114,6 +114,11 @@ const emptyCases = [];
   const data = clone(previewData);
   data.market.assets = [];
   emptyCases.push(["market", renderMarketPage(data, ui), "No assets are listed"]);
+  data.resourceStatus = { ...data.resourceStatus, market: { state: "unavailable" } };
+  const unavailableMarket = renderMarketPage(data, ui);
+  assert.match(unavailableMarket, /Asset directory unavailable/);
+  assert.match(unavailableMarket, /data-player-action="refresh-data"[^>]*aria-label="Refresh market data"/);
+  assert.doesNotMatch(unavailableMarket, /No assets are listed/);
 }
 {
   const data = clone(previewData);

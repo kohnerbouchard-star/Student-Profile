@@ -106,7 +106,7 @@ function createHarness({ fetchImpl, logoutAdvertised = true } = {}) {
   return { config, dispatched, listeners, mount, replaced, runtime, terminal };
 }
 
-function assertLocalStateCleared(harness) {
+function assertLocalStateCleared(harness, reason = "logged-out") {
   assert.equal(harness.config.authenticated, false);
   assert.equal(harness.config.csrfToken, "");
   assert.equal(harness.config.sessionExpiresAt, "");
@@ -119,7 +119,7 @@ function assertLocalStateCleared(harness) {
   assert.equal(harness.mount.inert, true);
   assert.equal(harness.mount.attributes.get("data-player-session-exiting"), "true");
   assert.match(harness.mount.innerHTML, /SIGNING OUT · REVOKING PLAYER SESSION/);
-  assert.deepEqual(harness.replaced, ["https://example.test/?mode=player&reason=logged-out"]);
+  assert.deepEqual(harness.replaced, [`https://example.test/?mode=player&reason=${reason}`]);
 }
 
 {
@@ -128,6 +128,33 @@ function assertLocalStateCleared(harness) {
   assert.ok(mainSource.includes("let coreTerminalDestroyed = false;"));
   assert.ok(mainSource.includes("stopCoreTerminal();"));
   assert.ok(!mainSource.includes("terminal.prepareForSessionExit = terminal.destroy"));
+}
+
+{
+  let calls = 0;
+  const harness = createHarness({
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return jsonResponse(502, {
+          ok: false,
+          error: { code: "player_session_revocation_failed", retryable: true }
+        });
+      }
+      // The gateway already cleared the cookie, so a second call would appear to succeed.
+      return jsonResponse(200, { ok: true });
+    }
+  });
+  const controller = installPlayerLogoutController(harness);
+  const completion = await controller.logout();
+  assert.equal(calls, 1, "a cleared cookie cannot confirm the first revocation");
+  assert.equal(completion.code, "PLAYER_SESSION_REVOCATION_FAILED");
+  assert.equal(completion.status, 502);
+  assert.equal(completion.revoked, false);
+  assert.equal(completion.alreadyLoggedOut, false);
+  assert.equal(completion.localOnly, true);
+  assertLocalStateCleared(harness, "sign-out-unconfirmed");
+  controller.destroy();
 }
 
 {
@@ -142,6 +169,35 @@ function assertLocalStateCleared(harness) {
     ),
     "https://example.test/custom-login?mode=player"
   );
+}
+
+{
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  let calls = 0;
+  const harness = createHarness({
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse(200, { ok: true });
+    }
+  });
+  harness.config.logoutExitUrl = "https://example.test/?mode=player&reason=logged-out";
+  const controller = installPlayerLogoutController(harness);
+  try {
+    Object.defineProperty(globalThis, "crypto", { configurable: true, value: undefined });
+    const completion = await controller.logout();
+    assert.equal(await controller.logout(), completion);
+    assert.equal(calls, 0, "logout must not send a request without secure randomness");
+    assert.equal(completion.localOnly, true);
+    assert.equal(completion.revoked, false);
+    assert.equal(completion.alreadyLoggedOut, false);
+    assert.equal(completion.requestId, "");
+    assert.equal(harness.dispatched.filter((event) => event.type === PLAYER_LOGOUT_COMPLETED_EVENT).length, 1);
+    assertLocalStateCleared(harness, "sign-out-unconfirmed");
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else delete globalThis.crypto;
+    controller.destroy();
+  }
 }
 
 {
@@ -312,7 +368,7 @@ function assertLocalStateCleared(harness) {
   assert.equal(completion.localOnly, true);
   assert.equal(completion.status, 503);
   assert.equal(completion.code, "PLAYER_LOGOUT_SERVICE_UNAVAILABLE");
-  assertLocalStateCleared(harness);
+  assertLocalStateCleared(harness, "sign-out-unconfirmed");
   controller.destroy();
 }
 
@@ -335,7 +391,26 @@ function assertLocalStateCleared(harness) {
   assert.equal(calls, 0, "unadvertised logout must not issue speculative Backend traffic");
   assert.equal(completion.localOnly, true);
   assert.equal(completion.code, "LOGOUT_REVOCATION_UNAVAILABLE");
-  assertLocalStateCleared(harness);
+  assertLocalStateCleared(harness, "sign-out-unconfirmed");
+  controller.destroy();
+}
+
+for (const fault of ["no local session", "missing confirmation"]) {
+  let calls = 0;
+  const harness = createHarness({
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse(200, {});
+    }
+  });
+  if (fault === "no local session") harness.config.sessionProvider = () => null;
+  const controller = installPlayerLogoutController(harness);
+  const completion = await controller.logout();
+  assert.equal(calls, fault === "no local session" ? 0 : 1);
+  assert.equal(completion.localOnly, true, fault);
+  assert.equal(completion.revoked, false, fault);
+  assert.equal(completion.alreadyLoggedOut, false, fault);
+  assertLocalStateCleared(harness, "sign-out-unconfirmed");
   controller.destroy();
 }
 

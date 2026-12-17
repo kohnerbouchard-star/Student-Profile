@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-background-freshness-pr-1122.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1122,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1122.json",
+    "player-terminal/src/api/freshness.js",
+    "player-terminal/src/api/preview-transport.js",
+    "player-terminal/src/api/resource-support.js",
+    "player-terminal/src/app.js",
+    "player-terminal/src/data/preview-data.js",
+    "player-terminal/src/features/banking/banking-read-helpers.js",
+    "player-terminal/src/pages/business-workspace-sections.js",
+    "player-terminal/src/realtime/player-invalidation-controller.js",
+    "player-terminal/tests/browser/player-background-freshness.spec.mjs",
+    "player-terminal/tests/realtime-freshness.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    "player-terminal/src/api/freshness.js",
+    "player-terminal/src/api/preview-transport.js",
+    "player-terminal/src/api/resource-support.js",
+    "player-terminal/src/app.js",
+    "player-terminal/src/data/preview-data.js",
+    "player-terminal/src/features/banking/banking-read-helpers.js",
+    "player-terminal/src/pages/business-workspace-sections.js",
+    "player-terminal/src/realtime/player-invalidation-controller.js",
+    "player-terminal/tests/browser/player-background-freshness.spec.mjs",
+    "player-terminal/tests/realtime-freshness.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Player Multiplayer and Load E2E",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Player Multiplayer and Load E2E",
+    "Roster Connected E2E"
+  ]
+}

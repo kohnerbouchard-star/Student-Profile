@@ -11,6 +11,8 @@ import { navigate, readRoute } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
 import { subscribeTerminalRender } from "./core/terminal-render-subscription.js";
+import { publishMarketWorkspace } from "./features/market/market-quote-publication.js";
+import { selectedMarketInstrument } from "./features/market/selected-market-history.js";
 import { applyCapabilityControls } from "./core/capability-controls.js";
 import { ROUTE_TITLES, renderPlayerRoute } from "./core/route-renderer.js";
 import { handleStoreItemMediaError } from "./features/store/store-artwork.js";
@@ -30,6 +32,12 @@ function focusableElements(root) {
   if (!(root instanceof HTMLElement)) return [];
   return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
     .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
+}
+
+function syncStoryContentTabOrder(overlay, modal) {
+  if (modal?.type !== "storyCutscene") return;
+  const content = overlay?.querySelector('.player-terminal-modal-body[role="region"]');
+  if (content) content.tabIndex = modal.checkResponse || content.scrollHeight > content.clientHeight ? 0 : -1;
 }
 
 function initialMarkup(label = "INITIALIZING PLAYER TERMINAL") {
@@ -83,7 +91,22 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus
   });
-  const friendControls = createMessageFriendControls({ mount, api, capture, current });
+  const friendControls = createMessageFriendControls({
+    mount, api, capture, current,
+    onPolicyChanged(operation) {
+      if (operation === "remove") {
+        // Keep history while a fresh inbox replaces the cached reply permission.
+        store.setState((state) => {
+          const messages = state.data?.messages;
+          if (!messages?.threads?.some((thread) => thread.threadType === "player" && thread.allowPlayerReplies)) return state;
+          const threads = messages.threads.map((thread) =>
+            thread.threadType === "player" ? { ...thread, allowPlayerReplies: false } : thread);
+          return { ...state, data: { ...state.data, messages: { ...messages, threads } } };
+        });
+      }
+      void refreshResources(["messages"]).catch(() => {});
+    }
+  });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
 
   function selectorForElement(element) {
@@ -139,6 +162,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       if (state.modal) {
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
+        syncStoryContentTabOrder(modal, state.modal);
         focusCurrent(modal);
         return;
       }
@@ -158,8 +182,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     });
   }
 
-  function render() {
-    const state = store.getState();
+  function render(previous, state = store.getState()) {
+    if (publishMarketWorkspace(mount, previous, state, config)) return;
     const capabilities = state.data?.capabilities;
     friendControls.beforeRender(state.status === "ready" && state.route === "messages"
       && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
@@ -194,7 +218,18 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
       }
     }
+    const openWorkforce = state.route === "business"
+      ? mount.querySelector("[data-player-workforce-disclosure][open]")
+      : null;
+    const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
     mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
+    if (openWorkforce) {
+      const replacement = mount.querySelector("[data-player-workforce-disclosure]");
+      if (replacement) {
+        replacement.open = true;
+        if (workforceSummaryFocused) replacement.querySelector("summary")?.focus({ preventScroll: true });
+      }
+    }
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
     friendControls.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
@@ -300,10 +335,19 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (event.key !== "Tab") return;
     const overlay = state.modal ? mount.querySelector(".player-terminal-modal") : state.ui.mobileMenuOpen ? mount.querySelector(".player-terminal-mobile-sheet > section") : null;
     if (!overlay) return;
+    syncStoryContentTabOrder(overlay, state.modal);
     const focusables = focusableElements(overlay);
     if (!focusables.length) {
       event.preventDefault();
       overlay.focus();
+      return;
+    }
+    if (state.modal?.type === "storyCutscene" && state.modal.checkResponse && !overlay.querySelector("video[controls]")) {
+      const current = focusables.indexOf(document.activeElement);
+      const offset = event.shiftKey ? -1 : 1;
+      const next = current < 0 ? (event.shiftKey ? focusables.length - 1 : 0) : (current + offset + focusables.length) % focusables.length;
+      event.preventDefault();
+      focusables[next].focus();
       return;
     }
     const first = focusables[0];
@@ -372,7 +416,13 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       shellRenderListeners.add(listener);
       return () => shellRenderListeners.delete(listener);
     },
-    requestRender: render,
+    requestRender: () => render(),
+    setMarketChartRange(range) {
+      const state = store.getState();
+      if (state.status !== "ready" || state.route !== "market" || !["all", "recent"].includes(range)) return;
+      const asset = selectedMarketInstrument(state.data, state.ui);
+      if (asset) updateUi({ marketChartRange: { assetId: asset.id, currency: asset.listingCurrencyCode, range } });
+    },
     openModal(modal, opener = null) {
       if (opener) rememberFocus(opener);
       store.setState((state) => ({

@@ -1,3 +1,4 @@
+import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { escapeHtml, formatCurrency, formatPercent } from "../core/format.js";
 import { icon } from "./icons.js";
 import { renderStatusPill } from "./ui.js";
@@ -56,7 +57,7 @@ function renderStoreFundingAllocation(modal) {
     const nextSelected = String(draft[index + 1]?.sourceAccountKey || "");
     const final = Boolean(selected && !nextSelected);
     const disabled = index > 0 && !draft[index - 1]?.sourceAccountKey;
-    const options = accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${selected === account.accountKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} Checking · ${escapeHtml(formatCurrency(account.availableAmount, account.currencyCode))} available · ${escapeHtml(account.accountKey)}</option>`).join("");
+    const options = accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${selected === account.accountKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} Checking · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available · ${escapeHtml(account.accountKey)}</option>`).join("");
     return `<div class="player-terminal-store-funding-row" data-player-store-funding-row="${index}"><label>ACCOUNT ${index + 1}<select name="sourceAccountKey" data-player-store-funding-account ${disabled ? "disabled" : ""}><option value="">${index === 0 ? "Choose Checking account" : "No additional account"}</option>${options}</select></label><label><span data-player-store-funding-allocation-label>${final ? `Final ${escapeHtml(targetCurrencyCode)} remainder is derived by the server` : selected ? `Fixed ${escapeHtml(targetCurrencyCode)} contribution` : "Optional additional Checking account"}</span><input name="targetAmount" data-player-store-funding-amount inputmode="decimal" step="${escapeHtml(step)}" value="${final ? "" : escapeHtml(draft[index]?.targetAmount || "")}" placeholder="${final ? "SERVER REMAINDER" : "Fixed target amount"}" ${!selected || final ? "disabled" : "required"} /></label></div>`;
   }).join("");
   return `<section class="player-terminal-store-funding-allocation" aria-labelledby="storeFundingAllocationTitle"><header><div><small>BANKING FX</small><strong id="storeFundingAllocationTitle">Checking allocation</strong></div>${renderStatusPill(accounts.length ? "EVIDENCE READY" : "UNAVAILABLE", accounts.length ? "cyan" : "amber")}</header><p>Choose one to three canonical Checking accounts in order. Enter fixed target-currency contributions for every non-final account; the server derives the final exact remainder.</p><div>${rows}</div><strong class="player-terminal-store-funding-fixed-total" data-player-store-funding-fixed-total>${escapeHtml(targetCurrencyCode)} 0 fixed · final remainder server-derived</strong></section>`;
@@ -185,21 +186,27 @@ function renderStoryCutsceneModal(modal, config) {
   const media = videoUrl
     ? `<video class="player-story-cutscene-media" controls preload="metadata" playsinline aria-label="Story briefing video" ${posterUrl ? `poster="${escapeHtml(posterUrl)}"` : ""}><source src="${escapeHtml(videoUrl)}" /></video>`
     : `<div class="player-story-cutscene-fallback" role="img" aria-label="Story briefing transmission"><span>${icon("news")}</span><small>${escapeHtml(chapter)}</small><strong>${escapeHtml(delivery.title || "Story briefing")}</strong></div>`;
-  const close = delivery.requiresAcknowledgement
+  const close = delivery.requiresAcknowledgement || modal.checkResponse
     ? ""
     : `<button class="player-terminal-icon-button" type="button" data-player-story-action="dismissed" aria-label="Dismiss story briefing" ${modal.processing ? "disabled" : ""}>${icon("close")}</button>`;
   const action = delivery.requiresAcknowledgement ? "acknowledged" : "dismissed";
   const actionLabel = delivery.requiresAcknowledgement ? "Acknowledge and continue" : "Continue";
+  const responseControl = modal.checkResponse ? "data-player-story-check-response" : `data-player-story-action="${action}"`;
+  const responseLabel = modal.checkResponse
+    ? (modal.processing ? "Checking status…" : "Check response status")
+    : (modal.processing ? "Saving…" : actionLabel);
   return `<div class="player-terminal-modal-backdrop player-story-cutscene-backdrop" data-player-modal-backdrop>
-    <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary">
+    <section class="player-terminal-modal player-story-cutscene-modal" role="dialog" aria-modal="true" aria-labelledby="storyCutsceneTitle" aria-describedby="storyCutsceneSummary" aria-busy="${Boolean(modal.processing)}">
       <header class="player-terminal-modal-head"><div><small>${escapeHtml(chapter)}</small><h3 id="storyCutsceneTitle">${escapeHtml(delivery.title || "Story briefing")}</h3></div>${close}</header>
-      <div class="player-terminal-modal-body">
+      <div class="player-terminal-modal-body" role="region" aria-label="Briefing content" tabindex="0">
         ${media}
         <p id="storyCutsceneSummary" class="player-story-cutscene-summary">${escapeHtml(delivery.summary || "A new story development is available.")}</p>
-        ${delivery.requiresAcknowledgement ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
-        ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+        ${delivery.requiresAcknowledgement && !modal.checkResponse ? `<p class="player-story-cutscene-requirement">This briefing requires acknowledgement before you continue.</p>` : ""}
       </div>
-      <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-story-action="${action}" ${modal.processing ? "disabled" : ""}>${modal.processing ? "Saving…" : actionLabel}</button></footer>
+      <footer class="player-terminal-modal-footer${modal.error ? " player-story-cutscene-response-footer" : ""}">
+        ${modal.error ? `<p class="player-terminal-form-error" role="alert">${escapeHtml(modal.error)}</p>` : ""}
+        <button class="player-terminal-primary-button" type="button" ${responseControl} ${modal.processing ? 'aria-disabled="true"' : ""}>${responseLabel}</button>
+      </footer>
     </section>
   </div>`;
 }

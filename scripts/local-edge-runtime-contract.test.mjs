@@ -33,11 +33,11 @@ const AUTH_MANIFEST = new URL(
   import.meta.url,
 );
 const AUTH_STAGING_WORKFLOW = new URL(
-  "../.github/workflows/admin-auth-surface-staging-candidate.yml",
+  "../.github/workflows/deploy-staging.yml",
   import.meta.url,
 );
 const AUTH_PRODUCTION_WORKFLOW = new URL(
-  "../.github/workflows/admin-auth-surface-production-promote.yml",
+  "../.github/workflows/promote-production.yml",
   import.meta.url,
 );
 const FUNCTION_POLICIES = Object.freeze({
@@ -357,36 +357,18 @@ test("Admin auth deployment surfaces remain manifest-bound and staging-promoted"
     false,
   );
 
-  for (
-    const [workflow, environment, projectRef] of [
-      [stagingWorkflow, "staging", "eecvbssdvarfcykcfrny"],
-      [productionWorkflow, "production", "cgiukdjwicykrmtkhudh"],
-    ]
-  ) {
+  const configuration = JSON.parse(await readFile(new URL("../config/release/environments.json", import.meta.url), "utf8"));
+  for (const [workflow, environment] of [[stagingWorkflow, "staging"], [productionWorkflow, "production"]]) {
     assert.match(workflow, new RegExp(`environment:\\s*${environment}`));
-    assert.match(workflow, new RegExp(projectRef));
-    assert.match(workflow, /supabase functions deploy/);
-    assert.match(workflow, /--workdir backend/);
-    assert.match(workflow, /--no-verify-jwt/);
-    assert.match(
-      workflow,
-      /scripts\/verified-staff-onboarding-contract\.test\.mjs/,
-    );
-    assert.match(
-      workflow,
-      /scripts\/password-recovery-frontend-contract\.test\.mjs/,
-    );
+    assert.match(workflow, new RegExp(`cli\\.mjs ${environment} --candidate`));
+    assert.doesNotMatch(workflow, /supabase functions deploy|--no-verify-jwt/);
+    assert.equal(configuration.environments[environment].githubEnvironment, environment);
   }
+  assert.equal(configuration.environments.staging.supabase.projectRef, "hyagywlfurjjscsfxhkr");
+  assert.equal(configuration.environments.production.supabase.projectRef, "cgiukdjwicykrmtkhudh");
+  assert.match(productionWorkflow, /verify-run.*--kind staging/);
+  assert.match(productionWorkflow, /--staging-receipt/);
 
-  assert.match(stagingWorkflow, /git rev-parse origin\/main/);
-  assert.match(stagingWorkflow, /admin-auth-staging-candidate\.json/);
-  assert.match(productionWorkflow, /candidate_run_id/);
-  assert.match(productionWorkflow, /staging_inventory_digest/);
-  assert.match(productionWorkflow, /actions\/download-artifact@v5/);
-  assert.match(
-    productionWorkflow,
-    /Production auth source differs from staging/,
-  );
 });
 
 function assertPasswordResetSessionBoundary(passwordReset) {

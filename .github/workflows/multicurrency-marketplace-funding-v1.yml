@@ -50,6 +50,7 @@ on:
       - backend/supabase/migrations/20260827101500_multicurrency_marketplace_funding_refund_v1.sql
       - backend/supabase/migrations/20260827102000_multicurrency_marketplace_funding_assertions_v1.sql
       - backend/supabase/migrations/20260827102500_multicurrency_marketplace_funding_purge_registry_v1.sql
+      - backend/supabase/migrations/20261217040318_converge_funded_dispute_inventory_refund_v1.sql
       - docs/architecture/inventories/econovaria-architecture-inventory-v2.json
       - docs/operations/contracts/beta-seed-downstream-consumer-contract-v1.json
       - docs/operations/contracts/player-cross-cutting/pr-675.json
@@ -75,6 +76,8 @@ on:
       - scripts/multicurrency-marketplace-funding-contract.mjs
       - scripts/multicurrency-marketplace-funding-concurrency.mjs
       - scripts/multicurrency-marketplace-funding-database.mjs
+      - scripts/multicurrency-marketplace-funding-refund-database.mjs
+      - scripts/business-phase10-atomic-settlement-database-support.mjs
       - scripts/player-multiplayer-browser-acceptance-core.mjs
       - scripts/player-multiplayer-browser-acceptance.mjs
   push:
@@ -277,12 +280,16 @@ jobs:
           done
           exit "$STATUS"
 
-      - name: Replay zero-to-head twice
-        shell: bash
-        run: |
-          set -euo pipefail
-          npx supabase db reset --workdir backend --local
-          npx supabase db reset --workdir backend --local
+      - name: Replay zero-to-head for funded refund verification
+        run: npx supabase db reset --workdir backend --local
+
+      - name: Verify funded refund custody, rollback and concurrent replay
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: node scripts/multicurrency-marketplace-funding-refund-database.mjs
+
+      - name: Replay zero-to-head again for existing Marketplace checks
+        run: npx supabase db reset --workdir backend --local
 
       - name: Run C2 Marketplace funding database acceptance
         shell: bash

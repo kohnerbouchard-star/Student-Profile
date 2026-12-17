@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 import { ADMIN_V2_FIXTURE_GAME_ID as GAME, ADMIN_V2_FIXTURE_CSRF as CSRF,
-  createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
+  ADMIN_V2_FIXTURE_LONG_GAME_NAME as GAME_NAME, createAdminV2FixtureSession, startAdminV2FixtureServer } from "./admin-v2-browser-fixture-server.mjs";
 
 const OUT = process.env.ADMIN_V2_LIFECYCLE_EVIDENCE_DIR || "/tmp/admin-v2-lifecycle-evidence";
 mkdirSync(OUT, { recursive: true });
@@ -15,8 +15,8 @@ const actions = { draft: ["start", "revoke_sessions"], active: ["pause", "end", 
 const nextState = { start: "active", pause: "paused", resume: "active", end: "ended", archive: "archived" };
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
-async function runtime({ initial = "active", mode = "ready", permissions, mobile = false } = {}) {
-  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 }, reducedMotion: "reduce", colorScheme: "dark" });
+async function runtime({ initial = "active", mode = "ready", permissions, operationalStatus, joinCodeStatus, configure, viewport = { width: 1280, height: 720 } } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
   const session = createAdminV2FixtureSession("ready");
   if (permissions) session.permissions = permissions;
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }, { name: "admin-v2-run", value: randomUUID(), url: fixture.origin }]);
@@ -24,10 +24,26 @@ async function runtime({ initial = "active", mode = "ready", permissions, mobile
     sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
     localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
   }, { session });
-  const page = await context.newPage(); const errors = []; const writes = []; const reads = []; let state = initial; let version = 1; let activeSessions = 2; let rejected = false;
+  const page = await context.newPage(); const errors = []; const writes = []; const reads = []; let state = initial; let version = 1; let activeSessions = mode === "already-current" ? 0 : 2; let rejected = false;
   let release; const gate = new Promise((r) => { release = r; }); const applied = new Map();
-  const model = () => ({ state, operationalStatus: state === "active" ? "active" : ["ended", "archived"].includes(state) ? "archived" : "disabled", version, joinCodeStatus: state === "draft" ? "pending" : ["ended", "archived"].includes(state) ? "revoked" : "active", allowedActions: actions[state], activePlayerSessions: activeSessions, privateOwnerId: GAME, serverCredential: "private-lifecycle-canary" });
+  const model = () => ({
+    state,
+    operationalStatus: operationalStatus ?? (state === "active" ? "active" : ["ended", "archived"].includes(state) ? "archived" : "disabled"),
+    version,
+    joinCodeStatus: joinCodeStatus ?? (state === "draft" ? "pending" : ["ended", "archived"].includes(state) ? "revoked" : "active"),
+    allowedActions: actions[state],
+    activePlayerSessions: activeSessions,
+    privateOwnerId: GAME,
+    serverCredential: "private-lifecycle-canary",
+  });
   page.on("pageerror", (e) => errors.push(e.message));
+  if (mode === "hold-dashboard") await page.route("**/games/*/dashboard*", async (route) => { await gate; return route.fallback(); });
+  if (mode === "loan-notice") await page.route("**/notifications*", (route) => json(route, 200, {
+    data: { implementationStatus: "available", notificationCount: 1, notifications: [{
+      kind: "loan_application_review", applicationId: "lna_" + "c".repeat(32), title: "Loan application",
+      message: "Review Avery Jean-Baptiste-Wojciechowski 국제 교류반’s loan application.", createdAt: "2026-08-06T08:30:00Z",
+    }] },
+  }));
   if (permissions) await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", (route) => json(route, 200, { data: { admin: session.user, activeGame: session.activeGameSessions[0], games: session.activeGameSessions, permissions: session.permissions, roles: session.roles, adminRole: session.adminRole } }));
   await page.route("**/functions/v1/web-session-api/proxy/games/*/**", async (route) => {
     const req = route.request(); const suffix = new URL(req.url()).pathname.split(`/games/${GAME}/`)[1];
@@ -49,18 +65,22 @@ async function runtime({ initial = "active", mode = "ready", permissions, mobile
     }
     if (applied.has(body.idempotencyKey)) return json(route, 200, { data: { ...applied.get(body.idempotencyKey), outcome: "replayed" } });
     assert.equal(body.expectedVersion, version); assert(actions[state].includes(action));
+    if (mode === "already-current") {
+      return json(route, 200, { data: { action, outcome: "already_current", lifecycle: model() } });
+    }
     state = nextState[action] || state; version += 1;
     if (["end", "revoke_sessions"].includes(action)) activeSessions = 0;
     const data = { action, outcome: "applied", lifecycle: model() }; applied.set(body.idempotencyKey, data);
     if (mode === "ambiguous" && !rejected) { rejected = true; return json(route, 503, { error: { code: "UPSTREAM_UNAVAILABLE", message: "private SQL lifecycle diagnostic" } }); }
     return json(route, 200, { data });
   });
+  await configure?.(page, session);
   await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#overview`, { waitUntil: "domcontentloaded" });
   if (!permissions || permissions.includes("game.read")) await page.getByRole("heading", { name: "Overview", exact: true, level: 1 }).waitFor();
   else await page.getByText("Overview access restricted", { exact: true }).waitFor();
-  const panel = page.getByRole("region", { name: "Game lifecycle", exact: true });
-  if (!permissions || permissions.includes("game.read")) await panel.locator('[aria-label="Lifecycle actions"]').waitFor({ state: "attached" });
-  const ready = () => page.waitForFunction(() => document.querySelector('[aria-label="Game lifecycle"]')?.dataset.lifecycleState === "ready");
+  const panel = page.getByRole("region", { name: "Game status", exact: true });
+  if (!permissions || permissions.includes("game.read")) await panel.locator('[aria-label="Game status actions"]').waitFor({ state: "attached" });
+  const ready = () => page.waitForFunction(() => document.querySelector('[aria-label="Game status"]')?.dataset.lifecycleState === "ready");
   if (mode !== "malformed" && (!permissions || permissions.includes("game.read"))) await ready();
   return { page, panel, writes, reads, errors, release, ready, async close() { release(); await context.close(); } };
 }
@@ -68,18 +88,383 @@ async function check(name, callback) {
   try { await callback(); results.push({ name, status: "pass" }); }
   catch (e) { results.push({ name, status: "fail", error: e.stack }); throw e; }
 }
-async function perform(r, label, phrase) {
-  await r.panel.getByRole("button", { name: label, exact: true }).click();
-  const dialog = r.page.getByRole("alertdialog", { name: label.replace(/^Retry: /, ""), exact: true });
-  const confirm = dialog.getByRole("button", { name: label.replace(/^Retry: /, ""), exact: true });
+async function perform(r, label, { phrase, trigger = label, description, keyboard = false } = {}) {
+  await r.panel.getByRole("button", { name: trigger, exact: true }).click();
+  const dialog = r.page.getByRole("alertdialog", { name: label, exact: true });
+  const confirm = dialog.getByRole("button", { name: label, exact: true });
+  if (description) await dialog.getByText(description, { exact: true }).waitFor();
   if (phrase) {
     assert.equal(await confirm.isDisabled(), true);
     await dialog.getByLabel(`Type ${phrase} to confirm`, { exact: true }).fill("wrong"); assert.equal(await confirm.isDisabled(), true);
     await dialog.getByLabel(`Type ${phrase} to confirm`, { exact: true }).fill(phrase);
   }
-  await confirm.click(); await dialog.waitFor({ state: "detached" });
+  if (keyboard) await confirm.press("Enter");
+  else await confirm.click();
+  await dialog.waitFor({ state: "detached" });
 }
+
+async function assertFocusedAndVisible(control) {
+  assert.equal(await control.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return document.activeElement === node && node.contains(hit) &&
+      box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+  }), true, "Keyboard focus must remain visible and unobscured");
+}
+
+async function interruptedClassSelection(viewport) {
+  const other = "10000000-0000-4000-8000-000000000002";
+  const name = "Harbor Economics · 오후 수업";
+  const longName = "IntercontinentalCooperativeClassroomEconomicsExchange · 국제 경제 공동 연구반";
+  const retired = Promise.withResolvers();
+  const delivered = Promise.withResolvers();
+  const unavailable = Promise.withResolvers();
+  const reads = [];
+  const writes = [];
+  const r = await runtime({ viewport, mode: "hold-dashboard", async configure(page, session) {
+    const second = { ...session.activeGameSessions[0], id: other, gameSessionId: other, name, title: name, status: "paused",
+      gameCode: "PORT2", joinCode: "PORT2" };
+    const third = "10000000-0000-4000-8000-000000000003";
+    const games = [...session.activeGameSessions, second, {
+      ...second, id: third, gameSessionId: third, name: longName, title: longName, gameCode: "PORT3", joinCode: "PORT3",
+    }];
+    await page.route("**/functions/v1/web-session-api/status", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      return route.fulfill({ response, json: { ...body, activeGameSessions: games } });
+    });
+    await page.route("**/functions/v1/web-session-api/proxy/**", async (route) => {
+      const request = route.request();
+      const pathname = new URL(request.url()).pathname;
+      const selected = request.headers()["x-econovaria-game-id"];
+      if (request.method() !== "GET") {
+        writes.push(request.method());
+        return route.abort();
+      }
+      if (pathname.endsWith("/session/bootstrap")) {
+        reads.push(selected);
+        const activeGame = games.find((game) => game.id === selected);
+        if (!activeGame) return json(route, 403, { error: { code: "PERMISSION_DENIED" } });
+        return json(route, 200, { data: {
+          admin: session.user,
+          activeGame,
+          games,
+          permissions: session.permissions,
+          roles: session.roles,
+          adminRole: session.adminRole,
+        } });
+      }
+      if (pathname.endsWith("/proxy/games")) {
+        return json(route, 200, { data: { games } });
+      }
+      if (!pathname.includes(`/games/${other}/`)) return route.fallback();
+      assert.equal(selected, other);
+      if (pathname.endsWith("/dashboard")) return json(route, 200, { data: {
+        game: second, totalPlayers: 3, attendance: [], leaderboard: [],
+      } });
+      if (pathname.endsWith("/lifecycle")) return json(route, 200, { data: { lifecycle: {
+        state: "paused", operationalStatus: "disabled", version: 5, joinCodeStatus: "active",
+        allowedActions: actions.paused, activePlayerSessions: 0,
+      } } });
+      if (pathname.endsWith("/notifications")) return json(route, 200, { data: {
+        implementationStatus: "available", notificationCount: 0, notifications: [],
+      } });
+      return route.fallback();
+    });
+  } });
+  const { page, panel } = r;
+  const selector = page.getByRole("button", { name: /^Select game,/ });
+  const drawer = page.getByRole("dialog", { name: "Select game", exact: true });
+  const capture = (step) => page.screenshot({ path: path.join(OUT, `class-${step}-${viewport.width}.png`) });
+  async function openChooser(choice) {
+    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
+    if (await menu.isVisible()) {
+      await menu.press("Enter");
+      await page.waitForFunction(() => document.activeElement.closest(".admin-navigation"));
+    }
+    await selector.press("Enter");
+    await drawer.waitFor();
+    await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    const option = drawer.getByRole("button", { name: `${choice} · ${choice === name ? "paused" : "active"}`, exact: true });
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(option);
+    return option;
+  }
+  async function closeChooser() {
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    await assertFocusedAndVisible(selector);
+    const menu = page.locator('[data-admin-navigation-toggle][aria-label="Close navigation"]');
+    if (await menu.isVisible()) await page.keyboard.press("Escape");
+  }
+  try {
+    const controls = panel.locator('[aria-label="Game status actions"] button:enabled');
+    assert.equal(await controls.count(), 0, "The first class name is still loading");
+    const option = await openChooser(name);
+    await capture("choosing");
+    const longChoice = drawer.getByRole("button", { name: `${longName} · paused`, exact: true });
+    const original = await longChoice.evaluate((button) => parseFloat(getComputedStyle(button).fontSize));
+    async function setTextSize(scale) {
+      await page.evaluate((factor) => { document.documentElement.style.fontSize = factor === 2 ? "200%" : ""; }, scale);
+      // Wait for the entire drawer to reflow before native Tab scrolls the next choice.
+      await page.waitForFunction(({ button, size }) =>
+        Math.abs(parseFloat(getComputedStyle(button).fontSize) - size) < 0.1
+          && !button.closest(".admin-dialog").getAnimations({ subtree: true }).length,
+      { button: await longChoice.elementHandle(), size: scale * original });
+    }
+    for (const scale of [1, 2]) {
+      if (scale === 2) await setTextSize(scale);
+      await page.keyboard.press("Tab");
+      await assertFocusedAndVisible(longChoice);
+      assert.ok(await longChoice.evaluate((button) => {
+        const body = button.closest(".admin-dialog__body");
+        const frame = body.getBoundingClientRect(), box = button.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        return button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight
+          && body.scrollWidth <= body.clientWidth && frame.left >= 0 && frame.right <= innerWidth && box.height >= 44
+          && box.left - ring >= frame.left && box.right + ring <= frame.right
+          && box.top - ring >= frame.top && box.bottom + ring <= frame.bottom;
+      }), "The focused class name and status must fit inside the drawer without clipping");
+      await capture(`long-name-${scale * 100}`);
+      await page.keyboard.press("Shift+Tab");
+      await assertFocusedAndVisible(option);
+    }
+    await setTextSize(1);
+    r.release();
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    await capture("resolved");
+    await assertFocusedAndVisible(option);
+    await closeChooser();
+    const oldPath = `/games/${GAME}/dashboard`;
+    await page.route((url) => url.pathname.endsWith(oldPath), async (route) => {
+      await retired.promise;
+      try { await json(route, 200, { data: { game: { name: "Retired class" }, totalPlayers: 91 } }); }
+      catch (error) { if (!/abort|closed|interception|cancel/i.test(error.message)) throw error; }
+      finally { delivered.resolve(); }
+    });
+    await Promise.all([
+      page.waitForRequest((request) => new URL(request.url()).pathname.endsWith(oldPath)),
+      page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
+    ]);
+    await openChooser(name);
+    const [cancelled] = await Promise.all([
+      page.waitForEvent("requestfailed", { predicate: (request) => new URL(request.url()).pathname.endsWith(oldPath) }),
+      page.waitForURL((url) => url.searchParams.get("game") === other && url.hash === "#overview"),
+      page.keyboard.press("Enter"),
+    ]);
+    assert.match(cancelled.failure()?.errorText, /abort|cancel/i);
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    await r.ready();
+    retired.resolve();
+    await delivered.promise;
+    const resume = panel.getByRole("button", { name: "Resume game", exact: true });
+    await resume.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Resume game", exact: true });
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await assertFocusedAndVisible(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    assert.ok((await dialog.innerText()).includes(name));
+    assert.ok(!(await dialog.innerText()).includes(GAME_NAME));
+    assert.doesNotMatch(await page.locator("main").innerText(), /Retired class/);
+    await capture("current-review");
+    await page.keyboard.press("Escape");
+    await assertFocusedAndVisible(resume);
+    await openChooser(GAME_NAME);
+    assert.equal(await drawer.getByRole("button", { name: `${name} · paused`, exact: true }).isDisabled(), true);
+    await closeChooser();
+    assert.ok((await selector.getAttribute("aria-label")).includes(name));
+    await page.route("**/proxy/games", async (route) => {
+      await unavailable.promise;
+      return json(route, 403, { error: { code: "PERMISSION_DENIED", message: "private list canary" } });
+    });
+    await Promise.all([
+      page.waitForRequest("**/proxy/games"),
+      page.getByRole("button", { name: "Refresh overview" }).press("Enter"),
+    ]);
+    await openChooser(GAME_NAME);
+    unavailable.resolve();
+    const alert = drawer.getByRole("alert");
+    await alert.waitFor();
+    await assertFocusedAndVisible(alert);
+    assert.equal(await drawer.getByRole("button", { name: / · active$| · paused$/ }).count(), 0);
+    assert.doesNotMatch(await drawer.innerText(), /private list canary/);
+    await capture("unavailable");
+    await closeChooser();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    assert.deepEqual(reads, [GAME, other]);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(r.writes, []);
+    assert.deepEqual(r.errors, []);
+  } finally { retired.resolve(); unavailable.resolve(); await r.close(); }
+}
+
+async function enlargedOverview(r) {
+  const { page, panel } = r;
+  const signOut = panel.getByRole("button", { name: "Sign out Players", exact: true });
+  const search = page.getByRole("searchbox", { name: "Filter leaderboard" });
+  const notice = page.getByRole("button", { name: "Review loan application", exact: true });
+  await notice.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await search.fill("Avery");
+  const original = await signOut.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.waitForFunction((size) => {
+    const button = document.querySelector('[aria-label="Game status actions"] button');
+    return Math.abs(parseFloat(getComputedStyle(button).fontSize) - 2 * size) < 0.1;
+  }, original);
+  const route = page.locator('.admin-route-boundary[data-route="overview"]');
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await page.setViewportSize(viewport);
+    await page.locator('.admin-freshness[data-state="ready"]').waitFor();
+    // Let the responsive shell finish switching between the drawer and rail before measuring.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const overflow = await route.evaluate((root) => [root, ...root.querySelectorAll(
+      ".admin-overview-route__panel, .admin-overview-route__panel-head, .admin-overview-route__metric, .admin-overview-route__action, .admin-field__control-frame"
+    )].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
+    assert.deepEqual(overflow, [], `Clipped Overview content at ${viewport.width}`);
+    assert.equal(await search.inputValue(), "Avery");
+    await page.getByRole("rowheader", { name: /^Avery/ }).waitFor();
+    for (const [name, control] of [["filter", search], ["loan", notice], ["teacher", signOut]]) {
+      await control.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      await control.focus();
+      await assertFocusedAndVisible(control);
+      await page.screenshot({ path: path.join(OUT, `overview-${name}-200-${viewport.width}.png`) });
+    }
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Sign out Players", exact: true });
+    const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor();
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.equal(await dialog.evaluate((node) => node.scrollHeight <= node.clientHeight + 1), true);
+    await assertFocusedAndVisible(cancel);
+    assert.match(await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby"))?.textContent), /Sign out all Players/);
+    await page.keyboard.press("Shift+Tab");
+    const phrase = dialog.getByLabel("Type REVOKE to confirm", { exact: true });
+    await assertFocusedAndVisible(phrase);
+    await page.screenshot({ path: path.join(OUT, `overview-phrase-200-${viewport.width}.png`) });
+    await phrase.fill("REVOKE");
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(cancel);
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(dialog.getByRole("button", { name: "Sign out Players", exact: true }));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await assertFocusedAndVisible(signOut);
+  }
+  assert.equal(r.writes.length, 0);
+  assert.deepEqual(r.errors, []);
+}
+
 try {
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
+    await check(`class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
+      () => interruptedClassSelection(viewport));
+  }
+  await check("an unnamed or denied Dashboard cannot open a destructive review", async () => {
+    const r = await runtime({ mode: "hold-dashboard", viewport: { width: 320, height: 568 } });
+    try {
+      const actions = r.panel.locator('[aria-label="Game status actions"] button:enabled');
+      assert.equal(await actions.count(), 0, "Lifecycle arrived before the selected class name");
+      await r.panel.getByText("The class name must load before you can make changes.", { exact: true }).waitFor();
+      r.release();
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      await r.panel.getByRole("button", { name: "End game", exact: true }).press("Enter");
+      const dialog = r.page.getByRole("alertdialog", { name: "End game" });
+      const description = await dialog.evaluate((node) => node.getAttribute("aria-describedby").split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent).join(" "));
+      assert.ok(description.includes(GAME_NAME));
+      assert.match(description, /Play ends permanently/);
+      await r.page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await r.page.route("**/games/*/dashboard*", (route) => json(route, 403, { error: { code: "PERMISSION_DENIED" } }));
+      await r.page.getByRole("button", { name: "Refresh overview" }).press("Enter");
+      await r.page.locator('.admin-freshness[data-state="unavailable"]').waitFor();
+      await r.ready();
+      assert.equal(await actions.count(), 0, "Dashboard denial must retire the previous identity");
+      assert.equal(r.writes.length, 0);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
+  await check("a pending keyboard action and the confirmed outcome keep focus through Dashboard refresh", async () => {
+    const r = await runtime({ mode: "hold", viewport: { width: 320, height: 568 } });
+    try {
+      await r.panel.getByRole("button", { name: "Pause game", exact: true }).press("Enter");
+      const dialog = r.page.getByRole("alertdialog", { name: "Pause game" });
+      await dialog.getByRole("button", { name: "Pause game", exact: true }).press("Enter");
+      await r.page.waitForFunction(() => document.querySelector('[role="alertdialog"]')?.getAttribute("aria-busy") === "true");
+      assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true, "Pending review lost focus");
+      await assertFocusedAndVisible(dialog.getByRole("status").filter({ hasText: "Applying change" }));
+      for (const key of ["Tab", "Shift+Tab"]) {
+        await r.page.keyboard.press(key);
+        assert.equal(await dialog.evaluate((node) => node.contains(document.activeElement)), true);
+      }
+      await r.page.keyboard.press("Escape");
+      assert.equal(await dialog.isVisible(), true);
+      await r.page.screenshot({ path: path.join(OUT, "class-change-pending.png") });
+      r.release();
+      await dialog.waitFor({ state: "detached" });
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      await assertFocusedAndVisible(r.panel.getByText("Change confirmed.", { exact: true }));
+      await r.page.screenshot({ path: path.join(OUT, "class-change-confirmed.png") });
+      assert.equal(r.writes.length, 1);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
+  await check("200% text keeps class controls, leaderboard and loan review reachable after resize", async () => {
+    const r = await runtime({ mode: "loan-notice" });
+    try { await enlargedOverview(r); } finally { await r.close(); }
+  });
+  await check("Overview refresh stays in the page header and stale data keeps a working retry", async () => {
+    const r = await runtime({ viewport: { width: 820, height: 1180 } });
+    try {
+      const status = r.page.locator('.admin-route-boundary[data-route="overview"] .admin-freshness');
+      const refresh = r.page.getByRole("button", { name: "Refresh overview", exact: true });
+      await status.locator('[role="status"]').waitFor();
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      assert.equal(await status.getByRole("button").count(), 0);
+      assert.equal(await refresh.count(), 1);
+      const dashboard = "**/games/*/dashboard*";
+      const contract = r.page.locator("article.admin-overview-route__contract").first();
+      const deadline = contract.locator("time");
+      assert.equal(await deadline.getAttribute("datetime"), "2026-08-14T15:00:00.000Z");
+      assert.match(await deadline.innerText(), /UTC$/u);
+      assert.doesNotMatch(await contract.innerText(), /T15:00:00/u);
+      await r.page.route(dashboard, (route) => json(route, 503, {
+        error: { code: "UPSTREAM_UNAVAILABLE", message: "Temporarily unavailable", retryable: true },
+      }));
+      await refresh.press("Enter");
+      const retry = status.getByRole("button", { name: "Retry", exact: true });
+      await retry.waitFor({ timeout: 6000 });
+      assert.match(await status.innerText(), /Showing last confirmed data/);
+      await r.page.unroute(dashboard);
+      await retry.press("Enter");
+      await r.page.locator('.admin-freshness[data-state="ready"]').waitFor();
+      assert.equal(await status.getByRole("button").count(), 0);
+      for (const viewport of [{ width: 320, height: 568 }, { width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+        await r.page.setViewportSize(viewport);
+        await status.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await r.page.screenshot({ path: path.join(OUT, `overview-ready-${viewport.width}.png`) });
+        const activity = r.page.locator(".admin-overview-route__panel").last();
+        await activity.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+        const indicatorBottom = await status.evaluate((el) => el.getBoundingClientRect().bottom);
+        const headingTop = await r.page.getByRole("heading", { level: 1, name: "Overview" })
+          .evaluate((el) => el.getBoundingClientRect().top);
+        assert.ok(indicatorBottom <= headingTop, "The ready indicator must stay above the Overview heading");
+        await r.page.screenshot({ path: path.join(OUT, `overview-scroll-${viewport.width}.png`) });
+      }
+      await r.page.route(dashboard, async (route) => {
+        const response = await route.fetch();
+        const body = await response.json();
+        body.data.contracts[0].deadlineAt = "2026-02-30T15:00:00Z";
+        await route.fulfill({ response, json: body });
+      });
+      await refresh.press("Enter");
+      await contract.getByText("Deadline unavailable", { exact: true }).waitFor({ timeout: 6000 });
+      assert.equal(await deadline.count(), 0);
+      assert.equal(r.writes.length, 0);
+      assert.deepEqual(r.errors, []);
+    } finally { await r.close(); }
+  });
   await check("start, pause and resume use reviewed server versions; Cancel and Escape send nothing", async () => {
     const r = await runtime({ initial: "draft" });
     try {
@@ -89,51 +474,80 @@ try {
       assert.equal(r.writes.length, 0);
       await r.panel.getByRole("button", { name: "Start game", exact: true }).click(); await r.page.keyboard.press("Escape");
       assert.equal(await r.page.getByRole("alertdialog").count(), 0); assert.equal(r.writes.length, 0);
-      await perform(r, "Start game"); await perform(r, "Pause mutations"); await perform(r, "Resume game");
+      await perform(r, "Start game");
+      await perform(r, "Pause game", { description: "Players can’t sign in or use this game while it’s paused. Their saved progress is kept." });
+      await r.panel.getByText("Paused · Play unavailable · Join code active", { exact: true }).waitFor();
+      await r.panel.getByText("Change confirmed.", { exact: true }).waitFor();
+      await perform(r, "Resume game", { description: "Reopen this game for play. Players who sign in will need an active join code." });
+      await r.panel.getByText("Open · Play available · Join code active", { exact: true }).waitFor();
       assert.deepEqual(r.writes.map((w) => w.action), ["start", "pause", "resume"]);
       assert.deepEqual(r.writes.map((w) => w.body.expectedVersion), [1, 2, 3]); assert.deepEqual(r.errors, []);
     } finally { await r.close(); }
   });
   await check("destructive controls require phrases and terminal state exposes no new transitions", async () => {
     const r = await runtime(); try {
-      await perform(r, "Revoke Player sessions", "REVOKE"); await perform(r, "End game", "END"); await perform(r, "Archive game", "ARCHIVE");
+      await perform(r, "Sign out Players", {
+        phrase: "REVOKE",
+        description: "Sign out all Players currently signed in to this game. They can sign in again with an active join code while the game is open.",
+      });
+      await r.panel.getByText("Open · Play available · Join code active", { exact: true }).waitFor();
+      await r.panel.getByText("0 active sign-in sessions", { exact: true }).waitFor();
+      await perform(r, "End game", {
+        phrase: "END",
+        description: "Play ends permanently. Players are signed out and the current join code stops working. Game records are kept.",
+      });
+      await r.panel.getByText("Ended · Play unavailable · Join code turned off", { exact: true }).waitFor();
+      await perform(r, "Archive game", { phrase: "ARCHIVE" });
       assert.deepEqual(r.writes.map((w) => w.action), ["revoke_sessions", "end", "archive"]);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert.match(await r.panel.innerText(), /Archived/);
       assert(!/private-lifecycle-canary|10000000-0000/.test(await r.panel.innerText()));
     } finally { await r.close(); }
   });
   await check("lost acknowledgment retries one exact idempotent transition after renewed review", async () => {
     const r = await runtime({ mode: "ambiguous" }); try {
-      await perform(r, "Revoke Player sessions", "REVOKE");
-      assert.match(await r.panel.innerText(), /result could not be confirmed/);
+      await perform(r, "Sign out Players", { phrase: "REVOKE", keyboard: true });
+      assert.match(await r.panel.innerText(), /We couldn’t confirm the change/);
+      await assertFocusedAndVisible(r.panel.getByRole("alert"));
+      await r.page.screenshot({ path: path.join(OUT, "class-change-unconfirmed.png") });
       assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
-      await perform(r, "Retry: Revoke Player sessions", "REVOKE");
+      await perform(r, "Sign out Players", { trigger: "Retry same request", phrase: "REVOKE" });
       assert.deepEqual(r.writes[0].body, r.writes[1].body);
       assert.match(await r.panel.innerText(), /previously requested change is confirmed/);
       assert(!/private SQL/.test(await r.page.locator("body").innerText()));
     } finally { await r.close(); }
   });
+  await check("an already-current result confirms the request without claiming a change", async () => {
+    const r = await runtime({ mode: "already-current" });
+    try {
+      await perform(r, "Sign out Players", { phrase: "REVOKE" });
+      await r.panel.getByText("This game already matched your request.", { exact: true }).waitFor();
+      assert.equal(await r.panel.getByText("Change confirmed.", { exact: true }).count(), 0);
+      await r.panel.getByText("0 active sign-in sessions", { exact: true }).waitFor();
+      assert.equal(r.writes.length, 1);
+    } finally { await r.close(); }
+  });
   await check("version conflict blocks stale actions until refresh and new review", async () => {
     const r = await runtime({ mode: "conflict" }); try {
-      await perform(r, "Pause mutations"); assert.match(await r.panel.innerText(), /game changed/);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
-      await r.panel.getByRole("button", { name: "Refresh lifecycle", exact: true }).click(); await r.ready();
-      await perform(r, "Pause mutations");
+      await perform(r, "Pause game", { keyboard: true }); assert.match(await r.panel.innerText(), /game changed/);
+      await assertFocusedAndVisible(r.panel.getByRole("alert"));
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
+      await r.panel.getByRole("button", { name: "Refresh status", exact: true }).click(); await r.ready();
+      await perform(r, "Pause game");
       assert.equal(r.writes[1].body.expectedVersion, 2);
       assert.notEqual(r.writes[0].body.idempotencyKey, r.writes[1].body.idempotencyKey);
     } finally { await r.close(); }
   });
   await check("pending write serializes clicks and survives route departure without leaving an orphan dialog", async () => {
     const r = await runtime({ mode: "hold" }); try {
-      await r.panel.getByRole("button", { name: "Pause mutations", exact: true }).click();
-      await r.page.getByRole("alertdialog").getByRole("button", { name: "Pause mutations", exact: true }).evaluate((b) => { b.click(); b.click(); });
-      await r.page.waitForFunction(() => document.querySelector('[aria-label="Game lifecycle"]')?.dataset.lifecycleState === "saving");
+      await r.panel.getByRole("button", { name: "Pause game", exact: true }).click();
+      await r.page.getByRole("alertdialog").getByRole("button", { name: "Pause game", exact: true }).evaluate((b) => { b.click(); b.click(); });
+      await r.page.waitForFunction(() => document.querySelector('[aria-label="Game status"]')?.dataset.lifecycleState === "saving");
       assert.equal(r.writes.length, 1);
       await r.page.evaluate(() => { location.hash = "players"; });
       await r.page.getByRole("alertdialog").waitFor({ state: "detached" });
       await r.page.goBack(); await r.panel.waitFor();
-      assert.equal(await r.panel.getByRole("button", { name: "Refresh lifecycle", exact: true }).isDisabled(), true);
+      assert.equal(await r.panel.getByRole("button", { name: "Refresh status", exact: true }).isDisabled(), true);
       r.release(); await r.ready(); assert.match(await r.panel.innerText(), /Paused/); assert.equal(r.writes.length, 1);
       await r.page.goForward(); await r.page.getByRole("heading", { level: 1, name: "Players", exact: true }).waitFor();
       assert.equal(await r.page.getByRole("alertdialog").count(), 0);
@@ -149,7 +563,7 @@ try {
   });
   await check("read-only permission displays state without write controls", async () => {
     const r = await runtime({ permissions: ["account.read", "game.read"] }); try {
-      assert.match(await r.panel.innerText(), /cannot change/); assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0); assert.equal(r.writes.length, 0);
+      assert.match(await r.panel.innerText(), /don’t have permission to change/); assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0); assert.equal(r.writes.length, 0);
     } finally { await r.close(); }
   });
   await check("missing read authority never requests lifecycle state", async () => {
@@ -159,28 +573,59 @@ try {
   });
   await check("server write denial clears available actions and shows only safe diagnostics", async () => {
     const r = await runtime({ mode: "denied" }); try {
-      await perform(r, "Pause mutations");
+      await perform(r, "Pause game");
       assert.match(await r.panel.innerText(), /do not have permission/);
-      assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert(!/private SQL/.test(await r.panel.innerText())); assert.equal(r.writes.length, 1);
     } finally { await r.close(); }
   });
   await check("invalid lifecycle response fails closed without revealing payload fields", async () => {
     const r = await runtime({ mode: "malformed" }); try {
-      await r.panel.getByRole("alert").waitFor(); assert.equal(await r.panel.locator('[aria-label="Lifecycle actions"] button').count(), 0);
+      await r.panel.getByRole("alert").waitFor(); assert.equal(await r.panel.locator('[aria-label="Game status actions"] button').count(), 0);
       assert(!/private-lifecycle-canary|10000000-0000/.test(await r.panel.innerText()));
     } finally { await r.close(); }
   });
-  await check("mobile layout and keyboard confirmation preserve the accepted Admin shell", async () => {
-    const r = await runtime({ mobile: true }); try {
-      await r.panel.screenshot({ path: path.join(OUT, "lifecycle-mobile.png") });
-      assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-      await r.panel.getByRole("button", { name: "End game", exact: true }).click();
-      await r.page.getByRole("alertdialog").screenshot({ path: path.join(OUT, "lifecycle-confirm-mobile.png") });
-      for (let i = 0; i < 10; i += 1) { await r.page.keyboard.press("Tab"); assert.equal(await r.page.evaluate(() => Boolean(document.activeElement.closest('[role="alertdialog"]'))), true); }
-      await r.page.keyboard.press("Escape"); assert.equal(r.writes.length, 0); assert.deepEqual(r.errors, []);
+  await check("an active lifecycle with unavailable access does not say the game is open", async () => {
+    const r = await runtime({ operationalStatus: "disabled" });
+    try {
+      await r.panel.getByText("Active · Play unavailable · Join code active", { exact: true }).waitFor();
+      assert.equal(await r.panel.getByText(/^Open ·/u).count(), 0);
+      assert.equal(r.writes.length, 0);
     } finally { await r.close(); }
   });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 820, height: 1180 }]) {
+    const dimensions = `${viewport.width}x${viewport.height}`;
+    await check(`status and keyboard review stay usable at ${dimensions}`, async () => {
+      const r = await runtime({ viewport, joinCodeStatus: "pending" });
+      try {
+        assert.equal(await r.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        await r.panel.getByText("Open · Play available · Join code pending", { exact: true }).waitFor();
+        assert.doesNotMatch(await r.panel.innerText(), /mutations|administrator service|lifecycle version/iu);
+        const support = r.panel.getByText("Support details", { exact: true });
+        const revision = r.panel.getByText("Class revision 1", { exact: true });
+        assert.equal(await revision.isVisible(), false);
+        await support.press("Enter");
+        await revision.waitFor();
+        await support.press("Enter");
+        assert.equal(await revision.isVisible(), false);
+        await r.panel.screenshot({ path: path.join(OUT, `game-status-${dimensions}.png`) });
+        for (const action of ["Pause game", "End game", "Sign out Players"]) {
+          await r.panel.getByRole("button", { name: action, exact: true }).press("Enter");
+          const dialog = r.page.getByRole("alertdialog", { name: action, exact: true });
+          assert.equal(await dialog.getByRole("button", { name: "Cancel", exact: true })
+            .evaluate((button) => button === document.activeElement), true);
+          if (action === "End game") {
+            await dialog.screenshot({ path: path.join(OUT, `confirm-end-${dimensions}.png`) });
+            for (let i = 0; i < 10; i += 1) { await r.page.keyboard.press("Tab"); assert.equal(await r.page.evaluate(() => Boolean(document.activeElement.closest('[role="alertdialog"]'))), true); }
+          }
+          await r.page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "detached" });
+        }
+        assert.equal(r.writes.length, 0);
+        assert.deepEqual(r.errors, []);
+      } finally { await r.close(); }
+    });
+  }
 } finally {
   writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
   await browser.close(); await fixture.close();

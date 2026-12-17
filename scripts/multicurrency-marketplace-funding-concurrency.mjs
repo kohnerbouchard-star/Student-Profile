@@ -61,7 +61,12 @@ const result = JSON.parse(await query(`
         < position('reverse_purchase_funding_receipt_v1' in refund_definition),
     'refundMoneyBeforeInventoryMove',
       position('reverse_purchase_funding_receipt_v1' in refund_definition)
-        < position('update public.inventory_holdings' in refund_definition),
+        < position('post_inventory_transaction_v2' in refund_definition)
+        and position('update public.inventory_holdings' in refund_definition) = 0,
+    'refundInventoryPreflightBeforeReversal',
+      position('prepare_marketplace_funded_refund_inventory_v1' in refund_definition) > 0
+        and position('prepare_marketplace_funded_refund_inventory_v1' in refund_definition)
+          < position('reverse_purchase_funding_receipt_v1' in refund_definition),
     'settlementHasGameScopedAdvisory',
       position('marketplace_funded_settlement_v1' in settlement_definition) > 0,
     'refundHasGameScopedAdvisory',

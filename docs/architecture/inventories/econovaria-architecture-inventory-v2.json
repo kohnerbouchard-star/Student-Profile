@@ -8,12 +8,12 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1673,
+    "sourceFiles": 1691,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
-    "persistenceOutsideInfrastructure": 83,
+    "persistenceOutsideInfrastructure": 85,
     "crossDomainDeepImports": 68,
-    "browserTransportShimFiles": 27,
+    "browserTransportShimFiles": 28,
     "compatibilityMarkerFiles": 209,
     "schedulerEntrypoints": 10,
     "oversizedSourceFiles": 0,
@@ -361,7 +361,7 @@
         "services",
         "tests"
       ],
-      "sourceFiles": 137,
+      "sourceFiles": 138,
       "publicBoundaryFiles": [
         "backend/src/domains/stocks/index.ts"
       ]
@@ -700,6 +700,14 @@
       },
       {
         "file": "backend/supabase/functions/admin-api/inventoryRedemptionOperationsCore.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts",
+        "layer": "outside-domain"
+      },
+      {
+        "file": "backend/supabase/functions/admin-api/loanReviewNotifications.ts",
         "layer": "outside-domain"
       },
       {
@@ -1413,6 +1421,12 @@
         ]
       },
       {
+        "file": "player-terminal/src/features/notifications/story-delivery-flow.js",
+        "patterns": [
+          "MutationObserver"
+        ]
+      },
+      {
         "file": "player-terminal/src/forms/form-draft-preserver.js",
         "patterns": [
           "MutationObserver"
@@ -1835,12 +1849,6 @@
       {
         "file": "admin/v2/src/routes/overview/OverviewController.js",
         "markers": []
-      },
-      {
-        "file": "admin/v2/src/routes/overview/OverviewNotifications.js",
-        "markers": [
-          "fallback"
-        ]
       },
       {
         "file": "admin/v2/src/routes/overview/OverviewRoute.js",
@@ -2560,6 +2568,15 @@
         "markers": []
       },
       {
+        "file": "player-terminal/src/api/banking-balance-values.js",
+        "markers": [
+          "fallback",
+          "legacy",
+          "legacy_scale",
+          "legacyunits"
+        ]
+      },
+      {
         "file": "player-terminal/src/api/portfolio-market-holdings.js",
         "markers": [
           "fallback"
@@ -3101,13 +3118,16 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "admin/v2/src/app.js",
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/banking/BankingController.js",
           "admin/v2/src/routes/loans/LoansController.js",
           "backend/supabase/functions/admin-api/adminPermissions.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.test.ts",
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
-          "backend/supabase/functions/admin-api/bankingOperations.test.ts"
+          "backend/supabase/functions/admin-api/bankingOperations.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.ts"
         ]
       },
       {
@@ -3282,7 +3302,8 @@
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/contractProgressReadOperation.test.ts",
           "backend/supabase/functions/admin-api/gameJoinCodeOperations.test.ts",
-          "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts"
+          "backend/supabase/functions/admin-api/gameJoinCodeRoute.test.ts",
+          "backend/supabase/functions/admin-api/loanReviewNotifications.test.ts"
         ]
       },
       {

@@ -10,29 +10,23 @@
   "secretValuesAllowed": false,
   "allowedPaths": [
     ".github/workflows/manufacturing-timer-disposable.yml",
-    "backend/supabase/migrations/20261210011510_bound_autonomous_timed_services_outer_loop_v1.sql",
+    "backend/supabase/migrations/20261217050906_bound_autonomous_timed_services_outer_loop_v1.sql",
+    "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1121.json",
     "docs/operations/shared-timed-services-isolation-v1.md",
     "scripts/business-player-manufacturing-timed-services-isolation.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     ".github/workflows/manufacturing-timer-disposable.yml",
-    "backend/supabase/migrations/20261210011510_bound_autonomous_timed_services_outer_loop_v1.sql",
+    "backend/supabase/migrations/20261217050906_bound_autonomous_timed_services_outer_loop_v1.sql",
+    "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1121.json",
     "docs/operations/shared-timed-services-isolation-v1.md",
     "scripts/business-player-manufacturing-timed-services-isolation.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
-    "scripts/player-cross-cutting-authority.test.mjs",
-    "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
@@ -41,7 +35,7 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay",
+    "Release Pipeline CI",
     "Manufacturing Timer Disposable",
     "business-common-equity-source",
     "business-financial-market-source",
@@ -55,7 +49,7 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay",
+    "Release Pipeline CI",
     "Manufacturing Timer Disposable",
     "business-common-equity-source",
     "business-financial-market-source",

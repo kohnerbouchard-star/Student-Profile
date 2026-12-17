@@ -1,0 +1,317 @@
+# Release pipeline v1. Source validation is not a hosted release certificate.
+name: Release Pipeline CI
+'on':
+  pull_request:
+    branches:
+    - main
+  push:
+    branches:
+    - main
+  workflow_dispatch: null
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: release-pipeline-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    name: Resolve immutable replay scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      replay_required: ${{ steps.scope.outputs.replay_required }}
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+    - name: Determine disposable replay scope
+      id: scope
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        node --input-type=module <<'NODE'
+        import { appendFileSync } from 'node:fs';
+        import { execFileSync } from 'node:child_process';
+        const { BASE_SHA: base, HEAD_SHA: head } = process.env;
+        if (!/^[a-f0-9]{40}$/.test(head ?? '')) throw new Error('Immutable source SHA is required.');
+        const prefixes = ['backend/supabase/migrations/', 'scripts/release-pipeline/', 'config/release/', ];
+        const files = new Set(['backend/supabase/config.toml', 'backend/supabase/config.next.toml', 'package.json', 'package-lock.json', '.github/workflows/release-pipeline-ci.yml', 'scripts/database-replay-context-lint.mjs', 'scripts/database-replay-context-lint.test.mjs', 'backend/tests/sql/baseline_temporary_context_lint_v1.sql']);
+        const replay = process.env.GITHUB_EVENT_NAME !== 'pull_request' || !/^[a-f0-9]{40}$/.test(base ?? '') || /^0{40}$/.test(base) || execFileSync('git', ['diff', '--name-only', '-z', base, head], { encoding: 'utf8' }).split('\0').filter(Boolean).some(file => files.has(file) || prefixes.some(prefix => file.startsWith(prefix)));
+        appendFileSync(process.env.GITHUB_OUTPUT, `replay_required=${replay}\n`);
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Disposable database replay: ${replay ? 'REQUIRED' : 'NOT_NEEDED — no database or release-engine source changed'}\n`);
+        NODE
+  validate:
+    name: Validate release source and contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Set up pinned Deno
+      uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+      with:
+        deno-version: v2.9.3
+    - name: Install locked backend tooling
+      working-directory: backend
+      run: npm ci
+    - name: Validate migration source
+      run: npm run audit:migrations
+    - name: Validate context-aware database lint contract
+      run: node --test scripts/database-replay-context-lint.test.mjs
+    - name: Validate release configuration and inventory
+      id: validate
+      run: node scripts/release-pipeline/cli.mjs validate --output "$RUNNER_TEMP/release"
+    - name: Run the full repository test suite
+      run: npm test
+    - name: Typecheck all backend surfaces
+      working-directory: backend
+      run: npm run typecheck:all
+    - name: Run backend smoke tests
+      working-directory: backend
+      run: npm run smoke
+    - name: Scan source for credentials
+      run: npm run security:secrets
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.validate.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Release source validation'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-release-source-validation-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      if: always()
+  disposable-replay:
+    name: Replay migrations on disposable Postgres
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+        cache: npm
+    - name: Pin npm
+      run: npm install --global npm@10.9.8
+    - name: Install locked tooling
+      run: npm ci
+    - name: Start disposable database only
+      run: |
+        mkdir -p "$RUNNER_TEMP/release"
+        EXCLUDED='studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,gotrue,postgrest,realtime,kong,mailpit,postgres-meta'
+        npx --no-install supabase start --workdir backend --exclude "$EXCLUDED"
+    - name: Reuse native replay and schema/catalog determinism contracts
+      id: replay
+      run: |
+        for PASS in 1 2; do
+          npx --no-install supabase db reset --workdir backend --local
+          docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -qAt -v ON_ERROR_STOP=1     < scripts/release-pipeline/sql/export-effective-schema-v2.sql     > "$RUNNER_TEMP/release/schema-$PASS.json"
+          docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -qAt -v ON_ERROR_STOP=1     < scripts/release-pipeline/sql/export-runtime-catalog-v2.sql     > "$RUNNER_TEMP/release/catalog-$PASS.json"
+        done
+        node scripts/release-pipeline/schema-compare.mjs   --left "$RUNNER_TEMP/release/schema-1.json" --right "$RUNNER_TEMP/release/schema-2.json"   > "$RUNNER_TEMP/release/schema-determinism.json"
+        node scripts/release-pipeline/schema-compare.mjs   --left "$RUNNER_TEMP/release/catalog-1.json" --right "$RUNNER_TEMP/release/catalog-2.json"   > "$RUNNER_TEMP/release/catalog-determinism.json"
+        node scripts/database-replay-context-lint.mjs
+        git rev-parse HEAD > "$RUNNER_TEMP/release/source-commit.txt"
+        mkdir -p "$RUNNER_TEMP/database-reference"
+        cp "$RUNNER_TEMP/release/schema-2.json" "$RUNNER_TEMP/database-reference/schema.json"
+        cp "$RUNNER_TEMP/release/catalog-2.json" "$RUNNER_TEMP/database-reference/catalog.json"
+        node --input-type=module <<'NODE'
+        import { writeFileSync } from 'node:fs';
+        import { execFileSync } from 'node:child_process';
+        const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+        const source = { schemaVersion: 1, sourceCommit, kind: 'disposable-database-reference', workflow: 'release-pipeline-ci.yml', runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
+        writeFileSync(`${process.env.RUNNER_TEMP}/database-reference/source.json`, JSON.stringify(source, null, 2) + '\n');
+        NODE
+    - name: Verify native Crafting claim progression
+      run: |
+        cat scripts/crafting-progression-fixture.sql scripts/crafting-progression-database.sql \
+          | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
+    - name: Verify committed World travel progression
+      run: |
+        docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+          < scripts/world-travel-progression-database.sql
+    - name: Publish immutable disposable database reference
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-release-database-reference-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/database-reference/
+        if-no-files-found: error
+        retention-days: 90
+    - name: Stop disposable database
+      if: always()
+      run: npx --no-install supabase stop --workdir backend --no-backup
+    - name: Report actual release outcome
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.replay.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# %s\n\n' 'Disposable replay validation'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThe manifest and receipt describe VALIDATED, APPLIED, VERIFIED, and PUBLISHED separately.\n'
+          printf 'Skipped, absent, or failed operations do not certify a release. Source validation alone is not hosted qualification.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ -f "$RUNNER_TEMP/release/summary.md" ]; then
+          cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Preserve release evidence
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-release-disposable-replay-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/release/
+        if-no-files-found: error
+        retention-days: 90
+      if: always()
+    if: needs.changes.outputs.replay_required == 'true'
+  native-engine:
+    name: Qualify canonical migration and maintenance SQL on PostgreSQL 17
+    needs: changes
+    if: needs.changes.outputs.replay_required == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+    - name: Install explicit PostgreSQL 17 server tools
+      run: |
+        mkdir -p "$RUNNER_TEMP/native-engine"
+        sudo apt-get update
+        if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-17
+        /usr/lib/postgresql/17/bin/postgres --version
+    - name: Exercise atomic migration and worker-control semantics
+      id: native
+      env:
+        RELEASE_PG_BIN: /usr/lib/postgresql/17/bin
+        RELEASE_PG_SHARE: /usr/share/postgresql/17
+      run: |
+        node scripts/release-pipeline/migrations.postgres.mjs > "$RUNNER_TEMP/native-engine/migrations.json"
+        node scripts/release-pipeline/maintenance.postgres.mjs > "$RUNNER_TEMP/native-engine/maintenance.json"
+    - name: Report native engine evidence
+      if: always()
+      env:
+        RELEASE_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+        RELEASE_COMMAND_OUTCOME: ${{ steps.native.outcome }}
+        RELEASE_JOB_OUTCOME: ${{ job.status }}
+      run: |
+        {
+          printf '# Native SQL engine qualification\n\n'
+          printf '| Evidence | Observed value |\n| --- | --- |\n'
+          printf '| Source commit | `%s` |\n' "$RELEASE_SOURCE"
+          printf '| Native SQL command outcome | `%s` |\n' "${RELEASE_COMMAND_OUTCOME:-NOT_RUN}"
+          printf '| Job outcome | `%s` |\n' "$RELEASE_JOB_OUTCOME"
+          printf '\nThese disposable single-user tests qualify atomic SQL and synthetic cron controls.\n'
+          printf 'Concurrent clients, a real scheduler, external caller controls, and hosted targets are NOT_TESTED here.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+    - name: Preserve native engine evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-release-native-engine-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/native-engine/
+        if-no-files-found: error
+        retention-days: 90
+  result:
+    name: Release pipeline source gate
+    if: always()
+    needs:
+    - changes
+    - validate
+    - disposable-replay
+    - native-engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: Require every applicable validation to finish successfully
+      env:
+        SOURCE_RESULT: ${{ needs.validate.result }}
+        REPLAY_REQUIRED: ${{ needs.changes.outputs.replay_required }}
+        REPLAY_RESULT: ${{ needs.disposable-replay.result }}
+        SCOPE_RESULT: ${{ needs.changes.result }}
+        NATIVE_RESULT: ${{ needs.native-engine.result }}
+      run: |
+        test "$SCOPE_RESULT" = 'success'
+        test "$SOURCE_RESULT" = 'success'
+        if [ "$REPLAY_REQUIRED" = 'true' ]; then
+          test "$REPLAY_RESULT" = 'success'
+          test "$NATIVE_RESULT" = 'success'
+          echo 'Disposable replay and native SQL engine: VALIDATED. Hosted staging and production: NOT_RUN.' >> "$GITHUB_STEP_SUMMARY"
+        else
+          test "$REPLAY_REQUIRED" = 'false'
+          test "$REPLAY_RESULT" = 'skipped'
+          test "$NATIVE_RESULT" = 'skipped'
+          echo 'Disposable replay and native SQL engine: NOT_NEEDED for changed paths. Hosted staging and production: NOT_RUN.' >> "$GITHUB_STEP_SUMMARY"
+        fi
