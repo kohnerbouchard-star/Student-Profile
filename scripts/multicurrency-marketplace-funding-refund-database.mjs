@@ -179,7 +179,19 @@ assert.equal(replayed.refundKey, after.marketplace_funding_refunds[0].public_key
 expectFailure(fixture, refund(fixture, { staff: fixture.outsider }), /MARKETPLACE_STAFF_NOT_FOUND/u);
 expectFailure(fixture, refund(fixture, { reason: "Changed refund reason" }), /MARKETPLACE_FUNDED_REFUND_IDEMPOTENCY_CONFLICT/u);
 assert.deepEqual(snapshot(fixture), after, "replay changed committed evidence");
-assert.deepEqual(after.inventory_holdings.filter((row) => row.game_item_id === fixture.item).map((row) => [row.player_id, row.quantity_owned, row.quantity_reserved, row.average_unit_cost, row.cost_currency_code]).sort(), [
+const isRefundPartyHolding = (row) => row.game_item_id === fixture.item
+  && [fixture.buyer, fixture.seller].includes(row.player_id);
+const storeAccount = before.store_items.find((row) => row.id === fixture.storeItem)?.inventory_account_id;
+assert.ok(storeAccount, "the fixture Store item has a stock account");
+const storeHoldings = before.inventory_holdings.filter((row) => row.inventory_account_id === storeAccount
+  && row.store_item_id === fixture.storeItem && row.game_item_id === fixture.item);
+assert.deepEqual(storeHoldings.map((row) => [row.player_id, row.quantity_owned, row.quantity_reserved, row.average_unit_cost, row.cost_currency_code]),
+  [[null, 0, 0, 10, fixture.currency]], "the Store insert already seeded its own stock projection");
+assert.deepEqual(after.inventory_holdings.filter((row) => !isRefundPartyHolding(row)),
+  before.inventory_holdings.filter((row) => !isRefundPartyHolding(row)), "refund changed Store or unrelated holdings");
+assert.deepEqual(after.store_items, before.store_items, "refund changed Store stock or configuration");
+assert.deepEqual(after.inventory_holdings.filter(isRefundPartyHolding)
+  .map((row) => [row.player_id, row.quantity_owned, row.quantity_reserved, row.average_unit_cost, row.cost_currency_code]).sort(), [
   [fixture.buyer, 1, 0, 4, fixture.currency], [fixture.seller, 2, 0, 10, fixture.currency],
 ].sort());
 assert.ok(before.inventory_holdings.some((row) => row.player_id === fixture.seller && row.quantity_owned === 0 && row.average_unit_cost === 10));
