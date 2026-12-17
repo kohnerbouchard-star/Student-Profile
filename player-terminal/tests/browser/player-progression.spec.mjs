@@ -28,6 +28,14 @@ test("Progression tabs, requirements, and command controls remain keyboard reach
   await expect(page.getByText(/Requires |No prerequisite skill/).first()).toBeVisible();
   const unlock = page.locator("[data-player-skill-unlock]").first();
   await expect(unlock).toBeVisible();
+  await expect(unlock).toBeEnabled();
+  await expect(unlock).toHaveAttribute("data-player-skill-unlock", "skl_workshop_basics_v1");
+  const market = page.locator("article").filter({ hasText: "Market Literacy" });
+  await expect(market.getByRole("button", { name: "Benefit unavailable" })).toBeDisabled();
+  await expect(market.locator("[data-player-skill-unlock]")).toHaveCount(0);
+  const retained = page.locator("article").filter({ hasText: "Enterprise Basics" });
+  await expect(retained.getByText("Previously unlocked.")).toBeVisible();
+  await expect(retained.getByRole("button", { name: "Benefit unavailable" })).toBeDisabled();
 
   const achievementsTab = page.getByRole("tab", { name: "Achievements" });
   await achievementsTab.focus();

@@ -14,7 +14,7 @@ on:
       - "scripts/runtime-trusted-types-contract.test.mjs"
       - "scripts/vercel-deployment-contract.test.mjs"
       - "vercel.json"
-      - ".github/workflows/vercel-attested-production-promote.yml"
+      - ".github/workflows/promote-production.yml"
       - ".github/workflows/vercel-deployment-contract.yml"
   push:
     branches:
@@ -31,7 +31,7 @@ on:
       - "scripts/runtime-trusted-types-contract.test.mjs"
       - "scripts/vercel-deployment-contract.test.mjs"
       - "vercel.json"
-      - ".github/workflows/vercel-attested-production-promote.yml"
+      - ".github/workflows/promote-production.yml"
       - ".github/workflows/vercel-deployment-contract.yml"
   workflow_dispatch:
 

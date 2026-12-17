@@ -1,5 +1,6 @@
+import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { bankAvailability } from "../api/banking-balance-values.js";
-import { escapeHtml, formatCurrency } from "../core/format.js";
+import { escapeHtml } from "../core/format.js";
 import { icon } from "./icons.js";
 import { renderStatusPill } from "./ui.js";
 import { isRouteEnabled } from "../api/capabilities.js";
@@ -93,7 +94,7 @@ function renderSidebar(route, data, collapsed, preserveProductSurface) {
 }
 
 function renderNotifications(data, open) {
-  return `<div class="player-terminal-bell-drawer" data-player-notification-drawer role="region" aria-label="Player notifications" tabindex="-1" ${open ? "" : "hidden"}>
+  return `<div id="player-notifications-drawer" class="player-terminal-bell-drawer" data-player-notification-drawer role="region" aria-label="Player notifications" tabindex="-1" ${open ? "" : "hidden"}>
     <div class="player-terminal-drawer-head"><div><span>PLAYER ALERTS</span><strong>${escapeHtml(data.notifications.length)} Active</strong></div><small>Live feed</small></div>
     <div class="player-terminal-notice-list">${data.notifications.length ? data.notifications.map((item) => `<article class="player-terminal-notice is-${escapeHtml(item.tone === "warn" ? "warn" : item.tone === "good" ? "good" : item.tone === "purple" ? "purple" : "")}"><span></span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div></article>`).join("") : `<p class="player-terminal-inline-empty">No active notifications.</p>`}</div>
     <button class="player-terminal-drawer-action" type="button" data-player-action="notifications-read" ${data.notifications.length ? "" : "disabled"}>Mark all read ${icon("check")}</button>
@@ -105,9 +106,9 @@ function renderTopbar(route, data, ui, config) {
   const balance = bankAvailability(data.banking?.checking, data.session.currencyCode);
   return `<header class="player-terminal-app-topbar">
     <div class="player-terminal-breadcrumb" aria-label="Current location"><span>${escapeHtml(meta.groupLabel)}</span><i>/</i><strong>${escapeHtml(meta.label)}</strong></div>
-    <div class="player-terminal-topbar-status"><span class="player-terminal-balance-chip"><small>Available</small><strong>${escapeHtml(balance === null ? "Unavailable" : formatCurrency(balance, data.session.currencyCode))}</strong></span>${renderStatusPill(config.usePreviewData ? "PREVIEW" : "CONNECTED", config.usePreviewData ? "purple" : "green")}<span class="player-terminal-system-clock" data-player-clock></span></div>
+    <div class="player-terminal-topbar-status"><span class="player-terminal-balance-chip"><small>Available</small><strong>${escapeHtml(formatBankingCurrency(balance, data.session.currencyCode))}</strong></span>${renderStatusPill(config.usePreviewData ? "PREVIEW" : "CONNECTED", config.usePreviewData ? "purple" : "green")}<span class="player-terminal-system-clock" data-player-clock></span></div>
     <div class="player-terminal-top-actions">
-      <button class="player-terminal-bell" type="button" data-player-local-action="toggle-notifications" aria-expanded="${String(ui.notificationsOpen)}" aria-label="${ui.notificationsOpen ? "Close" : "Open"} notifications">${icon("bell", "player-terminal-bell-icon")}<small style="right:0">${escapeHtml(data.notifications.length)}</small></button>
+      <button class="player-terminal-bell" type="button" data-player-local-action="toggle-notifications" aria-controls="player-notifications-drawer" aria-expanded="${String(ui.notificationsOpen)}" aria-label="${ui.notificationsOpen ? "Close" : "Open"} notifications">${icon("bell", "player-terminal-bell-icon")}<small style="right:0">${escapeHtml(data.notifications.length)}</small></button>
       <button class="player-terminal-user-button" type="button" data-route="profile" aria-label="Open player profile"><span class="player-terminal-avatar">${escapeHtml(data.session.initials)}</span><i></i></button>
       ${renderNotifications(data, ui.notificationsOpen)}
     </div>
@@ -129,11 +130,11 @@ function renderMobileNavigation(route, data, open, preserveProductSurface) {
   const moreActive = group && ["world", "messages", "profile"].includes(group.id);
   return `<nav class="player-terminal-mobile-nav" aria-label="Mobile primary navigation">
     ${primary.map((item) => `<button type="button" data-route="${item.defaultRoute}" class="${item.id === group?.id ? "active" : ""}${item.enabled ? "" : " is-pending"}" aria-label="${escapeHtml(item.enabled ? item.label : `${item.label}, integration pending`)}"${pendingAttributes(item.enabled, item.label)}${item.id === group?.id ? ' aria-current="page"' : ""}><span>${icon(item.iconName)}</span><strong>${escapeHtml(item.label)}</strong></button>`).join("")}
-    <button type="button" data-player-local-action="toggle-mobile-menu" class="${moreActive || open ? "active" : ""}" aria-expanded="${String(open)}" aria-label="${open ? "Close" : "Open"} more sections"><span>${icon("menu")}</span><strong>More</strong>${data.messages?.unread ? `<small>${escapeHtml(data.messages.unread)}</small>` : ""}</button>
+    <button type="button" data-player-local-action="toggle-mobile-menu" class="${moreActive || open ? "active" : ""}" aria-controls="player-more-sections" aria-expanded="${String(open)}" aria-label="${open ? "Close" : "Open"} more sections"><span>${icon("menu")}</span><strong>More</strong>${data.messages?.unread ? `<small>${escapeHtml(data.messages.unread)}</small>` : ""}</button>
   </nav>
   <div class="player-terminal-mobile-sheet${open ? " is-open" : ""}" ${open ? "" : "hidden"}>
     <button class="player-terminal-mobile-sheet-scrim" type="button" data-player-local-action="toggle-mobile-menu" aria-label="Close menu"></button>
-    <section role="dialog" aria-modal="true" aria-label="More player sections" tabindex="-1">
+    <section id="player-more-sections" role="dialog" aria-modal="true" aria-label="More player sections" tabindex="-1">
       <header><div><span>MORE SECTIONS</span><strong>Navigate the terminal</strong></div><button type="button" data-player-local-action="toggle-mobile-menu" aria-label="Close menu">${icon("close")}</button></header>
       <div>${groups.filter((item) => ["world", "messages", "profile"].includes(item.id)).flatMap((item) => item.routes.map((subitem) => `<button type="button" data-route="${subitem.route}" class="${subitem.route === route ? "active" : ""}${subitem.enabled ? "" : " is-pending"}"${pendingAttributes(subitem.enabled, subitem.label)}${subitem.route === route ? ' aria-current="page"' : ""}><span>${icon(item.iconName)}</span><div><strong>${escapeHtml(subitem.label)}</strong><small>${escapeHtml(item.label)}${subitem.enabled ? "" : " · Integration pending"}</small></div>${icon("chevronRight")}</button>`)).join("")}</div>
       <button class="player-terminal-mobile-game-code" type="button" data-player-local-action="copy-game-code" data-game-code="${escapeHtml(data.session.gameCode)}"><span>Game code</span><strong>${escapeHtml(data.session.gameCode)}</strong></button>

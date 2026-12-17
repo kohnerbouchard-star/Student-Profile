@@ -15,30 +15,25 @@ function safeList(value) {
   return Array.isArray(value) ? value : [];
 }
 
+const LIVE_INDICATOR_STATES = Object.freeze({
+  connected: { tone: "green", label: "LIVE", detail: "Connected" },
+  updating: { tone: "amber", label: "UPDATING", detail: "Refreshing data" },
+  reconnecting: { tone: "amber", label: "RECONNECTING", detail: "Waiting to reconnect" },
+  offline: { tone: "red", label: "OFFLINE", detail: "Cached information" },
+  error: { tone: "red", label: "UNAVAILABLE", detail: "Last update failed" },
+});
+
 export function renderLiveIndicator(live = {}) {
   const status = String(live.status || "connected").toLowerCase();
-  const tone = status === "offline" || status === "error"
-    ? "red"
-    : status === "reconnecting" || status === "updating"
-      ? "amber"
-      : "green";
-  const label = status === "offline"
-    ? "OFFLINE"
-    : status === "reconnecting"
-      ? "RECONNECTING"
-      : status === "updating"
-        ? "UPDATING"
-        : "LIVE";
+  const state = Object.hasOwn(LIVE_INDICATOR_STATES, status)
+    ? LIVE_INDICATOR_STATES[status]
+    : LIVE_INDICATOR_STATES.error;
   const updatedAt = Number(live.updatedAt || 0);
   const ageSeconds = updatedAt > 0 ? Math.max(0, Math.floor((Date.now() - updatedAt) / 1000)) : null;
-  const detail = status === "offline"
-    ? "Cached information"
-    : ageSeconds === null
-      ? "Connected"
-      : ageSeconds < 2
-        ? "Updated now"
-        : `Updated ${ageSeconds}s ago`;
-  return `<span class="player-terminal-live-indicator is-${tone}" data-player-live-status="${escapeHtml(status)}" role="status" aria-live="polite"><i aria-hidden="true"></i><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></span>`;
+  const showAge = ageSeconds !== null && (status === "connected" || status === "updating" || status === "reconnecting");
+  let detail = state.detail;
+  if (showAge) detail = ageSeconds < 2 ? "Updated now" : `Updated ${ageSeconds}s ago`;
+  return `<span class="player-terminal-live-indicator is-${state.tone}" data-player-live-status="${escapeHtml(status)}" role="status" aria-live="polite"><i aria-hidden="true"></i><strong>${state.label}</strong><small>${escapeHtml(detail)}</small></span>`;
 }
 
 export function renderSectionHeader({ eyebrow = "", title, detail = "", actionHtml = "", live = null } = {}) {

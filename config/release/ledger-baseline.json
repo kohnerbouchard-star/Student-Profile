@@ -1,0 +1,378 @@
+{
+  "schemaVersion": "econovaria.december-2026-ledger-provenance.v1",
+  "sourceAnchor": "c4caaef8150196cf58f1c044bfff34b9c06e4b64",
+  "cutoff": "20260816120013",
+  "historical": {
+    "staging": {
+      "count": 277,
+      "identitySha256": "532bb4ea01b5d3cf64d2bb89525460faceffa5b65746c54960f0d7509d36490f"
+    },
+    "productionPrior": {
+      "count": 273,
+      "identitySha256": "3d3ef73cad648d4d9d89ec142aca5c823c0c469064e663cbf4dead8bb676c0e3"
+    },
+    "productionCurrent": {
+      "count": 291,
+      "identitySha256": "fb1e24cbc2ed90b516221fcc246c0ca3fb1ae5fccc9b18cc69cc3b28148c3191"
+    },
+    "productionPriorEvidence": "docs/operations/evidence/phase15-live-parity/2026-09-20/production-ledger-identities.json",
+    "protectedApply": {
+      "repository": "kohnerbouchard-star/Student-Profile",
+      "workflowPath": ".github/workflows/phase15-controlled-production.yml",
+      "sourceCommit": "5b11f344bc0e725cf7028c3f7c4a2a890e9972e3",
+      "runId": 35551077276,
+      "jobId": 106186000457,
+      "bundleSource": "scripts/operations/live-migration-reconciliation/build-phase15-forward-bundle.mjs"
+    },
+    "productionPrelude": [
+      {
+        "name": "add_license_expiration_and_purge_confirmation_foundation_v1",
+        "version": "20260812081410",
+        "rawSourceSha256": "916c4bd9d593dbae781ce40c78aa649b334a4bbc0f0390921a4f1055950fcad5",
+        "productionStatementSha256": "9d8a34b55312a4b0d72354f05a7e513b83f6a2f30f339e00fc080ef55580fa63"
+      },
+      {
+        "name": "restrict_game_purge_to_dedicated_permission_v1",
+        "version": "20260812081833",
+        "rawSourceSha256": "6cd41d89f4478b22c29e54b5a2569c36cf006e4ad6d766e7ce940e48f412153e",
+        "productionStatementSha256": "ce8a5f24922845665c842111e87e9735957f1751098619cfba9a769657f45898"
+      },
+      {
+        "name": "harden_game_purge_grace_and_arm_binding_v1",
+        "version": "20260812082207",
+        "rawSourceSha256": "8097bdcdc7d32254814c59c72b47e15595639186b2e3f85ab803caf9e6865b02",
+        "productionStatementSha256": "23589a5e286b6067faba636abb030e49388f4f19b05dda225158821775e425a2"
+      },
+      {
+        "name": "add_game_purge_dispatch_state_machine_v1",
+        "version": "20260812082436",
+        "rawSourceSha256": "7d9f2ebc75bb12b8c86168a881a802ec180bf7dec6a1c9c853a0c21b4c545353",
+        "productionStatementSha256": "d41f854343a1c594a96102ef9f87ed32d9eefdaefcf8684cd0c7230157c428d8"
+      },
+      {
+        "name": "add_resumable_game_purge_database_cursor_v1",
+        "version": "20260812082727",
+        "rawSourceSha256": "b7661800f368687cb48de99ded6e1d5c4f730d0d243f7e8739abf3d2ba3939b5",
+        "productionStatementSha256": "9294a86646190db8879a2a6480a052cfd1cf9237daf0eb50311f6c454129eb14"
+      },
+      {
+        "name": "add_atomic_game_purge_finalizer_v1",
+        "version": "20260812082927",
+        "rawSourceSha256": "b750ba8f687208b8e4d3cb323feb83ea2cfd6c83a76e63486f69b268aff93267",
+        "productionStatementSha256": "a9455fef68ce3faa82d47176eec20c8c23fecd9a1d8869a6504386da8c028bda"
+      },
+      {
+        "name": "patch_game_purge_failure_recovery_v1",
+        "version": "20260812082948",
+        "rawSourceSha256": "43ca16b09d07f12de24f3ef70f61f9b5699e2f27ced1e991daacc2144e7e09f1",
+        "productionStatementSha256": "1fe92dd633a1a78ab11ab40129eca8ba586d1801480028d3b807463394ba49a1"
+      },
+      {
+        "name": "seed_meridian_customs_security_intrusion_v1",
+        "version": "20260812103000",
+        "rawSourceSha256": "fb9500999718ed9fff1664839e9741e854e09fb225131920b33dafb6577037af",
+        "productionStatementSha256": "9e73f7f9e8831fdad45610f0cbc356387746a39f82cd5cc1c79fc4f8ed6476a3"
+      },
+      {
+        "name": "seed_meridian_security_center_attack_v1",
+        "version": "20260812111000",
+        "rawSourceSha256": "85e2281b550e7cc94514b9303bfe3916d1fc0680c00e5e1e580c1f9a8601faf6",
+        "productionStatementSha256": "9b59ed4558892796ac296f3842132b476f4873fb8e005bfd19a62f59808b691c"
+      },
+      {
+        "name": "seed_meridian_emergency_response_v1",
+        "version": "20260812114000",
+        "rawSourceSha256": "9abd42e10c298b0fbcc9969ec501dc449a1a23e97257cc2b19ed65a73b4d8001",
+        "productionStatementSha256": "9abd42e10c298b0fbcc9969ec501dc449a1a23e97257cc2b19ed65a73b4d8001"
+      },
+      {
+        "name": "add_durable_license_issuance_queue_v1",
+        "version": "20260813090000",
+        "rawSourceSha256": "64081dfe7e38f61c6363381a08f0ac4a1cd02636b8fab1760db07a5367dd76d0",
+        "productionStatementSha256": "949407c5935e971ec955df30631ec76254bdaa22daf7e28b9b6ee96f5c0fbfbb"
+      },
+      {
+        "name": "harden_license_email_idempotency_window_v1",
+        "version": "20260813091500",
+        "rawSourceSha256": "c4829b58434f5277e4bde1304c2de4d506b241a17814ad43d82714fb93b01f68",
+        "productionStatementSha256": "eeed7094b528c2d376975755293a95e7c0c143d5a08b94ded009a3422c96ce3f"
+      },
+      {
+        "name": "add_license_issuance_scheduler_safety_switch_v1",
+        "version": "20260813093000",
+        "rawSourceSha256": "de764fe30bd90f843b24143c9445dede73564bc5bb0ec88fb588d48507dfaccf",
+        "productionStatementSha256": "36b85bcd7349f5b53b607ec0bfe2ac8a97b41563e814792c8a8048ef9491a3bf"
+      },
+      {
+        "name": "harden_license_fulfillment_snapshots_v1",
+        "version": "20260813100000",
+        "rawSourceSha256": "8f1adfe3f2e7840f7da1e38a282b0e3a3712c38d9863efe2703689e1049da2b8",
+        "productionStatementSha256": "d9f36f3e0795122273054ac5c0398f6c7c7e7e4050b6507431e4f6d457abd105"
+      },
+      {
+        "name": "add_license_email_outbox_schema_v1",
+        "version": "20260813103000",
+        "rawSourceSha256": "cc7be8df38b147a674560720c443c806e42e101058f085945aa572fd493e0f00",
+        "productionStatementSha256": "93cbdcb3fc3661eeb500bc4fc2ba11d544eb9bf5f54bb77757cec367b51b906d"
+      },
+      {
+        "name": "add_atomic_license_materialization_outbox_v2",
+        "version": "20260813103100",
+        "rawSourceSha256": "c87f3ff5ace68bc71d55196107181e1a2e42a4bf1658134a60fedee0d7bc746d",
+        "productionStatementSha256": "685f54b4090eb5732bab51320a3155f4e2eb335a481f37667b05b1d9c7395844"
+      },
+      {
+        "name": "add_durable_license_email_worker_queue_v1",
+        "version": "20260813103200",
+        "rawSourceSha256": "e9a69fbf9e273fb4e46520afe9e1bf057593ebc77c7692798e82389d677cc648",
+        "productionStatementSha256": "98add205231201026e4cf80dc7ca3846bb47d6114d459d71f24e8f8449295722"
+      },
+      {
+        "name": "add_license_delivery_operations_v1",
+        "version": "20260813103300",
+        "rawSourceSha256": "d67c02f31d65ca93e53b3ba2f55e3297352c640b34cdc9368427dcf6b3876326",
+        "productionStatementSha256": "925424c4dedd33e0d9fe07bd3f988680960ea7baad4815d434f8e415fc8f75aa"
+      }
+    ]
+  },
+  "postCutoff": {
+    "canonical": {
+      "count": 199,
+      "identitySha256": "f92cba164f304ba323c505fd6e878f79704d0933221d3c9dddabf65a8ce8dc2e"
+    },
+    "productionBefore": {
+      "count": 192,
+      "identitySha256": "58fd3c63a9821cc611c41cbd947a2d47b26ba52551b01076e172d056d2fb7be5"
+    },
+    "productionAfter": {
+      "count": 200,
+      "identitySha256": "680d72ad02cb4b97986a36d84e6ff3503f6db56e8b3f407a151e0f21f5c30547"
+    },
+    "aliases": [
+      {
+        "version": "20260818055229",
+        "name": "add_story_character_reply_engine_v1",
+        "canonicalVersion": "20260818135000",
+        "rawSourceSha256": "e8205a44855ad5b89021f0d29fb8f0a8ef931dc1dac999310a250b08021c25cb",
+        "productionStatementSha256": "c1ea9062c63ea320c38873b88cb77c976f1675e86e7786305a4da7c8648614fa",
+        "stagingStatementCount": 42,
+        "stagingStatementSha256": "d8842f9b7ee4d96198d51c64e2bb924a3ce29ab660faf7209e5c7781ee4051d8",
+        "disposition": "historical_substantive_difference_with_later_correction",
+        "correctionVersion": "20260818055351"
+      },
+      {
+        "version": "20260818055247",
+        "name": "refine_story_character_reply_intents_v1",
+        "canonicalVersion": "20260818140500",
+        "rawSourceSha256": "32753b0a3242faa5c4187534c7610d56fcffb3026c750385fd968bc80c6ce99b",
+        "productionStatementSha256": "7df15f93244d91c1253ccecd45242523c808d9ceacea2ce8f2bb42c83391ccf2",
+        "stagingStatementCount": 5,
+        "stagingStatementSha256": "7cfe7a3e80f20d2703c9e3ecdb9f690c756b89dc0ec837d2f6b44316cb97866e",
+        "disposition": "sql_identical_except_final_lf"
+      },
+      {
+        "version": "20260818055255",
+        "name": "scale_story_character_reply_worker_v1",
+        "canonicalVersion": "20260818142000",
+        "rawSourceSha256": "3ebb70489ce3856f2e4050e27e09bb1ffb81cefb76c8327beb230860ed04b238",
+        "productionStatementSha256": "9018584b81c43f8c5830004afece8e0300a104c3c221c213607f9862007941de",
+        "stagingStatementCount": 5,
+        "stagingStatementSha256": "b5f94db7228af1e324b2519bc4d0aaebb47824ed12493560750757111c6a2d02",
+        "disposition": "sql_identical_except_final_lf"
+      },
+      {
+        "version": "20260818063320",
+        "name": "activate_campaign_runtime_provisioning_v3",
+        "canonicalVersion": "20260818121000",
+        "rawSourceSha256": "ba808466eff5815d4059faeba03e3cf4827fa1be8e5f83607d7a8b064795cb30",
+        "productionStatementSha256": "56f68280f64fdd871d77ce59baae4228649b0e6f55cd566db8e9d20c0ff795f7",
+        "stagingStatementCount": 48,
+        "stagingStatementSha256": "5e6ed53e060f5bfb4185af78f1ee3d138d3bc1c6a073c922f58cee65bdd9e881",
+        "disposition": "historical_substantive_difference_with_later_correction",
+        "correctionVersion": "20260818083110"
+      },
+      {
+        "version": "20260818063418",
+        "name": "fix_campaign_event_trigger_key_v2",
+        "canonicalVersion": "20260818121200",
+        "rawSourceSha256": "ea89d559d4d5c8b2a1dee1a02c6c18a47dd9330e506dfd1fd55af859a9e117aa",
+        "productionStatementSha256": "ea89d559d4d5c8b2a1dee1a02c6c18a47dd9330e506dfd1fd55af859a9e117aa",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "ddef5f9dfc06b296f638d355dee64a89323d73638a2e73228d9be1f773f82947",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063448",
+        "name": "fix_campaign_event_revision_ambiguity_v2",
+        "canonicalVersion": "20260818121300",
+        "rawSourceSha256": "96f20d1a1e48446ce437cc1c0ed4617621d0f2c9fd4916afc1198a17afe247c3",
+        "productionStatementSha256": "96f20d1a1e48446ce437cc1c0ed4617621d0f2c9fd4916afc1198a17afe247c3",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "aa37dc0d47759eadaeaca07d2962b593feaa2ee103a5499c3da503f38aaf2617",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063521",
+        "name": "harden_campaign_program_digest_v1",
+        "canonicalVersion": "20260818121400",
+        "rawSourceSha256": "dadd2f1808f38db3836208412d6ba636b9736f3b30b78af61f33591578fc707a",
+        "productionStatementSha256": "dadd2f1808f38db3836208412d6ba636b9736f3b30b78af61f33591578fc707a",
+        "stagingStatementCount": 9,
+        "stagingStatementSha256": "548f122f8c83c6f187026e57d01cce771c5104d8eee6377a7ad4fdce8ca206a3",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063551",
+        "name": "add_campaign_runtime_scheduler_v1",
+        "canonicalVersion": "20260818121500",
+        "rawSourceSha256": "73559ea8111c4d26b4a727e1b8eb984f2a63f0f67fe58030cc224b3d26ec1dc9",
+        "productionStatementSha256": "73559ea8111c4d26b4a727e1b8eb984f2a63f0f67fe58030cc224b3d26ec1dc9",
+        "stagingStatementCount": 6,
+        "stagingStatementSha256": "c12fecb563814debe6f140c7506bff33b775aaefbfee06ac0d29cdf878a46428",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063616",
+        "name": "harden_campaign_trigger_permissions_v1",
+        "canonicalVersion": "20260818121600",
+        "rawSourceSha256": "af927b0fcf5fda56e3535305a87ab4acab97f70547e2c736797e57d335696bac",
+        "productionStatementSha256": "af927b0fcf5fda56e3535305a87ab4acab97f70547e2c736797e57d335696bac",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "792fee8f4c8da2287a8a2a76e691019a4bf4760a6045971df1b22b4bc2a3f9af",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063652",
+        "name": "fix_game_provisioning_preflight_source_selection_v2",
+        "canonicalVersion": "20260818121700",
+        "rawSourceSha256": "0fed5d4342c114efa5c1a9afa3a9f686e6a5a809c2b25ecef8ef008bfd0ae78c",
+        "productionStatementSha256": "0fed5d4342c114efa5c1a9afa3a9f686e6a5a809c2b25ecef8ef008bfd0ae78c",
+        "stagingStatementCount": 6,
+        "stagingStatementSha256": "0f184d729b63dec17085f3baf24e916ec61e598df48340b6fbe45e3a77e13cec",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063719",
+        "name": "add_game_provisioning_failure_observability_v1",
+        "canonicalVersion": "20260818121800",
+        "rawSourceSha256": "a6d766e58c0c2a1ee814e0ba90b4561b4f3d2ebb0c45a07290d13c5601cec8f2",
+        "productionStatementSha256": "a6d766e58c0c2a1ee814e0ba90b4561b4f3d2ebb0c45a07290d13c5601cec8f2",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "82e5ebac1196ccd87385702854978ed5a6d4798622d5a2dafa59b9a5e2c6257a",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063747",
+        "name": "add_private_game_provisioning_failure_log_v1",
+        "canonicalVersion": "20260818121900",
+        "rawSourceSha256": "2586b4b05007c05dacf9138af55a125a3dbc70215ed16380ba0a7bc97e2cb805",
+        "productionStatementSha256": "2586b4b05007c05dacf9138af55a125a3dbc70215ed16380ba0a7bc97e2cb805",
+        "stagingStatementCount": 8,
+        "stagingStatementSha256": "12bc753edf6dd7aa23458e2b3bbeeecfda1054df9c8ee2815ff46910868dd42c",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063816",
+        "name": "inherit_canonical_stock_market_window_v2",
+        "canonicalVersion": "20260818122000",
+        "rawSourceSha256": "a7892bbffc2f837247aeeb3c7442f22dc396ff1e0f8ec0354f5ebf51556b7fe4",
+        "productionStatementSha256": "a7892bbffc2f837247aeeb3c7442f22dc396ff1e0f8ec0354f5ebf51556b7fe4",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "c774ec5b6dd14f397228751374a7cd0186d3a5216b5e6a3e77ef45b845765861",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818063851",
+        "name": "keep_pinned_retired_campaign_programs_valid_v1",
+        "canonicalVersion": "20260818122100",
+        "rawSourceSha256": "6d2e2040432a8d0f9b8353ad17adb670ff133e07358e6eb4bcf5faf140e23fa7",
+        "productionStatementSha256": "6d2e2040432a8d0f9b8353ad17adb670ff133e07358e6eb4bcf5faf140e23fa7",
+        "stagingStatementCount": 6,
+        "stagingStatementSha256": "6ccbb9bf3c8b143700a4c35f8ffeda49629d252526017687c690c9b1ea3c0018",
+        "disposition": "raw_sql_identical"
+      },
+      {
+        "version": "20260818083110",
+        "name": "reconcile_campaign_terminal_program_definition_v1",
+        "canonicalVersion": "20260818122200",
+        "rawSourceSha256": "a561f4e2182bcc8017e23f1867d414066df761a8db3638ed060cb3f296163171",
+        "productionStatementSha256": "89e84ee55a85e2cff383417d4e751b4d734d75bb8a0ed6d586e999d796115e86",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "157c0c32a4975a3c26db337f17c4fbdea597cd16c392e9b2bea3a3d81d21df6a",
+        "disposition": "sql_identical_except_final_lf"
+      },
+      {
+        "version": "20260818084712",
+        "name": "backfill_ready_game_campaigns_v1",
+        "canonicalVersion": "20260818122300",
+        "rawSourceSha256": "a16821bf1e63477e5ad6e0f11ce84ac2f954465fff574570782d4963bc0de377",
+        "productionStatementSha256": "e0d2abde308cb172b25a3277ed00dce4a76a8c633eb401dab2a44c67f104c9f1",
+        "stagingStatementCount": 4,
+        "stagingStatementSha256": "d31fb9a0cf815d69b82074ac61ffc8a5b4b66e6510f2bc3d52da8d3eca8a256e",
+        "disposition": "sql_identical_except_final_lf"
+      }
+    ],
+    "productionOnlyCorrections": [
+      {
+        "version": "20260818055351",
+        "name": "reconcile_story_character_reply_body_main_parity_v1",
+        "productionStatementSha256": "50a56b54ea4256fc3b6cc3040b083fcf8b35cfaec761af65bd79ecb4ce5b0385",
+        "disposition": "Restores the canonical Story reply function from the two historical trim changes and revokes unprivileged execute."
+      }
+    ],
+    "forwardMigrations": [
+      {
+        "name": "record_crafting_claim_progression_v1",
+        "version": "20261208003418",
+        "rawSourceSha256": "6ad6d15206a56b1040c6b07b5c66b94d7155b7ef731a13752150c88f1dc9b358",
+        "stagingStatementSha256": "f2c48ea1e2db0dea340566d1557b3051d21b4bb05ac58a52e4c43564a031ee9b"
+      },
+      {
+        "name": "connect_business_manufacturing_timed_services_v1",
+        "version": "20261208004252",
+        "rawSourceSha256": "5bb8fd715e2bb7ed6e9f3ee0a64d9148afa1776005890cb9e10bc18ef4152bf7",
+        "stagingStatementSha256": "c2991b9cd1cf2f7ba272f6001062c4aac2946b3c2c4770a70c2b926d4fabeb05"
+      },
+      {
+        "name": "reject_unsupported_campaign_effects_v1",
+        "version": "20261208005701",
+        "rawSourceSha256": "9ff9711f27f6ed1186e1eb33036d437310d0b9604054ad4de0e5cc553af3b303",
+        "stagingStatementSha256": "764dbc62348d18c5ccbbb59a53842e039786ee7c5696b086382f648762bcf444"
+      },
+      {
+        "name": "fence_standard_fx_worker_game_lifecycle_v1",
+        "version": "20261208005833",
+        "rawSourceSha256": "8e7ae8ab81ac920428fc2e33b041663330fc18c5a0060ffeb66b6d3395075e66",
+        "stagingStatementSha256": "c1483f099642db479bf6758a938eaadad64c910149d2bdcc69863468a22f85b4"
+      },
+      {
+        "name": "converge_marketplace_funded_inventory_posting_v1",
+        "version": "20261208010231",
+        "rawSourceSha256": "9274c1bcc232c9018936c4cb7afdc6cebc70271d4db5cb5f948d7f940892e705",
+        "stagingStatementSha256": "a65198eb30277aa5f3bfc3304a95568b97853970995b6e01753309664a080fce"
+      },
+      {
+        "name": "repair_manufacturing_resource_release_events_v2",
+        "version": "20261208032433",
+        "rawSourceSha256": "aa9c3b62c8abf08886781789a2d6fb151166993982d71997164ec968db8e6bfc",
+        "stagingStatementSha256": "1cbd76e0abad43ccac20851422c58f024b393adbfeb2d66b7cb16a4bf6e1a781"
+      },
+      {
+        "name": "gate_direct_messaging_on_player_friendship",
+        "version": "20261208220400",
+        "rawSourceSha256": "08700ec636dab3b9a1ab0477c91d0dbb60432c9e2997024823dccd97d5af1380",
+        "stagingStatementSha256": "7a6b6da48986efcfbd2f264aa627c186f63e53ff3828e9bb0376a5094fcbc783"
+      },
+      {
+        "name": "qualify_friendship_game_cleanup",
+        "version": "20261208220500",
+        "rawSourceSha256": "67910a998cbff6edb1f44e6fb93049e08dddc32ba30f15d2f5326b36be66a52c",
+        "stagingStatementSha256": "a97498fdaada4449037cca73197628ecff85b88d285320fb441b1cc221e739b4"
+      }
+    ]
+  },
+  "canonicalSource": {
+    "count": 476,
+    "sourceSha256": "de5535883e1ec7845b3385997e60cfd8bb5c360f5eca2c0ffbf73093b83005f6"
+  }
+}

@@ -64,8 +64,12 @@ export function createGameLifecycleController({ api, gameId, hasPermission = () 
     try {
       const result = await api.transitionGameLifecycle({ gameId, ...intent, signal: mutationController.signal });
       if (destroyed) return false;
-      publish({ status: "ready", lifecycle: result.lifecycle, intent: null,
-        notice: result.outcome === "replayed" ? "The previously requested change is confirmed." : `${GAME_LIFECYCLE_ACTIONS[intent.action].label} confirmed.` });
+      const notice = {
+        applied: "Change confirmed.",
+        already_current: "This game already matched your request.",
+        replayed: "The previously requested change is confirmed.",
+      }[result.outcome];
+      publish({ status: "ready", lifecycle: result.lifecycle, intent: null, notice });
       onApplied(result);
       return true;
     } catch (error) {

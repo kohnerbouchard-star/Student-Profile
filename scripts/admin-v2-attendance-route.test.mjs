@@ -17,11 +17,11 @@ test("Attendance retains its sole public route export", async () => {
   assert.deepEqual(Object.keys(await import("../admin/v2/src/routes/attendance/AttendanceRoute.js")), ["AttendanceRoute"]);
 });
 
-test("Attendance read-panel extraction preserves every complete function and correction option", () => {
+test("Attendance presentation preserves pinned functions and correction options", () => {
   // Recorded before extraction from unchanged main b77c9610.
   // TEACHER-ATTENDANCE-ROSTER-FILTER-001 updates resolvedContent to use the
   // filter panel, and rosterTable to optionally return its existing controller.
-  // Scanner panel relocation retains its original function hash unchanged.
+  // FRD-010 updates scannerPanel to render the shared action button.
   // All remaining function identities are retained.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-attendance-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/attendance", actual = {}; let combined = "";
@@ -117,12 +117,21 @@ test("Attendance scanner and explicit focus intent retain original submission an
   const h = ready({ onScan: (value) => { calls.push(value); return pending; } });
   const input = h.nodes.find((node) => node.id === "adminAttendanceScannerInput");
   const form = h.nodes.find((node) => node.className === "admin-attendance-route__scanner-form");
+  const submit = h.nodes.find((node) => node.tag === "button" && node.attrs.type === "submit");
+  assert.equal(submit.attrs["aria-busy"], "false");
+  assert.equal(submit.children.at(-1).textContent, "Check In");
   await Promise.resolve(); assert.deepEqual(input.focuses, [{ preventScroll: true }]);
   await h.route.element.dispatch("admin-route-intent", { detail: { intent: "focus-scanner" } });
   assert.deepEqual(input.focuses.at(-1), { preventScroll: false });
   input.value = "  SYNTHETIC-CODE  "; const submitted = form.dispatch("submit");
   assert.deepEqual(calls, ["SYNTHETIC-CODE"]); assert.equal(input.value, ""); assert.equal(input.disabled, true);
+  assert.equal(submit.disabled, true);
+  assert.equal(submit.attrs["aria-busy"], "true");
+  assert.equal(submit.children.at(-1).textContent, "Checking…");
   resolve(); await submitted; assert.equal(input.disabled, false);
+  assert.equal(submit.disabled, false);
+  assert.equal(submit.attrs["aria-busy"], "false");
+  assert.equal(submit.children.at(-1).textContent, "Check In");
   await form.dispatch("submit"); assert.equal(calls.length, 1);
 });
 

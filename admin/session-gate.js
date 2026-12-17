@@ -8,6 +8,7 @@
   const MOUNT_TIMEOUT_MS = 10000;
   const initializedAt = performance.now();
   let released = false;
+  let failed = false;
   let redirecting = false;
   let mountTimeout = null;
   let releaseTimeout = null;
@@ -81,8 +82,9 @@
     return true;
   }
 
-  function showError(message) {
-    if (released) return;
+  function showError(message, { backToGames = false, denied = false } = {}) {
+    if (released || failed) return;
+    failed = true;
     stopWatchingForMount();
     if (releaseTimeout) window.clearTimeout(releaseTimeout);
 
@@ -111,12 +113,24 @@
     signIn.textContent = "Return to sign in";
     signIn.addEventListener("click", () => redirectToMainLogin("console-start-failed"));
 
-    actions.append(reload, signIn);
+    if (backToGames) {
+      const games = document.createElement("button");
+      games.type = "button";
+      games.textContent = "Back to games";
+      games.addEventListener("click", () => redirectToMainLogin("select-game"));
+      if (!denied) actions.append(reload);
+      actions.append(games);
+    } else {
+      actions.append(reload, signIn);
+    }
     panel.append(text, actions);
     gate.appendChild(panel);
+    gate.setAttribute?.("aria-label", "Game access");
+    actions.firstElementChild?.focus();
   }
 
   window.EconovariaAdminSessionGate = {
+    get failed() { return failed; },
     release: signalMounted,
     showError,
     mountedEvent: ADMIN_MOUNTED_EVENT,
@@ -180,5 +194,8 @@
     watchForAdminMount();
   }
 
-  void verifyTransferredSession();
+  // V2 checks fresh status and the selected game in main.js. A second
+  // independent request here could redirect after the first has succeeded.
+  if (document.body?.dataset?.adminUiVersion === "2") watchForAdminMount();
+  else void verifyTransferredSession();
 })();

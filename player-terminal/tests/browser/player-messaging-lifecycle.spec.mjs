@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 const THREAD = `thr_${"a".repeat(32)}`;
 const MESSAGE = `msg_${"b".repeat(32)}`;
 
-async function mountMessagingFixture(page) {
+async function mountMessagingFixture(page, allowPlayerReplies = true) {
   await page.goto("/#messages");
   await expect(page.locator("#player-main-content .player-terminal-page")).toBeVisible();
   await expect(page.locator(".player-terminal-route-skeleton")).toHaveCount(0);
-  await page.evaluate(async ({ threadId, messageId }) => {
+  await page.evaluate(async ({ threadId, messageId, allowPlayerReplies }) => {
     const { renderMessagesPage } = await import("/src/pages/messages-page.js");
     document.querySelector("#playerMessagingBrowserFixture")?.remove();
     const fixture = document.createElement("div");
@@ -27,7 +27,7 @@ async function mountMessagingFixture(page) {
           tone: "cyan",
           initials: "TC",
           rawStatus: "active",
-          allowPlayerReplies: true,
+          allowPlayerReplies,
           members: "2 participants",
           status: "Active",
           messages: [{
@@ -42,7 +42,7 @@ async function mountMessagingFixture(page) {
       },
     }, { messageThreadId: threadId });
     document.body.append(fixture);
-  }, { threadId: THREAD, messageId: MESSAGE });
+  }, { threadId: THREAD, messageId: MESSAGE, allowPlayerReplies });
   return page.getByTestId("messaging-browser-fixture");
 }
 
@@ -167,7 +167,9 @@ test("accepting adds a recipient and removal clears it without hiding conversati
     const { createMessageFriendControls } = await import("/src/features/messages/message-friend-controls.js");
     const mount = document.getElementById("playerMessagingBrowserFixture");
     let relationship = "incoming";
-    createMessageFriendControls({ mount, api: { async execute(_endpoint, payload) {
+    globalThis.__replyPolicyRefreshes = [];
+    createMessageFriendControls({ mount, onPolicyChanged: (operation) => globalThis.__replyPolicyRefreshes.push(operation),
+      api: { async execute(_endpoint, payload) {
       if (payload.operation === "accept") {
         if (payload.recipientPlayerId !== "PLAYER-002" || payload.revision !== 1) throw new Error("Unexpected accept");
         relationship = "friend";
@@ -194,7 +196,15 @@ test("accepting adds a recipient and removal clears it without hiding conversati
   await friends.getByRole("button", { name: "Remove friend" }).click();
   await expect(recipient).toBeDisabled();
   await expect(recipient).toHaveValue("");
+  expect(await page.evaluate(() => globalThis.__replyPolicyRefreshes)).toEqual(["accept", "remove"]);
   await expect(fixture.locator(".player-terminal-message-log")).toContainText("<img src=x onerror=alert(1)>");
+});
+
+test("a historical Player thread with denied replies retains history and removes the composer", async ({ page }) => {
+  const fixture = await mountMessagingFixture(page, false);
+  await expect(fixture.locator(".player-terminal-message-log")).toContainText("<img src=x onerror=alert(1)>");
+  await expect(fixture.getByText("This conversation does not accept Player replies.")).toBeVisible();
+  await expect(fixture.locator('form[data-endpoint="messageSend"]')).toHaveCount(0);
 });
 
 test("Friends search survives a Messages rerender and is cleared on session change", async ({ page }) => {

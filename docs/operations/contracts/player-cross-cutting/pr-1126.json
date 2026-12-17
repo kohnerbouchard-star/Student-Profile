@@ -10,47 +10,44 @@
   "secretValuesAllowed": false,
   "allowedPaths": [
     ".github/workflows/multicurrency-marketplace-funding-v1.yml",
-    "backend/supabase/migrations/20261210013934_converge_funded_dispute_inventory_refund_v1.sql",
+    "backend/supabase/migrations/20261217040318_converge_funded_dispute_inventory_refund_v1.sql",
+    "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1126.json",
     "docs/operations/funded-marketplace-dispute-refund-v1.md",
     "scripts/multicurrency-marketplace-funding-concurrency.mjs",
     "scripts/multicurrency-marketplace-funding-refund-database.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     ".github/workflows/multicurrency-marketplace-funding-v1.yml",
-    "backend/supabase/migrations/20261210013934_converge_funded_dispute_inventory_refund_v1.sql",
+    "backend/supabase/migrations/20261217040318_converge_funded_dispute_inventory_refund_v1.sql",
+    "config/release/migration-policy.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1126.json",
     "docs/operations/funded-marketplace-dispute-refund-v1.md",
     "scripts/multicurrency-marketplace-funding-concurrency.mjs",
     "scripts/multicurrency-marketplace-funding-refund-database.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
-    "scripts/roster-connected/sources.json",
-    "vercel.json"
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Database Replay",
+    "Release Pipeline CI",
     "Backend Typecheck",
     "Roster Connected E2E",
-    "Multicurrency Marketplace Funding V1"
+    "multicurrency-marketplace-funding-v1"
   ],
   "criticalJobChecks": [
     "player-terminal-verify",
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Database Replay",
+    "Release Pipeline CI",
     "Backend Typecheck",
     "Roster Connected E2E",
-    "Multicurrency Marketplace Funding V1"
+    "multicurrency-marketplace-funding-v1"
   ]
 }

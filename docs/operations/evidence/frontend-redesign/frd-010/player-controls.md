@@ -1,0 +1,14 @@
+# FRD-010 Player control catalogue
+
+Implementation commit `fa3030f246e054245f5b83fd0db18c15fa9e271b` (tree `df7d98c9b996ab8da1a7351063c50b8b4eae6d00`). Player controls use the existing presentation and action owners. The ten files from the B3 owner were outside the control change.
+
+- [Shared buttons and error associations](../../../../../player-terminal/src/components/controls.js) support named icon controls, defaults, pressed choices, descriptions and field-level errors. Native constraints and domain validation stay in their form owners. Clearing an error restores the field's earlier descriptions.
+- [Market](../../../../../player-terminal/src/pages/market-page.js) applies the controls to search, ranges and orders. Actual empty, unavailable and zero are presented distinctly. The Market scrolling list sizes each row to its content, including mixed Korean/English listings. [Market stylesheet](../../../../../player-terminal/css/player-terminal-finance-v2.css)
+- [Market order review](../../../../../player-terminal/src/features/market/market-order-flow.js) retains the existing confirmation and receipt actions. Its shared asynchronous autofocus helper leaves focus on a control the user already reached in the dialog. The regression releases a held initialization frame after placing focus in the review. [Regression](../../../../../player-terminal/tests/browser/market-review-realtime.spec.mjs)
+- Shared empty/error/status, skeleton, scrolling and pending/receipt components retain their existing consumers. The Player shell and local tools use existing contracts and focus targets. Common focus and touch styles are scoped to the adopted controls and excluded from the relevant older recovery selectors.
+
+## Verification
+
+- Player `npm run verify` passed on the final control code, including the existing foundation, route and source guards. Chromium desktop and mobile passed 151 cases with nine project skips in the expanded fixture run. That run preceded a local symbol-name restoration to satisfy the existing audit. The six targeted behavioral checks passed again on the committed source. The focus case failed on the old helper when the held frame was released and then passed 20 repeated mobile cases with the guard.
+- A separate mounted check passed Market at 1440×900, 1024×540, 390×844 with emulated touch and 320×568. It checked search and its true-empty state, Escape return focus, keyboard chart range, disabled invalid Buy, field-associated Sell validation and correction. Before the row fix, metadata overlapped the next row by 27.27px at 1440px and 36.42px at 320px. On the final CSS it ended 11px within the row and 19px before the next row. The 320px list had a 640px local scrollport and 704px of content with no document overflow.
+- [Native desktop Chromium page zoom](native-zoom.md) covers the Market Search assets control. Remaining route and device coverage belongs to FRD-011/310/311. This evidence uses local fixture data.

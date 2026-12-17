@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "kind": "release-hosted-prerequisite-inspection",
+  "inspectionDate": "2026-12-14",
+  "capturedAt": "2026-12-14T05:45:10.077Z",
+  "databaseMutations": false,
+  "providerMutations": false,
+  "containsSecretValues": false,
+  "status": "activation-blocked",
+  "targets": [
+    {
+      "environment": "staging",
+      "vercelProjectId": "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
+      "observedVercelNodeVersion": "26.x",
+      "configuredReleaseNodeVersion": "22.23.1",
+      "cronCount": 6,
+      "activeCronCount": 0,
+      "inactiveCronCount": 6,
+      "configuredRequiredJobsAbsent": [
+        "econovaria-game-data-purge-scheduler-v1"
+      ],
+      "unconfiguredActiveJobNames": [],
+      "jobInventory": [
+        {
+          "jobId": 1,
+          "jobName": "econovaria-expired-staff-signup-cleanup-v1",
+          "schedule": "*/15 * * * *",
+          "active": false,
+          "commandMd5ForObservationOnly": "1c24cdb4643b6eec99426c5b6166f8c9"
+        },
+        {
+          "jobId": 2,
+          "jobName": "econovaria-daily-macro-progression-v1",
+          "schedule": "7 * * * *",
+          "active": false,
+          "commandMd5ForObservationOnly": "f67ee24168a7f499d2e3b0ec0ea225ea"
+        },
+        {
+          "jobId": 3,
+          "jobName": "econovaria-autonomous-timed-services-v1",
+          "schedule": "* * * * *",
+          "active": false,
+          "commandMd5ForObservationOnly": "dae23d42560662ced90ede8f3c883903"
+        },
+        {
+          "jobId": 4,
+          "jobName": "econovaria-game-license-expiration-v1",
+          "schedule": "17 * * * *",
+          "active": false,
+          "commandMd5ForObservationOnly": "33f340567aa2871e24c32eb557b88594"
+        },
+        {
+          "jobId": 6,
+          "jobName": "econovaria-story-character-replies-v1",
+          "schedule": "10 seconds",
+          "active": false,
+          "commandMd5ForObservationOnly": "a5340c16884532b7ce7930ba5d5937e6"
+        },
+        {
+          "jobId": 7,
+          "jobName": "econovaria-story-character-replies-log-prune-v1",
+          "schedule": "17 3 * * *",
+          "active": false,
+          "commandMd5ForObservationOnly": "61125b13b3b74ed11763ad40a53a0cba"
+        }
+      ],
+      "migrationLedger": {
+        "physicalRows": 476,
+        "lastRecordedVersion": "20261208220500",
+        "decemberBatchRows": 8,
+        "schemaParityProven": false
+      }
+    },
+    {
+      "environment": "production",
+      "vercelProjectId": "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9",
+      "observedVercelNodeVersion": "24.x",
+      "configuredReleaseNodeVersion": "22.23.1",
+      "cronCount": 13,
+      "activeCronCount": 13,
+      "inactiveCronCount": 0,
+      "configuredRequiredJobsAbsent": [],
+      "unconfiguredActiveJobNames": [
+        "econovaria-expired-staff-signup-cleanup-v1",
+        "econovaria-daily-macro-progression-v1",
+        "econovaria-stock-tick-archive-retention-v1",
+        "econovaria-stock-candle-retention-v1",
+        "econovaria-cron-history-retention-v1",
+        "econovaria-platform-storage-health-v1",
+        "econovaria-story-character-replies-v1",
+        "econovaria-story-character-replies-log-prune-v1",
+        "econovaria-campaign-runtime-scheduler-v1",
+        "econovaria-game-license-expiration-v1",
+        "econovaria-stock-runtime-scheduler-v1"
+      ],
+      "jobInventory": [
+        {
+          "jobId": 1,
+          "jobName": "econovaria-expired-staff-signup-cleanup-v1",
+          "schedule": "*/15 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "1c24cdb4643b6eec99426c5b6166f8c9"
+        },
+        {
+          "jobId": 7,
+          "jobName": "econovaria-daily-macro-progression-v1",
+          "schedule": "7 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "f67ee24168a7f499d2e3b0ec0ea225ea"
+        },
+        {
+          "jobId": 8,
+          "jobName": "econovaria-autonomous-timed-services-v1",
+          "schedule": "* * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "dae23d42560662ced90ede8f3c883903"
+        },
+        {
+          "jobId": 10,
+          "jobName": "econovaria-stock-tick-archive-retention-v1",
+          "schedule": "*/15 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "ee9dce6c3c73420fe35f9f358d5b5860"
+        },
+        {
+          "jobId": 12,
+          "jobName": "econovaria-game-data-purge-scheduler-v1",
+          "schedule": "*/5 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "0d00e9891ea2cde3236ef19e38735e2d"
+        },
+        {
+          "jobId": 13,
+          "jobName": "econovaria-stock-candle-retention-v1",
+          "schedule": "23 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "4ac32e123a7fda6b12b357a64efc33bd"
+        },
+        {
+          "jobId": 14,
+          "jobName": "econovaria-cron-history-retention-v1",
+          "schedule": "47 3 * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "dacfc2d5914681d3c52c0c3a1746357d"
+        },
+        {
+          "jobId": 15,
+          "jobName": "econovaria-platform-storage-health-v1",
+          "schedule": "37 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "7cfb83a428bc45d9577b8d03f607dbd3"
+        },
+        {
+          "jobId": 18,
+          "jobName": "econovaria-story-character-replies-v1",
+          "schedule": "10 seconds",
+          "active": true,
+          "commandMd5ForObservationOnly": "a5340c16884532b7ce7930ba5d5937e6"
+        },
+        {
+          "jobId": 19,
+          "jobName": "econovaria-story-character-replies-log-prune-v1",
+          "schedule": "17 3 * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "61125b13b3b74ed11763ad40a53a0cba"
+        },
+        {
+          "jobId": 20,
+          "jobName": "econovaria-campaign-runtime-scheduler-v1",
+          "schedule": "* * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "ebd72e39e0d429a459b36b4061629a54"
+        },
+        {
+          "jobId": 23,
+          "jobName": "econovaria-game-license-expiration-v1",
+          "schedule": "17 * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "33f340567aa2871e24c32eb557b88594"
+        },
+        {
+          "jobId": 25,
+          "jobName": "econovaria-stock-runtime-scheduler-v1",
+          "schedule": "* * * * *",
+          "active": true,
+          "commandMd5ForObservationOnly": "e3652b223326ad4586a443f4f5cefe4a"
+        }
+      ],
+      "migrationLedger": {
+        "physicalRows": 483,
+        "lastRecordedVersion": "20261202083418",
+        "decemberBatchRows": 0,
+        "schemaParityProven": false
+      }
+    }
+  ],
+  "limitations": [
+    "A repository plan is not a complete inventory of callers outside the connected providers.",
+    "These read-only observations do not authorize changing schedules or widening maintenance allowlists.",
+    "The pipeline requires reviewed runtime/scheduler reconciliation and current schema reference comparison before activation.",
+    "Secret values, job command text and application records are excluded.",
+    "MD5 values identify observations only; the canonical release engine uses SHA-256 proof."
+  ],
+  "ownerClarifications": [
+    {
+      "date": "2026-12-14",
+      "scope": "Mac-hosted workers or scheduled callers",
+      "finding": "Owner reports none running on their Mac.",
+      "evidenceKind": "owner-statement",
+      "providerEnforcementVerified": false
+    }
+  ]
+}

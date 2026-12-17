@@ -6,11 +6,12 @@ export function AdminEmptyState({
   message = "There is no data to display.",
   action,
   compact = false,
+  unavailable = false,
 } = {}) {
   const titleId = createId("admin-empty-title");
   const root = createElement("section", {
     className: "admin-state",
-    dataset: { tone: "empty", compact },
+    dataset: { tone: unavailable ? "unavailable" : "empty", compact },
     attrs: { "aria-labelledby": titleId },
   });
   const heading = createElement("h3", {
@@ -19,7 +20,7 @@ export function AdminEmptyState({
     attrs: { id: titleId },
   });
   root.append(
-    createElement("div", { className: "admin-state__icon", children: AdminIcon({ name: "empty", size: 28 }) }),
+    createElement("div", { className: "admin-state__icon", children: AdminIcon({ name: unavailable ? "info" : "empty", size: 28 }) }),
     heading,
     createElement("p", { className: "admin-state__message", text: message }),
   );

@@ -76,7 +76,7 @@ function normalizeSkill(value: unknown): Record<string, unknown> {
   exactKeys(source, [
     "id", "category", "track", "tier", "name", "description", "cost",
     "minimumLevel", "prerequisiteSkillId", "capability", "effectBasisPoints",
-    "unlocked", "unlockId", "icon",
+    "unlocked", "unlockId", "icon", "benefitAvailable",
   ]);
   const id = safeText(source.id, 1, 80);
   const track = safeText(source.track, 1, 32);
@@ -103,6 +103,7 @@ function normalizeSkill(value: unknown): Record<string, unknown> {
     prerequisiteSkillId,
     capability,
     effectBasisPoints: boundedInteger(source.effectBasisPoints, 0, 250),
+    benefitAvailable: bool(source.benefitAvailable),
     unlocked: bool(source.unlocked),
     unlockId,
     icon: safeText(source.icon, 1, 32),
