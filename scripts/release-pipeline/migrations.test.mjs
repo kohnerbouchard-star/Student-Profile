@@ -67,7 +67,9 @@ function plan(environment = "production", { root = repository, ledger = capture(
   return planMigrations({ root, environment, projectRef: TARGETS[environment], ledger, ...options });
 }
 
-function appendMigration(root, { version = "20261215090000", name = "release_fixture", sql = "BEGIN;\nCREATE TABLE public.release_fixture (id bigint PRIMARY KEY);\nCOMMIT;\n", metadata = true } = {}) {
+const fixtureVersion = (root) => String(BigInt(discoverMigrations(root).at(-1).version) + 1n);
+
+function appendMigration(root, { version = fixtureVersion(root), name = "release_fixture", sql = "BEGIN;\nCREATE TABLE public.release_fixture (id bigint PRIMARY KEY);\nCOMMIT;\n", metadata = true } = {}) {
   writeFileSync(path.join(root, sourceRelative, `${version}_${name}.sql`), sql);
   if (metadata) {
     const policy = JSON.parse(readFileSync(path.join(root, policyRelative), "utf8"));
@@ -285,7 +287,7 @@ test("new migrations require metadata and cannot bypass a complete December base
   const root = fixture(t);
   const source = appendMigration(root, { metadata: false });
   assert.throws(() => plan("staging", { root }), /metadata is required/u);
-  appendMigration(root);
+  appendMigration(root, { version: source.version });
   const ledger = capture("production");
   ledger.migrations.push(stored(source));
   assert.throws(() => plan("production", { root, ledger }), /cannot precede the complete December/u);
@@ -297,10 +299,10 @@ test("new migrations require metadata and cannot bypass a complete December base
 test("future ledger omissions, unknown versions, name drift, hash drift, and split recording fail", (t) => {
   const root = fixture(t);
   const first = appendMigration(root);
-  const second = appendMigration(root, { version: "20261215100000", name: "release_fixture_two" });
+  const second = appendMigration(root, { name: "release_fixture_two" });
   const baseline = capture("staging");
   assert.throws(() => plan("staging", { root, ledger: { ...baseline, migrations: [...baseline.migrations, stored(second)] } }), /gap or backdated/u);
-  for (const change of [{ name: "wrong_name" }, { statementSha256: "f".repeat(64) }, { statementCount: 2 }, { version: "20270101000000" }]) {
+  for (const change of [{ name: "wrong_name" }, { statementSha256: "f".repeat(64) }, { statementCount: 2 }, { version: fixtureVersion(root) }]) {
     const ledger = { ...baseline, migrations: [...baseline.migrations, { ...stored(first), ...change }] };
     assert.throws(() => plan("staging", { root, ledger }), /Reviewed|Unrecognized/u);
   }

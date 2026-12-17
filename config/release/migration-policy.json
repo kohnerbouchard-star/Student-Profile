@@ -163,6 +163,21 @@
         "complete_player_travel_v1",
         "record_progression_integration_event_v1"
       ]
+    },
+    "20261217040318": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes the atomic reversal of funds and Inventory custody for a funded Marketplace dispute.",
+      "requiredWorkers": [
+        "admin-api",
+        "player-api"
+      ],
+      "affectedCallers": [
+        "refund_marketplace_funding_v1",
+        "settle_marketplace_funding_v1",
+        "post_inventory_transaction_v2"
+      ]
     }
   }
 }
