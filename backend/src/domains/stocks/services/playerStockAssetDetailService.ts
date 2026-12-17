@@ -91,6 +91,7 @@ function toHistoryDto(
     tickIndex: point.tickIndex,
     price: point.price,
     previousPrice: point.previousPrice,
+    ...point.decimals,
     changePct: point.changePct,
     volume: point.volume,
     createdAt: point.createdAt,

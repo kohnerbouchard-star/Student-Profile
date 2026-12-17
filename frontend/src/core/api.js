@@ -136,12 +136,14 @@ async function callAdminBffJsonRoute(path, options = {}) {
   const constants = window.Econovaria?.core?.constants || {};
   const baseUrl = String(constants.ADMIN_BFF_API_URL || "").trim().replace(/\/+$/, "");
   const state = readSafeAdminState();
-  if (!baseUrl || !state) {
+  const method = String(options.method || "GET").toUpperCase();
+  const isMutation = !["GET", "HEAD"].includes(method);
+  const csrfToken = isMutation ? readAdminCsrf() : "";
+  if (!baseUrl || !state || (isMutation && !CSRF_PATTERN.test(csrfToken))) {
     return { ok: false, status: 401, code: "staff_session_invalid", message: "Administrator sign-in is required.", retryAfterSeconds: 0 };
   }
 
   try {
-    const method = String(options.method || "GET").toUpperCase();
     const headers = {
       apikey: getSupabaseConfig().publishableKey,
       [ECONOVARIA_DEVICE_HEADER]: getOrCreateDeviceId()
@@ -149,7 +151,7 @@ async function callAdminBffJsonRoute(path, options = {}) {
     const selectedGameId = readSelectedAdminGameId();
     if (selectedGameId) headers["x-econovaria-game-id"] = selectedGameId;
     if (!["GET", "HEAD"].includes(method)) {
-      headers["x-econovaria-csrf-token"] = state.csrfToken;
+      headers["x-econovaria-csrf-token"] = csrfToken;
     }
     const idempotencyKey = String(options.idempotencyKey || "").trim();
     if (idempotencyKey) {
@@ -233,7 +235,7 @@ async function ensureAdminAal2(status) {
   return elevated;
 }
 
-async function callSupabasePasswordSignIn(email, password) {
+async function callSupabasePasswordSignIn(email, password, options = {}) {
   const signIn = await callSupabaseJsonRoute("webSession", "/login", {
     method: "POST",
     credentials: "include",
@@ -242,22 +244,23 @@ async function callSupabasePasswordSignIn(email, password) {
     fallbackMessage: "Admin email or password is invalid."
   });
   if (!signIn?.ok) return signIn;
-  return callAdminWebSessionStatus();
+  return callAdminWebSessionStatus(options);
 }
 
-async function readAdminWebSessionStatus() {
+async function readAdminWebSessionStatus(isCurrent) {
   const result = await callSupabaseJsonRoute("webSession", "/status", {
     method: "GET",
     credentials: "include",
     fallbackCode: "staff_session_invalid",
     fallbackMessage: "The administrator session could not be loaded."
   });
+  if (isCurrent && !isCurrent()) return null;
   if (result?.ok) rememberAdminCsrf(result);
   return result;
 }
 
 async function callAdminWebSessionStatus(options = {}) {
-  const status = await readAdminWebSessionStatus();
+  const status = await readAdminWebSessionStatus(options.isCurrent);
   if (!status?.ok || options.requireAal2 === false) return status;
   try {
     return await ensureAdminAal2(status);

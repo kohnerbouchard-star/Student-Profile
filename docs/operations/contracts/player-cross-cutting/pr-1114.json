@@ -11,29 +11,21 @@
   "allowedPaths": [
     ".github/workflows/game-creation-provisioning.yml",
     "backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql",
+    "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1114.json",
-    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
     "scripts/game-creation-provisioning-local-acceptance.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/paid-store-crafting-local-acceptance.sql",
     "scripts/player-cross-cutting-authority.test.mjs",
     "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
     ".github/workflows/game-creation-provisioning.yml",
     "backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql",
-    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "config/release/migration-policy.json",
     "scripts/game-creation-provisioning-local-acceptance.mjs",
-    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
-    "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/paid-store-crafting-local-acceptance.sql",
-    "scripts/player-cross-cutting-authority.test.mjs",
-    "scripts/roster-connected/sources.json",
-    "scripts/verify-player-cross-cutting-authority.mjs",
-    "vercel.json"
+    "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
     "player-terminal-verify",
@@ -42,7 +34,7 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay",
+    "Replay migrations on disposable Postgres",
     "Game Creation Provisioning"
   ],
   "criticalJobChecks": [
@@ -52,7 +44,7 @@
     "player-api-read-resilience",
     "Roster Connected E2E",
     "Backend Typecheck",
-    "Database Replay",
+    "Replay migrations on disposable Postgres",
     "Game Creation Provisioning"
   ]
 }

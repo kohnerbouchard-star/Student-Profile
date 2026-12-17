@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import test from 'node:test';
+import { attestControls } from './controls.mjs';
+import { createIngress } from './ingress.mjs';
+import { probeHeaders } from './acceptance.mjs';
+import { digest, stable } from './common.mjs';
+import { assessRecovery, COVERAGE, RESTORE_CHECKS, validateControlArtifact } from './recovery.mjs';
+import configuration from '../../config/release/environments.json' with { type: 'json' };
+
+const environment = 'staging';
+const target = configuration.environments[environment];
+const projectRef = target.supabase.projectRef;
+const manifest = { id: 'release-test', source: { commit: 'a'.repeat(40) }, candidateSha256: digest('candidate'),
+  configuration: { sha256: digest(configuration) }, artifacts: { edge: { sha256: digest('edge') } } };
+const now = Date.now();
+const date = offset => new Date(now + offset).toISOString();
+const run = { id: 8, run_attempt: 1, head_sha: manifest.source.commit, path: '.github/workflows/release-recovery.yml',
+  event: 'workflow_dispatch', head_branch: 'main', status: 'completed', conclusion: 'success' };
+const artifact = { id: 12, runId: 8, runAttempt: 1, name: 'econovaria-database-custody-1', digest: 'sha256:' + digest('artifact') };
+const sha = digest('archive');
+const custody = { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
+  sourceProjectRef: projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id, completedAt: date(-60000),
+  containsSecretValues: false, dumpSha256: digest('plain'), archive: { format: 'encrypted-archive',
+    storageClass: 'approved-immutable-off-platform', encryptionKeyReference: 'age-sha256:' + digest('recipient'),
+    sizeBytes: 1024, objectVersion: digest('object'), sha256: sha, readbackSha256: sha,
+    locationReference: 's3://' + target.backupBucket + '/database/' + projectRef + '/test-' + sha + '.age',
+    retentionUntil: date(30 * 86400000) } };
+const proofs = (scopes, status) => Object.fromEntries(scopes.map(key => [key, { status, evidenceSha256: digest({ key, status }) }]));
+function fixture() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const env = { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '2',
+    RELEASE_RESTORE_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
+  const report = { schemaVersion: 1, kind: 'release-restore-report', runId: 8, runAttempt: 1, artifactId: 12,
+    artifactDigest: artifact.digest, custodySha256: digest(custody), candidateSha256: manifest.candidateSha256,
+    environment, releaseId: manifest.id, sourceProjectRef: projectRef, sourceCommit: manifest.source.commit,
+    backupSha256: sha, dumpSha256: custody.dumpSha256, configurationSha256: manifest.configuration.sha256,
+    edgeSha256: manifest.artifacts.edge.sha256, isolatedInstanceSha256: digest('isolated'), imageSha256: digest('image'),
+    productionModified: false, containsSecretValues: false, disposable: true, destroyed: true, targetProjectRef: 'isolatedrestoreprojx',
+    coverage: proofs(COVERAGE, 'complete'), checks: proofs(RESTORE_CHECKS, 'passed'), failures: [],
+    completedAt: date(-1000), rpoMinutes: 3, rtoMinutes: 5 };
+  const signature = () => sign(null, Buffer.from(stable(report)), privateKey).toString('base64');
+  const attest = (sig = signature()) => attestControls({ origin: { run, artifact }, signed: { report, signature: sig },
+    custody, env, target, manifest, now });
+  return { report, signature, attest };
+}
+
+test('independent signed restore passes the real artifact consumer, with provider inventory still required', () => {
+  const value = fixture().attest();
+  const repository = { id: configuration.repository.id, full_name: configuration.repository.fullName };
+  const origin = { run: { ...run, id: 9, run_attempt: 2, repository, head_repository: repository },
+    artifact: { ...artifact, id: 13, name: 'econovaria-release-controls-2', runId: 9, runAttempt: 2,
+      sourceCommit: run.head_sha, workflow: run.path } };
+  const options = { manifest, environment, projectRef, now };
+  const controls = validateControlArtifact(value, { ...options, origin, configuration });
+  assert.equal(assessRecovery({ ...options, ...controls }).status, 'blocked');
+  assert.equal(assessRecovery({ ...options, ...controls, providerBackup: { status: 'observed' } }).status, 'verified');
+  assert.equal(controls.resumed, undefined);
+});
+
+test('forgery, wrong attempt, partial restore, unverifiable scope and live restore fail closed', () => {
+  const f = fixture(); const sig = f.signature(); f.report.rtoMinutes++;
+  assert.throws(() => f.attest(sig), { code: 'CONTROL_SIGNATURE' });
+  for (const change of [r => r.runAttempt++, r => r.artifactId++, r => { r.backupSha256 = digest('other'); },
+    r => { delete r.coverage.configurationNames; }, r => { delete r.checks.playerSmoke.evidenceSha256; },
+    r => { r.checks.adminSmoke.status = 'failed'; }, r => { r.targetProjectRef = projectRef; },
+    r => { r.targetProjectRef = configuration.environments.production.supabase.projectRef; },
+    r => { r.completedAt = date(-120000); }, r => { r.destroyed = false; }]) {
+    const item = fixture(); change(item.report); assert.throws(() => item.attest());
+  }
+});
+
+function controller(change = () => {}, predecessor) {
+  const env = { RELEASE_INGRESS_ORIGIN: 'https://controller.example.org', RELEASE_INGRESS_HMAC: randomBytes(32).toString('hex'),
+    RELEASE_ENVIRONMENT: environment, GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '1' };
+  const mac = (type, data) => createHmac('sha256', Buffer.from(env.RELEASE_INGRESS_HMAC, 'hex'))
+    .update(type + '\n' + stable(data)).digest('hex');
+  const calls = [];
+  const request = async (url, options) => {
+    assert.equal(url, 'https://controller.example.org/v1/release/callers');
+    assert.equal(options.redirect, 'error');
+    const { payload, signature } = JSON.parse(options.body);
+    assert.equal(signature, mac('request', payload));
+    const { action, anchor, callerIds } = payload;
+    calls.push(action);
+    const paused = ['inspect', 'pause', 'bind-deployment'].includes(action);
+    const observation = { ...payload, protocol: 'bind-deployment-v1',
+      predecessorSha256: predecessor ? digest(predecessor) : null, status: 'verified', requestSha256: digest(payload), inventoryComplete: true,
+      observedAt: date(0), expiresAt: date(900000), held: paused, fixtureOnly: paused, durableFence: paused,
+      anchorSha256: anchor ? digest(anchor) : null, callers: callerIds.map((id, index) => ({
+        id, enabled: !paused && index !== 0, state: paused ? 'paused' : 'resumed', inFlight: 0 })) };
+    change(action, observation);
+    return new Response(JSON.stringify({ observation, signature: mac('observation', observation) }));
+  };
+  const save = async ({ checkpoint }) => {
+    calls.push('save');
+    const saved = { sha256: digest(checkpoint), readbackSha256: digest(checkpoint), retentionUntil: date(3000000) };
+    change('save', saved); return saved;
+  };
+  const client = createIngress({ env, target, manifest, predecessor, now: () => now, save, request });
+  const pause = () => client.pause({ onCheckpoint: async () => { calls.push('receipt'); } });
+  return { client, pause, calls, env };
+}
+
+test('durable external snapshot precedes pause and fresh inspection precedes exact prior-state resume', async () => {
+  const { client, pause, calls } = controller();
+  await assert.rejects(client.resume(date(0)));
+  assert.equal((await pause()).callers.length, 26);
+  await client.check();
+  await assert.rejects(client.resume(date(1)));
+  assert.equal((await client.resume(date(0))).resumed.callers.length, 26);
+  assert.deepEqual(calls, ['snapshot', 'save', 'receipt', 'pause', 'inspect', 'inspect', 'resume']);
+  await assert.rejects(client.resume(date(0)));
+});
+
+test('failed checkpoint, partial inventory, replay, traffic or wrong prior flags block progress', async () => {
+  for (const [phase, edit] of [['save', r => { r.readbackSha256 = digest('other'); }],
+    ['snapshot', r => r.callers.pop()], ['snapshot', r => { r.held = true; }],
+    ['pause', r => { r.runAttempt = '2'; }], ['pause', r => { r.requestSha256 = digest('old'); }],
+    ['pause', r => { r.callers[0].inFlight = 1; }], ['pause', r => { r.fixtureOnly = false; }],
+    ['pause', r => { r.durableFence = false; }], ['pause', r => { r.observedAt = date(-1); }],
+    ['resume', r => { r.callers[0].enabled = true; }]]) {
+    const f = controller((action, value) => { if (action === phase) edit(value); });
+    await assert.rejects(async () => { await f.pause(); await f.client.resume(date(0)); });
+    if (['snapshot', 'save'].includes(phase)) assert(!f.calls.includes('pause'));
+    if (phase !== 'resume') assert(!f.calls.includes('resume'));
+  }
+});
+
+test('probe proof is unique, origin bound and omits request contents', () => {
+  const { env } = controller();
+  const opts = { env, origin: 'https://fixture.example.org', persona: 'staff', manifest, now: () => now,
+    request: { url: () => 'https://fixture.example.org/api/login?demo=1', method: () => 'POST',
+      postDataBuffer: () => Buffer.from('private fixture') } };
+  const a = probeHeaders(opts);
+  assert.notDeepEqual(a, probeHeaders(opts));
+  assert(!Buffer.from(a['x-econovaria-release-probe'], 'base64url').toString().includes('private fixture'));
+  assert.throws(() => probeHeaders({ ...opts, origin: 'https://another.example.org' }));
+});
+
+test('every restore observation requires its own signed evidence digest', () => {
+  for (const [name, keys] of [['coverage', COVERAGE], ['checks', RESTORE_CHECKS]]) {
+    for (const key of keys) {
+      const item = fixture();
+      delete item.report[name][key];
+      assert.throws(() => item.attest(), { code: 'CONTROL_SCOPE' });
+    }
+    for (const replacement of [report => report[name][keys[1]].evidenceSha256,
+      report => [report[name][keys[0]].evidenceSha256], report => report.coverage.schema.evidenceSha256]) {
+      const item = fixture();
+      const value = replacement(item.report);
+      if (item.report[name][keys[0]].evidenceSha256 === value) continue;
+      item.report[name][keys[0]].evidenceSha256 = value;
+      assert.throws(() => item.attest(), { code: 'CONTROL_SCOPE' });
+    }
+  }
+});
+
+test('the client checks served identity and requires signed deployment continuity through resume', async () => {
+  const origin = 'https://candidate-local.vercel.app';
+  const deploymentId = 'dpl_local';
+  const identityHealth = { origin, environment, projectRef, status: 'verified', sourceCommit: manifest.source.commit };
+  const runtime = { ...identityHealth, identityHealth, projectId: target.vercel.projectId, target: target.vercel.target,
+    deploymentId, deploymentUrl: origin, releaseId: manifest.id, published: false };
+  const bind = client => client.bindDeployment({ deploymentId, origin, runtime });
+  const missing = controller();
+  await missing.pause();
+  await assert.rejects(bind(missing.client), { code: 'INGRESS_DEPLOYMENT' });
+  const f = controller((action, observation) => {
+    if (action === 'bind-deployment') observation.deploymentSha256 = digest(observation.deployment);
+    if (action === 'inspect') observation.deploymentSha256 = digest('wrong');
+  });
+  await f.pause();
+  for (const change of [{ projectId: 'other' }, { published: true }, { releaseId: 'other' },
+    { identityHealth: { ...identityHealth, projectRef: 'wrong' } }, { sourceCommit: 'wrong' }])
+    await assert.rejects(f.client.bindDeployment({ deploymentId, origin, runtime: { ...runtime, ...change } }),
+      { code: 'INGRESS_DEPLOYMENT' });
+  await bind(f.client);
+  await assert.rejects(f.client.resume(date(0)), { code: 'INGRESS_DEPLOYMENT' });
+  assert(!f.calls.includes('resume'));
+});
+
+test('staging rejects incompatible controller snapshots before checkpoint or pause and checks predecessor health', async () => {
+  for (const changes of [{ protocol: 'v0' }, { predecessorSha256: digest('other') }]) {
+    const f = controller((action, row) => Object.assign(row, changes));
+    await assert.rejects(f.pause(), { code: 'INGRESS_PROTOCOL' });
+    assert.deepEqual(f.calls, ['snapshot']);
+  }
+  const predecessor = { sourceCommit: 'b'.repeat(40), releaseId: 'release-bbbbbbbbbbbb-0123456789abcdef',
+    deploymentId: 'dpl_prior' };
+  const f = controller((action, row) => {
+    if (action === 'bind-deployment') row.deploymentSha256 = digest(row.deployment);
+  }, predecessor);
+  await f.pause();
+  const origin = 'https://previous-local.vercel.app';
+  const identityHealth = { status: 'verified', origin, environment, projectRef, sourceCommit: predecessor.sourceCommit };
+  const bind = changes => f.client.bindDeployment({ deploymentId: predecessor.deploymentId, origin, runtime: {
+    ...identityHealth, ...predecessor, identityHealth, scope: 'immutable-web-artifact-identity',
+    target: target.vercel.target, projectId: target.vercel.projectId, deploymentUrl: origin, ...changes } });
+  for (const changes of [{ releaseId: manifest.id }, { deploymentId: 'dpl_other' }, { scope: 'wrong' },
+    { identityHealth: { ...identityHealth, sourceCommit: manifest.source.commit } }])
+    await assert.rejects(bind(changes), { code: 'INGRESS_DEPLOYMENT' });
+  await bind();
+});

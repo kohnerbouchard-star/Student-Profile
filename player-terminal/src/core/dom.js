@@ -31,6 +31,13 @@ export function setButtonProcessing(button, label = "Processing") {
 
 export function focusFirstInteractive(root) {
   requestAnimationFrame(() => {
-    root?.querySelector("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])")?.focus();
+    if (!root || root.contains?.(document.activeElement)) return;
+    root.querySelector("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])")?.focus();
   });
+}
+
+export function focusableElements(root) {
+  if (!(root instanceof HTMLElement)) return [];
+  return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+    .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }

@@ -4,6 +4,7 @@ import { resourceFreshnessMs, validInvalidationResources } from "../api/freshnes
 import { isResourceInvalidated, markResourceInvalidations } from "../api/invalidation-registry.js";
 import { dependentResourcesForRoute, SHELL_OPTIONAL_RESOURCES, SHELL_REQUIRED_RESOURCES, resourcesForRoute } from "../api/resource-plan.js";
 import { updateStoreFromSnapshot } from "../core/store.js";
+import { mergeBankingFxOverview } from "../features/banking/banking-read-helpers.js";
 
 export const DEFAULT_PLAYER_INVALIDATION_EVENT = "econovaria:player-resources-invalidated";
 const DEFAULT_CHECK_INTERVAL_MS = 1000;
@@ -39,12 +40,21 @@ function isUnavailableResource(state, resource) {
   return status?.state === "unavailable" && status?.code === "CAPABILITY_UNAVAILABLE";
 }
 
-function isUserInteracting(mount, terminalState, documentRef) {
-  if (terminalState?.modal) return true;
-  if (mount?.querySelector?.("[data-player-market-order-dialog]")) return true;
-  if (mount?.querySelector?.("[data-player-live-refresh-pause][open], [data-player-live-refresh-active][open]")) return true;
+function refreshableResources(resources, mount, terminalState, documentRef) {
+  if (terminalState?.modal || mount?.querySelector?.("[data-player-market-order-dialog], .player-terminal-fx-panel[aria-busy='true']")) return [];
+  if (mount?.querySelector?.("[data-player-live-refresh-pause][open], [data-player-live-refresh-active][open]:not([data-player-workforce-disclosure])")) return [];
   const active = documentRef?.activeElement;
-  return Boolean(active && mount?.contains?.(active) && active.matches?.("input, textarea, select, [contenteditable='true'], [contenteditable='']"));
+  if (active && mount?.contains?.(active) && (
+    active.matches?.("input, textarea, select, [contenteditable='true'], [contenteditable='']")
+    || active.closest?.("[data-player-banking-fx-form]")
+  )) return [];
+
+  const workforce = mount?.querySelector?.("[data-player-workforce-disclosure][open]");
+  if (!workforce?.querySelector("form[data-player-form]")) return resources;
+  // Leave an actively selected hire control in place. An open candidate list
+  // can otherwise consume fresh candidates while unrelated refreshes wait.
+  if (active && workforce.contains(active) && !active.matches("summary")) return [];
+  return resources.filter((resource) => resource === "businessWorkforce");
 }
 
 function routeCadenceMs(route, resource, config = {}) {
@@ -64,12 +74,15 @@ function routeCadenceMs(route, resource, config = {}) {
 
 function mergeResourceData(currentData, patch, config) {
   const data = { ...currentData, ...patch };
+  if (patch?.bankingFx && currentData.bankingFx) {
+    data.bankingFx = mergeBankingFxOverview(currentData.bankingFx, patch.bankingFx);
+  }
   if (patch?.resourceStatus) data.resourceStatus = { ...(currentData?.resourceStatus || {}), ...patch.resourceStatus };
   if (patch?.session || patch?.dashboard) data.capabilities = resolveCapabilities({ config, session: data.session, dashboard: data.dashboard });
   return data;
 }
 
-export function installPlayerInvalidationController({ terminal, config, mount = globalThis.document?.getElementById?.("playerTerminal") || null, eventTarget = globalThis, documentRef = globalThis.document, debounceMs = 120, checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS }) {
+export function installPlayerInvalidationController({ terminal, config, marketHistory, mount = globalThis.document?.getElementById?.("playerTerminal") || null, eventTarget = globalThis, documentRef = globalThis.document, debounceMs = 120, checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS }) {
   if (!terminal || typeof terminal.getState !== "function" || typeof terminal.navigate !== "function") throw new TypeError("Realtime invalidation requires an active player terminal.");
 
   const freshness = terminal.freshness;
@@ -174,7 +187,7 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
       if (invalidSession) { await terminal.refresh?.(); return; }
       const snapshot = terminal.getState();
       if (snapshot?.status !== "ready") return;
-      if (isUserInteracting(mount, snapshot, documentRef)) {
+      if (refreshableResources(targets, mount, snapshot, documentRef).length !== targets.length) {
         markPending(targets);
         schedule(900);
         return;
@@ -213,8 +226,9 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
     if (!canRefreshNow()) { setLiveState({ status: "offline" }); return; }
     const resources = dueResources(state);
     if (!resources.length) { setLiveState({ status: "connected" }); return; }
-    if (isUserInteracting(mount, state, documentRef)) { schedule(900); return; }
-    void refreshResources(resources);
+    const targets = refreshableResources(resources, mount, state, documentRef);
+    if (!targets.length) { schedule(900); return; }
+    void refreshResources(targets);
   }
 
   function handleInvalidation(event) {
@@ -259,7 +273,10 @@ export function installPlayerInvalidationController({ terminal, config, mount = 
   eventTarget.addEventListener("offline", handleOffline);
   eventTarget.addEventListener("hashchange", handleResume);
   documentRef?.addEventListener?.("visibilitychange", handleResume);
-  pollTimer = globalThis.setInterval(() => schedule(0), Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
+  pollTimer = globalThis.setInterval(() => {
+    marketHistory?.refreshWhenDue();
+    schedule(0);
+  }, Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
   setLiveState({ status: canRefreshNow() ? "connected" : "offline", updatedAt: Date.now(), error: "" });
 
   return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); eventTarget.removeEventListener("hashchange", handleResume); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); observedAt.clear(); observedReference.clear(); } };

@@ -39,7 +39,7 @@ assert.equal(isEndpointEnabled({ actions: { arrivalClassSubmit: false } }, "arri
 assert.equal(createResourceSupport({ session: { capabilityEndpointKeys: manifest.endpoints.map((item) => item.key) } }).worldRuntime, true);
 assert.deepEqual(resourcesForRoute("world"), {
   required: ["countries"],
-  optional: ["worldRuntime", "storyDeliveries"],
+  optional: ["worldRuntime"],
 });
 
 assert.deepEqual(resolvePlayerBackendRequest({

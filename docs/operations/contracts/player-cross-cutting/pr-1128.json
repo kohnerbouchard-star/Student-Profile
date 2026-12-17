@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.database-replay-context-lint-pr-1128.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1128,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/database-replay.yml",
+    "docs/operations/contracts/player-cross-cutting/pr-1128.json",
+    "scripts/database-replay-context-lint.mjs",
+    "scripts/database-replay-context-lint.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "vercel.json"
+  ],
+  "requiredFiles": [
+    ".github/workflows/database-replay.yml",
+    "scripts/database-replay-context-lint.mjs",
+    "scripts/database-replay-context-lint.test.mjs",
+    "scripts/operations/staging-suffix-qualification/contract.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "vercel.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Database Replay",
+    "Roster Connected E2E"
+  ]
+}

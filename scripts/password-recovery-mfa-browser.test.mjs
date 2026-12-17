@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { chromium } from "playwright";
+import { sendStaffSignupVerificationEmail } from "../backend/src/domains/auth/application/staffSignupVerificationEmail.ts";
 const proxy = createRequire(import.meta.url)("../api/password-reset.js");
 const project = "eecvbssdvarfcykcfrny";
 const low = "header123.payload123.signature123", high = "header456.payload456.signature456";
@@ -190,5 +191,150 @@ for (const project of ["eecvbssdvarfcykcfrny","cgiukdjwicykrmtkhudh"]) test(`sys
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));globalThis.fetch=originalFetch;
     if(priorUrl===undefined)delete process.env.ECONOVARIA_SUPABASE_URL;else process.env.ECONOVARIA_SUPABASE_URL=priorUrl;
     if(priorKey===undefined)delete process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY;else process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY=priorKey;
+  }
+});
+
+test("clean staging confirmation stays in the browser until a deliberate same-origin POST", async (t) => {
+  const origin = "https://econovaria-staging-clean-123abcdef-econovaria.vercel.app";
+  const form = "/auth/security-review.html";
+  const clean = "hyagywlfurjjscsfxhkr";
+  const proof = "fixture".repeat(6);
+  const fields = "type=signup&project_ref=" + clean + "&token_hash=" + proof;
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  const requests = [];
+  const submissions = [];
+  let wrongBinding = false;
+  await page.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    requests.push(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (["/auth/security-review.html", "/auth/security-review.js", "/auth/reset-password.css"].includes(url.pathname)) {
+      return route.fulfill({ path: "." + url.pathname });
+    }
+    if (url.pathname + url.search === "/api/password-reset?operation=verify-auth" && request.method() === "POST") {
+      submissions.push(request.postDataJSON());
+      return route.fulfill({ json: { ok:true, verified:true, type:"signup", projectRef:wrongBinding ? project : clean } });
+    }
+    if (url.pathname === "/") return route.fulfill({ status: 200, body: "Admin" });
+    return route.abort();
+  });
+  const button = page.locator("#continueReview");
+  for (const suffix of ["?" + fields, "?type=signup#" + fields, "#" + fields + "&type=magiclink",
+    "#" + fields.replace(clean, project), "#" + fields.replace("signup","recovery"), "#" + fields + "&extra=1"]) {
+    await page.goto("about:blank");
+    await page.goto(origin + form + suffix);
+    assert.equal(await button.isVisible(), false);
+    assert.equal(page.url(), origin + form);
+  }
+  await page.goto("about:blank");
+  requests.length = 0;
+  await page.goto(origin + form + "#" + fields);
+  assert.equal(page.url(), origin + form);
+  assert.equal(await button.isVisible(), true);
+  assert.equal(submissions.length, 0);
+  assert.equal((await page.content()).includes(proof), false);
+  assert.deepEqual(await page.evaluate(() => [localStorage.length,sessionStorage.length]), [0,0]);
+  wrongBinding = true;
+  await button.click();
+  await page.waitForSelector("#continueReview", { state: "hidden", timeout: 3000 });
+  assert.match(await page.locator("#reviewMessage").innerText(), /invalid|expired/i);
+  assert.equal(page.url(), origin + form);
+  wrongBinding = false;
+  await page.goto("about:blank");
+  await page.goto(origin + form + "#" + fields);
+  await button.click();
+  await page.waitForURL(origin + "/?mode=admin&reason=email-verified", { timeout: 3000 });
+  assert.equal(submissions.length, 2);
+  assert.ok(submissions.every(item => item.projectRef === clean && item.type === "signup" && item.tokenHash === proof));
+  assert.ok(requests.every(url => !url.includes(proof) && new URL(url).origin === origin));
+});
+
+test("clean staging signup and resend buttons reach the web handler and revoke the one-time session", async (t) => {
+  const host = "econovaria-staging-clean-abc123def-econovaria.vercel.app";
+  const origin = "https://" + host;
+  const ref = "hyagywlfurjjscsfxhkr";
+  const db = "https://" + ref + ".supabase.co";
+  const settings = {
+    VERCEL_URL: host,
+    ECONOVARIA_ENVIRONMENT: "staging",
+    ECONOVARIA_PROJECT_REF: ref,
+    ECONOVARIA_SUPABASE_URL: db,
+    ECONOVARIA_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_review_fixture",
+  };
+  const prior = Object.keys(settings).map(key => [key, process.env[key]]);
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of prior) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, settings);
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const csp = JSON.parse(await readFile("vercel.json", "utf8")).headers
+    .find(entry => entry.source === "/(.*)").headers.find(h => h.key === "Content-Security-Policy").value;
+  for (const type of ["signup", "magiclink"]) {
+    const tokenHash = "synthetic_token_for_" + type;
+    const env = { SUPABASE_URL: db, ECONOVARIA_BROWSER_ORIGIN: origin,
+      ECONOVARIA_AUTH_EMAIL_FROM: "security@example.test", RESEND_API_KEY: "fixture" };
+    let mail;
+    assert.equal(await sendStaffSignupVerificationEmail({
+      email: "staff@example.test", displayName: "Test", verificationType: type, tokenHash,
+      signupRequestId: "00000000-0000-4000-8000-000000000001", deliveryVersion: type === "signup" ? 1 : 2,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }, {
+      environmentValue: key => env[key] ?? "",
+      fetchImpl: async (_url, options) => {
+        mail = JSON.parse(options.body);
+        return new Response(null, { status: 200 });
+      },
+    }), true);
+    const calls = [], requests = [], results = [];
+    globalThis.fetch = async (url, options) => {
+      calls.push([url, options]);
+      if (url === db + "/auth/v1/verify") return Response.json({ access_token: low, refresh_token: "private" });
+      if (url === db + "/auth/v1/logout?scope=local") return new Response(null, { status: 204 });
+      throw new Error("unexpected provider call");
+    };
+    const page = await browser.newPage({ serviceWorkers: "block" });
+    await page.route("**/*", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      requests.push(request.url());
+      if (url.origin !== origin) return route.abort();
+      if (["/auth/security-review.html", "/auth/security-review.js", "/auth/reset-password.css"].includes(url.pathname)) {
+        return route.fulfill({ path: "." + url.pathname, headers: { "Content-Security-Policy": csp } });
+      }
+      if (url.pathname === "/api/password-reset" && request.method() === "POST") {
+        const headers = {};
+        let body;
+        const response = { setHeader(key,value) { headers[key] = value; }, end(value) { body = value; } };
+        await proxy({ method: request.method(), url: url.pathname + url.search,
+          headers: { ...request.headers(), host: url.host }, body: request.postData() }, response);
+        results.push(JSON.parse(body));
+        return route.fulfill({ status: response.statusCode, headers, body });
+      }
+      if (url.pathname === "/") return route.fulfill({ body: "Admin" });
+      return route.abort();
+    });
+    await page.setContent(mail.html);
+    await page.locator("a.email-button").click();
+    await page.waitForSelector("#continueReview", { timeout: 4000 });
+    assert.equal(page.url(), origin + "/auth/security-review.html");
+    assert.equal(await page.locator("#continueReview").textContent(), "Confirm Email Address");
+    assert.equal(calls.length, 0);
+    await page.locator("#continueReview").click();
+    await page.waitForURL(origin + "/?mode=admin&reason=email-verified", { timeout: 4000 });
+    assert.deepEqual(results, [{ ok: true, verified: true, projectRef: ref, type }]);
+    assert.deepEqual(calls.map(([url]) => url), [db + "/auth/v1/verify", db + "/auth/v1/logout?scope=local"]);
+    assert.deepEqual(JSON.parse(calls[0][1].body), { type, token_hash: tokenHash });
+    assert.equal(calls[1][1].headers.Authorization, "Bearer " + low);
+    assert.ok(requests.every(url => !url.includes(tokenHash) && new URL(url).origin === origin));
+    await page.close();
   }
 });

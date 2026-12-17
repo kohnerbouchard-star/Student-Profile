@@ -1,0 +1,12 @@
+{
+  "status": "verified",
+  "kind": "synthetic-database-round-trip",
+  "archive": {
+    "sha256": "6ff19ececed74090717ae709103ca826affb9e397645882dc22a45c8269d5cd5",
+    "readbackSha256": "6ff19ececed74090717ae709103ca826affb9e397645882dc22a45c8269d5cd5",
+    "sizeBytes": 4711
+  },
+  "dumpSha256": "64220c062875c6ac3b806c61b25b3cd79f971bda3b1c19337087e7e353d94f3a",
+  "hostedReleaseVerified": false,
+  "liveBackupVerified": false
+}

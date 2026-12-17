@@ -11,37 +11,13 @@ const credentialSourcePath =
 const adminRateLimitPath =
   "backend/supabase/functions/admin-api/progressionRateLimit.ts";
 
-test("production Player credential pepper workflow is narrow and create-only", async () => {
-  const workflow = await readFile(productionWorkflowPath, "utf8");
-
-  assert.match(workflow, /workflow_dispatch:/u);
-  assert.match(workflow, /environment: production/u);
-  assert.match(workflow, /confirm_source_sha:/u);
-  assert.match(workflow, /confirm_active_v2_credentials:/u);
-  assert.match(
-    workflow,
-    /test "\$\{\{ inputs\.confirm_active_v2_credentials \}\}" = "0"/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$\{\{ inputs\.confirm_source_sha \}\}" = "\$GITHUB_SHA"/u,
-  );
-  assert.match(workflow, /test "\$GITHUB_REF" = "refs\/heads\/main"/u);
-  assert.match(workflow, /ECONOVARIA_PLAYER_CREDENTIAL_PEPPER/u);
-  assert.match(workflow, /already exists; refusing to overwrite it/u);
-  assert.match(workflow, /randomBytes\(64\)\.toString\("base64url"\)/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_RATE_LIMIT_HMAC_SECRET/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_WEB_SESSION_ENCRYPTION_KEY/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_MFA_HANDLE_KEY/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_WEB_ALLOWED_ORIGINS/u);
-  assert.doesNotMatch(workflow, /ECONOVARIA_TRUSTED_CLIENT_IP_HEADER/u);
-  assert.doesNotMatch(workflow, /supabase\s+db\s+(?:push|reset|dump)/u);
-  assert.doesNotMatch(workflow, /supabase\s+functions\s+deploy/u);
-  assert.doesNotMatch(workflow, /vercel\s+(?:deploy|promote)/u);
-  assert.doesNotMatch(
-    workflow,
-    /ECONOVARIA_PLAYER_CREDENTIAL_PEPPER=[A-Za-z0-9_-]{32,}/u,
-  );
+test("canonical production owner replaces historical production-player-credential-pepper control 1", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-player-credential-pepper.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });
 
 test("production preflight authorizes a new pepper only with zero active v2 credentials", async () => {

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-stock-exact-trade-transport-pr-1144.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1144,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "backend/src/domains/stocks/api/playerStockMarketPublicBoundary.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingHttpHandler.operations.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingHttpHandler.security.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingInput.ts",
+    "backend/src/domains/stocks/contracts/stockMarketTradingContracts.ts",
+    "backend/src/domains/stocks/infrastructure/stockMarketTradingResponse.ts",
+    "backend/src/domains/stocks/infrastructure/supabaseStockMarketTradingRepository.test.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1144.json",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "backend/src/domains/stocks/api/playerStockMarketPublicBoundary.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingHttpHandler.operations.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingHttpHandler.security.test.ts",
+    "backend/src/domains/stocks/api/playerStockMarketTradingInput.ts",
+    "backend/src/domains/stocks/contracts/stockMarketTradingContracts.ts",
+    "backend/src/domains/stocks/infrastructure/stockMarketTradingResponse.ts",
+    "backend/src/domains/stocks/infrastructure/supabaseStockMarketTradingRepository.test.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1144.json",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Repository Quality",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ]
+}

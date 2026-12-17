@@ -41,7 +41,7 @@ const EDGE_MANIFEST = new URL(
   import.meta.url,
 );
 const STAGING_WORKFLOW = new URL(
-  "../.github/workflows/license-issuance-queue-staging.yml",
+  "../.github/workflows/deploy-staging.yml",
   import.meta.url,
 );
 
@@ -285,26 +285,11 @@ test("deployment inventory keeps payment fulfillment isolated and dormant in sta
 
   const workflow = await readFile(STAGING_WORKFLOW, "utf8");
   assert.match(workflow, /environment:\s+staging/u);
-  assert.match(workflow, /--no-verify-jwt/u);
-  assert.match(
-    workflow,
-    /20260813103[0-3]00_[a-z0-9_]+\.sql/u,
-  );
-  assert.match(workflow, /disable_license_issuance_scheduler_v1/u);
-  assert.match(workflow, /disable_license_email_scheduler_v1/u);
-  assert.match(workflow, /enable_scheduler:/u);
-  assert.match(
-    workflow,
-    /github\.event_name == 'workflow_dispatch' && inputs\.enable_scheduler == true/u,
-  );
-  assert.match(workflow, /configure_license_issuance_scheduler_v1/u);
-  assert.match(workflow, /configure_license_email_scheduler_v1/u);
-  assert.match(workflow, /license-email-worker/u);
-  assert.match(workflow, /production-hold:/u);
-  assert.doesNotMatch(
-    workflow,
-    /environment:\s+production[\s\S]+supabase functions deploy/u,
-  );
+  assert.match(workflow, /cli\.mjs staging --candidate/u);
+  assert.doesNotMatch(workflow, /environment:\s+production|supabase functions deploy/u);
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  assert.equal(auditWorkflowInventory().workflows.find(entry => entry.path.endsWith("/license-issuance-queue-staging.yml")).removed, true);
+
 });
 
 // These are application policy checks; SQL atomicity is qualified by the disposable worker harness.
