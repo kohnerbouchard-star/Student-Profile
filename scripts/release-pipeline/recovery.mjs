@@ -1,4 +1,5 @@
 import { digest } from './common.mjs';
+import { recoveryCompatible, validRecoveryCompatibility } from './recovery-compatibility.mjs';
 
 const COMMIT = /^[a-f0-9]{40}$/u;
 const HASH = /^[a-f0-9]{64}$/u;
@@ -61,7 +62,7 @@ function locationReference(value) {
 }
 
 /** Authenticate ordinary control artifacts; this never creates provider proof. */
-export function validateControlArtifact(value, { manifest, environment, projectRef, configuration, origin, independent = false,
+export function validateControlArtifact(value, { manifest, environment, projectRef, configuration, origin, independent = false, periodic = false,
   now = Date.now(), maxAgeMs = 15 * 60 * 1000 } = {}) {
   const demand = (condition, message) => { if (!condition) throw new RecoveryError('CONTROLS_UNAVAILABLE', message); };
   const run = origin?.run;
@@ -78,7 +79,13 @@ export function validateControlArtifact(value, { manifest, environment, projectR
     artifact.workflow === run.path && artifact.name === `econovaria-release-controls-${run.run_attempt}` &&
     Number.isSafeInteger(artifact.id) && artifact.id > 0 && /^sha256:[a-f0-9]{64}$/u.test(artifact.digest ?? ''),
   'Controls must come from the verified immutable artifact and exact workflow attempt.');
-  demand(value?.schemaVersion === 1 && value.kind === 'release-operational-controls' && value.status === 'verified' &&
+  demand((periodic
+    ? independent && environment === 'production' && value?.schemaVersion === 2 && value.purpose === 'periodic' &&
+      run.display_title === 'restore qualification for production' && validRecoveryCompatibility(value.recoveryCompatibility) &&
+      !value.restore?.continuation && recent(value.restore?.completedAt, now, maxAgeMs) &&
+      Date.parse(value.expiresAt) <= Date.parse(value.restore.completedAt) + maxAgeMs
+    : value?.schemaVersion === 1 && (value.purpose === undefined || value.purpose === 'exact')) &&
+    value.kind === 'release-operational-controls' && value.status === 'verified' &&
     value.environment === environment && value.projectRef === projectRef && (independent
       ? /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(value.releaseId) &&
         value.releaseId.startsWith('release-' + run.head_sha.slice(0, 12) + '-') : value.releaseId === manifest.id) &&
@@ -103,6 +110,7 @@ export function validateControlArtifact(value, { manifest, environment, projectR
   // Detailed backup, rehearsal, caller, and phase-time validation stays with the
   // corresponding consumers; an authenticated envelope is not proof of a hold.
   return { ...Object.fromEntries(supplied.map((name) => [name, value[name]])),
+    ...(periodic ? { schemaVersion: 2, purpose: 'periodic', recoveryCompatibility: value.recoveryCompatibility } : {}),
     ...(value.custody ? { recoveryPoint: value.custody } : {}),
     origin: { artifactId: artifact.id, artifactDigest: artifact.digest, runId: run.id, runAttempt: run.run_attempt,
       workflow: run.path, sourceCommit: run.head_sha }, observedAt: value.capturedAt, expiresAt: value.expiresAt };
@@ -182,6 +190,84 @@ export function assessRestore({ environment, projectRef, manifest, backup, resto
       locationReference: archive.locationReference, sizeBytes: archive.sizeBytes };
     result.restore = { completedAt: restore.completedAt, targetProjectRef: restore.targetProjectRef,
       rpoMinutes: restore.rpoMinutes, rtoMinutes: restore.rtoMinutes, evidenceSha256: digest(restore) };
+  }
+  return result;
+}
+
+/** A current captured recovery point and a separate, compatible restoration
+ * qualification. The qualification always identifies the archive actually
+ * restored; it never claims that the newer capture was exercised. */
+export function assessProductionRecovery({ environment, projectRef, manifest, backup, capture,
+  restoreQualification, procedureSha256, now = Date.now(), maxAgeMs = 86400000,
+  restoreQualificationMaxAgeMs }) {
+  const reasons = [];
+  const requireThat = (condition, reason) => { if (!condition) reasons.push(reason); };
+  const qualification = restoreQualification;
+  const archive = backup?.archive;
+  requireThat(environment === 'production' && REF.test(projectRef ?? '') && COMMIT.test(sourceCommit(manifest) ?? ''),
+    'recovery_target_invalid');
+  requireThat(Number.isSafeInteger(restoreQualificationMaxAgeMs) && restoreQualificationMaxAgeMs > 0 &&
+    restoreQualificationMaxAgeMs <= 30 * 86400000, 'restore_cadence_invalid');
+  requireThat(capture && Number.isSafeInteger(capture.runId) && capture.runId > 0 &&
+    Number.isSafeInteger(capture.runAttempt) && capture.runAttempt > 0 &&
+    Number.isSafeInteger(capture.artifactId) && capture.artifactId > 0 &&
+    /^sha256:[a-f0-9]{64}$/u.test(capture.artifactDigest ?? '') && HASH.test(capture.receiptSha256 ?? '') &&
+    COMMIT.test(capture.backupCommit ?? '') && capture.workflow === '.github/workflows/database-backup.yml' &&
+    backup?.schemaVersion === 1 && backup.kind === 'release-database-custody' && backup.status === 'complete' &&
+    backup.environment === environment && backup.sourceProjectRef === projectRef &&
+    backup.sourceCommit === capture.backupCommit && backup.releaseId === 'backup-' + capture.backupCommit &&
+    backup.containsSecretValues === false && backup.exportScope === 'postgresql-custom-full-database' &&
+    backup.coverage === undefined && digest({ ...backup, status: 'verified' }) === capture.receiptSha256,
+  'authenticated_fresh_capture_required');
+  requireThat(recent(backup?.startedAt, now, maxAgeMs) && recent(backup?.completedAt, now, maxAgeMs) &&
+    Date.parse(backup?.startedAt) <= Date.parse(backup?.completedAt), 'backup_freshness_or_source_invalid');
+  requireThat(archive?.format === 'encrypted-archive' && archive.storageClass === 'approved-immutable-off-platform' &&
+    HASH.test(backup?.dumpSha256 ?? '') && HASH.test(archive.sha256 ?? '') && backup.backupId === archive.sha256 &&
+    archive.readbackSha256 === archive.sha256 && HASH.test(archive.objectVersion ?? '') &&
+    Number.isSafeInteger(archive.sizeBytes) && archive.sizeBytes > 0 &&
+    archive.locationReference?.startsWith('s3://econovaria-prod-db-backups/database/' + projectRef + '/') &&
+    archive.locationReference.endsWith('-' + archive.sha256 + '.age') && !archive.locationReference.includes('..') &&
+    /^age-sha256:[a-f0-9]{64}$/u.test(archive.encryptionKeyReference ?? '') &&
+    Date.parse(archive.retentionUntil) - Date.parse(backup.completedAt) >= 29 * 86400000 &&
+    Date.parse(archive.retentionUntil) > now,
+  'encrypted_immutable_backup_custody_required');
+  requireThat(qualification?.schemaVersion === 2 && qualification.purpose === 'periodic' &&
+    !qualification.restore?.continuation && qualification.origin?.workflow === '.github/workflows/release-recovery.yml' &&
+    qualification.origin.sourceCommit === qualification.recoveryPoint?.verificationCommit &&
+    recent(qualification.observedAt, now, restoreQualificationMaxAgeMs) &&
+    recent(qualification.restore?.completedAt, now, restoreQualificationMaxAgeMs) &&
+    Date.parse(qualification.restore.completedAt) <= Date.parse(qualification.observedAt) &&
+    Date.parse(qualification.expiresAt) > now &&
+    Date.parse(qualification.expiresAt) <= Date.parse(qualification.restore.completedAt) + restoreQualificationMaxAgeMs,
+  'periodic_restore_qualification_required');
+  requireThat(recoveryCompatible(backup?.recoveryCompatibility, qualification?.recoveryCompatibility, procedureSha256) &&
+    recoveryCompatible(qualification?.backup?.recoveryCompatibility, qualification?.recoveryCompatibility, procedureSha256) &&
+    archive?.encryptionKeyReference === backup?.recoveryCompatibility?.encryptionKeyReference &&
+    qualification?.backup?.archive?.encryptionKeyReference === qualification?.recoveryCompatibility?.encryptionKeyReference &&
+    /^17\.\d/u.test(backup?.versions?.postgres ?? '') && /^17\.\d/u.test(backup?.versions?.pgDump ?? ''),
+  'recovery_compatibility_changed_or_unknown');
+  const completedAt = Date.parse(qualification?.restore?.completedAt);
+  if (Number.isFinite(completedAt)) {
+    const tested = assessRestore({ environment, projectRef, manifest, backup: qualification.backup,
+      restore: qualification.restore, recoveryPoint: qualification.recoveryPoint, now: completedAt, maxAgeMs });
+    requireThat(tested.status === 'verified', 'periodic_restore_scope_or_result_invalid');
+  } else requireThat(false, 'periodic_restore_scope_or_result_invalid');
+  requireThat(backup && qualification && scanSensitive(backup).length === 0 && scanSensitive(qualification).length === 0,
+    'recovery_evidence_contains_sensitive_fields');
+  const result = { schemaVersion: 1, kind: 'release-recovery-readiness', status: reasons.length ? 'blocked' : 'verified',
+    scope: 'database-capture-with-periodic-restore-qualification', environment, projectRef,
+    sourceCommit: sourceCommit(manifest), releaseId: manifest?.id, capturedAt: new Date(now).toISOString(),
+    reasons: [...new Set(reasons)], schemaRollback: 'forward_only', containsSecretValues: false };
+  if (!reasons.length) {
+    result.recoveryPoint = capture;
+    result.backup = { sha256: archive.sha256, startedAt: backup.startedAt, completedAt: backup.completedAt,
+      objectVersion: archive.objectVersion, retentionUntil: archive.retentionUntil,
+      locationReference: archive.locationReference, sizeBytes: archive.sizeBytes };
+    result.restoreQualification = { completedAt: qualification.restore.completedAt,
+      testedBackupSha256: qualification.backup.archive.sha256, testedDumpSha256: qualification.backup.dumpSha256,
+      verificationCommit: qualification.recoveryPoint.verificationCommit,
+      reportSha256: qualification.restore.reportSha256, recoveryCompatibility: qualification.recoveryCompatibility,
+      evidenceSha256: digest(qualification), latestCaptureRestored: false };
   }
   return result;
 }

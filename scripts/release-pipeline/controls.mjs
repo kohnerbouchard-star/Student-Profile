@@ -4,6 +4,7 @@ import { createPublicKey, verify } from 'node:crypto';
 import { demand, digest, HASH, stable } from './common.mjs';
 import { checkCustodyReceipt } from './backup-evidence.mjs';
 import { assessRestore, COVERAGE, RESTORE_CHECKS } from './recovery.mjs';
+import { recoveryCompatible } from './recovery-compatibility.mjs';
 
 function proofSet(observations, required, status) {
   demand(observations && Object.keys(observations).length === required.length &&
@@ -13,9 +14,15 @@ function proofSet(observations, required, status) {
   return Object.fromEntries(required.map(key => [key, observations[key].status]));
 }
 
-export function attestControls({ custody, origin, signed, manifest, target, env, now = Date.now(), maxAgeMs = 86400000 }) {
+export function attestControls({ custody, origin, signed, manifest, target, env, now = Date.now(), maxAgeMs = 86400000,
+  restoreQualificationMaxAgeMs, procedureSha256 }) {
   const environment = target.githubEnvironment;
   const projectRef = target.supabase.projectRef;
+  const purpose = env.RELEASE_RESTORE_PURPOSE ?? 'exact';
+  const periodic = purpose === 'periodic';
+  demand(['exact', 'periodic'].includes(purpose) && (!periodic || (environment === 'production' &&
+    Number.isSafeInteger(restoreQualificationMaxAgeMs) && restoreQualificationMaxAgeMs > 0 &&
+    restoreQualificationMaxAgeMs <= 30 * 86400000)), 'CONTROL_PURPOSE', 'Unknown or unsupported restore qualification purpose.');
   const { run, artifact } = origin;
   checkCustodyReceipt(custody, origin, target, now);
   const recoveryPoint = { artifactId: artifact.id, artifactDigest: artifact.digest, runId: run.id,
@@ -25,7 +32,11 @@ export function attestControls({ custody, origin, signed, manifest, target, env,
   const key = createPublicKey({ key: Buffer.from(env.RELEASE_RESTORE_PUBLIC_KEY, 'base64'), type: 'spki', format: 'der' });
   demand(key.asymmetricKeyType === 'ed25519' && verify(null, Buffer.from(stable(report)), key, Buffer.from(signature, 'base64')),
     'CONTROL_SIGNATURE', 'Independent restore signature did not verify.');
-  demand(report.schemaVersion === 1 && report.kind === 'release-restore-report' &&
+  demand((periodic
+    ? report.schemaVersion === 2 && report.kind === 'database-restore-qualification' && report.purpose === 'periodic' &&
+      !report.continuation && recoveryCompatible(report.recoveryCompatibility, custody.recoveryCompatibility, procedureSha256)
+    : report.schemaVersion === 1 && report.kind === 'release-restore-report' &&
+      (report.purpose === undefined || report.purpose === 'exact')) &&
     report.custodySha256 === digest(custody) && report.artifactDigest === artifact.digest &&
     report.artifactId === artifact.id && report.runId === run.id && report.runAttempt === run.run_attempt &&
     report.candidateSha256 === manifest.candidateSha256 && report.edgeSha256 === manifest.artifacts.edge.sha256 &&
@@ -49,13 +60,19 @@ export function attestControls({ custody, origin, signed, manifest, target, env,
     checks, productionModified: false, containsSecretValues: false,
     reportSha256: digest(report), isolatedInstanceSha256: report.isolatedInstanceSha256, imageSha256: report.imageSha256,
     ...(report.continuation ? { continuation: projectRehearsal(report.continuation, manifest, environment, projectRef) } : {}) };
-  demand(assessRestore({ environment, projectRef, manifest, backup, restore, recoveryPoint, now, maxAgeMs }).status === 'verified',
+  const completedAt = Date.parse(report.completedAt);
+  demand(!periodic || (completedAt <= now && now - completedAt <= restoreQualificationMaxAgeMs),
+    'CONTROL_RESTORE', 'Periodic restore qualification is stale or dated in the future.');
+  demand(assessRestore({ environment, projectRef, manifest, backup, restore, recoveryPoint,
+    now: periodic ? completedAt : now, maxAgeMs }).status === 'verified',
     'CONTROL_RESTORE', 'The authenticated restore did not pass recovery policy.');
-  return { schemaVersion: 1, kind: 'release-operational-controls', status: 'verified',
+  return { schemaVersion: periodic ? 2 : 1, kind: 'release-operational-controls', status: 'verified',
+    ...(periodic ? { purpose, recoveryCompatibility: report.recoveryCompatibility } : {}),
     environment, projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
     runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT, capturedAt: new Date(now).toISOString(),
-    expiresAt: new Date(Math.min(Date.parse(custody.startedAt) + maxAgeMs,
-      now + (report.continuation ? 900000 : maxAgeMs))).toISOString(),
+    expiresAt: new Date(periodic
+      ? Math.min(completedAt + restoreQualificationMaxAgeMs, Date.parse(custody.archive.retentionUntil))
+      : Math.min(Date.parse(custody.startedAt) + maxAgeMs, now + (report.continuation ? 900000 : maxAgeMs))).toISOString(),
     containsSecretValues: false, backup, restore, custody: recoveryPoint };
 }
 

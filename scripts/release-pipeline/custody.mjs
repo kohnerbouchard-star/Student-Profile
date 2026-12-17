@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
-import { demand, digest, hash, run, ReleaseError } from './common.mjs';
+import { demand, digest, HASH, hash, run, ReleaseError } from './common.mjs';
+import { captureCompatibility, recoveryBootstrapSql, schemaArchiveSha256 } from './recovery-compatibility.mjs';
 
 const retentionSeconds = 30 * 86400;
 const tools = () => ({ PATH: process.env.PATH, LC_ALL: 'C' });
@@ -53,34 +54,100 @@ export function validateBackupReaderBinding({ environment, target, pgEnv }) {
   return expected;
 }
 
-// Run as the dump login. Include PUBLIC grants and SET ROLE paths.
-export const readerSql = `WITH objects AS (
-  SELECT c.oid, c.relkind, has_schema_privilege(c.relnamespace,'USAGE') AS accessible
-  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+// Run as the dump login. Include PUBLIC grants and every membership path,
+// including NOINHERIT memberships that could otherwise be reached with SET ROLE.
+// Supabase's pg_net PUBLIC grants are a documented platform capability. Exempt
+// only its reviewed objects with real extension/owner/grant provenance, never a
+// schema-name wildcard. The credential still belongs only in trusted automation.
+export const readerSql = `WITH RECURSIVE memberships AS (
+  SELECT roleid, admin_option, inherit_option, set_option FROM pg_auth_members
+  WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  UNION
+  SELECT m.roleid, m.admin_option, m.inherit_option, m.set_option
+  FROM pg_auth_members m JOIN memberships parent ON m.member = parent.roleid
+), objects AS (
+  SELECT c.oid, c.relkind, c.relowner, c.relacl,
+    has_schema_privilege(c.relnamespace,'USAGE') AS accessible,
+    n.nspname = 'net' AND n.nspowner = to_regrole('supabase_admin')
+      AND c.relowner = to_regrole('supabase_admin')
+      AND ((c.relkind = 'r' AND c.relname IN ('http_request_queue','_http_response'))
+        OR (c.relkind = 'S' AND c.relname = 'http_request_queue_id_seq'))
+      AND EXISTS (SELECT FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.objsubid = 0
+          AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
+          AND e.extname = 'pg_net' AND e.extowner = to_regrole('supabase_admin'))
+      AND EXISTS (SELECT FROM aclexplode(c.relacl) a
+        WHERE a.grantee = 0 AND a.grantor = to_regrole('supabase_admin')
+          AND a.privilege_type = CASE WHEN c.relkind = 'S' THEN 'USAGE' ELSE 'INSERT' END
+          AND NOT a.is_grantable)
+      AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a
+        WHERE a.privilege_type <> 'SELECT'
+          AND (a.grantee = 0 OR a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = current_user)
+            OR a.grantee IN (SELECT roleid FROM memberships))
+          AND (a.grantee <> 0 OR a.grantor <> to_regrole('supabase_admin') OR a.is_grantable))
+      AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL)
+      AS managed_net
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
     AND c.relkind IN ('r','p','S','v','m','f')
+), object_acls AS (
+  SELECT relacl AS acl FROM objects
+  UNION ALL SELECT a.attacl FROM pg_attribute a JOIN objects o ON o.oid = a.attrelid
+  UNION ALL SELECT nspacl FROM pg_namespace WHERE nspname !~ '^pg_'
+  UNION ALL SELECT proacl FROM pg_proc
+  UNION ALL SELECT lomacl FROM pg_largeobject_metadata
+  UNION ALL SELECT datacl FROM pg_database WHERE datname = current_database()
+), privilege_state AS (
+  SELECT jsonb_build_object(
+    'role', jsonb_build_array(r.oid,r.rolcanlogin,r.rolbypassrls,r.rolinherit,
+      r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolreplication),
+    'memberships', (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.roleid,m.admin_option,m.inherit_option,m.set_option) FROM memberships m),
+    'database', (SELECT jsonb_build_array(oid,datdba,datacl) FROM pg_database WHERE datname = current_database()),
+    'schemas', (SELECT jsonb_agg(jsonb_build_array(oid,nspowner,nspacl) ORDER BY oid)
+      FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'),
+    'relations', (SELECT jsonb_agg(jsonb_build_array(oid,relowner,relacl,managed_net) ORDER BY oid) FROM objects),
+    'columns', (SELECT jsonb_agg(jsonb_build_array(a.attrelid,a.attnum,a.attacl) ORDER BY a.attrelid,a.attnum)
+      FROM pg_attribute a JOIN objects o ON o.oid = a.attrelid WHERE a.attacl IS NOT NULL),
+    'definers', (SELECT jsonb_agg(jsonb_build_array(p.oid,p.proowner,p.proacl) ORDER BY p.oid)
+      FROM pg_proc p WHERE p.prosecdef),
+    'largeObjects', (SELECT jsonb_agg(jsonb_build_array(oid,lomowner,lomacl) ORDER BY oid) FROM pg_largeobject_metadata)
+  ) AS state FROM pg_roles r WHERE r.rolname = current_user
 )
 SELECT current_user = 'econovaria_staging_backup' AND session_user = current_user
   AND current_setting('transaction_read_only') = 'on'
   AND rolcanlogin AND rolbypassrls AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)
   AND NOT has_database_privilege(current_database(),'CREATE')
-  AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)
+  AND NOT EXISTS (SELECT FROM memberships m WHERE m.roleid <> to_regrole('pg_read_all_data') OR m.admin_option)
+  AND NOT EXISTS (SELECT FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND deptype = 'o'
+    AND (refobjid = r.oid OR refobjid IN (SELECT roleid FROM memberships)))
+  AND NOT EXISTS (SELECT FROM object_acls o CROSS JOIN LATERAL aclexplode(o.acl) a
+    WHERE a.is_grantable AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END)
   AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname !~ '^pg_' AND has_schema_privilege(oid,'CREATE'))
   AND NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND has_schema_privilege(p.pronamespace,'USAGE')
     AND has_function_privilege(p.oid,'EXECUTE'))
-  AND NOT EXISTS (SELECT FROM pg_largeobject_metadata)
-  AND EXISTS (SELECT FROM objects WHERE relkind='r')
-  AND NOT EXISTS (SELECT FROM objects WHERE CASE WHEN relkind='S' THEN
-    NOT accessible OR NOT has_sequence_privilege(oid,'SELECT') OR has_sequence_privilege(oid,'USAGE,UPDATE')
+  AND NOT EXISTS (SELECT FROM pg_largeobject_metadata l WHERE
+    NOT EXISTS (SELECT FROM aclexplode(l.lomacl) a WHERE a.privilege_type = 'SELECT'
+      AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END)
+    OR EXISTS (SELECT FROM aclexplode(l.lomacl) a WHERE a.privilege_type = 'UPDATE'
+      AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END))
+  AND EXISTS (SELECT FROM objects WHERE relkind = 'r')
+  AND NOT EXISTS (SELECT FROM objects WHERE CASE WHEN relkind = 'S' THEN
+    NOT accessible OR NOT has_sequence_privilege(oid,'SELECT')
+      OR (has_sequence_privilege(oid,'USAGE,UPDATE') AND NOT coalesce(managed_net,false))
     ELSE (relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT')))
-      OR (accessible AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
-        OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END) AS reader_ok
-FROM pg_roles r WHERE rolname=current_user`;
+      OR (accessible AND NOT coalesce(managed_net,false)
+        AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+          OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END) AS reader_ok,
+  (SELECT encode(sha256(convert_to(state::text,'UTF8')),'hex') FROM privilege_state) AS privilege_sha256,
+  (SELECT count(*) FROM objects WHERE managed_net) AS managed_net_objects
+FROM pg_roles r WHERE rolname = current_user`;
 
 export async function inspectReader(pgEnv, execute = run) {
   const result = await phase('CUSTODY_READER_QUERY', () => execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
     env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: readerSql + ';\n' }));
-  demand(result.trim() === 't', 'CUSTODY_PRIVILEGES', 'Staging backup reader failed the effective privilege check.');
+  const match = /^t\|([a-f0-9]{64})\|([0-3])$/u.exec(result.trim());
+  demand(match, 'CUSTODY_PRIVILEGES', 'Staging backup reader failed the effective privilege check.');
+  return { policy: 'supabase-managed-reader-v1', privilegeSha256: match[1], managedPublicWriteObjects: Number(match[2]) };
 }
 
 // Production bucket administration is separate from the object credential. Check the
@@ -183,15 +250,25 @@ export async function encryptDump({ directory, pgEnv, recipient, execute = run }
     age: /^v?(\d+\.\d+(?:\.\d+)?)\b/u.exec(age.trim())?.[1],
   };
   demand(versions.postgres && versions.pgDump && versions.age, 'CUSTODY_VERSIONS', 'Require verified database and export tool versions.');
+  const schema = path.join(directory, 'database-schema.sql');
+  const schemaSha256 = await phase('CUSTODY_SCHEMA', async () => {
+    await execute('pg_restore', ['--schema-only', '--file', schema, dump], { env: tools(), timeoutMs: 600000 });
+    const info = await stat(schema);
+    demand(info.isFile() && info.size > 0 && info.size <= 64 * 1024 * 1024, 'RECOVERY_SCHEMA', 'Schema input is unavailable or too large.');
+    const value = schemaArchiveSha256(await readFile(schema, 'utf8'));
+    await rm(schema);
+    return value;
+  });
   const dumpSha256 = await phase('CUSTODY_ARCHIVE', () => fileHash(dump));
   await phase('CUSTODY_ENCRYPT', () => execute('age', ['--encrypt', '--recipient', recipient, '--output', file, dump],
     { env: tools(), timeoutMs: 600000 }));
   await rm(dump);
-  return { file, dumpSha256, versions, tableDataSections: tables.length, encryptionKeyReference: 'age-sha256:' + hash(recipient) };
+  return { file, dumpSha256, schemaSha256, versions, tableDataSections: tables.length, encryptionKeyReference: 'age-sha256:' + hash(recipient) };
 }
 
 export async function captureDatabase({ environment, target, manifest, env, pgEnv, execute = run }) {
   bucketFor(environment, target);
+  demand(HASH.test(manifest.recoveryProcedureSha256 ?? ''), 'RECOVERY_PROCEDURE', 'Trusted recovery procedure fingerprint is required.');
   const startedAt = new Date().toISOString();
   const reader = environment === 'staging'
     ? { backupReaderRole: validateBackupReaderBinding({ environment, target, pgEnv }) } : {};
@@ -199,17 +276,33 @@ export async function captureDatabase({ environment, target, manifest, env, pgEn
     /^pg_dump \(PostgreSQL\) 17\./u.test(await phase('CUSTODY_SOURCE', () => execute('pg_dump', ['--version'], { env: tools() }))),
   'CUSTODY_SOURCE', 'Read-only session and PostgreSQL 17 tools required.');
   return privateDirectory(async directory => {
-    if (environment === 'staging') await inspectReader(pgEnv, execute);
-    const { file, dumpSha256, encryptionKeyReference, versions, tableDataSections } = await encryptDump({
+    const bootstrap = () => phase('CUSTODY_BOOTSTRAP', async () => {
+      const value = (await execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
+        env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: recoveryBootstrapSql + ';\n',
+      })).trim();
+      demand(HASH.test(value), 'RECOVERY_BOOTSTRAP', 'Recovery bootstrap metadata is unavailable.');
+      return value;
+    });
+    const readerPolicy = environment === 'staging' ? await inspectReader(pgEnv, execute) : undefined;
+    const bootstrapSha256 = await bootstrap();
+    const { file, dumpSha256, schemaSha256, encryptionKeyReference, versions, tableDataSections } = await encryptDump({
       directory, pgEnv, recipient: env.RELEASE_BACKUP_AGE_RECIPIENT, execute });
-    if (environment === 'staging') await inspectReader(pgEnv, execute);
+    const recoveryCompatibility = captureCompatibility({ schemaSha256, bootstrapSha256, procedureSha256: manifest.recoveryProcedureSha256,
+      versions, encryptionKeyReference });
+    if (readerPolicy) {
+      const after = await inspectReader(pgEnv, execute);
+      demand(after.privilegeSha256 === readerPolicy.privilegeSha256, 'CUSTODY_PRIVILEGE_DRIFT',
+        'Backup-reader privileges changed during export.');
+    }
+    demand(await bootstrap() === bootstrapSha256, 'CUSTODY_BOOTSTRAP_DRIFT',
+      'Recovery extension or role requirements changed during export.');
     const stored = await storeObject({ env, target, environment, file, purpose: 'database', execute });
     return { schemaVersion: 1, kind: 'release-database-custody', status: 'verified', environment,
-      backupId: stored.sha256, startedAt, versions, exportScope: 'postgresql-custom-full-database', tableDataSections,
+      backupId: stored.sha256, startedAt, versions, exportScope: 'postgresql-custom-full-database', tableDataSections, recoveryCompatibility,
       companions: ['offline age identity', 'PostgreSQL 17 image with extensions and /opt/recovery/bootstrap.sql',
         'Storage object bytes', 'Edge source and deployment configuration', 'provider settings and secure credential recovery'],
       sourceProjectRef: target.supabase.projectRef, sourceCommit: manifest.source.commit, releaseId: manifest.id,
-      completedAt: new Date().toISOString(), containsSecretValues: false, ...reader, dumpSha256,
+      completedAt: new Date().toISOString(), containsSecretValues: false, ...reader, ...(readerPolicy ? { readerPolicy } : {}), dumpSha256,
       archive: { format: 'encrypted-archive', storageClass: 'approved-immutable-off-platform', encryptionKeyReference, ...stored } };
   });
 }

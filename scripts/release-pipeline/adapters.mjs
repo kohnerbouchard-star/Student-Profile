@@ -8,7 +8,7 @@ import { staticValueImports } from '../../backend/src/security/staticValueImport
 import { captureMigrationLedgerSql, verifyAppliedPlan } from './migrations.mjs';
 import { assertRequiredWorkers } from './manifest.mjs';
 import { createMaintenanceController, maintenanceGuardSql, validateContinuationEnvelope, validateWorkerHold } from './maintenance.mjs';
-import { assessRestore, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
+import { assessProductionRecovery, assessRestore, rollbackArtifacts as runArtifactRollback, validateArtifactRollback } from './recovery.mjs';
 import { inspectStagingScheduler, registerStagingScheduler } from './staging-scheduler.mjs';
 import { checkpointWorkers } from './custody.mjs';
 import { digest, writeJson } from './common.mjs';
@@ -787,7 +787,10 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
     return result(environment, manifest, { scope: 'runtime-identity-and-edge-source', edge, web,
       schemaCompatible: false, playerStaffAcceptanceVerified: false });
   }
-  async function captureRecovery(environment, manifest, { backup, restore, recoveryPoint } = {}) {
+  async function captureRecovery(environment, manifest, { backup, restore, recoveryPoint, capture, restoreQualification, procedureSha256 } = {}) {
+    if (restoreQualification) return assessProductionRecovery({ environment, projectRef: target(environment).supabase.projectRef,
+      manifest, backup, capture, restoreQualification, procedureSha256, now: now(), maxAgeMs: configuration.recovery.maxAgeMs,
+      restoreQualificationMaxAgeMs: configuration.recovery.restoreQualificationMaxAgeMs });
     return assessRestore({ environment, projectRef: target(environment).supabase.projectRef, manifest,
       backup, restore, recoveryPoint, now: now(), maxAgeMs: configuration.recovery?.maxAgeMs });
   }

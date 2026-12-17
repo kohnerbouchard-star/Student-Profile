@@ -330,12 +330,15 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     validateTrustedRun(candidate, { configuration, kind: 'custody' });
     return verifyRun({ kind: 'custody', runId: candidate.id, runAttempt: candidate.run_attempt, expectedCommit: candidate.head_sha });
   }
-  async function controls(commit, environment) {
+  async function controls(commit, environment, { purpose = 'exact', maxAgeMs = 2 * 86400000 } = {}) {
     demand(['staging', 'production'].includes(environment) && (COMMIT.test(commit ?? '') ||
       (commit === undefined && environment === 'production')), 'RUN_SOURCE', 'Only production recovery points permit independent source selection.');
-    const titles = new Set(['controls for ' + environment]);
+    demand(['exact', 'periodic'].includes(purpose) && (purpose !== 'periodic' || (environment === 'production' && commit === undefined)) &&
+      Number.isSafeInteger(maxAgeMs) && maxAgeMs > 0 && maxAgeMs <= 30 * 86400000,
+    'CONTROL_PURPOSE', 'Periodic qualification lookup is bounded and production-only.');
+    const titles = new Set([purpose === 'periodic' ? 'restore qualification for production' : 'controls for ' + environment]);
     if (environment === 'staging') titles.add('controls for staging · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval');
-    const filter = commit ? 'head_sha=' + commit : 'created=' + encodeURIComponent('>=' + new Date(now() - 2 * 86400000).toISOString());
+    const filter = commit ? 'head_sha=' + commit : 'created=' + encodeURIComponent('>=' + new Date(now() - maxAgeMs).toISOString());
     const runs = await pages(`/actions/workflows/${WORKFLOWS.controls}/runs?${filter}&branch=main&status=success`, 'workflow_runs');
     for (const candidate of runs.filter(item => (!commit || item.head_sha === commit) && item.event === 'workflow_dispatch' &&
       titles.has(item.display_title)).sort((a, b) => b.id - a.id)) {

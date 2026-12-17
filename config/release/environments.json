@@ -19,12 +19,14 @@
   },
   "recovery": {
     "maxAgeMs": 86400000,
+    "restoreQualificationMaxAgeMs": 2592000000,
     "alertAfterHours": 30,
     "healthSchedule": "31 * * * *"
   },
   "environments": {
     "staging": {
       "githubEnvironment": "staging",
+      "dataPolicy": "disposable",
       "backupSchedule": "17 1 * * *",
       "supabase": {
         "projectRef": "hyagywlfurjjscsfxhkr",
@@ -133,6 +135,7 @@
     },
     "production": {
       "githubEnvironment": "production",
+      "dataPolicy": "preserve",
       "backupSchedule": "43 2 * * *",
       "supabase": {
         "projectRef": "cgiukdjwicykrmtkhudh",

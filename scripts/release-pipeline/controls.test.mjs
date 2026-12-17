@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { operationalEvidence } from './cli.mjs';
 import { createAdapters } from './adapters.mjs';
-import { backupTitle } from './github.mjs';
+import { backupTitle, createGitHub } from './github.mjs';
 import { writeJson } from './common.mjs';
 import { attestControls } from './controls.mjs';
 import { createIngress } from './ingress.mjs';
@@ -80,7 +80,7 @@ test('signed controls authenticate an earlier backup while correction remains ex
   assert.throws(() => validateControlArtifact(value, { ...options, origin, configuration, now: now + 900001 }));
 });
 
-test('production evidence rechecks the scheduled archive across main commits and fails on substitution or absence', async t => {
+test('exact production evidence rechecks its scheduled archive and fails on substitution or absence', async t => {
   const environment = 'production';
   const target = configuration.environments.production;
   const source = { ...run, event: 'schedule', display_title: backupTitle(environment) };
@@ -90,18 +90,18 @@ test('production evidence rechecks the scheduled archive across main commits and
   delete receipt.backupReaderRole;
   delete receipt.archive.policyReview;
   const value = fixture({ source, receipt, target }).attest();
-  const candidate = { ...manifest, id: 'release-cccccccccccc-0123456789abcdef', source: { commit: 'c'.repeat(40) } };
+  const candidate = manifest;
   const directory = await mkdtemp(path.join(os.tmpdir(), 'evidence-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const github = {
-    controls: async (commit, name) => { assert.equal(commit, undefined); assert.equal(name, environment); return controlsOrigin(name); },
+    controls: async (commit, name) => { assert.equal(commit, candidate.source.commit); assert.equal(name, environment); return controlsOrigin(name); },
     download: async (_, dest) => writeJson(path.join(dest, environment + '.json'), value),
     verifyRun: async args => {
       assert.deepEqual(args, { kind: 'custody', runId: 8, runAttempt: 1, expectedCommit: run.head_sha });
       return { run: source, artifact };
     },
   };
-  const read = () => operationalEvidence(github, candidate, environment, directory, configuration, { exact: false });
+  const read = () => operationalEvidence(github, candidate, environment, directory, configuration, { exact: true });
   const controls = await read();
   const adapter = offset => createAdapters({ configuration, env: {}, now: () => now + offset,
     fetch: async () => assert.fail('No provider or backup operation during migration') });
@@ -118,6 +118,114 @@ test('production evidence rechecks the scheduled archive across main commits and
   await assert.rejects(read(), { code: 'CONTROL_CUSTODY' });
   github.controls = async () => null;
   await assert.rejects(read(), { code: 'CONTROLS_UNAVAILABLE' });
+});
+
+
+test('operational evidence uses the real GitHub selection and validation boundaries for each environment', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'controls-selection-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const repository = { id: configuration.repository.id, full_name: configuration.repository.fullName };
+  const newer = { ...manifest, id: 'release-cccccccccccc-0123456789abcdef', source: { commit: 'c'.repeat(40) } };
+
+  function integration({ environment = 'staging', exact = false, candidate = manifest,
+    changeValue = () => {}, changeRun = () => {}, changeArtifact = () => {}, changeRecheckedRun = () => {} } = {}) {
+    const target = configuration.environments[environment];
+    const source = { ...run, repository, head_repository: repository, event: 'schedule',
+      display_title: backupTitle(environment) };
+    const receipt = structuredClone(custody);
+    Object.assign(receipt, { environment, sourceProjectRef: target.supabase.projectRef });
+    receipt.archive.locationReference = 's3://' + target.backupBucket + '/database/' +
+      target.supabase.projectRef + '/test-' + sha + '.age';
+    if (environment === 'production') {
+      delete receipt.backupReaderRole;
+      delete receipt.archive.policyReview;
+    }
+    const value = fixture({ source, receipt, target }).attest();
+    changeValue(value);
+    const controlOrigin = controlsOrigin(environment);
+    changeRun(controlOrigin.run);
+    const rawArtifact = (origin, runInfo) => ({
+      id: origin.id, name: origin.name, digest: origin.digest, expired: false, size_in_bytes: 2048,
+      created_at: date(-1000), expires_at: date(86400000),
+      workflow_run: { id: runInfo.id, head_sha: runInfo.head_sha,
+        repository_id: repository.id, head_repository_id: repository.id },
+    });
+    const requests = [];
+    let downloads = 0;
+    const github = createGitHub({ configuration, token: 'fixture-only', now: () => now,
+      fetchImpl: async address => {
+        const url = new URL(address);
+        requests.push(url);
+        assert.equal(url.origin, 'https://api.github.com');
+        const suffix = url.pathname.replace('/repos/' + configuration.repository.fullName, '');
+        let result;
+        if (suffix === '/actions/workflows/release-recovery.yml/runs') result = { workflow_runs: [controlOrigin.run] };
+        else if (suffix === '/actions/runs/9/attempts/2') {
+          result = structuredClone(controlOrigin.run);
+          changeRecheckedRun(result);
+        } else if (suffix === '/actions/runs/8/attempts/1') result = source;
+        else if (suffix === '/actions/runs/9/artifacts') {
+          const item = rawArtifact(controlOrigin.artifact, controlOrigin.run);
+          changeArtifact(item);
+          result = { artifacts: [item] };
+        } else if (suffix === '/actions/runs/8/artifacts') result = { artifacts: [rawArtifact(artifact, source)] };
+        else if (suffix.startsWith('/compare/')) result = {
+          status: 'ahead', merge_base_commit: { sha: suffix.slice('/compare/'.length).split('...')[0] },
+        };
+        else assert.fail('Unexpected recovery evidence request: ' + suffix);
+        return Response.json(result);
+      },
+      execute: async (tool, args) => {
+        assert.equal(tool, 'gh');
+        assert.deepEqual(args.slice(0, 3), ['run', 'download', '9']);
+        assert.equal(args[args.indexOf('--name') + 1], controlOrigin.artifact.name);
+        downloads++;
+        await writeJson(path.join(args.at(-1), environment + '.json'), value);
+      },
+    });
+    return { requests, downloads: () => downloads,
+      read: () => operationalEvidence(github, candidate, environment, directory, configuration, { exact }) };
+  }
+
+  for (const environment of ['staging', 'production']) for (const exact of [false, true]) {
+    await t.test(environment + (exact ? ' exact corrective source' : ' ordinary recovery point'), async () => {
+      const independent = environment === 'production' && !exact;
+      const candidate = independent ? newer : manifest;
+      const f = integration({ environment, exact, candidate });
+      if (independent) {
+        await assert.rejects(f.read(), { code: 'CONTROLS_UNAVAILABLE' });
+        assert.equal(f.requests[0].searchParams.get('head_sha'), null);
+        assert.equal(f.downloads(), 0, 'A legacy exact report must not be silently reused as periodic qualification.');
+        return;
+      }
+      const controls = await f.read();
+      assert.equal(controls.origin.sourceCommit, manifest.source.commit);
+      assert.equal(controls.recoveryPoint.backupCommit, run.head_sha);
+      assert.equal(f.requests[0].searchParams.get('head_sha'), independent ? null : candidate.source.commit);
+      assert.equal(f.requests[0].searchParams.has('created'), independent);
+      assert.equal(f.downloads(), 1);
+      assert(f.requests.some(url => url.pathname.endsWith('/actions/runs/9/attempts/2')));
+      assert(f.requests.some(url => url.pathname.endsWith('/actions/runs/8/attempts/1')));
+    });
+  }
+
+  for (const [name, options, code] of [
+    ['staging rejects another candidate', { candidate: newer }, 'CONTROLS_UNAVAILABLE'],
+    ['exact production rejects another candidate', { environment: 'production', exact: true, candidate: newer }, 'CONTROLS_UNAVAILABLE'],
+    ['payload cannot substitute its source', { changeValue: value => { value.sourceCommit = newer.source.commit; } }, 'CONTROLS_UNAVAILABLE'],
+    ['payload cannot substitute its target', { changeValue: value => { value.projectRef = configuration.environments.production.supabase.projectRef; } }, 'CONTROLS_UNAVAILABLE'],
+    ['stale ordinary observations fail', { changeValue: value => { value.capturedAt = date(-86400001); } }, 'CONTROLS_UNAVAILABLE'],
+    ['corrective observations retain the shorter freshness window', { exact: true, changeValue: value => { value.capturedAt = date(-900001); } }, 'CONTROLS_UNAVAILABLE'],
+    ['fork controls are inadmissible', { changeRun: value => { value.head_repository = { ...repository, id: repository.id + 1 }; } }, 'RUN_REPOSITORY'],
+    ['another artifact source is inadmissible', { changeArtifact: value => { value.workflow_run.head_sha = newer.source.commit; } }, 'ARTIFACT_ORIGIN'],
+    ['a different attempt cannot replace the selected run', { changeRecheckedRun: value => { value.run_attempt++; } }, 'RUN_IDENTITY'],
+  ]) {
+    await t.test(name, async () => {
+      const f = integration(options);
+      await assert.rejects(f.read(), { code });
+      if (['RUN_REPOSITORY', 'ARTIFACT_ORIGIN', 'RUN_IDENTITY'].includes(code)) assert.equal(f.downloads(), 0);
+    });
+  }
 });
 
 test('forgery, wrong attempt, partial restore, unverifiable scope and live restore fail closed', () => {

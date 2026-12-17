@@ -12,6 +12,158 @@ import { continuationCandidate, continuationEvidence, continuationEnvelope } fro
 import { registrationSql } from './staging-scheduler.mjs';
 import { readerSql } from './custody.mjs';
 
+// Real PostgreSQL privilege semantics in a disposable single-user cluster. The
+// pg_net catalog fixture represents managed extension provenance; it contains no
+// worker or network functions and never connects to a hosted database.
+function checkBackupReaderPolicy(single, query) {
+  const checks = [];
+  single(`CREATE ROLE econovaria_staging_backup LOGIN BYPASSRLS;
+CREATE TABLE public.reader_fixture(id int);
+GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup;`);
+  const inspect = () => single(`BEGIN READ ONLY; SET SESSION AUTHORIZATION econovaria_staging_backup;
+SET search_path=pg_catalog; ${readerSql}; ROLLBACK;`);
+  const expect = good => assert.match(inspect(), new RegExp('reader_ok = "' + (good ? 't' : 'f') + '"', 'u'));
+  const fingerprint = () => /privilege_sha256 = "([a-f0-9]{64})"/u.exec(inspect())?.[1];
+  expect(true);
+  single('GRANT pg_read_all_data TO econovaria_staging_backup;');
+  expect(true);
+  const before = fingerprint();
+  assert.match(before, /^[a-f0-9]{64}$/u);
+  single('INSERT INTO public.reader_fixture VALUES (1);');
+  assert.equal(fingerprint(), before, 'Row churn is not privilege drift.');
+  single('REVOKE SELECT ON public.reader_fixture FROM econovaria_staging_backup;');
+  expect(true);
+  assert.notEqual(fingerprint(), before, 'An otherwise-safe changed grant must change the fingerprint.');
+  single('GRANT pg_read_all_data TO econovaria_staging_backup WITH ADMIN OPTION;');
+  expect(false);
+  single('REVOKE ADMIN OPTION FOR pg_read_all_data FROM econovaria_staging_backup;');
+  single('GRANT pg_write_all_data TO econovaria_staging_backup WITH INHERIT FALSE;');
+  expect(false);
+  single('REVOKE pg_write_all_data FROM econovaria_staging_backup;');
+  single('CREATE ROLE reader_fixture_wrapper NOLOGIN; GRANT pg_read_all_data TO reader_fixture_wrapper; GRANT reader_fixture_wrapper TO econovaria_staging_backup;');
+  expect(false);
+  single('REVOKE reader_fixture_wrapper FROM econovaria_staging_backup; DROP ROLE reader_fixture_wrapper;');
+  checks.push('reader accepts pg_read_all_data, rejects delegation and indirect/SET ROLE membership, and fingerprints privilege drift independently of row changes');
+
+  single('GRANT UPDATE(id) ON public.reader_fixture TO PUBLIC;');
+  expect(false);
+  single('REVOKE UPDATE(id) ON public.reader_fixture FROM PUBLIC;');
+  single('GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup WITH GRANT OPTION;');
+  expect(false);
+  single('REVOKE GRANT OPTION FOR SELECT ON public.reader_fixture FROM econovaria_staging_backup;');
+  single('ALTER ROLE econovaria_staging_backup NOBYPASSRLS;');
+  expect(false);
+  single('ALTER ROLE econovaria_staging_backup BYPASSRLS; REVOKE pg_read_all_data FROM econovaria_staging_backup; REVOKE SELECT ON public.reader_fixture FROM econovaria_staging_backup;');
+  expect(false);
+  single('GRANT pg_read_all_data TO econovaria_staging_backup;');
+  expect(true);
+  checks.push('reader rejects application column writes, grant options, missing reads and missing BYPASSRLS');
+
+  single('SELECT lo_create(900002);');
+  expect(false);
+  single('GRANT SELECT ON LARGE OBJECT 900002 TO econovaria_staging_backup;');
+  expect(true);
+  single('GRANT UPDATE ON LARGE OBJECT 900002 TO econovaria_staging_backup;');
+  expect(false);
+  single('SELECT lo_unlink(900002);');
+  checks.push('large objects require explicit complete read access and reject write access');
+
+  single(`CREATE ROLE supabase_admin NOLOGIN;
+CREATE SCHEMA net AUTHORIZATION supabase_admin;
+CREATE TABLE net.http_request_queue(id int);
+CREATE TABLE net._http_response(id int);
+CREATE SEQUENCE net.http_request_queue_id_seq;
+ALTER TABLE net.http_request_queue OWNER TO supabase_admin;
+ALTER TABLE net._http_response OWNER TO supabase_admin;
+ALTER SEQUENCE net.http_request_queue_id_seq OWNER TO supabase_admin;
+INSERT INTO pg_extension(oid,extname,extowner,extnamespace,extrelocatable,extversion)
+VALUES (900001,'pg_net','supabase_admin'::regrole,'net'::regnamespace,false,'native-fixture');
+ALTER EXTENSION pg_net ADD TABLE net.http_request_queue;
+ALTER EXTENSION pg_net ADD TABLE net._http_response;
+ALTER EXTENSION pg_net ADD SEQUENCE net.http_request_queue_id_seq;
+SET ROLE supabase_admin;
+GRANT USAGE ON SCHEMA net TO PUBLIC;
+GRANT ALL ON ALL TABLES IN SCHEMA net TO PUBLIC;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA net TO PUBLIC;
+RESET ROLE;`);
+  expect(true);
+  assert.match(inspect(), /managed_net_objects = "3"/u);
+  single('ALTER EXTENSION pg_net DROP TABLE net.http_request_queue;');
+  expect(false);
+  single('ALTER EXTENSION pg_net ADD TABLE net.http_request_queue;');
+  single('ALTER TABLE net.http_request_queue OWNER TO release_fixture;');
+  expect(false);
+  single('ALTER TABLE net.http_request_queue OWNER TO supabase_admin;');
+  single('CREATE TABLE net.unreviewed(id int); ALTER TABLE net.unreviewed OWNER TO supabase_admin; ALTER EXTENSION pg_net ADD TABLE net.unreviewed; SET ROLE supabase_admin; GRANT ALL ON net.unreviewed TO PUBLIC; RESET ROLE;');
+  expect(false);
+  single('ALTER EXTENSION pg_net DROP TABLE net.unreviewed; DROP TABLE net.unreviewed;');
+  single('SET ROLE supabase_admin; GRANT UPDATE ON net.http_request_queue TO econovaria_staging_backup WITH GRANT OPTION; RESET ROLE;');
+  expect(false);
+  single('SET ROLE supabase_admin; REVOKE UPDATE ON net.http_request_queue FROM econovaria_staging_backup; RESET ROLE;');
+  expect(true);
+  checks.push('only the three reviewed pg_net objects with real extension/owner/PUBLIC provenance are exempt; lookalikes, extra objects and direct delegable grants fail');
+
+  const names = ['guard_business_equipment_installation_v2', 'guard_business_equipment_reservation_v2',
+    'guard_business_manufacturing_completion_receipt_v2', 'guard_business_manufacturing_job_v2',
+    'guard_business_manufacturing_material_v2', 'guard_business_manufacturing_transition_v2',
+    'guard_business_store_listing_account_v2', 'guard_manufacturing_reservation_binding_v2',
+    'guard_store_offer_purchase_quote_v2', 'guard_store_offer_withdrawal_request_v2', 'guard_store_seller_offer_v2',
+    'sync_active_physical_pack_game_items_v2', 'sync_seeded_store_seller_offer_v2', 'sync_store_stock_projection_v2',
+    'validate_business_manufacturing_resources_v2'];
+  single(`CREATE ROLE service_role NOLOGIN; CREATE ROLE reader_fixture_writer NOLOGIN;
+CREATE SCHEMA economy_private;
+CREATE TABLE public.reader_fixture_application_events(game_session_id uuid, status text);
+GRANT INSERT ON public.reader_fixture_application_events TO reader_fixture_writer;
+CREATE FUNCTION public.sync_game_item_catalog_v2(uuid,uuid) RETURNS void LANGUAGE sql
+  AS 'INSERT INTO public.reader_fixture VALUES (999)';`);
+  for (const name of names.filter(name => name !== 'sync_active_physical_pack_game_items_v2'))
+    single(`CREATE FUNCTION economy_private.${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog AS $fixture$ BEGIN RETURN NEW; END $fixture$;`);
+  // Reuse the actual trigger body that accepts caller-controlled NEW fields; the
+  // tiny callee above records its observable write without building the whole app.
+  const source = readFileSync(new URL('../../backend/supabase/migrations/20260806120100_add_canonical_inventory_posting_v2.sql', import.meta.url), 'utf8');
+  const trigger = /create or replace function economy_private\.sync_active_physical_pack_game_items_v2\(\)[\s\S]*?\$function\$;/u.exec(source)?.[0];
+  assert(trigger, 'Expected reviewed trigger source.');
+  single(trigger);
+  single(`CREATE TRIGGER reader_fixture_existing AFTER INSERT ON public.reader_fixture_application_events
+FOR EACH ROW EXECUTE FUNCTION economy_private.sync_active_physical_pack_game_items_v2();`);
+  expect(false);
+  single(`SET SESSION AUTHORIZATION econovaria_staging_backup;
+SET default_transaction_read_only=on; SET default_transaction_read_only=off;
+CREATE TEMP TABLE forged_pack(game_session_id uuid,status text);
+CREATE TRIGGER forged AFTER INSERT ON forged_pack FOR EACH ROW
+EXECUTE FUNCTION economy_private.sync_active_physical_pack_game_items_v2();
+INSERT INTO forged_pack VALUES ('11111111-1111-4111-8111-111111111111','active');`);
+  assert.equal(query('SELECT to_jsonb(count(*)) FROM public.reader_fixture WHERE id=999'), 1,
+    'PUBLIC trigger EXECUTE plus TEMP must reproduce the unintended write before correction.');
+  const migration = readFileSync(new URL('../../backend/supabase/migrations/20261217232954_backup_reader_internal_trigger_privileges_v1.sql', import.meta.url), 'utf8');
+  single(migration);
+  expect(true);
+  for (const name of names) {
+    assert.equal(query(`SELECT to_jsonb(has_function_privilege('econovaria_staging_backup','economy_private.${name}()','EXECUTE'))`), false);
+    assert.equal(query(`SELECT to_jsonb(has_function_privilege('service_role','economy_private.${name}()','EXECUTE'))`), true);
+  }
+  single(`SET SESSION AUTHORIZATION econovaria_staging_backup;
+CREATE TEMP TABLE forged_pack(game_session_id uuid,status text);
+CREATE TRIGGER forged AFTER INSERT ON forged_pack FOR EACH ROW
+EXECUTE FUNCTION economy_private.sync_active_physical_pack_game_items_v2();`, /permission denied for function/u);
+  single(`SET SESSION AUTHORIZATION reader_fixture_writer;
+INSERT INTO public.reader_fixture_application_events VALUES ('11111111-1111-4111-8111-111111111111','active');`);
+  assert.equal(query('SELECT to_jsonb(count(*)) FROM public.reader_fixture WHERE id=999'), 2,
+    'The pre-existing application trigger must still fire after PUBLIC EXECUTE is revoked.');
+  checks.push('real trigger body reproduces PUBLIC/TEMP write escalation; forward migration blocks rebinding of all 15 functions while preserving service grants and existing trigger execution');
+
+  single(`DROP SCHEMA economy_private CASCADE;
+DROP TABLE public.reader_fixture_application_events;
+DROP FUNCTION public.sync_game_item_catalog_v2(uuid,uuid);
+DROP TABLE public.reader_fixture;
+DROP EXTENSION pg_net CASCADE;
+DROP SCHEMA IF EXISTS net;
+DROP OWNED BY econovaria_staging_backup,service_role,reader_fixture_writer,supabase_admin;
+DROP ROLE econovaria_staging_backup,service_role,reader_fixture_writer,supabase_admin;`);
+  return checks;
+}
+
 async function checkStagingRegistration({ single, executeRead, checks }) {
   const target = structuredClone(configuration.environments.staging);
   const policy = target.maintenance;
@@ -117,12 +269,7 @@ export async function runNativeMaintenanceChecks({ binaryDirectory = process.env
       const line = readFileSync(exportFile, 'utf8').replace(/\n$/u, '');
       return JSON.parse(line.startsWith('"') ? line.slice(1, -1).replaceAll('""', '"') : line);
     };
-    single('CREATE ROLE econovaria_staging_backup LOGIN BYPASSRLS; CREATE TABLE public.reader_fixture(id int); GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup;');
-    const inspect = () => single(`BEGIN READ ONLY; SET SESSION AUTHORIZATION econovaria_staging_backup; SET search_path=pg_catalog; ${readerSql}; ROLLBACK;`);
-    assert.match(inspect(), /reader_ok = "t"/u);
-    single('GRANT UPDATE(id) ON public.reader_fixture TO PUBLIC;');
-    assert.match(inspect(), /reader_ok = "f"/u);
-    single('DROP TABLE public.reader_fixture; DROP ROLE econovaria_staging_backup;');
+    const readerChecks = checkBackupReaderPolicy(single, query);
     const executeRead = async (sql) => {
       const statements = splitSqlStatements(sql);
       assert.equal(statements.length, 4, 'Maintenance capture must retain its read-only transaction envelope and full-visibility assertion.');
@@ -153,7 +300,7 @@ INSERT INTO cron.job VALUES
       executeRead, executeWrite, evidenceDirectory: path.join(directory, 'receipts') });
     const sourceCommit = 'a'.repeat(40);
     const states = () => query('SELECT jsonb_agg(active ORDER BY jobid) FROM cron.job WHERE jobid IN (1, 2)');
-    const checks = ['staging dump login passes with SELECT and rejects PUBLIC column writes'];
+    const checks = [...readerChecks];
     const known = await executeRead(cronSnapshotSql(policy));
     single("INSERT INTO cron.job VALUES (9, 'unmanaged-scheduler', true, '* * * * *', 'select 9', 'postgres', 'release_fixture', 'localhost', 5432);");
     assert.equal((await executeRead(cronSnapshotSql(policy))).length, 3);

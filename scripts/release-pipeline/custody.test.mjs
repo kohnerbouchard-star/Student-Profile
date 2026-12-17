@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { bucketFor, captureDatabase, checkBucket, encryptDump, privateDirectory, storeObject, validateBackupReaderBinding } from './custody.mjs';
+import { bucketFor, captureDatabase, checkBucket, encryptDump, inspectReader, privateDirectory, readerSql, storeObject, validateBackupReaderBinding } from './custody.mjs';
 import { decryptVerified, restoreChecksSql, restoreOffline } from './restore.mjs';
 import { hash } from './common.mjs';
 import { main } from './cli.mjs';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
+import { recoveryBootstrapSql, schemaArchiveSha256 } from './recovery-compatibility.mjs';
 
 const target = configuration.environments.staging;
 const env = { RELEASE_ENVIRONMENT: 'staging', RELEASE_R2_ACCOUNT_ID: '1'.repeat(32), RELEASE_R2_POLICY_READ_TOKEN: 'inspection-fixture',
@@ -38,6 +39,28 @@ test('staging custody binds direct and session pooler identities to the dedicate
       { code: 'CUSTODY_READER' });
   assert.throws(() => validateBackupReaderBinding({ environment: 'production', target, pgEnv: { PGUSER: target.supabase.backupReaderRole } }),
     { code: 'CUSTODY_READER' });
+});
+
+test('reader inspection accepts only a successful bounded catalog result and hides query diagnostics', async () => {
+  const pgEnv = { PGOPTIONS: '-c default_transaction_read_only=on', PGPASSWORD: 'private-fixture' };
+  for (const value of ['t|' + 'a'.repeat(64) + '|0', 't|' + 'b'.repeat(64) + '|3']) {
+    const observed = await inspectReader(pgEnv, async (command, args, options) => {
+      assert.equal(command, 'psql');
+      assert.deepEqual(args, ['-XAtw', '-v', 'ON_ERROR_STOP=1']);
+      assert.equal(options.input, readerSql + ';\n');
+      assert(options.env.PGOPTIONS.endsWith(' -c search_path=pg_catalog'));
+      return value + '\n';
+    });
+    assert.equal(observed.policy, 'supabase-managed-reader-v1');
+    assert.equal(observed.privilegeSha256, value.split('|')[1]);
+    assert.equal(observed.managedPublicWriteObjects, Number(value.split('|')[2]));
+    assert(!JSON.stringify(observed).includes('private-fixture'));
+  }
+  for (const value of ['', 't', 'f|' + 'a'.repeat(64) + '|3', 't|unsafe|3',
+    't|' + 'a'.repeat(64) + '|4', 't|' + 'a'.repeat(64) + '|3\nadditional result'])
+    await assert.rejects(inspectReader(pgEnv, async () => value), { code: 'CUSTODY_PRIVILEGES' });
+  await assert.rejects(inspectReader(pgEnv, async () => { throw new Error('private-fixture'); }),
+    error => error.code === 'CUSTODY_READER_QUERY' && !error.message.includes('private-fixture'));
 });
 
 test('public exposure, wrong prefix, short retention and missing locks block writes', async () => {
@@ -90,7 +113,9 @@ test('the real CLI cannot capture locally or accept a restore database target', 
   await assert.rejects(main(['restore-offline', '--target', 'postgres', '--output', 'unused']), { code: 'ARGUMENT' });
 });
 
-const manifest = { source: { commit: 'a'.repeat(40) }, id: 'release-fixture' };
+const manifest = { source: { commit: 'a'.repeat(40) }, id: 'release-fixture', recoveryProcedureSha256: hash('procedure') };
+const schemaSql = '-- PostgreSQL database dump\n-- Dumped by pg_dump version 17.12\nSET statement_timeout = 0;\n' +
+  'CREATE TABLE public.fixture(id uuid);\n-- PostgreSQL database dump complete\n';
 const capture = { environment: 'staging', target, manifest,
   pgEnv: { PGHOST: 'db.' + target.supabase.projectRef + '.supabase.co', PGPORT: '5432',
     PGUSER: target.supabase.backupReaderRole, PGOPTIONS: '-c default_transaction_read_only=on' },
@@ -99,7 +124,9 @@ const capture = { environment: 'staging', target, manifest,
 test('capture stops on each failed phase and emits a sanitized receipt only after successful readback', async () => {
   for (const [failure, code] of [
     ['export', 'CUSTODY_EXPORT'], ['archive', 'CUSTODY_ARCHIVE'], ['missing-auth', 'CUSTODY_SCOPE'],
-    ['encrypt', 'CUSTODY_ENCRYPT'], ['reader-drift', 'CUSTODY_PRIVILEGES'],
+    ['bootstrap', 'CUSTODY_BOOTSTRAP'], ['bootstrap-drift', 'CUSTODY_BOOTSTRAP_DRIFT'],
+    ['schema', 'CUSTODY_SCHEMA'], ['encrypt', 'CUSTODY_ENCRYPT'], ['reader-drift', 'CUSTODY_PRIVILEGES'],
+    ['privilege-drift', 'CUSTODY_PRIVILEGE_DRIFT'],
     ['put-object', 'CUSTODY_UPLOAD'], ['get-object', 'CUSTODY_READBACK'], [null, null],
   ]) {
     const events = [];
@@ -107,10 +134,16 @@ test('capture stops on each failed phase and emits a sanitized receipt only afte
       events.push(name);
       if (failure === name) throw new Error('unsafe provider diagnostics');
     }
-    const execute = async (command, args) => {
+    const execute = async (command, args, options) => {
       if (command === 'psql') {
+        if (options.input === recoveryBootstrapSql + ';\n') {
+          step('bootstrap');
+          return hash(events.filter(event => event === 'bootstrap').length > 1 && failure === 'bootstrap-drift' ? 'changed bootstrap' : 'bootstrap');
+        }
         step('reader');
-        return events.length > 1 && failure === 'reader-drift' ? 'f' : 't';
+        const second = events.filter(event => event === 'reader').length > 1;
+        if (second && failure === 'reader-drift') return 'f|' + 'a'.repeat(64) + '|3';
+        return 't|' + (second && failure === 'privilege-drift' ? 'b' : 'a').repeat(64) + '|3';
       }
       if (command === 'pg_dump') {
         if (args.includes('--version')) return 'pg_dump (PostgreSQL) 17.12';
@@ -119,6 +152,11 @@ test('capture stops on each failed phase and emits a sanitized receipt only afte
         return writeFile(args.at(-1), 'fixture');
       }
       if (command === 'pg_restore') {
+        if (args[0] === '--schema-only') {
+          step('schema');
+          assert.equal(args.at(-1), path.join(path.dirname(args[2]), 'database.dump'));
+          return writeFile(args[2], schemaSql);
+        }
         step('archive');
         return [';     Dumped from database version: 17.6 (fixture)', ';     Dumped by pg_dump version: 17.12',
           '1; 0 1 TABLE DATA public players fixture', '2; 0 2 TABLE DATA storage objects fixture',
@@ -138,14 +176,20 @@ test('capture stops on each failed phase and emits a sanitized receipt only afte
     const operation = captureDatabase({ ...capture, execute });
     if (code) {
       await assert.rejects(operation, error => error.code === code && !error.message.includes('unsafe provider'));
-      assert.equal(events.at(-1), ({ 'reader-drift': 'reader', 'missing-auth': 'archive' })[failure] ?? failure);
+      assert.equal(events.at(-1), ({ 'reader-drift': 'reader', 'privilege-drift': 'reader', 'missing-auth': 'archive',
+        'bootstrap-drift': 'bootstrap' })[failure] ?? failure);
     } else {
       const receipt = await operation;
-      assert.deepEqual(events, ['reader', 'export', 'archive', 'encrypt', 'reader', 'put-object', 'get-object']);
+      assert.deepEqual(events, ['reader', 'bootstrap', 'export', 'archive', 'schema', 'encrypt', 'reader', 'bootstrap', 'put-object', 'get-object']);
       assert.equal(receipt.status, 'verified');
       assert.equal(receipt.backupId, hash('ciphertext'));
       assert.deepEqual(receipt.versions, { postgres: '17.6', pgDump: '17.12', age: '1.2.1' });
       assert.equal(receipt.tableDataSections, 4);
+      assert.deepEqual(receipt.recoveryCompatibility, { schemaVersion: 1, exportScope: 'postgresql-custom-full-database',
+        postgresMajor: 17, pgDumpMajor: 17, schemaSha256: schemaArchiveSha256(schemaSql), bootstrapSha256: hash('bootstrap'),
+        procedureSha256: manifest.recoveryProcedureSha256, encryptionKeyReference: receipt.archive.encryptionKeyReference });
+      assert.deepEqual(receipt.readerPolicy, { policy: 'supabase-managed-reader-v1',
+        privilegeSha256: 'a'.repeat(64), managedPublicWriteObjects: 3 });
       assert(Date.parse(receipt.startedAt) <= Date.parse(receipt.completedAt));
       assert(!JSON.stringify(receipt).includes(capture.env.RELEASE_BACKUP_AGE_RECIPIENT));
     }

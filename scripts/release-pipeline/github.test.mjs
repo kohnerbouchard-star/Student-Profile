@@ -22,19 +22,24 @@ const runName = file => readFileSync(new URL('../../.github/workflows/' + file, 
 
 test('control lookup accepts only exact environment titles including the staging policy reminder', async () => {
   const template = runName('release-recovery.yml');
-  const title = environment => template.replace('${{ inputs.operation }}', 'controls')
+  const title = (environment, purpose = 'exact') => template.replace('${{ inputs.operation }}', 'controls')
+    .replace("${{ inputs.operation == 'controls' && inputs.restore_purpose == 'periodic' && 'restore qualification' || inputs.operation }}",
+      purpose === 'periodic' ? 'restore qualification' : 'controls')
     .replace('${{ inputs.environment }}', environment)
     .replace(/\$\{\{ inputs\.environment == 'staging' && '([^']+)' \|\| '' \}\}/, environment === 'staging' ? '$1' : '');
   const staging = title('staging');
   const production = title('production');
+  const periodic = title('production', 'periodic');
   assert.equal(production, 'controls for production');
+  assert.equal(periodic, 'restore qualification for production');
   assert.notEqual(staging, 'controls for staging');
   const proof = { ...artifact(), name: 'econovaria-release-controls-2' };
-  async function find(display_title, environment = 'staging') {
+  async function find(display_title, environment = 'staging', purpose = 'exact') {
     const run = { ...workflow(), path: '.github/workflows/release-recovery.yml', event: 'workflow_dispatch', display_title };
     const github = createGitHub({ configuration, token: 'fixture-only', now: () => Date.parse('2026-12-14T02:00:00Z'),
       fetchImpl: async url => Response.json(url.includes('/artifacts') ? { artifacts: [proof] } : { workflow_runs: [run] }) });
-    return github.controls(commit, environment);
+    return github.controls(purpose === 'periodic' ? undefined : commit, environment,
+      { purpose, maxAgeMs: configuration.recovery.restoreQualificationMaxAgeMs });
   }
   for (const name of ['controls for staging', staging]) assert.equal((await find(name)).artifact.id, proof.id);
   for (const name of [production, staging + ' extra', staging.replace('controls', 'custody'), staging.slice(0, -1)])
@@ -42,6 +47,10 @@ test('control lookup accepts only exact environment titles including the staging
   assert.equal((await find(production, 'production')).artifact.id, proof.id);
   assert.equal(await find(staging, 'production'), null);
   assert.equal(await find(staging.replace('staging', 'production'), 'production'), null);
+  assert.equal((await find(periodic, 'production', 'periodic')).artifact.id, proof.id);
+  assert.equal(await find(production, 'production', 'periodic'), null);
+  assert.equal(await find(periodic, 'production'), null);
+  await assert.rejects(find(periodic, 'staging', 'periodic'), { code: 'RUN_SOURCE' });
 });
 
 test('trusted artifact binds repository, immutable commit, exact workflow, and current attempt', () => {
