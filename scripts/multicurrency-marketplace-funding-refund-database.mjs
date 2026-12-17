@@ -95,7 +95,7 @@ function snapshot(fixture) {
     "account_balances", "bank_transactions", "ledger_entries", "inventory_holdings", "inventory_transactions",
     "inventory_transaction_lines", "inventory_events", "inventory_reservations", "marketplace_disputes", "marketplace_orders",
     "marketplace_action_receipts", "marketplace_financial_postings", "marketplace_funding_refunds", "marketplace_audit_events",
-    "purchase_funding_receipts",
+    "purchase_funding_receipts", "store_items",
   ];
   return runJson(`select jsonb_build_object(${relations.map((relation) => `${lit(relation)}, (select coalesce(jsonb_agg(to_jsonb(row) order by id),'[]')
     from public.${relation} row where game_session_id=${lit(fixture.game)})`).join(",")})::text;`);
@@ -125,10 +125,22 @@ expectFailure(fixture, invoke, /MARKETPLACE_REFUND_ITEM_UNAVAILABLE/u, `select e
   ${lit(fixture.game)},'consumption','validation','task8-consume',null,'task8-consumed','{}',
   jsonb_build_array(jsonb_build_object('inventoryAccountId',economy_private.ensure_player_inventory_account_v2(${lit(fixture.game)},${lit(fixture.buyer)}),
     'gameItemId',${lit(fixture.item)},'playerId',${lit(fixture.buyer)},'storeItemId',${lit(fixture.storeItem)},'quantityDelta',-2,'eventType','ADJUSTED')));`);
-expectFailure(fixture, invoke, /MARKETPLACE_INVENTORY_PROVENANCE_CONFLICT/u, `with substitute as (
+expectFailure(fixture, invoke, /STORE_SELLER_OFFER_STORE_ITEM_IDENTITY_IMMUTABLE/u, `with substitute as (
   insert into public.game_items(game_session_id,canonical_key,source_kind,name,item_class)
   values(${lit(fixture.game)},'task8_fixture_substitute','admin_created','Synthetic substitute','material') returning id
 ) update public.store_items set game_item_id=(select id from substitute) where id=${lit(fixture.storeItem)};`);
+// Check mismatched historical custody with an in-memory order value. Do not
+// disable the live Store identity guard to manufacture invalid persisted state.
+{
+  const original = snapshot(fixture);
+  const mismatched = runSql(`select economy_private.prepare_marketplace_funded_refund_inventory_v1(
+    jsonb_populate_record(o, '{"store_item_id":null}'::jsonb), '{}'::jsonb)
+    from public.marketplace_orders o
+    where o.game_session_id=${lit(fixture.game)} and o.public_id=${lit(fixture.orderKey)};`, { allowError: true });
+  assert.notEqual(mismatched.status, 0);
+  assert.match(mismatched.error, /MARKETPLACE_INVENTORY_PROVENANCE_CONFLICT/u);
+  assert.deepEqual(snapshot(fixture), original);
+}
 expectFailure(fixture, invoke, /TASK8_FORCED_RECEIPT_FAILURE/u, `create function private.task8_test_receipt_failure() returns trigger language plpgsql as $$
   begin raise exception 'TASK8_FORCED_RECEIPT_FAILURE'; end; $$;
   create trigger task8_test_receipt_failure before insert on public.marketplace_funding_refunds

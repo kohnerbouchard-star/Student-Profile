@@ -17,6 +17,9 @@
     "scripts/multicurrency-marketplace-funding-concurrency.mjs",
     "scripts/multicurrency-marketplace-funding-refund-database.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/continuation.test.mjs",
+    "scripts/release-pipeline/history.test.mjs",
+    "scripts/release-pipeline/migrations.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
@@ -28,6 +31,9 @@
     "docs/operations/funded-marketplace-dispute-refund-v1.md",
     "scripts/multicurrency-marketplace-funding-concurrency.mjs",
     "scripts/multicurrency-marketplace-funding-refund-database.mjs",
+    "scripts/release-pipeline/continuation.test.mjs",
+    "scripts/release-pipeline/history.test.mjs",
+    "scripts/release-pipeline/migrations.test.mjs",
     "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
