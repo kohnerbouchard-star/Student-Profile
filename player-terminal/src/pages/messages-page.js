@@ -25,7 +25,7 @@ function isWritableThread(thread) {
 
 function composer(thread) {
   if (!isWritableThread(thread)) {
-    return `<div class="player-terminal-message-compose" role="status"><small>This thread is ${escapeHtml(thread.rawStatus || "read-only")} and does not accept Player replies. Attachments remain disabled.</small></div>`;
+    return `<div class="player-terminal-message-compose" role="status"><small>This conversation does not accept Player replies.</small></div>`;
   }
   return `<form class="player-terminal-message-compose" data-player-form="message-send" data-endpoint="messageSend" data-thread-id="${escapeHtml(thread.id)}">
     <label><span>MESSAGE</span><textarea name="body" rows="3" maxlength="1000" required placeholder="Write a message…"></textarea></label>
