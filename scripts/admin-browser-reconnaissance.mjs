@@ -365,36 +365,22 @@ source = replaceExactlyOnce(
   if (evidence.consoleErrors.length || evidence.pageErrors.length) {
     throw new Error(\`Browser emitted errors: \${JSON.stringify({ consoleErrors: evidence.consoleErrors, pageErrors: evidence.pageErrors })}\`);
   }`,
-  `  let expectedRevocationProbe;
-  const revocationProbeDeadline = Date.now() + 10_000;
-  while (!expectedRevocationProbe && Date.now() < revocationProbeDeadline) {
-    expectedRevocationProbe = evidence.requests.slice(logoutRequestIndex).find((request) =>
-      request.method === "GET" &&
-      request.status === 401 &&
-      request.url.endsWith("/functions/v1/web-session-api/status")
-    );
-    if (!expectedRevocationProbe) await page.waitForTimeout(50);
-  }
-
-  const logoutRequests = evidence.requests.slice(logoutRequestIndex);
-  if (!expectedRevocationProbe) {
-    throw new Error("Logout did not prove the revoked Admin session was rejected by the status boundary.");
-  }
-  const unexpectedLogoutFailures = logoutRequests.filter((request) =>
-    request.status >= 400 && request !== expectedRevocationProbe
+  `  // The signed-out page deliberately skips automatic Admin session resume.
+  // page.request shares the browser context's cookies after the logout response.
+  const publishableKey = await page.evaluate(() => window.EconovariaRuntimeConfig.supabasePublishableKey);
+  const statusAfterLogout = await page.request.get(
+    new URL("/functions/v1/web-session-api/status", BASE_URL).href,
+    { headers: { apikey: publishableKey }, timeout: 10_000, maxRedirects: 0 },
   );
-  if (unexpectedLogoutFailures.length) {
-    throw new Error(\`Logout observed unexpected failed requests: \${JSON.stringify(unexpectedLogoutFailures)}\`);
+  const signedOutStatus = await statusAfterLogout.json().catch(() => null);
+  if (statusAfterLogout.status() !== 401 || signedOutStatus?.error?.code !== "staff_session_missing") {
+    throw new Error(\`Admin status did not confirm a missing session after sign-out (HTTP \${statusAfterLogout.status()}).\`);
   }
   evidence.logout.statusRejected = true;
+  assertNoFailedRequests("Logout", logoutRequestIndex);
 
-  const expectedUnauthorizedConsoleError =
-    "Failed to load resource: the server responded with a status of 401 (Unauthorized)";
-  const unexpectedConsoleErrors = evidence.consoleErrors.filter((message) =>
-    message !== expectedUnauthorizedConsoleError
-  );
-  if (unexpectedConsoleErrors.length || evidence.pageErrors.length) {
-    throw new Error(\`Browser emitted errors: \${JSON.stringify({ consoleErrors: unexpectedConsoleErrors, pageErrors: evidence.pageErrors })}\`);
+  if (evidence.consoleErrors.length || evidence.pageErrors.length) {
+    throw new Error(\`Browser emitted errors: \${JSON.stringify({ consoleErrors: evidence.consoleErrors, pageErrors: evidence.pageErrors })}\`);
   }`,
 );
 
