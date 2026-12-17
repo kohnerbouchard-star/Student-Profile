@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-resource-retry-after-pr-1157.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1157,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1157.json",
+    "player-terminal/src/realtime/player-invalidation-controller.js",
+    "player-terminal/tests/realtime-freshness.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1157.json",
+    "player-terminal/src/realtime/player-invalidation-controller.js",
+    "player-terminal/tests/realtime-freshness.mjs",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E"
+  ]
+}

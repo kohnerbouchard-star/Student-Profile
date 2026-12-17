@@ -75,6 +75,16 @@ PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5d
 
 ## Current checkpoint after merge
 
+### 17 December source and ownership reconciliation
+
+**Audited main:** `8485d0b620891ec1bf844750c64d4180aac5d8fb`. RP-07 and RP-09 remain IN_PROGRESS. [#1152](https://github.com/kohnerbouchard-star/Student-Profile/pull/1152) is merged at `6c8f36fd82b54c7147b3b0f1c130716ab14089c8`; older wording below that described its draft state is superseded. The staging policy-token prerequisite was removed by that policy split. Do not reinstate it as an unresolved blocker.
+
+[Exact-main Release Pipeline CI 49721542149](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542149) passed source/contracts, all backend typechecks and smoke, full disposable migration replay and native PostgreSQL 17 migration/maintenance checks. [Staging candidate 49721542089](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542089) built successfully; its apply/deploy/verify job remained pending with no steps at the audit snapshot. This is not completed staging or production acceptance.
+
+**Existing next source owner:** draft [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154), `feat/independent-backup-operations` at `e4e0521257a9b1352b89d43b6c76ed132d53589b`, separates scheduled/manual backup operations from releases and proposes risk-based recovery checks. It preserves the canonical release authority and merged #1142/#1151/#1152 work. The draft's tests/fixtures are its own source evidence; its schedules, revised release conditions and external qualification are not merged-main behavior. Continue this owner rather than recreating backup extraction or treating its proposal as deployed.
+
+The [full source audit](../audits/econovaria-full-code-audit-2026-12-17.md) also records that main is unprotected at the inspected GitHub snapshot and the active ruleset targets release/candidate only. Review the intended main gate and protected-environment configuration separately. This documentation reconciliation changes no workflow, branch rule, backup object, provider credential, release approval, migration or hosted runtime.
+
 ### December 16 staging rehearsal
 
 **RP-07 and RP-09 remain IN_PROGRESS.** [#1150](https://github.com/kohnerbouchard-star/Student-Profile/pull/1150) merged at `6728998b9c7f68f5cbdf1cacc4af155401e236fd`. [Main CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920427) passed. [Deploy Staging](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49474920434) built its candidate. The protected deployment was waiting with zero steps started when checked. These runs cover the merged source only.
@@ -87,7 +97,7 @@ The full root suite passed with 326 release tests before the two additional R2 r
 
 ### December 16 RP-07 custody redesign implementation
 
-**RP-07 and RP-09 remain IN_PROGRESS.** Follow-up source implementation is [draft PR #1152](https://github.com/kohnerbouchard-star/Student-Profile/pull/1152), branch `feat/rp07-custody-redesign`, at `d59441de5` (the PR is not yet merged). RP-07 now separates the two policy assurances instead of treating a broad provider reader as a staging prerequisite:
+**RP-07 and RP-09 remain IN_PROGRESS.** Follow-up source implementation began in [PR #1152](https://github.com/kohnerbouchard-star/Student-Profile/pull/1152), branch `feat/rp07-custody-redesign`, at `d59441de5` and merged as `6c8f36fd82b54c7147b3b0f1c130716ab14089c8`. The evidence below describes the implementation tranche, not current hosted qualification. RP-07 now separates the two policy assurances instead of treating a broad provider reader as a staging prerequisite:
 
 - `config/release/environments.json` names `econovaria_staging_backup` as the required backup-reader role for staging only. `scripts/release-pipeline/custody.mjs` rejects owner/service-role connections even when the session is marked read-only and records only the non-secret role name in the sanitized receipt.
 

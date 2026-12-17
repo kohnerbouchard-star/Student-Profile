@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.world-travel-progression-pr-1130.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1130,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/release-pipeline-ci.yml",
+    "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
+    "config/release/migration-policy.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1130.json",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+    "scripts/world-travel-progression-database.sql"
+  ],
+  "requiredFiles": [
+    ".github/workflows/release-pipeline-ci.yml",
+    "backend/supabase/migrations/20261210020958_record_world_travel_progression_v1.sql",
+    "config/release/migration-policy.json",
+    "scripts/roster-connected/sources.json",
+    "scripts/world-travel-progression-database.sql"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Replay migrations on disposable Postgres",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Replay migrations on disposable Postgres",
+    "Backend Typecheck",
+    "Roster Connected E2E"
+  ]
+}

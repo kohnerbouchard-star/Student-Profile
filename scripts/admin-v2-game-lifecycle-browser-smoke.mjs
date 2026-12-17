@@ -141,7 +141,19 @@ async function interruptedClassSelection(viewport) {
         writes.push(request.method());
         return route.abort();
       }
-      if (pathname.endsWith("/session/bootstrap")) reads.push(selected);
+      if (pathname.endsWith("/session/bootstrap")) {
+        reads.push(selected);
+        const activeGame = games.find((game) => game.id === selected);
+        if (!activeGame) return json(route, 403, { error: { code: "PERMISSION_DENIED" } });
+        return json(route, 200, { data: {
+          admin: session.user,
+          activeGame,
+          games,
+          permissions: session.permissions,
+          roles: session.roles,
+          adminRole: session.adminRole,
+        } });
+      }
       if (pathname.endsWith("/proxy/games")) {
         return json(route, 200, { data: { games } });
       }

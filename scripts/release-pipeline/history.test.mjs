@@ -332,7 +332,8 @@ test('an explicit exact-attempt continuation authenticates its plan and phase ch
 
 test('forward continuation requires merged ancestry and preserves the complete immutable migration prefix', async t => {
   const failed = continuable(attempt({ id: 200, start: 300, phase: 'edge' }));
-  const appended = { version: '20261215093000', name: 'forward_fix', path: 'backend/supabase/migrations/20261215093000_forward_fix.sql', sha256: '7'.repeat(64) };
+  const version = String(BigInt(realMigrations.at(-1).version) + 1n);
+  const appended = { version, name: 'forward_fix', path: `backend/supabase/migrations/${version}_forward_fix.sql`, sha256: '7'.repeat(64) };
   const candidate = manifest('b'.repeat(40), [...realMigrations, appended]);
   const harness = await fixture(t, [failed]);
   const result = await harness.resolve({ manifest: candidate, continueFromRun: '200', continueFromAttempt: '1' });

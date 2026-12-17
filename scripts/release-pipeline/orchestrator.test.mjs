@@ -429,6 +429,10 @@ test('lost caller pause response retains the prior external checkpoint and forbi
 async function bootstrapFixture(t) {
   const f = await fixture(t);
   delete f.args.previousManifest;
+  f.args.loadControls = async () => {
+    f.calls.push('load-controls');
+    return { expiresAt: new Date(Date.now() + 900_000).toISOString(), restore: { status: 'complete' } };
+  };
   f.args.adapters.inspectScheduler = async (_environment, { firstDeployment }) => {
     f.calls.push('scheduler-preflight');
     assert.equal(firstDeployment, true);
@@ -443,12 +447,11 @@ async function bootstrapFixture(t) {
   return f;
 }
 
-test('first staging registration follows caller checkpoint and drain, then requires the ordinary seven-job hold', async t => {
+test('first staging registration follows authenticated restore, caller checkpoint, and drain', async t => {
   const f = await bootstrapFixture(t);
   const result = await executeRelease(f.args);
-  assert(!f.calls.includes('backup'));
-  assert.equal(result.steps.recovery.status, 'not_required');
-  const ordered = ['scheduler-preflight', 'pause-ingress', 'check-ingress', 'disabled-registration',
+  assert.equal(result.steps.recovery.status, 'verified');
+  const ordered = ['scheduler-preflight', 'load-controls', 'backup', 'pause-ingress', 'check-ingress', 'disabled-registration',
     'inspect-workers', 'hold', 'schema', 'acceptance', 'publish', 'resume'];
   for (const [index, name] of ordered.entries()) {
     assert(f.calls.includes(name), name);
@@ -456,6 +459,31 @@ test('first staging registration follows caller checkpoint and drain, then requi
   }
   assert.equal(result.schedulerRegistration.status, 'verified');
   assert.equal(result.databaseWriteAttempted, false);
+});
+
+test('first staging cannot change providers with missing, unverified or expired restore proof', async t => {
+  for (const failure of ['missing', 'unverified', 'expired before pause', 'expired during drain']) {
+    const f = await bootstrapFixture(t);
+    const start = Date.now();
+    if (failure === 'missing') delete f.args.loadControls;
+    if (failure === 'unverified') f.args.adapters.captureRecovery = async () => ({ ...f.identity, status: 'blocked' });
+    if (failure === 'expired before pause') f.args.loadControls = async () => ({ expiresAt: new Date(start - 1000).toISOString() });
+    if (failure === 'expired during drain') {
+      f.args.loadControls = async () => ({ expiresAt: new Date(start + 1000).toISOString() });
+      f.args.now = () => new Date(start + (f.calls.includes('pause-ingress') ? 2000 : 0));
+    }
+    await assert.rejects(executeRelease(f.args), /Recovery evidence is required|recovery did not verify|evidence expired|requires current/);
+    if (failure !== 'expired during drain') assert(!f.calls.includes('pause-ingress'));
+    assert(!f.calls.some(name => ['disabled-registration', 'hold', 'apply', 'web', 'publish'].includes(name)));
+  }
+});
+
+test('first staging with seven disabled jobs still requires restore evidence', async t => {
+  const f = await fixture(t);
+  delete f.args.previousManifest;
+  delete f.args.loadControls;
+  await assert.rejects(executeRelease(f.args), { code: 'CONTROLS_UNAVAILABLE' });
+  assert(!f.calls.some(name => ['pause-ingress', 'hold', 'apply', 'web', 'publish'].includes(name)));
 });
 
 test('failed registration retains uncertain checkpoint without publication or worker resume', async t => {

@@ -14,6 +14,7 @@ on:
       - "scripts/local-provisioning-db.mjs"
       - "scripts/local-provisioning-db.test.mjs"
       - "scripts/full-game-local-e2e-acceptance.mjs"
+      - "scripts/paid-store-crafting-local-acceptance.sql"
       - "scripts/license-redemption-local-acceptance.sql"
       - "scripts/build-physical-economy-runtime-pack.mjs"
       - "scripts/world-staging-provision-lib.mjs"
@@ -114,6 +115,14 @@ jobs:
           node scripts/full-game-local-e2e-acceptance.mjs \
             2>&1 | tee /tmp/full-game-local-e2e-acceptance.log
 
+      - name: Verify paid Store ingredients through Crafting and Workshop Basics
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -f scripts/paid-store-crafting-local-acceptance.sql \
+            2>&1 | tee /tmp/paid-store-crafting-local-acceptance.log
+
       - name: Execute replay-safe license redemption rollback probe
         shell: bash
         run: |
@@ -133,6 +142,7 @@ jobs:
             /tmp/game-creation-provisioning-local-acceptance.json
             /tmp/full-game-local-e2e-acceptance.log
             /tmp/full-game-local-e2e-acceptance.json
+            /tmp/paid-store-crafting-local-acceptance.log
             /tmp/license-redemption-local-acceptance.log
           if-no-files-found: warn
           retention-days: 30

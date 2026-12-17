@@ -17,6 +17,9 @@ const configuration = JSON.parse(readFileSync(new URL("../../config/release/envi
 const TARGETS = { ...Object.fromEntries(Object.entries(configuration.environments).map(([name, target]) => [name, target.supabase.projectRef])), retiredStaging: "eecvbssdvarfcykcfrny" };
 const migrationPolicy = JSON.parse(readFileSync(path.join(repository, policyRelative), "utf8"));
 const canonical = discoverMigrations(repository).filter((row) => row.version <= migrationPolicy.baselineHead);
+const knownForwardVersions = new Set(provenance.postCutoff.forwardMigrations.map((row) => row.version));
+const additionalForwardMigrations = discoverMigrations(repository)
+  .filter((row) => row.version > migrationPolicy.baselineHead && !knownForwardVersions.has(row.version));
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const identity = ({ version, name }) => ({ version, name });
 const stored = (row, sha = row.sha256, statementCount = 1) => ({ ...identity(row), statementCount, statementSha256: sha });
@@ -31,6 +34,9 @@ function capture(environment, state = "before") {
     const rows = new Map(canonical.map((row) => [row.version, stored(row)]));
     for (const row of post.aliases) rows.set(row.canonicalVersion, stored({ ...row, version: row.canonicalVersion }, row.stagingStatementSha256, row.stagingStatementCount));
     for (const row of post.forwardMigrations) rows.set(row.version, stored(row, row.stagingStatementSha256));
+    if (state === "after") {
+      for (const row of additionalForwardMigrations) rows.set(row.version, stored(row));
+    }
     return { projectRef: TARGETS.staging, migrations: [...rows.values()] };
   }
   const excluded = new Set([...post.aliases.map((row) => row.canonicalVersion), ...post.forwardMigrations.map((row) => row.version)]);
@@ -43,6 +49,7 @@ function capture(environment, state = "before") {
       ...post.aliases.map((row) => stored(row, row.productionStatementSha256)),
       ...post.productionOnlyCorrections.map((row) => stored(row, row.productionStatementSha256)),
       ...(state === "after" ? post.forwardMigrations.map((row) => stored(row, row.rawSourceSha256)) : []),
+      ...(state === "after" ? additionalForwardMigrations.map((row) => stored(row)) : []),
     ],
   };
 }
@@ -60,7 +67,9 @@ function plan(environment = "production", { root = repository, ledger = capture(
   return planMigrations({ root, environment, projectRef: TARGETS[environment], ledger, ...options });
 }
 
-function appendMigration(root, { version = "20261215090000", name = "release_fixture", sql = "BEGIN;\nCREATE TABLE public.release_fixture (id bigint PRIMARY KEY);\nCOMMIT;\n", metadata = true } = {}) {
+const fixtureVersion = (root) => String(BigInt(discoverMigrations(root).at(-1).version) + 1n);
+
+function appendMigration(root, { version = fixtureVersion(root), name = "release_fixture", sql = "BEGIN;\nCREATE TABLE public.release_fixture (id bigint PRIMARY KEY);\nCOMMIT;\n", metadata = true } = {}) {
   writeFileSync(path.join(root, sourceRelative, `${version}_${name}.sql`), sql);
   if (metadata) {
     const policy = JSON.parse(readFileSync(path.join(root, policyRelative), "utf8"));
@@ -76,10 +85,13 @@ function appendMigration(root, { version = "20261215090000", name = "release_fix
 
 test("plans the reviewed production gap without replaying historical aliases", () => {
   const result = plan();
-  assert.deepEqual(result.pending.map(identity), provenance.postCutoff.forwardMigrations.map(identity));
+  assert.deepEqual(result.pending.map(identity), [
+    ...provenance.postCutoff.forwardMigrations,
+    ...additionalForwardMigrations,
+  ].map(identity));
   assert.equal(result.applied.length, 468);
   assert.equal(result.beforeLedger.migrations.length, 483);
-  assert.equal(result.afterLedger.migrations.length, 491);
+  assert.equal(result.afterLedger.migrations.length, 491 + additionalForwardMigrations.length);
   assert.equal(result.riskClass, "C");
   assert.equal(result.requiresMaintenance, true);
   assert(result.requiredWorkers.includes("game-data-purger"));
@@ -101,7 +113,7 @@ test("complete staging and complete production produce verified no-op plans", ()
   for (const environment of ["staging", "production"]) {
     const result = plan(environment, { ledger: capture(environment, "after") });
     assert.equal(result.pending.length, 0);
-    assert.equal(result.applied.length, 476);
+    assert.equal(result.applied.length, 476 + additionalForwardMigrations.length);
     assert.equal(result.riskClass, "A");
     assert.equal(result.beforeLedgerSha256, result.afterLedgerSha256);
     const sql = renderMigrationTransaction({ plan: result });
@@ -122,7 +134,7 @@ test("continuation classifies the complete before, committed after, and no-op ou
     assert.equal(result.ledgerSha256, saved[`${state}LedgerSha256`]);
     assert.equal(result.effectiveSchemaVerified, false);
   }
-  const noOp = plan("staging");
+  const noOp = plan("staging", { ledger: capture("staging", "after") });
   assert.equal(classifyLedgerAgainstPlan({ plan: noOp, ledger: noOp.afterLedger }).state, "unchanged");
 });
 
@@ -264,7 +276,7 @@ test("new migrations append without changing historical allowlists and bind raw 
     assert.deepEqual(result.pending.map(identity), [identity(source)]);
     assert.equal(result.riskClass, "A");
     assert.equal(result.baseline.sourceCount, 476);
-    assert.equal(result.manifest.length, 477);
+    assert.equal(result.manifest.length, 477 + additionalForwardMigrations.length);
     assert.deepEqual(result.afterLedger.migrations.at(-1), stored(source));
     assert.equal(verifyAppliedPlan(result, result.afterLedger).status, "PASS");
     assert.equal(plan(environment, { root, ledger: result.afterLedger }).pending.length, 0);
@@ -275,7 +287,7 @@ test("new migrations require metadata and cannot bypass a complete December base
   const root = fixture(t);
   const source = appendMigration(root, { metadata: false });
   assert.throws(() => plan("staging", { root }), /metadata is required/u);
-  appendMigration(root);
+  appendMigration(root, { version: source.version });
   const ledger = capture("production");
   ledger.migrations.push(stored(source));
   assert.throws(() => plan("production", { root, ledger }), /cannot precede the complete December/u);
@@ -287,10 +299,10 @@ test("new migrations require metadata and cannot bypass a complete December base
 test("future ledger omissions, unknown versions, name drift, hash drift, and split recording fail", (t) => {
   const root = fixture(t);
   const first = appendMigration(root);
-  const second = appendMigration(root, { version: "20261215100000", name: "release_fixture_two" });
+  const second = appendMigration(root, { name: "release_fixture_two" });
   const baseline = capture("staging");
   assert.throws(() => plan("staging", { root, ledger: { ...baseline, migrations: [...baseline.migrations, stored(second)] } }), /gap or backdated/u);
-  for (const change of [{ name: "wrong_name" }, { statementSha256: "f".repeat(64) }, { statementCount: 2 }, { version: "20270101000000" }]) {
+  for (const change of [{ name: "wrong_name" }, { statementSha256: "f".repeat(64) }, { statementCount: 2 }, { version: fixtureVersion(root) }]) {
     const ledger = { ...baseline, migrations: [...baseline.migrations, { ...stored(first), ...change }] };
     assert.throws(() => plan("staging", { root, ledger }), /Reviewed|Unrecognized/u);
   }
@@ -318,7 +330,7 @@ test("the real December batch renders in one transaction and preserves original 
   const statements = splitSqlStatements(sql);
   assert.equal(statements.filter((row) => /^BEGIN\b/u.test(row.code)).length, 1);
   assert.equal(statements.filter((row) => /^COMMIT\b/u.test(row.code)).length, 1);
-  assert.equal(statements.filter((row) => /^INSERT INTO supabase_migrations.schema_migrations/u.test(row.code)).length, 8);
+  assert.equal(statements.filter((row) => /^INSERT INTO supabase_migrations.schema_migrations/u.test(row.code)).length, result.pending.length);
   assert.equal(sql.split("DO $test_hold$").length - 1, 2);
   assert.match(sql, /pg_advisory_xact_lock/u);
   assert.match(sql, /LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE/u);

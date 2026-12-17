@@ -16,6 +16,7 @@ const environment = 'staging';
 const projectRef = configuration.environments.staging.supabase.projectRef;
 const provenance = JSON.parse(readFileSync(new URL('../../config/release/ledger-baseline.json', import.meta.url), 'utf8'));
 const migrations = discoverMigrations(root);
+const correctionVersion = String(BigInt(migrations.at(-1).version) + 1n);
 const stored = (row, sha = row.sha256, count = 1) => ({ version: row.version, name: row.name, statementCount: count, statementSha256: sha });
 const ledgerRows = new Map(migrations.map(row => [row.version, stored(row)]));
 for (const row of provenance.postCutoff.aliases) ledgerRows.set(row.canonicalVersion,
@@ -99,7 +100,7 @@ test('same-candidate continuation binds exact failed attempt, plan, original act
 
 test('forward correction preserves every migration byte and marks append rehearsal required', () => {
   const evidence = fixture();
-  const append = { version: '20261215090000', name: 'correction', path: 'backend/supabase/migrations/20261215090000_correction.sql', sha256: 'a'.repeat(64) };
+  const append = { version: correctionVersion, name: 'correction', path: `backend/supabase/migrations/${correctionVersion}_correction.sql`, sha256: 'a'.repeat(64) };
   const corrected = candidate('c'.repeat(40), [...migrations, append]);
   const proof = validate(evidence, { manifest: corrected });
   assert.equal(proof.mode, 'forward');
@@ -277,10 +278,10 @@ function rehearsalFixture(t) {
   cpSync(path.join(root, 'backend/supabase/migrations'), path.join(source, 'backend/supabase/migrations'), { recursive: true });
   mkdirSync(path.join(source, 'config/release'), { recursive: true });
   const policy = JSON.parse(readFileSync(path.join(root, 'config/release/migration-policy.json'), 'utf8'));
-  policy.migrations['20261215090000'] = { riskClass: 'A', transactional: true, reason: 'Reviewed additive continuation fixture.',
+  policy.migrations[correctionVersion] = { riskClass: 'A', transactional: true, reason: 'Reviewed additive continuation fixture.',
     requiredWorkers: [], affectedCallers: ['fixture-reader'] };
   writeFileSync(path.join(source, 'config/release/migration-policy.json'), JSON.stringify(policy));
-  writeFileSync(path.join(source, 'backend/supabase/migrations/20261215090000_correction.sql'), 'CREATE TABLE public.continuation_fixture (id bigint PRIMARY KEY);\n');
+  writeFileSync(path.join(source, `backend/supabase/migrations/${correctionVersion}_correction.sql`), 'CREATE TABLE public.continuation_fixture (id bigint PRIMARY KEY);\n');
   const plan = planMigrations({ root: source, environment, projectRef, ledger: savedPlan.afterLedger });
   const manifest = candidate('c'.repeat(40), plan.manifest);
   const failed = fixture(); const continuation = validate(failed, { manifest });
@@ -309,7 +310,7 @@ test('appended corrections require an isolated rehearsal bound to the actual pri
   assert.equal(result.status, 'verified');
   assert.equal(result.currentPlanSha256, args.plan.planSha256);
   assert.equal(result.observedLedgerState, 'unchanged');
-  assert.deepEqual(result.appliedVersions, ['20261215090000']);
+  assert.deepEqual(result.appliedVersions, [correctionVersion]);
   assert.throws(() => validateContinuationRehearsal({ ...args, controls: {} }), { code: 'CONTINUATION_REHEARSAL_REQUIRED' });
   for (const field of ['failedPlanSha256', 'currentPlanSha256', 'observedLedgerSha256', 'beforeLedgerSha256', 'afterLedgerSha256', 'pendingManifestSha256']) {
     const controls = structuredClone(args.controls); controls.restore.continuation[field] = '0'.repeat(64);

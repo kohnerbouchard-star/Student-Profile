@@ -47,7 +47,7 @@ jobs:
         const { BASE_SHA: base, HEAD_SHA: head } = process.env;
         if (!/^[a-f0-9]{40}$/.test(head ?? '')) throw new Error('Immutable source SHA is required.');
         const prefixes = ['backend/supabase/migrations/', 'scripts/release-pipeline/', 'config/release/', ];
-        const files = new Set(['backend/supabase/config.toml', 'backend/supabase/config.next.toml', 'package.json', 'package-lock.json', '.github/workflows/release-pipeline-ci.yml', 'scripts/database-replay-context-lint.mjs', 'scripts/database-replay-context-lint.test.mjs', 'backend/tests/sql/baseline_temporary_context_lint_v1.sql']);
+        const files = new Set(['backend/supabase/config.toml', 'backend/supabase/config.next.toml', 'package.json', 'package-lock.json', '.github/workflows/release-pipeline-ci.yml', 'scripts/database-replay-context-lint.mjs', 'scripts/database-replay-context-lint.test.mjs', 'scripts/campaign-audience-database.test.sql', 'scripts/campaign-effect-support-database.test.sql', 'backend/tests/sql/baseline_temporary_context_lint_v1.sql']);
         const replay = process.env.GITHUB_EVENT_NAME !== 'pull_request' || !/^[a-f0-9]{40}$/.test(base ?? '') || /^0{40}$/.test(base) || execFileSync('git', ['diff', '--name-only', '-z', base, head], { encoding: 'utf8' }).split('\0').filter(Boolean).some(file => files.has(file) || prefixes.some(prefix => file.startsWith(prefix)));
         appendFileSync(process.env.GITHUB_OUTPUT, `replay_required=${replay}\n`);
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Disposable database replay: ${replay ? 'REQUIRED' : 'NOT_NEEDED — no database or release-engine source changed'}\n`);
@@ -171,10 +171,19 @@ jobs:
         const source = { schemaVersion: 1, sourceCommit, kind: 'disposable-database-reference', workflow: 'release-pipeline-ci.yml', runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
         writeFileSync(`${process.env.RUNNER_TEMP}/database-reference/source.json`, JSON.stringify(source, null, 2) + '\n');
         NODE
+    - name: Verify native Campaign effect and audience support
+      run: |
+        set -o pipefail
+        cat scripts/campaign-effect-support-database.test.sql scripts/campaign-audience-database.test.sql \
+          | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
     - name: Verify native Crafting claim progression
       run: |
         cat scripts/crafting-progression-fixture.sql scripts/crafting-progression-database.sql \
           | docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1
+    - name: Verify committed World travel progression
+      run: |
+        docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
+          < scripts/world-travel-progression-database.sql
     - name: Publish immutable disposable database reference
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:

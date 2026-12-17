@@ -132,19 +132,23 @@ export async function executeRelease({ root, output, configuration, environment,
     // Plan risk covers pending SQL only. Class B includes data rewrites and unclassified
     // statements. A first deployment or Edge change can independently require a hold.
     const productionChange = environment === 'production' && plan.pending.length > 0 && plan.riskClass !== 'A';
+    const firstStaging = environment === 'staging' && !previousManifest;
     const exact = Boolean(continued?.proof.migrationPrefix.requiresRehearsal);
+    const recoveryRequired = firstStaging || scheduler?.needsRegistration === true || productionChange || exact;
     await phase('recovery', async () => {
       demand(typeof loadControls === 'function', 'CONTROLS_UNAVAILABLE', 'Recovery evidence is required for this migration.');
       const controls = await loadControls({ exact });
       const recovery = await adapters.captureRecovery(environment, effective, controls);
       if (recovery.status !== 'verified') return recovery;
+      if (firstStaging || scheduler?.needsRegistration) demand(Date.parse(controls.expiresAt) > now().getTime(),
+        'RECOVERY_EXPIRED', 'First staging requires current, authenticated recovery evidence.');
       const point = { ...recovery, expiresAt: controls.expiresAt };
       if (!exact) return point;
       const rehearsal = gates.validateContinuationRehearsal({ manifest, continuation: continued.proof, plan,
         ledgerOutcome, controls, now: now().getTime() });
       demand(rehearsal.status === 'verified', 'CONTINUATION_REHEARSAL', 'The exact correction rehearsal is required.');
       return { ...point, continuationRehearsal: rehearsal };
-    }, { required: productionChange || exact, identity: true });
+    }, { required: recoveryRequired, identity: true });
     if (continued) {
       // Keep the last mutating attempt unresolved until this plan and any
       // required recovery checks pass. Preserve the original worker checkpoint.
@@ -161,6 +165,8 @@ export async function executeRelease({ root, output, configuration, environment,
         } });
       if (scheduler?.needsRegistration) {
         const fresh = await ingress.check();
+        demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
+          'RECOVERY_EXPIRED', 'Recovery evidence expired before staging scheduler registration. Reassess the point before writing.');
         const registration = await adapters.registerScheduler(environment, { manifest: effective,
           plan: scheduler, callerEvidence: fresh, onAttempt: async attempt => {
             receipt.schedulerRegistration = attempt;
@@ -204,7 +210,7 @@ export async function executeRelease({ root, output, configuration, environment,
           appliedCount: 0, ledgerSha256: proof.ledgerSha256 };
       }
       // A long drain can outlive an otherwise valid preflight.
-      if (productionChange || exact) demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
+      if (recoveryRequired) demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
         'RECOVERY_EXPIRED', 'Recovery evidence expired before migration. Reassess the point before applying SQL.');
       receipt.databaseWriteAttempted = true;
       await save();

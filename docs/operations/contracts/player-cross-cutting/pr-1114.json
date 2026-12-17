@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.paid-store-crafting-identity-pr-1114.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1114,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    ".github/workflows/game-creation-provisioning.yml",
+    "backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql",
+    "config/release/migration-policy.json",
+    "docs/operations/contracts/player-cross-cutting/pr-1114.json",
+    "scripts/game-creation-provisioning-local-acceptance.mjs",
+    "scripts/paid-store-crafting-local-acceptance.sql",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    ".github/workflows/game-creation-provisioning.yml",
+    "backend/supabase/migrations/20261210011643_preserve_provisioned_store_item_identity.sql",
+    "config/release/migration-policy.json",
+    "scripts/game-creation-provisioning-local-acceptance.mjs",
+    "scripts/paid-store-crafting-local-acceptance.sql",
+    "scripts/roster-connected/sources.json"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Replay migrations on disposable Postgres",
+    "Game Creation Provisioning"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Roster Connected E2E",
+    "Backend Typecheck",
+    "Replay migrations on disposable Postgres",
+    "Game Creation Provisioning"
+  ]
+}

@@ -34,7 +34,7 @@ Deno.test("Player Progression read derives scope and returns a private UUID-free
   const body = await response.json();
   assertEquals(body.progression.level, 1);
   assertEquals(client.calls[0], {
-    name: "read_player_progression_v1",
+    name: "read_player_progression_with_benefits_v1",
     args: { p_game_session_id: GAME, p_player_id: PLAYER },
   });
   assertNoUuid(JSON.stringify(body));
@@ -141,7 +141,7 @@ Deno.test("Player Progression rejects conflicting idempotency and maps stable un
   assertEquals(conflict.status, 409);
   assertEquals((await conflict.json()).error.code, "progression_idempotency_conflict");
 
-  const unavailableClient = new FakeClient(null, { message: "function read_player_progression_v1 does not exist" });
+  const unavailableClient = new FakeClient(null, { message: "function read_player_progression_with_benefits_v1 does not exist" });
   const unavailable = await handlePlayerProgressionRequest(
     request("GET", "/players/me/progression"),
     { kind: "read" },
@@ -151,6 +151,14 @@ Deno.test("Player Progression rejects conflicting idempotency and maps stable un
   const unavailableBody = await unavailable.json();
   assertEquals(unavailableBody.error.code, "progression_schema_not_applied");
   assertEquals(unavailableBody.error.retryable, true);
+
+  const blocked = await handlePlayerProgressionRequest(
+    request("POST", "/players/me/progression/skills/skl_market_literacy_v1/unlock", { idempotencyKey: "unlock:blocked" }),
+    { kind: "unlock", skillId: "skl_market_literacy_v1" },
+    dependencies(new FakeClient(null, { message: "PROGRESSION_SKILL_BENEFIT_UNAVAILABLE" })),
+  );
+  assertEquals(blocked.status, 409);
+  assertEquals((await blocked.json()).error.code, "progression_skill_benefit_unavailable");
 });
 
 class FakeClient {
