@@ -9,7 +9,6 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
-    ".github/workflows/roster-connected-e2e.yml",
     "backend/src/domains/progression/api/playerProgressionHttpHandler.test.ts",
     "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
     "backend/src/domains/progression/api/playerProgressionReadModel.test.ts",
@@ -21,19 +20,15 @@
     "player-terminal/src/data/preview-data.js",
     "player-terminal/src/pages/progression-page.js",
     "player-terminal/tests/browser/player-progression.spec.mjs",
-    "scripts/release-pipeline/migrations.test.mjs",
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
-    "scripts/roster-connected/runtime-equivalence.test.mjs",
-    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/progression-skill-spending-database.test.sql",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json"
   ],
   "requiredFiles": [
-    ".github/workflows/roster-connected-e2e.yml",
     "backend/src/domains/progression/api/playerProgressionHttpHandler.test.ts",
     "backend/src/domains/progression/api/playerProgressionHttpHandler.ts",
     "backend/src/domains/progression/api/playerProgressionReadModel.test.ts",
@@ -44,10 +39,7 @@
     "player-terminal/src/data/preview-data.js",
     "player-terminal/src/pages/progression-page.js",
     "player-terminal/tests/browser/player-progression.spec.mjs",
-    "scripts/release-pipeline/migrations.test.mjs",
     "scripts/progression-skill-spending-database.test.sql",
-    "scripts/roster-connected/runtime-equivalence.test.mjs",
-    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/roster-connected/sources.json",
     "vercel.json"
   ],

@@ -12,15 +12,6 @@
   const DEVICE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let attempts = 0;
 
-  function safeState() {
-    try {
-      const value = JSON.parse(globalObject.sessionStorage.getItem(SESSION_KEY) || "null");
-      return value && value.authenticated === true ? value : null;
-    } catch {
-      return null;
-    }
-  }
-
   function deviceId() {
     try {
       const existing = String(globalObject.localStorage.getItem(DEVICE_KEY) || "")
@@ -44,9 +35,8 @@
   }
 
   async function verifiedLogout() {
-    const state = safeState();
     const headers = { apikey: publishableKey };
-    const csrfToken = String(state?.csrfToken || "");
+    const csrfToken = String(globalObject.readAdminCsrf?.() || "");
     const device = deviceId();
     if (CSRF_PATTERN.test(csrfToken)) {
       headers["x-econovaria-csrf-token"] = csrfToken;
@@ -72,8 +62,8 @@
         keepalive: true,
       });
       const body = await response.json().catch(() => null);
-      result = response.ok
-        ? { status: response.status, ...(body || { ok: true }) }
+      result = response.ok && body?.ok === true
+        ? { status: response.status, ...body }
         : {
           ok: false,
           status: response.status,
@@ -89,6 +79,7 @@
       // Local browser state is cleared below. The caller receives a truthful
       // revocation failure and may surface it to the operator.
     } finally {
+      globalObject.clearAdminCsrf?.();
       clearLocalState();
     }
     return result;

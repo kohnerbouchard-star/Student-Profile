@@ -242,15 +242,12 @@
     };
   }
 
-  async function requestAuthorizationSummary() {
+  async function requestAuthorizationSummary(selectedGameId) {
     if (signingOut) return null;
     const headers = {
       apikey: PUBLISHABLE_KEY,
       [DEVICE_HEADER]: deviceId()
     };
-    const selectedGameId = String(
-      window.EconovariaAdminGameSelection?.read?.() || ""
-    ).trim();
     if (selectedGameId) headers[GAME_HEADER] = selectedGameId;
 
     let response;
@@ -289,12 +286,14 @@
         { status: 502, retryable: true, terminal: false }
       );
     }
-    return authorization;
+    const active = payload.data.activeGame;
+    return { ...authorization, authorizedGameId: String(active?.id || active?.gameId || "").trim() };
   }
 
   async function requestStatus() {
     if (signingOut) return null;
     const requestGeneration = sessionGeneration;
+    const selectedGameId = String(window.EconovariaAdminGameSelection?.read?.() || "").trim();
     let response;
     try {
       response = await nativeFetch(`${WEB_SESSION_API}/status`, {
@@ -340,7 +339,7 @@
 
     let authorization;
     try {
-      authorization = await requestAuthorizationSummary();
+      authorization = await requestAuthorizationSummary(selectedGameId);
     } catch (error) {
       const failure = describeFailure(error);
       if (failure?.terminal) {
@@ -353,7 +352,10 @@
     if (!authorization) return null;
 
     try {
-      return store({ ...status, ...authorization });
+      // A bootstrap can fall back to another game. This confirmation belongs
+      // only to this refresh and must never be inferred from a stored summary.
+      const record = store({ ...status, ...authorization });
+      return { ...record, authorizedGameId: authorization.authorizedGameId };
     } catch (_) {
       throw new AdminSessionRequestError(
         "admin_session_contract_invalid",
@@ -390,6 +392,7 @@
     if (signingOut) return { ok: false, code: "staff_logout_in_progress" };
     const cached = read();
     signingOut = true;
+    window.dispatchEvent(new CustomEvent("econovaria:admin-signing-out"));
     let result = { ok: false, code: "staff_logout_revocation_failed" };
     try {
       const headers = {
@@ -407,10 +410,11 @@
         cache: "no-store",
         redirect: "error",
         referrerPolicy: "no-referrer",
+        signal: window.AbortSignal?.timeout?.(10000),
         keepalive: true
       }).catch(() => null);
       const body = response ? await readResponseJson(response) : null;
-      result = response?.ok
+      result = response?.ok && body?.ok === true
         ? { ok: true, code: "staff_session_revoked" }
         : {
           ok: false,

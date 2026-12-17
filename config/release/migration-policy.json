@@ -14,74 +14,126 @@
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Changes authenticated crafting claim progression and economic entitlement behavior.",
-      "requiredWorkers": ["player-api"],
-      "affectedCallers": ["crafting-claim"]
+      "requiredWorkers": [
+        "player-api"
+      ],
+      "affectedCallers": [
+        "crafting-claim"
+      ]
     },
     "20261208004252": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Connects manufacturing and loan servicing to autonomous timed services.",
-      "requiredWorkers": ["business-operations-worker"],
-      "affectedCallers": ["econovaria-autonomous-timed-services-v1", "business-manufacturing"]
+      "requiredWorkers": [
+        "business-operations-worker"
+      ],
+      "affectedCallers": [
+        "econovaria-autonomous-timed-services-v1",
+        "business-manufacturing"
+      ]
     },
     "20261208005701": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Changes campaign effect support and processing lease ownership contracts.",
-      "requiredWorkers": ["campaign-orchestrator"],
-      "affectedCallers": ["campaign-effects"]
+      "requiredWorkers": [
+        "campaign-orchestrator"
+      ],
+      "affectedCallers": [
+        "campaign-effects"
+      ]
     },
     "20261208005833": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Fences FX worker settlement and claim behavior against game lifecycle changes.",
-      "requiredWorkers": ["banking-fx-orchestrator"],
-      "affectedCallers": ["standard-fx", "game-lifecycle"]
+      "requiredWorkers": [
+        "banking-fx-orchestrator"
+      ],
+      "affectedCallers": [
+        "standard-fx",
+        "game-lifecycle"
+      ]
     },
     "20261208010231": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Changes funded marketplace inventory posting and economic lock behavior.",
-      "requiredWorkers": ["player-api", "business-operations-worker"],
-      "affectedCallers": ["marketplace-funded-inventory"]
+      "requiredWorkers": [
+        "player-api",
+        "business-operations-worker"
+      ],
+      "affectedCallers": [
+        "marketplace-funded-inventory"
+      ]
     },
     "20261208032433": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Repairs manufacturing resource release events and owned stock accounting.",
-      "requiredWorkers": ["business-operations-worker"],
-      "affectedCallers": ["business-manufacturing"]
+      "requiredWorkers": [
+        "business-operations-worker"
+      ],
+      "affectedCallers": [
+        "business-manufacturing"
+      ]
     },
     "20261208220400": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Changes direct message authorization to require player friendship.",
-      "requiredWorkers": ["player-api"],
-      "affectedCallers": ["direct-messaging", "player-friendship"]
+      "requiredWorkers": [
+        "player-api"
+      ],
+      "affectedCallers": [
+        "direct-messaging",
+        "player-friendship"
+      ]
     },
     "20261208220500": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Pairs friendship schema cleanup with the exact game purger worker contract.",
-      "requiredWorkers": ["game-data-purger"],
-      "affectedCallers": ["game-purge", "player-friendship"]
+      "requiredWorkers": [
+        "game-data-purger"
+      ],
+      "affectedCallers": [
+        "game-purge",
+        "player-friendship"
+      ]
     },
     "20261210013655": {
       "riskClass": "C",
       "transactional": true,
       "requiresMaintenance": true,
       "reason": "Restricts skill unlock writes to supported benefits and reports availability in Player reads.",
-      "requiredWorkers": ["player-api"],
+      "requiredWorkers": [
+        "player-api"
+      ],
       "affectedCallers": [
         "read_player_progression_with_benefits_v1",
         "unlock_player_progression_skill_atomic_v1"
+      ]
+    },
+    "20261210015230": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes direct message authorization to require player friendship.",
+      "requiredWorkers": [
+        "player-api"
+      ],
+      "affectedCallers": [
+        "direct-messaging",
+        "player-friendship"
       ]
     }
   }

@@ -34,6 +34,12 @@ function focusableElements(root) {
     .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }
 
+function syncStoryContentTabOrder(overlay, modal) {
+  if (modal?.type !== "storyCutscene") return;
+  const content = overlay?.querySelector('.player-terminal-modal-body[role="region"]');
+  if (content) content.tabIndex = modal.checkResponse || content.scrollHeight > content.clientHeight ? 0 : -1;
+}
+
 function initialMarkup(label = "INITIALIZING PLAYER TERMINAL") {
   return `<div class="player-terminal-overview player-terminal-loading-shell" role="status" aria-live="polite"><div class="player-terminal-loading-brand"><span>E</span><div><strong>ECONOVARIA</strong><small>${escapeHtml(label)}</small></div></div>${renderSkeletonPage()}</div>`;
 }
@@ -85,7 +91,22 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
     restoreFocus, focusElement, prepareRouteFocus
   });
-  const friendControls = createMessageFriendControls({ mount, api, capture, current });
+  const friendControls = createMessageFriendControls({
+    mount, api, capture, current,
+    onPolicyChanged(operation) {
+      if (operation === "remove") {
+        // Keep history while a fresh inbox replaces the cached reply permission.
+        store.setState((state) => {
+          const messages = state.data?.messages;
+          if (!messages?.threads?.some((thread) => thread.threadType === "player" && thread.allowPlayerReplies)) return state;
+          const threads = messages.threads.map((thread) =>
+            thread.threadType === "player" ? { ...thread, allowPlayerReplies: false } : thread);
+          return { ...state, data: { ...state.data, messages: { ...messages, threads } } };
+        });
+      }
+      void refreshResources(["messages"]).catch(() => {});
+    }
+  });
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
 
   function selectorForElement(element) {
@@ -141,6 +162,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       if (state.modal) {
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
+        syncStoryContentTabOrder(modal, state.modal);
         focusCurrent(modal);
         return;
       }
@@ -313,10 +335,19 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     if (event.key !== "Tab") return;
     const overlay = state.modal ? mount.querySelector(".player-terminal-modal") : state.ui.mobileMenuOpen ? mount.querySelector(".player-terminal-mobile-sheet > section") : null;
     if (!overlay) return;
+    syncStoryContentTabOrder(overlay, state.modal);
     const focusables = focusableElements(overlay);
     if (!focusables.length) {
       event.preventDefault();
       overlay.focus();
+      return;
+    }
+    if (state.modal?.type === "storyCutscene" && state.modal.checkResponse && !overlay.querySelector("video[controls]")) {
+      const current = focusables.indexOf(document.activeElement);
+      const offset = event.shiftKey ? -1 : 1;
+      const next = current < 0 ? (event.shiftKey ? focusables.length - 1 : 0) : (current + offset + focusables.length) % focusables.length;
+      event.preventDefault();
+      focusables[next].focus();
       return;
     }
     const first = focusables[0];
