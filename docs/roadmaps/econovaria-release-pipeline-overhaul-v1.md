@@ -4,9 +4,11 @@
 
 **Owner direction, 2026-12-14:** implement the agreed RP-00–RP-10 plan. Completely rebuild the release pipeline; remove historical release workflows and executable bypasses. There must be one source of release authority. Preserve applied migration SQL and ledger provenance, which are database upgrade inputs rather than alternative release entry points. Upload and maintain this plan in the repository.
 
+**Owner direction, 2026-12-18:** incorporate the researched backup/workflow diagnosis into this existing plan and update documentation first. The [current correction](#18-december-backup-and-recovery-correction) revises the intended RP-07/RP-09 work. This tranche changes documentation only; the implemented guards, credentials, schedules and held release remain unchanged. It does not authorize a live release, restore, billing change or removal of existing archives. Earlier dated next-step statements are historical where this correction supersedes them.
+
 ## Intended result
 
-Four operations, all using one implementation and one central target configuration:
+Release operations use the canonical implementation and central target configuration. Independent backup creation uses the maintained backup operation in the same repository; it is not a second release executor.
 
 | Operation | Behavior |
 | --- | --- |
@@ -14,6 +16,7 @@ Four operations, all using one implementation and one central target configurati
 | Promote to Production | Consume that exact qualified staging candidate and trusted receipt, enter the protected production environment, apply the same reviewed migration set to production's own ledger, publish the exact source, and record the actual outcome. |
 | Verify Environments | Read target identity, migration history, effective schema, Edge source, served web identity, and authenticated runtime acceptance without applying SQL or publishing artifacts. |
 | Recover Release | Use a saved failure/maintenance receipt and qualified compatible prior artifacts. Preserve database history; schema correction is forward-only. Restore only the previously active worker states after verification. |
+| Database Backup | Independently capture, encrypt and verify a scheduled or requested archive. Restore verification is a separate operation. Release dependencies follow the environment and migration-risk policy below. |
 
 Source validation, committed database application, deployed runtime, served publication, and completed acceptance are separate receipt fields. A green source check is never a release certificate. No workflow may claim success when a required operation was skipped, held, cancelled, unavailable, or unverified.
 
@@ -25,7 +28,7 @@ Source validation, committed database application, deployed runtime, served publ
 4. Apply transactional migrations and their exact raw-byte ledger records in one transaction, with target binding, a database lock, before/after assertions, and maintenance guards where required. Nontransactional changes need a separately implemented reviewed strategy; they are not silently executed.
 5. Serialize every mutating release operation per environment with cancellation disabled. CI cancellation must never cancel an active database application or publication.
 6. Use risk classes A/B/C. A is reviewed compatible additive work; B changes behavior, data, or permissions; C affects incompatible/destructive behavior, authorization, economic ownership, or workers. Reviewed metadata cannot downgrade an unsafe SQL construct. Unknown runtime predecessor requires bootstrap qualification.
-7. Capture recovery and maintenance evidence from actual operations. Provider backup availability is not proof of an independently recoverable backup. Preserve prior cron identities/states before mutation, drain in-flight work, and verify exact compatible runtime before resuming.
+7. Match recovery requirements to the environment and the risk of the change. For production changes that can destroy or materially rewrite data, require a usable recovery point and a tested restoration procedure; an available managed recovery window can be an alternative once actually enabled and verified. A provider flag alone is insufficient. Establish staging data replaceability before removing its custom archive/restore prerequisite in a reviewed source change. Preserve prior cron identities/states, durable worker checkpoints, required drains and compatible runtime verification independently of database backup creation.
 8. Retain no historical release fallback. Delete superseded workflow entry points and dedicated executable release scripts/tests after moving required checks into the canonical implementation. Keep normal application validation, genuine domain operations, immutable migration SQL, and historical audit records when they do not offer a deployment route.
 9. Never upload database contents, credentials, TOTP seeds, cookies, access codes, request bodies, or raw provider error output into public workflow artifacts. Receipts contain sanitized identities, hashes, counts, outcomes, and bounded failure codes.
 10. Source implementation and hosted qualification are different completion states. Live gates must be exercised before marking the corresponding task `VERIFIED_COMPLETE`.
@@ -41,9 +44,9 @@ Source validation, committed database application, deployed runtime, served publ
 | RP-04 | Implement canonical staging deployment | Source provenance, atomic application, schema comparison, deployment, acceptance and durable receipt orchestration implemented; first hosted run awaits RP-07 | MERGED |
 | RP-05 | Implement production promotion | Trusted staging receipt/attempt, protected target, ledger projection, exact source publication and after-state checks implemented; hosted qualification remains due | MERGED |
 | RP-06 | Integrate Supabase Edge and Vercel | Canonical Edge catalog/source checks and one Vercel API publisher implemented; Git auto-deployment disabled in source; hosted controls still require verification | MERGED |
-| RP-07 | Recovery, maintenance, worker pause/drain/resume | Verified recovery custody/rehearsal, complete caller inventory, crash-safe prior cron state, transactional quiescence guards, compatible recovery | IN_PROGRESS |
+| RP-07 | Proportionate recovery, independent backup operations, maintenance and worker pause/drain/resume | Provider-compatible export permissions; corrected staging evidence selection; qualified production backup/restore path and activation; staging data classification; complete caller inventory, durable worker state and compatible recovery | IN_PROGRESS |
 | RP-08 | Release receipts and operational status | Durable phase evidence, commit uncertainty, failure/recovery receipts, attempt-specific artifacts and recovered-source provenance tested | MERGED |
-| RP-09 | Disposable and hosted qualification | Native database transaction/replay tests; blocked-path tests; exact protected staging exercise with Player and Staff acceptance. Production activation is separate | IN_PROGRESS |
+| RP-09 | Disposable and hosted qualification | Native transaction/replay and real evidence-loading integration checks; exact protected staging with Player/Staff acceptance under the implemented revised policy. Production activation remains separate | IN_PROGRESS |
 | RP-10 | Delete superseded release authority and update handoff | Historical executors deleted, tombstone/inventory checks added, retained domain checks updated, one runbook and this plan registered | MERGED |
 
 ## Release sequence
@@ -51,12 +54,12 @@ Source validation, committed database application, deployed runtime, served publ
 ```mermaid
 flowchart TD
   M["Merged immutable source"] --> C["Source and native database CI"]
-  C --> S["Staging preflight and recovery"]
+  C --> S["Staging data and migration checks"]
   S --> D["Atomic migration and schema proof"]
   D --> R["Edge and web deployment"]
   R --> A["Player and Staff acceptance"]
   A --> E["Qualified staging receipt"]
-  E --> P["Protected production promotion"]
+  E --> P["Production recovery and promotion"]
   P --> V["Production verification and resume"]
   D -->|"failure"| H["Save receipt and preserve hold"]
   R -->|"failure"| H
@@ -75,13 +78,76 @@ PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5d
 
 ## Current checkpoint after merge
 
+### 18 December backup and recovery correction
+
+**Source baseline:** `febbafc4819de6f1d47f93854202a9a57201d55c`, rechecked on 2026-12-18 (Asia/Seoul). **Documentation owner:** `docs/backup-recovery-plan-20261218`. RP-07 and RP-09 remain `IN_PROGRESS`; the corrections below are planned implementation, not completed runtime behavior. No open backup/release PR owned this follow-up at the source check. Preserve the merged work and use a bounded current-main follow-up rather than reopening a merged owner or rebuilding the pipeline again.
+
+#### Evidence and diagnosis
+
+The hosted/account observations below were inspected on 2026-12-17. They are dated evidence, not a claim that provider configuration has remained unchanged. Reinspect relevant live state before later activation.
+
+| Finding | Evidence and implication |
+| --- | --- |
+| Backup extraction is merged | [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154) merged as `947d934eea4228d982e7d541161c8f8387c0e079`; [#1158](https://github.com/kohnerbouchard-star/Student-Profile/pull/1158) merged as the baseline above. Database capture now belongs to `database-backup.yml`; it is no longer a `Recover Release → custody` operation. Merge is source evidence, not schedule activation or a successful backup. |
+| Observed backup failure precedes export | [Run 50041463657](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/50041463657), [job 154264435759](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/50041463657/job/154264435759), received an empty `RELEASE_BACKUP_DB_URL` and stopped with `DATABASE_BINDING` at 2026-12-17 11:31 UTC (20:31 KST). The dump and upload were not reached. A read-only staging catalog query found no `econovaria_staging_backup` role. This does not prove where a secret was omitted or that other backups do not exist. |
+| The staging reader policy conflicts with managed grants | [`readerSql`](../../scripts/release-pipeline/custody.mjs) rejects all memberships and effective writes across the inspected non-system schemas. The staging catalog showed `supabase_admin` ownership and `PUBLIC` schema access and write/sequence grants in `net`. Supabase documents those inherited grants and does not support per-project removal. Creating another login or repeating ineffective revokes cannot meet this absolute policy. The blanket membership rejection also excludes the documented `pg_read_all_data` approach. These effective-privilege checks currently apply to staging; do not claim identical production enforcement. |
+| A separate first-staging integration defect remains | [`orchestrator.mjs`](../../scripts/release-pipeline/orchestrator.mjs) normally requests first-staging controls with `exact:false`. [`operationalEvidence`](../../scripts/release-pipeline/cli.mjs) then calls `github.controls(undefined, 'staging')` and passes `independent:true`. Both [the lookup](../../scripts/release-pipeline/github.mjs) and [artifact validation](../../scripts/release-pipeline/recovery.mjs) restrict that independent mode to production. The actual function bodies reproduced `RUN_SOURCE` locally with mocked networking before any network request. This is a source-level next blocker, not the error observed in the failed backup run. |
+| Execution separation has not removed first-staging coupling | Current recovery conditions are first staging, first dispatcher registration, pending production B/C SQL, and an exact corrective continuation. Later ordinary application releases do not inherently require a fresh backup or restore. The required path still expects the custom R2 archive and signed recent restore; managed PITR is not currently an accepted alternative in this implementation. |
+| Activation and hosted qualification are unproved | [Staging run 49993866769](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49993866769) built the candidate; apply/deploy/verify was pending without steps at inspection. Daily backup jobs are opt-in and use protected environments. The runbook's per-capture staging policy review means a schedule alone is not unattended protection. Live enablement flags and current environment protections were not verified by this audit. |
+| Managed backups cannot be assumed | The connected organization API reported `plan: free` / `tier_free`. No current production recovery point or paid PITR window was established by this inspection. Paid managed recovery remains an option, not a selected purchase or an existing guarantee. |
+
+The absolute no-write requirement is stronger than the platform supports; least privilege remains the goal. A read-only transaction default is an accidental-write safeguard, not proof that the login has no effective write capability. Preserve complete export coverage and reject unnecessary application writes while explicitly documenting managed extension permissions. Do not grant broad application writes, remove required extensions, or change shared platform grants merely to satisfy a checker.
+
+The earlier staging Cloudflare policy-token blocker was already resolved by #1152's manual staging review. Object upload credentials and administrative configuration-read credentials are different capabilities. Production retains its automatic policy inspection until a reviewed implementation changes it. The current ordinary controls envelope is bounded by the backup start plus 24 hours; an exact corrective continuation additionally uses a 15-minute window. The shorter window is not the ordinary staging backup/restore deadline.
+
+#### Revised policy to implement
+
+| Responsibility | Planned behavior | Controls retained |
+| --- | --- | --- |
+| Rebuildable staging | Establish that migrations, fixtures and reconstructible configuration cover its state. Then remove the mandatory external archive and independently signed full-restore prerequisite from ordinary and first-staging releases, including dispatcher bootstrap. Preserve unique data separately before treating it as replaceable. No reset or deletion is part of this documentation change. | Native replay, correct target, history/schema/permissions, required worker hold/drain and durable state, authenticated application acceptance. |
+| Production protection | Keep one independent daily/manual backup owner using the existing encrypted private archive path. A verified managed recovery point may become an alternative for release readiness through a separately authorized configuration decision; no replacement of the independent archive operation has been selected. Preserve the existing 30-day archive protection and all retained archives. | Complete scoped coverage, protected trusted execution, upload/readback checks, truthful completion and stale/failure reporting. |
+| Production data-changing migrations | Use existing risk review to require an available recovery point appropriate to the change and acceptable data-loss window. Invoke the same backup operation before the change when needed; enabled and verified PITR may satisfy this once supported. | Target/freshness validation and a tested restoration procedure. No arbitrary new proof service or fresh full drill for every ordinary release. |
+| Restore verification | Qualify a representative real archive and its required companions, then repeat on a documented operational cadence and after material backup/recovery changes. Keep it separate from ordinary release execution. | Isolated destination, controlled schedulers/outbound effects, meaningful restored data/identity checks, measured results and recoverable key material. |
+| Actual recovery | Deliberately select the source recovery point and destination. Keep database restoration distinct from compatible application rollback and forward schema correction. | Existing authorization, explicit target validation, preserved evidence and honest recovery limitations. |
+| Storage administration | Configure and review retention/private access with an identity capable of inspecting those settings; keep routine object credentials scoped. Resolve per-run human approval before calling a daily job unattended. | Existing encryption, private buckets and minimum 30-day locks; no incidental retention changes or expanded uploader authority. |
+
+This is an engineering policy revision based on the official guidance below, not a claim that all companies use one pattern. Supabase's migration examples are materially simpler; its backup guide separately recommends scheduled backups and restore checks. Existing migration, economic-integrity, access-control and maintenance safeguards remain necessary.
+
+#### Ordered follow-up and acceptance
+
+These steps belong to RP-07/RP-09. They do not add a competing roadmap or authorize execution through historical/manual release paths.
+
+| Order | Owner task | Outcome and acceptance | Status |
+| --- | --- | --- | --- |
+| 1 | RP-07: environment and permission policy | Record whether staging contains unique data; define a complete export role compatible with the actual managed grants. Replace the impossible absolute no-write assumption without silently reducing backup coverage or widening application privileges. | PLANNED |
+| 2 | RP-07: evidence-selection correction | Separate independent production recovery-point selection from corrective-rehearsal selection. Where staging controls are required, retain candidate-bound lookup and `independent:false`; independent selection is only `environment === 'production' && !exact`. Correct both lookup and validation. Exercise the real CLI/adapter boundary, ordinary first staging, production independent selection and exact continuation; retain wrong-target/stale-evidence failures. | PLANNED |
+| 3 | RP-07: proportionate release dependencies | Implement the staging policy from step 1 and preserve production risk checks. Prove that a rebuildable first staging release can reach its migration/application checks without the custom archive/restore procedure, while unique-data and production cases keep their required recovery basis. Worker checkpoints and required holds remain independent. | PLANNED |
+| 4 | RP-07: backup and recovery qualification | Repair missing connection configuration only after selecting a viable role. Demonstrate one real export/upload and isolated restore; then activate the single intended schedule with failure/staleness reporting and a feasible restore cadence. A schedule definition, mock upload or fixture restore is insufficient activation evidence. This work proceeds independently of rebuildable staging qualification. | PLANNED |
+| 5 | RP-09: hosted staging acceptance | After the relevant source fixes are merged and the existing pause is lifted under applicable authorization, qualify the selected staging candidate, dispatcher state and both Player/Staff journeys. Record migration, publication, resumed worker state and remaining limitations separately. | PLANNED |
+
+The documentation-first tranche records this plan and reconciles source status. Implementation, provider activation and restoration remain incomplete. The immediate next source work is RP-07 steps 1–3; production backup qualification can proceed as its own operation. Keep the paused workflow paused during documentation work. Do not extend this tranche into a live credential change, paid upgrade, restore, migration or release.
+
+#### Primary references and interpretation
+
+Consult the current official pages again when implementing; the research was checked on 2026-12-17. Source examples are guidance, not replacement executors for Econovaria's reviewed migration history.
+
+- [Supabase migration environments](https://supabase.com/docs/guides/deployment/managing-environments): staging/production migration flow; the custom signed R2 recovery procedure is not a platform requirement.
+- [Supabase automated backups](https://supabase.com/docs/guides/deployment/ci/backups): independent exports, private storage and disposable restoration checks.
+- [Supabase dedicated backup roles](https://supabase.com/kb/troubleshooting/pg_dump-fails-with-query-would-be-affected-by-row-level-security-policy-1d5783): complete reads/RLS and the supported role approach; use compatible export tooling.
+- [Supabase inherited privileges](https://supabase.com/kb/troubleshooting/custom-role-inherits-privileges-that-were-not-explicitly-granted-ddaa1c) and [managed pg_net grants](https://supabase.com/kb/troubleshooting/revoking-access-to-pg_net-objects-has-no-effect-0bbc16): `PUBLIC` inheritance, read-only-default limits and platform-owned grants.
+- [Supabase backup availability and coverage](https://supabase.com/docs/guides/platform/backups): plan-dependent daily backups, PITR and excluded Storage object bytes. Verify actual available recovery points; a plan name is not restore evidence.
+- [Cloudflare R2 token scopes](https://developers.cloudflare.com/r2/api/tokens/) and [bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/): object access differs from configuration access. Locks protect against restricted object credentials; account administrators can change lock rules.
+- [PostgreSQL 17 logical backup](https://www.postgresql.org/docs/17/backup-dump.html) and [Flyway recovery guidance](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/undo-migrations): backup/restoration, global-role prerequisites, and application compatibility/forward correction are distinct concerns.
+
+Detailed operating boundaries are maintained in the [release runbook](../operations/release-pipeline.md), [backup/restore runbook](../operations/backup-restore-runbook.md) and [retention policy](../operations/backup-retention-policy.md). The dated checkpoints below preserve earlier evidence; their superseded next-step instructions are not the current resume plan.
+
 ### 17 December source and ownership reconciliation
 
 **Audited main:** `8485d0b620891ec1bf844750c64d4180aac5d8fb`. RP-07 and RP-09 remain IN_PROGRESS. [#1152](https://github.com/kohnerbouchard-star/Student-Profile/pull/1152) is merged at `6c8f36fd82b54c7147b3b0f1c130716ab14089c8`; older wording below that described its draft state is superseded. The staging policy-token prerequisite was removed by that policy split. Do not reinstate it as an unresolved blocker.
 
 [Exact-main Release Pipeline CI 49721542149](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542149) passed source/contracts, all backend typechecks and smoke, full disposable migration replay and native PostgreSQL 17 migration/maintenance checks. [Staging candidate 49721542089](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49721542089) built successfully; its apply/deploy/verify job remained pending with no steps at the audit snapshot. This is not completed staging or production acceptance.
 
-**Existing next source owner:** draft [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154), `feat/independent-backup-operations` at `e4e0521257a9b1352b89d43b6c76ed132d53589b`, separates scheduled/manual backup operations from releases and proposes risk-based recovery checks. It preserves the canonical release authority and merged #1142/#1151/#1152 work. The draft's tests/fixtures are its own source evidence; its schedules, revised release conditions and external qualification are not merged-main behavior. Continue this owner rather than recreating backup extraction or treating its proposal as deployed.
+**Follow-up reconciled on 18 December:** [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154) is merged as `947d934eea4228d982e7d541161c8f8387c0e079`, followed by [#1158](https://github.com/kohnerbouchard-star/Student-Profile/pull/1158). Independent capture and revised recovery conditions are now source behavior. Their presence does not establish schedule activation or a successful hosted restore. Do not resume the merged extraction branch; use the [current correction](#18-december-backup-and-recovery-correction) for remaining RP-07/RP-09 work.
 
 The [full source audit](../audits/econovaria-full-code-audit-2026-12-17.md) also records that main is unprotected at the inspected GitHub snapshot and the active ruleset targets release/candidate only. Review the intended main gate and protected-environment configuration separately. This documentation reconciliation changes no workflow, branch rule, backup object, provider credential, release approval, migration or hosted runtime.
 
@@ -152,6 +218,7 @@ The [read-only hosted prerequisites inspection](../operations/evidence/release-p
 
 Update this section at the end of each tranche with source commit/PR, changed scope, validation commands and outcomes, runtime evidence, unresolved blockers, and the next exact RP task. Never mark a task complete solely because its files exist.
 
+- 2026-12-18: Documentation-first correction on `docs/backup-recovery-plan-20261218`, based on `febbafc4819de6f1d47f93854202a9a57201d55c`. Updated this plan, the beta release checkpoint, release operations, backup/restore operations and retention policy. Recorded the observed `DATABASE_BINDING` failure, incompatible staging privilege rule, reproduced `RUN_SOURCE` integration defect, merged #1154/#1158 and the environment-specific follow-up above. No executable source, workflow, migration or provider setting changes. Publication and documentation validation are recorded in the accompanying PR; no new application test, hosted backup/restore, schedule activation or release is claimed. RP-07/RP-09 remain `IN_PROGRESS`.
 - 2026-12-14: Owner approved implementation of RP-00–RP-10 and strengthened RP-10 to require one release path with historical executable routes deleted. Plan registered during the implementation tranche. Hosted changes: none.
 - 2026-12-14: Integrated main through merged #1141 and published the replacement in [draft #1142](https://github.com/kohnerbouchard-star/Student-Profile/pull/1142) at `a45d500b374c57684d3c2b2150862f0ea65acf12`, tree `b1188df4287d9389cb1c283adb8a2e7a3ce4c688`. The remote tree exactly matched the local publication snapshot. The clean published checkout built candidate `release-a45d500b374c-be7542e55e8dbec0` with 476 canonical migrations and 22 deployed Edge functions; this is source-build evidence, not a merged/hosted qualification. Source files: `scripts/release-pipeline/`, `config/release/`, five canonical workflows, Edge catalog target delegation, `vercel.json`, package commands, retained domain tests and the runbook. No application routes, RPC contracts or migration SQL changed. RP-07 authenticated continuation is implemented in the same PR, using the existing staging/production operations and exact failed run/attempt inputs. It retains original worker-state identity and repeats current qualification; actual backup/caller-control producers and durable off-runner checkpoints remain unfinished. Initial hosted checks identified missing PR-specific cross-cutting scope registration and stale Roster composite pins; retain those gates and bind them to the actual published owner before final qualification.
 
@@ -178,3 +245,4 @@ The initial rehearsal at `73daf922cd82e509a826d16d179811dd63f95fb6` adds `stagin
 [PR #1147](https://github.com/kohnerbouchard-star/Student-Profile/pull/1147) invalidates stale inspections on restart, probe activity and hold changes. A ninth controller test reproduced early resume with an old inspection and now requires a new inspection after verification. First-main replay also exposed a [scheduler mismatch](../operations/release-pipeline.md#first-main-qualification). Six enabled replay jobs cannot directly satisfy the staging policy for seven jobs and the earlier staging observation of six disabled jobs.
 
 RP-07 is IN_PROGRESS. The local controller does not intercept direct hosted traffic or authorize cross-attempt adoption. Next qualify independent enforcement on the actual staging surfaces, scoped credentials, scheduler reconciliation, backup custody and full disposable recovery before RP-09 protected deployment and authenticated acceptance. The deployment approval remains closed.
+
