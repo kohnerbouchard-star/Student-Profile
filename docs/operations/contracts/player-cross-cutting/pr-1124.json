@@ -28,6 +28,7 @@
     "scripts/campaign-audience-database.test.sql",
     "scripts/campaign-effect-support-database.test.sql",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/ref-046-campaign-acceptance.ts",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
@@ -50,6 +51,7 @@
     "docs/operations/contracts/player-cross-cutting/pr-1124.json",
     "scripts/campaign-audience-database.test.sql",
     "scripts/campaign-effect-support-database.test.sql",
+    "scripts/ref-046-campaign-acceptance.ts",
     "scripts/roster-connected/sources.json"
   ],
   "requiredChecks": [
