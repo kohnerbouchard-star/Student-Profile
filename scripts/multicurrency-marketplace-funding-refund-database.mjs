@@ -30,6 +30,7 @@ function seedOrder({ legacy = false } = {}) {
       item constant uuid := gen_random_uuid(); store_item constant uuid := gen_random_uuid();
       at_time constant timestamptz := clock_timestamp(); country public.country_profiles%rowtype;
       party uuid; account_key text; funding_amount numeric; listing record; active_listing record; funding jsonb; orders jsonb; dispute record;
+      starting_checking jsonb;
     begin
       select * into strict country from public.country_profiles where status='active' and country_code='NORTHREACH';
       insert into public.staff_users(id,supabase_auth_user_id,email,display_name,status,role)
@@ -74,13 +75,20 @@ function seedOrder({ legacy = false } = {}) {
       select * into strict listing from public.create_marketplace_listing_public_v2(g,seller,'task8_fixture_material',2,10,
         country.currency_code,'Used',24,'task8-listing');
       select * into strict active_listing from public.activate_marketplace_listing_public_v1(g,seller,listing.listing_key,listing.version,'task8-activate');
+      -- The legacy cash credit above also lands in Checking. Capture both
+      -- exact balances before funding rather than assuming both are 100.
+      select jsonb_object_agg(balance.player_id::text, balance.balance) into starting_checking
+        from public.account_balances balance
+        where balance.game_session_id=g and balance.player_id in (buyer,seller)
+          and balance.account_type='checking' and balance.currency_code=country.currency_code;
       funding := public.create_marketplace_funding_quote_v1(g,buyer,listing.listing_key,2,active_listing.version,
         jsonb_build_array(jsonb_build_object('sourceAccountKey',account_key,'targetAmount',funding_amount::text)),'task8-funding',clock_timestamp());
       orders := public.settle_marketplace_funding_v1(g,buyer,funding->>'reservationKey','task8-settle',null);
       select * into strict dispute from public.open_marketplace_dispute_public_v2(g,buyer,orders->>'orderKey','Synthetic refund verification','task8-dispute');
       reset role;
       return jsonb_build_object('game',g,'owner',staff,'outsider',wrong_staff,'buyer',buyer,'seller',seller,'item',item,'storeItem',store_item,
-        'orderKey',orders->>'orderKey','disputeKey',dispute.dispute_key,'version',dispute.version,'currency',country.currency_code);
+        'orderKey',orders->>'orderKey','disputeKey',dispute.dispute_key,'version',dispute.version,'currency',country.currency_code,
+        'startingChecking',starting_checking);
     end $fixture$;
     ${legacy ? `insert into refund_fixture_scope select pg_get_functiondef(
       'public.settle_marketplace_funding_v1(uuid,uuid,text,text,timestamptz)'::regprocedure);
@@ -220,7 +228,9 @@ assert.deepEqual(lines(after.ledger_entries, businessRefund.distribution_reversa
 const checking = after.account_balances.filter((row) => row.account_type === "checking"
   && [fixture.buyer, fixture.seller].includes(row.player_id) && row.currency_code === fixture.currency);
 assert.equal(checking.length, 2);
-for (const balance of checking) assert.equal(Number(balance.balance), 100);
+assert.deepEqual(fixture.startingChecking, { [fixture.buyer]: 100, [fixture.seller]: 101 });
+assert.deepEqual(Object.fromEntries(checking.map((row) => [row.player_id, Number(row.balance)])),
+  fixture.startingChecking, "refund must restore the actual pre-trade Checking balances");
 assert.equal(after.marketplace_orders[0].status, "refunded");
 assert.equal(after.marketplace_disputes[0].status, "resolved_buyer");
 const postingAmounts = after.marketplace_financial_postings.filter((row) => row.posting_group === "funded_refund").map((row) => Number(row.amount));
