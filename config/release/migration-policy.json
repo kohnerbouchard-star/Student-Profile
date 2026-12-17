@@ -110,6 +110,21 @@
         "player-friendship"
       ]
     },
+    "20261210011643": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes new-class Store cloning and the canonical Inventory item identity used by paid offers and Crafting.",
+      "requiredWorkers": [
+        "admin-api",
+        "player-api"
+      ],
+      "affectedCallers": [
+        "create_provisioned_game_v1",
+        "store-seller-offers",
+        "crafting"
+      ]
+    },
     "20261210013655": {
       "riskClass": "C",
       "transactional": true,
