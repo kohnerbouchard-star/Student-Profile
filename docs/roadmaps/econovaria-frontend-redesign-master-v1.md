@@ -2,12 +2,12 @@
 
 **Document ID:** ECON-FRONTEND-REDESIGN-V1\
 **Prepared:** 10 December 2026, Asia/Seoul\
-**Version:** 1.0 — implementation plan and initial task ledger\
+**Version:** 1.0 — implementation plan; source/status reconciliation 17 December 2026\
 **Repository:** `kohnerbouchard-star/Student-Profile`\
 **Canonical repository destination:** `docs/roadmaps/econovaria-frontend-redesign-master-v1.md`\
 **Scope:** complete Player frontend, complete Admin frontend, shared components and integration, relevant minimum backend contracts, and qualified release.\
-**Implementation status:** PLANNED. This package is a draft execution plan; no application redesign, merge or deployment is claimed.\
-**Source anchor:** `c4caaef8150196cf58f1c044bfff34b9c06e4b64`, freshly confirmed on current `main` when this plan was prepared.
+**Implementation status:** IN_PROGRESS. Foundations, shared controls and several bounded Admin/Player improvements are merged. Broader implementation and acceptance continue on the named owners below; full redesign and release completion are not claimed.\
+**Original planning anchor:** `c4caaef8150196cf58f1c044bfff34b9c06e4b64`. **Audited main:** `8485d0b620891ec1bf844750c64d4180aac5d8fb` (17 December 2026 review).
 
 ## Start here
 
@@ -21,22 +21,26 @@ The owner's request explicitly permits redesign of the existing visual systems. 
 
 ### Current checkpoint — update this block every session
 
-| Field | Initial value |
+| Field | Reconciled value |
 | --- | --- |
-| Last reconciled | 13 December 2026, Asia/Seoul |
-| Main source | [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133) merged as `31ef4b79c948ec154c39a0fa4a7f835a7cc2645b`. Its exact verified head was `48edd101e3602e1b9a7e7d24fbc720d027945ac3`. Main retains the authorized #1132 registration at `1eb26624f0ca4aec344905f3e6fbf2dff948c13c`. |
-| Current task | FRD-010 implements the shared Admin and Player control catalogues. [Isolated candidate and rendered evidence](../operations/evidence/frontend-redesign/frd-010/isolated-catalogue-candidate.md). |
-| Next exact task | Complete the exact-source FRD-010 review and required checks. Advance responsive layouts and connected acceptance for Admin and Player. FRD-001 and FRD-005 still need the classroom browser, device, input and version policy and representative matrix testing. Protected classroom role checks, physical Attendance and release qualification including standard Docker replay and lint remain open. |
-| Next eligible sequence | Continue the shared controls, responsive layouts and scoped lifecycle work under FRD-010 through FRD-014. Keep the Admin and Player acceptance tracks separate. |
-| Player state | The served baseline, action inventory and reference compositions are recorded. [Player baseline actions](../operations/evidence/frontend-redesign/frd-002/player.md) · [Player references](../operations/evidence/frontend-redesign/frd-003/player/README.md). |
-| Admin state | The served baseline, action inventory and reference compositions are recorded. [Admin baseline actions](../operations/evidence/frontend-redesign/frd-002/admin.md) · [Admin references](../operations/evidence/frontend-redesign/frd-003/admin/README.md). |
-| Cross-role state | The dependency register identifies candidate owners and the connected evidence each journey still requires. [Contract and owner map](../operations/evidence/frontend-redesign/frd-006/contracts.md). |
-| Active implementation owner/branch | Foundation evidence from `docs/econovaria-frontend-redesign-20261210` at `9dc2c4c14dd0e6cf455d14dcb241e0eeea2a892e`. Application implementation remains on local `feat/econovaria-frontend-redesign-freshness-20261210`. |
-| Relevant existing owners | Merged Market baselines #1096/#1054 and Admin unavailable-inbox state #1108; related drafts #1114 paid Crafting identity, #1118 loan notices, #1122 scoped freshness, #1129 Banking precision, #1127 Messaging history and #1125 skill availability. CI-only #1119 merged. Draft and local proofs do not close redesign tasks; refresh owners at session start. |
-| Known evidence limit | The foundation captures use pinned local synthetic fixtures. Product device policy, the full compatibility matrix, protected role journeys and release qualification require their separate evidence. |
-| Production | Separate release handoff exists. Recheck its current state and exact authorized candidate; do not silently add redesign commits to that earlier promotion. |
-| Decisions awaiting implementation evidence | Visual references, transport admission, durable Chronicle contract, complete route/action inventory |
-| Files currently claimed | Foundation evidence and these two roadmaps. See the [served baseline](../operations/evidence/frontend-redesign/frd-001/baseline.md), [visual baseline](../operations/evidence/frontend-redesign/frd-005/README.md) and [art manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). |
+| Last reconciled | 17 December 2026, Asia/Seoul; [full source audit](../audits/econovaria-full-code-audit-2026-12-17.md) |
+| Main source | `8485d0b620891ec1bf844750c64d4180aac5d8fb`. Foundations #1132/#1133 and controls #1134 are merged. Later bounded improvements include #1135/#1136/#1139/#1143/#1144/#1145. |
+| Current work | Complete bounded integration and acceptance under existing owners. #1153 merged bounded Admin return/class access and recovery; draft #1138 owns active Story delivery. Verify hosted acceptance before closing full tasks. |
+| Next exact work | Correct the audit's permission-alias and ambiguous-write defects; continue existing FRD-013/014/020/031 owners and their missing acceptance. FRD-001/005 retain the classroom device/engine policy and representative matrix. Do not create replacement capability owners. |
+| Player state | Shared controls, precise Banking/Stock values, Banking/Workforce freshness, mounted Market quote/history updates with review preservation, stronger request references and unresolved-sign-out handling are merged. Whole-app rendering separation, complete transport handover, narrative/Chronicle and full route acceptance remain open. |
+| Admin state | Shared controls, responsive Overview/navigation, bounded loan notices and Overview refresh/access-denial handling are merged. #1153 merged return/class-access/draft recovery. Players resource-denial data retention and reporting defects remain in main. |
+| Retained development source | `feat/econovaria-frontend-redesign-freshness-20261210` at `918f1807f62ea9d4904a29a691d7851a07cdea65`. Its December 16 master contains broader implementation/evidence. Preserve it and reconcile bounded source through existing owners. |
+| Integration boundary | The retained branch and main have diverged: 592 branch-only and 183 main-only commits from merge base `fcd2edf8ddfbf478f2a1747e2b82ba2819b34ca2`. These counts are history, not feature totals. Its 510-migration tree is not the audited 476-migration main tree and has no combined release qualification from this audit. |
+| Task-count meaning | These are acceptance labels, not an implementation percentage. Some PLANNED route parents already contain working child improvements while their start dependencies remain open. Neither a route's presence nor its parent's label measures how much UI exists. |
+| Cross-role state | Preserve all 34 route-parent requirements and the separate paired journeys. No complete new device/visual matrix or protected combined Player/Staff acceptance was performed by this source audit. |
+| Existing dependencies | Open #1114 paid item identity, #1121 timer isolation, #1124 Campaign audience support, #1125 skill benefits, #1126 refund provenance, #1127 retained-thread reply eligibility, #1130 travel progression, #1131 mixed-load qualification. #1118/#1122/#1129 are merged. |
+| Release state | Exact-main Release Pipeline CI passed; staging run 49721542089 built its candidate but apply/deploy/verify remained pending. RP-07/RP-09 remain IN_PROGRESS. Backup extraction has existing draft owner #1154. |
+| Evidence limits | Main has merged source and recorded bounded browser evidence. The retained branch has additional local/branch evidence. Neither establishes complete redesign, production activation or the whole classroom support matrix. |
+| Documentation ownership | This reconciliation corrects the main copy and links evidence. It does not replace the retained implementation branch, alter task definitions, remove scope or certify its source. |
+
+### How to read this checkpoint
+
+The main copy had remained at the December 13 foundations checkpoint. The retained development copy was already updated on December 16. Before this reconciliation, main recorded 5 VERIFIED_COMPLETE, 2 IN_PROGRESS, 1 IMPLEMENTED_NOT_MERGED and 74 PLANNED tasks; the retained copy recorded 6, 30, 3 and 43 respectively. These dated counts explain the documentation mismatch. They must not be presented as a percentage of development effort or usability. The ledger below changes only source/evidence statuses supported by this audit and names the remaining owners.
 
 ### Contents
 
@@ -103,13 +107,13 @@ The planning basis is the current version of `Econovaria_Frontend_Blueprint_2026
 | Existing owner or queue | Relationship to this plan |
 | --- | --- |
 | #1114, `fix/paid-crafting-store-identity-20261208` | Paid Store → Crafting identity in newly provisioned classes. Required for the affected connected economy proof; current proposal is not an existing-class backfill. |
-| #1118, `feat/admin-loan-review-notifications` | Authoritative pending-loan queue notices on Overview/drawer. Reuse its model and exact count/limited list; do not call it a general unread/dismiss inbox. |
-| #1119, `ci/cancel-superseded-pr-checks` | Small CI throughput lane. Do not rewrite all workflows or bypass checks as part of visual work. |
+| Merged #1118, `feat/admin-loan-review-notifications` | Authoritative pending-loan queue notices on Overview/drawer. Reuse its model and exact count/limited list; do not call it a general unread/dismiss inbox. |
+| Merged #1119, `ci/cancel-superseded-pr-checks` | Small CI throughput lane. Do not rewrite all workflows or bypass checks as part of visual work. |
 | Existing Codex queue B3/C2/C3/B6/B7/B8 | FX/workforce freshness; precise Banking decimals; historical message reply availability; Campaign audience validation; supported skills; canonical refund ownership. Map actual current roadmap IDs and owners at adoption. |
 | Existing operations queue B2/B4/B9 | Timed-service fairness, economic outcome observability/persistent callers, mixed activity and restore qualification. UI should report honest state; it does not replace those operating capabilities. |
 | Existing production-promotion Task 0 | Keep its source candidate, migrations, publication holds, parity and recovery evidence separate. Refresh current state rather than treating the dated handoff as a current deployment certificate. |
 
-The PR inventory was refreshed for this plan and the three named capability owners remained open drafts. Other dependency PRs were also open. This is a dated ownership observation, not a permanent assignment. Inspect current heads and retained branches before starting overlapping work.
+This table originated in the planning snapshot. The current checkpoint above supersedes its historical open/draft assumptions; notably #1118, #1119, #1122 and #1129 are merged. Inspect current heads and retained branches before starting overlapping work.
 
 ## 3. Design contract for Admin and Player
 
@@ -443,7 +447,7 @@ Readiness is derived from dependencies, not another manually edited status. A sp
 
 ## 9. Master progress ledger
 
-All rows begin PLANNED. This is the only detailed task-status ledger. Task cards define scope/dependencies; this table records execution status. Replace the final column with owner, branch/PR, exact evidence revision and blocker/next action as work proceeds. Use the evidence record in Section 12 for detailed receipts rather than crowding this table.
+Rows began PLANNED when the plan was adopted. This is the canonical detailed task-status ledger. Task cards define scope/dependencies; this table records execution status. Replace the final column with owner, branch/PR, exact evidence revision and blocker/next action as work proceeds. Use the evidence record in Section 12 for detailed receipts rather than crowding this table.
 
 | Task | Track | Outcome / task title | Status | Owner, PR, evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -454,21 +458,21 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-004](#frd-004) | Shared | Specify tokens, typography, icons and original assets | VERIFIED_COMPLETE | Token roles, contrast, shared SVG sources, asset provenance, original responsive Story media and tested fallback. [Manifest](../operations/evidence/frontend-redesign/frd-004/design-tokens-and-art.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
 | [FRD-005](#frd-005) | Shared | Establish usable browser and visual evidence | IN_PROGRESS | Pinned synthetic fixtures and nine repeatable captures, with a failing comparison negative control. [Browser and visual receipt](../operations/evidence/frontend-redesign/frd-005/README.md). The classroom device, engine and version matrix and representative role checks remain open. Evidence merged through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). Observed classroom support policy and its representative device and engine checks remain open under DEP-14. |
 | [FRD-006](#frd-006) | Shared | Map API compatibility and backend dependencies | VERIFIED_COMPLETE | Mapped all DEP records, exact owning sources, compatibility and closure proofs. [Contract evidence](../operations/evidence/frontend-redesign/frd-006/contracts.md). Verified on main through [Foundations PR #1133](https://github.com/kohnerbouchard-star/Student-Profile/pull/1133). |
-| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | IMPLEMENTED_NOT_MERGED | Both installed catalogue slices and narrow native zoom checks passed locally. [Admin](../operations/evidence/frontend-redesign/frd-010/admin-controls.md) · [Player](../operations/evidence/frontend-redesign/frd-010/player-controls.md) · [Exact local evidence](../operations/evidence/frontend-redesign/frd-010/isolated-catalogue-candidate.md). |
-| [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | PLANNED | Unassigned; see dependencies. |
-| [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | PLANNED | Unassigned; see dependencies. |
-| [FRD-013](#frd-013) | Admin | Strengthen Admin refresh, containment and class lifecycles | PLANNED | Unassigned; see dependencies. |
-| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | PLANNED | Unassigned; see dependencies. |
-| [FRD-015](#frd-015) | Shared | Coordinate overlays, drafts, focus and attention | PLANNED | Unassigned; see dependencies. |
-| [FRD-016](#frd-016) | Shared | Unify precise values, time, language and data meaning | PLANNED | Unassigned; see dependencies. |
+| [FRD-010](#frd-010) | Shared | Build the shared control and state catalogue | VERIFIED_COMPLETE | Shared controls merged through [#1134](https://github.com/kohnerbouchard-star/Student-Profile/pull/1134) at `5a9e78e5669712430a85e9127b4d975f6d9433e4`. Preserve the established bounded catalogue/browser evidence ([Admin](../operations/evidence/frontend-redesign/frd-010/admin-controls.md), [Player](../operations/evidence/frontend-redesign/frd-010/player-controls.md), [native zoom](../operations/evidence/frontend-redesign/frd-010/native-zoom.md), [isolated catalogue](../operations/evidence/frontend-redesign/frd-010/isolated-catalogue-candidate.md)). Exact PR head `e0639544c33ce05638c57f2e880f7b675e1aa59d` passed [Admin Browser E2E](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49058136723), [Roster Connected E2E](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49058136830) and [Player Terminal Verify](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49058136842). Broader route/device matrices remain under FRD-310/311; catalogue acceptance is not hosted redesign qualification. |
+| [FRD-011](#frd-011) | Shared | Build responsive layout primitives and assign CSS ownership | IN_PROGRESS | Merged #1135 supplies the responsive Admin Overview/navigation slice. Broader component/CSS ownership remains on the retained frontend owner; its whole parent implementation is not merged or accepted. |
+| [FRD-012](#frd-012) | Player | Separate Player shell mounting from data rendering | IN_PROGRESS | Merged #1139 narrows mounted Market updates and preserves trade review. The generic app renderer still replaces shell HTML; whole-app separation and unknown-write recovery remain open. |
+| [FRD-013](#frd-013) | Admin | Strengthen Admin refresh, containment and class lifecycles | IN_PROGRESS | Merged #1118/#1135/#1145 improve notifications and Overview lifecycle. [#1153](https://github.com/kohnerbouchard-star/Student-Profile/pull/1153) merged Admin return/class access and draft recovery; its [Admin Browser E2E](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49930661123) and [Roster](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49930661202) passed. The [Players browser job on that head](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49930661090) failed during runner setup before launching the browser. [#1156](https://github.com/kohnerbouchard-star/Student-Profile/pull/1156) fixed that runner and its [Players browser job](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/49934719570) passed against the integrated source. Hosted acceptance, copy review and the separate Players resource-denial finding remain open. |
+| [FRD-014](#frd-014) | Shared | Reconcile resource ownership, freshness and invalidation | IN_PROGRESS | Merged #1122 covers Banking/Workforce freshness. Main still ignores per-resource Retry-After on mixed success; the retained branch already has a retryUntil correction to extract and qualify through this owner. |
+| [FRD-015](#frd-015) | Shared | Coordinate overlays, drafts, focus and attention | IN_PROGRESS | Merged #1139 preserves Market review/drafts during scoped updates. Broader overlay, focus, attention and navigation acceptance remains on the retained owner. |
+| [FRD-016](#frd-016) | Shared | Unify precise values, time, language and data meaning | IN_PROGRESS | Merged #1129/#1136/#1144 preserve exact Banking/Stock values. Class-date, language/copy and remaining presentation contracts are not closed by those slices; coordinate #1153 and retained attendance work. |
 | [FRD-017](#frd-017) | Shared | Create contextual inspectors and entity navigation | PLANNED | Unassigned; see dependencies. |
-| [FRD-020](#frd-020) | Player | Connect selected-asset history and preserve trade review | PLANNED | Unassigned; see dependencies. |
+| [FRD-020](#frd-020) | Player | Connect selected-asset history and preserve trade review | IN_PROGRESS | Merged #1139/#1144 connect selected history, quote publication and exact trade transport. Preserve remaining handover, uncertain-write and protected combined acceptance; do not infer full Market-parent closure. |
 | [FRD-021](#frd-021) | Shared | Qualify the realtime transport and admission contract | PLANNED | Unassigned; see dependencies. |
 | [FRD-022](#frd-022) | Shared | Implement the chosen authorized update transport | PLANNED | Unassigned; see dependencies. |
 | [FRD-023](#frd-023) | Shared | Handle handover, reconnect, gaps and bounded refresh | PLANNED | Unassigned; see dependencies. |
 | [FRD-024](#frd-024) | Shared | Finish truthful responsive charts and market widgets | PLANNED | Unassigned; see dependencies. |
 | [FRD-030](#frd-030) | Shared | Define narrative presentation and capability ownership | PLANNED | Unassigned; see dependencies. |
-| [FRD-031](#frd-031) | Player | Deliver and queue events for active Player sessions | PLANNED | Unassigned; see dependencies. |
+| [FRD-031](#frd-031) | Player | Deliver and queue events for active Player sessions | IN_PROGRESS | Existing draft [#1138](https://github.com/kohnerbouchard-star/Student-Profile/pull/1138) owns active Story arrival and saved-response recovery. Keep it distinct from merged main and broader Chronicle acceptance. |
 | [FRD-032](#frd-032) | Player | Build illustrated briefing, decision and outcome panels | PLANNED | Unassigned; see dependencies. |
 | [FRD-033](#frd-033) | Shared | Provide a durable Chronicle and active-effect detail | PLANNED | Unassigned; see dependencies. |
 | [FRD-034](#frd-034) | Admin | Connect teacher event controls, delivery and review | PLANNED | Unassigned; see dependencies. |
@@ -477,7 +481,7 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-101](#frd-101) | Player | Player Dashboard | PLANNED | Unassigned; see dependencies. |
 | [FRD-102](#frd-102) | Player | Player World | PLANNED | Unassigned; see dependencies. |
 | [FRD-103](#frd-103) | Player | Player News | PLANNED | Unassigned; see dependencies. |
-| [FRD-104](#frd-104) | Player | Player Market | PLANNED | Unassigned; see dependencies. |
+| [FRD-104](#frd-104) | Player | Player Market | PLANNED | Parent start dependencies FRD-100/020/024, whole-route acceptance and current signed-in staging evidence remain open. Merged child work: #1136 exact reads, #1139 mounted Market/history/review, #1143 secure references and #1144 exact trade transport. |
 | [FRD-105](#frd-105) | Player | Player Portfolio | PLANNED | Unassigned; see dependencies. |
 | [FRD-106](#frd-106) | Player | Player Banking | PLANNED | Unassigned; see dependencies. |
 | [FRD-107](#frd-107) | Player | Player Loans | PLANNED | Unassigned; see dependencies. |
@@ -491,10 +495,10 @@ All rows begin PLANNED. This is the only detailed task-status ledger. Task cards
 | [FRD-115](#frd-115) | Player | Player Profile | PLANNED | Unassigned; see dependencies. |
 | [FRD-116](#frd-116) | Player | Player Progression | PLANNED | Unassigned; see dependencies. |
 | [FRD-117](#frd-117) | Player | Player navigation, deep links and contextual help | PLANNED | Unassigned; see dependencies. |
-| [FRD-200](#frd-200) | Admin | Staff access, MFA/recovery and class selection | PLANNED | Unassigned; see dependencies. |
-| [FRD-201](#frd-201) | Admin | Admin Overview | PLANNED | Unassigned; see dependencies. |
+| [FRD-200](#frd-200) | Admin | Staff access, MFA/recovery and class selection | PLANNED | Parent dependencies remain open; #1153 merged bounded class-return/access recovery. MFA interrupted-enrollment cleanup remains an audit finding. |
+| [FRD-201](#frd-201) | Admin | Admin Overview | PLANNED | Parent dependencies FRD-200/017, whole-route acceptance and current signed-in staging evidence remain open. Merged child work: #1118 loan notices, #1135 responsive Overview/navigation and #1145 leaderboard stability/access clearing. |
 | [FRD-202](#frd-202) | Admin | Admin Players | PLANNED | Unassigned; see dependencies. |
-| [FRD-203](#frd-203) | Admin | Admin Attendance | PLANNED | Unassigned; see dependencies. |
+| [FRD-203](#frd-203) | Admin | Admin Attendance | PLANNED | Parent dependencies remain open. Retained frontend branch contains class-date work; main still has history/export truncation and the class-timezone mismatch. Preserve physical scanner and representative browser acceptance. |
 | [FRD-204](#frd-204) | Admin | Admin Market Monitor | PLANNED | Unassigned; see dependencies. |
 | [FRD-205](#frd-205) | Admin | Admin Banking | PLANNED | Unassigned; see dependencies. |
 | [FRD-206](#frd-206) | Admin | Admin Loans | PLANNED | Unassigned; see dependencies. |

@@ -1,0 +1,80 @@
+{
+  "source": "8485d0b620891ec1bf844750c64d4180aac5d8fb",
+  "scope": "Synthetic boundaries; actual source imports; no hosted network or student data",
+  "malformedSuccess": {
+    "httpStatus": 200,
+    "requests": 2,
+    "distinctKeys": 2,
+    "syntheticAcceptedOperations": 2,
+    "errors": [
+      {
+        "code": "REQUEST_FAILED",
+        "status": 0
+      },
+      {
+        "code": "REQUEST_FAILED",
+        "status": 0
+      }
+    ],
+    "states": [
+      "none",
+      "none"
+    ]
+  },
+  "classifiedServerFailureControl": {
+    "httpStatus": 503,
+    "requests": 2,
+    "distinctKeys": 1,
+    "syntheticAcceptedOperations": 1,
+    "errors": [
+      {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "status": 503
+      },
+      {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "status": 503
+      }
+    ],
+    "states": [
+      "retryable",
+      "retryable"
+    ]
+  },
+  "playersDenied": {
+    "paths": [
+      "/api/admin/games/10000000-0000-4000-8000-000000000001/players",
+      "/api/admin/games/10000000-0000-4000-8000-000000000001/players"
+    ],
+    "beforeStatus": "ready",
+    "afterStatus": "stale",
+    "errorCode": "PERMISSION_DENIED",
+    "retainedRows": 1,
+    "retainedSyntheticNote": true,
+    "sameDataObject": true
+  },
+  "partialBackoff": {
+    "retryAfterMs": 60000,
+    "observedRetryGapMs": 1001,
+    "calls": [
+      {
+        "resource": "crafting",
+        "atMs": 3
+      },
+      {
+        "resource": "inventory",
+        "atMs": 3
+      },
+      {
+        "resource": "inventory",
+        "atMs": 1004
+      }
+    ],
+    "finalResourceStatus": {
+      "state": "unavailable",
+      "status": 429,
+      "code": "RATE_LIMITED",
+      "retryAfterMs": 60000
+    }
+  }
+}

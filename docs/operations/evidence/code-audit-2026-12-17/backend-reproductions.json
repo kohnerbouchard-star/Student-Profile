@@ -1,0 +1,253 @@
+{
+  "sourceCommit": "8485d0b620891ec1bf844750c64d4180aac5d8fb",
+  "node": "v22.23.1",
+  "scope": "Actual pinned source functions; synthetic auth-recovery, rate-limit, query and RPC boundaries; no hosted requests or database writes",
+  "aliasReadResults": [
+    {
+      "suffix": "/logs",
+      "method": "GET",
+      "grants": [
+        "game.read"
+      ],
+      "requiredPermission": "audit.read",
+      "bffPathAllowed": true,
+      "status": 403,
+      "code": "staff_permission_denied",
+      "protectedReads": 0
+    },
+    {
+      "suffix": "/player-logs",
+      "method": "GET",
+      "grants": [
+        "game.read"
+      ],
+      "requiredPermission": "game.read",
+      "bffPathAllowed": true,
+      "status": 200,
+      "code": null,
+      "returnedLogs": 1,
+      "returnedSubmissions": 0,
+      "firstSubmissionEvidence": null,
+      "protectedReads": 2
+    },
+    {
+      "suffix": "/contracts/55555555-5555-4555-8555-555555555555/submissions",
+      "method": "GET",
+      "grants": [
+        "game.read"
+      ],
+      "requiredPermission": "contracts.manage",
+      "bffPathAllowed": true,
+      "status": 403,
+      "code": "staff_permission_denied",
+      "protectedReads": 0
+    },
+    {
+      "suffix": "/contract-submissions",
+      "method": "GET",
+      "grants": [
+        "game.read"
+      ],
+      "requiredPermission": "game.read",
+      "bffPathAllowed": true,
+      "status": 200,
+      "code": null,
+      "returnedLogs": 0,
+      "returnedSubmissions": 1,
+      "firstSubmissionEvidence": "synthetic student submission",
+      "protectedReads": 3
+    },
+    {
+      "suffix": "/logs",
+      "method": "GET",
+      "grants": [
+        "audit.read"
+      ],
+      "requiredPermission": "audit.read",
+      "bffPathAllowed": true,
+      "status": 200,
+      "code": null,
+      "returnedLogs": 1,
+      "returnedSubmissions": 0,
+      "firstSubmissionEvidence": null,
+      "protectedReads": 2
+    },
+    {
+      "suffix": "/player-logs",
+      "method": "GET",
+      "grants": [],
+      "requiredPermission": "game.read",
+      "bffPathAllowed": true,
+      "status": 403,
+      "code": "staff_permission_denied",
+      "protectedReads": 0
+    },
+    {
+      "suffix": "/player-logs",
+      "method": "GET",
+      "grants": [
+        "game.read"
+      ],
+      "requiredPermission": "game.read",
+      "bffPathAllowed": true,
+      "status": 404,
+      "code": "game_not_found",
+      "protectedReads": 0
+    }
+  ],
+  "loanAliasResults": [
+    {
+      "suffix": "/economy/loan-applications/lna_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/review",
+      "method": "POST",
+      "grants": [
+        "game.read",
+        "game.update"
+      ],
+      "requiredPermission": "economy.adjust",
+      "bffPathAllowed": true,
+      "status": 403,
+      "code": "staff_permission_denied",
+      "protectedReads": 0
+    },
+    {
+      "suffix": "/loan-applications/lna_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/review",
+      "method": "POST",
+      "grants": [
+        "game.read",
+        "game.update"
+      ],
+      "requiredPermission": "game.update",
+      "bffPathAllowed": true,
+      "status": 200,
+      "code": null,
+      "rpcs": [
+        "review_player_loan_application_v1"
+      ],
+      "handled": true
+    }
+  ],
+  "attendanceResult": {
+    "syntheticStoredRows": 1200,
+    "configuredCap": 1000,
+    "reportedTotal": 1000,
+    "totalPages": 5,
+    "sixthPageRows": 0,
+    "exportRows": 1000,
+    "anyDatabasePagination": false
+  },
+  "flaggedResult": {
+    "totalMatchingFlags": 1,
+    "firstPageRows": 0,
+    "reportedTotal": 60,
+    "secondPageRows": 1
+  },
+  "todayResult": {
+    "fixedClock": "2026-12-16T04:00:00.000Z",
+    "adminToday": "2026-12-16",
+    "classTimezone": "America/Los_Angeles",
+    "classDate": "2026-12-15"
+  },
+  "mfaResult": {
+    "pendingInAll": 1,
+    "pendingReadByLifecycle": 0,
+    "operations": [
+      "enroll"
+    ],
+    "fixtureWithPendingInTotpReadCount": 1
+  },
+  "campaignResults": [
+    {
+      "case": 0,
+      "authorAccepted": true,
+      "workerAccepted": false,
+      "errorCode": "campaign_event_invalid",
+      "errorMessage": "Effect audience is invalid."
+    },
+    {
+      "case": 1,
+      "authorAccepted": true,
+      "workerAccepted": false,
+      "errorCode": "campaign_event_invalid",
+      "errorMessage": "Route-state command status or reason is invalid."
+    },
+    {
+      "case": 2,
+      "authorAccepted": true,
+      "workerAccepted": false,
+      "errorCode": "campaign_event_invalid",
+      "errorMessage": "Effect definition identifier is invalid."
+    }
+  ],
+  "campaignBatch": {
+    "claimedCount": 3,
+    "completedCount": 0,
+    "failedCount": 3,
+    "failures": [
+      {
+        "commandId": "cec_00000000000000000000000000000001",
+        "errorCode": "campaign_event_invalid"
+      },
+      {
+        "commandId": "cec_00000000000000000000000000000002",
+        "errorCode": "campaign_event_invalid"
+      },
+      {
+        "commandId": "cec_00000000000000000000000000000003",
+        "errorCode": "campaign_event_invalid"
+      }
+    ]
+  },
+  "affectedLocationsAdapter": {
+    "error": "campaign_effect_audience_unsupported",
+    "databaseTouches": 0
+  },
+  "actualSourceBlobs": {
+    "backend/src/domains/campaign/contracts/campaignRuntimeContracts.ts": "714ca2bfb286d530db0ee819013e80171721d3f0",
+    "backend/src/domains/campaign/infrastructure/supabaseCampaignEffectPorts.ts": "bcd914cc14322b57a91196c2349e94989de66f8c",
+    "backend/src/domains/campaign/services/campaignEffectWorker.ts": "e0b898f19a6bc44f2817a7cc143888a42957ff86",
+    "backend/src/security/edgeGatewayClientIp.ts": "1783fc0b2f89c6d9aeba5f24314bb40187723442",
+    "backend/src/security/playerRateLimitPolicy.ts": "ac924bfb928d1f7f0ae4838bd15a43658f85ee5d",
+    "backend/src/security/rateLimitContracts.ts": "6937d7f5ae31f5c2105c066edc0f513a66bcda85",
+    "backend/src/security/rateLimitKeying.ts": "590d9480246412467fa196735662c8ea72e190e8",
+    "backend/src/security/webAdminSession.ts": "541e3f45a785072af3fe2c011bf92c4daa9f11bd",
+    "backend/src/shared/staffRequestApplicationContextFactory.ts": "1e4a00fabd7be71e72827c6ddac836eff6276cbc",
+    "backend/supabase/functions/admin-api/adminPermissions.ts": "e866acd6641db462479bfaa9096f58dc0c3bc40b",
+    "backend/supabase/functions/admin-api/adminRequestApplicationContext.ts": "2afcbfba5743dad673a24c21b64737ec62e14cd9",
+    "backend/supabase/functions/admin-api/adminSecurityGuard.ts": "2b8ba63cf01ea9dd1015680df4901812f5a2ffb3",
+    "backend/supabase/functions/admin-api/attendanceWealthReadSupport.ts": "e961a64b3a1c5eb872814c16fca5d345c3d53c5e",
+    "backend/supabase/functions/admin-api/businessBankingLoanSupervision.ts": "9735ec0b8a32004003023920cd53297e96d9ca38",
+    "backend/supabase/functions/admin-api/businessBankingOperations.ts": "3dde461cda403e31a8f8ffdb308be6f997868bc2",
+    "backend/supabase/functions/admin-api/businessBankingRowProjection.ts": "ef93133134d639670e8e3591e2937fb0ea109b91",
+    "backend/supabase/functions/admin-api/businessSettlementRetirementDispatch.ts": "60493f636fe00d8825d8483cc9c2c79e64de3998",
+    "backend/supabase/functions/admin-api/businessSupervisionProjection.ts": "990d4bb8ca8e177e78f8c80322f46f14665171dd",
+    "backend/supabase/functions/admin-api/common.ts": "c7cc60014cef26230175f281de6d561126525a75",
+    "backend/supabase/functions/admin-api/cors.ts": "044a3a5a9e19e7a36f882b993c3f16b25d3bff48",
+    "backend/supabase/functions/admin-api/gameReadSupport.ts": "c6a7f2721468af11ff3b3eef1f142b06c52334f7",
+    "backend/supabase/functions/admin-api/gameRoutes.ts": "9b6fbfa90b58ce03f0903adfc26f3279fff58253",
+    "backend/supabase/functions/admin-api/logs.ts": "dca861c6c72eca3ad176f1cd8a4e3c88555c744f",
+    "backend/supabase/functions/admin-api/readExtensions.ts": "c85ebb8d3d2d60563c4ceca448134d4d71f0e870",
+    "backend/supabase/functions/admin-api/routeData.ts": "6f0922d6dfb5e8aa154216c98729281975d9887b",
+    "backend/supabase/functions/admin-api/worldRuntimeContracts.ts": "b5815995522fc6a3ea4fddc53ab42819731cfeb2",
+    "backend/supabase/functions/admin-api/worldRuntimeValidation.ts": "592178547214882fa8eeedc6871c9e01c96630e2",
+    "backend/supabase/functions/staff-mfa-api/mfaEnrollmentLifecycle.ts": "50e6df8c9d68b5dfc62da3e6e44ee00c33a51a35",
+    "backend/supabase/functions/staff-mfa-api/mfaQrCode.ts": "ed8c1dc8cfc1ccdedfbbda636ef14edc547171cc",
+    "backend/supabase/functions/web-session-api/sessionContracts.ts": "da35c1b798f5e3c8c071f77a5a0f3f91be6fa71c",
+    "backend/supabase/functions/web-session-api/sessionHttp.ts": "6d1b57165a99c9ac213596d1a68fc21c4844f0e5"
+  },
+  "stubbedImports": [
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/src/domains/game-sessions/infrastructure/supabaseGameSettingsReadRepository.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/src/platform/supabase/edgeStaffSession.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/adminBootstrapComposition.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/attendancePlayerOperations.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/contractProgressReadOperation.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/contractRewards.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/gameJoinCodeOperations.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/gameWriteRoutes.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/loanReviewNotifications.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/mutationAdapters.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/progressionRateLimit.ts",
+    "file:///workspace/scratch/ff8ead70a0fc/Student-Profile/backend/supabase/functions/admin-api/readModels.ts",
+    "https://esm.sh/@supabase/supabase-js@2.108.2/denonext/supabase-js.mjs"
+  ],
+  "actualSourceBlobsVerifiedAgainstGitTree": true
+}
