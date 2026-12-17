@@ -125,7 +125,7 @@ export type PlayerStockMarketTradingAction =
 
 export interface StockMarketFundingAllocation {
   readonly sourceAccountKey: string;
-  readonly targetAmount: number;
+  readonly targetAmount: number | string;
 }
 
 export interface StockMarketBuyQuoteInput {
@@ -133,7 +133,7 @@ export interface StockMarketBuyQuoteInput {
   readonly playerId: string;
   readonly ticker: string;
   readonly quantity: number;
-  readonly expectedPrice: number;
+  readonly expectedPrice: number | string;
   readonly expectedTickIndex: number;
   readonly allocations: readonly StockMarketFundingAllocation[];
   readonly idempotencyKey: string;
@@ -151,7 +151,7 @@ export interface StockMarketSellSettlementInput {
   readonly playerId: string;
   readonly ticker: string;
   readonly quantity: number;
-  readonly expectedPrice: number;
+  readonly expectedPrice: number | string;
   readonly expectedTickIndex: number;
   readonly destinationAccountKey: string;
   readonly idempotencyKey: string;
@@ -164,9 +164,12 @@ export interface StockMarketBuyQuoteDto {
   readonly ticker: string;
   readonly listingCurrencyCode: string;
   readonly quantity: number;
+  readonly quantityDecimal?: string;
   readonly quotedPrice: number;
+  readonly quotedPriceDecimal?: string;
   readonly priceTickIndex: number;
   readonly grossValue: number;
+  readonly grossValueDecimal?: string;
   readonly expiresAt: string;
   readonly funding: StockMarketPublicEvidence;
 }
@@ -176,11 +179,16 @@ export interface StockMarketBuySettlementDto {
   readonly ticker: string;
   readonly listingCurrencyCode: string;
   readonly quantity: number;
+  readonly quantityDecimal?: string;
   readonly executionPrice: number;
+  readonly executionPriceDecimal?: string;
   readonly priceTickIndex: number;
   readonly grossValue: number;
+  readonly grossValueDecimal?: string;
   readonly holdingQuantityAfter: number;
+  readonly holdingQuantityAfterDecimal?: string;
   readonly averageCostAfter: number;
+  readonly averageCostAfterDecimal?: string;
   readonly filledAt: string;
   readonly alreadyCompleted: boolean;
   readonly funding: StockMarketPublicEvidence;
@@ -190,11 +198,16 @@ export interface StockMarketSellSettlementDto {
   readonly ticker: string;
   readonly listingCurrencyCode: string;
   readonly quantity: number;
+  readonly quantityDecimal?: string;
   readonly executionPrice: number;
+  readonly executionPriceDecimal?: string;
   readonly priceTickIndex: number;
   readonly grossValue: number;
+  readonly grossValueDecimal?: string;
   readonly holdingQuantityAfter: number;
+  readonly holdingQuantityAfterDecimal?: string;
   readonly averageCostAfter: number;
+  readonly averageCostAfterDecimal?: string;
   readonly filledAt: string;
   readonly destinationAccountKey: string;
   readonly settlementTransactionKey: string;
@@ -229,12 +242,9 @@ export interface CreateStockBuyQuoteRpcArgs {
   readonly p_player_id: string;
   readonly p_ticker: string;
   readonly p_quantity: number;
-  readonly p_expected_price: number;
+  readonly p_expected_price: number | string;
   readonly p_expected_tick_index: number;
-  readonly p_allocations: readonly {
-    readonly sourceAccountKey: string;
-    readonly targetAmount: number;
-  }[];
+  readonly p_allocations: readonly StockMarketFundingAllocation[];
   readonly p_idempotency_key: string;
 }
 
@@ -250,7 +260,7 @@ export interface SettleStockSellRpcArgs {
   readonly p_player_id: string;
   readonly p_ticker: string;
   readonly p_quantity: number;
-  readonly p_expected_price: number;
+  readonly p_expected_price: number | string;
   readonly p_expected_tick_index: number;
   readonly p_destination_account_key: string;
   readonly p_idempotency_key: string;

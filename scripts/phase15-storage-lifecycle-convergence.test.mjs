@@ -13,11 +13,11 @@ const paths = {
     ROOT,
   ),
   schemaExporter: new URL(
-    "scripts/operations/live-migration-reconciliation/export-effective-schema-v2.sql",
+    "scripts/release-pipeline/sql/export-effective-schema-v2.sql",
     ROOT,
   ),
   catalogExporter: new URL(
-    "scripts/operations/live-migration-reconciliation/export-runtime-catalog-v2.sql",
+    "scripts/release-pipeline/sql/export-runtime-catalog-v2.sql",
     ROOT,
   ),
   stockMigration: new URL(
@@ -57,7 +57,7 @@ const paths = {
     ROOT,
   ),
   liveShapedRehearsal: new URL(
-    "scripts/operations/live-migration-reconciliation/rehearse-live-shaped-upgrade.sh",
+    "scripts/release-pipeline/migrations.mjs",
     ROOT,
   ),
   runbook: new URL("docs/operations/econovaria-storage-lifecycle.md", ROOT),
@@ -72,6 +72,12 @@ const EXPECTED = Object.freeze({
   orderSha: "19c4c6bf8e005c53c6dddfadcf63d5c5e955307a63d93b0343f48d73c4504897",
   orderCount: 206,
   finalizeCursor: 207,
+});
+
+const CURRENT = Object.freeze({
+  registrySha: "046cd887c46dfeed8717a91abfd9d206dda74e0a77cb2cf886123ef9bb1c0aeb", registryCount: 208,
+  fkSha: "9c4643bb713a4a09191ad266eaef8004baebd8fc1e8fa3c5be0eb4f207557f9c", fkCount: 462,
+  orderSha: "26b15c9652af53373379caafbb8d0ebbaa46dfeb0a4f41312c9b0d57b2668748", orderCount: 207, finalizeCursor: 208,
 });
 
 async function text(path) {
@@ -125,23 +131,25 @@ test("stock archival requires verified R2 content before source deletion", async
   assertNotContains(archiver, "BEGIN PRIVATE KEY", "stock-tick-archiver");
 });
 
-test("purge worker and SQL share the current deterministic Story-aware contract", async () => {
+test("purge worker matches current Friendship forward contract and retains historical Story guards", async () => {
   const purger = await text(paths.purger);
   const internal = await text(paths.purgeInternal);
   const reasserted = await text(paths.reassertPurge);
   const phase11Contract = await text(paths.phase11Contract);
   const runbook = await text(paths.runbook);
 
-  for (const source of [purger, phase11Contract, runbook]) {
-    assertContains(source, EXPECTED.registrySha, "purge contract");
-    assertContains(source, EXPECTED.fkSha, "purge contract");
-    assertContains(source, EXPECTED.orderSha, "purge contract");
+  const currentForward = await text(new URL("backend/supabase/migrations/20261208220500_qualify_friendship_game_cleanup.sql", ROOT));
+  for (const source of [purger, phase11Contract, currentForward]) {
+    assertContains(source, CURRENT.registrySha, "current purge contract");
+    assertContains(source, CURRENT.fkSha, "current purge contract");
+    assertContains(source, CURRENT.orderSha, "current purge contract");
   }
 
-  assert.match(purger, new RegExp(`EXPECTED_REGISTRY_TABLES = ${EXPECTED.registryCount}`));
-  assert.match(purger, new RegExp(`EXPECTED_FK_GRAPH_EDGES = ${EXPECTED.fkCount}`));
-  assert.match(purger, new RegExp(`EXPECTED_DELETE_ORDER_TABLES = ${EXPECTED.orderCount}`));
-  assert.match(purger, new RegExp(`DB_FINALIZE_CURSOR = ${EXPECTED.finalizeCursor}`));
+  for (const marker of [EXPECTED.registrySha, EXPECTED.fkSha, EXPECTED.orderSha]) assertContains(runbook, marker, "historical Story-era runbook");
+  assert.match(purger, new RegExp(`EXPECTED_REGISTRY_TABLES = ${CURRENT.registryCount}`));
+  assert.match(purger, new RegExp(`EXPECTED_FK_GRAPH_EDGES = ${CURRENT.fkCount}`));
+  assert.match(purger, new RegExp(`EXPECTED_DELETE_ORDER_TABLES = ${CURRENT.orderCount}`));
+  assert.match(purger, new RegExp(`DB_FINALIZE_CURSOR = ${CURRENT.finalizeCursor}`));
   assertContains(internal, `v_registry_count <> ${EXPECTED.registryCount}`, "purge SQL");
   assertContains(internal, "v_edge_count <> 456", "immutable historical purge SQL");
   assertContains(internal, HISTORICAL_FK_SHA, "immutable historical fingerprint");
@@ -207,29 +215,18 @@ test("bounded retention and health monitoring remain explicit", async () => {
   assertContains(health, "required storage/lifecycle cron missing", "storage health migration");
 });
 
-test("live parity exporters normalize only non-semantic physical identities", async () => {
+test("live parity exporters retain generated-guard bodies and normalize only their physical names", async () => {
   const schema = await text(paths.schemaExporter);
   const catalog = await text(paths.catalogExporter);
-
   assertNotContains(schema, "'ordinalPosition'", "effective schema exporter");
-  assertContains(schema, "'game_purge_guard_dynamic_v1'", "effective schema exporter");
-  assertContains(catalog, "'game_purge_guard_dynamic_v1'", "runtime catalog exporter");
-  assertContains(
-    catalog,
-    "p.proname !~ '^game_purge_guard_[0-9]+_[0-9]+_v1$' and not exists",
-    "runtime catalog exporter",
-  );
-  assertNotContains(catalog, "\\n", "runtime catalog exporter");
-  assert.equal(
-    catalog.match(/^rollback;$/gmu)?.length,
-    1,
-    "runtime catalog exporter must close exactly one read-only transaction",
-  );
-  assert.equal(
-    schema.match(/p\.proname !~ '\^game_purge_guard_/gu)?.length,
-    3,
-    "dynamic purge guards must be excluded only from definitions, owners, and grants",
-  );
+  for (const source of [schema, catalog]) {
+    assertContains(source, "'game_purge_guard_binding_'", "generated-guard binding identity");
+    assertContains(source, "t.tgfoid = p.oid", "exact trigger binding");
+    assertContains(source, "pg_get_functiondef(p.oid)", "guard definition evidence");
+    assertContains(source, "definitionSha256", "guard body digest");
+    assertNotContains(source, "p.proname !~ '^game_purge_guard_", "guard definitions must not be excluded");
+    assert.equal(source.match(/^rollback;$/gmu)?.length, 1, "exporter closes exactly one read-only transaction");
+  }
 });
 
 test("superseded live aliases are retired without weakening current contracts", async () => {
@@ -263,6 +260,6 @@ test("final live-shaped parity correction is additive and reasserts the canonica
   assertNotContains(migration, "drop column", "schema parity migration");
   assertNotContains(migration, "drop function", "schema parity migration");
   assertNotContains(migration, "cron.schedule", "schema parity migration");
-  assertContains(rehearsal, 'certified_count="${#selected_migrations[@]}"', "immutable bundle selection");
-  assertContains(rehearsal, "build-phase15-rehearsal-plan.mjs", "exact bundle and suffix verification");
+  assertContains(rehearsal, "sha256", "immutable migration source selection");
+  assertContains(rehearsal, "planMigrations", "canonical forward-only migration verification");
 });

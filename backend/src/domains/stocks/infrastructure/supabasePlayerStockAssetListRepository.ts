@@ -6,6 +6,10 @@ import {
   type PlayerStockAssetRecord,
   type PlayerStockLatestTickRecord,
 } from "../contracts/playerStockAssetListContracts.ts";
+import {
+  readStockMarketAssetDecimals,
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
+} from "./supabaseStockMarketDecimalProjection.ts";
 
 interface QueryError {
   readonly message: string;
@@ -62,6 +66,7 @@ const ASSET_SELECT = [
   "day_high",
   "day_low",
   "market_cap",
+  STOCK_MARKET_ASSET_DECIMAL_SELECT,
   "current_volatility",
   "long_run_volatility",
   "is_active",
@@ -146,6 +151,7 @@ export class SupabasePlayerStockAssetListRepository
 
 function toAssetRecord(row: Record<string, unknown>): PlayerStockAssetRecord {
   if (row.is_active !== true) throw readFailed();
+  const decimals = readStockMarketAssetDecimals(row);
 
   return {
     internalAssetUuid: requireUuid(row.id),
@@ -165,6 +171,7 @@ function toAssetRecord(row: Record<string, unknown>): PlayerStockAssetRecord {
     dayHigh: requireFiniteNumber(row.day_high),
     dayLow: requireFiniteNumber(row.day_low),
     marketCap: optionalFiniteNumber(row.market_cap),
+    ...(decimals ? { decimals } : {}),
     currentVolatility: requireFiniteNumber(row.current_volatility),
     longRunVolatility: requireFiniteNumber(row.long_run_volatility),
   };

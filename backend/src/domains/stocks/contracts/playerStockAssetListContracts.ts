@@ -1,4 +1,5 @@
 import type { BusinessStockListing } from "./businessStockListingContracts.ts";
+import type { StockMarketAssetDecimalFields } from "./stockMarketReadContracts.ts";
 export type PlayerStockAssetRoute =
   | { readonly kind: "assets" }
   | { readonly kind: "asset"; readonly assetId: string }
@@ -33,6 +34,7 @@ export interface PlayerStockAssetRecord {
   readonly dayHigh: number;
   readonly dayLow: number;
   readonly marketCap: number | null;
+  readonly decimals?: StockMarketAssetDecimalFields;
   readonly currentVolatility: number;
   readonly longRunVolatility: number;
 }
@@ -61,7 +63,7 @@ export interface PlayerStockAssetListRepository {
   }): Promise<PlayerStockAssetListRepositoryResult>;
 }
 
-export interface PlayerStockAssetDto {
+export interface PlayerStockAssetDto extends StockMarketAssetDecimalFields {
   readonly assetId: string;
   readonly ticker: string;
   readonly companyName: string;

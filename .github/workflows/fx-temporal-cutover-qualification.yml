@@ -29,11 +29,6 @@ on:
       - "scripts/fx-temporal-cutover-concurrency.test.mjs"
       - "scripts/fx-temporal-cutover-context-lint.mjs"
       - "scripts/fx-temporal-cutover-qualification.mjs"
-      - "scripts/operations/live-migration-reconciliation/build-phase15-rehearsal-plan.mjs"
-      - "scripts/operations/live-migration-reconciliation/phase15-forward-bundle.test.mjs"
-      - "scripts/operations/staging-suffix-qualification/compiler.mjs"
-      - "scripts/operations/staging-suffix-qualification/contract.test.mjs"
-      - "scripts/operations/staging-suffix-qualification/run.mjs"
       - "scripts/roster-connected/sources.json"
       - "vercel.json"
 

@@ -30,6 +30,7 @@ import {
 import { handleGameJoinCodeReadOperation } from "./gameJoinCodeOperations.ts";
 import { handleContractProgressReadOperation } from "./contractProgressReadOperation.ts";
 import type { AdminRequestApplicationContext } from "./adminRequestApplicationContext.ts";
+import { readLoanReviewNotifications } from "./loanReviewNotifications.ts";
 import { createSupabaseGameSettingsReadRepository } from "../../../src/domains/game-sessions/infrastructure/supabaseGameSettingsReadRepository.ts";
 import {
   currencyScopedLeaderboard,
@@ -76,6 +77,15 @@ export async function handleGameRead(
     return json(request, operation.status, operation.body);
   }
 
+  if (suffix === "/notifications") {
+    const data = await readLoanReviewNotifications(
+      context.service,
+      game,
+      applicationContext,
+    );
+    return json(request, 200, { data });
+  }
+
   if (suffix === "/dashboard") {
     const loadDashboardPlayers = dashboardDependencies.loadPlayers ??
       loadPlayersEnhanced;
@@ -84,9 +94,10 @@ export async function handleGameRead(
     const loadDashboardContracts = dashboardDependencies.loadContracts ??
       loadContracts;
     const players = await loadDashboardPlayers(context.service, gameId);
-    const [attendance, contracts] = await Promise.all([
+    const [attendance, contracts, notifications] = await Promise.all([
       loadDashboardAttendance(context.service, gameId, players),
       loadDashboardContracts(context.service, gameId),
+      readLoanReviewNotifications(context.service, game, applicationContext),
     ]);
     const leaderboard = currencyScopedLeaderboard(players);
     return json(request, 200, {
@@ -100,10 +111,10 @@ export async function handleGameRead(
         contracts: contracts.filter((item: any) =>
           ["active", "scheduled", "draft"].includes(item.status)
         ),
-        notifications: [],
-        notificationCount: 0,
+        notifications: notifications.notifications,
+        notificationCount: notifications.notificationCount,
         ...attendance,
-        implementationStatus: "not_configured",
+        implementationStatus: notifications.implementationStatus,
       },
     });
   }

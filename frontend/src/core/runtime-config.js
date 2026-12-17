@@ -222,6 +222,9 @@
   }
 
   function installAdminLogoutOverride() {
+    // V2 signs out through its session manager. It has no login API to patch.
+    if (documentObject?.body?.dataset?.adminUiVersion === "2" &&
+        typeof globalObject.EconovariaAdminAuthSession?.signOut === "function") return;
     const adminOrLoginShell = Boolean(
       adminApiMeta ||
       documentObject?.getElementById?.("loginScreen") ||

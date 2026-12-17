@@ -12,6 +12,7 @@ const read = (path) => readFileSync(path, "utf8");
 const shell = read("admin/v2/src/components/AdminShell.js");
 const shellUx = read("admin/v2/src/shell-ux-enhancements.js");
 const shellCss = read("admin/v2/styles/shell-ux.css");
+const componentCss = read("admin/v2/styles/components.css");
 const dom = read("admin/v2/src/components/dom.js");
 const html = read("admin/v2.html");
 const progressionEditor = read("admin/v2/src/routes/progression/ProgressionCorrectionEditor.js");
@@ -28,8 +29,9 @@ test("Admin V2 top-left navigation is authoritative across viewports", () => {
   assert.match(shell, /data-admin-navigation-toggle/);
   assert.match(shell, /Collapse navigation/);
   assert.match(shell, /Expand navigation/);
-  assert.match(shellCss, /\.admin-topbar__navigation-toggle\s*\{[\s\S]*?display:\s*inline-grid/);
-  assert.match(shellCss, /\.admin-navigation__collapse\s*\{[\s\S]*?display:\s*none/);
+  assert.match(componentCss, /\.admin-topbar__navigation-toggle\s*\{[^}]*display:\s*inline-grid/);
+  assert.match(componentCss, /\.admin-navigation__collapse\s*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(shellCss, /\.admin-(?:topbar__navigation-toggle|navigation__collapse)\s*\{/);
 });
 
 test("share, notification, and administrator account actions are interactive", () => {

@@ -25,7 +25,7 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
   if (navigationElement) navigationSlot.append(navigationElement);
   const backdrop = createElement("button", {
     className: "admin-shell__navigation-backdrop",
-    attrs: { type: "button", "aria-label": "Close navigation" },
+    attrs: { type: "button", tabindex: "-1", "aria-label": "Close navigation" },
   });
   backdrop.hidden = true;
   const workspace = createElement("div", { className: "admin-shell__workspace" });
@@ -48,10 +48,13 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
     return mobileQuery?.matches === true;
   }
 
-  function syncNavigationToggle() {
+  function syncNavigationState() {
+    const mobile = isMobileViewport();
+    const open = mobile && root.dataset.mobileNavigationOpen === "true";
+    navigationSlot.inert = mobile && !open;
+    backdrop.hidden = !open;
     if (!navigationToggle) return;
-    if (isMobileViewport()) {
-      const open = root.dataset.mobileNavigationOpen === "true";
+    if (mobile) {
       navigationToggle.setAttribute("aria-expanded", open ? "true" : "false");
       navigationToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
       return;
@@ -62,13 +65,16 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
   }
 
   function setMobileNavigationOpen(open, { focus = true } = {}) {
-    const nextOpen = Boolean(open);
+    const nextOpen = isMobileViewport() && Boolean(open);
     root.dataset.mobileNavigationOpen = String(nextOpen);
     navigationElement?.setAttribute("data-mobile-open", String(nextOpen));
-    backdrop.hidden = !nextOpen;
-    syncNavigationToggle();
+    syncNavigationState();
     if (nextOpen && focus) {
-      navigation?.focusFirstItem?.();
+      window.requestAnimationFrame(() => {
+        if (root.isConnected && root.dataset.mobileNavigationOpen === "true") {
+          navigation?.focusFirstItem?.();
+        }
+      });
     } else if (!nextOpen && focus) {
       navigationToggle?.focus({ preventScroll: true });
     }
@@ -76,7 +82,7 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
 
   function setNavigationCollapsed(collapsed) {
     root.dataset.navCollapsed = String(Boolean(collapsed));
-    syncNavigationToggle();
+    syncNavigationState();
   }
 
   function handleToggle() {
@@ -96,28 +102,50 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
   function handleSelection() {
     if (isMobileViewport()) {
       setMobileNavigationOpen(false, { focus: false });
+      main.focus({ preventScroll: true });
     }
   }
 
   function handleViewportChange() {
-    if (!isMobileViewport() && root.dataset.mobileNavigationOpen === "true") {
+    const previousFocus = root.ownerDocument.activeElement;
+    const fromRail = navigationSlot.contains(previousFocus);
+    if (!isMobileViewport()) {
       setMobileNavigationOpen(false, { focus: false });
+      return;
     }
-    syncNavigationToggle();
+    syncNavigationState();
+    if (fromRail && navigationSlot.inert) {
+      navigationToggle?.focus({ preventScroll: true });
+    }
   }
 
+  function handleSkip(event) {
+    event.preventDefault();
+    main.focus();
+  }
+
+  function handleFocusDeparture(event) {
+    if (root.dataset.mobileNavigationOpen === "true"
+      && event.target !== backdrop
+      && !navigationSlot.contains(event.target)) {
+      setMobileNavigationOpen(false, { focus: false });
+    }
+  }
+
+  skipLink.addEventListener("click", handleSkip);
   navigationToggle?.addEventListener("click", handleToggle);
   backdrop.addEventListener("click", () => setMobileNavigationOpen(false));
   navigationElement?.addEventListener("admin-navigation-collapse", handleCollapse);
   navigationElement?.addEventListener("admin-navigation-select", handleSelection);
   mobileQuery?.addEventListener?.("change", handleViewportChange);
+  root.addEventListener("focusin", handleFocusDeparture);
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && root.dataset.mobileNavigationOpen === "true") {
       event.preventDefault();
       setMobileNavigationOpen(false);
     }
   });
-  syncNavigationToggle();
+  syncNavigationState();
 
   return {
     element: root,
@@ -128,10 +156,12 @@ export function AdminShell({ navigation, topbar, content, mainId = "admin-main-c
     setMobileNavigationOpen,
     setNavigationCollapsed,
     destroy() {
+      skipLink.removeEventListener("click", handleSkip);
       navigationToggle?.removeEventListener("click", handleToggle);
       navigationElement?.removeEventListener("admin-navigation-collapse", handleCollapse);
       navigationElement?.removeEventListener("admin-navigation-select", handleSelection);
       mobileQuery?.removeEventListener?.("change", handleViewportChange);
+      root.removeEventListener("focusin", handleFocusDeparture);
       root.remove();
     },
   };

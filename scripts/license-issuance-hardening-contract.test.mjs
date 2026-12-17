@@ -92,40 +92,13 @@ test("derivation-secret rotation is blocked while deterministic replay is needed
   }
 });
 
-test("staging deployment is manual, confirmed, pinned, and production-free", async () => {
-  const workflow = await readFile(STAGING_WORKFLOW, "utf8");
-
-  assert.match(workflow, /workflow_dispatch:/u);
-  assert.match(workflow, /deploy_staging:/u);
-  assert.match(
-    workflow,
-    /github\.event_name == 'workflow_dispatch' &&[\s\S]+inputs\.deploy_staging == true/u,
-  );
-  assert.match(
-    workflow,
-    /DEPLOY LICENSE ISSUANCE TO STAGING/u,
-  );
-  assert.match(workflow, /STAGING_PROJECT_REF/u);
-  assert.match(workflow, /PRODUCTION_PROJECT_REF/u);
-  assert.match(workflow, /disable_license_issuance_scheduler_v1/u);
-  const pushBlock = workflow.match(
-    /\n  push:\n([\s\S]*?)\n  workflow_dispatch:/u,
-  )?.[1] || "";
-  assert.ok(pushBlock);
-  assert.doesNotMatch(pushBlock, /feat\/license-issuance-queue-v1/iu);
-  assert.doesNotMatch(pushBlock, /fix\/license-issuance-queue-hardening-v1/iu);
-  assert.doesNotMatch(
-    workflow,
-    /environment:\s+production[\s\S]+supabase functions deploy/iu,
-  );
-
-  const actionReferences = [
-    ...workflow.matchAll(ACTION_REFERENCE),
-  ].map((match) => match[1]);
-  assert.ok(actionReferences.length >= 4);
-  for (const reference of actionReferences) {
-    assert.match(reference, FULL_SHA_REFERENCE, reference);
-  }
+test("license staging deployment uses the sole protected staging owner", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/license-issuance-queue-staging.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/deploy-staging.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("staging"));
 });
 
 test("promotion documentation keeps provider-native verification and production hold explicit", async () => {

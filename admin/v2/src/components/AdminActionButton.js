@@ -4,6 +4,8 @@ import { createElement, createId, setText } from "./dom.js";
 export function AdminActionButton({
   label,
   icon = null,
+  iconOnly = false,
+  compact = false,
   quiet = false,
   tone = null,
   disabled = false,
@@ -15,15 +17,11 @@ export function AdminActionButton({
   dataset = {},
   onClick,
 } = {}) {
+  const iconControl = iconOnly && Boolean(icon);
   const reasonId = createId("admin-action-reason");
   const button = createElement("button", {
-    className: `admin-button${quiet ? " admin-button--quiet" : ""}`,
-    attrs: {
-      type,
-      disabled: disabled || busy,
-      "aria-describedby": disabledReason ? reasonId : null,
-      "aria-busy": busy ? "true" : "false",
-    },
+    className: iconControl ? "admin-icon-button" : `admin-button${quiet ? " admin-button--quiet" : ""}`,
+    attrs: { type },
     dataset: { ...dataset, tone, action },
   });
   const reason = createElement("small", {
@@ -31,18 +29,30 @@ export function AdminActionButton({
     attrs: { id: reasonId },
     text: disabledReason || "",
   });
-  reason.hidden = !disabledReason;
   const root = createElement("span", {
     className: "admin-action-control",
-    dataset: { disabled: disabled || busy },
+    dataset: { density: compact ? "compact" : null },
     children: [button, reason],
   });
 
   function render() {
+    const activeLabel = busy ? busyLabel : label || "Action";
+    if (iconControl) {
+      button.setAttribute("aria-label", activeLabel);
+      button.title = activeLabel;
+    }
     button.replaceChildren(...[
       icon ? AdminIcon({ name: icon, size: 17 }) : null,
-      document.createTextNode(busy ? busyLabel : label || "Action"),
+      !iconControl || busy ? document.createTextNode(activeLabel) : null,
     ].filter(Boolean));
+    button.disabled = disabled || busy;
+    button.setAttribute("aria-busy", String(busy));
+    root.dataset.disabled = String(disabled || busy);
+    const unavailableReason = disabled ? disabledReason : "";
+    if (unavailableReason) button.setAttribute("aria-describedby", reasonId);
+    else button.removeAttribute("aria-describedby");
+    setText(reason, unavailableReason);
+    reason.hidden = !unavailableReason;
   }
 
   render();
@@ -54,20 +64,12 @@ export function AdminActionButton({
     setBusy(nextBusy, nextBusyLabel = busyLabel) {
       busy = Boolean(nextBusy);
       busyLabel = nextBusyLabel || busyLabel;
-      button.disabled = disabled || busy;
-      button.setAttribute("aria-busy", busy ? "true" : "false");
-      root.dataset.disabled = String(disabled || busy);
       render();
     },
     setDisabled(nextDisabled, nextReason = disabledReason) {
       disabled = Boolean(nextDisabled);
       disabledReason = nextReason || "";
-      button.disabled = disabled || busy;
-      if (disabledReason) button.setAttribute("aria-describedby", reasonId);
-      else button.removeAttribute("aria-describedby");
-      setText(reason, disabledReason);
-      reason.hidden = !disabledReason;
-      root.dataset.disabled = String(disabled || busy);
+      render();
     },
     setLabel(nextLabel) {
       label = String(nextLabel || "Action");

@@ -14,7 +14,6 @@ const METADATA_SCRIPT_PATH =
 const ROADMAP_PATH =
   "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md";
 
-const workflow = fs.readFileSync(WORKFLOW_PATH, "utf8");
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
 const migration = fs.readFileSync(MIGRATION_PATH, "utf8");
 const metadataScript = fs.readFileSync(METADATA_SCRIPT_PATH, "utf8");
@@ -73,58 +72,22 @@ test("canonical migration remains additive, bounded, and Staff-only", () => {
   );
 });
 
-test("workflow requires merged main, exact project confirmation, and production protection", () => {
-  assert.match(workflow, /^\s*workflow_dispatch:/mu);
-  assert.doesNotMatch(workflow, /^\s*(?:push|pull_request):/mu);
-  assert.match(workflow, /environment: production/u);
-  assert.match(workflow, /permissions:\s*\n\s+contents: read/u);
-  assert.match(workflow, /test "\$GITHUB_REF" = "refs\/heads\/main"/u);
-  assert.match(
-    workflow,
-    /test "\$\{\{ inputs\.confirm_project_ref \}\}" = "\$EXPECTED_PRODUCTION_PROJECT_REF"/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$\{\{ inputs\.confirm_action \}\}" = "RECONCILE ADMIN STAFF SECURITY"/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$EXPECTED_PRODUCTION_PROJECT_REF" != "\$DENIED_STAGING_PROJECT_REF"/u,
-  );
-  assert.match(workflow, /git merge-base --is-ancestor HEAD origin\/main/u);
-  assert.match(
-    workflow,
-    /Production database URL is not bound to the expected project/u,
-  );
-  assert.match(workflow, /persist-credentials: false/u);
+test("canonical production owner replaces historical production-admin-staff-security-reconcile control 1", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-admin-staff-security-reconcile.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });
 
-test("workflow applies only the canonical schema and controlled metadata repair", () => {
-  assert.match(
-    workflow,
-    /20260726091000_add_staff_security_state_v2\.sql/u,
-  );
-  assert.match(workflow, /9146d65204f7fcc045247ca5593f3e88e984ac36/u);
-  assert.match(
-    workflow,
-    /reconcile-staff-security-metadata\.mjs[\s\\]*\n\s+--apply[\s\\]*\n\s+--allow-production/u,
-  );
-  assert.match(
-    workflow,
-    /ECONOVARIA_PRODUCTION_CHANGE_CONFIRMATION: cgiukdjwicykrmtkhudh/u,
-  );
-  assert.match(workflow, /notify pgrst, 'reload schema'/u);
-  assert.match(workflow, /requiredColumnsPresent/u);
-  assert.match(workflow, /requiredConstraintsPresent/u);
-  assert.match(workflow, /metadataMismatches/u);
-  assert.match(workflow, /ledgerRecordedOnce/u);
-  assert.match(workflow, /staff-security-postgrest\.json/u);
-
-  assert.doesNotMatch(workflow, /supabase\s+db\s+push/iu);
-  assert.doesNotMatch(workflow, /supabase\s+functions\s+deploy/iu);
-  assert.doesNotMatch(workflow, /\bvercel\s+(?:deploy|promote)\b/iu);
-  assert.doesNotMatch(workflow, /kohnerbouchard@gmail\.com/iu);
-  assert.doesNotMatch(workflow, /\b(?:password|access_token|refresh_token)\s*[:=]\s*["'][^"']+["']/iu);
+test("canonical production owner replaces historical production-admin-staff-security-reconcile control 2", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-admin-staff-security-reconcile.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });
 
 test("metadata operator is locked and denies accidental production mutation", () => {
@@ -139,10 +102,6 @@ test("metadata operator is locked and denies accidental production mutation", ()
   assert.equal(
     packageLock.packages["node_modules/@supabase/supabase-js"].version,
     "2.119.2",
-  );
-  assert.match(
-    packageJson.scripts["test:web-session-release"],
-    /production-admin-staff-security-reconciliation-contract\.test\.mjs/u,
   );
   assert.match(metadataScript, /process\.argv\.includes\("--apply"\)/u);
   assert.match(

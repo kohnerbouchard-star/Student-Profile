@@ -34,7 +34,7 @@ concurrency:
 jobs:
   players-v2:
     name: Players V2 contract and browser verification
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     steps:

@@ -1,3 +1,5 @@
+import { bankingBalanceUnits } from "../api/banking-balance-values.js";
+import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { escapeHtml, formatCurrency, formatNumber } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
@@ -101,11 +103,11 @@ function checkingAccounts(data) {
     account?.accountKind === "checking" &&
     /^bac_[0-9a-f]{32}$/u.test(String(account.accountKey || "")) &&
     /^[A-Z0-9_]{3,16}$/u.test(String(account.currencyCode || "")) &&
-    Number.isFinite(Number(account.availableAmount))
+    bankingBalanceUnits(account.availableAmount) !== null
   );
 }
 function accountOptions(accounts, selectedKey = "") {
-  return `<option value="">Choose Checking account</option>${accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${account.accountKey === selectedKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("")}`;
+  return `<option value="">Choose Checking account</option>${accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${account.accountKey === selectedKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("")}`;
 }
 function fundingAccountRows(accounts, estimatedTotal, minorUnit) {
       const increment = decimalInput(10 ** -minorUnit, minorUnit);

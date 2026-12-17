@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/economic-asset-core-v2.yml"
-      - ".github/workflows/economic-asset-core-staging-release.yml"
+      - ".github/workflows/deploy-staging.yml"
       - "backend/supabase/migrations/20260806120*.sql"
       - "backend/supabase/functions/admin-api/readModels.ts"
       - "backend/supabase/functions/admin-api/readExtensions.ts"
@@ -21,7 +21,7 @@ on:
     branches: [feat/economic-asset-ownership-core-v2]
     paths:
       - ".github/workflows/economic-asset-core-v2.yml"
-      - ".github/workflows/economic-asset-core-staging-release.yml"
+      - ".github/workflows/deploy-staging.yml"
       - "backend/supabase/migrations/20260806120*.sql"
       - "backend/supabase/functions/admin-api/readModels.ts"
       - "backend/supabase/functions/admin-api/readExtensions.ts"

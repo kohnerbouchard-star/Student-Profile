@@ -122,17 +122,15 @@ async function runConnectedPlayerBffAcceptance(entryUrl) {
   if (corePath === entryPath) throw new Error("Market acceptance entrypoint must use .mjs.");
 
   const source = await readFile(corePath, "utf8");
-  const filledSelector = 'getByText("FILLED", { exact: false })';
-  const filledSelectorCount = source.split(filledSelector).length - 1;
-  if (filledSelectorCount !== 2) {
-    throw new Error(`Market acceptance expected two FILLED status selectors, found ${filledSelectorCount}.`);
+  // The core already asserts the exact visible receipt for both buy and sell.
+  // Fail on drift instead of rewriting the core's presentation assertions.
+  const receiptAssertion = 'getByRole("region", { name: "Receipt details", exact: true }).getByText("Trade complete", { exact: true }).waitFor({ state: "visible", timeout: 30_000 })';
+  const receiptAssertionCount = source.split(receiptAssertion).length - 1;
+  if (receiptAssertionCount !== 2) {
+    throw new Error(`Market acceptance expected two exact Trade complete receipt assertions, found ${receiptAssertionCount}.`);
   }
-  const exactStatusSource = source.replaceAll(
-    filledSelector,
-    'getByText("FILLED", { exact: true })',
-  );
   const deterministicFixtureSource = replaceSection(
-    exactStatusSource,
+    source,
     "function installSettlementAccountFixture() {",
     "function installOpenCalendarFixture() {",
     deterministicSettlementFixture,

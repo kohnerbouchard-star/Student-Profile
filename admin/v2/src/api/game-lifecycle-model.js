@@ -1,12 +1,12 @@
 import { createAdminErrorEnvelope } from "../core/error-envelope.js";
 
 export const GAME_LIFECYCLE_ACTIONS = Object.freeze({
-  start: { label: "Start game", message: "Start this game and allow Player activity?" },
-  pause: { label: "Pause mutations", message: "Pause all game-scoped mutations? Players will be unable to perform game actions until you resume." },
-  resume: { label: "Resume game", message: "Resume game mutations and Player activity?" },
-  end: { label: "End game", message: "End this game, revoke active Player sessions, and revoke the current join code?", phrase: "END" },
-  archive: { label: "Archive game", message: "Archive this ended game? Archived games cannot return to active play.", phrase: "ARCHIVE" },
-  revoke_sessions: { label: "Revoke Player sessions", message: "Revoke every active Player session for this game? Players must sign in again.", phrase: "REVOKE" },
+  start: { label: "Start game", message: "Open this game for play. Players need an active join code to sign in." },
+  pause: { label: "Pause game", message: "Players can’t sign in or use this game while it’s paused. Their saved progress is kept." },
+  resume: { label: "Resume game", message: "Reopen this game for play. Players who sign in will need an active join code." },
+  end: { label: "End game", message: "Play ends permanently. Players are signed out and the current join code stops working. Game records are kept.", phrase: "END" },
+  archive: { label: "Archive game", message: "Move this ended game to the archive and keep its records.", phrase: "ARCHIVE" },
+  revoke_sessions: { label: "Sign out Players", message: "Sign out all Players currently signed in to this game. They can sign in again with an active join code while the game is open.", phrase: "REVOKE" },
 });
 export const GAME_LIFECYCLE_LABELS = Object.freeze({
   draft: "Not started", active: "Active", paused: "Paused", ended: "Ended", archived: "Archived",
