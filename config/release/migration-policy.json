@@ -178,6 +178,22 @@
         "settle_marketplace_funding_v1",
         "post_inventory_transaction_v2"
       ]
+    },
+    "20261217050906": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Changes how the shared database timer admits classes and isolates Marketplace expiry, loan servicing and manufacturing failures.",
+      "requiredWorkers": [
+        "business-operations-worker"
+      ],
+      "affectedCallers": [
+        "econovaria-autonomous-timed-services-v1",
+        "run_due_autonomous_timed_services_v1",
+        "expire_marketplace_listings_v1",
+        "service_player_loan_status_v1",
+        "run_due_business_manufacturing_v1"
+      ]
     }
   }
 }
