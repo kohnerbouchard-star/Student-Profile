@@ -37,7 +37,14 @@ export function runNativeMigrationChecks({ binaryDirectory = process.env.RELEASE
   if (process.env.LD_LIBRARY_PATH) env.LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH;
   const checks = [];
   try {
-    cpSync(path.join(repository, sourceDirectory), path.join(root, sourceDirectory), { recursive: true });
+    // Keep the native transaction cases on the same frozen schema as their synthetic ledger.
+    const cutoff = "20261208220500";
+    const currentSources = discoverMigrations(repository);
+    const historicalSources = currentSources.filter((row) => row.version <= cutoff);
+    mkdirSync(path.join(root, sourceDirectory), { recursive: true });
+    for (const row of historicalSources) {
+      cpSync(path.join(repository, row.path), path.join(root, row.path));
+    }
     mkdirSync(path.join(root, "config/release"), { recursive: true });
     cpSync(path.join(repository, policyFile), path.join(root, policyFile));
     const initArgs = ["-D", data, "-A", "trust", "-U", "release_fixture", "--no-locale", "-E", "UTF8"];
@@ -65,7 +72,7 @@ export function runNativeMigrationChecks({ binaryDirectory = process.env.RELEASE
     const makePlan = () => planMigrations({ root, environment: "staging", projectRef, ledger: capture() });
     const aliases = new Map(baseline.postCutoff.aliases.map((row) => [row.canonicalVersion, row]));
     const december = new Map(baseline.postCutoff.forwardMigrations.map((row) => [row.version, row]));
-    const seedRows = discoverMigrations(root).filter((row) => row.version <= "20261208220500").map((row) => {
+    const seedRows = historicalSources.map((row) => {
       const raw = readFileSync(path.join(root, row.path), "utf8");
       const alias = aliases.get(row.version);
       const forward = december.get(row.version);
@@ -81,6 +88,11 @@ export function runNativeMigrationChecks({ binaryDirectory = process.env.RELEASE
     single(`CREATE SCHEMA supabase_migrations;
 CREATE TABLE supabase_migrations.schema_migrations(version text PRIMARY KEY, name text, statements text[]);
 INSERT INTO supabase_migrations.schema_migrations(version,name,statements) VALUES ${seedRows.join(",\n")};`);
+    // Separately qualify the full repository plan without applying pending app SQL to this fixture.
+    const candidatePlan = planMigrations({ root: repository, environment: "staging", projectRef, ledger: capture() });
+    assert.deepEqual(candidatePlan.pending.map(({ risk: _risk, ...row }) => row),
+      currentSources.filter((row) => row.version > cutoff), "Current migration suffix differs from the pending plan");
+    checks.push("current source suffix is planned with its exact bytes and remains unapplied");
     const baselinePlan = makePlan();
     assert.equal(baselinePlan.pending.length, 0);
     single(renderMigrationTransaction({ plan: baselinePlan, root }));

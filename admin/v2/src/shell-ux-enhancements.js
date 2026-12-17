@@ -205,14 +205,17 @@ function enhanceAccountDrawer({ mount }) {
   async function performSignOut() {
     if (!window.confirm("Sign out of the administrator console?")) return;
     signOut.disabled = true;
+    let confirmed = false;
     try {
-      await window.EconovariaAdminAuthSession?.signOut?.();
-    } finally {
-      const destination = new URL("../", window.location.href);
-      destination.searchParams.set("mode", "admin");
-      destination.searchParams.set("reason", "signed-out");
-      window.location.replace(destination.href);
+      const result = await window.EconovariaAdminAuthSession?.signOut?.();
+      confirmed = result?.ok === true;
+    } catch {
+      // The browser still leaves the private screen if the request fails.
     }
+    const destination = new URL("../", window.location.href);
+    destination.searchParams.set("mode", "admin");
+    destination.searchParams.set("reason", confirmed ? "signed-out" : "sign-out-unconfirmed");
+    window.location.replace(destination.href);
   }
 
   settings.addEventListener("click", openSettings);

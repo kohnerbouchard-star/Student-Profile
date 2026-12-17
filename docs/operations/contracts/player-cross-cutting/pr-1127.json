@@ -9,7 +9,6 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
-    ".github/workflows/roster-connected-e2e.yml",
     "backend/supabase/migrations/20261210015230_project_direct_message_reply_authority_v1.sql",
     "config/release/migration-policy.json",
     "docs/operations/contracts/player-cross-cutting/pr-1127.json",
@@ -21,15 +20,13 @@
     "scripts/operations/staging-suffix-qualification/contract.test.mjs",
     "scripts/operations/staging-suffix-qualification/run.mjs",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/migrations.postgres.mjs",
     "scripts/release-pipeline/migrations.test.mjs",
-    "scripts/roster-connected/runtime-equivalence.test.mjs",
-    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs",
     "vercel.json"
   ],
   "requiredFiles": [
-    ".github/workflows/roster-connected-e2e.yml",
     "backend/supabase/migrations/20261210015230_project_direct_message_reply_authority_v1.sql",
     "config/release/migration-policy.json",
     "player-terminal/src/app.js",
@@ -37,9 +34,8 @@
     "player-terminal/src/pages/messages-page.js",
     "player-terminal/tests/browser/player-messaging-lifecycle.spec.mjs",
     "scripts/messaging-friendship-disposable-acceptance.mjs",
+    "scripts/release-pipeline/migrations.postgres.mjs",
     "scripts/release-pipeline/migrations.test.mjs",
-    "scripts/roster-connected/runtime-equivalence.test.mjs",
-    "scripts/roster-connected/runtime-inputs.mjs",
     "scripts/roster-connected/sources.json",
     "vercel.json"
   ],
