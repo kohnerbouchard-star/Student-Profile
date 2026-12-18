@@ -193,7 +193,8 @@ jobs:
         try {
           const observed = JSON.parse(sql(`SET SESSION AUTHORIZATION ${role}; BEGIN READ ONLY;
             SELECT jsonb_build_object('readerOk',reader_ok,'privilegeSha256',privilege_sha256,
-              'managedPublicWriteObjects',managed_net_objects)
+              'managedPublicWriteObjects',managed_net_objects + managed_cron_history_objects,
+              'managedCronHistoryDeleteObjects',managed_cron_history_objects)
             FROM (${readerSql}) checked; ROLLBACK; RESET SESSION AUTHORIZATION;`));
           const diagnostics = JSON.parse(sql(`SET SESSION AUTHORIZATION ${role}; BEGIN READ ONLY;
             ${readerDiagnosticSql}; ROLLBACK; RESET SESSION AUTHORIZATION;`));
@@ -205,7 +206,9 @@ jobs:
           console.log(JSON.stringify({ kind: 'disposable-backup-reader-diagnostics', ...diagnostics }));
           assert.equal(observed.readerOk, true, 'Complete replayed schema violates the backup reader policy.');
           assert.match(observed.privilegeSha256, /^[a-f0-9]{64}$/);
-          assert(Number.isInteger(observed.managedPublicWriteObjects) && observed.managedPublicWriteObjects >= 0 && observed.managedPublicWriteObjects <= 3);
+          assert(Number.isInteger(observed.managedPublicWriteObjects) && observed.managedPublicWriteObjects >= 0 && observed.managedPublicWriteObjects <= 4);
+          assert.equal(observed.managedCronHistoryDeleteObjects, 1, 'Complete replay must recognize the reviewed pg_cron history grant.');
+          assert.equal(diagnostics.relations.unreviewedTableWrites, 0);
         } finally {
           sql(`DROP ROLE ${role};`);
         }

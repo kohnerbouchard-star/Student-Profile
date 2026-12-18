@@ -56,9 +56,10 @@ export function validateBackupReaderBinding({ environment, target, pgEnv }) {
 
 // Run as the dump login. Include PUBLIC grants and every membership path,
 // including NOINHERIT memberships that could otherwise be reached with SET ROLE.
-// Supabase's pg_net PUBLIC grants are a documented platform capability. Exempt
-// only its reviewed objects with real extension/owner/grant provenance, never a
-// schema-name wildcard. The credential still belongs only in trusted automation.
+// Supabase's pg_net grants and pg_cron's history DELETE grant are documented
+// PUBLIC capabilities. BYPASSRLS makes history deletion real, not merely a
+// per-user permission. Exempt only reviewed objects with real extension/owner/
+// grant provenance, never a schema wildcard. Use only in trusted automation.
 const readerCatalogSql = `WITH RECURSIVE memberships AS (
   SELECT roleid, admin_option, inherit_option, set_option FROM pg_auth_members
   WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
@@ -66,7 +67,7 @@ const readerCatalogSql = `WITH RECURSIVE memberships AS (
   SELECT m.roleid, m.admin_option, m.inherit_option, m.set_option
   FROM pg_auth_members m JOIN memberships parent ON m.member = parent.roleid
 ), objects AS (
-  SELECT c.oid, c.relname, c.relnamespace, c.relkind, c.relowner, c.relacl,
+  SELECT c.oid, c.relname, c.relnamespace, c.relkind, c.relowner, c.relacl, c.relrowsecurity,
     has_schema_privilege(c.relnamespace,'USAGE') AS accessible,
     n.nspname = 'net' AND n.nspowner = to_regrole('supabase_admin')
       AND c.relowner = to_regrole('supabase_admin')
@@ -86,7 +87,23 @@ const readerCatalogSql = `WITH RECURSIVE memberships AS (
             OR a.grantee IN (SELECT roleid FROM memberships))
           AND (a.grantee <> 0 OR a.grantor <> to_regrole('supabase_admin') OR a.is_grantable))
       AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL)
-      AS managed_net
+      AS managed_net,
+    n.nspname = 'cron' AND c.relname = 'job_run_details' AND c.relkind = 'r' AND c.relrowsecurity
+      AND n.nspowner = to_regrole('supabase_admin') AND c.relowner = to_regrole('supabase_admin')
+      AND EXISTS (SELECT FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.objsubid = 0
+          AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e'
+          AND e.extname = 'pg_cron' AND e.extowner = to_regrole('supabase_admin'))
+      AND EXISTS (SELECT FROM aclexplode(c.relacl) a
+        WHERE a.grantee = 0 AND a.grantor = to_regrole('supabase_admin')
+          AND a.privilege_type = 'DELETE' AND NOT a.is_grantable)
+      AND NOT EXISTS (SELECT FROM aclexplode(c.relacl) a
+        WHERE (a.grantee = 0 OR a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = current_user)
+            OR a.grantee IN (SELECT roleid FROM memberships))
+          AND (a.privilege_type NOT IN ('SELECT','DELETE') OR (a.privilege_type = 'DELETE'
+            AND (a.grantee <> 0 OR a.grantor <> to_regrole('supabase_admin') OR a.is_grantable))))
+      AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attacl IS NOT NULL)
+      AS managed_cron_history
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
     AND c.relkind IN ('r','p','S','v','m','f')
@@ -105,11 +122,11 @@ const readerCatalogSql = `WITH RECURSIVE memberships AS (
     'database', (SELECT jsonb_build_array(oid,datdba,datacl) FROM pg_database WHERE datname = current_database()),
     'schemas', (SELECT jsonb_agg(jsonb_build_array(oid,nspowner,nspacl) ORDER BY oid)
       FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'),
-    'relations', (SELECT jsonb_agg(jsonb_build_array(oid,relowner,relacl,managed_net) ORDER BY oid) FROM objects),
+    'relations', (SELECT jsonb_agg(jsonb_build_array(oid,relowner,relacl,relrowsecurity,managed_net,managed_cron_history) ORDER BY oid) FROM objects),
     'columns', (SELECT jsonb_agg(jsonb_build_array(a.attrelid,a.attnum,a.attacl) ORDER BY a.attrelid,a.attnum)
       FROM pg_attribute a JOIN objects o ON o.oid = a.attrelid WHERE a.attacl IS NOT NULL),
-    'definers', (SELECT jsonb_agg(jsonb_build_array(p.oid,p.proowner,p.proacl) ORDER BY p.oid)
-      FROM pg_proc p WHERE p.prosecdef),
+    'routines', (SELECT jsonb_agg(jsonb_build_array(p.oid,p.pronamespace,p.proname,p.proargtypes,
+      p.prorettype,p.prokind,p.proowner,p.proacl,p.prosecdef,p.prolang) ORDER BY p.oid) FROM pg_proc p),
     'largeObjects', (SELECT jsonb_agg(jsonb_build_array(oid,lomowner,lomacl) ORDER BY oid) FROM pg_largeobject_metadata)
   ) AS state FROM pg_roles r WHERE r.rolname = current_user
 )`;
@@ -140,14 +157,16 @@ const readerPredicates = {
       OR (has_sequence_privilege(oid,'USAGE,UPDATE') AND NOT coalesce(managed_net,false))
     ELSE (relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT')))
       OR (accessible AND NOT coalesce(managed_net,false)
-        AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+        AND (has_table_privilege(oid,'INSERT,UPDATE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+          OR (has_table_privilege(oid,'DELETE') AND NOT coalesce(managed_cron_history,false))
           OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END)`,
 };
 
 export const readerSql = `${readerCatalogSql}
 SELECT ${Object.values(readerPredicates).map(sql => '(' + sql + ')').join('\n  AND ')} AS reader_ok,
   (SELECT encode(sha256(convert_to(state::text,'UTF8')),'hex') FROM privilege_state) AS privilege_sha256,
-  (SELECT count(*) FROM objects WHERE managed_net) AS managed_net_objects
+  (SELECT count(*) FROM objects WHERE managed_net) AS managed_net_objects,
+  (SELECT count(*) FROM objects WHERE managed_cron_history) AS managed_cron_history_objects
 FROM pg_roles r WHERE rolname = current_user`;
 
 export const readerDiagnosticSql = `${readerCatalogSql}
@@ -166,7 +185,8 @@ SELECT jsonb_build_object(
     'missingTableReads', count(*) FILTER (WHERE relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT'))),
     'missingSequenceReads', count(*) FILTER (WHERE relkind = 'S' AND (NOT accessible OR NOT has_sequence_privilege(oid,'SELECT'))),
     'unreviewedTableWrites', count(*) FILTER (WHERE relkind <> 'S' AND accessible AND NOT coalesce(managed_net,false)
-      AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+      AND (has_table_privilege(oid,'INSERT,UPDATE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+        OR (has_table_privilege(oid,'DELETE') AND NOT coalesce(managed_cron_history,false))
         OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))),
     'unreviewedSequenceWrites', count(*) FILTER (WHERE relkind = 'S' AND NOT coalesce(managed_net,false)
       AND has_sequence_privilege(oid,'USAGE,UPDATE'))) FROM objects),
@@ -194,15 +214,23 @@ SELECT jsonb_build_object(
     'accepted', count(*) FILTER (WHERE managed_net))
     FROM objects o JOIN pg_namespace n ON n.oid = o.relnamespace
     WHERE n.nspname = 'net' AND ((o.relkind = 'r' AND o.relname IN ('http_request_queue','_http_response'))
-      OR (o.relkind = 'S' AND o.relname = 'http_request_queue_id_seq')))
+      OR (o.relkind = 'S' AND o.relname = 'http_request_queue_id_seq'))),
+  'cronHistory', (SELECT jsonb_build_object(
+    'present', count(*), 'rlsEnabled', count(*) FILTER (WHERE o.relrowsecurity),
+    'managedCronHistoryDeleteObjects', count(*) FILTER (WHERE o.managed_cron_history))
+    FROM objects o JOIN pg_namespace n ON n.oid = o.relnamespace
+    WHERE n.nspname = 'cron' AND o.relname = 'job_run_details' AND o.relkind = 'r')
 ) AS diagnostics FROM pg_roles r WHERE rolname = current_user`;
 
 export async function inspectReader(pgEnv, execute = run) {
   const result = await phase('CUSTODY_READER_QUERY', () => execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {
     env: { ...pgEnv, PGOPTIONS: pgEnv.PGOPTIONS + ' -c search_path=pg_catalog' }, input: readerSql + ';\n' }));
-  const match = /^t\|([a-f0-9]{64})\|([0-3])$/u.exec(result.trim());
+  const match = /^t\|([a-f0-9]{64})\|([0-3])\|([01])$/u.exec(result.trim());
   demand(match, 'CUSTODY_PRIVILEGES', 'Staging backup reader failed the effective privilege check.');
-  return { policy: 'supabase-managed-reader-v1', privilegeSha256: match[1], managedPublicWriteObjects: Number(match[2]) };
+  // These fields describe this probe only. Historical receipts are not amended
+  // or treated as proof that the cron exception was previously inspected.
+  return { policy: 'supabase-managed-reader-v1', privilegeSha256: match[1],
+    managedPublicWriteObjects: Number(match[2]) + Number(match[3]), managedCronHistoryDeleteObjects: Number(match[3]) };
 }
 
 // Production bucket administration is separate from the object credential. Check the

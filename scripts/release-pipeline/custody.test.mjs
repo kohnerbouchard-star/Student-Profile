@@ -43,7 +43,7 @@ test('staging custody binds direct and session pooler identities to the dedicate
 
 test('reader inspection accepts only a successful bounded catalog result and hides query diagnostics', async () => {
   const pgEnv = { PGOPTIONS: '-c default_transaction_read_only=on', PGPASSWORD: 'private-fixture' };
-  for (const value of ['t|' + 'a'.repeat(64) + '|0', 't|' + 'b'.repeat(64) + '|3']) {
+  for (const value of ['t|' + 'a'.repeat(64) + '|0|0', 't|' + 'b'.repeat(64) + '|3|0', 't|' + 'c'.repeat(64) + '|3|1']) {
     const observed = await inspectReader(pgEnv, async (command, args, options) => {
       assert.equal(command, 'psql');
       assert.deepEqual(args, ['-XAtw', '-v', 'ON_ERROR_STOP=1']);
@@ -53,11 +53,13 @@ test('reader inspection accepts only a successful bounded catalog result and hid
     });
     assert.equal(observed.policy, 'supabase-managed-reader-v1');
     assert.equal(observed.privilegeSha256, value.split('|')[1]);
-    assert.equal(observed.managedPublicWriteObjects, Number(value.split('|')[2]));
+    assert.equal(observed.managedPublicWriteObjects, Number(value.split('|')[2]) + Number(value.split('|')[3]));
+    assert.equal(observed.managedCronHistoryDeleteObjects, Number(value.split('|')[3]));
     assert(!JSON.stringify(observed).includes('private-fixture'));
   }
-  for (const value of ['', 't', 'f|' + 'a'.repeat(64) + '|3', 't|unsafe|3',
-    't|' + 'a'.repeat(64) + '|4', 't|' + 'a'.repeat(64) + '|3\nadditional result'])
+  for (const value of ['', 't', 'f|' + 'a'.repeat(64) + '|3|1', 't|unsafe|3|1',
+    't|' + 'a'.repeat(64) + '|4|0', 't|' + 'a'.repeat(64) + '|3|2',
+    't|' + 'a'.repeat(64) + '|3', 't|' + 'a'.repeat(64) + '|3|1\nadditional result'])
     await assert.rejects(inspectReader(pgEnv, async () => value), { code: 'CUSTODY_PRIVILEGES' });
   await assert.rejects(inspectReader(pgEnv, async () => { throw new Error('private-fixture'); }),
     error => error.code === 'CUSTODY_READER_QUERY' && !error.message.includes('private-fixture'));
@@ -142,8 +144,8 @@ test('capture stops on each failed phase and emits a sanitized receipt only afte
         }
         step('reader');
         const second = events.filter(event => event === 'reader').length > 1;
-        if (second && failure === 'reader-drift') return 'f|' + 'a'.repeat(64) + '|3';
-        return 't|' + (second && failure === 'privilege-drift' ? 'b' : 'a').repeat(64) + '|3';
+        if (second && failure === 'reader-drift') return 'f|' + 'a'.repeat(64) + '|3|1';
+        return 't|' + (second && failure === 'privilege-drift' ? 'b' : 'a').repeat(64) + '|3|1';
       }
       if (command === 'pg_dump') {
         if (args.includes('--version')) return 'pg_dump (PostgreSQL) 17.12';
@@ -189,7 +191,7 @@ test('capture stops on each failed phase and emits a sanitized receipt only afte
         postgresMajor: 17, pgDumpMajor: 17, schemaSha256: schemaArchiveSha256(schemaSql), bootstrapSha256: hash('bootstrap'),
         procedureSha256: manifest.recoveryProcedureSha256, encryptionKeyReference: receipt.archive.encryptionKeyReference });
       assert.deepEqual(receipt.readerPolicy, { policy: 'supabase-managed-reader-v1',
-        privilegeSha256: 'a'.repeat(64), managedPublicWriteObjects: 3 });
+        privilegeSha256: 'a'.repeat(64), managedPublicWriteObjects: 4, managedCronHistoryDeleteObjects: 1 });
       assert(Date.parse(receipt.startedAt) <= Date.parse(receipt.completedAt));
       assert(!JSON.stringify(receipt).includes(capture.env.RELEASE_BACKUP_AGE_RECIPIENT));
     }

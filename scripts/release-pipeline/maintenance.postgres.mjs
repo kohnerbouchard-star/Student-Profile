@@ -13,8 +13,8 @@ import { registrationSql } from './staging-scheduler.mjs';
 import { readerDiagnosticSql, readerSql } from './custody.mjs';
 
 // Real PostgreSQL privilege semantics in a disposable single-user cluster. The
-// pg_net catalog fixture represents managed extension provenance; it contains no
-// worker or network functions and never connects to a hosted database.
+// pg_net/pg_cron catalog fixtures represent managed extension provenance; they
+// contain no worker or network functions and never connect to hosted databases.
 function checkBackupReaderPolicy(single, query) {
   const checks = [];
   single(`CREATE ROLE econovaria_staging_backup LOGIN BYPASSRLS;
@@ -58,6 +58,16 @@ SET search_path=pg_catalog; ${readerDiagnosticSql}; ROLLBACK;`);
   expect(false);
   single('REVOKE reader_fixture_wrapper FROM econovaria_staging_backup; DROP ROLE reader_fixture_wrapper;');
   checks.push('reader accepts pg_read_all_data, rejects delegation and indirect/SET ROLE membership, and fingerprints privilege drift independently of row changes');
+
+  single("CREATE FUNCTION public.reader_fixture_invoker() RETURNS integer LANGUAGE sql AS 'SELECT 1';");
+  expect(true);
+  const invokerBefore = fingerprint();
+  single('REVOKE EXECUTE ON FUNCTION public.reader_fixture_invoker() FROM PUBLIC;');
+  expect(true);
+  assert.notEqual(fingerprint(), invokerBefore,
+    'Invoker routine ACL changes must invalidate the fingerprint even when reader acceptance is unchanged.');
+  single('DROP FUNCTION public.reader_fixture_invoker();');
+  checks.push('all routine ACL and owner/language/security identities are fingerprinted, including accepted invoker API grants');
 
   single('GRANT UPDATE(id) ON public.reader_fixture TO PUBLIC;');
   assert.equal(expect(false).checks.dataPrivileges, false);
@@ -135,6 +145,78 @@ RESET ROLE;`);
   expect(true);
   checks.push('only the three reviewed pg_net objects with real extension/owner/PUBLIC provenance are exempt; lookalikes, extra objects and direct delegable grants fail');
 
+  single(`CREATE SCHEMA cron AUTHORIZATION supabase_admin;
+CREATE TABLE cron.job_run_details(id int, username name);
+CREATE TABLE cron.job(id int);
+ALTER TABLE cron.job_run_details OWNER TO supabase_admin;
+ALTER TABLE cron.job OWNER TO supabase_admin;
+ALTER TABLE cron.job_run_details ENABLE ROW LEVEL SECURITY;
+CREATE POLICY cron_job_run_details_policy ON cron.job_run_details USING (username OPERATOR(pg_catalog.=) current_user);
+INSERT INTO pg_extension(oid,extname,extowner,extnamespace,extrelocatable,extversion)
+VALUES (900003,'pg_cron','supabase_admin'::regrole,'pg_catalog'::regnamespace,false,'native-fixture');
+ALTER EXTENSION pg_cron ADD TABLE cron.job_run_details;
+ALTER EXTENSION pg_cron ADD TABLE cron.job;
+SET ROLE supabase_admin;
+GRANT USAGE ON SCHEMA cron TO PUBLIC;
+GRANT SELECT, DELETE ON cron.job_run_details TO PUBLIC;
+GRANT SELECT ON cron.job TO PUBLIC;
+RESET ROLE;
+INSERT INTO cron.job_run_details VALUES (1,'another_user'),(2,'econovaria_staging_backup');`);
+  assert.deepEqual(expect(true).cronHistory, { present: 1, rlsEnabled: 1, managedCronHistoryDeleteObjects: 1 });
+  assert.match(inspect(), /managed_cron_history_objects = "1"/u);
+  const cronBefore = fingerprint();
+  single(`SET SESSION AUTHORIZATION econovaria_staging_backup;
+SET default_transaction_read_only=on; SET default_transaction_read_only=off;
+DELETE FROM cron.job_run_details WHERE id=1;`);
+  assert.equal(query('SELECT to_jsonb(count(*)) FROM cron.job_run_details'), 1,
+    'BYPASSRLS plus the reviewed PUBLIC DELETE grant can delete another user\'s history.');
+  assert.equal(fingerprint(), cronBefore, 'History row churn is not privilege drift.');
+  for (const command of ['INSERT INTO cron.job VALUES (1)', 'INSERT INTO cron.job_run_details VALUES (3,current_user)',
+    'UPDATE cron.job_run_details SET id=3', 'TRUNCATE cron.job_run_details'])
+    single(`SET SESSION AUTHORIZATION econovaria_staging_backup; ${command};`, /permission denied for table/u);
+  checks.push('reviewed pg_cron history DELETE is a real BYPASSRLS capability; direct job-table writes and other history writes remain unavailable');
+
+  single('ALTER TABLE cron.job_run_details DISABLE ROW LEVEL SECURITY;');
+  assert.equal(expect(false).cronHistory.rlsEnabled, 0);
+  single('ALTER TABLE cron.job_run_details ENABLE ROW LEVEL SECURITY;');
+  single('ALTER EXTENSION pg_cron DROP TABLE cron.job_run_details;');
+  expect(false);
+  single('ALTER EXTENSION pg_cron ADD TABLE cron.job_run_details;');
+  single('ALTER TABLE cron.job_run_details OWNER TO release_fixture;');
+  expect(false);
+  single('ALTER TABLE cron.job_run_details OWNER TO supabase_admin;');
+  single('ALTER SCHEMA cron OWNER TO release_fixture;');
+  expect(false);
+  single('ALTER SCHEMA cron OWNER TO supabase_admin;');
+  single("UPDATE pg_extension SET extowner='release_fixture'::regrole WHERE extname='pg_cron';");
+  expect(false);
+  single("UPDATE pg_extension SET extowner='supabase_admin'::regrole WHERE extname='pg_cron';");
+  for (const privilege of ['INSERT','UPDATE','TRUNCATE','TRIGGER','REFERENCES','MAINTAIN']) {
+    single(`SET ROLE supabase_admin; GRANT ${privilege} ON cron.job_run_details TO PUBLIC; RESET ROLE;`);
+    expect(false);
+    single(`SET ROLE supabase_admin; REVOKE ${privilege} ON cron.job_run_details FROM PUBLIC; RESET ROLE;`);
+  }
+  single('SET ROLE supabase_admin; GRANT UPDATE(id) ON cron.job_run_details TO PUBLIC; RESET ROLE;');
+  expect(false);
+  single('SET ROLE supabase_admin; REVOKE UPDATE(id) ON cron.job_run_details FROM PUBLIC; RESET ROLE;');
+  for (const grantee of ['econovaria_staging_backup','pg_read_all_data']) {
+    single(`SET ROLE supabase_admin; GRANT DELETE ON cron.job_run_details TO ${grantee}; RESET ROLE;`);
+    expect(false);
+    single(`SET ROLE supabase_admin; REVOKE DELETE ON cron.job_run_details FROM ${grantee}; RESET ROLE;`);
+  }
+  single('SET ROLE supabase_admin; GRANT DELETE ON cron.job_run_details TO econovaria_staging_backup WITH GRANT OPTION; RESET ROLE;');
+  assert.equal(expect(false).checks.grantOptionsAbsent, false);
+  single('SET ROLE supabase_admin; REVOKE DELETE ON cron.job_run_details FROM econovaria_staging_backup; GRANT DELETE ON cron.job TO PUBLIC; RESET ROLE;');
+  expect(false);
+  single('SET ROLE supabase_admin; REVOKE DELETE ON cron.job FROM PUBLIC; RESET ROLE;');
+  single(`CREATE TABLE cron.unreviewed(id int); ALTER TABLE cron.unreviewed OWNER TO supabase_admin;
+ALTER TABLE cron.unreviewed ENABLE ROW LEVEL SECURITY; ALTER EXTENSION pg_cron ADD TABLE cron.unreviewed;
+SET ROLE supabase_admin; GRANT DELETE ON cron.unreviewed TO PUBLIC; RESET ROLE;`);
+  expect(false);
+  single('ALTER EXTENSION pg_cron DROP TABLE cron.unreviewed; DROP TABLE cron.unreviewed;');
+  expect(true);
+  checks.push('pg_cron exception rejects missing RLS or provenance, extra objects, other table/column writes, direct membership grants and delegation');
+
   const names = ['guard_business_equipment_installation_v2', 'guard_business_equipment_reservation_v2',
     'guard_business_manufacturing_completion_receipt_v2', 'guard_business_manufacturing_job_v2',
     'guard_business_manufacturing_material_v2', 'guard_business_manufacturing_transition_v2',
@@ -192,6 +274,8 @@ INSERT INTO public.reader_fixture_application_events VALUES ('11111111-1111-4111
 DROP TABLE public.reader_fixture_application_events;
 DROP FUNCTION public.sync_game_item_catalog_v2(uuid,uuid);
 DROP TABLE public.reader_fixture;
+DROP EXTENSION pg_cron CASCADE;
+DROP SCHEMA IF EXISTS cron;
 DROP EXTENSION pg_net CASCADE;
 DROP SCHEMA IF EXISTS net;
 DROP OWNED BY econovaria_staging_backup,service_role,reader_fixture_writer,supabase_admin;
