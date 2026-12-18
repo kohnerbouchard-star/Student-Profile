@@ -80,7 +80,7 @@ PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5d
 
 ### 18 December clean staging BFF target correction
 
-**RP-09 remains IN_PROGRESS.** Baseline main `7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440` includes merged PR #1159. Its backup correction is source behavior; the older pre-merge observations below do not establish hosted readiness. This follow-up uses branch `fix/staging-bff-production-target-20261218`, with publication and hosted acceptance pending.
+**RP-09 remains IN_PROGRESS.** Baseline main `7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440` includes merged PR #1159. Its backup correction is source behavior; the older pre-merge observations below do not establish hosted readiness. This follow-up uses branch `fix/staging-bff-production-target-20261218`, published in [draft PR #1161](https://github.com/kohnerbouchard-star/Student-Profile/pull/1161) at implementation commit `52257a7cee7417adbbe9d445885f2b26ebff3b69`, tree `203bc8da0666d052ea16eee94fa1b383bc502de7`. Hosted source qualification and acceptance remain pending.
 
 `config/release/environments.json` deliberately selects the Vercel `production` target in the separate `econovaria-staging-clean` project. The existing Admin BFF verification expected only `preview` for that project. The new canonical-configuration regression fails against unchanged main and passes after the bounded correction in `backend/src/security/adminBffOidcVerification.ts`.
 
