@@ -17,6 +17,7 @@ test("PR 1161 permits only the staging BFF target correction and its verificatio
   const manifestPath = authorityPathForPullRequest(1161);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const reviewedPaths = [
+    ".github/workflows/loan-review-transition-qualification.yml",
     "backend/src/security/adminBffOidcVerification.ts",
     "docs/operations/contracts/player-cross-cutting/pr-1161.json",
     "docs/operations/release-pipeline.md",
@@ -36,7 +37,7 @@ test("PR 1161 permits only the staging BFF target correction and its verificatio
     baseRef: "main",
     manifestPath,
   };
-  assert.equal(verifyAuthority(input).allowedPathCount, 9);
+  assert.equal(verifyAuthority(input).allowedPathCount, 10);
   for (const check of [
     "player-terminal-verify",
     "player-edge-trusted-ip-entrypoint-contract",
@@ -53,6 +54,10 @@ test("PR 1161 permits only the staging BFF target correction and its verificatio
     "Certify Banking FX clearing source",
     "Beta Security Contract",
   ]) assert.ok(manifest.criticalJobChecks.includes(check), `Missing critical check: ${check}`);
+  const loanWorkflow = await readFile(".github/workflows/loan-review-transition-qualification.yml", "utf8");
+  const pullRequestPaths = loanWorkflow.match(/^  pull_request:\n    branches: \[main\]\n    paths:\n((?:      - .+\n)+)/mu)?.[1];
+  assert.ok(pullRequestPaths?.split("\n").includes(`      - '${manifestPath}'`),
+    "PR 1161 must trigger its declared Loan Review Transition Qualification check");
   assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1159 }), /not bound/u);
   assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
   for (const path of [

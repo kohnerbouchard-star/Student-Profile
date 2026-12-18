@@ -8,6 +8,7 @@ on:
       - 'backend/supabase/config.toml'
       - 'backend/supabase/migrations/**'
       - 'docs/operations/contracts/player-cross-cutting/pr-1075.json'
+      - 'docs/operations/contracts/player-cross-cutting/pr-1161.json'
       - 'scripts/loan-review-transition-*.mjs'
       - 'scripts/banking-fx-database-acceptance.*'
       - 'scripts/business-banking-runtime-contract.mjs'

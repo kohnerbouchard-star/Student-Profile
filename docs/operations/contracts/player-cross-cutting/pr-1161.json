@@ -9,6 +9,7 @@
   "productionMutationAllowed": false,
   "secretValuesAllowed": false,
   "allowedPaths": [
+    ".github/workflows/loan-review-transition-qualification.yml",
     "backend/src/security/adminBffOidcVerification.ts",
     "docs/operations/contracts/player-cross-cutting/pr-1161.json",
     "docs/operations/release-pipeline.md",
@@ -20,6 +21,7 @@
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
+    ".github/workflows/loan-review-transition-qualification.yml",
     "backend/src/security/adminBffOidcVerification.ts",
     "docs/operations/contracts/player-cross-cutting/pr-1161.json",
     "docs/operations/release-pipeline.md",
