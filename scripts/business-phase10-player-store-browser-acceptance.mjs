@@ -2386,7 +2386,7 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
     "Retained seeded quote did not preserve explicit all-foreign funding intent.",
   );
   evidence.browser.retainedSeededAllForeignFundingSelected = true;
-  await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await modal.getByText("PURCHASE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const quoteText = await modal.innerText();
   assert(quoteText.includes(fundingQuote.quoteKey) && quoteText.includes(fundingQuote.fixingKey), "Retained seeded quote omitted immutable funding evidence.");
 
@@ -2650,7 +2650,7 @@ async function main() {
     );
     evidence.browser.businessAllForeignFundingSelected = true;
     const sourceBalancesBefore = await fundingSourceBalances(fixture1, fundingQuote);
-    await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await modal.getByText("PURCHASE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await modal.getByText("CONFIRMATION REQUIRED", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const quoteModalText = await modal.innerText();
     assert(quoteModalText.includes(quote.quoteKey) && quoteModalText.includes(fixture1.businessName), "Rendered quote did not retain exact seller and quote identity.");
@@ -2760,7 +2760,7 @@ async function main() {
         "Delayed Business settlement route did not reach its upstream response.",
       );
       assert(settlementUpstreamStatus === 200, `Delayed Business settlement upstream returned ${settlementUpstreamStatus}.`);
-      await modal.getByText("SETTLEMENT IN PROGRESS", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+      await modal.getByText("PURCHASE IN PROGRESS", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
       assert(await modal.getAttribute("aria-busy") === "true", "Processing dialog is not marked busy.");
       const processingClose = modal.locator('[data-player-local-action="close-modal"][aria-label="Close"]');
       const processingEdit = modal.locator("[data-player-store-edit]");

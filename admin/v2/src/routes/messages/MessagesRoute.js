@@ -11,7 +11,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MessagesSkeleton } from "./MessagesSkeleton.js";
-import { displayTime, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
+import { displayTime, participantSummary, statusBadge, summary, titleCase } from "./MessagesReadPanels.js";
 
 function button({ label, icon, quiet = false, tone = null, disabled = false, onClick }) {
   const element = createElement("button", {
@@ -22,29 +22,6 @@ function button({ label, icon, quiet = false, tone = null, disabled = false, onC
   });
   element.addEventListener("click", onClick);
   return element;
-}
-
-function participantLabel(participant) {
-  const secondary = participant.rosterLabel || participant.reference;
-  return secondary && secondary !== participant.displayName
-    ? `${participant.displayName} · ${secondary}`
-    : participant.displayName;
-}
-
-function participantSummary(thread) {
-  const labels = thread.participants.slice(0, 6).map(participantLabel).filter(Boolean);
-  const remaining = Math.max(0, thread.participants.length - labels.length);
-  return createElement("p", {
-    className: "admin-messages-route__participants",
-    children: [
-      createElement("strong", { text: `${thread.participants.length.toLocaleString()} participant${thread.participants.length === 1 ? "" : "s"}` }),
-      createElement("span", {
-        text: labels.length
-          ? `${labels.join(" · ")}${remaining ? ` · +${remaining.toLocaleString()} more` : ""}`
-          : "No visible participant labels",
-      }),
-    ],
-  });
 }
 
 function reasonField(label, hint) {

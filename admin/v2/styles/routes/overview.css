@@ -940,7 +940,7 @@
   }
 }
 
-@container overview-leaderboard (max-width: 10rem) {
+@container overview-leaderboard (max-width: 13rem) {
   .admin-data-table--wrap-records thead tr,
   .admin-overview-route .admin-data-table--wrap-records .admin-data-table__cell {
     grid-template-columns: minmax(0, 1fr);

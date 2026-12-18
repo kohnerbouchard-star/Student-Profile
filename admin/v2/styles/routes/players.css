@@ -459,3 +459,19 @@
     white-space: normal;
   }
 }
+
+.admin-roster-csv-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--admin-space-2);
+  scroll-margin-block: var(--admin-space-4);
+}
+
+.admin-roster-csv-confirmation[hidden] {
+  display: none;
+}
+
+.admin-roster-csv-confirmation input[type="checkbox"] {
+  flex: none;
+  scroll-margin-block: var(--admin-space-4);
+}

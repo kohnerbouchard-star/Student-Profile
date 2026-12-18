@@ -1,3 +1,4 @@
+import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
@@ -28,20 +29,6 @@ const TRADE_REFUSAL_MESSAGES = new Map([
 function safeMessage(error, fallback) {
   if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
   return String(error?.message || fallback || "We couldn’t prepare this order.");
-}
-
-function dispatchInvalidSession(error, config, runtime = globalThis) {
-  if (Number(error?.status) !== 401) return false;
-  const detail = Object.freeze({
-    reason: "invalid_player_session",
-    terminal: "player",
-    status: 401,
-    code: String(error?.code || "SESSION_INVALID"),
-    requestId: String(error?.requestId || ""),
-  });
-  try { config.onSessionInvalid?.(detail); } catch {}
-  runtime.dispatchEvent?.(new runtime.CustomEvent(String(config.sessionInvalidEvent || "econovaria:player-session-invalid"), { detail }));
-  return true;
 }
 
 function orderModalElement(mount) {

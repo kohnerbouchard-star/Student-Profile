@@ -1,3 +1,4 @@
+import { setFormStatus, setProcessing } from "./world-form-status.js";
 import { createWorldArrivalFlow } from "./arrival-flow.js";
 import { WRITE_INVALIDATIONS } from "../../api/resource-plan.js";
 import { createResidencyRecovery, residencyIdentity } from "./residency-recovery.js";
@@ -41,32 +42,6 @@ function liveWorldModel(value) {
   return value && typeof value === "object" && !Array.isArray(value)
     ? { ...value, runtimeAvailable: true }
     : value;
-}
-
-function statusNode(form) {
-  return form?.querySelector("[data-world-form-status]") || null;
-}
-
-function setFormStatus(form, message, invalid = false) {
-  const node = statusNode(form);
-  if (!node) return;
-  node.textContent = message;
-  node.setAttribute("role", invalid ? "alert" : "status");
-}
-
-function setProcessing(form, processing, label = "Processing") {
-  const button = form?.querySelector('button[type="submit"]');
-  if (!button) return () => {};
-  const original = button.textContent;
-  button.disabled = processing;
-  button.setAttribute("aria-busy", String(processing));
-  if (processing) button.textContent = label;
-  return (completedLabel = "") => {
-    button.removeAttribute("aria-busy");
-    button.disabled = false;
-    button.textContent = completedLabel || original;
-    if (completedLabel) setTimeout(() => { button.textContent = original; }, 1200);
-  };
 }
 
 function selectedAnswers(form) {

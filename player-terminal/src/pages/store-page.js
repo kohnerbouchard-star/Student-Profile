@@ -98,7 +98,7 @@ export function renderStorePage(data, ui) {
   return `<section class="player-terminal-page player-terminal-store-page" data-page="store">
     <header class="player-terminal-page-heading">
       <div><h2>Store</h2><p>Compare seller prices and stock. Review your payment and any exchange rate before buying.</p></div>
-      <div class="player-terminal-heading-balance"><small>CHECKING FUNDING</small><strong>${escapeHtml(fundingSummary)}</strong><small>${fundingUnavailable ? "You can browse the Store. Buying is unavailable until your checking accounts can be loaded." : "Pay from up to three checking accounts. The last account covers what’s left."}</small>${renderStatusPill(fundingUnavailable ? "FUNDING UNAVAILABLE" : "FUNDING READY", fundingUnavailable ? "amber" : "purple")}</div>
+      <div class="player-terminal-heading-balance"><small>CHECKING FUNDING</small><strong>${escapeHtml(fundingSummary)}</strong><small>${fundingUnavailable ? "You can browse the Store. Buying is unavailable until your checking accounts can be loaded." : "Pay from one to three Checking accounts. The last account covers what’s left."}</small>${renderStatusPill(fundingUnavailable ? "FUNDING UNAVAILABLE" : "FUNDING READY", fundingUnavailable ? "amber" : "purple")}</div>
     </header>
 
     <div class="player-terminal-store-toolbar">

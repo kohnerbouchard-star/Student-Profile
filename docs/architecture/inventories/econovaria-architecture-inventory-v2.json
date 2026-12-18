@@ -8,7 +8,7 @@
   },
   "counts": {
     "domains": 30,
-    "sourceFiles": 1691,
+    "sourceFiles": 1714,
     "edgeEntrypoints": 28,
     "handlerFiles": 61,
     "persistenceOutsideInfrastructure": 85,
@@ -54,8 +54,10 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 22,
-      "publicBoundaryFiles": []
+      "sourceFiles": 24,
+      "publicBoundaryFiles": [
+        "backend/src/domains/attendance/index.ts"
+      ]
     },
     {
       "name": "audit",
@@ -332,7 +334,7 @@
         "infrastructure",
         "tests"
       ],
-      "sourceFiles": 51,
+      "sourceFiles": 52,
       "publicBoundaryFiles": [
         "backend/src/domains/players/index.ts"
       ]
@@ -1851,10 +1853,14 @@
         "markers": []
       },
       {
-        "file": "admin/v2/src/routes/overview/OverviewRoute.js",
+        "file": "admin/v2/src/routes/overview/OverviewFormat.js",
         "markers": [
           "fallback"
         ]
+      },
+      {
+        "file": "admin/v2/src/routes/overview/OverviewRoute.js",
+        "markers": []
       },
       {
         "file": "admin/v2/src/routes/players/PlayerRoutePresentation.js",
@@ -1958,9 +1964,7 @@
       },
       {
         "file": "backend/src/domains/attendance/application/recordAttendanceForAuthorizedStaff.ts",
-        "markers": [
-          "legacy"
-        ]
+        "markers": []
       },
       {
         "file": "backend/src/domains/attendance/application/resolveAttendanceRewardPolicy.ts",
@@ -2706,12 +2710,6 @@
         ]
       },
       {
-        "file": "player-terminal/src/pages/inventory-page.js",
-        "markers": [
-          "fallbackcurrencycode"
-        ]
-      },
-      {
         "file": "player-terminal/src/pages/marketplace-page.js",
         "markers": []
       },
@@ -3389,6 +3387,7 @@
           "backend/supabase/functions/admin-api/adminSecurityGuard.ts",
           "backend/supabase/functions/admin-api/inventoryCraftingDispatch.test.ts",
           "backend/supabase/functions/admin-api/inventoryRedemptionOperations.test.ts",
+          "player-terminal/src/features/inventory/inventory-inspector.js",
           "player-terminal/src/pages/inventory-page.js"
         ]
       },
@@ -3398,6 +3397,7 @@
           "backend/src/domains/inventory/services/playerInventoryReadService.test.ts",
           "backend/src/domains/inventory/services/playerInventoryReadService.ts",
           "backend/src/domains/inventory/services/playerInventoryRedemptionPolicy.test.ts",
+          "player-terminal/src/features/inventory/inventory-inspector.js",
           "player-terminal/src/pages/crafting-page.js",
           "player-terminal/src/pages/inventory-page.js"
         ]
@@ -3733,6 +3733,7 @@
         "locations": [
           "admin/admin-auth.js",
           "admin/auth-session-manager.js",
+          "admin/v2/src/app-controllers.js",
           "admin/v2/src/core/navigation-registry.js",
           "admin/v2/src/routes/store/StoreController.js",
           "backend/supabase/functions/admin-api/adminLocalMutationRoutes.test.cases.ts",

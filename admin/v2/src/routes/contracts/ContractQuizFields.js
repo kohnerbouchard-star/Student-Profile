@@ -27,7 +27,7 @@ export function editableContractQuiz(materials) {
 
 export function ContractQuizFields(initialQuestions = []) {
   const rows = [];
-  const list = createElement("div", { className: "admin-contract-form" });
+  const list = createElement("div", { className: "admin-contract-form__items" });
   const add = createElement("button", {
     className: "admin-button admin-button--quiet", text: "Add quiz question", attrs: { type: "button" },
   });

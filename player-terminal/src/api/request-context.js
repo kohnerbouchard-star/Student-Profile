@@ -54,3 +54,23 @@ export function stableOperationKey({ endpointKey, method, path, payload }) {
   const fingerprint = hashText(JSON.stringify(stableValue(payload || {})));
   return `${String(method || "POST").toUpperCase()}:${endpointKey}:${path}:${fingerprint}`;
 }
+
+export function mergeAbortSignals(...signals) {
+  const activeSignals = signals.filter((signal) => signal && typeof signal.addEventListener === "function");
+  if (!activeSignals.length) return { signal: null, cleanup: () => {} };
+  if (activeSignals.length === 1) return { signal: activeSignals[0], cleanup: () => {} };
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  for (const signal of activeSignals) {
+    if (signal.aborted) {
+      controller.abort();
+      break;
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => activeSignals.forEach((signal) => signal.removeEventListener("abort", abort))
+  };
+}

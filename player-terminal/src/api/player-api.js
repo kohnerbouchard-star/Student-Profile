@@ -9,7 +9,7 @@ import {
   clearResourceInvalidation,
   isResourceInvalidated
 } from "./invalidation-registry.js";
-import { createIdempotencyKey, createRequestId, stableOperationKey, stableRequestKey } from "./request-context.js";
+import { createIdempotencyKey, createRequestId, mergeAbortSignals, stableOperationKey, stableRequestKey } from "./request-context.js";
 import { normalizeApiResponse } from "./response-normalizer.js";
 import { resolveCapabilities } from "./capabilities.js";
 import { createResourceSupport, isResourceSupported } from "./resource-support.js";
@@ -54,26 +54,6 @@ function sessionFingerprint(config) {
   return [config.authenticated === true ? "authenticated" : "anonymous", config.csrfToken, config.gameSessionId, config.sessionExpiresAt]
     .map((value) => String(value || ""))
     .join("|");
-}
-
-function mergeAbortSignals(...signals) {
-  const activeSignals = signals.filter((signal) => signal && typeof signal.addEventListener === "function");
-  if (!activeSignals.length) return { signal: null, cleanup: () => {} };
-  if (activeSignals.length === 1) return { signal: activeSignals[0], cleanup: () => {} };
-
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  for (const signal of activeSignals) {
-    if (signal.aborted) {
-      controller.abort();
-      break;
-    }
-    signal.addEventListener("abort", abort, { once: true });
-  }
-  return {
-    signal: controller.signal,
-    cleanup: () => activeSignals.forEach((signal) => signal.removeEventListener("abort", abort))
-  };
 }
 
 function shouldReuseIdempotencyKey(error) {

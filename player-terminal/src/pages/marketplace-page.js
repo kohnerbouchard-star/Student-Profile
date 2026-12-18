@@ -65,8 +65,14 @@ function currencyMinorUnit(data, currencyCode) {
         : 4;
       return number.toFixed(precision).replace(/0+$/u, "").replace(/\.$/u, "");
     }
+function hasMarketPrice(value, currencyCode) {
+  return typeof currencyCode === "string" && /^[A-Z][A-Z0-9_]{2,15}$/u.test(currencyCode)
+    && (typeof value === "number" || (typeof value === "string" && value.trim() !== ""))
+    && Number.isFinite(Number(value));
+}
+
 function exactMoney(value, currencyCode) {
-  return `${currencyCode} ${formatNumber(value, 20)}`;
+  return hasMarketPrice(value, currencyCode) ? `${currencyCode} ${formatNumber(value, 20)}` : "Unavailable";
 }
 
 function fact(label, value) {
@@ -79,13 +85,15 @@ function checkingLabel(accountKey, currencyCode) {
 
 function listingCard(listing, selected) {
   const rating = Number(listing.rating);
+  const unitPrice = hasMarketPrice(listing.unitPrice, listing.currencyCode)
+    ? `${exactMoney(listing.unitPrice, listing.currencyCode)} each` : "Price unavailable";
   const sellerContext = Number.isFinite(rating)
     ? `<span aria-label="Seller ${escapeHtml(listing.seller)}, rated ${escapeHtml(rating.toFixed(1))} out of 5">Seller ${escapeHtml(listing.seller)} · ${escapeHtml(rating.toFixed(1))} ${icon("star")}</span>`
     : `<span>Seller ${escapeHtml(listing.seller)}${listing.sellerReference ? ` · ${escapeHtml(listing.sellerReference)}` : ""}</span>`;
   return `<button class="player-terminal-marketplace-card${selected ? " active" : ""}" type="button" aria-pressed="${selected}" data-player-marketplace-select="${escapeHtml(listing.id)}">
     <span class="player-terminal-marketplace-image"><img src="${escapeHtml(resolveLegacyMarketplaceItemImage(listing.image))}" alt="" /></span>
     <span class="player-terminal-marketplace-card-description"><small>${escapeHtml(listing.category)} · ${escapeHtml(listing.country)}</small><strong>${escapeHtml(listing.name)}</strong><span>${escapeHtml(listing.description)}</span>${sellerContext}</span>
-    <span class="player-terminal-marketplace-card-price"><strong>${escapeHtml(exactMoney(listing.unitPrice, listing.currencyCode))} each</strong><small>${escapeHtml(formatNumber(listing.quantity))} available</small></span>
+    <span class="player-terminal-marketplace-card-price"><strong>${escapeHtml(unitPrice)}</strong><small>${escapeHtml(formatNumber(listing.quantity))} available</small></span>
   </button>`;
 }
 function listingControls(listing) {
@@ -193,7 +201,10 @@ function purchasePanel(data, market, selected, enabled) {
   const currentQuote = market.currentFundingQuote?.listingKey === selected.id
     ? market.currentFundingQuote
     : null;
-  const accountForm = accounts.length
+  const priceAvailable = hasMarketPrice(selected.unitPrice, selected.currencyCode);
+  const accountForm = !priceAvailable
+    ? `<p class="player-terminal-inline-empty" role="status">This listing’s price is unavailable. Refresh Marketplace before buying.</p>`
+    : accounts.length
     ? `<form data-player-marketplace-funding-form="quote" data-listing-id="${escapeHtml(selected.id)}"><label>Quantity<input name="quantity" type="number" min="1" max="${escapeHtml(selected.quantity)}" value="1" required /></label><div class="player-terminal-marketplace-funding-accounts">${fundingAccountRows(accounts, estimatedTotal, minorUnit)}</div><div class="player-terminal-marketplace-total"><small>Estimated total</small><strong data-player-marketplace-estimated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong><span>Allocated <strong data-player-marketplace-allocated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong> · Remaining <strong data-player-marketplace-remaining-total>${escapeHtml(formatCurrency(0, selected.currencyCode))}</strong></span></div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${icon("eye")} Review exact funding quote</button></form>`
     : `<div class="player-terminal-route-error" role="status"><small>Checking account needed</small><p>Open a Checking account in Banking before buying an item.</p></div>`;
   return `<header class="player-terminal-panel-header"><div><span>Selected listing</span><strong>${escapeHtml(selected.name)}</strong></div>${renderStatusPill(selected.condition, selected.condition === "New" ? "green" : "amber")}</header><div class="player-terminal-marketplace-detail-hero"><span><img src="${escapeHtml(resolveLegacyMarketplaceItemImage(selected.image))}" alt="" /></span><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.country)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.description)}</p></div></div><dl class="player-terminal-marketplace-facts"><div><dt>UNIT PRICE</dt><dd>${escapeHtml(exactMoney(selected.unitPrice, selected.currencyCode))}</dd></div><div><dt>AVAILABLE</dt><dd>${escapeHtml(selected.quantity)}</dd></div><div><dt>SELLER</dt><dd>${escapeHtml(selected.seller)}</dd></div><div><dt>EXPIRES</dt><dd>${escapeHtml(localDate(selected.expiresAt))}</dd></div></dl><p class="player-terminal-form-error" data-player-marketplace-funding-error role="alert" tabindex="-1" hidden></p>${accountForm}${fundingQuotePanel(currentQuote)}`;

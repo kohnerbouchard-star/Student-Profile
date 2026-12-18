@@ -96,7 +96,10 @@ try {
         assert.equal(await submit.isDisabled(), true);
         assert.equal(calls.length, 0);
         const initialReads = reads;
-        await dialog.getByRole("checkbox").check();
+        const confirmation = dialog.getByRole("checkbox");
+        await dialog.locator(".admin-dialog__body").evaluate((body) => { body.scrollTop = body.scrollHeight; });
+        await confirmation.check();
+        assert.equal(await confirmation.isChecked(), true);
         await submit.click();
         if (scenario === "navigate-pending") {
           await dialog.getByText(/Creating students securely/).waitFor();

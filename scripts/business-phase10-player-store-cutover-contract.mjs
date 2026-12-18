@@ -486,10 +486,10 @@ requireTokens(source.modal, "Business offer receipt modal", [
   "SELLER STOCK AT QUOTE",
   "OFFER VERSION",
   "alreadyCompleted",
-  "original immutable receipt",
+  "This purchase was already completed. You weren’t charged again.",
   "refresh",
   "Retry refresh",
-  "SETTLEMENT IN PROGRESS",
+  "PURCHASE IN PROGRESS",
   'aria-busy="${processing ? "true" : "false"}',
   'tabindex="-1"',
 ]);

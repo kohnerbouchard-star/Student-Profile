@@ -12,37 +12,7 @@ import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { formatAdminDateTime } from "../../core/date-time.js";
 import { OverviewNotifications } from "./OverviewNotifications.js";
 import { OverviewSkeleton } from "./OverviewSkeleton.js";
-
-function present(value, fallback = "Not available") {
-  return value === null || value === undefined || value === "" ? fallback : String(value);
-}
-
-function displayNumber(value) {
-  if (value === null || value === undefined || value === "") return "—";
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric.toLocaleString("en-US") : "—";
-}
-
-function displayAmount(value, currencyCode) {
-  if (value === null || value === undefined || value === "") return "—";
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return "—";
-  const suffix = String(currencyCode || "").trim();
-  return `${numeric.toLocaleString("en-US", { maximumFractionDigits: 2 })}${suffix ? ` ${suffix}` : ""}`;
-}
-
-function titleCase(value, fallback = "Not available") {
-  const text = String(value || "").trim();
-  if (!text) return fallback;
-  return text.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function count(value, collection) {
-  if (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))) {
-    return Number(value);
-  }
-  return Array.isArray(collection) ? collection.length : null;
-}
+import { count, displayAmount, displayNumber, present, titleCase } from "./OverviewFormat.js";
 
 function panelError(result, title, retry) {
   const error = result?.status === "rejected" ? result.reason : null;

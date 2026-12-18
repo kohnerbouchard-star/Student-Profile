@@ -31,7 +31,10 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
   const confirmId = createId("roster-csv-confirm");
   const confirmation = createElement("input", { attrs: { id: confirmId, type: "checkbox" } });
   const confirmationText = createElement("label", { attrs: { for: confirmId } });
-  const confirmationBox = createElement("div", { children: [confirmation, confirmationText] });
+  const confirmationBox = createElement("div", {
+    className: "admin-roster-csv-confirmation",
+    children: [confirmation, confirmationText],
+  });
   confirmationBox.hidden = true;
   const element = createElement("section", {
     className: "admin-players-route__detail",

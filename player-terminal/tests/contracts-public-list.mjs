@@ -99,7 +99,8 @@ const submittedLinkHtml = renderContractsPage({
   contracts: submittedLink, session: { currencyCode: "ECO" },
 }, { contractTab: "Submitted" });
 assert.match(submittedLinkHtml, /Submitted link/);
-assert.ok(submittedLinkHtml.includes(link), "The link stays visible while the teacher reviews it.");
+const renderedLink = submittedLinkHtml.match(/<strong>Submitted link<\/strong>\s*([^<]+)<\/p>/u)?.[1].trim();
+assert.equal(renderedLink, new URL(link).href, "The exact link stays visible while the teacher reviews it.");
 
 const materialsContract = {
   ...response.contracts[0],

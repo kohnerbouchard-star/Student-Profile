@@ -26,7 +26,7 @@ export function contractMaterialLink(value) {
 
 export function ContractMaterialLinks(initialLinks = []) {
   const rows = [];
-  const list = createElement("div", { className: "admin-contract-form" });
+  const list = createElement("div", { className: "admin-contract-form__items" });
   const add = createElement("button", {
     className: "admin-button admin-button--quiet",
     attrs: { type: "button" },

@@ -2,7 +2,8 @@
 .admin-contracts-route__resolved,
 .admin-contracts-route__catalog,
 .admin-contracts-detail,
-.admin-contract-form {
+.admin-contract-form,
+.admin-contract-form__items {
   min-inline-size: 0;
 }
 
@@ -241,7 +242,8 @@
 }
 
 .admin-contracts-review,
-.admin-contract-form {
+.admin-contract-form,
+.admin-contract-form__items {
   display: grid;
   gap: var(--admin-space-5);
 }
