@@ -59,14 +59,14 @@ export function validateBackupReaderBinding({ environment, target, pgEnv }) {
 // Supabase's pg_net PUBLIC grants are a documented platform capability. Exempt
 // only its reviewed objects with real extension/owner/grant provenance, never a
 // schema-name wildcard. The credential still belongs only in trusted automation.
-export const readerSql = `WITH RECURSIVE memberships AS (
+const readerCatalogSql = `WITH RECURSIVE memberships AS (
   SELECT roleid, admin_option, inherit_option, set_option FROM pg_auth_members
   WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
   UNION
   SELECT m.roleid, m.admin_option, m.inherit_option, m.set_option
   FROM pg_auth_members m JOIN memberships parent ON m.member = parent.roleid
 ), objects AS (
-  SELECT c.oid, c.relkind, c.relowner, c.relacl,
+  SELECT c.oid, c.relname, c.relnamespace, c.relkind, c.relowner, c.relacl,
     has_schema_privilege(c.relnamespace,'USAGE') AS accessible,
     n.nspname = 'net' AND n.nspowner = to_regrole('supabase_admin')
       AND c.relowner = to_regrole('supabase_admin')
@@ -112,35 +112,90 @@ export const readerSql = `WITH RECURSIVE memberships AS (
       FROM pg_proc p WHERE p.prosecdef),
     'largeObjects', (SELECT jsonb_agg(jsonb_build_array(oid,lomowner,lomacl) ORDER BY oid) FROM pg_largeobject_metadata)
   ) AS state FROM pg_roles r WHERE r.rolname = current_user
-)
-SELECT current_user = 'econovaria_staging_backup' AND session_user = current_user
-  AND current_setting('transaction_read_only') = 'on'
-  AND rolcanlogin AND rolbypassrls AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)
-  AND NOT has_database_privilege(current_database(),'CREATE')
-  AND NOT EXISTS (SELECT FROM memberships m WHERE m.roleid <> to_regrole('pg_read_all_data') OR m.admin_option)
-  AND NOT EXISTS (SELECT FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND deptype = 'o'
-    AND (refobjid = r.oid OR refobjid IN (SELECT roleid FROM memberships)))
-  AND NOT EXISTS (SELECT FROM object_acls o CROSS JOIN LATERAL aclexplode(o.acl) a
-    WHERE a.is_grantable AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END)
-  AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname !~ '^pg_' AND has_schema_privilege(oid,'CREATE'))
-  AND NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND has_schema_privilege(p.pronamespace,'USAGE')
-    AND has_function_privilege(p.oid,'EXECUTE'))
-  AND NOT EXISTS (SELECT FROM pg_largeobject_metadata l WHERE
+)`;
+
+// One source for the acceptance rule and its bounded diagnostic categories.
+// Diagnostics never return object names, function bodies, ACLs or user data.
+const readerPredicates = {
+  identity: "current_user = 'econovaria_staging_backup' AND session_user = current_user",
+  readOnlySession: "current_setting('transaction_read_only') = 'on'",
+  roleAttributes: 'rolcanlogin AND rolbypassrls AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication)',
+  databaseCreateAbsent: "NOT has_database_privilege(current_database(),'CREATE')",
+  memberships: "NOT EXISTS (SELECT FROM memberships m WHERE m.roleid <> to_regrole('pg_read_all_data') OR m.admin_option)",
+  ownershipAbsent: `NOT EXISTS (SELECT FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND deptype = 'o'
+    AND (refobjid = r.oid OR refobjid IN (SELECT roleid FROM memberships)))`,
+  grantOptionsAbsent: `NOT EXISTS (SELECT FROM object_acls o CROSS JOIN LATERAL aclexplode(o.acl) a
+    WHERE a.is_grantable AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END)`,
+  schemaCreateAbsent: "NOT EXISTS (SELECT FROM pg_namespace WHERE nspname !~ '^pg_' AND has_schema_privilege(oid,'CREATE'))",
+  executableDefinersAbsent: `NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND has_schema_privilege(p.pronamespace,'USAGE')
+    AND has_function_privilege(p.oid,'EXECUTE'))`,
+  largeObjects: `NOT EXISTS (SELECT FROM pg_largeobject_metadata l WHERE
     NOT EXISTS (SELECT FROM aclexplode(l.lomacl) a WHERE a.privilege_type = 'SELECT'
       AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END)
     OR EXISTS (SELECT FROM aclexplode(l.lomacl) a WHERE a.privilege_type = 'UPDATE'
-      AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END))
-  AND EXISTS (SELECT FROM objects WHERE relkind = 'r')
-  AND NOT EXISTS (SELECT FROM objects WHERE CASE WHEN relkind = 'S' THEN
+      AND CASE WHEN a.grantee = 0 THEN true ELSE pg_has_role(a.grantee,'USAGE') END))`,
+  tablesPresent: "EXISTS (SELECT FROM objects WHERE relkind = 'r')",
+  dataPrivileges: `NOT EXISTS (SELECT FROM objects WHERE CASE WHEN relkind = 'S' THEN
     NOT accessible OR NOT has_sequence_privilege(oid,'SELECT')
       OR (has_sequence_privilege(oid,'USAGE,UPDATE') AND NOT coalesce(managed_net,false))
     ELSE (relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT')))
       OR (accessible AND NOT coalesce(managed_net,false)
         AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
-          OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END) AS reader_ok,
+          OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))) END)`,
+};
+
+export const readerSql = `${readerCatalogSql}
+SELECT ${Object.values(readerPredicates).map(sql => '(' + sql + ')').join('\n  AND ')} AS reader_ok,
   (SELECT encode(sha256(convert_to(state::text,'UTF8')),'hex') FROM privilege_state) AS privilege_sha256,
   (SELECT count(*) FROM objects WHERE managed_net) AS managed_net_objects
 FROM pg_roles r WHERE rolname = current_user`;
+
+export const readerDiagnosticSql = `${readerCatalogSql}
+SELECT jsonb_build_object(
+  'checks', jsonb_build_object(${Object.entries(readerPredicates).map(([name, sql]) => "'" + name + "',(" + sql + ')').join(',\n    ')}),
+  'definersBySchema', coalesce((SELECT jsonb_agg(to_jsonb(summary) ORDER BY summary.schema_category) FROM (
+    SELECT CASE WHEN n.nspname IN ('pg_catalog','extensions','net','supabase_functions','auth','storage',
+        'realtime','vault','public','private','economy_private') THEN n.nspname ELSE 'other' END AS schema_category,
+      count(*) FILTER (WHERE p.prorettype = 'event_trigger'::regtype) AS event_triggers,
+      count(*) FILTER (WHERE p.prorettype = 'trigger'::regtype) AS dml_triggers,
+      count(*) FILTER (WHERE p.prorettype NOT IN ('event_trigger'::regtype,'trigger'::regtype)) AS ordinary_routines
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.prosecdef AND has_schema_privilege(p.pronamespace,'USAGE') AND has_function_privilege(p.oid,'EXECUTE')
+    GROUP BY 1) summary),'[]'::jsonb),
+  'relations', (SELECT jsonb_build_object(
+    'missingTableReads', count(*) FILTER (WHERE relkind IN ('r','p') AND (NOT accessible OR NOT has_table_privilege(oid,'SELECT'))),
+    'missingSequenceReads', count(*) FILTER (WHERE relkind = 'S' AND (NOT accessible OR NOT has_sequence_privilege(oid,'SELECT'))),
+    'unreviewedTableWrites', count(*) FILTER (WHERE relkind <> 'S' AND accessible AND NOT coalesce(managed_net,false)
+      AND (has_table_privilege(oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+        OR has_any_column_privilege(oid,'INSERT,UPDATE,REFERENCES'))),
+    'unreviewedSequenceWrites', count(*) FILTER (WHERE relkind = 'S' AND NOT coalesce(managed_net,false)
+      AND has_sequence_privilege(oid,'USAGE,UPDATE'))) FROM objects),
+  'netProvenance', (SELECT jsonb_build_object(
+    'present', count(*),
+    'schemaOwnerMatches', count(*) FILTER (WHERE n.nspowner = to_regrole('supabase_admin')),
+    'objectOwnerMatches', count(*) FILTER (WHERE o.relowner = to_regrole('supabase_admin')),
+    'extensionMembershipMatches', count(*) FILTER (WHERE EXISTS (
+      SELECT FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+      WHERE d.classid = 'pg_class'::regclass AND d.objid = o.oid AND d.objsubid = 0
+        AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e' AND e.extname = 'pg_net')),
+    'extensionOwnerMatches', count(*) FILTER (WHERE EXISTS (
+      SELECT FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+      WHERE d.classid = 'pg_class'::regclass AND d.objid = o.oid AND d.objsubid = 0
+        AND d.refclassid = 'pg_extension'::regclass AND d.deptype = 'e' AND e.extname = 'pg_net'
+        AND e.extowner = to_regrole('supabase_admin'))),
+    'publicWriteGrantMatches', count(*) FILTER (WHERE EXISTS (SELECT FROM aclexplode(o.relacl) a
+      WHERE a.grantee = 0 AND a.grantor = to_regrole('supabase_admin')
+        AND a.privilege_type = CASE WHEN o.relkind = 'S' THEN 'USAGE' ELSE 'INSERT' END AND NOT a.is_grantable)),
+    'unexpectedWriterGrants', count(*) FILTER (WHERE EXISTS (SELECT FROM aclexplode(o.relacl) a
+      WHERE a.privilege_type <> 'SELECT'
+        AND (a.grantee = 0 OR a.grantee = r.oid OR a.grantee IN (SELECT roleid FROM memberships))
+        AND (a.grantee <> 0 OR a.grantor <> to_regrole('supabase_admin') OR a.is_grantable))),
+    'columnAclObjects', count(*) FILTER (WHERE EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = o.oid AND a.attacl IS NOT NULL)),
+    'accepted', count(*) FILTER (WHERE managed_net))
+    FROM objects o JOIN pg_namespace n ON n.oid = o.relnamespace
+    WHERE n.nspname = 'net' AND ((o.relkind = 'r' AND o.relname IN ('http_request_queue','_http_response'))
+      OR (o.relkind = 'S' AND o.relname = 'http_request_queue_id_seq')))
+) AS diagnostics FROM pg_roles r WHERE rolname = current_user`;
 
 export async function inspectReader(pgEnv, execute = run) {
   const result = await phase('CUSTODY_READER_QUERY', () => execute('psql', ['-XAtw', '-v', 'ON_ERROR_STOP=1'], {

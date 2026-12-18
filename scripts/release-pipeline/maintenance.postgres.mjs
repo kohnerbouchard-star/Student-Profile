@@ -10,7 +10,7 @@ import { hash } from './common.mjs';
 import { createMaintenanceController, cronSnapshotSql, cronTransitionSql, maintenanceGuardSql, validateCronInventory } from './maintenance.mjs';
 import { continuationCandidate, continuationEvidence, continuationEnvelope } from './maintenance.test-support.mjs';
 import { registrationSql } from './staging-scheduler.mjs';
-import { readerSql } from './custody.mjs';
+import { readerDiagnosticSql, readerSql } from './custody.mjs';
 
 // Real PostgreSQL privilege semantics in a disposable single-user cluster. The
 // pg_net catalog fixture represents managed extension provenance; it contains no
@@ -22,7 +22,21 @@ CREATE TABLE public.reader_fixture(id int);
 GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup;`);
   const inspect = () => single(`BEGIN READ ONLY; SET SESSION AUTHORIZATION econovaria_staging_backup;
 SET search_path=pg_catalog; ${readerSql}; ROLLBACK;`);
-  const expect = good => assert.match(inspect(), new RegExp('reader_ok = "' + (good ? 't' : 'f') + '"', 'u'));
+  const diagnose = () => {
+    const output = single(`BEGIN READ ONLY; SET SESSION AUTHORIZATION econovaria_staging_backup;
+SET search_path=pg_catalog; ${readerDiagnosticSql}; ROLLBACK;`);
+    const value = /diagnostics = "(\{[^\n]+\})"/u.exec(output)?.[1];
+    assert(value, 'Expected bounded reader diagnostics.');
+    assert(!value.includes('reader_fixture'), 'Diagnostics must not disclose fixture object names.');
+    return JSON.parse(value);
+  };
+  const expect = good => {
+    assert.match(inspect(), new RegExp('reader_ok = "' + (good ? 't' : 'f') + '"', 'u'));
+    const diagnostics = diagnose();
+    assert.equal(Object.values(diagnostics.checks).every(value => value === true), good,
+      'Diagnostic categories must compose to the same reader policy result.');
+    return diagnostics;
+  };
   const fingerprint = () => /privilege_sha256 = "([a-f0-9]{64})"/u.exec(inspect())?.[1];
   expect(true);
   single('GRANT pg_read_all_data TO econovaria_staging_backup;');
@@ -46,18 +60,32 @@ SET search_path=pg_catalog; ${readerSql}; ROLLBACK;`);
   checks.push('reader accepts pg_read_all_data, rejects delegation and indirect/SET ROLE membership, and fingerprints privilege drift independently of row changes');
 
   single('GRANT UPDATE(id) ON public.reader_fixture TO PUBLIC;');
-  expect(false);
+  assert.equal(expect(false).checks.dataPrivileges, false);
   single('REVOKE UPDATE(id) ON public.reader_fixture FROM PUBLIC;');
   single('GRANT SELECT ON public.reader_fixture TO econovaria_staging_backup WITH GRANT OPTION;');
-  expect(false);
+  assert.equal(expect(false).checks.grantOptionsAbsent, false);
   single('REVOKE GRANT OPTION FOR SELECT ON public.reader_fixture FROM econovaria_staging_backup;');
   single('ALTER ROLE econovaria_staging_backup NOBYPASSRLS;');
-  expect(false);
+  assert.equal(expect(false).checks.roleAttributes, false);
   single('ALTER ROLE econovaria_staging_backup BYPASSRLS; REVOKE pg_read_all_data FROM econovaria_staging_backup; REVOKE SELECT ON public.reader_fixture FROM econovaria_staging_backup;');
   expect(false);
   single('GRANT pg_read_all_data TO econovaria_staging_backup;');
   expect(true);
   checks.push('reader rejects application column writes, grant options, missing reads and missing BYPASSRLS');
+
+  single('GRANT CREATE ON SCHEMA public TO econovaria_staging_backup;');
+  assert.equal(expect(false).checks.schemaCreateAbsent, false);
+  single('REVOKE CREATE ON SCHEMA public FROM econovaria_staging_backup;');
+  single(`CREATE SCHEMA extensions;
+CREATE FUNCTION extensions.reader_fixture_event() RETURNS event_trigger LANGUAGE plpgsql SECURITY DEFINER
+AS $fixture$ BEGIN RETURN; END $fixture$;`);
+  const eventDiagnostic = expect(false);
+  assert.equal(eventDiagnostic.checks.executableDefinersAbsent, false);
+  assert.deepEqual(eventDiagnostic.definersBySchema,
+    [{ schema_category: 'extensions', event_triggers: 1, dml_triggers: 0, ordinary_routines: 0 }]);
+  single('DROP FUNCTION extensions.reader_fixture_event(); DROP SCHEMA extensions;');
+  expect(true);
+  checks.push('bounded reader diagnostics distinguish schema creation and event-trigger execution grants without changing acceptance');
 
   single('SELECT lo_create(900002);');
   expect(false);
@@ -86,10 +114,14 @@ GRANT USAGE ON SCHEMA net TO PUBLIC;
 GRANT ALL ON ALL TABLES IN SCHEMA net TO PUBLIC;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA net TO PUBLIC;
 RESET ROLE;`);
-  expect(true);
+  const managedDiagnostic = expect(true);
+  assert.deepEqual(managedDiagnostic.netProvenance, {
+    present: 3, schemaOwnerMatches: 3, objectOwnerMatches: 3, extensionMembershipMatches: 3,
+    extensionOwnerMatches: 3, publicWriteGrantMatches: 3, unexpectedWriterGrants: 0, columnAclObjects: 0, accepted: 3,
+  });
   assert.match(inspect(), /managed_net_objects = "3"/u);
   single('ALTER EXTENSION pg_net DROP TABLE net.http_request_queue;');
-  expect(false);
+  assert.equal(expect(false).netProvenance.extensionMembershipMatches, 2);
   single('ALTER EXTENSION pg_net ADD TABLE net.http_request_queue;');
   single('ALTER TABLE net.http_request_queue OWNER TO release_fixture;');
   expect(false);
@@ -127,7 +159,10 @@ SET search_path=pg_catalog AS $fixture$ BEGIN RETURN NEW; END $fixture$;`);
   single(trigger);
   single(`CREATE TRIGGER reader_fixture_existing AFTER INSERT ON public.reader_fixture_application_events
 FOR EACH ROW EXECUTE FUNCTION economy_private.sync_active_physical_pack_game_items_v2();`);
-  expect(false);
+  const triggerDiagnostic = expect(false);
+  assert.equal(triggerDiagnostic.checks.executableDefinersAbsent, false);
+  assert.deepEqual(triggerDiagnostic.definersBySchema,
+    [{ schema_category: 'economy_private', event_triggers: 0, dml_triggers: 15, ordinary_routines: 0 }]);
   single(`SET SESSION AUTHORIZATION econovaria_staging_backup;
 SET default_transaction_read_only=on; SET default_transaction_read_only=off;
 CREATE TEMP TABLE forged_pack(game_session_id uuid,status text);

@@ -177,7 +177,7 @@ jobs:
         import assert from 'node:assert/strict';
         import { execFileSync, spawnSync } from 'node:child_process';
         import { writeFileSync } from 'node:fs';
-        import { readerSql } from './scripts/release-pipeline/custody.mjs';
+        import { readerDiagnosticSql, readerSql } from './scripts/release-pipeline/custody.mjs';
         const role = 'econovaria_staging_backup';
         const sql = input => {
           const result = spawnSync('docker', ['exec', '-i', 'supabase_db_econovaria',
@@ -195,14 +195,17 @@ jobs:
             SELECT jsonb_build_object('readerOk',reader_ok,'privilegeSha256',privilege_sha256,
               'managedPublicWriteObjects',managed_net_objects)
             FROM (${readerSql}) checked; ROLLBACK; RESET SESSION AUTHORIZATION;`));
-          assert.equal(observed.readerOk, true, 'Complete replayed schema violates the backup reader policy.');
-          assert.match(observed.privilegeSha256, /^[a-f0-9]{64}$/);
-          assert(Number.isInteger(observed.managedPublicWriteObjects) && observed.managedPublicWriteObjects >= 0 && observed.managedPublicWriteObjects <= 3);
+          const diagnostics = JSON.parse(sql(`SET SESSION AUTHORIZATION ${role}; BEGIN READ ONLY;
+            ${readerDiagnosticSql}; ROLLBACK; RESET SESSION AUTHORIZATION;`));
           const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           writeFileSync(`${process.env.RUNNER_TEMP}/release/backup-reader-policy.json`, JSON.stringify({
             schemaVersion: 1, kind: 'disposable-backup-reader-qualification', sourceCommit,
-            policy: 'supabase-managed-reader-v1', ...observed, hostedBackupVerified: false,
+            policy: 'supabase-managed-reader-v1', ...observed, diagnostics, hostedBackupVerified: false,
           }, null, 2) + '\n');
+          console.log(JSON.stringify({ kind: 'disposable-backup-reader-diagnostics', ...diagnostics }));
+          assert.equal(observed.readerOk, true, 'Complete replayed schema violates the backup reader policy.');
+          assert.match(observed.privilegeSha256, /^[a-f0-9]{64}$/);
+          assert(Number.isInteger(observed.managedPublicWriteObjects) && observed.managedPublicWriteObjects >= 0 && observed.managedPublicWriteObjects <= 3);
         } finally {
           sql(`DROP ROLE ${role};`);
         }
