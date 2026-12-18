@@ -13,6 +13,59 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1161 permits only the staging BFF target correction and its verification metadata", async () => {
+  const manifestPath = authorityPathForPullRequest(1161);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const reviewedPaths = [
+    "backend/src/security/adminBffOidcVerification.ts",
+    "docs/operations/contracts/player-cross-cutting/pr-1161.json",
+    "docs/operations/release-pipeline.md",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "docs/roadmaps/econovaria-release-pipeline-overhaul-v1.md",
+    "scripts/admin-bff-request-auth.test.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs",
+  ];
+  assert.deepEqual(manifest.allowedPaths, reviewedPaths);
+  assert.deepEqual(manifest.requiredFiles, reviewedPaths);
+  const input = {
+    manifest,
+    changedPaths: reviewedPaths.filter(path => path !== "scripts/verify-player-cross-cutting-authority.mjs"),
+    pullRequestNumber: 1161,
+    baseRef: "main",
+    manifestPath,
+  };
+  assert.equal(verifyAuthority(input).allowedPathCount, 9);
+  for (const check of [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release Pipeline CI",
+    "Roster Connected E2E",
+    "business-multicurrency-treasury-v1",
+    "admin-business-supervision-source",
+    "business-player-store-fx-final-v2-source",
+    "business-store-sales-convergence-v2-source",
+    "Loan Review Transition Qualification",
+    "Verify C4 source, public contracts, and retained application boundaries",
+    "Certify Banking FX clearing source",
+    "Beta Security Contract",
+  ]) assert.ok(manifest.criticalJobChecks.includes(check), `Missing critical check: ${check}`);
+  assert.throws(() => verifyAuthority({ ...input, pullRequestNumber: 1159 }), /not bound/u);
+  assert.throws(() => verifyAuthority({ ...input, baseRef: "release/production" }), /base ref/u);
+  for (const path of [
+    ".github/workflows/deploy-staging.yml",
+    "config/release/environments.json",
+    "api/player-proxy.js",
+    "backend/src/security/adminBffTargetPolicy.ts",
+    "backend/supabase/migrations/20261218000000_unreviewed.sql",
+  ]) assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+  for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"])
+    assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+});
+
 test("PR 1152 permits only the reviewed custody changes", async () => {
   const manifestPath = authorityPathForPullRequest(1152);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
