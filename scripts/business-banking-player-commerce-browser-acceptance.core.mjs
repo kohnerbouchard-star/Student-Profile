@@ -396,11 +396,13 @@ function readyCurrencyBalance(currencyCode) {
   const card = document.querySelector(`[data-player-banking-balance="checking:${currencyCode}"], [data-player-banking-balance="cash:${currencyCode}"]`);
   if (!row) return card ? false : { cardPresent: false, balance: 0 };
   const amount = row.postedAmount ?? row.balance;
-  const text = card?.querySelector("h3")?.textContent?.replace(currencyCode, "").trim();
-  const expected = Number(amount).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const posted = [...(card?.querySelectorAll("dl div") ?? [])]
+    .find((entry) => entry.querySelector("dt")?.textContent === "Posted")?.querySelector("dd");
+  const expected = new Intl.NumberFormat(undefined, { numberingSystem: "latn", maximumFractionDigits: 18 }).format(amount);
   if (!card?.getClientRects().length || getComputedStyle(card).visibility !== "visible" || amount === null || amount === undefined || amount === "" ||
-      !Number.isFinite(Number(amount)) || text !== expected) return false;
-  return { cardPresent: true, balance: Number(text.replace(/,/g, "")) };
+      !Number.isFinite(Number(amount)) || !posted?.getClientRects().length ||
+      getComputedStyle(posted).visibility !== "visible" || posted.textContent.trim() !== `${currencyCode} ${expected}`) return false;
+  return { cardPresent: true, balance: Number(amount) };
 }
 
 async function balanceForCurrency(session, currencyCode) {

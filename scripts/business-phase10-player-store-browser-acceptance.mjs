@@ -2313,10 +2313,14 @@ async function assertBuyerUiConvergence(session, fixture, after) {
   assert(bankingText.includes(String(amount(after.buyerChecking))), "Buyer Banking did not converge to committed Checking.");
 
   await openRoute(session, "inventory", '[data-page="inventory"]');
-  const inventoryCard = session.page.locator(".player-terminal-inventory-card", { hasText: fixture.itemName }).first();
-  await inventoryCard.waitFor({ state: "visible", timeout: 30_000 });
-  const inventoryText = await inventoryCard.innerText();
-  assert(inventoryText.includes(`${after.buyerQuantity}×`), "Buyer Inventory did not converge to committed ownership.");
+  const inventoryCard = session.page.locator(".player-terminal-inventory-card").filter({
+    has: session.page.getByRole("heading", { name: fixture.itemName, exact: true }),
+  });
+  const expectedOwned = await session.page.evaluate((quantity) => Number(quantity).toLocaleString(), after.buyerQuantity);
+  const owned = inventoryCard.locator(".player-terminal-inventory-meta span").filter({
+    has: session.page.getByText("OWNED", { exact: true }),
+  }).getByText(expectedOwned, { exact: true });
+  await owned.waitFor({ state: "visible", timeout: 30_000 });
   await assertSameDocument(session, "Buyer");
   evidence.browser.buyerConvergedWithoutReload = true;
 }

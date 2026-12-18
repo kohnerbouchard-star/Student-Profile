@@ -460,11 +460,22 @@
   }
 }
 
+.admin-roster-csv-footer {
+  display: grid;
+  gap: var(--admin-space-2);
+}
+
+.admin-roster-csv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--admin-space-2);
+}
+
 .admin-roster-csv-confirmation {
   display: flex;
   align-items: flex-start;
   gap: var(--admin-space-2);
-  scroll-margin-block: var(--admin-space-4);
 }
 
 .admin-roster-csv-confirmation[hidden] {
@@ -473,5 +484,4 @@
 
 .admin-roster-csv-confirmation input[type="checkbox"] {
   flex: none;
-  scroll-margin-block: var(--admin-space-4);
 }

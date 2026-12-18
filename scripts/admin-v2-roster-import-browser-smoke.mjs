@@ -97,7 +97,7 @@ try {
         assert.equal(calls.length, 0);
         const initialReads = reads;
         const confirmation = dialog.getByRole("checkbox");
-        await dialog.locator(".admin-dialog__body").evaluate((body) => { body.scrollTop = body.scrollHeight; });
+        assert.equal(await dialog.locator(".admin-dialog__footer").getByRole("checkbox").isVisible(), true);
         await confirmation.check();
         assert.equal(await confirmation.isChecked(), true);
         await submit.click();

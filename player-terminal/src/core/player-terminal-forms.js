@@ -72,14 +72,14 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
   }
 
   async function handleSubmit(event) {
-    if (event.target.matches("[data-player-inventory-search]")) {
+    if (event.target?.matches?.("[data-player-inventory-search]")) {
       event.preventDefault();
       const field = event.target.elements.namedItem("query");
       const inventoryQuery = event.submitter?.value === "clear" ? "" : field.value.trim();
       updateUi({ inventoryQuery }, field);
       return;
     }
-    const form = event.target.closest("[data-player-form]");
+    const form = event.target?.closest?.("[data-player-form]");
     if (!form) return;
     event.preventDefault();
     form.classList.add("was-validated");

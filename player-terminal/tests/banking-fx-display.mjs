@@ -76,7 +76,7 @@ test("required quote fee/spread fields reject missing data instead of inventing 
   }
 });
 
-test("a hold changes the exact spendable amount in Banking and Market Buy", () => {
+test("a hold changes exact Banking availability and the two-decimal Market Buy display", () => {
   const data = precisionData();
   data.session.currencyCode = "ECO";
   data.resourceStatus.banking = { state: "ready" };
@@ -87,10 +87,10 @@ test("a hold changes the exact spendable amount in Banking and Market Buy", () =
   const active = { ...original, postedAmount, heldAmount, availableAmount };
   const released = { ...original, postedAmount, heldAmount: 0, availableAmount: postedAmount };
   const fullyHeld = { ...active, heldAmount: postedAmount, availableAmount: 0 };
-  for (const [balance, display] of [
-    [active, "ECO 0.000000000000000001"],
-    [fullyHeld, "ECO 0"],
-    [released, "ECO 999,999,999,999,999.012345678901234568"],
+  for (const [balance, display, marketDisplay] of [
+    [active, "ECO 0.000000000000000001", "ECO 0.00"],
+    [fullyHeld, "ECO 0", "ECO 0.00"],
+    [released, "ECO 999,999,999,999,999.012345678901234568", "ECO 999,999,999,999,999.01"],
   ]) {
     const ledger = mergeTerminalRead(data, "banking", { currentBalances: [balance] });
     ledger.bankingFx.balances = [normalizeBankingFxBalance(balance), ...data.bankingFx.balances.slice(1)];
@@ -101,8 +101,8 @@ test("a hold changes the exact spendable amount in Banking and Market Buy", () =
     assert.ok(renderDashboardPage(ledger, {}, { usePreviewData: true }).includes(`<strong>${display}</strong>`));
     const market = renderMarketPage(ledger, {});
     const buyAccounts = market.match(/<select[^>]+name="sourceAccountKey1"[^>]*>(.*?)<\/select>/s)?.[1];
-    assert.ok(buyAccounts?.includes(`<option value="${balance.accountKey}" selected>${display}</option>`)
-      || buyAccounts?.includes(`<option value="${balance.accountKey}">${display}</option>`));
+    assert.ok(buyAccounts?.includes(`<option value="${balance.accountKey}" selected>${marketDisplay}</option>`)
+      || buyAccounts?.includes(`<option value="${balance.accountKey}">${marketDisplay}</option>`));
     if (balance === active) {
       assert.ok(banking.includes("<dt>Held</dt><dd>ECO 999,999,999,999,999.012345678901234567</dd>"));
     }

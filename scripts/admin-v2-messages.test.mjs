@@ -251,6 +251,7 @@ test("Messages route registration is V2-owned and presentation source excludes p
   const app = readFileSync("admin/v2/src/app.js", "utf8");
   const html = readFileSync("admin/v2.html", "utf8");
   const route = readFileSync("admin/v2/src/routes/messages/MessagesRoute.js", "utf8");
+  const readPanels = readFileSync("admin/v2/src/routes/messages/MessagesReadPanels.js", "utf8");
   const controller = readFileSync("admin/v2/src/routes/messages/MessagesController.js", "utf8");
   const css = readFileSync("admin/v2/styles/routes/messages.css", "utf8");
 
@@ -261,10 +262,11 @@ test("Messages route registration is V2-owned and presentation source excludes p
   assert.match(css, /@container moderation \(max-width: 34rem\)/);
   assert.match(route, /Messages Moderation/);
   assert.match(route, /senderName/);
-  assert.match(route, /participants/);
+  assert.match(route, /participantSummary\(thread\)/);
+  assert.match(readPanels, /thread\.participants/);
   assert.match(route, /moderationReason/);
   assert.match(route, /hiddenReason/);
-  assert.doesNotMatch(route, /text:\s*(?:thread|message)\.id/);
-  assert.doesNotMatch(`${route}\n${controller}`, /playerUuid|ownerUuid|rawToken|serviceRole|authorization|Bearer/i);
-  assert.doesNotMatch(route, /Create thread|New message|Send message|targetAllPlayers|allowPlayerReplies.*checkbox/i);
+  assert.doesNotMatch(`${route}\n${readPanels}`, /text:\s*(?:thread|message)\.id/);
+  assert.doesNotMatch(`${route}\n${readPanels}\n${controller}`, /playerUuid|ownerUuid|rawToken|serviceRole|authorization|Bearer/i);
+  assert.doesNotMatch(`${route}\n${readPanels}`, /Create thread|New message|Send message|targetAllPlayers|allowPlayerReplies.*checkbox/i);
 });

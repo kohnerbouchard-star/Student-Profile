@@ -48,7 +48,7 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
       }),
       createElement("label", { text: "Roster CSV file", attrs: { for: fileId } }), input,
       createElement("label", { text: "CSV heading", attrs: { for: headerId } }), headerMode,
-      status, results, confirmationBox,
+      status, results,
     ],
   });
   const close = createElement("button", {
@@ -59,7 +59,13 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
   });
   submit.hidden = !available;
   close.addEventListener("click", onClose);
-  const footer = createElement("div", { children: [close, submit] });
+  const footer = createElement("div", {
+    className: "admin-roster-csv-footer",
+    children: [
+      confirmationBox,
+      createElement("div", { className: "admin-roster-csv-actions", children: [close, submit] }),
+    ],
+  });
 
   function showErrors(errors) {
     studentNames = [];
