@@ -947,7 +947,12 @@
 }
 
 @container overview-leaderboard (max-width: 22rem) {
+  .admin-data-table--wrap-records :is(tbody, .admin-data-table__row) {
+    padding-inline: min(var(--admin-space-2), 4px);
+  }
+
   .admin-overview-route .admin-data-table--wrap-records .admin-data-table__cell {
     grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
   }
 }
